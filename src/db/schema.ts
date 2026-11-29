@@ -1116,6 +1116,10 @@ export const askConversations = pgTable(
     role: text('role').notNull(),
     shell: text('shell').notNull(), // client|admin|super
     engagementId: uuid('engagement_id').references(() => engagements.id, { onDelete: 'cascade' }),
+    /** A rolling summary of the turns before the recent ones, written by the `ask-summarise` job. */
+    summary: text('summary'),
+    /** The summary covers every message created up to this moment. */
+    summaryThroughAt: timestamp('summary_through_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     lastMessageAt: timestamp('last_message_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1139,6 +1143,8 @@ export const askMessages = pgTable(
     retrievedChunkIds: uuid('retrieved_chunk_ids').array().notNull().default([]),
     /** Tool names + arguments only — never the rows a tool returned. */
     toolCalls: jsonb('tool_calls').notNull().default([]),
+    /** The ask_memories rows that were in the prompt for this answer, so a bad answer can be traced. */
+    memoryIds: uuid('memory_ids').array().notNull().default([]),
     model: text('model'),
     inputTokens: integer('input_tokens'),
     outputTokens: integer('output_tokens'),
@@ -1316,6 +1322,8 @@ export const askAnswerFeedback = pgTable(
     question: text('question').notNull().default(''),
     answer: text('answer').notNull().default(''),
     vote: text('vote').notNull(), // up | down
+    /** What the person said was wrong, on a down vote. */
+    reason: text('reason'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => ({

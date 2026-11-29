@@ -232,41 +232,97 @@ function mergeViewer(list: readonly LiveBrowserViewer[], v: NonNullable<SessionE
   return out.slice(-MAX_VIEWERS);
 }
 
+/** A session before and after one change, for the audit (`src/lib/live-browser/audit.ts`). */
+export interface LiveSessionChange {
+  before: LiveSessionRow;
+  after: LiveSessionRow;
+}
+
+/** Tries a status compare-and-set this many times when another writer moved the row first. */
+const CAS_TRIES = 3;
+
 /**
  * Applies one broker event. A closed session takes no more changes, except that its end is
  * recorded once. Text is cut to the column's purpose; no value ever arrives here.
+ *
+ * The update is a compare-and-set on the status the event was applied to, so two copies of the
+ * same event (a broker retry, two Suite instances) cannot both see the same transition: the
+ * second one reads the row again and finds nothing changed. Returns the row before and after,
+ * or null when the session does not exist.
  */
-export async function systemApplySessionEvent(id: string, event: SessionEvent, now = new Date()): Promise<LiveSessionRow | null> {
-  const row = await systemGetLiveSession(id);
-  if (!row) return null;
-  const open = LIVE_SESSION_OPEN.has(row.status as LiveSessionStatus);
-  if (!open) return row;
-  const set: Partial<typeof liveBrowserSessions.$inferInsert> = { lastActivityAt: now };
-  if (event.ended) {
-    set.status = endStatusFor(event.ended);
-    set.endReason = event.ended;
-    set.endedAt = now;
-    set.gate = null;
-  } else if (event.status && LIVE_SESSION_OPEN.has(event.status)) {
-    set.status = event.status;
-    if (!row.readyAt && event.status !== 'starting') set.readyAt = now;
+export async function systemApplySessionEventChange(id: string, event: SessionEvent, now = new Date()): Promise<LiveSessionChange | null> {
+  for (let attempt = 0; attempt < CAS_TRIES; attempt += 1) {
+    const row = await systemGetLiveSession(id);
+    if (!row) return null;
+    const open = LIVE_SESSION_OPEN.has(row.status as LiveSessionStatus);
+    if (!open) return { before: row, after: row };
+    const set: Partial<typeof liveBrowserSessions.$inferInsert> = { lastActivityAt: now };
+    if (event.ended) {
+      set.status = endStatusFor(event.ended);
+      set.endReason = event.ended;
+      set.endedAt = now;
+      set.gate = null;
+    } else if (event.status && LIVE_SESSION_OPEN.has(event.status)) {
+      set.status = event.status;
+      if (!row.readyAt && event.status !== 'starting') set.readyAt = now;
+    }
+    if (!event.ended && event.gate !== undefined) set.gate = event.gate;
+    if (event.progressText !== undefined) set.progressText = event.progressText ? event.progressText.slice(0, 200) : null;
+    if (event.error) set.progressText = event.error.slice(0, 200);
+    if (typeof event.fieldsTotal === 'number') set.fieldsTotal = Math.max(0, Math.min(1000, Math.round(event.fieldsTotal)));
+    if (typeof event.fieldsDone === 'number') set.fieldsDone = Math.max(0, Math.min(1000, Math.round(event.fieldsDone)));
+    if (event.node) set.node = event.node.slice(0, 120);
+    if (event.egressIp !== undefined) set.egressIp = event.egressIp ? event.egressIp.slice(0, 64) : null;
+    if (event.viewer) set.viewers = mergeViewer(row.viewers ?? [], event.viewer, now.toISOString());
+    const sameGate = row.gate === null ? isNull(liveBrowserSessions.gate) : eq(liveBrowserSessions.gate, row.gate);
+    const [saved] = await db
+      .update(liveBrowserSessions)
+      .set(set)
+      .where(and(eq(liveBrowserSessions.id, id), eq(liveBrowserSessions.status, row.status), sameGate))
+      .returning();
+    if (saved) return { before: row, after: saved };
   }
-  if (!event.ended && event.gate !== undefined) set.gate = event.gate;
-  if (event.progressText !== undefined) set.progressText = event.progressText ? event.progressText.slice(0, 200) : null;
-  if (event.error) set.progressText = event.error.slice(0, 200);
-  if (typeof event.fieldsTotal === 'number') set.fieldsTotal = Math.max(0, Math.min(1000, Math.round(event.fieldsTotal)));
-  if (typeof event.fieldsDone === 'number') set.fieldsDone = Math.max(0, Math.min(1000, Math.round(event.fieldsDone)));
-  if (event.node) set.node = event.node.slice(0, 120);
-  if (event.egressIp !== undefined) set.egressIp = event.egressIp ? event.egressIp.slice(0, 64) : null;
-  if (event.viewer) set.viewers = mergeViewer(row.viewers ?? [], event.viewer, now.toISOString());
-  const [saved] = await db.update(liveBrowserSessions).set(set).where(eq(liveBrowserSessions.id, id)).returning();
-  return saved ?? row;
+  const row = await systemGetLiveSession(id);
+  return row ? { before: row, after: row } : null;
 }
 
-/** Ends an open session from Suite's side (stop route, reaper, failed start). */
-export async function systemEndSession(id: string, reason: LiveSessionEndReason, progressText?: string): Promise<void> {
-  await db
-    .update(liveBrowserSessions)
-    .set({ status: endStatusFor(reason), endReason: reason, endedAt: new Date(), gate: null, ...(progressText ? { progressText: progressText.slice(0, 200) } : {}) })
-    .where(and(eq(liveBrowserSessions.id, id), inArray(liveBrowserSessions.status, OPEN)));
+/** `systemApplySessionEventChange`, answering only the saved row. */
+export async function systemApplySessionEvent(id: string, event: SessionEvent, now = new Date()): Promise<LiveSessionRow | null> {
+  const change = await systemApplySessionEventChange(id, event, now);
+  return change?.after ?? null;
+}
+
+/**
+ * Ends an open session from Suite's side (stop route, reaper, failed start). Returns the row
+ * before and after when this call closed it, or null when it was already closed or missing, so
+ * the caller writes the end to the audit exactly once.
+ */
+export async function systemEndSession(id: string, reason: LiveSessionEndReason, progressText?: string): Promise<LiveSessionChange | null> {
+  for (let attempt = 0; attempt < CAS_TRIES; attempt += 1) {
+    const row = await systemGetLiveSession(id);
+    if (!row || !LIVE_SESSION_OPEN.has(row.status as LiveSessionStatus)) return null;
+    const [saved] = await db
+      .update(liveBrowserSessions)
+      .set({ status: endStatusFor(reason), endReason: reason, endedAt: new Date(), gate: null, ...(progressText ? { progressText: progressText.slice(0, 200) } : {}) })
+      .where(and(eq(liveBrowserSessions.id, id), eq(liveBrowserSessions.status, row.status)))
+      .returning();
+    if (saved) return { before: row, after: saved };
+  }
+  return null;
+}
+
+/**
+ * The person who started a session, as the actor of its audit events. Unlike
+ * `systemSessionOwnerContext` it does not ask whether they may still act: an audit row about a
+ * session must be written even after its owner was switched off. Null when nobody started it.
+ */
+export async function systemSessionAuditActor(row: Pick<LiveSessionRow, 'startedBy'>): Promise<AuthContext | null> {
+  if (!row.startedBy) return null;
+  const [p] = await db
+    .select({ id: profiles.id, email: profiles.email, name: profiles.name, role: profiles.role })
+    .from(profiles)
+    .where(eq(profiles.id, row.startedBy))
+    .limit(1);
+  if (!p || !isValidDbRole(p.role)) return null;
+  return { userId: p.id, email: p.email ?? '', name: p.name?.trim() || p.email?.split('@')[0] || 'User', role: p.role as AuthContext['role'] };
 }

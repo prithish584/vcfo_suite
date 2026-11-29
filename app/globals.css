@@ -2663,6 +2663,18 @@ html[data-reduce-motion="true"] .discrete-panel {
   .surface, section { break-inside: avoid; box-shadow: none !important; }
 }
 
+/* Ask VCFO "Open as page" (/ask/answer/<id>): A4 with a plain margin, one block never split. */
+@page ask-answer {
+  size: A4;
+  margin: 14mm 14mm 16mm;
+}
+@media print {
+  .ask-print-page { page: ask-answer; font-size: 12px; }
+  .ask-print-page [data-block] { break-inside: avoid; }
+  .ask-print-page a { color: inherit; text-decoration: none; }
+  .ask-print-page * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
 /* GL-01: the card a notification points at is highlighted for two seconds (NotifiedHighlight). */
 .notified-flash {
   border-radius: 10px;

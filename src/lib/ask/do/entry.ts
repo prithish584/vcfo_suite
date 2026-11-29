@@ -127,7 +127,7 @@ export async function pendingDoRun(ctx: AuthContext, conversationId: string | nu
 }
 
 /** The record on screen, so "this client" means something to the router and its people can be masked. */
-export async function pageContext(ctx: AuthContext, page: DoWorkRequest['page']): Promise<{ line: string; people: KnownPerson[] } | null> {
+export async function pageContext(ctx: AuthContext, page: DoWorkRequest['page']): Promise<{ line: string; people: KnownPerson[]; engagementId: string } | null> {
   const match = page?.path ? /\/(?:projects|engagements|clients)\/([^/?#]+)(?:\/step\/([^/?#]+))?/.exec(page.path) : null;
   if (!match) return null;
   const key = decodeURIComponent(match[1]!);
@@ -138,6 +138,7 @@ export async function pageContext(ctx: AuthContext, page: DoWorkRequest['page'])
   return {
     line: `The person is looking at ${row.companyName}${step ? `, step "${step.title}"` : ''}.`,
     people: knownPeopleFromState(checklistStateFromRow(row)),
+    engagementId: row.id,
   };
 }
 

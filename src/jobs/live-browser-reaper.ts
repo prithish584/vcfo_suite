@@ -2,7 +2,8 @@ import { inngest } from './client';
 import { PAUSED, skipWhenPaused, withRunNow } from '@/jobs/dev-controls';
 import { demoEnabled, runInDemo, runInMain } from '@/db/demo-scope';
 import { systemAgentSettings } from '@/db/repositories/agent-settings';
-import { systemEndSession, systemListOpenSessions, type LiveSessionRow } from '@/db/repositories/live-browser-sessions';
+import { systemEndSession, systemListOpenSessions, systemSessionAuditActor, type LiveSessionRow } from '@/db/repositories/live-browser-sessions';
+import { auditLiveSessionChange } from '@/lib/live-browser/audit';
 import { brokerPost } from '@/lib/live-browser/broker-client';
 import { browserConfigured } from '@/lib/card-agents/config';
 import type { AgentSettings } from '@/lib/card-agents/settings';
@@ -47,7 +48,9 @@ async function sweep(now: Date): Promise<{ checked: number; ended: number }> {
     }
     if (!reason) continue;
     if (configured) await brokerPost(`/sessions/${row.id}/stop`, { sessionId: row.id, reason }).catch(() => null);
-    await systemEndSession(row.id, reason, NOTE[reason]);
+    const change = await systemEndSession(row.id, reason, NOTE[reason]);
+    // B1: the end (expired, failed, cancelled) once, as the person who started the session.
+    if (change) await auditLiveSessionChange(await systemSessionAuditActor(change.after), change, 'reaper');
     ended += 1;
   }
   return { checked: open.length, ended };

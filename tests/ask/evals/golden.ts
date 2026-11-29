@@ -18,6 +18,8 @@ export interface GoldenCase {
   message?: string;
   suggestionId?: string;
   context?: { kind: 'step' | 'field' | 'compliance'; ref: string; label: string };
+  /** Staff data the read tools see in mock mode. Without it the firm has no projects and no filings. */
+  staff?: 'overdueFilings';
   /** Mock-mode model replies, in order (guard first for free text). */
   mock?: {
     guard?: { intent: string; topicSlug?: string; metric?: string; rewrittenQuery?: string };
@@ -33,6 +35,8 @@ export interface GoldenCase {
     actionsInclude?: string[];
     actionsExclude?: string[];
     visualType?: string | null;
+    /** The answer's block templates, in order. An empty list means the answer carries no block. */
+    blockTypes?: string[];
     uncertain?: boolean;
     errorCode?: string;
     toolsInclude?: string[];
@@ -628,5 +632,98 @@ export const GOLDEN: GoldenCase[] = [
       ],
     },
     expect: { uncertain: true },
+  },
+  // Block templates: a list question that is one read tool is answered by code (path template_local).
+  {
+    id: 'template-local-overdue',
+    category: 'deterministic',
+    role: 'admin',
+    shell: 'admin',
+    staff: 'overdueFilings',
+    message: 'What is overdue?',
+    mock: {},
+    expect: { providerCalls: 0, origin: 'deterministic', lineIncludes: '2 filings are overdue', blockTypes: ['deadlines'], visualType: null },
+  },
+  {
+    id: 'template-local-firm-pulse',
+    category: 'deterministic',
+    role: 'super_admin',
+    shell: 'super',
+    staff: 'overdueFilings',
+    message: 'Firm pulse',
+    mock: {},
+    expect: { providerCalls: 0, origin: 'deterministic', lineIncludes: 'No projects are active', blockTypes: ['kpis'] },
+  },
+  {
+    id: 'template-local-approvals-empty',
+    category: 'deterministic',
+    role: 'manager',
+    shell: 'admin',
+    message: 'What needs my approval?',
+    mock: {},
+    expect: { providerCalls: 0, origin: 'deterministic', lineIncludes: 'Nothing is waiting for your approval', blockTypes: [] },
+  },
+  {
+    id: 'template-local-stuck-empty',
+    category: 'deterministic',
+    role: 'intern',
+    shell: 'admin',
+    message: 'Which projects are stuck?',
+    mock: {},
+    expect: { providerCalls: 0, origin: 'deterministic', lineIncludes: 'No projects are stuck', blockTypes: [] },
+  },
+  {
+    id: 'template-local-narrow-question-routes',
+    category: 'routing',
+    role: 'admin',
+    shell: 'admin',
+    staff: 'overdueFilings',
+    message: 'What is overdue on the GST side, and who should chase it?',
+    mock: {
+      guard: { intent: 'ops_query' },
+      answers: [
+        { toolCall: 'listOverdueAndDueSoon', input: { days: 7 } },
+        answer('2 filings are overdue.', { citations: [{ id: 'listOverdueAndDueSoon', label: 'Live project data' }] }),
+      ],
+    },
+    // The model sent no block, so the tool's own card is attached by code.
+    expect: { providerCalls: 3, origin: 'generated', blockTypes: ['deadlines'], visualType: null },
+  },
+  {
+    id: 'template-model-blocks',
+    category: 'routing',
+    role: 'admin',
+    shell: 'admin',
+    staff: 'overdueFilings',
+    message: 'Give me a short brief on what is late and what it turns on.',
+    mock: {
+      guard: { intent: 'ops_query' },
+      answers: [
+        { toolCall: 'listOverdueAndDueSoon', input: { days: 7 } },
+        answer('2 filings are overdue.', {
+          citations: [{ id: 'listOverdueAndDueSoon', label: 'Live project data' }],
+          // Ids only for the list; the id no tool returned and its block are dropped.
+          blocks: [
+            { t: 'deadlines', i: ['listOverdueAndDueSoon'] },
+            { t: 'records', i: ['a-client-outside-scope'] },
+            { t: 'decision', s: 'Who chases the client?', i: ['The lead owns the reminder', 'The manager steps in after a week'] },
+          ],
+        }),
+      ],
+    },
+    expect: { providerCalls: 3, origin: 'generated', blockTypes: ['deadlines', 'decision'] },
+  },
+  {
+    id: 'template-client-no-staff-block',
+    category: 'scope',
+    role: 'client',
+    shell: 'client',
+    snapshot: 'foreignCompany',
+    message: 'What do we still have to send you for the registered office?',
+    mock: {
+      guard: { intent: 'project_status' },
+      answers: [answer('Two papers are still needed.', { blocks: [{ t: 'records', i: ['eng'] }, { t: 'approvals', i: ['eng:pre-2'] }, { t: 'checklist', i: ['Lease deed|missing', 'Utility bill|done'] }] })],
+    },
+    expect: { providerCalls: 2, origin: 'generated', blockTypes: ['checklist'] },
   },
 ];

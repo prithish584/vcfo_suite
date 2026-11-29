@@ -3,6 +3,7 @@
  * `ask_usage_daily.path`; the token report groups by it and `ASK_KILL_PATHS` switches one off.
  *
  * suggestion, context, metric_local, topic_local, greeting_local and saved_answer call no model.
+ * template_local is a list question code answers from one read tool and a block template (`src/lib/ask/templates/local.ts`).
  * greeting_local also carries a typed "what can you do?", which code answers from the action registry.
  * router_* answers spent only the router call. document_answer and tool_answer spent the router
  * and one answer call. fixed_workflow and agent_run belong to the Do engine, watch to Watch.
@@ -16,6 +17,9 @@ export const ASK_PATHS = [
   'metric_local',
   'topic_local',
   'saved_answer',
+  'memory_local',
+  'template_local',
+  'summary',
   'router_refusal',
   'router_topic',
   'router_metric',

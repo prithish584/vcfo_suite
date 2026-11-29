@@ -20,6 +20,8 @@ const messages: Array<{ text: string; answer: { changesetId?: string; runId?: st
 let modelUsage = 10;
 let nextId = 0;
 
+// No taught rule is in play in these tests; without this the code would try a real database read.
+vi.mock('@/db/repositories/ask-memories', () => ({ listMemoriesForPrompt: async () => [], proposeMemory: async () => null, listMyMemories: async () => [], deleteMyMemory: async () => false }));
 vi.mock('@/db/repositories/ask-runs', () => ({
   askRunActor: async () => (actor ? { ctx: actor.ctx, run: { ...run } } : null),
   updateAskRun: async (ctx: AuthContext, _id: string, patch: Record<string, unknown>) => {

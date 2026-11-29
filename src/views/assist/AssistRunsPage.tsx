@@ -30,6 +30,7 @@ import { toastError, toastSuccess } from '@/lib/toast-errors';
 import { runAwaitsAttestation } from '@/lib/assist-agents/attestation';
 import { AgentMark, AgentStateChip, ROUTE_LABEL, fieldsPercent } from '@/views/agents/agent-run-parts';
 import { AgentRunDetail } from '@/views/agents/AgentRunDetail';
+import { ApprovalsInbox } from '@/views/agents/ApprovalsInbox';
 import { AssistRunDetail } from './AssistRunDetail';
 
 /**
@@ -321,6 +322,8 @@ export default function AssistRunsPage() {
           </span>
         ) : null}
       </DashHero>
+
+      <ApprovalsInbox runs={runs} />
 
       <DashSection title="Recent runs" meta={listQuery.isLoading ? undefined : runs.length} flush>
         <div className="flex flex-wrap items-center gap-2 border-b border-line-soft px-4 py-2.5 md:px-5" role="group" aria-label="Filters">

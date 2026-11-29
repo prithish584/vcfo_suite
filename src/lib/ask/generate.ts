@@ -4,6 +4,8 @@ import { ASK_PLAYBOOK } from '@/data/ask/playbook';
 import { ANSWER_ACTIONS, type AnswerDepth, type AskShell, type ProjectSnapshot } from '@/data/ask/schema';
 import { addLlmUsage, NO_LLM_USAGE, type LlmMessage, type LlmProvider, type LlmSystemBlock, type LlmTool, type LlmUsage } from '@/lib/ask/provider';
 import type { RetrievedSource } from '@/lib/ask/retrieve';
+import type { ToolResultRecord } from '@/lib/ask/templates/define';
+import { templateIdsForShell, templatePrompt } from '@/lib/ask/templates/registry';
 import type { ValidationResult } from '@/lib/ask/validate';
 
 /**
@@ -14,7 +16,7 @@ import type { ValidationResult } from '@/lib/ask/validate';
  * results are echoed back unchanged.
  */
 
-const RENDER_ANSWER = 'render_answer';
+export const RENDER_ANSWER = 'render_answer';
 /** The citation id of the project snapshot; suggestions cite the same id. */
 export const SNAPSHOT_SOURCE_ID = 'getProjectSnapshot';
 const MAX_ROUNDS = 5;
@@ -37,8 +39,8 @@ const CLIENT_PLACES =
 const STAFF_PLACES =
   '{"to":"project","engagementId"}, {"to":"projectStep","engagementId","stepId"}, {"to":"approvals"}, {"to":"compliance","filter"?:"overdue|dueSoon"}, {"to":"composeReminder","engagementId","subject"?,"body"?}';
 
-/** Only the shapes this shell may use, so neither persona pays for the other's. */
-function renderAnswerTool(shell: AskShell): LlmTool {
+/** Only the shapes this shell may use, so neither persona pays for the other's. The agent loop closes with it too. */
+export function renderAnswerTool(shell: AskShell): LlmTool {
   const client = shell === 'client';
   return {
     name: RENDER_ANSWER,
@@ -49,6 +51,20 @@ function renderAnswerTool(shell: AskShell): LlmTool {
         line: { type: 'string', description: 'The plain-English answer, 1-3 short sentences, in the user language' },
         ...(client ? { why: { type: 'string', description: 'Why it matters to them, 1-2 sentences' } } : {}),
         visual: { type: 'object', description: 'Optional visual, one of the allowed shapes' },
+        blocks: {
+          type: 'array',
+          maxItems: 4,
+          description: 'Optional answer blocks, filled from the templates in the system prompt. Record lists take ids only.',
+          items: {
+            type: 'object',
+            properties: {
+              t: { type: 'string', enum: templateIdsForShell(shell) },
+              s: { type: 'string' },
+              i: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['t'],
+          },
+        },
         citations: {
           type: 'array',
           items: {
@@ -128,17 +144,22 @@ export interface GenerateInput {
   snapshot: ProjectSnapshot | null;
   sources: readonly RetrievedSource[];
   history: ReadonlyArray<{ sender: 'user' | 'assistant'; text: string }>;
-  /** The router's standalone rewrite, so only the last two turns of history need to come along. */
+  /** The router's standalone rewrite. The last few turns come along, each cut to a length. */
   message: string;
   language: string;
   depth: AnswerDepth;
   decision: boolean;
   tools: ReadonlyArray<{ definition: LlmTool; run: (input: Record<string, unknown>) => Promise<unknown> }>;
-  validate: (raw: unknown, toolResultTexts: readonly string[]) => ValidationResult;
+  /** `toolResults` holds this turn's raw tool results, so the caller can fill answer blocks from them. */
+  validate: (raw: unknown, toolResultTexts: readonly string[], toolResults: readonly ToolResultRecord[]) => ValidationResult;
   /** Input plus output tokens this answer may spend across its rounds. */
   maxTotalTokens: number;
   /** Staff only: what the chat reads and may change for this role (`staffCapabilityText`). */
   capabilities?: string;
+  /** What the chat was taught (`formatMemoriesForPrompt`): firm rules are `stable`, the rest is `turn`. */
+  memory?: { stable: string; turn: string };
+  /** The rolling summary of the turns before the recent ones, written by the `ask-summarise` job. */
+  summary?: string | null;
 }
 
 export interface GenerateOutput {
@@ -146,6 +167,8 @@ export interface GenerateOutput {
   model: string;
   toolCalls: Array<{ name: string; args: unknown }>;
   toolResultTexts: string[];
+  /** Each read tool call of the turn with the object it returned, in call order. */
+  toolResults: ToolResultRecord[];
   usage: LlmUsage;
 }
 
@@ -155,16 +178,28 @@ function escapeSource(text: string): string {
   return text.replace(/<\/?source[^>]*>/gi, '');
 }
 
+/** Recent turns sent with a question. Older turns reach the model through the conversation summary. */
+export const HISTORY_TURNS = 6;
+const HISTORY_TURN_CHARS = 1200;
+
 function buildSystem(
-  input: Pick<GenerateInput, 'shell' | 'firmName' | 'snapshot' | 'sources' | 'depth' | 'language' | 'decision' | 'capabilities'>,
+  input: Pick<GenerateInput, 'shell' | 'firmName' | 'snapshot' | 'sources' | 'depth' | 'language' | 'decision' | 'capabilities' | 'memory' | 'summary'>,
 ): LlmSystemBlock[] {
   const stable = [
     personaBlock(input.shell, input.firmName, input.capabilities),
     rulesBlock(input.shell),
     'Firm playbook:',
     ASK_PLAYBOOK,
-  ].join('\n\n');
+    // The template list depends only on the shell, so it is cached with the rest of the prefix.
+    templatePrompt(input.shell),
+    // Firm rules are the same for everyone, so they stay inside the cached prefix.
+    input.memory?.stable ?? '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
   const turn = [
+    input.memory?.turn ?? '',
+    input.summary ? `Earlier in this conversation:\n${input.summary}` : '',
     input.snapshot ? `Project snapshot (the user's own project, id ${SNAPSHOT_SOURCE_ID}):\n${JSON.stringify(input.snapshot)}` : '',
     input.sources.length > 0
       ? `Sources:\n${input.sources
@@ -191,14 +226,16 @@ function buildSystem(
 export async function generateAnswer(input: GenerateInput): Promise<GenerateOutput> {
   const toolCalls: GenerateOutput['toolCalls'] = [];
   const toolResultTexts: string[] = [];
+  const toolResults: ToolResultRecord[] = [];
   let usage = NO_LLM_USAGE;
   let model = input.model;
   const byName = new Map(input.tools.map((t) => [t.definition.name, t]));
-  const tools = [...input.tools.map((t) => t.definition), renderAnswerTool(input.shell)];
+  // The breakpoint on the last tool caches the whole tool list, which is the same for every turn of a shell.
+  const tools: LlmTool[] = [...input.tools.map((t) => t.definition), { ...renderAnswerTool(input.shell), cache_control: { type: 'ephemeral' } }];
   const system = buildSystem(input);
 
   const messages: LlmMessage[] = [
-    ...input.history.slice(-2).map((m) => ({ role: m.sender, content: m.text }) as LlmMessage),
+    ...input.history.slice(-HISTORY_TURNS).map((m) => ({ role: m.sender, content: m.text.slice(0, HISTORY_TURN_CHARS) }) as LlmMessage),
     { role: 'user', content: input.message },
   ];
   // The API needs a user turn first and alternating roles are merged; drop a leading assistant turn.
@@ -219,7 +256,7 @@ export async function generateAnswer(input: GenerateInput): Promise<GenerateOutp
     usage = addLlmUsage(usage, response.usage);
 
     if (usage.inputTokens + usage.outputTokens >= input.maxTotalTokens) {
-      return { result: { ok: false, errors: ['answer budget'], overBudget: true }, model, toolCalls, toolResultTexts, usage };
+      return { result: { ok: false, errors: ['answer budget'], overBudget: true }, model, toolCalls, toolResultTexts, toolResults, usage };
     }
     if (response.stopReason === 'max_tokens') {
       maxTokens *= 2;
@@ -227,7 +264,7 @@ export async function generateAnswer(input: GenerateInput): Promise<GenerateOutp
     }
 
     if (response.stopReason === 'refusal') {
-      return { result: { ok: false, errors: ['model refused'], refused: true }, model, toolCalls, toolResultTexts, usage };
+      return { result: { ok: false, errors: ['model refused'], refused: true }, model, toolCalls, toolResultTexts, toolResults, usage };
     }
 
     messages.push({ role: 'assistant', content: response.content });
@@ -242,6 +279,7 @@ export async function generateAnswer(input: GenerateInput): Promise<GenerateOutp
         model,
         toolCalls,
         toolResultTexts,
+        toolResults,
         usage,
       };
     }
@@ -251,7 +289,7 @@ export async function generateAnswer(input: GenerateInput): Promise<GenerateOutp
     for (const use of uses) {
       if (use.type !== 'tool_use') continue;
       if (use.name === RENDER_ANSWER) {
-        const verdict = input.validate(use.input, toolResultTexts);
+        const verdict = input.validate(use.input, toolResultTexts, toolResults);
         if (verdict.ok || retried) {
           final = verdict;
           results.push({ type: 'tool_result', tool_use_id: use.id, content: 'ok' });
@@ -274,17 +312,19 @@ export async function generateAnswer(input: GenerateInput): Promise<GenerateOutp
         continue;
       }
       try {
-        const text = JSON.stringify(await tool.run(args));
+        const value = await tool.run(args);
+        const text = JSON.stringify(value);
         toolResultTexts.push(text);
+        toolResults.push({ name: use.name, input: args, result: value });
         results.push({ type: 'tool_result', tool_use_id: use.id, content: text });
       } catch (error) {
         console.warn('[ask-vcfo] tool failed', use.name, error);
         results.push({ type: 'tool_result', tool_use_id: use.id, is_error: true, content: 'Tool failed' });
       }
     }
-    if (final) return { result: final, model, toolCalls, toolResultTexts, usage };
+    if (final) return { result: final, model, toolCalls, toolResultTexts, toolResults, usage };
     // All tool results of one turn go back in a single user message.
     messages.push({ role: 'user', content: results });
   }
-  return { result: { ok: false, errors: ['tool loop limit'] }, model, toolCalls, toolResultTexts, usage };
+  return { result: { ok: false, errors: ['tool loop limit'] }, model, toolCalls, toolResultTexts, toolResults, usage };
 }

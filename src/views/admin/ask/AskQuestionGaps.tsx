@@ -58,6 +58,9 @@ export default function AskQuestionGaps() {
           <PageBackCluster className="min-w-0 flex-[1_1_240px]">
             <h1 className="text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">Question gaps</h1>
           </PageBackCluster>
+          <Link href="/app/admin/ask-vcfo/teach" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+            Teach
+          </Link>
           <Link href="/app/admin/ask-vcfo/sources" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
             Sources
           </Link>

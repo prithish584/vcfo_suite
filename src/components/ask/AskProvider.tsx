@@ -24,7 +24,8 @@ import {
   uploadDrop,
   type StoredMessage,
 } from '@/hooks/ask/ask-api';
-import { isRunActive, useAskRun } from '@/hooks/ask/use-ask-run';
+import { askRunKey, isRunActive, useAskRun } from '@/hooks/ask/use-ask-run';
+import type { DropRunView } from '@/lib/ask/drop/types';
 import { useAskStatus } from '@/hooks/ask/use-ask-status';
 import { dispatchFillStart, fillStartOf, readFillMode, serverFillMode } from './fill/fill-mode';
 import { useFillState } from './fill/fill-store';
@@ -83,6 +84,8 @@ function toThread(messages: StoredMessage[]): ThreadItem[] {
 
 const HISTORY_MAX = 40;
 const ECHO_MAX = 1_000;
+/** How long the panel waits for an agent run to pick up a decided card before it stops polling. */
+const RESUME_WAIT_MS = 60_000;
 
 function historyKey(userId: string | null | undefined) {
   return `vcfo.ask.history.${userId ?? 'anon'}`;
@@ -242,9 +245,42 @@ export function AskProvider({ children }: { children: ReactNode }) {
   // The drop's progress. When the job stops working (cards ready, a question, done or failed), the
   // thread is read again from the server so the closing answer and its cards appear. A chat
   // message still streaming is left to finish first, so its bubble is not lost.
-  const runQuery = useAskRun(activeRunId);
+  //
+  // An agent run whose card was just decided still says `waiting_approval` until its job picks the
+  // decision up, so `resume` keeps the poll going while the run shows the same waiting message. A run
+  // that pauses on a second card writes a new message and settles as usual; `RESUME_WAIT_MS` caps the
+  // wait when the job never wakes.
+  const [resume, setResume] = useState<{ runId: string; answerMessageId: string | null | undefined } | null>(null);
+  useEffect(() => {
+    if (!resume) return;
+    const timer = setTimeout(() => setResume(null), RESUME_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [resume]);
+  const pollActive = useCallback(
+    (data: DropRunView | null | undefined) =>
+      isRunActive(data) ||
+      Boolean(
+        resume &&
+          data &&
+          data.id === resume.runId &&
+          data.status === 'waiting_approval' &&
+          (resume.answerMessageId === undefined || data.answerMessageId === resume.answerMessageId),
+      ),
+    [resume],
+  );
+  const resumeRun = useCallback(
+    (runId: string) => {
+      if (shell === 'client') return;
+      const cached = queryClient.getQueryData<DropRunView>(askRunKey(runId));
+      setResume({ runId, answerMessageId: cached?.answerMessageId });
+      setActiveRunId(runId);
+      void queryClient.invalidateQueries({ queryKey: askRunKey(runId) });
+    },
+    [queryClient, shell],
+  );
+  const runQuery = useAskRun(activeRunId, pollActive);
   const run = activeRunId ? (runQuery.data ?? null) : null;
-  const runSettled = Boolean(activeRunId) && ((runQuery.data && !isRunActive(runQuery.data)) || runQuery.isError);
+  const runSettled = Boolean(activeRunId) && ((runQuery.data && !pollActive(runQuery.data)) || runQuery.isError);
   const conversationRef = useRef(conversationId);
   useEffect(() => {
     conversationRef.current = conversationId;
@@ -266,6 +302,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
     if (!runSettled || busy) return;
     const cid = conversationId;
     setActiveRunId(null);
+    setResume(null);
     if (!cid) return;
     fetchConversation(cid)
       .then(({ messages }) => {
@@ -515,6 +552,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
       sendDrop,
       activeRunId,
       run,
+      resumeRun,
       showTopic,
       reset,
       history,
@@ -526,7 +564,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
       backPill,
       setBackPill,
     }),
-    [enabled, firmName, features, open, setOpen, toggle, shell, engagementId, preview, setPreview, thread, status, busy, conversationId, ask, sendDrop, activeRunId, run, showTopic, reset, history, openConversation, pageOpen, handoffDraft, backPill],
+    [enabled, firmName, features, open, setOpen, toggle, shell, engagementId, preview, setPreview, thread, status, busy, conversationId, ask, sendDrop, activeRunId, run, resumeRun, showTopic, reset, history, openConversation, pageOpen, handoffDraft, backPill],
   );
 
   return <AskContext.Provider value={value}>{children}</AskContext.Provider>;

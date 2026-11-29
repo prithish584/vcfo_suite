@@ -59,6 +59,74 @@ Playwright `e2e/ask-vcfo*.spec.ts` 19 tests.
 | GAP-4 Browser tests and screenshots | Built | `e2e/ask-vcfo.spec.ts`, `e2e/ask-vcfo-screens.spec.ts` | Demo users are the `db:seed-demo` set; the `@vcfo.local` users the spec names are not in the local database |
 | GAP-5 Documentation | Built | this file, `PHASE-0-RECON.md`, `docs/context/STATE.md` | |
 
+## 29 Nov 2026: memory and the learning loop (branch `feat/ask-memory`, not deployed)
+
+Phase 1 of `MEMORY-AND-AGENTS-PLAN.md` is built; Phase 1B (answer templates, contract in
+`src/data/ask/blocks.ts`) is in progress on the same branch. Migration `0074_ask_memory_loop`
+(additive) must be on RDS in both databases before deploy.
+
+| Item | Status | Where | Reason (Changed / Omitted) |
+|---|---|---|---|
+| Corrections become proposed memories (edited value, thumbs down with a reason, "remember that ...") | Built | `src/lib/ask/memory/capture.ts`, `chat.ts`, `src/lib/ask/pipeline.ts` | |
+| Review by a firm admin | Built | `/app/admin/ask-vcfo/teach`, `app/api/ask/admin/memories/route.ts` | |
+| Approved rules in the answer, the action picker and the document reader | Built | `src/lib/ask/generate.ts`, `do/pick-action.ts`, `do/run-context.ts`, `data-router/read.ts` | |
+| Conversation summary | Built | `src/lib/ask/memory/summary.ts`, `src/jobs/ask-summarise.ts` | |
+| Regression case per taught rule | Changed | `npm run eval:taught:live`, `tests/ask/evals/judge.ts` | A separate script, because `eval:live` runs with no database |
+| "Waiting on the client" draws a `records` block (path `template_local`, no model) | Built | `src/lib/ask/pipeline.ts` (step 3a before `localMatch`), `src/lib/ask/templates/local.ts` | |
+| "Open as page" on a staff answer with blocks, printable on A4 | Changed | `app/ask/answer/[messageId]/page.tsx`, `src/views/ask/AskAnswerPage.tsx`, `getAskAnswerForPage` | Browser print instead of `pdf-brief.ts`; see `MEMORY-DECISIONS.md` #8 |
+| Client scope, embeddings, a `memory.save` action, a "my notes" page | Omitted | `MEMORY-DECISIONS.md` | Each has a simpler replacement; the table lists how to undo it |
+
+Notes and gotchas: `docs/context/notes/ask-memory.md`.
+
+## 29 Nov 2026: Phase 2, the agent loop (branch `feat/ask-memory`, not deployed, off by default)
+
+Phase 2 of `MEMORY-AND-AGENTS-PLAN.md` (MASTER-PLAN layers 3 and 4). Behind
+`ASK_AGENT_LOOP_ENABLED` (default off; with it off nothing changes). No migration: `ask_runs`
+already had `kind`, `turns` and `state`.
+
+| Item | Status | Where | Reason (Changed / Omitted) |
+|---|---|---|---|
+| One orchestrator on `models.agent`, capped by `runMaxTurns` and the run's token budget | Built | `src/lib/ask/agent/loop.ts`, `run.ts` | Uses the provider seam (Bedrock India kept) and `createRunContext` for the budget, masking and rate limit, not the SDK Tool Runner |
+| Tools from the action registry and the read tool records, filtered by role and tier in code | Built | `src/lib/ask/agent/tools.ts` | The answer path in `pipeline.ts` still assembles its own list; switching it over is left |
+| Taught rules in the system prompt | Built | `src/lib/ask/agent/prompt.ts` | `recallMemories`: firm rules in the cached block, project and personal notes after it |
+| `memory.search`, `memory.propose` (cannot approve) | Built | `src/lib/ask/agent/tools.ts` (`memory_search`, `memory_propose`) | Dots are not allowed in tool names. A proposal is firm or project only, never a personal note (those approve at once) |
+| Durable run in Inngest, approval by `step.waitForEvent`, timeout cancels | Built | `src/jobs/ask-run.ts`, `src/lib/ask/agent/notify.ts`, `app/api/ask/changesets/[id]/decide/route.ts` | The changeset card is the approval UI; the card expires with the wait (`ASK_AGENT_APPROVAL_HOURS`, 24) |
+| Only do_work and open multi-step questions reach it; the cheap paths stay first | Built | `src/lib/ask/pipeline.ts` (`handToAgent`), `src/lib/ask/agent/route.ts` | do_work goes there only after the action picker and the data router both returned nothing |
+
+Notes and gotchas: `docs/context/notes/ask-agent.md`.
+
+## 29 Nov 2026: Phase 3, connector reads (branch `feat/ask-memory`, not deployed, not tried live)
+
+Phase 3 of `MEMORY-AND-AGENTS-PLAN.md`. No migration. The Outlook reads are behind
+`OUTLOOK_MAIL_READ_ENABLED` (default off).
+
+| Item | Status | Where | Reason (Changed / Omitted) |
+|---|---|---|---|
+| Twenty read tools: receivables, board meetings, Zoho, Tally, SharePoint, GSTZen, Outlook | Built | `src/lib/ask/tools/connectors/*`, `src/db/repositories/integrations/ask-zoho.ts`, `receivables/tally-ask.ts`, `src/lib/outlook/graph-read.ts` | Staff only; one list (`connectors/index.ts`) shared by the answer path and the agent loop |
+| Cards drawn by code from each tool's result | Built | `src/lib/ask/templates/from-connectors-*.ts`, `from-tools.ts`, `rows.ts` | A model `ledger` block may name a ledger tool instead of copying amounts |
+| `checkGstin` in the agent loop | Changed | `connectors/index.ts` (`NOT_FOR_AGENT_LOOP`) | It calls GSTZen and writes an audit event each time, so only the answer path offers it |
+| Intent-based tool filtering | Omitted | — | None existed; all connector tools are offered (about 3,500 more tokens, cached) |
+| Live test against Zoho, Tally, Graph and GSTZen | Omitted | — | Not allowed on this branch; every test stubs the outside call |
+
+Notes and gotchas: `docs/context/notes/ask-connectors.md`.
+
+## 29 Nov 2026: Phase 4, one chat commands every agent (branch `feat/ask-memory`, not deployed, mock mode only)
+
+Phase 4 of `MEMORY-AND-AGENTS-PLAN.md`. Loop files: `docs/specs/ask-vcfo/phase4/`. No new migration beyond 0074.
+
+| Item | Status | Where | Reason (Changed / Omitted) |
+|---|---|---|---|
+| One run contract over the four run tables | Built | `src/lib/agent-runs/` | |
+| Uniform controls (start, status, pause, resume, cancel) | Built | `src/lib/agent-runs/controls.ts` | Pause and resume only for live sessions; the other kinds refuse with a reason |
+| `agents.list`, `agents.status`, `agents.start`, `agents.cancel` (plus pause, resume) | Built | `src/lib/actions/agents/` | Start and cancel go on a review card (T2); pause and resume run at once (T1) |
+| Before I fill shown as a card in chat | Built | `before-start.ts`, `from-agent-runs.ts` (`beforeFillBlock`) | Changed: not stored on its own; the start card is the record, and the inbox lists it as a review card |
+| One approval inbox in chat and on the control room | Built | `src/db/repositories/approvals-inbox.ts`, `listApprovalsInbox` tool | |
+| agentRun block from a real run, with control buttons | Built | `from-agent-runs.ts`, `AgentRunBlock.tsx`, `POST /api/agent-runs/[id]/control` | Steps omitted: the tables hold no common step list |
+| Specialist playbooks | Built | `src/lib/ask/memory/specialist.ts` | |
+| Live-browser audit events | Built | `src/lib/live-browser/audit.ts`, `stop.ts` | |
+| Mock-mode end to end | Built (vitest) | `src/lib/agent-runs/e2e-mock.test.ts` | Playwright omitted: the action picker needs a real model |
+| Live run against the mock portal, the broker and a real model | Omitted | — | Not allowed on this branch |
+
 ## Known limits
 
 - Phase names are "SPICe+ Part A / Part B" for every legal form, including an

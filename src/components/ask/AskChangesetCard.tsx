@@ -7,6 +7,7 @@ import { decideChangeset, editChangesetRow, fetchChangeset, startFill, undoChang
 import type { ChangesetRowView, ChangesetView } from '@/lib/ask/changeset/view-types';
 import { ChangesetGroup } from './changeset/ChangesetGroup';
 import { ChangesetRow } from './changeset/ChangesetRow';
+import { useAskOptional } from './ask-context';
 import { dispatchFillStart, serverFillMode, useFillMode, useFillSpeed } from './fill/fill-mode';
 
 /**
@@ -49,7 +50,12 @@ function acceptAllLine(accepted: number, filling: boolean, left: ChangesetRowVie
 
 export function AskChangesetCard({ changesetId }: { changesetId: string }) {
   const queryClient = useQueryClient();
+  const ask = useAskOptional();
   const queryKey = ['ask', 'changeset', changesetId];
+  // A decided card that an agent run paused on: the panel polls that run again for its closing answer.
+  const resumeAgent = (view: ChangesetView) => {
+    if (view.agentRunId) ask?.resumeRun(view.agentRunId);
+  };
   const { data: card, error: loadError } = useQuery({ queryKey, queryFn: () => fetchChangeset(changesetId), retry: false });
   const [accepted, setAccepted] = useState<ReadonlySet<string>>(new Set());
   const [editing, setEditing] = useState<string | null>(null);
@@ -60,6 +66,7 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
     onSuccess: (view) => {
       queryClient.setQueryData(queryKey, view);
       setEditing(null);
+      resumeAgent(view);
     },
   });
   const [fillMode] = useFillMode();
@@ -78,6 +85,7 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
     mutationFn: async ({ ids, contentHash }: { ids: string[]; contentHash: string }) => {
       const view = await decideChangeset(changesetId, { contentHash, accept: ids });
       queryClient.setQueryData(queryKey, view);
+      resumeAgent(view);
       setAccepted(new Set());
       setEditing(null);
       const filling = fillWaiting(view);

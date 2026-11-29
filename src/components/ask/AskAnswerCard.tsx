@@ -12,6 +12,7 @@ import { clientStepHref } from '@/lib/client/client-overview';
 import { askProjectPath } from '@/lib/ask/resolve-href';
 import { reminderComposeHref } from '@/lib/ask/reminder';
 import { buttonVariants } from '@/components/ui/button-variants';
+import { Input } from '@/components/ui/input';
 import { Tag } from '@/components/ui/spectrum-chip';
 import { cn } from '@/lib/utils';
 import { isAiAnswer } from '@/lib/ask/ai-review';
@@ -21,6 +22,7 @@ import { AskReviewRequest } from './AskReviewRequest';
 import { AskLinkButton } from './AskLinkButton';
 import { TrustBadge } from './TrustBadge';
 import { VisualRenderer } from './visuals/VisualRenderer';
+import { BlockRenderer } from './visuals/blocks/BlockRenderer';
 
 const secondary = buttonVariants({ variant: 'secondary', size: 'sm' });
 
@@ -51,6 +53,9 @@ export function AskAnswerCard({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [vote, setVote] = useState<'up' | 'down' | null>(null);
+  const [voteId, setVoteId] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const [reasonSent, setReasonSent] = useState(false);
   if (!ask) return null;
   const client = ask.shell === 'client';
   const has = (a: AnswerEnvelope['actions'][number]) => answer.actions.includes(a);
@@ -60,6 +65,8 @@ export function AskAnswerCard({
   const hasLinks = Boolean(answer.links && answer.links.length > 0);
 
   const canVote = !ask.preview && answer.origin !== 'refusal';
+  // A staff answer with blocks opens as a clean page to print or save as PDF (owner only, see the route).
+  const pageHref = !client && !ask.preview && messageId && Array.isArray(answer.blocks) && answer.blocks.length > 0 ? `/ask/answer/${messageId}` : null;
   // Every model-written answer says so; a client can send it to their CA for review.
   const ai = isAiAnswer(answer);
   const canRequestReview = ai && client && !ask.preview && Boolean(ask.engagementId);
@@ -70,7 +77,22 @@ export function AskAnswerCard({
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ vote: v, messageId: messageId ?? undefined, question: lastQuestion, answer: answer.line }),
-    }).catch(() => undefined);
+    })
+      .then((res) => (res.ok ? (res.json() as Promise<{ id?: string }>) : null))
+      .then((saved) => setVoteId(saved?.id ?? null))
+      .catch(() => undefined);
+  };
+  // Staff can say what was wrong. The reason goes to the firm admins as a rule to review.
+  const sendReason = () => {
+    if (!voteId || reason.trim().length < 4) return;
+    void fetch('/api/ask/feedback', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: voteId, reason: reason.trim() }),
+    })
+      // The thanks line shows only once the reason is saved; on a failure the box stays so it can be sent again.
+      .then((res) => setReasonSent(res.ok))
+      .catch(() => undefined);
   };
 
   const changeDepth = (depth: 'simple' | 'detail') => {
@@ -89,6 +111,7 @@ export function AskAnswerCard({
       {ai && <AiNotice firmName={ask.firmName} />}
 
       {answer.visual && <VisualRenderer visual={answer.visual} />}
+      <BlockRenderer blocks={answer.blocks} />
 
       {answer.why && client && (
         <div>
@@ -209,6 +232,12 @@ export function AskAnswerCard({
             Draft reminder
           </Link>
         )}
+        {pageHref && (
+          <a href={pageHref} target="_blank" rel="noreferrer" className={secondary}>
+            Open as page
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        )}
       </div>
       {saveError && (
         <p role="alert" className="text-[12.5px] text-danger">
@@ -240,6 +269,33 @@ export function AskAnswerCard({
             <ThumbsDown className="h-3.5 w-3.5" strokeWidth={1.6} />
           </button>
         </div>
+      )}
+      {canVote && !client && vote === 'down' && voteId && (
+        <form
+          className="flex items-center gap-1.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            sendReason();
+          }}
+        >
+          {reasonSent ? (
+            <p className="text-[12.5px] text-ink-muted">Sent to the firm admins to review.</p>
+          ) : (
+            <>
+              <Input
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                maxLength={1000}
+                aria-label="What was wrong with this answer?"
+                placeholder="What was wrong?"
+                className="h-8 text-[13px]"
+              />
+              <button type="submit" className={secondary} disabled={reason.trim().length < 4}>
+                Send
+              </button>
+            </>
+          )}
+        </form>
       )}
 
       {answer.related && answer.related.length > 0 && (

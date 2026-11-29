@@ -1,0 +1,249 @@
+import 'server-only';
+
+import type { AuthContext } from '@/auth/guards';
+import type { AnswerEnvelope } from '@/data/ask/schema';
+import { getAskChangesetSummary } from '@/db/repositories/ask-changesets';
+import { appendAskMessage } from '@/db/repositories/ask-messages';
+import { askRunActor, createAskRun, lockAskRun, updateAskRun, type AskRunRow } from '@/db/repositories/ask-runs';
+import { systemRecordAskUsage } from '@/db/repositories/ask-usage';
+import type { JsonValue } from '@/lib/ask/changeset/types';
+import { defaultShellForRole } from '@/lib/ask/access';
+import { askBudgets, askConfig, askFlags } from '@/lib/ask/config';
+import { createRunContext, RUN_OVER_BUDGET_COPY } from '@/lib/ask/do/run-context';
+import { maskIdentityNumbers } from '@/lib/ask/mask';
+import { recallMemories } from '@/lib/ask/memory/chat';
+import { isSpecialistId, pickSpecialist } from '@/lib/ask/memory/specialist';
+import type { LlmProvider } from '@/lib/ask/provider';
+import { loadStaffData } from '@/lib/ask/tools/staff-data';
+import type { StaffData } from '@/lib/ask/tools/staff';
+import { templatePrompt } from '@/lib/ask/templates/registry';
+import { myDayBase } from '@/lib/my-day/gather';
+import { firmDisplayName } from '@/lib/shell/brand';
+import { agentAnswerTool, closingAnswer, type AgentAnswerDeps } from './answer';
+import { expireAgentCard } from './cancel';
+import { newLoopState, resumeWithDecision, runAgentTurns } from './loop';
+import { agentSystem } from './prompt';
+import { buildAgentTools } from './tools';
+import { AGENT_WORKFLOW, ASK_AGENT_RUN_EVENT, type AgentRunState, type AgentSegmentResult } from './types';
+
+/**
+ * The agent run as the job drives it. Each function is one Inngest step: it rebuilds the person's
+ * AuthContext from the run row (`askRunActor` reads the profile again), does its part and writes the
+ * status and the state back through the ask-runs repository. Nothing here keeps memory between
+ * steps; the run row is the only state.
+ *
+ *   start (chat)  ->  segment  ->  [card: waiting_approval]  ->  decided  ->  segment  -> ... -> done
+ *                                         |
+ *                                         +-- no decision within the window -> timed out -> cancelled
+ */
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
+
+const line = (text: string, extra: Partial<AnswerEnvelope> = {}): AnswerEnvelope => ({
+  line: maskIdentityNumbers(text).slice(0, 1200),
+  citations: [],
+  actions: [],
+  origin: 'work',
+  depth: 'normal',
+  ...extra,
+});
+
+export const AGENT_STARTED_COPY = 'I am working on this. You can close the panel; any change comes to you as a card first, and nothing is saved until you accept.';
+const NOT_STARTED_COPY = 'I could not start this just now. Please try again in a moment.';
+
+function readState(run: Pick<AskRunRow, 'state' | 'goal'>): AgentRunState {
+  const raw = (run.state ?? {}) as unknown as Partial<AgentRunState>;
+  return {
+    progress: raw.progress ?? { done: 0, total: 0, label: 'Starting…' },
+    files: [],
+    groups: [],
+    unplaced: [],
+    instruction: raw.instruction ?? run.goal,
+    ...(raw.answerMessageId ? { answerMessageId: raw.answerMessageId } : {}),
+    // Read back only when it is still a catalog task, so a stale or forged id reads no playbook.
+    ...(isSpecialistId(raw.specialist) ? { specialist: raw.specialist } : {}),
+    agent: raw.agent ?? newLoopState(run.goal),
+  };
+}
+
+const asJson = (state: AgentRunState) => state as unknown as JsonValue;
+
+/**
+ * Called by the chat for a request the cheap paths could not settle. Creates the run, locks it to
+ * the client on screen when there is one, and queues the job. Returns the line the chat shows, with
+ * the run id so the panel polls its progress; null when the loop is off or the person is a client.
+ */
+export async function startAgentRun(
+  ctx: AuthContext,
+  input: { conversationId: string | null; message: string; engagementId?: string | null; onScreen?: string | null; agentId?: string | null },
+): Promise<AnswerEnvelope | null> {
+  const flags = askFlags();
+  if (!flags.agentLoop || flags.killedPaths.has('agent_run') || ctx.role === 'client' || !input.conversationId) return null;
+  const goal = input.message.trim().slice(0, 2000);
+  const request = input.onScreen ? `${goal}\n\n(${input.onScreen})` : goal;
+  // The specialist: the one a caller names (agents.start), else the one the request names by its form.
+  const specialist = isSpecialistId(input.agentId) ? input.agentId : pickSpecialist(goal);
+  const state: AgentRunState = {
+    progress: { done: 0, total: askBudgets().runMaxTurns, label: 'Starting…' },
+    files: [],
+    groups: [],
+    unplaced: [],
+    instruction: goal,
+    ...(specialist ? { specialist } : {}),
+    agent: newLoopState(request),
+  };
+  const run = await createAskRun(ctx, {
+    conversationId: input.conversationId,
+    workflow: AGENT_WORKFLOW,
+    kind: 'agent',
+    goal,
+    budgetTokens: askBudgets().runMaxTokens,
+    state: asJson(state),
+  });
+  if (input.engagementId) await lockAskRun(ctx, run.id, input.engagementId).catch(() => false);
+  try {
+    const { inngest } = await import('@/jobs/client');
+    await inngest.send({ name: ASK_AGENT_RUN_EVENT, data: { runId: run.id, profileId: ctx.userId } });
+  } catch (error) {
+    console.error('[ask-agent] could not queue the run', error instanceof Error ? error.message : error);
+    await updateAskRun(ctx, run.id, { status: 'failed', error: 'not queued', finishedAt: new Date() });
+    return line(NOT_STARTED_COPY, { runId: run.id });
+  }
+  return line(AGENT_STARTED_COPY, { runId: run.id });
+}
+
+async function say(ctx: AuthContext, run: Pick<AskRunRow, 'conversationId'>, answer: AnswerEnvelope): Promise<string | null> {
+  if (!run.conversationId) return null;
+  const message = await appendAskMessage(ctx, run.conversationId, { sender: 'assistant', text: answer.line, answer, origin: 'work', path: 'agent_run' });
+  return message?.id ?? null;
+}
+
+/** One stretch of the loop: turns until it answers, needs a person, or reaches a cap. */
+export async function agentSegment(runId: string): Promise<AgentSegmentResult> {
+  const actor = await askRunActor(runId);
+  if (!actor || actor.run.kind !== 'agent') return { kind: 'skipped' };
+  const { ctx, run } = actor;
+  if (run.status !== 'running') return { kind: 'skipped' };
+  const now = new Date();
+  const config = askConfig();
+  const budgets = askBudgets();
+  const state = readState(run);
+  const runCtx = createRunContext({ ctx, run, now });
+
+  let staff: StaffData | null = null;
+  const tools = await buildAgentTools({
+    ctx,
+    runId,
+    conversationId: run.conversationId,
+    engagementId: run.engagementId,
+    agentId: state.specialist ?? null,
+    now,
+    approvalHours: budgets.agentApprovalHours,
+    loadStaff: async () => (staff ??= await loadStaffData(ctx, now)),
+  });
+  const shell = defaultShellForRole(ctx.role) ?? 'admin';
+  // Firm rules in the cached block; the specialist's playbook, the project's and the person's own notes after it.
+  const memory = await recallMemories(ctx, run.engagementId, state.specialist ?? null);
+  const system = agentSystem({ firmName: firmDisplayName(), today: now.toISOString().slice(0, 10), memory, templates: templatePrompt(shell) });
+  // The closing answer is checked like any chat answer, against this run's own read tool results.
+  const answerDeps: AgentAnswerDeps = { shell, readToolNames: tools.filter((t) => t.kind === 'read').map((t) => t.definition.name), linkBase: myDayBase(ctx.role) };
+  // Built on the first call, so a refusal (client data off, budget, no model) reaches the loop as a refusal.
+  const provider: LlmProvider = { name: 'agent', complete: async (req) => (await runCtx.provider()).complete(req) };
+
+  const { state: loop, outcome } = await runAgentTurns({
+    state: state.agent,
+    tools,
+    provider,
+    model: config.models.agent,
+    system,
+    maxTurns: budgets.runMaxTurns,
+    answer: agentAnswerTool(answerDeps),
+    // The panel polls the run row, so the label is written there. The loop's own state is written once, at the end.
+    onTurn: (turns, label) => updateAskRun(ctx, runId, { state: asJson({ ...state, progress: { done: turns, total: budgets.runMaxTurns, label } }) }),
+  });
+  const next: AgentRunState = { ...state, agent: loop, progress: { done: loop.turns, total: budgets.runMaxTurns, label: state.progress.label } };
+  await updateAskRun(ctx, runId, { turns: loop.turns });
+  const spend = runCtx.metered()?.spend() ?? [];
+  await systemRecordAskUsage('agent_run', spend).catch((error) => console.error('[ask-agent] usage not recorded', error));
+
+  // Phase 4: the person cancelled while this step worked. Say nothing more, and expire a card it just made.
+  const latest = await askRunActor(runId);
+  if (latest?.run.status === 'cancelled') {
+    if (outcome.kind === 'approval') await expireAgentCard(ctx, outcome.changesetId);
+    return { kind: 'skipped' };
+  }
+
+  const settle = async (answer: AnswerEnvelope, status: string, label: string, error?: string) => {
+    const messageId = await say(ctx, run, answer);
+    if (messageId) next.answerMessageId = messageId;
+    next.progress = { ...next.progress, label };
+    return runCtx.close(status, { state: asJson(next), ...(error ? { error } : {}) });
+  };
+
+  switch (outcome.kind) {
+    case 'approval':
+      await settle(line(outcome.line || 'I prepared this. Nothing changes until you accept.', { changesetId: outcome.changesetId }), 'waiting_approval', 'Waiting for you to decide the card');
+      return { kind: 'approval', changesetId: outcome.changesetId };
+    case 'done':
+      await settle(closingAnswer(outcome, loop.messages, answerDeps), 'done', 'Done');
+      return { kind: 'done' };
+    case 'max_turns':
+      await settle(line(`I stopped after ${loop.turns} steps, the most one request may take. What I prepared so far is kept.`), 'failed', 'Stopped at the step limit', 'turn limit');
+      return { kind: 'max_turns' };
+    case 'over_budget':
+      await settle(line(RUN_OVER_BUDGET_COPY), 'over_budget', 'Stopped at the budget');
+      return { kind: 'over_budget' };
+    case 'failed':
+      await settle(line(`I could not finish this. ${outcome.error}`), 'failed', 'Stopped', outcome.error);
+      return { kind: 'failed' };
+  }
+}
+
+/** What the person did with the card, as the paused tool's result. Read from the card itself, never from the event. */
+export function describeDecision(summary: { changeset: { status: string }; rows: ReadonlyArray<{ status: string }> } | null): string {
+  if (!summary) return 'The card is no longer available. Nothing was changed. Do not prepare it again unless the person asks.';
+  const count = (status: string) => summary.rows.filter((r) => r.status === status).length;
+  const { status } = summary.changeset;
+  if (status === 'rejected') return 'The person turned the card down. Nothing was changed. Do not prepare it again unless the person asks.';
+  if (status === 'expired') return 'The card expired before anyone decided it. Nothing was changed.';
+  return `The person decided the card (${status}). Applied: ${count('applied')}. Held: ${count('held')}. Failed: ${count('failed')}. Not accepted yet: ${count('proposed') + count('edited')}.`;
+}
+
+/** The card was decided: its outcome becomes the paused tool's result and the run carries on. */
+export async function agentDecided(runId: string, changesetId: string): Promise<'resumed' | 'skipped'> {
+  const actor = await askRunActor(runId);
+  if (!actor || actor.run.kind !== 'agent') return 'skipped';
+  const { ctx, run } = actor;
+  const state = readState(run);
+  if (run.status !== 'waiting_approval' || state.agent.pending?.changesetId !== changesetId) return 'skipped';
+  // As the run's owner, so the outcome is what the card says now.
+  const summary = await getAskChangesetSummary(ctx, changesetId).catch(() => null);
+  const next: AgentRunState = { ...state, agent: resumeWithDecision(state.agent, describeDecision(summary)), progress: { ...state.progress, label: 'Carrying on…' } };
+  await updateAskRun(ctx, runId, { status: 'running', state: asJson(next) });
+  return 'resumed';
+}
+
+/** No decision within the window: the run is cancelled and says so. The card expires with the window. */
+export async function agentTimedOut(runId: string): Promise<'cancelled' | 'skipped'> {
+  const actor = await askRunActor(runId);
+  if (!actor || actor.run.kind !== 'agent' || actor.run.status !== 'waiting_approval') return 'skipped';
+  const { ctx, run } = actor;
+  const state = readState(run);
+  const hours = askBudgets().agentApprovalHours;
+  const messageId = await say(ctx, run, line(`I waited ${hours} hours for a decision on the card, so I stopped this request. Nothing more was changed. Ask again when you are ready.`));
+  const next: AgentRunState = { ...state, ...(messageId ? { answerMessageId: messageId } : {}), progress: { ...state.progress, label: 'Cancelled: no decision in time' } };
+  await updateAskRun(ctx, runId, { status: 'cancelled', error: 'approval timed out', state: asJson(next), finishedAt: new Date() });
+  return 'cancelled';
+}
+
+/** The job gave up (retries spent, or too many pauses). */
+export async function failAgentRun(runId: string, error: unknown): Promise<void> {
+  const actor = await askRunActor(runId);
+  if (!actor || actor.run.kind !== 'agent') return;
+  const { ctx, run } = actor;
+  if (run.status === 'done' || run.status === 'cancelled' || run.status === 'failed') return;
+  const text = error instanceof Error ? error.message : String(error ?? 'failed');
+  await say(ctx, run, line('Something went wrong and I stopped this request. What I prepared so far is kept.')).catch(() => null);
+  await updateAskRun(ctx, runId, { status: 'failed', error: text, finishedAt: new Date() });
+}

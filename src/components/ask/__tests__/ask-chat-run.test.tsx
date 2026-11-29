@@ -137,3 +137,71 @@ describe('a fetch-then-fill whose fill answer arrives after the drop', () => {
     }
   });
 });
+
+describe('an agent run paused on a card', () => {
+  const AGENT_RUN = '33333333-3333-4333-8333-333333333333';
+  const CARD = '44444444-4444-4444-8444-444444444444';
+  const cardAnswer = { line: 'I prepared this. Nothing changes until you accept.', citations: [], actions: [], origin: 'work', depth: 'normal', changesetId: CARD };
+  const closing = { line: 'You turned the task down, so I left it.', citations: [], actions: [], origin: 'work', depth: 'normal' };
+  const view = {
+    id: CARD,
+    title: 'Acme: 1 task',
+    tier: 'T2',
+    recipients: [],
+    companyName: 'Acme',
+    engagementId: 'e1',
+    status: 'proposed',
+    contentHash: 'h'.repeat(64),
+    expiresAt: '2026-12-01T00:00:00.000Z',
+    canUndo: false,
+    rows: [
+      { id: 'r1', stepId: 's1', stepTitle: 'Tasks', label: 'Task', displayOld: '', displayNew: 'Call the bank', sensitive: false, source: 'Your message', checks: [], status: 'proposed', heldReason: null, error: null, canDecide: true, canAccept: true, needsLook: false, editable: false, inputType: 'text', groupKey: 'values', groupTitle: 'Tasks', groupKind: 'values', sourceFile: null },
+    ],
+    groups: [],
+  };
+
+  it('polls the run again after the card is decided and shows the closing answer without reopening the chat', async () => {
+    let decided = false;
+    let pollsAfter = 0;
+    const runView = (status: string, answerMessageId: string) => ({ id: AGENT_RUN, status, progress: { done: 1, total: 12, label: 'Carrying on…' }, files: [], groups: [], unplaced: [], answerMessageId });
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === '/api/ask/chat') return Promise.resolve(new Response(JSON.stringify({ type: 'answer', conversationId: 'c1', messageId: 'm1', answer: cardAnswer }) + '\n', { status: 200 }));
+      if (url === `/api/ask/changesets/${CARD}/decide` && init?.method === 'POST') {
+        decided = true;
+        return Promise.resolve(new Response(JSON.stringify({ ...view, status: 'rejected', agentRunId: AGENT_RUN }), { status: 200 }));
+      }
+      if (url === `/api/ask/changesets/${CARD}`) return Promise.resolve(new Response(JSON.stringify(decided ? { ...view, status: 'rejected' } : view), { status: 200 }));
+      if (url.startsWith(`/api/ask/runs/${AGENT_RUN}`)) {
+        // The job has not picked the decision up on the first poll: the run still waits, with the same message.
+        pollsAfter += 1;
+        const body = pollsAfter === 1 ? runView('waiting_approval', 'm1') : runView('done', 'm2');
+        return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+      }
+      if (url === '/api/ask/conversations/c1') {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              messages: [
+                { id: 'u1', sender: 'user', text: 'make a task for each director', answer: null },
+                { id: 'm1', sender: 'assistant', text: cardAnswer.line, answer: cardAnswer },
+                { id: 'm2', sender: 'assistant', text: closing.line, answer: closing },
+              ],
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.startsWith('/api/ask/conversations?')) return Promise.resolve(new Response(JSON.stringify({ conversations: [], hasMore: false }), { status: 200 }));
+      return Promise.resolve(new Response('{}', { status: 404 }));
+    });
+    render(wrap(<AskShellMount userRole="admin"><AskFullPage /></AskShellMount>));
+    const box = await screen.findByPlaceholderText('Ask, paste details, or drop files or a folder…');
+    fireEvent.change(box, { target: { value: 'make a task for each director' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByText(cardAnswer.line);
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    expect(await screen.findByText(closing.line, undefined, { timeout: 8_000 })).toBeInTheDocument();
+    // It kept polling through the still-waiting answer, then stopped once the run was done.
+    expect(pollsAfter).toBe(2);
+  }, 15_000);
+});

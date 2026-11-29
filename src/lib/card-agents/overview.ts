@@ -10,10 +10,11 @@ import { manualMinutesFor } from './minutes-saved';
  * repository (`src/db/repositories/agent-runs-overview.ts`) reads the rows in the viewer's scope
  * and hands them here as plain objects; the views import the types and the CSV builder.
  *
- * One list holds both routes:
+ * One list holds every route:
  *   - browser: a live browser session (`live_browser_sessions`), joined to the VCFO Assist run it
  *     drives when there is one, and the extension runs that have no session (`assist_agent_runs`);
- *   - api: a GST return filed through the GSP (`gst_return_runs`).
+ *   - api: a GST return filed through the GSP (`gst_return_runs`);
+ *   - chat: the viewer's own Ask VCFO agent runs (`ask_runs` with kind `agent`, Phase 4).
  * The "your turn" requests (`agent_otp_requests`) are attached to the run they belong to.
  *
  * Every run lands in one bucket: your turn (a person must act), running (the agent works),
@@ -21,8 +22,8 @@ import { manualMinutesFor } from './minutes-saved';
  * SRN (MCA) or an ARN (GST); nothing else counts as filed.
  */
 
-export type AgentRunRoute = 'browser' | 'api';
-export type AgentRunSource = 'session' | 'extension' | 'gst';
+export type AgentRunRoute = 'browser' | 'api' | 'chat';
+export type AgentRunSource = 'session' | 'extension' | 'gst' | 'ask';
 export type AgentRunBucket = 'your_turn' | 'running' | 'waiting' | 'done' | 'failed' | 'cancelled';
 export type AgentRunAction = 'Open' | 'Watch' | 'Fix';
 
@@ -36,6 +37,9 @@ export const AGENT_RUN_BUCKET_LABEL: Record<AgentRunBucket, string> = {
   failed: 'Failed',
   cancelled: 'Cancelled',
 };
+
+/** The control room's agent id for an Ask VCFO chat run (it is not a catalog task). */
+export const ASK_AGENT_TASK_ID = 'ask-vcfo';
 
 const OPEN_BUCKETS = new Set<AgentRunBucket>(['your_turn', 'running', 'waiting']);
 
@@ -121,6 +125,24 @@ export interface RawGstRun {
   instanceId: string | null;
 }
 
+/** One of the viewer's own Ask VCFO agent runs. The goal is stored masked. */
+export interface RawAskRun {
+  id: string;
+  /** The client the run is locked to, or null before its first card. */
+  engagement: RawEngagement | null;
+  status: string;
+  goal: string;
+  /** The progress line the chat panel polls (`state.progress.label`). */
+  progressLabel: string | null;
+  turns: number;
+  maxTurns: number;
+  error: string | null;
+  startedByName: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+  updatedAt: string;
+}
+
 export interface RawOtpRequest {
   subjectType: string;
   subjectId: string;
@@ -163,6 +185,8 @@ export interface AgentRunItem {
   engagementId: string;
   companyName: string;
   bucket: AgentRunBucket;
+  /** The status as the run's own table holds it (the Phase 4 run contract maps it). */
+  rawStatus: string;
   /** The state as the control room words it, for example "Your turn: OTP" or "Saving return". */
   stateLabel: string;
   gate: string | null;
@@ -313,6 +337,17 @@ function assistBucket(status: string, state: string): { bucket: AgentRunBucket; 
   return { bucket: 'running', label: 'Running', gate: null };
 }
 
+function askBucket(status: string): { bucket: AgentRunBucket; label: string; gate: string | null } {
+  if (status === 'done') return { bucket: 'done', label: 'Done', gate: null };
+  if (status === 'failed' || status === 'over_budget') return { bucket: 'failed', label: status === 'over_budget' ? 'Stopped at the budget' : 'Failed', gate: null };
+  if (status === 'cancelled' || status === 'stopped') return { bucket: 'cancelled', label: 'Cancelled', gate: null };
+  if (status === 'waiting_approval') return { bucket: 'your_turn', label: 'Your turn: decide the card', gate: 'CARD' };
+  if (status === 'waiting_reply') return { bucket: 'your_turn', label: 'Your turn: reply in the chat', gate: null };
+  if (status === 'waiting_user') return { bucket: 'your_turn', label: 'Your turn', gate: null };
+  if (status === 'queued') return { bucket: 'running', label: 'Queued', gate: null };
+  return { bucket: 'running', label: 'Working', gate: null };
+}
+
 const GST_LOOK: Record<string, { bucket: AgentRunBucket; label: string; gate?: string }> = {
   draft: { bucket: 'waiting', label: 'Waiting for data' },
   consent_needed: { bucket: 'your_turn', label: 'Your turn: consent OTP', gate: 'OTP' },
@@ -348,11 +383,13 @@ export interface BuildInput {
   assistRuns: RawAssistRun[];
   gstRuns: RawGstRun[];
   otps: RawOtpRequest[];
+  /** The viewer's own Ask VCFO agent runs; none when left out. */
+  askRuns?: RawAskRun[];
   now: Date;
 }
 
 /** Joins the rows of both routes into one list, sorted: your turn, running, waiting, then the newest. */
-export function buildAgentRunItems({ role, sessions, assistRuns, gstRuns, otps, now }: BuildInput): AgentRunItem[] {
+export function buildAgentRunItems({ role, sessions, assistRuns, gstRuns, otps, askRuns = [], now }: BuildInput): AgentRunItem[] {
   const runsById = new Map(assistRuns.map((r) => [r.id, r]));
   const otpsBy = new Map<string, RawOtpRequest[]>();
   for (const o of otps) {
@@ -385,6 +422,7 @@ export function buildAgentRunItems({ role, sessions, assistRuns, gstRuns, otps, 
       engagementId: s.engagement.appId,
       companyName: s.engagement.companyName,
       bucket,
+      rawStatus: s.status,
       stateLabel: label,
       gate: pending ? 'OTP' : s.gate,
       fieldsDone: run ? run.fieldsFilled : s.fieldsDone,
@@ -431,6 +469,7 @@ export function buildAgentRunItems({ role, sessions, assistRuns, gstRuns, otps, 
       engagementId: r.engagement.appId,
       companyName: r.engagement.companyName,
       bucket,
+      rawStatus: r.status,
       stateLabel: label,
       gate,
       fieldsDone: r.fieldsFilled,
@@ -487,6 +526,7 @@ export function buildAgentRunItems({ role, sessions, assistRuns, gstRuns, otps, 
       engagementId: g.engagement.appId,
       companyName: g.engagement.companyName,
       bucket,
+      rawStatus: g.status,
       stateLabel: label,
       gate,
       fieldsDone: 0,
@@ -515,6 +555,53 @@ export function buildAgentRunItems({ role, sessions, assistRuns, gstRuns, otps, 
       error: g.error,
       endReason: null,
       period: g.period,
+    });
+  }
+
+  for (const a of askRuns) {
+    const { bucket, label, gate } = askBucket(a.status);
+    const ended = a.finishedAt ?? (isOpenBucket(bucket) ? null : a.updatedAt);
+    items.push({
+      id: `ask:${a.id}`,
+      source: 'ask',
+      route: 'chat',
+      rowId: a.id,
+      assistRunId: null,
+      taskId: ASK_AGENT_TASK_ID,
+      agentName: 'Ask VCFO',
+      form: a.goal.replace(/\s+/g, ' ').trim().slice(0, 80) || 'Chat request',
+      engagementId: a.engagement?.appId ?? '',
+      companyName: a.engagement?.companyName ?? 'No client',
+      bucket,
+      rawStatus: a.status,
+      stateLabel: label,
+      gate,
+      fieldsDone: a.turns,
+      fieldsTotal: a.maxTurns,
+      progressText: a.progressLabel,
+      startedAt: a.createdAt,
+      endedAt: ended,
+      minutes: minutesBetween(a.createdAt, ended, now),
+      browserMinutes: 0,
+      result: null,
+      isFiling: false,
+      startedBy: a.startedByName,
+      href: null,
+      action: actionFor(bucket, 'ask'),
+      heals: 0,
+      healsFailed: 0,
+      refusals: [],
+      blanks: 0,
+      viewers: [],
+      clientIps: [],
+      egressIp: null,
+      portalHost: null,
+      portalLogin: null,
+      turns: [],
+      checks: [],
+      error: a.error,
+      endReason: null,
+      period: null,
     });
   }
 
@@ -566,7 +653,7 @@ export function parseAgentRunFilters(params: URLSearchParams): AgentRunFilters {
   return {
     state: state && AGENT_RUN_STATE_FILTERS.includes(state) ? state : 'all',
     period: period && AGENT_RUN_PERIODS.includes(period) ? period : 'week',
-    agent: agent && findSubAgent(agent) ? agent : null,
+    agent: agent && (agent === ASK_AGENT_TASK_ID || findSubAgent(agent)) ? agent : null,
     search: (params.get('search') ?? '').trim().slice(0, 80),
   };
 }

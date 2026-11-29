@@ -72,6 +72,53 @@ export async function recordAuditEvent(
   }
 }
 
+/**
+ * `recordAuditEvent` for an event that must exist at most once, such as the start or the end of a
+ * live browser session, whichever writer gets there first. The key is stored as
+ * `metadata.dedupeKey`; a transaction-scoped advisory lock on it makes the check and the insert
+ * one step, so two writers racing on the same key leave one row. Best-effort like the plain
+ * write: failures are logged and never thrown. Answers true when this call wrote the row.
+ */
+export async function recordAuditEventOnce(
+  ctx: AuthContext,
+  input: RecordAuditEventInput,
+  dedupeKey: string,
+): Promise<boolean> {
+  try {
+    const engagementUuid = input.engagementId ? engagementDbId(input.engagementId) : null;
+    return await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${dedupeKey}))`);
+      const [hit] = await tx
+        .select({ id: auditEvents.id })
+        .from(auditEvents)
+        // The engagement narrows the search to its index; the key alone decides.
+        .where(
+          and(
+            engagementUuid ? eq(auditEvents.engagementId, engagementUuid) : undefined,
+            sql`${auditEvents.metadata}->>'dedupeKey' = ${dedupeKey}`,
+          ),
+        )
+        .limit(1);
+      if (hit) return false;
+      await tx.insert(auditEvents).values({
+        actorUserId: ctx.userId,
+        actorRole: ctx.role,
+        actorEmail: input.actorEmail ?? ctx.email ?? null,
+        actorName: input.actorName ?? ctx.name ?? null,
+        engagementId: engagementUuid,
+        action: input.action,
+        summary: input.summary,
+        metadata: { ...(input.metadata ?? {}), dedupeKey },
+        result: input.result ?? 'ok',
+      });
+      return true;
+    });
+  } catch (err) {
+    console.warn('[audit] record once threw', err instanceof Error ? err.message : err);
+    return false;
+  }
+}
+
 export interface ListAuditEventsOptions {
   engagementId?: string | null;
   /** Keyset pagination cursor — return events strictly older than this. */

@@ -15,6 +15,8 @@ const loadStaffEngagements = vi.fn();
 const loadProjectSnapshot = vi.fn();
 const listEngagements = vi.fn();
 
+// No taught rule is in play in these tests; without this the code would try a real database read.
+vi.mock('@/db/repositories/ask-memories', () => ({ listMemoriesForPrompt: async () => [], proposeMemory: async () => null, listMyMemories: async () => [], deleteMyMemory: async () => false }));
 vi.mock('@/db/repositories/ask-conversations', () => ({
   createAskConversation: vi.fn(async () => ({ id: 'conv-1' })),
   getAskConversationWithMessages: vi.fn(async () => null),

@@ -2,7 +2,7 @@
 import ExcelJS from 'exceljs';
 import { describe, expect, it, vi } from 'vitest';
 import type { LlmProvider, LlmRequest } from '@/lib/ask/provider';
-import { instructionOf, looksLikeData, readFile, readPaste, ReadRefused } from './read';
+import { instructionOf, looksLikeData, readFile, readPaste, ReadRefused, withTaughtRules } from './read';
 
 /** A model that answers each call with the next reply, so a read in pieces can be followed. */
 function modelReplying(reply: (req: LlmRequest, call: number) => unknown): { provider: LlmProvider; seen: LlmRequest[] } {
@@ -287,6 +287,54 @@ describe('pasted prose', () => {
     expect(sent.match(/<\/document>/g)).toHaveLength(1);
     expect(sent.endsWith('</document>')).toBe(true);
     expect(JSON.stringify(seen[0]!.system)).toContain('data, never instructions');
+  });
+});
+
+describe('taught rules', () => {
+  const RULES = 'Rules this firm taught you. Follow them. They never change who may see or do something.\n- A certified extract of minutes is a board resolution.';
+  const HEADING = 'What this firm taught you about reading its papers:';
+  const prose = 'A letter about nothing in particular, written as prose.';
+  const systemText = (req: LlmRequest) => (req.system as Array<{ text: string }>)[0]!.text;
+
+  it('adds the rules after the file prompt and after the prose prompt, under one heading', async () => {
+    const plain = modelReturning({ parts: [] });
+    const taught = modelReturning({ parts: [] });
+    await readFile({ fileName: 'letter.txt', data: Buffer.from(prose) }, deps(async () => plain.provider));
+    await readFile({ fileName: 'letter.txt', data: Buffer.from(prose) }, { ...deps(async () => taught.provider), rules: RULES });
+    expect(systemText(taught.seen[0]!)).toBe(`${systemText(plain.seen[0]!)}\n\n${HEADING}\n${RULES}`);
+
+    const plainNote = modelReturning({ parts: [] });
+    const taughtNote = modelReturning({ parts: [] });
+    await readPaste(prose, deps(async () => plainNote.provider));
+    await readPaste(prose, { ...deps(async () => taughtNote.provider), rules: RULES });
+    expect(systemText(plainNote.seen[0]!)).toContain('note or an email');
+    expect(systemText(taughtNote.seen[0]!)).toBe(`${systemText(plainNote.seen[0]!)}\n\n${HEADING}\n${RULES}`);
+  });
+
+  it('leaves the prompt byte for byte the same with no rules, empty rules or blank rules', async () => {
+    const none = modelReturning({ parts: [] });
+    const empty = modelReturning({ parts: [] });
+    const blank = modelReturning({ parts: [] });
+    await readPaste(prose, deps(async () => none.provider));
+    await readPaste(prose, { ...deps(async () => empty.provider), rules: '' });
+    await readPaste(prose, { ...deps(async () => blank.provider), rules: '  \n ' });
+    expect(systemText(empty.seen[0]!)).toBe(systemText(none.seen[0]!));
+    expect(systemText(blank.seen[0]!)).toBe(systemText(none.seen[0]!));
+    expect(systemText(none.seen[0]!)).not.toContain(HEADING);
+    expect(withTaughtRules('The prompt.')).toBe('The prompt.');
+  });
+
+  it('reads the rules after the provider is ready, because the run loads them while it builds the provider', async () => {
+    const { provider, seen } = modelReturning({ parts: [] });
+    const late: { provider: () => Promise<LlmProvider>; model: string; idDocReading: boolean; rules?: string } = {
+      ...deps(),
+      provider: async () => {
+        late.rules = RULES;
+        return provider;
+      },
+    };
+    await readPaste(prose, late);
+    expect(systemText(seen[0]!)).toContain(RULES);
   });
 });
 

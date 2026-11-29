@@ -23,6 +23,7 @@ vi.mock('./fill/fill-mode', async (importOriginal) => ({
 }));
 
 const { AskChangesetCard } = await import('./AskChangesetCard');
+const { AskContext } = await import('./ask-context');
 
 function row(id: string, patch: Partial<ChangesetRowView> = {}): ChangesetRowView {
   return {
@@ -87,6 +88,43 @@ function show(view: ChangesetView) {
 beforeEach(() => vi.clearAllMocks());
 
 describe('AskChangesetCard', () => {
+  it('asks the panel to poll the agent run again once its card is decided', async () => {
+    const rows = [row('a')];
+    const view = card(rows, [group('values', 'Checklist values', rows)]);
+    fetchChangeset.mockResolvedValue(view);
+    decideChangeset.mockResolvedValue({ ...view, status: 'rejected', agentRunId: 'run-1' });
+    const resumeRun = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <AskContext.Provider value={{ resumeRun } as never}>
+          <AskChangesetCard changesetId={view.id} />
+        </AskContext.Provider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(resumeRun).toHaveBeenCalledWith('run-1'));
+  });
+
+  it('does not touch the run poll for a card no agent run is waiting on', async () => {
+    const rows = [row('a')];
+    const view = card(rows, [group('values', 'Checklist values', rows)]);
+    fetchChangeset.mockResolvedValue(view);
+    decideChangeset.mockResolvedValue({ ...view, status: 'rejected' });
+    const resumeRun = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <AskContext.Provider value={{ resumeRun } as never}>
+          <AskChangesetCard changesetId={view.id} />
+        </AskContext.Provider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(decideChangeset).toHaveBeenCalled());
+    expect(resumeRun).not.toHaveBeenCalled();
+  });
+
   it('shows a small single-destination card as a plain list with Accept, Edit, Save and Discard', async () => {
     const rows = [row('a'), row('b')];
     show(card(rows, [group('values', 'Checklist values', rows)]));

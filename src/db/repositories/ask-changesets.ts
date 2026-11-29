@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, asc, desc, eq, gt, inArray, max } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, max } from 'drizzle-orm';
 import type { AuthContext } from '@/auth/guards';
 import { db } from '@/db/client';
 import { assertEngagementAccess } from '@/db/repositories/engagements';
@@ -19,7 +19,7 @@ import type { ChangesetDraft, ChangesetRowDraft, ChangesetStatus, JsonValue } fr
  */
 export type AskChangesetRow = typeof askChangesets.$inferSelect;
 export type AskChangesetRowRow = typeof askChangesetRows.$inferSelect;
-export type AskChangesetRowSummary = Omit<AskChangesetRowRow, 'oldValue' | 'newValue' | 'undoData'>;
+export type AskChangesetRowSummary = Omit<AskChangesetRowRow, 'oldValue' | 'newValue' | 'undoData' | 'modelValue'>;
 
 export interface ChangesetAccess {
   changeset: AskChangesetRow;
@@ -103,6 +103,19 @@ export async function createAskChangeset(
  * at the card before the rows arrived is asked to look again before accepting. Returns false, adding
  * nothing, when the card is not the caller's, was decided, or has expired.
  */
+/**
+ * Ties a card to the chat message that shows it, once that message is saved, so a later edit on the
+ * card can point its memory at the answer. Only the card's owner, and only the first message: a card
+ * shown again in a later answer keeps the message it was made in.
+ */
+export async function linkAskChangesetMessage(ctx: AuthContext, changesetId: string, messageId: string): Promise<void> {
+  assertAskRole(ctx);
+  await db
+    .update(askChangesets)
+    .set({ messageId })
+    .where(and(eq(askChangesets.id, changesetId), eq(askChangesets.profileId, ctx.userId), isNull(askChangesets.messageId)));
+}
+
 export async function appendAskChangesetRows(
   ctx: AuthContext,
   id: string,
@@ -236,7 +249,7 @@ export type ChangesetSummary = Omit<ChangesetAccess, 'rows'> & { rows: AskChange
 export async function getAskChangesetSummary(ctx: AuthContext, id: string): Promise<ChangesetSummary | null> {
   const found = await getAskChangesetForDecision(ctx, id);
   if (!found) return null;
-  return { ...found, rows: found.rows.map(({ oldValue: _old, newValue: _new, undoData: _undo, ...row }) => row) };
+  return { ...found, rows: found.rows.map(({ oldValue: _old, newValue: _new, undoData: _undo, modelValue: _model, ...row }) => row) };
 }
 
 /** Writes below take the access just read for this person, so a card cannot be changed by anyone else. */
@@ -278,7 +291,7 @@ export async function setAskChangesetStatus(
 export async function updateAskChangesetRows(
   ctx: AuthContext,
   found: ChangesetAccess,
-  updates: ReadonlyArray<{ id: string; patch: Partial<Pick<AskChangesetRowRow, 'status' | 'checks' | 'heldReason' | 'error' | 'undoData' | 'appliedAt' | 'newValue' | 'oldValue' | 'displayOld' | 'displayNew' | 'target'>> }>,
+  updates: ReadonlyArray<{ id: string; patch: Partial<Pick<AskChangesetRowRow, 'status' | 'checks' | 'heldReason' | 'error' | 'undoData' | 'appliedAt' | 'newValue' | 'oldValue' | 'displayOld' | 'displayNew' | 'target' | 'modelValue'>> }>,
   contentHash?: string,
 ): Promise<void> {
   assertDecider(ctx, found);

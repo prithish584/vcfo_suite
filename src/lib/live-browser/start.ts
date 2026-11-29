@@ -21,6 +21,7 @@ import { browserConfigured } from '@/lib/card-agents/config';
 import { routeOpenFor } from '@/lib/card-agents/settings';
 import type { Recipe } from '@/lib/assist-agents/recipe';
 import type { PortalPack } from '@/lib/assist-agents/pack';
+import { auditLiveSession, auditLiveSessionChange } from './audit';
 import { brokerPost, BrokerUnavailable, liveBrowserEnv } from './broker-client';
 import type { SessionStartBody } from './contract';
 
@@ -98,6 +99,9 @@ export async function startLiveSession(ctx: AuthContext, input: StartLiveSession
   const created = await createLiveSession(ctx, input.engagementId, { taskId: task.id, portalHost: host, portalLoginLabel: input.portalLoginLabel });
   if (!created) return fail(404, 'not_found');
   const { row, companyName } = created;
+  // B1: the start is written once the session row exists, so a start the broker refuses still
+  // shows as started and then ended (failed).
+  await auditLiveSession(ctx, row, 'start', 'suite');
 
   const { schemaVersion, companyName: profileCompany, profile: values, missing, notes } = profile.result;
   const body: SessionStartBody = {
@@ -125,12 +129,13 @@ export async function startLiveSession(ctx: AuthContext, input: StartLiveSession
   } catch (error) {
     const reason = error instanceof BrokerUnavailable ? error.message : String(error);
     console.error('[live-browser] broker unreachable', reason);
-    await systemEndSession(row.id, 'error', 'The live browser did not answer.');
+    await auditLiveSessionChange(ctx, await systemEndSession(row.id, 'error', 'The live browser did not answer.'), 'suite');
     return fail(503, 'browser_unavailable');
   }
   if (reply.status !== 201 || reply.json.ok !== true) {
     const error = typeof reply.json.error === 'string' ? reply.json.error : `broker_${reply.status}`;
-    await systemEndSession(row.id, 'error', error === 'pool_full' ? 'Every live browser is busy.' : 'The live browser could not start.');
+    const ended = await systemEndSession(row.id, 'error', error === 'pool_full' ? 'Every live browser is busy.' : 'The live browser could not start.');
+    await auditLiveSessionChange(ctx, ended, 'suite');
     return fail(error === 'pool_full' ? 503 : 502, error === 'pool_full' ? 'pool_full' : 'browser_start_failed');
   }
   const saved = await systemApplySessionEvent(row.id, {

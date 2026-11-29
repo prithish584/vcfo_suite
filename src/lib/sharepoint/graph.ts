@@ -20,6 +20,10 @@ export interface DriveItem {
   package?: { type?: string };
   /** Content tag: changes only when the file's bytes change, not on a rename or a move. */
   cTag?: string;
+  /** When the item last changed (ISO), for the chat's folder search. */
+  lastModifiedDateTime?: string;
+  /** The item's address in SharePoint, for the person to open it there. */
+  webUrl?: string;
 }
 
 export class GraphError extends Error {
@@ -73,7 +77,7 @@ export async function graphItem(access: string, driveId: string, itemId: string)
 /** Every child of a folder, following Graph's pages. */
 export async function graphListChildren(access: string, driveId: string, itemId: string): Promise<DriveItem[]> {
   const items: DriveItem[] = [];
-  let url: string | undefined = `${GRAPH}/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/children?$select=id,name,size,folder,file,package,cTag&$top=200`;
+  let url: string | undefined = `${GRAPH}/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/children?$select=id,name,size,folder,file,package,cTag,lastModifiedDateTime,webUrl&$top=200`;
   let pages = 0;
   while (url && pages < 50) {
     const page: { value: DriveItem[]; '@odata.nextLink'?: string } = await getJson(access, url);
@@ -84,6 +88,17 @@ export async function graphListChildren(access: string, driveId: string, itemId:
     pages += 1;
   }
   return items;
+}
+
+/**
+ * Items under a folder whose name or text matches `query`, as SharePoint's own search finds them
+ * (one page, ids only). The caller keeps only ids it found by walking the folder, because a search
+ * on a folder can return items from elsewhere in the drive.
+ */
+export async function graphSearchFolder(access: string, driveId: string, itemId: string, query: string): Promise<string[]> {
+  const q = encodeURIComponent(query.replace(/'/g, "''"));
+  const page = await getJson<{ value: Array<{ id: string }> }>(access, `${GRAPH}/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/search(q='${q}')?$select=id&$top=200`);
+  return page.value.map((item) => item.id);
 }
 
 /**

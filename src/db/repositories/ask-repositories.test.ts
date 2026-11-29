@@ -195,6 +195,32 @@ describe('conversations', () => {
     expect(whereParams()).not.toContain(clientA.userId);
   });
 
+  it('ties a review card to the answer message that carries it, for the card owner only', async () => {
+    selectRows = [{ id: 'conv-1', profileId: lead.userId, shell: 'staff', engagementId: null }];
+    const sets: Array<Record<string, unknown>> = [];
+    const wheres: SQL[] = [];
+    dbUpdate.mockImplementation(() => ({
+      set: (values: Record<string, unknown>) => {
+        sets.push(values);
+        return { where: (w: SQL) => (wheres.push(w), { returning: () => Promise.resolve([]) }) };
+      },
+    }));
+    const changesetId = '33333333-3333-4333-8333-333333333333';
+    const row = await messages.appendAskMessage(lead, 'conv-1', { sender: 'assistant', text: 'Card', answer: { ...answer, changesetId } });
+    expect(row?.id).toBe('new-row');
+    expect(sets).toContainEqual({ messageId: 'new-row' });
+    const params = dialect.sqlToQuery(wheres[sets.findIndex((v) => 'messageId' in v)]!).params;
+    expect(params).toEqual(expect.arrayContaining([changesetId, lead.userId]));
+  });
+
+  it('links no card for an answer without one', async () => {
+    selectRows = [{ id: 'conv-1', profileId: lead.userId, shell: 'staff', engagementId: null }];
+    const sets: Array<Record<string, unknown>> = [];
+    dbUpdate.mockImplementation(() => ({ set: (values: Record<string, unknown>) => (sets.push(values), { where: () => ({}) }) }));
+    await messages.appendAskMessage(lead, 'conv-1', { sender: 'assistant', text: 'Hi', answer });
+    expect(sets.some((v) => 'messageId' in v)).toBe(false);
+  });
+
   it('does not append to a conversation the caller does not own', async () => {
     selectRows = [];
     await expect(

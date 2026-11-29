@@ -5,6 +5,7 @@
  * anything else fails zod and the answer renders as text only.
  */
 import { z } from 'zod';
+import { answerBlockSchema, MAX_ANSWER_BLOCKS } from './blocks';
 import { gstCardSchema } from '@/lib/ask/gst/card';
 
 const LEGAL_FORMS = ['company', 'llp', 'partnership', 'proprietorship'] as const;
@@ -314,6 +315,8 @@ export const answerEnvelopeSchema = z.object({
   line: z.string().trim().min(1).max(1200),
   why: z.string().trim().max(600).optional(),
   visual: visualSchema.optional(),
+  /** Predefined templates filled by code (src/data/ask/blocks.ts). An older answer has none and still renders. */
+  blocks: z.array(answerBlockSchema).max(MAX_ANSWER_BLOCKS).optional(),
   citations: z.array(answerCitationSchema),
   related: z.array(z.string()).max(3).optional(),
   actions: z.array(z.enum(ANSWER_ACTIONS)),

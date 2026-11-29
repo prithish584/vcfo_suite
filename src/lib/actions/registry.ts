@@ -22,6 +22,7 @@ const AREA_LOADERS = {
   'client-portal': () => import('./client-portal'),
   filing: () => import('./filing'),
   sharepoint: () => import('./sharepoint'),
+  agents: () => import('./agents'),
 } satisfies Record<string, () => Promise<{ actions: AnyAction[] }>>;
 
 export type ActionArea = keyof typeof AREA_LOADERS;

@@ -124,6 +124,14 @@ const milestoneForm: RouteCheck = async (page) => {
   });
 };
 
+/**
+ * The Ask VCFO "Open as page" route (/ask/answer/<id>) outside the shell. The smoke run has no
+ * stored answer, so an id that is not the caller's must show the owner-only notice, not an error.
+ */
+const askAnswerPage: RouteCheck = async (page) => {
+  await expect(page.getByText('This answer is not in your conversations.')).toBeVisible();
+};
+
 /** Create Project: every section tab opens and shows its fields. */
 const createProjectForm: RouteCheck = async (page) => {
   const tabs = page.getByRole('tablist', { name: 'Project details' });
@@ -254,7 +262,10 @@ const ROUTES: Record<DemoRole, Route[]> = {
     '/app/admin/analytics',
     '/app/admin/approvals',
     '/app/admin/ask-vcfo/gaps',
+    '/app/admin/ask-vcfo/teach',
+    '/app/admin/ask-vcfo/templates',
     '/app/admin/ask-vcfo/sources',
+    ['/ask/answer/00000000-0000-4000-8000-000000000000', askAnswerPage],
     '/app/admin/engagements',
     '/app/admin/team',
     ['/app/admin/people', firmPeople],

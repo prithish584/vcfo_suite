@@ -53,6 +53,8 @@ export function serviceMeta(services: ServiceConfig[], env: Env = process.env, o
   const scopes = { ...SERVICE_SCOPES, email: ses ? SERVICE_SCOPES.email : ['emails:send', 'domains:read'] };
   const askBedrock = v(env, 'ASK_VCFO_LLM_PROVIDER').toLowerCase() === 'bedrock';
   if (askBedrock) scopes.ask = ['bedrock:InvokeModel'];
+  // Ask VCFO's mail and calendar reads (`src/lib/outlook/oauth.ts`): asked for only with the flag on.
+  if (v(env, 'OUTLOOK_MAIL_READ_ENABLED').toLowerCase() === 'true') scopes.outlook = [...SERVICE_SCOPES.outlook, 'Mail.Read', 'Calendars.Read'];
 
   const facts: Record<ServiceConfig['id'], { account: string | null; endpoint: string | null }> = {
     email: {

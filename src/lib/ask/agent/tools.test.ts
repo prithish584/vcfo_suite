@@ -1,0 +1,205 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import type { AuthContext } from '@/auth/guards';
+import type { AnyAction } from '@/lib/actions/types';
+
+const proposeMemory = vi.fn();
+const listMemoriesForPrompt = vi.fn();
+const createAskChangeset = vi.fn();
+const lockAskRun = vi.fn();
+const actionsForRole = vi.fn();
+vi.mock('@/db/repositories/ask-memories', () => ({
+  proposeMemory: (...a: unknown[]) => proposeMemory(...a),
+  listMemoriesForPrompt: (...a: unknown[]) => listMemoriesForPrompt(...a),
+}));
+vi.mock('@/db/repositories/ask-changesets', () => ({ createAskChangeset: (...a: unknown[]) => createAskChangeset(...a) }));
+vi.mock('@/db/repositories/ask-runs', () => ({ lockAskRun: (...a: unknown[]) => lockAskRun(...a) }));
+vi.mock('@/db/repositories/engagements', () => ({
+  listEngagements: async () => [
+    { id: '11111111-1111-4111-8111-111111111111', slug: 'routeware', companyName: 'Routeware Private Limited', deletedAt: null },
+    { id: '22222222-2222-4222-8222-222222222222', slug: 'trial', companyName: 'Trial Private Ltd', deletedAt: null },
+  ],
+}));
+vi.mock('@/lib/actions/registry', () => ({ actionsForRole: (...a: unknown[]) => actionsForRole(...a) }));
+vi.mock('@/lib/ask/tools/staff', () => ({
+  STAFF_TOOLS: { listWaitingOnClient: { definition: { name: 'listWaitingOnClient', input_schema: { type: 'object' } }, run: async () => ({ count: 1 }) } },
+}));
+vi.mock('@/lib/ask/tools/staff-areas', () => ({ STAFF_AREA_TOOLS: {} }));
+vi.mock('@/lib/ask/tools/my-day', () => ({ MY_DAY_TOOLS: {} }));
+
+const { buildAgentTools, actionToolName } = await import('./tools');
+
+const lead: AuthContext = { userId: 'u-lead', email: 'l@x.test', name: 'Lead', role: 'intern' };
+const client: AuthContext = { userId: 'u-c', email: 'c@x.test', name: 'C', role: 'client' };
+const ROUTEWARE = '11111111-1111-4111-8111-111111111111';
+
+const task: AnyAction = {
+  name: 'tasks.create',
+  description: 'Create a task.',
+  input: z.object({ engagementId: z.string().min(1), value: z.string().min(2) }),
+  tier: 'T2',
+  roles: ['intern'],
+  preview: vi.fn(async (_a, input: { engagementId: string; value: string }) => ({
+    title: 'New task',
+    tier: 'T2' as const,
+    engagementId: input.engagementId,
+    rows: [{ action: 'tasks.create', target: { engagementId: input.engagementId }, label: 'Task', oldValue: null, newValue: input.value, displayOld: '', displayNew: input.value, checks: [], heldReason: null, sensitive: false, source: { kind: 'message' } }],
+  })) as never,
+  execute: vi.fn(),
+};
+const legal: AnyAction = { ...task, name: 'filing.submit', tier: 'T4', preview: vi.fn(), execute: vi.fn() };
+const draftEmail: AnyAction = {
+  ...task,
+  name: 'reminders.draftEmail',
+  tier: 'T1',
+  preview: vi.fn(),
+  execute: vi.fn(async () => ({ ok: true as const, summary: 'Saved the draft' })),
+};
+const fetch: AnyAction = { ...task, name: 'sharepoint.fetch' };
+
+const deps = (ctx: AuthContext, engagementId: string | null = null, agentId: string | null = null) => ({
+  ctx,
+  runId: 'run-1',
+  conversationId: 'conv-1',
+  engagementId,
+  agentId,
+  now: new Date('2026-11-29T10:00:00Z'),
+  approvalHours: 24,
+  loadStaff: async () => ({ engagements: [], filings: [], now: new Date() }) as never,
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  actionsForRole.mockResolvedValue([task, legal, draftEmail, fetch]);
+  createAskChangeset.mockResolvedValue('33333333-3333-4333-8333-333333333333');
+  proposeMemory.mockResolvedValue({ id: 'm1', status: 'proposed' });
+  listMemoriesForPrompt.mockResolvedValue([
+    { id: 'a', kind: 'rule', scope: 'firm', text: 'Always attach the NOC with the address proof.' },
+    { id: 'b', kind: 'rule', scope: 'firm', text: 'Board resolutions are signed in blue ink.' },
+  ]);
+});
+
+const byName = async (ctx: AuthContext, name: string, engagementId: string | null = null, agentId: string | null = null) =>
+  (await buildAgentTools(deps(ctx, engagementId, agentId))).find((t) => t.definition.name === name)!;
+
+describe('buildAgentTools', () => {
+  it('builds read, action and memory tools from what exists, filtered by role and tier in code', async () => {
+    const names = (await buildAgentTools(deps(lead))).map((t) => t.definition.name);
+    expect(names).toContain('listWaitingOnClient');
+    expect(names).toContain(actionToolName('tasks.create'));
+    expect(names).toContain(actionToolName('reminders.draftEmail'));
+    expect(names).toEqual(expect.arrayContaining(['memory_search', 'memory_propose']));
+    // T4 is never offered, and a SharePoint fetch keeps its own path.
+    expect(names).not.toContain(actionToolName('filing.submit'));
+    expect(names).not.toContain(actionToolName('sharepoint.fetch'));
+    expect(names.every((n) => /^[a-zA-Z0-9_-]{1,64}$/.test(n))).toBe(true);
+  });
+
+  it('adds the connector reads, less checkGstin, and the mail reads only behind their flag', async () => {
+    vi.stubEnv('OUTLOOK_MAIL_READ_ENABLED', '');
+    const names = (await buildAgentTools(deps(lead))).map((t) => t.definition.name);
+    expect(names).toEqual(expect.arrayContaining(['listReceivablesOutstanding', 'listZohoInvoices', 'getTallyLedgers', 'searchClientFolder', 'listGstNotices', 'getBoardMeeting']));
+    expect(names).not.toContain('checkGstin');
+    expect(names).not.toContain('searchMyMail');
+    vi.stubEnv('OUTLOOK_MAIL_READ_ENABLED', 'true');
+    expect((await buildAgentTools(deps(lead))).map((t) => t.definition.name)).toContain('searchMyMail');
+    vi.unstubAllEnvs();
+  });
+
+  it('gives a client no tools at all', async () => {
+    expect(await buildAgentTools(deps(client))).toEqual([]);
+    expect(actionsForRole).not.toHaveBeenCalled();
+  });
+
+  it('turns a T2 action into a card for approval and never executes it', async () => {
+    const tool = await byName(lead, 'do_tasks_create');
+    const out = await tool.run({ engagementId: 'Routeware', value: 'Collect the NOC' });
+    expect(out.approval?.changesetId).toBe('33333333-3333-4333-8333-333333333333');
+    expect(task.execute).not.toHaveBeenCalled();
+    expect(lockAskRun).toHaveBeenCalledWith(lead, 'run-1', ROUTEWARE);
+    const [, saved] = createAskChangeset.mock.calls[0]!;
+    expect(saved.runId).toBe('run-1');
+    // The card expires with the run's approval window.
+    expect(saved.expiresAt.toISOString()).toBe('2026-11-30T10:00:00.000Z');
+  });
+
+  it('keeps a run on one client', async () => {
+    const tool = await byName(lead, 'do_tasks_create', ROUTEWARE);
+    const out = await tool.run({ engagementId: 'trial', value: 'Collect the NOC' });
+    expect(out.isError).toBe(true);
+    expect(createAskChangeset).not.toHaveBeenCalled();
+  });
+
+  it('returns the schema errors to the model instead of guessing', async () => {
+    const tool = await byName(lead, 'do_tasks_create');
+    const out = await tool.run({ engagementId: 'routeware' });
+    expect(out.isError).toBe(true);
+    expect(out.content).toContain('value');
+  });
+
+  it('runs a T1 draft at once', async () => {
+    const tool = await byName(lead, 'do_reminders_draftEmail');
+    const out = await tool.run({ engagementId: 'routeware', value: 'Hello' });
+    expect(out).toEqual({ content: 'Saved the draft' });
+  });
+});
+
+describe('memory tools', () => {
+  it('memory_search returns only what the repository gives (approved rows the person may read)', async () => {
+    const tool = await byName(lead, 'memory_search', ROUTEWARE);
+    const out = JSON.parse((await tool.run({ query: 'NOC' })).content);
+    expect(out.rows).toEqual([{ scope: 'firm', text: 'Always attach the NOC with the address proof.' }]);
+    expect(listMemoriesForPrompt).toHaveBeenCalledWith(lead, { engagementId: ROUTEWARE });
+  });
+
+  it('memory_propose never writes an approved row: only firm or project, whatever the model asks', async () => {
+    const tool = await byName(lead, 'memory_propose', ROUTEWARE);
+    for (const scope of ['me', 'firm', 'project', 'approved', undefined]) {
+      await tool.run({ text: 'Always ask for the rent agreement with the NOC.', scope, status: 'approved' });
+    }
+    expect(proposeMemory).toHaveBeenCalledTimes(5);
+    for (const [, input] of proposeMemory.mock.calls) {
+      expect(['firm', 'project']).toContain(input.scope);
+      expect(input).not.toHaveProperty('status');
+      // The Teach page labels it "Proposed by an agent", apart from what a person taught in chat.
+      expect(input.source).toBe('agent');
+    }
+  });
+
+  it('memory_propose refuses an identity number and a project rule with no project', async () => {
+    const noProject = await byName(lead, 'memory_propose');
+    expect((await noProject.run({ text: 'Use PAN ABCDE1234F for Routeware filings.', scope: 'firm' })).isError).toBe(true);
+    expect((await noProject.run({ text: 'This client signs in blue ink.', scope: 'project' })).isError).toBe(true);
+    expect(proposeMemory).not.toHaveBeenCalled();
+  });
+
+  it('memory_propose says plainly that a rule waits for an admin', async () => {
+    const tool = await byName(lead, 'memory_propose');
+    const out = await tool.run({ text: 'Always attach the NOC for a rented office.', scope: 'firm' });
+    expect(out.content).toMatch(/not in use until/);
+  });
+});
+
+describe('specialist playbook tools', () => {
+  it('memory_search reads the run specialist’s playbook', async () => {
+    const tool = await byName(lead, 'memory_search', ROUTEWARE, 'gstr-3b');
+    await tool.run({ query: 'ITC' });
+    expect(listMemoriesForPrompt).toHaveBeenCalledWith(lead, { engagementId: ROUTEWARE, agentId: 'gstr-3b' });
+  });
+
+  it('memory_propose sends a playbook rule for the run’s own agent, still proposed', async () => {
+    const tool = await byName(lead, 'memory_propose', ROUTEWARE, 'gstr-3b');
+    expect((tool.definition.input_schema.properties as Record<string, { enum?: string[] }>).scope!.enum).toContain('agent');
+    const out = await tool.run({ text: 'Check the ITC ledger before the 3B.', scope: 'agent', agentId: 'gstr-1', status: 'approved' });
+    expect(out.content).toMatch(/not in use until/);
+    expect(proposeMemory).toHaveBeenCalledWith(lead, expect.objectContaining({ scope: 'agent', agentId: 'gstr-3b', source: 'agent', engagementId: null }));
+    expect(proposeMemory.mock.calls[0]![1]).not.toHaveProperty('status');
+  });
+
+  it('memory_propose has no agent scope when the run is not a specialist', async () => {
+    const tool = await byName(lead, 'memory_propose', ROUTEWARE);
+    expect((tool.definition.input_schema.properties as Record<string, { enum?: string[] }>).scope!.enum).not.toContain('agent');
+    expect((await tool.run({ text: 'Check the ITC ledger before the 3B.', scope: 'agent' })).isError).toBe(true);
+    expect(proposeMemory).not.toHaveBeenCalled();
+  });
+});

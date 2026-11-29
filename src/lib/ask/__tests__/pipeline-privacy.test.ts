@@ -14,6 +14,8 @@ const countModelAnswersSince = vi.fn();
 const loadStaffData = vi.fn();
 let snapshot: ProjectSnapshot;
 
+// No taught rule is in play in these tests; without this the code would try a real database read.
+vi.mock('@/db/repositories/ask-memories', () => ({ listMemoriesForPrompt: async () => [], proposeMemory: async () => null, listMyMemories: async () => [], deleteMyMemory: async () => false }));
 vi.mock('@/db/repositories/ask-conversations', () => ({
   createAskConversation: (...a: unknown[]) => createAskConversation(...a),
   getAskConversationWithMessages: (...a: unknown[]) => getAskConversationWithMessages(...a),

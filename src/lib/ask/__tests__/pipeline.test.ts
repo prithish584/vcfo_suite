@@ -42,7 +42,20 @@ const defaultSnapshotLoad = () => ({
     state: {},
     filings: [],
 });
+// Phase 4: "what needs my approval" reads the one approval inbox; an empty inbox here.
+vi.mock('@/db/repositories/approvals-inbox', () => ({ listApprovalsInbox: async () => [] }));
 vi.mock('@/db/repositories/ask-saved-answers', () => ({ findSavedAnswer: vi.fn(async () => null), saveAnswer: vi.fn(async () => undefined) }));
+const listMemoriesForPrompt = vi.fn();
+const proposeMemory = vi.fn();
+vi.mock('@/db/repositories/ask-memories', () => ({
+  listMemoriesForPrompt: (...a: unknown[]) => listMemoriesForPrompt(...a),
+  proposeMemory: (...a: unknown[]) => proposeMemory(...a),
+}));
+const queueConversationSummary = vi.fn();
+vi.mock('@/lib/ask/memory/summary', () => ({
+  queueConversationSummary: (...a: unknown[]) => queueConversationSummary(...a),
+  summaryDue: (turns: number) => turns > 6 && turns % 6 < 2,
+}));
 vi.mock('@/lib/ask/knowledge-version', () => ({ currentKnowledgeVersion: vi.fn(async () => 'kv') }));
 vi.mock('@/lib/ask/retrieve', () => ({ retrieveSources: vi.fn(async () => []) }));
 const { retrieveSources: retrieveSourcesMock } = vi.mocked(await import('@/lib/ask/retrieve'));
@@ -118,6 +131,8 @@ beforeEach(() => {
   loadProjectSnapshot.mockImplementation(async () => defaultSnapshotLoad());
   createAskConversation.mockResolvedValue({ id: 'conv-1' });
   findRecentAskDropRun.mockResolvedValue(null);
+  listMemoriesForPrompt.mockResolvedValue([]);
+  proposeMemory.mockResolvedValue({ id: 'mem-1', status: 'approved' });
 });
 
 afterEach(() => {
@@ -485,10 +500,10 @@ describe('path, usage and limits', () => {
     expect(system).toContain('obligation-gst-gstr-3b');
   });
 
-  it('generation reads the rewritten question plus the last two turns', async () => {
+  it('generation reads the rewritten question, the last six turns and the summary of the older ones', async () => {
     getAskConversationWithMessages.mockResolvedValue({
-      conversation: { id: 'conv-9', shell: 'client', engagementId: 'eng-db-1' },
-      messages: Array.from({ length: 6 }, (_, i) => ({ sender: i % 2 ? 'assistant' : 'user', text: `turn ${i}` })),
+      conversation: { id: 'conv-9', shell: 'client', engagementId: 'eng-db-1', summary: 'They asked about director KYC.' },
+      messages: Array.from({ length: 10 }, (_, i) => ({ sender: i % 2 ? 'assistant' : 'user', text: `turn ${i}` })),
     });
     const provider = mockProvider([guard('explain', { rewrittenQuery: 'How often is DIR-3 KYC filed?' }), rendered()]);
     setAskProviderForTests(provider);
@@ -496,8 +511,56 @@ describe('path, usage and limits', () => {
     expect(provider.calls[1]!.messages).toEqual([
       { role: 'user', content: 'turn 4' },
       { role: 'assistant', content: 'turn 5' },
+      { role: 'user', content: 'turn 6' },
+      { role: 'assistant', content: 'turn 7' },
+      { role: 'user', content: 'turn 8' },
+      { role: 'assistant', content: 'turn 9' },
       { role: 'user', content: 'How often is DIR-3 KYC filed?' },
     ]);
+    expect(provider.calls[1]!.system[1]!.text).toContain('Earlier in this conversation:\nThey asked about director KYC.');
+    // Twelve turns are now stored, so the older ones are queued for the summary.
+    expect(queueConversationSummary).toHaveBeenCalledWith('conv-9');
+  });
+
+  it('an approved firm rule sits in the cached block, a personal note after it, and both are traced on the answer', async () => {
+    listMemoriesForPrompt.mockResolvedValue([
+      { id: 'mem-firm', kind: 'rule', scope: 'firm', text: 'Say lakh, never hundred thousand.' },
+      { id: 'mem-me', kind: 'preference', scope: 'me', text: 'Keep answers to two sentences.' },
+    ]);
+    const provider = mockProvider([guard('explain'), rendered()]);
+    setAskProviderForTests(provider);
+    await run('admin', { shell: 'admin', message: 'What is share capital?' });
+    const [stable, turn] = provider.calls[1]!.system;
+    expect(stable!.cache_control).toEqual({ type: 'ephemeral' });
+    expect(stable!.text).toContain('Say lakh, never hundred thousand.');
+    expect(stable!.text).not.toContain('two sentences');
+    expect(turn!.text).toContain('Keep answers to two sentences.');
+    expect(appendAskMessage.mock.calls.at(-1)![2]).toMatchObject({ memoryIds: ['mem-firm', 'mem-me'] });
+  });
+
+  it('"remember that" saves a personal note with no model call', async () => {
+    const provider = mockProvider([]);
+    setAskProviderForTests(provider);
+    const { answer } = await run('admin', { shell: 'admin', message: 'Remember that I want dates as 5 Dec 2026' });
+    expect(provider.calls).toHaveLength(0);
+    expect(proposeMemory).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: 'preference', scope: 'me', source: 'chat', value: { text: 'I want dates as 5 Dec 2026' } }));
+    expect(answer!.line).toContain('I will remember this for you');
+    expect(appendAskMessage.mock.calls.at(-1)![2]).toMatchObject({ path: 'memory_local', origin: 'deterministic' });
+  });
+
+  it('a rule for the whole firm is sent for review, not applied', async () => {
+    proposeMemory.mockResolvedValue({ id: 'mem-2', status: 'proposed' });
+    setAskProviderForTests(mockProvider([]));
+    const { answer } = await run('intern', { shell: 'admin', message: 'Never call a client a customer, for the whole firm' });
+    expect(proposeMemory).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: 'rule', scope: 'firm' }));
+    expect(answer!.line).toContain('firm admins to review');
+  });
+
+  it('an identity number is never remembered', async () => {
+    setAskProviderForTests(mockProvider([]));
+    const { answer } = await run('admin', { shell: 'admin', message: 'Remember that the director PAN is ABCDE1234F' });
+    expect(proposeMemory).not.toHaveBeenCalled();
+    expect(answer!.line).toContain('do not keep identity numbers');
   });
 
   it('a reply cut at the limit is asked for again with twice the room', async () => {
@@ -531,12 +594,17 @@ describe('path, usage and limits', () => {
       result([toolUse('render_answer', { line: '12 filings are overdue.', citations: [{ id: 'listOverdueAndDueSoon', label: 'Live data' }], actions: [] })]),
     ]);
     setAskProviderForTests(provider);
-    const { answer } = await run('admin', { shell: 'admin', message: 'What is overdue?' });
+    // The bare "What is overdue?" is answered by code since the template path; a narrower one still reaches the model.
+    const { answer } = await run('admin', { shell: 'admin', message: 'What is overdue on the GST side?' });
     const toolResult = (provider.calls[2]!.messages.at(-1)!.content as Array<{ content: string }>)[0]!.content;
     expect(JSON.parse(toolResult).count).toBe(12);
     expect(JSON.parse(toolResult).top).toHaveLength(5);
-    expect((answer?.visual as { type: string; rows: unknown[] }).type).toBe('projectRows');
-    expect((answer?.visual as { rows: unknown[] }).rows).toHaveLength(12);
+    // The table is a block template now: all twelve rows, drawn by code from the tool's own list.
+    const blocks = answer?.blocks as Array<{ type: string; items: unknown[] }>;
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]!.type).toBe('deadlines');
+    expect(blocks[0]!.items).toHaveLength(12);
+    expect(answer?.visual).toBeUndefined();
     expect(lastStored()).toMatchObject({ path: 'tool_answer' });
   });
 
@@ -657,5 +725,213 @@ describe('a drop working in the conversation', () => {
     const system = provider.calls[1]!.system.map((b) => b.text).join('\n');
     expect(system).toContain('a fetch of the SharePoint folder Bonterra India is running');
     expect(system).toContain('Never say nothing was fetched');
+  });
+});
+
+describe('answer block templates', () => {
+  const filings = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      engagementId: `e${i}`,
+      companyName: `Company ${i}`,
+      particular: 'GSTR-3B',
+      dueDate: `2026-01-${String(i + 1).padStart(2, '0')}`,
+      filedOn: null,
+    }));
+  const stored = () => appendAskMessage.mock.calls.at(-1)![2] as Record<string, unknown>;
+  type Blocks = Array<{ type: string; title?: string; items: Array<Record<string, unknown>> }>;
+
+  it('(a) fills the model\'s compact blocks from this turn\'s tool results', async () => {
+    loadStaffData.mockResolvedValue({ engagements: [], filings: filings(3), now: new Date('2026-02-01T00:00:00Z') });
+    const provider = mockProvider([
+      guard('ops_query'),
+      result([toolUse('listOverdueAndDueSoon', { days: 7 })]),
+      result([
+        toolUse('render_answer', {
+          line: '3 filings are overdue.',
+          citations: [{ id: 'listOverdueAndDueSoon', label: 'Live data' }],
+          actions: [],
+          blocks: [{ t: 'deadlines', s: 'Oldest first', i: ['e1', 'not-a-row'] }, { t: 'records', i: ['another-firms-client'] }, { t: 'text', s: 'Company 1 is the oldest.' }],
+        }),
+      ]),
+    ]);
+    setAskProviderForTests(provider);
+    const { answer } = await run('admin', { shell: 'admin', message: 'Which GST filings are late for Company 1?' });
+    const blocks = answer?.blocks as Blocks;
+    // The unknown id is dropped, and so is the block that has nothing left.
+    expect(blocks.map((b) => b.type)).toEqual(['deadlines', 'text']);
+    expect(blocks[0]).toMatchObject({ title: 'Oldest first', items: [{ label: 'GSTR-3B', date: '2 Jan 2026', tone: 'bad', href: '/app/admin/projects/e1' }] });
+    expect(blocks[0]!.items).toHaveLength(1);
+    expect((stored().answer as { blocks: Blocks }).blocks).toHaveLength(2);
+    expect(stored()).toMatchObject({ path: 'tool_answer' });
+  });
+
+  it('(a) tells the model about the templates in the cached prefix, and caches the tool list', async () => {
+    const provider = mockProvider([guard('explain'), result([toolUse('render_answer', { line: 'A DIN identifies a director.', citations: [], actions: [] })])]);
+    setAskProviderForTests(provider);
+    await run('admin', { shell: 'admin', message: 'Explain what a DIN is for' });
+    const call = provider.calls[1]!;
+    expect(call.system[0]!.cache_control).toEqual({ type: 'ephemeral' });
+    expect(call.system[0]!.text).toContain('- records: ');
+    expect(call.system[0]!.text).toContain('send ids only');
+    const last = call.tools!.at(-1)!;
+    expect(last.name).toBe('render_answer');
+    expect(last.cache_control).toEqual({ type: 'ephemeral' });
+    expect(call.tools!.slice(0, -1).every((t) => !t.cache_control)).toBe(true);
+    const blocks = (last.input_schema.properties as Record<string, { items: { properties: { t: { enum: string[] } } } }>).blocks!;
+    expect(blocks.items.properties.t.enum).toContain('records');
+  });
+
+  it('(a) a client is never offered or given a staff template', async () => {
+    const provider = mockProvider([
+      guard('project_status'),
+      result([toolUse('render_answer', { line: 'Here is where things stand.', citations: [], actions: [], blocks: [{ t: 'records', i: ['acme'] }, { t: 'checklist', i: ['Lease deed|missing'] }] })]),
+    ]);
+    setAskProviderForTests(provider);
+    const { answer } = await run('client', { shell: 'client', engagementId: 'eng-1', message: 'Which papers are still missing from us?' });
+    const call = provider.calls[1]!;
+    expect(call.system[0]!.text).not.toContain('- records: ');
+    const offered = (call.tools!.at(-1)!.input_schema.properties as Record<string, { items: { properties: { t: { enum: string[] } } } }>).blocks!.items.properties.t.enum;
+    expect(offered).not.toContain('records');
+    expect((answer?.blocks as Blocks).map((b) => b.type)).toEqual(['checklist']);
+  });
+
+  it('(a) a date the model wrote into a block is checked like the line', async () => {
+    const bad = { line: 'The form is due soon.', citations: [], actions: [], blocks: [{ t: 'deadlines', i: ['AOC-4|30 October 2026'] }] };
+    const provider = mockProvider([guard('explain'), result([toolUse('render_answer', bad)]), result([toolUse('render_answer', bad, 'tu-2')])]);
+    setAskProviderForTests(provider);
+    const { answer } = await run('admin', { shell: 'admin', message: 'When is the AOC-4 form due for a company?' });
+    expect(provider.calls).toHaveLength(3);
+    expect(answer?.line).toBe(REFUSAL_COPY.uncertainStaff);
+    expect(answer?.blocks).toBeUndefined();
+  });
+
+  it('(b) attaches the tool\'s own card when the model sends no block, in place of the old table', async () => {
+    loadStaffData.mockResolvedValue({ engagements: [], filings: filings(2), now: new Date('2026-02-01T00:00:00Z') });
+    const provider = mockProvider([
+      guard('ops_query'),
+      result([toolUse('listOverdueAndDueSoon', { days: 7 })]),
+      result([toolUse('render_answer', { line: '2 filings are overdue.', citations: [], actions: [] })]),
+    ]);
+    setAskProviderForTests(provider);
+    const { answer } = await run('manager', { shell: 'admin', message: 'Anything late on the compliance side for us?' });
+    expect(answer?.blocks).toMatchObject([{ type: 'deadlines', title: 'Overdue and due soon', items: [{ label: 'GSTR-3B', sub: 'Company 0 · Overdue', href: '/app/manager/projects/e0' }, { label: 'GSTR-3B' }] }]);
+    expect(answer?.visual).toBeUndefined();
+  });
+
+  it('(b) keeps the old table when the tool has no block to draw', async () => {
+    const staffToolCard = vi.spyOn(await import('@/lib/ask/suggestions'), 'staffToolCard');
+    const card = { type: 'projectRows' as const, rows: [{ engagementId: 'acme', name: 'Acme', step: 'Step', meta: 'Meta', tone: 'late' as const }] };
+    staffToolCard.mockReturnValue(card);
+    const provider = mockProvider([
+      guard('ops_query'),
+      result([toolUse('listPendingApprovals', {})]),
+      result([toolUse('render_answer', { line: 'Here they are.', citations: [], actions: [] })]),
+    ]);
+    setAskProviderForTests(provider);
+    const { answer } = await run('admin', { shell: 'admin', message: 'Which approvals have waited the longest?' });
+    staffToolCard.mockRestore();
+    expect(answer?.blocks).toBeUndefined();
+    expect(answer?.visual).toEqual(card);
+  });
+
+  it('(c) answers "what is overdue" from the tool and a template, with zero provider calls', async () => {
+    loadStaffData.mockResolvedValue({ engagements: [], filings: filings(14), now: new Date('2026-02-01T00:00:00Z') });
+    const provider = mockProvider([]);
+    setAskProviderForTests(provider);
+    const { answer } = await run('admin', { shell: 'admin', message: 'What is overdue?' });
+    expect(provider.calls).toHaveLength(0);
+    expect(answer?.line).toBe('14 filings are overdue or due in the next 7 days.');
+    expect(answer?.origin).toBe('deterministic');
+    const blocks = answer?.blocks as Blocks;
+    expect(blocks[0]).toMatchObject({ type: 'deadlines', title: 'Overdue and due soon (12 of 14)' });
+    expect(blocks[0]!.items).toHaveLength(12);
+    expect(stored()).toMatchObject({ path: 'template_local', model: null, toolCalls: [{ name: 'listOverdueAndDueSoon', args: { days: 7 } }] });
+    expect(systemRecordAskUsage).not.toHaveBeenCalled();
+    expect(systemTodayTokenTotal).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['What needs my approval?', 'Nothing is waiting for your approval.'],
+    ['What is stuck?', 'No projects are stuck.'],
+    ['My steps', 'No steps are open on your side.'],
+  ])('(c) "%s" needs no model, even when the list is empty', async (message, line) => {
+    const provider = mockProvider([]);
+    setAskProviderForTests(provider);
+    const { answer } = await run('manager', { shell: 'admin', message });
+    expect(provider.calls).toHaveLength(0);
+    expect(answer?.line).toBe(line);
+    expect(answer?.blocks).toBeUndefined();
+    expect(stored()).toMatchObject({ path: 'template_local' });
+  });
+
+  it('(c) "waiting on the client" draws its rows as a records block, though a metric also counts it', async () => {
+    const wide = vi.spyOn(await import('@/lib/ask/templates/from-tools'), 'wideToolResult');
+    wide.mockReturnValue({
+      count: 3,
+      top: [{ engagementId: 'acme', company: 'Acme India', stepId: 'pre-14', stepTitle: 'Registered Office Address', daysWaiting: 2 }],
+    });
+    const provider = mockProvider([]);
+    setAskProviderForTests(provider);
+    const { answer } = await run('manager', { shell: 'admin', message: 'What is waiting on the client?' });
+    wide.mockRestore();
+    expect(provider.calls).toHaveLength(0);
+    expect(answer?.line).toBe('3 projects are waiting on the client.');
+    expect(answer?.origin).toBe('deterministic');
+    expect((answer?.blocks as Blocks)[0]).toMatchObject({ type: 'records', total: 3, items: [{ title: 'Acme India', sub: 'Registered Office Address' }] });
+    expect(answer?.links).toEqual([{ dest: { to: 'list', list: 'projects', view: 'waiting' }, label: 'Open waiting projects', primary: true }]);
+    expect(stored()).toMatchObject({ path: 'template_local', model: null, toolCalls: [{ name: 'listWaitingOnClient', args: {} }] });
+  });
+
+  it('(c) a metric question the templates do not cover keeps its metric answer', async () => {
+    const provider = mockProvider([]);
+    setAskProviderForTests(provider);
+    await run('manager', { shell: 'admin', message: 'Clients pending' });
+    expect(provider.calls).toHaveLength(0);
+    expect(stored()).toMatchObject({ path: 'metric_local' });
+  });
+
+  it('(c) "firm pulse" draws the four counts', async () => {
+    const provider = mockProvider([]);
+    setAskProviderForTests(provider);
+    const { answer } = await run('super_admin', { shell: 'super', message: 'Firm pulse' });
+    expect(provider.calls).toHaveLength(0);
+    expect((answer?.blocks as Blocks)[0]).toMatchObject({ type: 'kpis', items: [{ label: 'Active projects', value: '0' }, {}, {}, {}] });
+  });
+
+  it('(c) a longer or narrower question still goes to the router', async () => {
+    const provider = mockProvider([guard('off_topic')]);
+    setAskProviderForTests(provider);
+    await run('admin', { shell: 'admin', message: 'What is overdue for Acme and why has nobody chased it?' });
+    expect(provider.calls).toHaveLength(1);
+    expect(stored()).toMatchObject({ path: 'router_refusal' });
+  });
+
+  it('(c) the client shell never takes the staff list path', async () => {
+    const provider = mockProvider([guard('off_topic')]);
+    setAskProviderForTests(provider);
+    await run('client', { shell: 'client', engagementId: 'eng-1', message: 'What is stuck?' });
+    expect(provider.calls).toHaveLength(1);
+    expect(loadStaffData).not.toHaveBeenCalled();
+  });
+
+  it('(c) the kill switch stops the path with the usual message', async () => {
+    vi.stubEnv('ASK_KILL_PATHS', 'template_local');
+    const provider = mockProvider([]);
+    setAskProviderForTests(provider);
+    const { answer } = await run('admin', { shell: 'admin', message: 'What is overdue?' });
+    expect(provider.calls).toHaveLength(0);
+    expect(answer?.origin).toBe('refusal');
+    expect(answer?.blocks).toBeUndefined();
+    expect(loadStaffData).not.toHaveBeenCalled();
+    expect(stored()).toMatchObject({ path: 'template_local' });
+  });
+
+  it('(c) a tool that cannot answer hands the question to the router', async () => {
+    loadStaffData.mockRejectedValue(new Error('db down'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const provider = mockProvider([guard('off_topic')]);
+    setAskProviderForTests(provider);
+    await run('admin', { shell: 'admin', message: 'What is stuck?' });
+    expect(provider.calls).toHaveLength(1);
   });
 });

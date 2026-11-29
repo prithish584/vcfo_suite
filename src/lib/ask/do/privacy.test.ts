@@ -46,6 +46,8 @@ vi.mock('@/db/repositories/ask-changesets', () => ({ createAskChangeset: createC
 vi.mock('@/db/repositories/ask-runs', () => ({ createAskRun: createRun, updateAskRun: (...a: unknown[]) => updateRun(...a), findWaitingAskRun: waiting, lockAskRun: lockRun, appendAskRunStep: vi.fn() }));
 vi.mock('@/db/repositories/ask-attachments', () => ({ getOwnAskAttachments: attachments, updateOwnAskAttachment: updateAttachment, createAskAttachment: createAttachment }));
 vi.mock('@/db/repositories/ask-usage', () => ({ systemTodayTokenTotal: async () => 0 }));
+// No taught rule is in play here; without this the run would try a real database read.
+vi.mock('@/db/repositories/ask-memories', () => ({ listMemoriesForPrompt: async () => [] }));
 vi.mock('@/db/repositories/notifications', () => ({ createNotificationsForUsers: vi.fn(async () => []) }));
 vi.mock('@/db/repositories/engagement-managers-membership', () => ({ listManagerIdsForEngagement: async () => ['mgr-1'] }));
 vi.mock('@/lib/ask/rate-limit', () => ({ checkAskRateLimit: async () => ({ ok: true }) }));

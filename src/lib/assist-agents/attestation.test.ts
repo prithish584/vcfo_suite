@@ -79,7 +79,8 @@ describe('kill switch and firm contacts (catalog)', () => {
 describe('Open in Suite (run link)', () => {
   const RUN = '7d1f3c2a-ab12-4c34-8d56-e7f8a9b0c1d2';
   it('lands on the role’s Assist runs page with the run open', () => {
-    expect(assistRunPath('intern', RUN)).toBe(`/app/intern/assist-runs?run=${RUN}`);
+    // A lead's shell is /app/lead (it was /app/intern, a page that does not exist).
+    expect(assistRunPath('intern', RUN)).toBe(`/app/lead/assist-runs?run=${RUN}`);
     expect(assistRunPath('super_admin', RUN)).toBe(`/app/super/assist-runs?run=${RUN}`);
     expect(assistRunPath('client', RUN)).toBeNull();
     expect(assistRunPath('admin', 'not-a-uuid')).toBeNull();

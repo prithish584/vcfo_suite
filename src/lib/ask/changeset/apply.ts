@@ -17,6 +17,7 @@ import { getAction } from '@/lib/actions/registry';
 import { agentMayExecute, type ActionContext, type AnyAction } from '@/lib/actions/types';
 import { askFlags } from '@/lib/ask/config';
 import { maskIdentityNumbers } from '@/lib/ask/mask';
+import { captureEdit } from '@/lib/ask/memory/capture';
 import { changesetHash } from './hash';
 import type { JsonValue } from './types';
 
@@ -162,14 +163,29 @@ export async function editChangesetRow(ctx: AuthContext, id: string, rowId: stri
   if (!action?.recheck || !parsed?.success) throw new ChangesetRefused('This value cannot be used.', 400);
   // The stored value takes the shape the screen stores: a date as YYYY-MM-DD, a PAN in capitals.
   const checked = await action.recheck(actx, parsed.data, {});
+  const firstEdit = row.modelValue == null && row.status !== 'edited';
   const edited = found.rows.map((r) => (r.id === rowId ? { ...r, newValue: checked.value as JsonValue, status: 'edited' } : r));
   const updates = await recheckRows(actx, edited);
   await updateAskChangesetRows(
     ctx,
     found,
-    updates.map((update) => (update.id === rowId ? { ...update, patch: { ...update.patch, newValue: checked.value } } : update)),
+    // The value the chat first proposed is kept once, so a second edit does not replace it with a person's own.
+    updates.map((update) =>
+      update.id === rowId ? { ...update, patch: { ...update.patch, newValue: checked.value, ...(firstEdit ? { modelValue: row.newValue } : {}) } } : update,
+    ),
     changesetHash(edited.map((r) => ({ action: r.action, target: r.target, newValue: r.newValue as JsonValue }))),
   );
+  if (firstEdit) {
+    await captureEdit(ctx, {
+      rowId,
+      label: row.label,
+      modelValue: row.newValue,
+      rightValue: checked.value,
+      sensitive: row.sensitive,
+      engagementId: found.changeset.engagementId,
+      messageId: found.changeset.messageId,
+    });
+  }
 }
 
 export interface DecisionResult {

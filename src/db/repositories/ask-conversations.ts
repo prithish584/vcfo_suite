@@ -179,3 +179,28 @@ export async function deleteOwnAskConversation(ctx: AuthContext, conversationId:
     .returning({ id: askConversations.id });
   return rows.length > 0;
 }
+
+/**
+ * What the `ask-summarise` job needs: the summary so far and the turns not yet in it, leaving out
+ * the newest `keep` turns, which still travel with each question. The job has no session, so this is
+ * a system read; it returns text only and never who the conversation belongs to.
+ */
+export async function systemGetConversationForSummary(
+  conversationId: string,
+  keep: number,
+): Promise<{ summary: string | null; turns: Array<{ sender: string; text: string; createdAt: Date }> } | null> {
+  const [conversation] = await db.select().from(askConversations).where(eq(askConversations.id, conversationId)).limit(1);
+  if (!conversation) return null;
+  const messages = await db
+    .select({ sender: askMessages.sender, text: askMessages.text, createdAt: askMessages.createdAt })
+    .from(askMessages)
+    .where(eq(askMessages.conversationId, conversationId))
+    .orderBy(asc(askMessages.createdAt));
+  const through = conversation.summaryThroughAt;
+  const turns = messages.slice(0, Math.max(0, messages.length - keep)).filter((m) => !through || m.createdAt > through);
+  return { summary: conversation.summary, turns };
+}
+
+export async function systemSetConversationSummary(conversationId: string, summary: string, through: Date): Promise<void> {
+  await db.update(askConversations).set({ summary, summaryThroughAt: through }).where(eq(askConversations.id, conversationId));
+}

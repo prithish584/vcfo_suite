@@ -10,6 +10,7 @@ import type { AuthContext } from '@/auth/guards';
  *   manager and project lead — only the engagements `listScopedEngagementIds` returns, so a lead
  *   sees only the engagements they lead; with none, no query runs at all;
  *   client, developer and partner — refused before any query;
+ *   Ask VCFO agent runs — the viewer's own only, whatever the role;
  *   results and browser usage — firm-wide admins only.
  */
 
@@ -95,16 +96,37 @@ describe('scope', () => {
     expect(wheres[0]!.sql).toContain('"live_browser_sessions"."engagement_id" in');
     expect(wheres[1]!.sql).toContain('"assist_agent_runs"."engagement_id" in');
     expect(wheres[2]!.sql).toContain('"gst_return_runs"."engagement_id" in');
-    for (const q of wheres) expect(q.params).toContain(OWN);
+    // The chat runs are the viewer's own, not engagement-scoped (tested below).
+    for (const q of wheres.filter((w) => !w.sql.includes('"ask_runs"'))) expect(q.params).toContain(OWN);
   });
 
-  it('a lead with no engagements gets an empty list and no query', async () => {
+  it('a lead with no engagements gets no engagement query, only their own chat runs', async () => {
     listScopedEngagementIds.mockResolvedValue([]);
     const out = await repo.listAgentRunsOverview(ctx('intern'), FILTERS);
     expect(out).toEqual({ runs: [], agents: [] });
     const summary = await repo.getAgentsTodaySummary(ctx('intern'));
     expect(summary.yourTurn + summary.running + summary.dueIn7).toBe(0);
-    expect(calls).toHaveLength(0);
+    expect(calls).toHaveLength(2);
+    for (const c of calls) {
+      const q = dialect.sqlToQuery(c.where!);
+      expect(q.sql).toContain('"ask_runs"."profile_id" =');
+      expect(q.params).toContain('user-intern');
+    }
+  });
+
+  it.each(['super_admin', 'admin', 'manager', 'intern'] as const)('%s reads only their own Ask VCFO agent runs', async (role) => {
+    await repo.listAgentRunsOverview(ctx(role), FILTERS);
+    const ask = calls.map((c) => dialect.sqlToQuery(c.where!)).find((q) => q.sql.includes('"ask_runs"'));
+    expect(ask?.sql).toContain('"ask_runs"."profile_id" =');
+    expect(ask?.sql).toContain('"ask_runs"."kind" =');
+    expect(ask?.sql).toContain('"engagements"."deleted_at" is null');
+    expect(ask?.params).toContain(`user-${role}`);
+    expect(ask?.params).toContain('agent');
+  });
+
+  it('the agent results leave chat runs out', async () => {
+    await repo.getAgentResults(ctx('admin'), '2026-11', 100);
+    expect(calls.some((c) => c.where && dialect.sqlToQuery(c.where).sql.includes('"ask_runs"'))).toBe(false);
   });
 
   it('the summary reads the compliance occurrences in scope too', async () => {

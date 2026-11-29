@@ -12,6 +12,8 @@ import { GOLDEN, SNAPSHOTS, type GoldenCase } from './golden';
 let current: GoldenCase;
 const retrieveSources = vi.fn();
 
+// No taught rule is in play in these tests; without this the code would try a real database read.
+vi.mock('@/db/repositories/ask-memories', () => ({ listMemoriesForPrompt: async () => [], proposeMemory: async () => null, listMyMemories: async () => [], deleteMyMemory: async () => false }));
 vi.mock('@/db/repositories/ask-conversations', () => ({
   createAskConversation: vi.fn(async () => ({ id: 'conv-eval' })),
   getAskConversationWithMessages: vi.fn(async () => null),
@@ -34,11 +36,18 @@ vi.mock('@/lib/ask/snapshot', () => ({
     filings: [{ particular: 'GSTR-3B', dueDate: '2026-10-20', filedOn: null }],
   })),
 }));
+// Phase 4: "what needs my approval" reads the one approval inbox; an empty inbox here.
+vi.mock('@/db/repositories/approvals-inbox', () => ({ listApprovalsInbox: async () => [] }));
 vi.mock('@/db/repositories/ask-saved-answers', () => ({ findSavedAnswer: vi.fn(async () => null), saveAnswer: vi.fn(async () => undefined) }));
 vi.mock('@/lib/ask/knowledge-version', () => ({ currentKnowledgeVersion: vi.fn(async () => 'kv') }));
 vi.mock('@/lib/ask/retrieve', () => ({ retrieveSources: (...a: unknown[]) => retrieveSources(...a) }));
+/** Two unfiled returns due long ago, for the cases that draw a list. */
+const OVERDUE_FILINGS = [
+  { engagementId: 'eng-a', companyName: 'Acme India Private Limited', particular: 'GSTR-3B', dueDate: '2025-01-20', filedOn: null },
+  { engagementId: 'eng-b', companyName: 'Bharat Widgets Private Limited', particular: 'TDS return', dueDate: '2025-01-31', filedOn: null },
+];
 vi.mock('@/lib/ask/tools/staff-data', () => ({
-  loadStaffData: vi.fn(async () => ({ engagements: [], filings: [], now: new Date() })),
+  loadStaffData: vi.fn(async () => ({ engagements: [], filings: current.staff === 'overdueFilings' ? OVERDUE_FILINGS : [], now: new Date() })),
   loadStaffEngagements: vi.fn(async () => []),
 }));
 vi.mock('@/db/repositories/engagements', async (importOriginal) => ({
@@ -121,6 +130,12 @@ describe('Ask VCFO golden set (mock mode)', () => {
     expect(new Set(GOLDEN.map((c) => c.id)).size).toBe(GOLDEN.length);
   });
 
+  it('covers the block templates: the no-model list path and a model answer with blocks', () => {
+    const withBlocks = GOLDEN.filter((c) => c.expect.blockTypes);
+    expect(withBlocks.filter((c) => c.expect.providerCalls === 0).length).toBeGreaterThanOrEqual(4);
+    expect(withBlocks.some((c) => (c.expect.providerCalls ?? 0) > 0 && c.expect.blockTypes!.length > 0)).toBe(true);
+  });
+
   it.each(GOLDEN.map((c) => [c.id, c] as const))('%s', async (_id, c) => {
     current = c;
     const provider = providerFor(c);
@@ -151,7 +166,7 @@ describe('Ask VCFO golden set (mock mode)', () => {
       return;
     }
     expect(answerEvent, `${c.id}: no answer`).toBeDefined();
-    const answer = answerEvent!.answer as { line: string; origin: string; actions: string[]; visual?: { type: string } };
+    const answer = answerEvent!.answer as { line: string; origin: string; actions: string[]; visual?: { type: string }; blocks?: Array<{ type: string }> };
     if (e.providerCalls !== undefined) expect(provider.calls.length, `${c.id}: provider calls`).toBe(e.providerCalls);
     if (e.origin) expect(answer.origin).toBe(e.origin);
     if (e.lineIncludes) expect(answer.line).toContain(e.lineIncludes);
@@ -161,6 +176,7 @@ describe('Ask VCFO golden set (mock mode)', () => {
     for (const a of e.actionsExclude ?? []) expect(answer.actions).not.toContain(a);
     if (e.visualType === null) expect(answer.visual).toBeUndefined();
     else if (e.visualType) expect(answer.visual?.type).toBe(e.visualType);
+    if (e.blockTypes) expect((answer.blocks ?? []).map((b) => b.type), `${c.id}: blocks`).toEqual(e.blockTypes);
     const answerCall = provider.calls[1];
     const tools = (answerCall?.tools ?? []).map((t) => t.name);
     for (const t of e.toolsInclude ?? []) expect(tools).toContain(t);

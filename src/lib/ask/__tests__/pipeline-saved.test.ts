@@ -10,6 +10,8 @@ const findSavedAnswer = vi.fn();
 const saveAnswer = vi.fn();
 const retrieveSources = vi.fn();
 const getConversation = vi.fn();
+// No taught rule is in play in these tests; without this the code would try a real database read.
+vi.mock('@/db/repositories/ask-memories', () => ({ listMemoriesForPrompt: async () => [], proposeMemory: async () => null, listMyMemories: async () => [], deleteMyMemory: async () => false }));
 vi.mock('@/db/repositories/ask-conversations', () => ({
   createAskConversation: vi.fn(async () => ({ id: 'conv-1' })),
   getAskConversationWithMessages: (...a: unknown[]) => getConversation(...a),

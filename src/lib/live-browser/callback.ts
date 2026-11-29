@@ -4,8 +4,9 @@ import { ZodError } from 'zod';
 import { AssistAgentAccessError, addAgentRunAiUsage, canSpendOnAgentRun, type RequestSeen } from '@/db/repositories/assist-agent-runs';
 import { proposePatch } from '@/db/repositories/assist-patches';
 import {
-  systemApplySessionEvent,
+  systemApplySessionEventChange,
   systemGetLiveSession,
+  systemSessionAuditActor,
   systemSessionOwnerContext,
   systemSetSessionRun,
   type LiveSessionRow,
@@ -15,6 +16,7 @@ import { findRecipeField } from '@/lib/assist-agents/recipe';
 import { getRecipe } from '@/lib/assist-agents/registry';
 import { AssistResolveRefused, resolveField } from '@/lib/assist-agents/resolve';
 import { getAgentRunOp, startAgentRunOp, updateAgentRunOp, type RunOpResult } from '@/lib/assist-agents/run-ops';
+import { auditLiveSessionChange, liveSessionAuditKinds } from './audit';
 import { LIVE_SESSION_OPEN, type CallbackOp, type LiveSessionStatus, type ViewerSeen } from './contract';
 
 /**
@@ -46,8 +48,12 @@ export async function handleLiveBrowserCallback(op: CallbackOp): Promise<RunOpRe
   if (!row) return no(404, 'not_found');
 
   if (op.op === 'event') {
-    const saved = await systemApplySessionEvent(row.id, op.event);
-    return ok({ status: saved?.status ?? row.status });
+    const change = await systemApplySessionEventChange(row.id, op.event);
+    // B1: pause, resume, Submit gate and end, each once (a retried event finds no transition).
+    if (change && liveSessionAuditKinds(change.before, change.after).length > 0) {
+      await auditLiveSessionChange(await systemSessionAuditActor(change.after), change, 'broker');
+    }
+    return ok({ status: change?.after.status ?? row.status });
   }
 
   // Run ops only while the session is open: a stopped session cannot write to its run.

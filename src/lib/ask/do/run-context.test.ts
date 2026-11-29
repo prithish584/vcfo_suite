@@ -11,6 +11,8 @@ let daily = 0;
 vi.mock('@/db/repositories/ask-runs', () => ({ updateAskRun: async (_c: unknown, _id: string, patch: Record<string, unknown>) => void updates.push(patch) }));
 vi.mock('@/db/repositories/ask-usage', () => ({ systemTodayTokenTotal: async () => daily, systemRecordAskUsage: async () => undefined }));
 vi.mock('@/lib/ask/rate-limit', () => ({ checkAskRateLimit: async () => ({ ok: true }) }));
+const listMemoriesForPrompt = vi.fn();
+vi.mock('@/db/repositories/ask-memories', () => ({ listMemoriesForPrompt: (...a: unknown[]) => listMemoriesForPrompt(...a) }));
 const calls: LlmRequest[] = [];
 vi.mock('@/lib/ask/provider', async (load) => ({
   ...(await load<object>()),
@@ -30,6 +32,8 @@ beforeEach(() => {
   updates.length = 0;
   calls.length = 0;
   daily = 0;
+  listMemoriesForPrompt.mockReset();
+  listMemoriesForPrompt.mockResolvedValue([]);
 });
 
 describe('createRunContext', () => {
@@ -66,5 +70,44 @@ describe('createRunContext', () => {
     daily = 10_000_000;
     await expect(ask(provider)).rejects.toThrow(/usage limit/);
     expect(rc.overBudget()).toBe(false);
+  });
+
+  describe('taught rules for the reader', () => {
+    const run = { id: 'r', budgetTokens: 1000, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+
+    it('loads the firm rules and the project notes once, and leaves the person\'s own notes out', async () => {
+      listMemoriesForPrompt.mockResolvedValue([
+        { id: 'm1', kind: 'rule', scope: 'firm', text: 'A board resolution names the authorised signatory.' },
+        { id: 'm2', kind: 'rule', scope: 'project', text: 'This client writes its name as ACME (India).' },
+        { id: 'm3', kind: 'preference', scope: 'me', text: 'I want dates as 5 Dec 2026.' },
+      ]);
+      const rc = createRunContext({ ctx: lead, run: { ...run, engagementId: 'eng-1' }, now: new Date() });
+      expect(rc.deps.rules).toBeUndefined();
+      const provider = await rc.provider();
+      await rc.provider();
+      await ask(provider);
+      expect(listMemoriesForPrompt).toHaveBeenCalledTimes(1);
+      expect(listMemoriesForPrompt).toHaveBeenCalledWith(lead, { engagementId: 'eng-1' });
+      expect(rc.deps.rules).toContain('A board resolution names the authorised signatory.');
+      expect(rc.deps.rules).toContain('This client writes its name as ACME (India).');
+      expect(rc.deps.rules).not.toContain('5 Dec 2026');
+    });
+
+    it('asks for firm rules only when the run has no project, and sets nothing when there are none', async () => {
+      const rc = createRunContext({ ctx: lead, run, now: new Date() });
+      await rc.provider();
+      expect(listMemoriesForPrompt).toHaveBeenCalledWith(lead, { engagementId: null });
+      expect(rc.deps).not.toHaveProperty('rules');
+    });
+
+    it('carries on with no rules when they cannot be read', async () => {
+      listMemoriesForPrompt.mockRejectedValue(new Error('database is away'));
+      const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const rc = createRunContext({ ctx: lead, run, now: new Date() });
+      await ask(await rc.provider());
+      expect(calls).toHaveLength(1);
+      expect(rc.deps).not.toHaveProperty('rules');
+      quiet.mockRestore();
+    });
   });
 });

@@ -2,6 +2,7 @@ import 'server-only';
 
 import type { AuthContext } from '@/auth/guards';
 import type { AnswerEnvelope } from '@/data/ask/schema';
+import { listMemoriesForPrompt } from '@/db/repositories/ask-memories';
 import { updateAskRun, type AskRunRow } from '@/db/repositories/ask-runs';
 import { systemRecordAskUsage, systemTodayTokenTotal } from '@/db/repositories/ask-usage';
 import type { JsonValue } from '@/lib/ask/changeset/types';
@@ -10,6 +11,7 @@ import { askBudgets, askConfig, askFlags } from '@/lib/ask/config';
 import { ReadRefused } from '@/lib/ask/data-router/read';
 import { createAskMasker, type AskMasker, type KnownPerson } from '@/lib/ask/mask';
 import { maskingProvider } from '@/lib/ask/masked-provider';
+import { formatMemoriesForPrompt } from '@/lib/ask/memory/memory';
 import { addLlmUsage, getAskProvider, NO_LLM_USAGE, type LlmProvider, type LlmUsage } from '@/lib/ask/provider';
 import { meterProvider, type MeteredProvider } from '@/lib/ask/provider/meter';
 import { checkAskRateLimit } from '@/lib/ask/rate-limit';
@@ -70,7 +72,8 @@ export interface RunContext {
   runId: string;
   /** The provider every reader and chooser uses. Each call is metered and checked against every budget first. */
   provider: () => Promise<LlmProvider>;
-  deps: { provider: () => Promise<LlmProvider>; model: string; idDocReading: boolean };
+  /** `rules` is what the firm taught the chat about its papers. It is filled once, when the provider is first built. */
+  deps: { provider: () => Promise<LlmProvider>; model: string; idDocReading: boolean; rules?: string };
   /** The metered provider, once a call has needed one. */
   metered: () => MeteredProvider | null;
   /** What this invocation spent. */
@@ -90,7 +93,8 @@ export interface RunContext {
 
 export function createRunContext(input: {
   ctx: AuthContext;
-  run: Pick<AskRunRow, 'id' | 'budgetTokens' | 'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens'>;
+  /** `engagementId`, when the run already belongs to a project, adds that project's approved notes to the reader's rules. */
+  run: Pick<AskRunRow, 'id' | 'budgetTokens' | 'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens'> & Partial<Pick<AskRunRow, 'engagementId'>>;
   now: Date;
   emit?: (event: DoEvent) => void;
   /**
@@ -130,6 +134,22 @@ export function createRunContext(input: {
     if (!(await checkAskRateLimit(ctx, config.rateLimit, now)).ok) throw new ReadRefused(REFUSAL_COPY.rateLimited);
   };
 
+  /**
+   * The firm's approved rules, and the project's approved notes when the run has a project. The
+   * person's own notes are left out: they are about how answers are worded, and a reader copies
+   * values exactly as printed. A failure to read them never stops a run.
+   */
+  const taughtRules = async (): Promise<string> => {
+    try {
+      const rows = await listMemoriesForPrompt(ctx, { engagementId: run.engagementId ?? null });
+      const { stable, turn } = formatMemoriesForPrompt(rows.filter((row) => row.scope === 'firm' || row.scope === 'project'));
+      return [stable, turn].filter(Boolean).join('\n\n');
+    } catch (error) {
+      console.error('[ask-memory] recall failed', error instanceof Error ? error.message : error);
+      return '';
+    }
+  };
+
   // Built once, even when several reads ask for it at the same moment (a drop reads three files at
   // once), so every call is metered by the one provider and the run's spend adds up.
   let building: Promise<LlmProvider> | null = null;
@@ -148,6 +168,9 @@ export function createRunContext(input: {
     await beforeCall();
     const configured = await getAskProvider();
     if (!configured) throw new ReadRefused(UNAVAILABLE);
+    // One read per run, done before the first call, so every reader of this run sees the same rules.
+    const rules = await taughtRules();
+    if (rules) deps.rules = rules;
     const people = typeof input.people === 'function' ? input.people() : (input.people ?? []);
     const masker: AskMasker = createAskMasker({ people });
     const inner = meterProvider(maskingProvider(configured, masker));
@@ -164,6 +187,8 @@ export function createRunContext(input: {
     };
     return guarded;
   };
+
+  const deps: RunContext['deps'] = { provider, model: config.models.extract, idDocReading: flags.idDocReading };
 
   const runId = run.id;
   const close: RunContext['close'] = async (status, opts = {}) => {
@@ -188,7 +213,7 @@ export function createRunContext(input: {
     ctx,
     runId,
     provider,
-    deps: { provider, model: config.models.extract, idDocReading: flags.idDocReading },
+    deps,
     metered: () => metered,
     usage,
     spentTokens,

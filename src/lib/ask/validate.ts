@@ -1,4 +1,5 @@
 import { getActiveCatalogItems } from '@/data/checklist';
+import { CLIENT_BLOCK_TYPES, STAFF_BLOCK_TYPES, type AnswerBlock } from '@/data/ask/blocks';
 import {
   answerEnvelopeSchema,
   CLIENT_VISUAL_TYPES,
@@ -80,6 +81,25 @@ function visualText(visual: Visual | undefined): string {
   return visual ? JSON.stringify(visual) : '';
 }
 
+/**
+ * The words a block shows, for the date check. Ids and links are left out: they are not prose, and
+ * code wrote them. A date in a block filled from a tool result is in that tool result, so it
+ * passes; a date the model wrote into a text block or a row gets the same check as `line`.
+ */
+function blockText(blocks: readonly AnswerBlock[] | undefined): string {
+  if (!blocks || blocks.length === 0) return '';
+  return JSON.stringify(blocks, (key, value) => (key === 'id' || key === 'href' ? undefined : value));
+}
+
+/** An answer keeps only the block templates its shell may receive; a staff-only one is removed, not refused. */
+function blocksForShell(answer: AnswerEnvelope, shell: AskShell): AnswerEnvelope {
+  if (!answer.blocks) return answer;
+  const allowed = shell === 'client' ? CLIENT_BLOCK_TYPES : STAFF_BLOCK_TYPES;
+  const blocks = answer.blocks.filter((block) => allowed.includes(block.type));
+  const { blocks: _drop, ...rest } = answer;
+  return blocks.length > 0 ? { ...rest, blocks } : rest;
+}
+
 export interface ValidationContext {
   shell: AskShell;
   /** Chunk ids, topic slugs / topic citation ids, and tool names of this turn. */
@@ -99,7 +119,7 @@ export function validateAnswer(raw: unknown, ctx: ValidationContext): Validation
       errors: parsed.error.issues.slice(0, 5).map((i) => `schema: ${i.path.join('.')} ${i.message}`),
     };
   }
-  const answer = parsed.data;
+  const answer = blocksForShell(parsed.data, ctx.shell);
   const errors: string[] = [];
 
   if (answer.visual) {
@@ -115,6 +135,9 @@ export function validateAnswer(raw: unknown, ctx: ValidationContext): Validation
   const text = `${answer.line}\n${answer.why ?? ''}\n${visualText(answer.visual)}`;
   for (const d of extractDates(text)) {
     if (!dates.has(d)) errors.push(`date ${d} does not come from the calendar or checklist`);
+  }
+  for (const d of extractDates(blockText(answer.blocks))) {
+    if (!dates.has(d)) errors.push(`date ${d} in a block does not come from a tool result or a source`);
   }
 
   const active = new Set(getActiveCatalogItems().map((i) => i.id));

@@ -1,0 +1,90 @@
+import type { AnswerEnvelope } from '@/data/ask/schema';
+import type { LlmMessage, LlmTool } from '@/lib/ask/provider';
+
+/**
+ * The shapes of the Ask VCFO agent loop (MASTER-PLAN layers 3 and 4). A run is an `ask_runs` row with
+ * `kind: 'agent'`; everything the loop needs to resume after a pause lives in that row's `state`
+ * column as an `AgentRunState`. This file holds types and constants only, so the job, the routes
+ * and the tests can import it.
+ */
+
+export const AGENT_WORKFLOW = 'agent';
+
+/** Starts one run. Its data is `{ runId, profileId }`. */
+export const ASK_AGENT_RUN_EVENT = 'ask/agent.run';
+
+/** A person decided a card the run prepared. Its data is `{ runId, changesetId }`; the job reads the outcome itself. */
+export const ASK_AGENT_DECIDED_EVENT = 'ask/agent.decided';
+
+/** A person cancelled the run (Phase 4 controls). Its data is `{ runId }`; the job's `cancelOn` stops the Inngest run. */
+export const ASK_AGENT_CANCELLED_EVENT = 'ask/agent.cancelled';
+
+/** One tool result block, as the Messages API takes it. */
+export interface AgentToolResultBlock {
+  type: 'tool_result';
+  tool_use_id: string;
+  content: string;
+  is_error?: boolean;
+}
+
+/** What a tool hands back to the loop. `approval` pauses the run until a person decides the card. */
+export interface AgentToolOutput {
+  content: string;
+  isError?: boolean;
+  approval?: { changesetId: string; line: string };
+}
+
+export type AgentToolKind = 'read' | 'action' | 'memory';
+
+export interface AgentTool {
+  kind: AgentToolKind;
+  definition: LlmTool;
+  /** The registry name for an action tool (`tasks.create`); the tool name otherwise. */
+  source: string;
+  run(input: Record<string, unknown>): Promise<AgentToolOutput>;
+}
+
+/** The loop's own memory between invocations. Plain JSON, so it survives an Inngest step and a redeploy. */
+export interface AgentLoopState {
+  messages: LlmMessage[];
+  /** Model turns taken so far, across every invocation of the run. */
+  turns: number;
+  /** Set while the run waits for a person: the tool call that made the card and the other results of that turn. */
+  pending: { toolUseId: string; changesetId: string; results: AgentToolResultBlock[] } | null;
+}
+
+/** The run row's `state`. The progress, files, groups and unplaced keys are what the chat panel's poll reads. */
+export interface AgentRunState {
+  progress: { done: number; total: number; label: string };
+  files: never[];
+  groups: never[];
+  unplaced: never[];
+  instruction: string;
+  answerMessageId?: string;
+  /** The catalog task the run works as (its specialist, `src/lib/ask/memory/specialist.ts`). Its playbook is in the prompt. */
+  specialist?: string;
+  agent: AgentLoopState;
+}
+
+/**
+ * How the loop closes: the model calls `definition` (render_answer) once, last, and `check` hydrates
+ * and validates what it sent against the run's own tool results. A rejected answer goes back to the
+ * model once with the reasons, as on the answer path.
+ */
+export interface AgentAnswerTool {
+  definition: LlmTool;
+  check(raw: unknown, messages: readonly LlmMessage[]): { ok: true; answer: AnswerEnvelope } | { ok: false; errors: string[] };
+}
+
+export type AgentOutcome =
+  /** `answer` is set when the model closed with `render_answer` and the answer passed its checks. */
+  | { kind: 'done'; text: string; answer?: AnswerEnvelope }
+  | { kind: 'approval'; changesetId: string; line: string }
+  | { kind: 'max_turns' }
+  | { kind: 'over_budget' }
+  | { kind: 'failed'; error: string };
+
+/** What one invocation of the run tells the job. */
+export type AgentSegmentResult =
+  | { kind: 'approval'; changesetId: string }
+  | { kind: 'done' | 'max_turns' | 'over_budget' | 'failed' | 'skipped' };

@@ -114,7 +114,7 @@ access, tunnels and Auth.js URLs are in `docs/context/notes/tooling.md`.
 
 - `docs/context/STATE.md` — what is verified and deployed, what is deferred.
 - `docs/context/HOW-TO-BUILD.md` — recipes (page, route, repository, migration, job, UI) and a "Where is X?" table.
-- `docs/context/notes/*.md` — gotchas per area (aws, checklist-workflow, compliance,
+- `docs/context/notes/*.md` — gotchas per area (ask-memory, aws, checklist-workflow, compliance,
   data-access, demo-data, design-system, email, incorporation-docs, lead-ui, notifications, sharepoint,
   receivables, shell-ui, tooling). Append when something costs more than a minute.
 - `docs/context/AWS-DEPLOY.md` and `infra/README.md` — the deploy runbook.
@@ -139,6 +139,7 @@ are not part of the port and were not committed. A second pass the same day buil
 
 ## Next steps / known issues
 
+- Ask memory (branch `feat/ask-memory`, not deployed): apply additive migration `0074_ask_memory_loop` on RDS in both databases (`npm run db:migrate-demo:prod` too) before deploy; see `docs/context/notes/ask-memory.md`.
 - Deployed 28 Nov 2026: `main` at eaf9e706 (PR #74 "Tweaks": Ask fill everything, Accept all and fill, client
   Calendar tab, step rail ticks follow Done, no checkbox-like field mark). No migration; RDS stays on 0073.
   Rollback image `vcfo-suite:28b3e04d`. Fill everything is not yet tried on a live SharePoint folder.

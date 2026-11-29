@@ -57,6 +57,7 @@ import { loadStaffData } from '@/lib/ask/tools/staff-data';
 import { STAFF_TOOLS, type StaffData } from '@/lib/ask/tools/staff';
 import { STAFF_AREA_TOOLS } from '@/lib/ask/tools/staff-areas';
 import { MY_DAY_TOOLS } from '@/lib/ask/tools/my-day';
+import { connectorTool, connectorTools } from '@/lib/ask/tools/connectors';
 import {
   applicabilityFromSnapshot,
   getTopic,
@@ -75,7 +76,18 @@ import { findOpenFillCardDetails } from '@/db/repositories/ask-changesets';
 import { listEngagements } from '@/db/repositories/engagements';
 import { companiesNamed } from '@/lib/ask/data-router/lock';
 import { dropContextLine, dropProgressAnswer, isDropProgressQuestion } from '@/lib/ask/drop/progress';
+import { memoryCommandAnswer, recallMemories, rememberAnswer } from '@/lib/ask/memory/chat';
+import { memoryCommandFrom, teachingFrom } from '@/lib/ask/memory/memory';
+import { queueConversationSummary, summaryDue } from '@/lib/ask/memory/summary';
 import { handleDoWork, isDataMessage, pageContext, pendingDoRun, STORED_USER_TEXT_MAX, type DoEvent } from '@/lib/ask/do/entry';
+import { startAgentRun } from '@/lib/ask/agent/run';
+import { isOpenMultiStep } from '@/lib/ask/agent/route';
+import type { AnswerBlock } from '@/data/ask/blocks';
+import { myDayBase } from '@/lib/my-day/gather';
+import type { ToolResultRecord } from '@/lib/ask/templates/define';
+import { blocksFromToolResult, wideToolResult } from '@/lib/ask/templates/from-tools';
+import { hydrateBlocks } from '@/lib/ask/templates/hydrate';
+import { answerLocalTemplate, matchLocalTemplate } from '@/lib/ask/templates/local';
 
 /**
  * Ask VCFO request pipeline (§2, §6). Cheapest path first:
@@ -213,6 +225,7 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
   // ---- Conversation (owner-only; a mismatched id starts a new one) ----
   let conversationId: string | null = null;
   let history: Array<{ sender: 'user' | 'assistant'; text: string }> = [];
+  let summary: string | null = null;
   if (request.conversationId) {
     const existing = await getAskConversationWithMessages(ctx, request.conversationId);
     if (
@@ -222,6 +235,7 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
     ) {
       conversationId = existing.conversation.id;
       history = existing.messages.map((m) => ({ sender: m.sender as 'user' | 'assistant', text: m.text }));
+      summary = existing.conversation.summary;
     }
   }
   if (!conversationId) {
@@ -274,6 +288,7 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
       guard?: GuardResult | null;
       retrievedChunkIds?: string[];
       toolCalls?: Array<{ name: string; args: unknown }>;
+      memoryIds?: string[];
       startedAt?: number;
     },
   ) => {
@@ -294,6 +309,7 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
       guard: extra.guard ?? null,
       retrievedChunkIds: (extra.retrievedChunkIds ?? []).filter((id) => UUID_RE.test(id)),
       toolCalls: extra.toolCalls ?? [],
+      memoryIds: extra.memoryIds ?? [],
       model,
       inputTokens: model ? usage.inputTokens : null,
       outputTokens: model ? usage.outputTokens : null,
@@ -324,6 +340,22 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
     await finish(result.answer, { path: 'fixed_workflow', ...extra });
     return true;
   };
+
+  // "Remember that ...", "always ...", "never ...": the person is teaching the chat. Code reads it,
+  // so it costs no model call. A personal preference applies at once; a rule for a project or the
+  // firm goes to the firm admins to review. The raw message is checked, so an identity number is
+  // refused and not saved in a masked form.
+  const teaching = request.message && !suggestion && attachmentIds.length === 0 ? teachingFrom(request.message) : null;
+  if (teaching) {
+    const projectId = engagementId ?? (await onScreen())?.engagementId ?? null;
+    await finish(await rememberAnswer(ctx, teaching, projectId), { path: 'memory_local' });
+    return;
+  }
+  const memoryCommand = request.message && !suggestion && attachmentIds.length === 0 ? memoryCommandFrom(request.message) : null;
+  if (memoryCommand) {
+    await finish(await memoryCommandAnswer(ctx, memoryCommand), { path: 'memory_local' });
+    return;
+  }
 
   // "Register Kestrel for GST": the GST application's readiness from the tool, then the SharePoint
   // papers, the client, or the portal (src/lib/ask/gst). Code only, no model call. Staff only; ahead
@@ -504,6 +536,29 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
     await finish(await capabilityAnswer(ctx.role, shell), { path: 'greeting_local' });
     return;
   }
+  // ---- 3a. A list question that is one read tool: code calls it and a template draws the rows ----
+  // It runs before the metric match, so a list a metric also counts ("waiting on the client") gets
+  // its rows drawn as a block.
+  // No model call, so no budget or rate limit applies. Staff only; every tool reads through the
+  // caller's scoped repositories, exactly as it does when the model calls it.
+  const blockLinkBase = shell === 'client' ? undefined : myDayBase(ctx.role);
+  const runStaffTool = async (name: string, input: Record<string, unknown>): Promise<unknown> => {
+    const data = await loadStaff();
+    const firm = STAFF_TOOLS[name];
+    if (firm) return wideToolResult(name, data, input) ?? firm.run(data, input);
+    const area = STAFF_AREA_TOOLS[name] ?? MY_DAY_TOOLS[name] ?? connectorTool(name);
+    return area ? area.run({ ctx, data }, input) : null;
+  };
+  const listQuestion = shell !== 'client' && ctx.role !== 'client' && typed && !request.context && attachmentIds.length === 0 ? matchLocalTemplate(typed) : null;
+  if (listQuestion) {
+    if (await stopIfKilled('template_local')) return;
+    const answer = await answerLocalTemplate(listQuestion, runStaffTool, { shell, linkBase: blockLinkBase });
+    if (answer) {
+      await finish(answer, { path: 'template_local', toolCalls: [{ name: listQuestion.tool, args: listQuestion.input }] });
+      return;
+    }
+  }
+
   if (typed) {
     const local = await localMatch(typed, { env: metricEnv, role: metricRole, ...topicContext });
     if (local) {
@@ -516,9 +571,13 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
   const applicability = applicabilityFromSnapshot(snapshot);
   const audience = personaFor(shell);
 
+  // What the chat was taught. Project notes are engagement data, so client data off leaves them out.
+  const memory = await recallMemories(ctx, clientData ? (engagementId ?? (await onScreen())?.engagementId ?? null) : null);
+
   // ---- 4. A standing question asked before, in the same words, on the same knowledge ----
+  // An answer shaped by a person's own notes or a project's is not shared, so it skips this path.
   let savedKey: SavedAnswerKey | null = null;
-  if (typed && !request.context && history.length === 0 && isStandingQuestion(typed) && !flags.killedPaths.has('saved_answer')) {
+  if (typed && !request.context && history.length === 0 && !memory.turn && isStandingQuestion(typed) && !flags.killedPaths.has('saved_answer')) {
     try {
       // A client's answer can depend on the company's form, so each kind of company has its own.
       const kind = applicability ? `${applicability.legalForm}:${applicability.residency}|` : '';
@@ -527,7 +586,8 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
         audience,
         language: request.language ?? 'en',
         depth: request.depth ?? 'normal',
-        knowledgeVersion: await currentKnowledgeVersion(now),
+        // A newly approved firm rule changes the mark, so an answer saved before it is not reused.
+        knowledgeVersion: `${await currentKnowledgeVersion(now)}${memory.firmVersion ? `+m${memory.firmVersion}` : ''}`,
       };
       const saved = await findSavedAnswer(ctx, savedKey);
       if (saved) {
@@ -583,6 +643,24 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
     return;
   }
 
+  // The agent loop (src/lib/ask/agent), off unless ASK_AGENT_LOOP_ENABLED=true. Staff only, with client
+  // data on; the run itself happens in the ask-run job, and this answer carries its id for the progress poll.
+  const handToAgent = async (routed: GuardResult, at: number): Promise<boolean> => {
+    if (!flags.agentLoop || shell === 'client' || !clientData || !typed || attachmentIds.length > 0) return false;
+    const started = await startAgentRun(ctx, {
+      conversationId,
+      message: typed,
+      engagementId: engagementId ?? page?.engagementId ?? null,
+      onScreen: onScreenLine,
+    }).catch((error) => {
+      console.error('[ask-agent] start failed', error);
+      return null;
+    });
+    if (!started) return false;
+    await finish(started, { path: 'agent_run', guard: routed, startedAt: at });
+    return true;
+  };
+
   if (guard.intent === 'off_topic' || guard.intent === 'unsafe') {
     await finish(offTopicAnswer(shell), { path: 'router_refusal', guard, startedAt });
     return;
@@ -619,6 +697,8 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
       }
     }
     if (shell !== 'client' && (await doWork({ guard, startedAt }))) return;
+    // Neither cheap path settled it: with ASK_AGENT_LOOP_ENABLED on, the agent loop takes it.
+    if (await handToAgent(guard, startedAt)) return;
     // Staff get the list of what does work, not a bare "can't".
     const refusal = shell === 'client' ? limitAnswer(shell, 'doWork') : await capabilityAnswer(ctx.role, shell, REFUSAL_COPY.doWorkStaff);
     await finish(refusal, { path: 'router_refusal', guard, startedAt });
@@ -633,6 +713,9 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
       return;
     }
   }
+
+  // An open question in several steps goes to the agent loop when it is on; everything else stays here.
+  if (typed && isOpenMultiStep(guard.intent, typed) && (await handToAgent(guard, startedAt))) return;
 
   const decision = guard.intent === 'decision_request';
   const topic = guard.topicSlug ? resolveTopicForViewer(guard.topicSlug, applicability, audience) : null;
@@ -667,6 +750,12 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
   const datedSources = sources.filter((s) => s.kind !== 'topic').map((s) => s.text);
 
   let toolCard: Visual | undefined;
+  // The card for the last staff tool the model called, drawn by code from that tool's own rows.
+  let toolBlocks: AnswerBlock[] | undefined;
+  const noteToolBlocks = (name: string, input: Record<string, unknown>, result: unknown) => {
+    const blocks = blocksFromToolResult(name, input, result, shell, blockLinkBase);
+    if (blocks && blocks.length > 0) toolBlocks = blocks;
+  };
   const allTools =
     shell === 'client'
       ? Object.values(CLIENT_TOOLS).map((t) => ({
@@ -678,12 +767,20 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
           run: async (input: Record<string, unknown>) => {
             const data = await loadStaff();
             toolCard = staffToolCard(t.definition.name, data, input) ?? toolCard;
-            return t.run(data, input);
+            const result = await t.run(data, input);
+            noteToolBlocks(t.definition.name, input, wideToolResult(t.definition.name, data, input) ?? result);
+            return result;
           },
         })).concat(
-          [...Object.values(STAFF_AREA_TOOLS), ...Object.values(MY_DAY_TOOLS)].map((t) => ({
+          // The connector reads (Zoho, Tally, receivables, board, SharePoint, GSTZen, Outlook) come last,
+          // in a fixed order, so the tool list stays the same between calls and its cache holds.
+          [...Object.values(STAFF_AREA_TOOLS), ...Object.values(MY_DAY_TOOLS), ...connectorTools()].map((t) => ({
             definition: t.definition,
-            run: async (input: Record<string, unknown>) => t.run({ ctx, data: await loadStaff() }, input),
+            run: async (input: Record<string, unknown>) => {
+              const result = await t.run({ ctx, data: await loadStaff() }, input);
+              noteToolBlocks(t.definition.name, input, result);
+              return result;
+            },
           })),
         );
   // With client data off the model gets no tools and no snapshot.
@@ -708,10 +805,19 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
   };
   emit({ type: 'status', label: STATUS_LABELS.writing });
   const depth = request.depth ?? 'normal';
-  const enrich = (raw: unknown) => {
+  // The model's compact blocks are filled from this turn's tool results before the answer is
+  // checked, so the stored answer holds finished blocks and the date check reads what will be shown.
+  const enrich = (raw: unknown, toolResults: readonly ToolResultRecord[] = []) => {
     if (!raw || typeof raw !== 'object') return raw;
-    const input = raw as Record<string, unknown>;
-    return { ...input, origin: 'generated', depth };
+    const { blocks: compact, ...input } = raw as Record<string, unknown>;
+    const blocks = compact === undefined ? [] : hydrateBlocks(compact, { shell, toolResults, linkBase: blockLinkBase });
+    return { ...input, ...(blocks.length > 0 ? { blocks } : {}), origin: 'generated', depth };
+  };
+  // Blocks from the model win; otherwise the tool's own card. Either replaces the older table visual.
+  const withToolCard = (base: AnswerEnvelope): AnswerEnvelope => {
+    const blocks = base.blocks && base.blocks.length > 0 ? base.blocks : toolBlocks;
+    if (blocks && blocks.length > 0) return { ...base, blocks };
+    return toolCard ? { ...base, visual: toolCard } : base;
   };
   let output: Awaited<ReturnType<typeof generateAnswer>>;
   try {
@@ -731,12 +837,15 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
       decision,
       tools,
       capabilities: shell === 'client' ? undefined : await staffCapabilities(),
-      validate: (raw, toolResultTexts) => {
+      memory,
+      summary: clientData ? summary : null,
+      validate: (raw, toolResultTexts, toolResults) => {
         const vctx = { shell, allowedCitationIds, toolResultTexts: [...toolResultTexts, ...datedSources] };
-        const full = validateAnswer(enrich(raw), vctx);
+        const shaped = enrich(raw, toolResults);
+        const full = validateAnswer(shaped, vctx);
         if (full.ok === true) return full;
         // An invalid visual alone renders as text only (§3.3), without a retry.
-        const textOnly = validateAnswer(withoutVisual(enrich(raw)), vctx);
+        const textOnly = validateAnswer(withoutVisual(shaped), vctx);
         return textOnly.ok === true ? textOnly : full;
       },
     });
@@ -749,7 +858,7 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
   let answer: AnswerEnvelope;
   const result = output.result;
   if (result.ok === true) {
-    answer = toolCard ? { ...result.answer, visual: toolCard } : result.answer;
+    answer = withToolCard(result.answer);
   } else if ('overBudget' in result) {
     answer = limitAnswer(shell, 'runTooLong');
   } else if ('textOnly' in result && result.textOnly) {
@@ -758,7 +867,7 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
       { line: result.textOnly.slice(0, 1200), citations: [], actions: [], origin: 'generated', depth },
       { shell, allowedCitationIds, toolResultTexts: [...output.toolResultTexts, ...datedSources] },
     );
-    answer = fallback.ok === true ? { ...fallback.answer, ...(toolCard ? { visual: toolCard } : {}) } : uncertainAnswer(shell);
+    answer = fallback.ok === true ? withToolCard(fallback.answer) : uncertainAnswer(shell);
   } else {
     // An invalid visual degrades to text; anything else to the safe fallback.
     const errors = 'errors' in result ? result.errors : [];
@@ -779,7 +888,10 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
     startedAt,
     retrievedChunkIds: sources.filter((s) => s.kind === 'chunk').map((s) => s.id),
     toolCalls: output.toolCalls,
+    memoryIds: memory.ids,
   });
+  // The user turn and this answer are stored now, so the count includes them.
+  if (clientData && summaryDue(history.length + 2)) queueConversationSummary(conversationId);
   if (
     savedKey &&
     clientData &&

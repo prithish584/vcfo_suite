@@ -1,10 +1,11 @@
 import 'server-only';
 
-import { and, count, eq, gte, inArray, isNotNull } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, isNotNull, lte } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { askConversations, askMessages } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
 import type { AnswerEnvelope, AnswerOrigin } from '@/data/ask/schema';
+import { linkAskChangesetMessage } from '@/db/repositories/ask-changesets';
 import { getAskConversation, type AskMessageRow } from '@/db/repositories/ask-conversations';
 import type { AskPath } from '@/lib/ask/paths';
 
@@ -12,6 +13,8 @@ import type { AskPath } from '@/lib/ask/paths';
  * ASK VCFO MESSAGES — owner-only, always through the parent conversation's
  * ownership check. Usage columns feed cost tracking and the rate limit.
  */
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface AppendAskMessageInput {
   sender: 'user' | 'assistant';
@@ -22,6 +25,8 @@ export interface AppendAskMessageInput {
   retrievedChunkIds?: string[];
   /** Names + arguments only — callers must not pass tool results. */
   toolCalls?: Array<{ name: string; args: unknown }>;
+  /** The memories that were in the prompt for this answer. */
+  memoryIds?: string[];
   model?: string | null;
   inputTokens?: number | null;
   outputTokens?: number | null;
@@ -52,6 +57,7 @@ export async function appendAskMessage(
       guard: input.guard ?? null,
       retrievedChunkIds: input.retrievedChunkIds ?? [],
       toolCalls: input.toolCalls ?? [],
+      memoryIds: input.memoryIds ?? [],
       model: input.model ?? null,
       inputTokens: input.inputTokens ?? null,
       outputTokens: input.outputTokens ?? null,
@@ -66,6 +72,13 @@ export async function appendAskMessage(
     .update(askConversations)
     .set({ lastMessageAt: now })
     .where(eq(askConversations.id, conversation.id));
+  // An answer that carries a review card: the card learns which message shows it.
+  const changesetId = input.answer?.changesetId;
+  if (row && changesetId && UUID.test(changesetId)) {
+    await linkAskChangesetMessage(ctx, changesetId, row.id).catch((error) =>
+      console.error('[ask-vcfo] card not linked to its message', error instanceof Error ? error.message : error),
+    );
+  }
   return row ?? null;
 }
 
@@ -81,6 +94,27 @@ export async function getAskMessage(
     .where(and(eq(askMessages.id, messageId), eq(askConversations.profileId, ctx.userId)))
     .limit(1);
   return row ? { ...row.message, engagementId: row.engagementId } : null;
+}
+
+/**
+ * Owner-only answer for the "Open as page" print view: the stored answer and the question asked
+ * just before it. Null for an id that is not the caller's, is not an answer, or is not an id at all.
+ * Only the person who owns the conversation can open it, the same rule as `getAskMessage`.
+ */
+export async function getAskAnswerForPage(
+  ctx: AuthContext,
+  messageId: string,
+): Promise<{ answer: AnswerEnvelope; question: string | null; createdAt: Date; engagementId: string | null } | null> {
+  if (!UUID.test(messageId)) return null;
+  const message = await getAskMessage(ctx, messageId);
+  if (!message || message.sender !== 'assistant' || !message.answer) return null;
+  const [asked] = await db
+    .select({ text: askMessages.text })
+    .from(askMessages)
+    .where(and(eq(askMessages.conversationId, message.conversationId), eq(askMessages.sender, 'user'), lte(askMessages.createdAt, message.createdAt)))
+    .orderBy(desc(askMessages.createdAt))
+    .limit(1);
+  return { answer: message.answer as AnswerEnvelope, question: asked?.text ?? null, createdAt: message.createdAt, engagementId: message.engagementId };
 }
 
 /**

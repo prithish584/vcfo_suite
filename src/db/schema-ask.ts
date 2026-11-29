@@ -13,7 +13,8 @@
  *  - ask_changeset_rows  one proposed value per row.
  *  - ask_runs            one durable Do run in Inngest; it can wait for approval and resume.
  *  - ask_run_steps       the trace of a run, with sensitive values masked.
- *  - ask_memories        preferences, firm playbooks and corrected mappings; never a permission.
+ *  - ask_memories        preferences, firm playbooks, rules and corrected mappings; never a permission.
+ *  - ask_eval_cases      one regression question per approved rule.
  *  - ask_usage_daily     tokens per day, path and model across Answer, Do and Watch.
  */
 import { sql } from 'drizzle-orm';
@@ -201,6 +202,8 @@ export const askChangesetRows = pgTable(
     status: text('status').notNull().default('proposed'), // ChangesetRowStatus
     heldReason: text('held_reason'),
     error: text('error'),
+    /** The value the model first proposed, kept once when a person edits the row (migration 0074). */
+    modelValue: jsonb('model_value').$type<JsonValue>(),
     /** What `undo` needs to put the old value back. */
     undoData: jsonb('undo_data').$type<JsonValue>(),
     appliedAt: timestamp('applied_at', { withTimezone: true }),
@@ -282,22 +285,65 @@ export const askMemories = pgTable(
   'ask_memories',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    kind: text('kind').notNull(), // preference|playbook|synonym
-    /** Null for a firm-wide row, the person's id for their own preference. */
+    kind: text('kind').notNull(), // preference|playbook|synonym|rule|fact
+    /** Null for a shared row, the person's id for their own preference. */
     profileId: uuid('profile_id').references(() => base.profiles.id, { onDelete: 'cascade' }),
+    /** Set when the row applies to one client project only. */
+    engagementId: uuid('engagement_id').references(() => base.engagements.id, { onDelete: 'cascade' }),
+    /** Set when the row is the playbook of one agent (a catalog task id). */
+    agentId: text('agent_id'),
     key: text('key').notNull(),
     value: jsonb('value').$type<JsonValue>().notNull(),
     /** A corrected mapping stays `proposed` until staff review it. */
     status: text('status').notNull().default('approved'), // proposed|approved|rejected
+    /** Staff can switch an approved row off without deleting its history. */
+    enabled: boolean('enabled').notNull().default(true),
+    version: integer('version').notNull().default(1),
+    /** Where the row came from: edit|vote|chat|manual. */
+    source: text('source').notNull().default('manual'),
+    sourceMessageId: uuid('source_message_id').references(() => base.askMessages.id, { onDelete: 'set null' }),
+    sourceRowId: uuid('source_row_id').references(() => askChangesetRows.id, { onDelete: 'set null' }),
     createdById: uuid('created_by_id').references(() => base.profiles.id, { onDelete: 'set null' }),
     reviewedById: uuid('reviewed_by_id').references(() => base.profiles.id, { onDelete: 'set null' }),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
   },
   (t) => ({
-    keyUq: unique('ask_memories_key_uq').on(t.kind, t.profileId, t.key).nullsNotDistinct(),
+    keyUq: unique('ask_memories_scope_key_uq').on(t.kind, t.profileId, t.engagementId, t.agentId, t.key).nullsNotDistinct(),
+    statusIdx: index('ask_memories_status_idx').on(t.status, t.createdAt),
+    engagementIdx: index('ask_memories_engagement_idx').on(t.engagementId),
+    sourceMessageIdx: index('ask_memories_source_message_idx').on(t.sourceMessageId),
+    sourceRowIdx: index('ask_memories_source_row_idx').on(t.sourceRowId),
     createdByIdx: index('ask_memories_created_by_idx').on(t.createdById),
     reviewedByIdx: index('ask_memories_reviewed_by_idx').on(t.reviewedById),
+  }),
+);
+
+/**
+ * One regression case per approved rule (migration 0074). The live eval runner asks the question
+ * again and checks the answer, so a taught rule that stops working fails a release.
+ */
+export const askEvalCases = pgTable(
+  'ask_eval_cases',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    memoryId: uuid('memory_id')
+      .notNull()
+      .references(() => askMemories.id, { onDelete: 'cascade' }),
+    shell: text('shell').notNull().default('admin'),
+    question: text('question').notNull(),
+    /** What a right answer says, in plain words, for the judge. */
+    expect: text('expect').notNull(),
+    /** What the wrong answer said, when known. */
+    avoid: text('avoid').notNull().default(''),
+    active: boolean('active').notNull().default(true),
+    lastResult: text('last_result'), // pass|fail
+    lastRunAt: timestamp('last_run_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    memoryIdx: index('ask_eval_cases_memory_idx').on(t.memoryId),
   }),
 );
 

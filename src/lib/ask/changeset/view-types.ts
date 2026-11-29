@@ -61,4 +61,9 @@ export interface ChangesetView {
   rows: ChangesetRowView[];
   /** The rows by destination, then by source file. Every row is in exactly one group. */
   groups: ChangesetGroupView[];
+  /**
+   * Only on the decide answer: the agent run this card paused, when the person deciding owns it. The
+   * chat panel polls that run again, so the run's closing answer shows without reopening the chat.
+   */
+  agentRunId?: string;
 }

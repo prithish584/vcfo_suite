@@ -31,7 +31,7 @@ function forModel<Row>(rows: readonly Row[]) {
   return { count: rows.length, top: rows.slice(0, MODEL_ROWS) };
 }
 
-function findEngagement(data: StaffData, key: string | undefined): StaffEngagement | undefined {
+export function findEngagement(data: StaffData, key: string | undefined): StaffEngagement | undefined {
   const q = key?.trim().toLowerCase();
   if (!q) return undefined;
   return (

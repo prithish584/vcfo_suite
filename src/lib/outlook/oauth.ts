@@ -12,14 +12,30 @@ import { withSecretRetry } from '@/lib/secrets/runtime-secret';
  */
 const BASE_SCOPES = ['offline_access', 'User.Read', 'Mail.Send', 'Calendars.ReadWrite'];
 const FILE_SCOPES = ['Files.Read.All', 'Sites.Read.All'];
+/**
+ * Mail.Read and Calendars.Read (29 Nov 2026) let Ask VCFO search and read the person's own mail and
+ * read their own calendar (`src/lib/ask/tools/connectors/outlook.ts`). They are kept out of
+ * BASE_SCOPES on purpose: LEGACY_SCOPES is built from BASE_SCOPES, and a refresh that asks for a
+ * scope the person never consented to is refused. Each person reconnects once to grant them.
+ */
+const MAIL_READ_SCOPES = ['Mail.Read', 'Calendars.Read'];
 
 /**
  * The file scopes are asked for only once a SharePoint site is set (SHAREPOINT_SITE_URL), so a
  * deploy before the Azure app has those permissions never puts a new consent in front of people
- * who only want email.
+ * who only want email. The mail read scopes follow the same rule with OUTLOOK_MAIL_READ_ENABLED.
  */
 function connectScopes(): string {
-  return [...BASE_SCOPES, ...(process.env.SHAREPOINT_SITE_URL?.trim() ? FILE_SCOPES : [])].join(' ');
+  return [
+    ...BASE_SCOPES,
+    ...(process.env.SHAREPOINT_SITE_URL?.trim() ? FILE_SCOPES : []),
+    ...(mailReadRequested() ? MAIL_READ_SCOPES : []),
+  ].join(' ');
+}
+
+/** True when the connect flow asks for Mail.Read and Calendars.Read. */
+export function mailReadRequested(): boolean {
+  return process.env.OUTLOOK_MAIL_READ_ENABLED?.trim().toLowerCase() === 'true';
 }
 
 /**
@@ -39,6 +55,21 @@ export function grantedScopes(scope: string | null | undefined): string[] {
 export function hasFileScope(scopes: string | null | undefined): boolean {
   const names = grantedScopes(scopes).map((s) => s.toLowerCase());
   return names.includes('files.read.all') || names.includes('sites.read.all');
+}
+
+/** True when the stored scopes let the app read the person's own mail. A row with no scopes predates it. */
+export function hasMailReadScope(scopes: string | null | undefined): boolean {
+  const names = grantedScopes(scopes).map((s) => s.toLowerCase());
+  return names.includes('mail.read') || names.includes('mail.readwrite');
+}
+
+/**
+ * True when the stored scopes let the app read the person's own calendar. Calendars.ReadWrite
+ * (board meetings, 2 Nov 2026) covers reading too.
+ */
+export function hasCalendarReadScope(scopes: string | null | undefined): boolean {
+  const names = grantedScopes(scopes).map((s) => s.toLowerCase());
+  return names.includes('calendars.read') || names.includes('calendars.readwrite');
 }
 
 /** The scope list a refresh may ask for: what was granted, or the older list for older rows. */

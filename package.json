@@ -31,6 +31,7 @@
     "eval:knowledge": "ASK_EVAL_DB=1 vitest run tests/ask/evals/knowledge-db.test.ts",
     "eval:knowledge:live": "node --conditions=react-server --import tsx tests/ask/evals/run-knowledge-live.ts",
     "eval:live": "node --conditions=react-server --import tsx tests/ask/evals/run-live.ts",
+    "eval:taught:live": "node --conditions=react-server --import tsx tests/ask/evals/run-taught-live.ts",
     "e2e": "playwright test",
     "e2e:smoke": "playwright test e2e/smoke.spec.ts e2e/link-audit.spec.ts e2e/incorporation-sidebar.spec.ts --reporter=list",
     "db:up": "docker compose up -d --wait postgres minio",

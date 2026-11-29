@@ -182,6 +182,61 @@ Last updated: 2026-11-09 (GST registration (`reg-4`) rebuilt as the GST portal's
 | Receivables Send email unblocked | on `main` 23 Nov 2026, **deployed** with the security deposits section (84e515de): image `vcfo-suite:cf91c3b2` (= `:latest`), App Runner deploy SUCCEEDED 18:22 to 18:25 IST, `/login` answers 200; rollback image `vcfo-suite:rollback-f3cbcf0f`. The leaders' email was blocked on its second send of a week, because a received invoice goes to a person once and each one had to be removed by hand. The pop-up now leaves those invoices out when it opens, says how many, and lists them under "Removed from this send"; the warning is one line per invoice. The team's WhatsApp update for emails that wait for approval now says nothing is sent until someone presses Approve in Email log (WhatsApp never approves; a member with "can approve" does, in the tool). Checked in a browser on the local demo sheet with the deposits section; no email was sent. Gate: typecheck and lint clean; `src/jobs/receivables-fx-rates.test.ts` still fails (not touched), and `src/lib/ask/capabilities.test.ts` failed once under load and passes alone. No migration. |
 | Receivables security deposits section | on branch `receivables/sd-section` 23 Nov 2026 (owner's request), **not yet deployed**. The receivables update (Send email on the Sheet tab, leaders only) can carry a separate section, "Security deposits" by default: Client, Status, ETA for closure, Total SD (₹) and SD due now / post signing, with its own heading, its own orange-headed table and its own total row (sum and crore figure), after the receivables total box. The rows are typed or pasted (from Excel, Outlook or a chat) in a folding block at the bottom of the Send email pop-up (`src/views/receivables/manager/compose/DepositsSection.tsx`, state in `use-deposits-draft.ts`); the parser and amount reader are `src/lib/receivables/deposits.ts`. They are not saved on the server: they travel with the send request as `deposits`, and this browser remembers the last rows per sheet. The send route checks them (`checkDeposits` in `summary-send.ts`: title up to 80 characters, up to 50 rows, cells up to 200 characters and the due column 300, amount 0 to 1e13 or null; 400 `deposits_*`), refuses them on the Collections report (`deposits_summary_only`) and draws the section again from the checked rows (`depositsSectionHtml`, `withDepositsSection` in `summary-email.ts`). A partner's email never gets it; the leaders-only check is unchanged. Without deposits the email is byte for byte what it was. The weekly leadership digest and the Templates tab are unchanged. No migration. |
 
+## Ask memory and the learning loop (29 Nov 2026, branch feat/ask-memory, not deployed)
+
+Built on 29 Nov 2026 from the approved plan `docs/specs/ask-vcfo/MEMORY-AND-AGENTS-PLAN.md`
+(Phase 1). Uncommitted on `feat/ask-memory`, not deployed. How it works and the gotchas:
+`docs/context/notes/ask-memory.md`. What differs from the plan: `docs/specs/ask-vcfo/MEMORY-DECISIONS.md`.
+
+**Migration `0074_ask_memory_loop` (additive) must be applied on RDS in both databases before the
+build that holds it is deployed: `npm run db:migrate` through the tunnel, then
+`npm run db:migrate-demo:prod`.** It adds the table `ask_eval_cases`, the scope and review columns
+on `ask_memories` (with the new unique key `ask_memories_scope_key_uq`), `reason` on
+`ask_answer_feedback`, `summary` and `summary_through_at` on `ask_conversations`, `memory_ids` on
+`ask_messages` and `model_value` on `ask_changeset_rows`.
+
+What is built:
+
+- A correction becomes a `proposed` row in `ask_memories` from three places: a value edited on a
+  review card (`captureEdit`), a thumbs down with a typed reason (`captureVote`,
+  `PATCH /api/ask/feedback`), and "remember that ..." in chat (`teachingFrom`, path `memory_local`,
+  no model call). A client proposes nothing; a client's "remember that ..." is a personal note.
+- Scopes are me, project, agent and firm. A personal note applies at once. A project or firm rule
+  waits for a firm admin or super admin on the Teach page, `/app/admin/ask-vcfo/teach` (reword,
+  widen a project rule to the firm, approve, turn down, switch off). The agent scope is stored but
+  nothing writes or reads it yet.
+- Approved rules are placed in three prompts: the answer (firm rules in the cached block; project
+  and personal notes after it), the action picker (`src/lib/ask/do/pick-action.ts`, firm rules) and
+  the document reader (`run-context.ts` fills `deps.rules` once per run, `data-router/read.ts` adds
+  it; firm rules and the run's project notes, never personal notes). With no rules each prompt is
+  byte for byte what it was.
+- "What do you remember?" lists a person's own notes and "forget 2" removes one.
+- The shared saved-answer cache stays honest: the firm rules add a mark to the knowledge version,
+  and an answer shaped by personal or project notes skips the cache.
+- A long conversation is summarised by the `ask-summarise` Inngest job after the answer. A question
+  carries its last 6 turns, each cut to 1200 characters, plus the summary.
+- A rule approved with a test question gets an `ask_eval_cases` row. `npm run eval:taught:live`
+  asks each one again with the real models and a judge model, and exits with 1 on a failure.
+- A memory never grants a permission and never holds an identity number (`draftMemory` refuses a
+  PAN, Aadhaar, passport number or DIN).
+
+What is verified (29 Nov 2026):
+
+- `npx tsc --noEmit` has 0 errors. `npx eslint` on the picker, the run context and the reader has
+  0 errors.
+- `npx vitest run src/lib/ask/do src/lib/ask/data-router`: 14 files, 159 tests pass. They include
+  the tests that a rule reaches the picker's and the reader's system text and that no rule leaves
+  the text unchanged.
+- `src/lib/ask/memory/*.test.ts` and `tests/ask/evals/judge.test.ts` pass. One test in
+  `src/db/repositories/ask-memories.test.ts` fails (`listSharedMemories`: the test's fake `db` has
+  no `leftJoin`); it was not fixed in this pass.
+- Not verified: the migration on any database other than local, the Teach page in a browser, a
+  live model, `npm run eval:taught:live`, and the summary job on Inngest.
+
+Answer templates ("blocks") are being built on the same branch: an answer is a line plus a short
+list of fixed blocks that code fills from tool results. Their contract is `src/data/ask/blocks.ts`;
+this section will be extended when that work is finished.
+
 ## Ask fill everything (28 Nov 2026, merged in PR #74 "Tweaks", deployed 28 Nov 2026 as eaf9e706)
 
 Built unattended on 28 Nov 2026 from the owner's brief, merged into the shared tweaks branch for the

@@ -42,7 +42,7 @@ export function AgentMark({ taskId }: { taskId: string }) {
   );
 }
 
-export const ROUTE_LABEL = { browser: 'Browser', api: 'API' } as const;
+export const ROUTE_LABEL = { browser: 'Browser', api: 'API', chat: 'Chat' } as const;
 
 /** Percent of fields done, or null when the run does not count fields. */
 export function fieldsPercent(run: Pick<AgentRunItem, 'fieldsDone' | 'fieldsTotal'>): number | null {

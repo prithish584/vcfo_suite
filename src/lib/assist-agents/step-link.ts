@@ -1,6 +1,6 @@
 import { getItem } from '@/data/checklist';
 import type { Role } from '@/lib/auth';
-import { roleHomePath } from '@/lib/auth-routes';
+import { roleAppSegment, roleHomePath } from '@/lib/auth-routes';
 import { adminProjectPath, adminProjectStepPath, internEngagementPath, internEngagementStepPath } from '@/lib/projects/project-step-path';
 
 /**
@@ -35,6 +35,7 @@ const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
  */
 export function assistRunPath(role: Role, runId: string | null | undefined): string | null {
   if (!runId || !RUN_ID.test(runId)) return null;
-  const base = role === 'super_admin' ? 'super' : role === 'admin' ? 'admin' : role === 'manager' ? 'manager' : role === 'intern' ? 'intern' : null;
-  return base ? `/app/${base}/assist-runs?run=${runId.toLowerCase()}` : null;
+  // Staff only: each staff role's own shell segment (a lead's is `lead`, never `intern`).
+  if (role !== 'super_admin' && role !== 'admin' && role !== 'manager' && role !== 'intern') return null;
+  return `/app/${roleAppSegment(role)}/assist-runs?run=${runId.toLowerCase()}`;
 }

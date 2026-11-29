@@ -74,6 +74,11 @@ export interface AskContextValue {
   /** The drop the background job is working on in this chat, polled every two seconds. */
   activeRunId: string | null;
   run: DropRunView | null;
+  /**
+   * Picks the poll up again for an agent run whose card the person just decided, so the run's closing
+   * answer appears in the thread without reopening the chat. The same poll as `activeRunId`.
+   */
+  resumeRun: (runId: string) => void;
   /** Re-read a topic at another depth without a model call. */
   showTopic: (slug: string, depth?: AnswerDepth, label?: string) => Promise<void>;
   reset: () => void;

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, desc, eq, gt, inArray, isNull, max, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, max, ne, or, sql } from 'drizzle-orm';
 import type { AuthContext } from '@/auth/guards';
 import { db } from '@/db/client';
 import { assertEngagementAccess } from '@/db/repositories/engagements';
@@ -24,7 +24,16 @@ function maskJson(value: JsonValue | undefined): JsonValue | undefined {
 
 export async function createAskRun(
   ctx: AuthContext,
-  input: { conversationId: string | null; workflow: string; goal: string; budgetTokens: number; status?: 'running' | 'queued'; state?: JsonValue },
+  input: {
+    conversationId: string | null;
+    workflow: string;
+    goal: string;
+    budgetTokens: number;
+    status?: 'running' | 'queued';
+    state?: JsonValue;
+    /** `agent` for the agent loop (src/lib/ask/agent); every other run is a fixed workflow. */
+    kind?: 'fixed_workflow' | 'agent';
+  },
 ): Promise<AskRunRow> {
   assertAskRole(ctx);
   // A queued run (a drop) has not started: `started_at` is set when the person presses start.
@@ -34,7 +43,7 @@ export async function createAskRun(
     .values({
       profileId: ctx.userId,
       conversationId: input.conversationId,
-      kind: 'fixed_workflow',
+      kind: input.kind ?? 'fixed_workflow',
       workflow: input.workflow,
       status: queued ? 'queued' : 'running',
       goal: maskIdentityNumbers(input.goal).slice(0, 2000),
@@ -224,10 +233,14 @@ export async function lockAskRun(ctx: AuthContext, runId: string, engagementId: 
   return rows.length > 0;
 }
 
+/**
+ * Updates the person's own run. A cancelled run is final: no later write moves it (a job step that
+ * was already working when the person pressed Cancel cannot write its status over the cancel).
+ */
 export async function updateAskRun(
   ctx: AuthContext,
   runId: string,
-  patch: Partial<Pick<AskRunRow, 'status' | 'error' | 'model' | 'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens' | 'finishedAt' | 'startedAt'>> & { state?: JsonValue },
+  patch: Partial<Pick<AskRunRow, 'status' | 'error' | 'model' | 'turns' | 'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens' | 'finishedAt' | 'startedAt'>> & { state?: JsonValue },
 ): Promise<void> {
   const { state, error, ...rest } = patch;
   await db
@@ -237,7 +250,26 @@ export async function updateAskRun(
       ...(error !== undefined ? { error: error === null ? null : maskIdentityNumbers(error).slice(0, 2000) } : {}),
       ...(state !== undefined ? { state: maskJson(state) } : {}),
     })
-    .where(and(eq(askRuns.id, runId), eq(askRuns.profileId, ctx.userId)));
+    .where(and(eq(askRuns.id, runId), eq(askRuns.profileId, ctx.userId), ne(askRuns.status, 'cancelled')));
+}
+
+/** The statuses an agent run can be cancelled from. */
+const CANCELLABLE = ['queued', 'running', 'waiting_reply', 'waiting_approval'];
+
+/**
+ * Cancels the person's own open agent run, once (Phase 4 controls). Returns the run as it was before
+ * the cancel, or null when it is not theirs, not an agent run, or already ended.
+ */
+export async function cancelAskRun(ctx: AuthContext, runId: string, reason = 'cancelled by the person'): Promise<AskRunRow | null> {
+  assertAskRole(ctx);
+  const before = await getOwnAskRun(ctx, runId);
+  if (!before || before.kind !== 'agent' || !CANCELLABLE.includes(before.status)) return null;
+  const rows = await db
+    .update(askRuns)
+    .set({ status: 'cancelled', error: reason.slice(0, 200), finishedAt: new Date() })
+    .where(and(eq(askRuns.id, runId), eq(askRuns.profileId, ctx.userId), eq(askRuns.kind, 'agent'), eq(askRuns.status, before.status)))
+    .returning({ id: askRuns.id });
+  return rows.length > 0 ? before : null;
 }
 
 const WAITING_HOURS = 24;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { stepSlugForItemId } from '@/lib/slug';
-import { assistStepPath } from './step-link';
+import { assistRunPath, assistStepPath } from './step-link';
 
 describe('Fix in Suite step link', () => {
   const project = { slug: 'acme-labs', id: 'eng-1' };
@@ -21,5 +21,23 @@ describe('Fix in Suite step link', () => {
 
   it('sends any other role home', () => {
     expect(assistStepPath('client', project, 'pre-4')).toBe('/app/client/overview');
+  });
+});
+
+describe('Open in Suite run link', () => {
+  const run = '0A1B2C3D-0000-4000-8000-000000000001';
+
+  it('opens the Assist runs page in the shell each staff role has, the lead under /app/lead', () => {
+    expect(assistRunPath('intern', run)).toBe(`/app/lead/assist-runs?run=${run.toLowerCase()}`);
+    expect(assistRunPath('manager', run)).toBe(`/app/manager/assist-runs?run=${run.toLowerCase()}`);
+    expect(assistRunPath('admin', run)).toBe(`/app/admin/assist-runs?run=${run.toLowerCase()}`);
+    expect(assistRunPath('super_admin', run)).toBe(`/app/super/assist-runs?run=${run.toLowerCase()}`);
+  });
+
+  it('gives no link for a client, a developer or a malformed id', () => {
+    expect(assistRunPath('client', run)).toBeNull();
+    expect(assistRunPath('developer' as never, run)).toBeNull();
+    expect(assistRunPath('admin', 'not-a-uuid')).toBeNull();
+    expect(assistRunPath('admin', null)).toBeNull();
   });
 });

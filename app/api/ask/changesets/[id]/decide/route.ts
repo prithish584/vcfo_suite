@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { notifyAgentDecision } from '@/lib/ask/agent/notify';
 import { decideChangeset, rejectChangeset } from '@/lib/ask/changeset/apply';
 import { changesetRefusal } from '@/lib/ask/changeset/route-errors';
 import { loadChangesetView } from '@/lib/ask/changeset/view';
@@ -22,7 +23,11 @@ export async function POST(request: Request, context: RouteContext) {
   try {
     if ('reject' in parsed.data) await rejectChangeset(gate.ctx, id);
     else await decideChangeset(gate.ctx, id, parsed.data);
-    return NextResponse.json(await loadChangesetView(gate.ctx, id));
+    // A card an agent run prepared wakes that run; it never throws and sends nothing with the loop off.
+    // The run id comes back on the view so the panel polls the run until its closing answer.
+    const agentRunId = await notifyAgentDecision(gate.ctx, id);
+    const view = await loadChangesetView(gate.ctx, id);
+    return NextResponse.json(view && agentRunId ? { ...view, agentRunId } : view);
   } catch (error) {
     return changesetRefusal(error);
   }

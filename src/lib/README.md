@@ -6,8 +6,9 @@ Domain logic and helpers. Nothing here imports `db`; data access goes through
 
 ## Folders
 
+- `agent-runs/` — one run contract over the four agent run tables (live sessions, VCFO Assist runs, GST returns, chat runs): one status set, `AgentRunView`, the reads and the uniform controls (Phase 4; `docs/context/notes/ask-agent.md`). The chat's `agents.*` actions are in `actions/agents/`.
 - `api/` — helpers shared by `app/api/**` route handlers (body parsing, schemas, generate and access checks).
-- `ask/` — Ask VCFO: retrieval, prompts, guards, PDF briefs and the tool calls it can make. `ask/data-router/` turns a file or a paste into proposed fields, `ask/changeset/` is the review card's approval and undo, and `ask/field-catalog/` is the generated list of fields.
+- `ask/` — Ask VCFO: retrieval, prompts, guards, PDF briefs and the tool calls it can make. `ask/data-router/` turns a file or a paste into proposed fields, `ask/changeset/` is the review card's approval and undo, `ask/field-catalog/` is the generated list of fields, and `ask/memory/` is the learning loop (what the chat was taught, capture from corrections, chat commands, the conversation summary; `docs/context/notes/ask-memory.md`).
 - `assist-agents/` — VCFO Assist agents: the recipe schema and recipe files, the agent catalog, recipe signing, the T3 field resolver (labels only) and the SRN write-back.
 - `assist-profile/` — builds the company profile that the vcfo_assist browser extension fills into MCA portals.
 - `audit/` — audit-log display formatting and the role rules for who sees which audit events.

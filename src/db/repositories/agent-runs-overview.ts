@@ -4,6 +4,7 @@ import { and, desc, eq, gte, inArray, isNull, lte, ne, notInArray, or, sql, type
 import { db } from '@/db/client';
 import {
   agentOtpRequests,
+  askRuns,
   assistAgentRuns,
   assistRecipePatches,
   complianceInstances,
@@ -36,6 +37,7 @@ import {
   type AgentsTodaySummary,
   type DueOccurrence,
   type GstRunKey,
+  type RawAskRun,
   type RawAssistRun,
   type RawEngagement,
   type RawGstRun,
@@ -46,15 +48,19 @@ import {
 /**
  * AGENT RUNS OVERVIEW REPOSITORY — read only. "Agents today" on the staff home, the control room
  * (Agent runs) and the Agent results page (docs/specs/live-portal-browser/MASTER-PLAN.md screens
- * 1, 9 and 11). It reads `live_browser_sessions`, `assist_agent_runs`, `gst_return_runs` and
- * `agent_otp_requests`, and the compliance occurrences due in the next seven days. The pure
- * shaping is in `src/lib/card-agents/overview.ts`.
+ * 1, 9 and 11). It reads `live_browser_sessions`, `assist_agent_runs`, `gst_return_runs`,
+ * `ask_runs` (agent runs only) and `agent_otp_requests`, and the compliance occurrences due in the
+ * next seven days. The pure shaping is in `src/lib/card-agents/overview.ts`; the Phase 4 run
+ * contract (`src/lib/agent-runs/`) reads the list through `listAgentRunsOverview`.
  *
  * >>> ACCESS CONTROL <<<
  *   list and summary — staff only. Super admin and admin see every engagement; a manager sees the
  *     engagements they manage; a project lead (intern) sees only the engagements they lead
  *     (`listScopedEngagementIds`, the same scope as the engagement list). Clients and the
  *     developer role are refused before any query.
+ *   Ask VCFO agent runs — the viewer's own only (`ask_runs.profile_id = ctx.userId`), for every
+ *     role, firm admins too: a chat run is the person's own conversation (the ask-runs rule). A lead
+ *     with no engagements still sees their own chat runs. Results leave chat runs out.
  *   results and browser usage — firm-wide admins only (`isFirmWideAdmin`).
  * Soft-deleted engagements are left out everywhere.
  */
@@ -109,6 +115,51 @@ async function namesFor(ids: Array<string | null | undefined>): Promise<Map<stri
   return new Map(rows.map((r) => [r.id, r.name?.trim() || r.email]));
 }
 
+const ASK_OPEN = ['queued', 'running', 'waiting_reply', 'waiting_approval', 'waiting_user'];
+
+/** The viewer's own Ask VCFO agent runs that started at or after `since`, and every one still open. */
+async function loadOwnAskRuns(ctx: AuthContext, since: Date | null): Promise<RawAskRun[]> {
+  const rows = await db
+    .select({
+      id: askRuns.id,
+      status: askRuns.status,
+      goal: askRuns.goal,
+      turns: askRuns.turns,
+      error: askRuns.error,
+      progress: sql<{ done?: number; total?: number; label?: string } | null>`${askRuns.state}->'progress'`,
+      createdAt: askRuns.createdAt,
+      finishedAt: askRuns.finishedAt,
+      updatedAt: askRuns.updatedAt,
+      e: engagementCols,
+    })
+    .from(askRuns)
+    .leftJoin(engagements, eq(engagements.id, askRuns.engagementId))
+    .where(
+      and(
+        eq(askRuns.profileId, ctx.userId),
+        eq(askRuns.kind, 'agent'),
+        isNull(engagements.deletedAt),
+        since ? or(gte(askRuns.createdAt, since), inArray(askRuns.status, ASK_OPEN)) : undefined,
+      ),
+    )
+    .orderBy(desc(askRuns.createdAt))
+    .limit(ROW_LIMIT);
+  return rows.map((r) => ({
+    id: r.id,
+    engagement: r.e?.dbId ? toEngagement({ dbId: r.e.dbId, slug: r.e.slug, companyName: r.e.companyName }) : null,
+    status: r.status,
+    goal: r.goal,
+    progressLabel: typeof r.progress?.label === 'string' ? r.progress.label.slice(0, 200) : null,
+    turns: r.turns,
+    maxTurns: typeof r.progress?.total === 'number' ? r.progress.total : 0,
+    error: r.error,
+    startedByName: ctx.name || null,
+    createdAt: iso(r.createdAt)!,
+    finishedAt: iso(r.finishedAt),
+    updatedAt: iso(r.updatedAt)!,
+  }));
+}
+
 const GST_OPEN = ['draft', 'consent_needed', 'saving', 'saved', 'checked', 'filing'];
 const GST_LABEL: Record<string, string> = {
   figures: 'Figures checked against the books',
@@ -124,8 +175,11 @@ interface LoadedRuns {
  * Every run in the viewer's scope that started at or after `since` (all of them when null), and
  * every run still open, whatever its age.
  */
-async function loadRuns(ctx: AuthContext, scope: Scope, since: Date | null, now: Date): Promise<LoadedRuns> {
-  if (scope !== 'all' && scope.length === 0) return { items: [], gstKeys: [] };
+async function loadRuns(ctx: AuthContext, scope: Scope, since: Date | null, now: Date, opts: { withAsk?: boolean } = {}): Promise<LoadedRuns> {
+  if (scope !== 'all' && scope.length === 0) {
+    const askOnly = opts.withAsk ? await loadOwnAskRuns(ctx, since) : [];
+    return { items: buildAgentRunItems({ role: ctx.role, sessions: [], assistRuns: [], gstRuns: [], otps: [], askRuns: askOnly, now }), gstKeys: [] };
+  }
 
   const sessionRows = await db
     .select({ s: liveBrowserSessions, e: engagementCols })
@@ -284,8 +338,10 @@ async function loadRuns(ctx: AuthContext, scope: Scope, since: Date | null, now:
     answeredByName: o.answeredBy ? nameOf(o.answeredBy, o.audience === 'client' ? 'The client' : 'A staff member') : null,
   }));
 
+  const ownAsk = opts.withAsk ? await loadOwnAskRuns(ctx, since) : [];
+
   return {
-    items: buildAgentRunItems({ role: ctx.role, sessions, assistRuns, gstRuns, otps, now }),
+    items: buildAgentRunItems({ role: ctx.role, sessions, assistRuns, gstRuns, otps, askRuns: ownAsk, now }),
     gstKeys: gstRows.map(({ g }) => ({ engagementDbId: g.engagementId, form: g.form, period: g.period, status: g.status })),
   };
 }
@@ -295,11 +351,11 @@ export interface AgentRunsList {
   agents: Array<{ taskId: string; name: string; count: number }>;
 }
 
-/** The control room: both routes in one list, filtered by state, period, agent and search. */
+/** The control room: every route in one list, filtered by state, period, agent and search. */
 export async function listAgentRunsOverview(ctx: AuthContext, filters: AgentRunFilters, now = new Date()): Promise<AgentRunsList> {
   assertStaff(ctx);
   const scope = await scopeOf(ctx);
-  const { items } = await loadRuns(ctx, scope, periodStart(filters.period, now), now);
+  const { items } = await loadRuns(ctx, scope, periodStart(filters.period, now), now, { withAsk: true });
   const inPeriod = filterAgentRuns(items, { ...filters, state: 'all', agent: null, search: '' }, now);
   return { runs: filterAgentRuns(items, filters, now), agents: agentFacets(inPeriod) };
 }
@@ -309,7 +365,7 @@ export async function getAgentsTodaySummary(ctx: AuthContext, now = new Date()):
   assertStaff(ctx);
   const scope = await scopeOf(ctx);
   const dayStart = istDayStart(now);
-  const { items, gstKeys } = await loadRuns(ctx, scope, dayStart, now);
+  const { items, gstKeys } = await loadRuns(ctx, scope, dayStart, now, { withAsk: true });
 
   const today = new Date(dayStart.getTime() + 330 * 60_000).toISOString().slice(0, 10);
   const until = new Date(Date.parse(`${today}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);

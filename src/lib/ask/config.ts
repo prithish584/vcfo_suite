@@ -122,6 +122,12 @@ export interface AskFlags {
   assistHandoff: boolean;
   /** Scheduled runs, which only ever create proposals. Default off. */
   proactive: boolean;
+  /**
+   * The agent loop (src/lib/ask/agent, src/jobs/ask-run.ts) for do_work requests the cheap paths
+   * could not settle and for open multi-step questions. Default off: with it off the chat behaves
+   * exactly as before. ASK_AGENT_LOOP_ENABLED=true turns it on.
+   */
+  agentLoop: boolean;
   /** Kill switches: a named path or tier stops at once, with a clear message to the person. */
   killedPaths: ReadonlySet<AskPath>;
   killedTiers: ReadonlySet<ActionTier>;
@@ -133,6 +139,7 @@ export function askFlags(): AskFlags {
     idDocReading: flagEnv('ASK_ID_DOC_READING', true),
     assistHandoff: flagEnv('ASK_ASSIST_HANDOFF_ENABLED', false),
     proactive: flagEnv('ASK_PROACTIVE_ENABLED', false),
+    agentLoop: flagEnv('ASK_AGENT_LOOP_ENABLED', false),
     killedPaths: listEnv('ASK_KILL_PATHS', ASK_PATHS),
     killedTiers: listEnv('ASK_KILL_TIERS', ACTION_TIERS),
   };
@@ -150,6 +157,8 @@ export interface AskBudgets {
   dropMaxTokens: number;
   /** A fetch that a fill asked for reads the whole folder, so it gets a larger budget. */
   fetchMaxTokens: number;
+  /** How long an agent run waits for a person to decide its card before the run is cancelled. */
+  agentApprovalHours: number;
 }
 
 export function askBudgets(): AskBudgets {
@@ -160,6 +169,7 @@ export function askBudgets(): AskBudgets {
     dailyTokens: intEnv('ASK_DAILY_TOKEN_BUDGET', 2_000_000),
     dropMaxTokens: intEnv('ASK_DROP_MAX_TOKENS', 400_000),
     fetchMaxTokens: intEnv('ASK_FETCH_MAX_TOKENS', 1_500_000),
+    agentApprovalHours: intEnv('ASK_AGENT_APPROVAL_HOURS', 24),
   };
 }
 

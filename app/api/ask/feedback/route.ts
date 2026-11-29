@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAnyRole } from '@/auth/guards';
-import { recordAnswerFeedback } from '@/db/repositories/ask-feedback';
+import { addFeedbackReason, recordAnswerFeedback } from '@/db/repositories/ask-feedback';
+import { captureVote } from '@/lib/ask/memory/capture';
 import { parseJsonBody } from '@/lib/api/parse-body';
 
 const bodySchema = z.object({
@@ -22,4 +23,21 @@ export async function POST(request: Request) {
   const body = await parseJsonBody(request, bodySchema);
   if (body.ok === false) return NextResponse.json({ error: 'Invalid feedback' }, { status: 400 });
   return NextResponse.json(await recordAnswerFeedback(guard.ctx, body.data), { status: 201 });
+}
+
+const reasonSchema = z.object({ id: z.string().uuid(), reason: z.string().trim().min(4).max(1000) });
+
+/**
+ * PATCH /api/ask/feedback — why a down vote was given. The reason is saved on the caller's own vote
+ * and offered to the firm admins as a rule to review (the learning loop). Nothing is applied here.
+ */
+export async function PATCH(request: Request) {
+  const guard = await requireAnyRole('super_admin', 'admin', 'manager', 'intern');
+  if (guard.ok === false) return NextResponse.json({ error: guard.error }, { status: guard.status });
+  const body = await parseJsonBody(request, reasonSchema);
+  if (body.ok === false) return NextResponse.json({ error: 'Invalid feedback' }, { status: 400 });
+  const vote = await addFeedbackReason(guard.ctx, body.data.id, body.data.reason);
+  if (!vote) return NextResponse.json({ error: 'This vote cannot take a reason' }, { status: 404 });
+  const memoryId = await captureVote(guard.ctx, { ...vote, reason: body.data.reason });
+  return NextResponse.json({ proposed: Boolean(memoryId) });
 }

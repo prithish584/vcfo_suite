@@ -43,6 +43,13 @@ describe('postLoginPath', () => {
     expect(postLoginPath('manager', '//evil.example/receivables/s/AbCdEfGhIjKlMnOpQrStUvWxYz012-_9')).toBe('/app/manager/dashboard');
   });
 
+  it('returns staff, but not a client, to an Ask VCFO answer page', () => {
+    const page = '/ask/answer/0b7f3c1e-2d4a-4e8b-9c51-6a7d8e9f0a1b';
+    expect(postLoginPath('manager', page)).toBe(page);
+    expect(postLoginPath('client', page)).toBe('/app/client/overview');
+    expect(postLoginPath('manager', `${page}/x`)).toBe('/app/manager/dashboard');
+  });
+
   it('ignores every other next and falls back to the role home', () => {
     expect(postLoginPath('manager', null)).toBe('/app/manager/dashboard');
     expect(postLoginPath('manager', 'https://evil.example/receivables/manager')).toBe('/app/manager/dashboard');

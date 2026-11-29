@@ -11,7 +11,9 @@ import {
   graphSendMail,
   graphSendMailWithLink,
   graphUpdateTeamsEvent,
+  hasCalendarReadScope,
   hasFileScope,
+  hasMailReadScope,
   refreshAccessToken,
   type GraphFileAttachment,
   type GraphTeamsEventInput,
@@ -189,6 +191,33 @@ export async function getGraphFileAccess(ctx: AuthContext): Promise<GraphFileAcc
     return { ok: true, access, msEmail };
   } catch (err) {
     console.error('[outlook] token for SharePoint failed', err instanceof Error ? err.message.slice(0, 200) : err);
+    return { ok: false, code: 'reconnect' };
+  }
+}
+
+/**
+ * A Graph token that may read the caller's own mail (`mail`) or own calendar (`calendar`), for the
+ * Ask VCFO Outlook tools. The same three answers as `getGraphFileAccess`. It only ever reads the
+ * caller's own connection row, so the token reaches only the caller's own mailbox. A row with no
+ * recorded scopes (connected before 24 Nov 2026) is tried for the calendar, since most such rows
+ * hold Calendars.ReadWrite, and told to reconnect for mail, which no older row was granted.
+ * Staff only; the token never leaves the server.
+ */
+export async function getGraphMailAccess(ctx: AuthContext, need: 'mail' | 'calendar'): Promise<GraphFileAccess> {
+  assertStaff(ctx);
+  const [row] = await db
+    .select({ scopes: outlookConnections.scopes })
+    .from(outlookConnections)
+    .where(eq(outlookConnections.userId, ctx.userId))
+    .limit(1);
+  if (!row) return { ok: false, code: 'not_connected' };
+  const granted = need === 'mail' ? hasMailReadScope(row.scopes) : row.scopes == null || hasCalendarReadScope(row.scopes);
+  if (!granted) return { ok: false, code: 'reconnect' };
+  try {
+    const { access, msEmail } = await validAccessToken(ctx);
+    return { ok: true, access, msEmail };
+  } catch (err) {
+    console.error('[outlook] token for mail reading failed', err instanceof Error ? err.message.slice(0, 200) : err);
     return { ok: false, code: 'reconnect' };
   }
 }

@@ -27,6 +27,9 @@ const RECEIVABLES_MANAGER_NEXT = /^\/receivables\/manager(\/[A-Za-z0-9/_-]*)?$/;
 /** A shared receivables view, `/receivables/s/<token>` (Phase 10); staff and partners may both open one. */
 const RECEIVABLES_SHARE_NEXT = /^\/receivables\/s\/[A-Za-z0-9_-]{16,64}$/;
 
+/** One Ask VCFO answer opened as a page (`/ask/answer/<message id>`), which also lives outside /app. */
+const ASK_ANSWER_NEXT = /^\/ask\/answer\/[0-9a-f-]{36}$/;
+
 /**
  * The client partner pages: `/receivables` and its sub-pages, with an optional plain query such as
  * the `?invoice=<id>` of a reminder email. The manager area and the partner login page are not
@@ -48,6 +51,7 @@ export function postLoginPath(role: Role, next: string | null | undefined): stri
     return next && RECEIVABLES_PARTNER_NEXT.test(next) ? next : roleHomePath(role);
   }
   if (next && (RECEIVABLES_MANAGER_NEXT.test(next) || RECEIVABLES_SHARE_NEXT.test(next))) return next;
+  if (next && role !== 'client' && ASK_ANSWER_NEXT.test(next)) return next;
   return roleHomePath(role);
 }
 

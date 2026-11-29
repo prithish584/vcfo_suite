@@ -33,6 +33,9 @@ vi.mock('@/db/repositories/ask-changesets', () => ({
 const audit = vi.fn();
 vi.mock('@/db/repositories/audit-events', () => ({ recordAuditEvent: (...a: unknown[]) => audit(...a) }));
 
+const captureEdit = vi.fn(async (..._a: unknown[]) => 'mem-1');
+vi.mock('@/lib/ask/memory/capture', () => ({ captureEdit: (...a: unknown[]) => captureEdit(...a) }));
+
 const { ChangesetRefused, decideChangeset, editChangesetRow, recheckRows, undoChangeset } = await import('./apply');
 
 const makeRow = (id: string, patch: Record<string, unknown> = {}) => ({
@@ -171,6 +174,21 @@ describe('editChangesetRow', () => {
     const [, , updates, hash] = updateRows.mock.calls[0]!;
     expect(updates[0].patch.newValue).toBe('ABCDE1234F');
     expect(hash).toBe(changesetHash([{ action: 'checklist.setResponse', target: { stepId: 'pre-15', fieldId: 'a' }, newValue: 'ABCDE1234F' }]));
+  });
+
+  it('keeps the value the chat proposed and offers the correction as a memory, once', async () => {
+    setCard([makeRow('a', { newValue: 'Chennai', label: 'City', sensitive: false })]);
+    recheck.mockResolvedValue({ ...passes, value: 'Coimbatore' });
+    await editChangesetRow(lead, 'cs-1', 'a', 'coimbatore');
+    expect(updateRows.mock.calls[0]![2][0].patch.modelValue).toBe('Chennai');
+    expect(captureEdit).toHaveBeenCalledWith(lead, expect.objectContaining({ rowId: 'a', label: 'City', modelValue: 'Chennai', rightValue: 'Coimbatore', engagementId: 'eng-1' }));
+
+    vi.clearAllMocks();
+    setCard([makeRow('a', { newValue: 'Coimbatore', status: 'edited', modelValue: 'Chennai' })]);
+    recheck.mockResolvedValue({ ...passes, value: 'Salem' });
+    await editChangesetRow(lead, 'cs-1', 'a', 'salem');
+    expect(updateRows.mock.calls[0]![2][0].patch).not.toHaveProperty('modelValue');
+    expect(captureEdit).not.toHaveBeenCalled();
   });
 
   it('refuses an edit of a row that is not yours', async () => {

@@ -304,6 +304,16 @@ interface ModelReadDeps {
   provider: () => Promise<LlmProvider>;
   model: string;
   idDocReading: boolean;
+  /** What the firm taught the chat, already formatted. The run context fills it before the first call; empty or absent adds nothing. */
+  rules?: string;
+}
+
+const RULES_HEADING = 'What this firm taught you about reading its papers:';
+
+/** The system text with the taught rules after it. With no rules the text is returned untouched, so the cached prompt stays the same. */
+export function withTaughtRules(system: string, rules?: string): string {
+  const taught = rules?.trim();
+  return taught ? `${system}\n\n${RULES_HEADING}\n${taught}` : system;
 }
 
 const UNREADABLE = 'This file could not be read. Please type the details in instead.';
@@ -313,9 +323,10 @@ class UnreadableReply extends ReadRefused {}
 
 async function askModel(deps: ModelReadDeps, content: Extract<LlmMessage['content'], unknown[]>, system = READ_SYSTEM): Promise<PartOutput[]> {
   const provider = await deps.provider();
+  // Read after the provider is ready: the run context loads the rules while it builds the provider.
   const reply = await provider.complete({
     model: deps.model,
-    system: [{ type: 'text', text: system }],
+    system: [{ type: 'text', text: withTaughtRules(system, deps.rules) }],
     messages: [{ role: 'user', content }],
     maxTokens: READ_MAX_TOKENS,
     effort: 'low',
@@ -388,7 +399,7 @@ function resultOf(parts: ReadPart[], extra: { sensitive: boolean; usedModel: boo
 }
 
 /** Text inside the delimiters cannot close them early. */
-const asDocument = (text: string) => `<document>\n${text.replace(/<\/?document>/gi, (tag) => tag.replace('<', '< '))}\n</document>`;
+export const asDocument = (text: string) => `<document>\n${text.replace(/<\/?document>/gi, (tag) => tag.replace('<', '< '))}\n</document>`;
 
 /**
  * One piece through the model, with identity numbers swapped out and every value checked against
@@ -558,7 +569,8 @@ export function cellText(cell: unknown): string {
   return '';
 }
 
-async function sheetPages(data: Buffer): Promise<string[]> {
+/** Each worksheet as tab-separated rows, one string per sheet. */
+export async function sheetPages(data: Buffer): Promise<string[]> {
   const ExcelJS = await import('exceljs');
   const book = new (ExcelJS.default?.Workbook ?? ExcelJS.Workbook)();
   await book.xlsx.load(data as unknown as ArrayBuffer);

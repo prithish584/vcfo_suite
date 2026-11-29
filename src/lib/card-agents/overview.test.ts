@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ASK_AGENT_TASK_ID,
   agentCardHref,
   agentFacets,
   agentResultsCsv,
@@ -16,6 +17,7 @@ import {
   previousMonth,
   summarizeAgentsToday,
   topWithOthers,
+  type RawAskRun,
   type RawAssistRun,
   type RawEngagement,
   type RawGstRun,
@@ -169,6 +171,53 @@ describe('building the list', () => {
     });
     expect(items.map((i) => i.id)).toEqual(['session:turn', 'session:run1', 'gst:g1', 'extension:new', 'extension:old']);
     expect(items[1]!.action).toBe('Watch');
+  });
+});
+
+describe('Ask VCFO agent runs (Phase 4)', () => {
+  const ask = (over: Partial<RawAskRun> = {}): RawAskRun => ({
+    id: 'a1',
+    engagement: ENG,
+    status: 'waiting_approval',
+    goal: 'Check the open tasks for Kestrel and draft a reminder',
+    progressLabel: 'Waiting for you to decide the card',
+    turns: 3,
+    maxTurns: 12,
+    error: null,
+    startedByName: 'Divya',
+    createdAt: '2026-11-26T09:40:00Z',
+    finishedAt: null,
+    updatedAt: '2026-11-26T09:45:00Z',
+    ...over,
+  });
+
+  it('joins the list on the chat route with its own raw status', () => {
+    const items = buildAgentRunItems({ role: 'intern', sessions: [session()], assistRuns: [], gstRuns: [], otps: [], askRuns: [ask()], now: NOW });
+    const item = items.find((i) => i.source === 'ask')!;
+    expect(item).toMatchObject({ id: 'ask:a1', route: 'chat', rawStatus: 'waiting_approval', bucket: 'your_turn', stateLabel: 'Your turn: decide the card', gate: 'CARD', taskId: ASK_AGENT_TASK_ID, agentName: 'Ask VCFO', companyName: 'Kestrel Robotics', href: null });
+    expect(item.form).toBe('Check the open tasks for Kestrel and draft a reminder');
+    expect(items[0]!.id).toBe('ask:a1');
+    expect(items.find((i) => i.source === 'session')!.rawStatus).toBe('running');
+  });
+
+  it('a run on no client, a cancelled run and a budget stop', () => {
+    const items = buildAgentRunItems({
+      role: 'admin',
+      sessions: [],
+      assistRuns: [],
+      gstRuns: [],
+      otps: [],
+      askRuns: [ask({ id: 'n', engagement: null, status: 'running' }), ask({ id: 'c', status: 'cancelled', finishedAt: '2026-11-26T09:50:00Z' }), ask({ id: 'b', status: 'over_budget' })],
+      now: NOW,
+    });
+    const by = new Map(items.map((i) => [i.rowId, i]));
+    expect(by.get('n')).toMatchObject({ bucket: 'running', engagementId: '', companyName: 'No client' });
+    expect(by.get('c')).toMatchObject({ bucket: 'cancelled', endedAt: '2026-11-26T09:50:00Z' });
+    expect(by.get('b')).toMatchObject({ bucket: 'failed', stateLabel: 'Stopped at the budget' });
+  });
+
+  it('the agent filter accepts the chat agent id', () => {
+    expect(parseAgentRunFilters(new URLSearchParams(`agent=${ASK_AGENT_TASK_ID}`)).agent).toBe(ASK_AGENT_TASK_ID);
   });
 });
 
