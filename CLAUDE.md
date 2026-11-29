@@ -139,7 +139,11 @@ are not part of the port and were not committed. A second pass the same day buil
 
 ## Next steps / known issues
 
-- Ask memory (branch `feat/ask-memory`, not deployed): apply additive migration `0074_ask_memory_loop` on RDS in both databases (`npm run db:migrate-demo:prod` too) before deploy; see `docs/context/notes/ask-memory.md`.
+- Deployed 29 Nov 2026: `main` at dcdef994 (Ask VCFO memory and Teach page, answer cards, Open as page, agent loop,
+  20 connector read tools, agent commands and approvals inbox). RDS on 0074 in both databases; snapshot
+  `vcfo-suite-db-before-dcdef994-2026-11-29`; rollback image `vcfo-suite:eaf9e706`. `ASK_AGENT_LOOP_ENABLED` and
+  `OUTLOOK_MAIL_READ_ENABLED` are unset, so the agent loop and mail tools are off. Not yet tried on live services;
+  see `docs/context/notes/ask-memory.md`, `ask-agent.md` and `ask-connectors.md`.
 - Deployed 28 Nov 2026: `main` at eaf9e706 (PR #74 "Tweaks": Ask fill everything, Accept all and fill, client
   Calendar tab, step rail ticks follow Done, no checkbox-like field mark). No migration; RDS stays on 0073.
   Rollback image `vcfo-suite:28b3e04d`. Fill everything is not yet tried on a live SharePoint folder.
