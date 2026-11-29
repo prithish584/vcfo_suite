@@ -23,6 +23,16 @@ const QUESTION = /^(how|what|why|when|where|which|who|is|are|does|did|can\s+i|sh
  */
 const LEADING_FILL = /^((please|pls|plz|kindly|ok|okay|now|just|also|then|and|go\s+ahead\s+and|can\s+you|could\s+you|would\s+you|will\s+you)[\s,]+)*(auto[\s-]?)?(fill|fil|populate|prefill|pre-fill)\b/;
 
+/**
+ * "Put it here" and "fill it in here" name the page on screen as the place, and "all the empty fields
+ * should be filled" asks for the whole fill without a fill verb in front (seen live on 29 Nov 2026:
+ * "pull the data from bonterra and put it here, all the empty fields should be filled").
+ */
+const PUT_HERE = /\b(put|fill|enter|write|save|add)\s+(it|this|them|these|that|those|everything|all|the\s+\w+)?\s*(in\s+|into\s+|on\s+)?(here|this\s+(page|form|step|card))\b/;
+const EMPTY = '(empty|blank|missing|remaining|unfilled)\\s+(fields?|boxes|values|gaps)';
+/** "fill the blank fields" or "the empty fields should be filled"; "will be filled by the client" is not a request. */
+const FILL_EMPTY = new RegExp(`\\b(fill(\\s+(in|up|out))?\\s+(all\\s+)?(the\\s+)?${EMPTY}|${EMPTY}\\s+(should|must|need\\s+to|have\\s+to)\\s+be\\s+filled)\\b`);
+
 const normal = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim();
 
 export function isFillRequest(text: string): boolean {
@@ -31,6 +41,7 @@ export function isFillRequest(text: string): boolean {
   if (SHORT.test(t)) return true;
   if (QUESTION.test(t)) return false;
   if (LEADING_FILL.test(t)) return true;
+  if (PUT_HERE.test(t) || FILL_EMPTY.test(t)) return true;
   return VERB.test(t) && PLACE.test(t);
 }
 

@@ -22,6 +22,11 @@ describe('isFillRequest', () => {
     'can you fill the directors from the consent letters',
     'auto fill everything',
     'fill phase 2',
+    // Seen live on 29 Nov 2026: "here" is the page, and "empty fields should be filled" asks for the fill.
+    'pull the data from bonterra and put it here , all the empty fields should be filled',
+    'put it here',
+    'all the empty fields should be filled',
+    'get bonterra details and fill the blank fields',
   ])('reads "%s" as a fill request', (text) => {
     expect(isFillRequest(text)).toBe(true);
   });
@@ -35,6 +40,8 @@ describe('isFillRequest', () => {
     'the client will fill the details tomorrow',
     'is step 3 filled?',
     'who fills the NIC code',
+    'which fields are empty?',
+    'the empty fields will be filled by the client tomorrow',
   ])('does not read "%s" as a fill request', (text) => {
     expect(isFillRequest(text)).toBe(false);
   });
