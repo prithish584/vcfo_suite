@@ -33,6 +33,15 @@ const EMPTY = '(empty|blank|missing|remaining|unfilled)\\s+(fields?|boxes|values
 /** "fill the blank fields" or "the empty fields should be filled"; "will be filled by the client" is not a request. */
 const FILL_EMPTY = new RegExp(`\\b(fill(\\s+(in|up|out))?\\s+(all\\s+)?(the\\s+)?${EMPTY}|${EMPTY}\\s+(should|must|need\\s+to|have\\s+to)\\s+be\\s+filled)\\b`);
 
+/**
+ * The wide rule: a fill word anywhere plus something to fill ("bring bonterra data and fill it in
+ * unfilled fields in incorporation here", also seen live on 29 Nov 2026). A sentence about someone
+ * else filling, or about filling later, is not a request.
+ */
+const FILL_WORD = /\b(fill|filled|filling|populate|prefill|pre-fill|autofill)\b/;
+const FILL_TARGET = /\b(here|fields?|boxes|blanks?|gaps|incorporation|spice\s*\+?|steps?|phases?|checklist|app|form|data|details|everything|all)\b/;
+const SOMEONE_ELSE = /\b((the\s+)?(client|clients|they|he|she|someone|director|directors|customer)\s+(will|would|can|may|should|is\s+going\s+to|to)\s+fill|will\s+be\s+filled|tomorrow|later|next\s+week)\b/;
+
 const normal = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim();
 
 export function isFillRequest(text: string): boolean {
@@ -42,6 +51,7 @@ export function isFillRequest(text: string): boolean {
   if (QUESTION.test(t)) return false;
   if (LEADING_FILL.test(t)) return true;
   if (PUT_HERE.test(t) || FILL_EMPTY.test(t)) return true;
+  if (FILL_WORD.test(t) && FILL_TARGET.test(t) && !SOMEONE_ELSE.test(t)) return true;
   return VERB.test(t) && PLACE.test(t);
 }
 

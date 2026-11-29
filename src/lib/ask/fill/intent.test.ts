@@ -27,6 +27,8 @@ describe('isFillRequest', () => {
     'put it here',
     'all the empty fields should be filled',
     'get bonterra details and fill the blank fields',
+    'bring bonterra data and fill it in unfilled fields in incorporation here',
+    'take the bonterra documents and get the incorporation steps filled',
   ])('reads "%s" as a fill request', (text) => {
     expect(isFillRequest(text)).toBe(true);
   });
