@@ -1,9 +1,11 @@
 import 'server-only';
 import { and, asc, eq, max, ne } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { misCfoNotes, misMonths, type MisNotesJob } from '@/db/schema';
+import { misBooks, misCfoNotes, misMonths, misVersions, type MisNotesJob } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
-import type { NoteCategory, NoteFlag } from '@/lib/mis/model';
+import type { MisSnapshot, NoteCategory, NoteFlag } from '@/lib/mis/model';
+import { assembleDraft } from '@/lib/mis/snapshot';
+import { loadDraftInput } from './dashboard';
 import { conflict, ensureMonth, invalid, notFound, scopedBook, UUID } from './shared';
 
 /**
@@ -143,4 +145,25 @@ export async function systemSaveDraftNotes(
       })),
     );
   });
+}
+
+/**
+ * Job only (no session): the month's draft snapshot and last month's published one, which the
+ * note generator reads. The route that queued the job already checked the caller's access.
+ */
+export async function systemNotesContext(monthId: string): Promise<{ now: MisSnapshot; previous: MisSnapshot | null } | null> {
+  const [m] = await db.select().from(misMonths).where(eq(misMonths.id, monthId)).limit(1);
+  if (!m) return null;
+  const [book] = await db.select().from(misBooks).where(eq(misBooks.id, m.bookId)).limit(1);
+  if (!book) return null;
+  const draft = assembleDraft(await loadDraftInput(book, m));
+  const [y, mo] = m.month.slice(0, 7).split('-').map(Number);
+  const prevKey = mo === 1 ? `${y - 1}-12-01` : `${y}-${String(mo - 1).padStart(2, '0')}-01`;
+  const [prev] = await db.select({ versionId: misMonths.publishedVersionId }).from(misMonths).where(and(eq(misMonths.bookId, book.id), eq(misMonths.month, prevKey))).limit(1);
+  let previous: MisSnapshot | null = null;
+  if (prev?.versionId) {
+    const [v] = await db.select({ snapshot: misVersions.snapshot }).from(misVersions).where(eq(misVersions.id, prev.versionId)).limit(1);
+    previous = v?.snapshot ?? null;
+  }
+  return { now: draft.snapshot, previous };
 }
