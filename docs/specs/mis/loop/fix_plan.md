@@ -79,4 +79,4 @@ that the owner runs on the real files (client data is never committed).
 ## Milestone 7: docs, smoke, deploy notes (review: not yet)
 
 - [ ] 7.1 `docs/context/notes/mis.md`, STATE.md row, `src/lib/README.md` line, HOW-TO-BUILD page recipe fix.
-- [ ] 7.2 `e2e/smoke.spec.ts` routes for super/admin/manager/lead. Full `npm run check`.
+- [x] 7.2 `e2e/smoke.spec.ts` routes for super/admin/manager/lead. Full `npm run check`.
