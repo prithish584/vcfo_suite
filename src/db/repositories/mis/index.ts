@@ -7,3 +7,4 @@ export * from './books';
 export * from './setup';
 export * from './master';
 export * from './uploads';
+export * from './employees';
