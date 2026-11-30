@@ -5,7 +5,7 @@ import { misBookEditors, misBooks } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
 import { isAdminOrManager, isFirmWideAdmin } from '@/lib/auth';
 import type { MisSettings } from '@/lib/mis/model';
-import { assertMisRole, forbidden, invalid, managedBook, MONTH, scopedBook, UUID, type BookRow } from './shared';
+import { assertMisRole, forbidden, invalid, managedBook, managesAll, MONTH, scopedBook, UUID, type BookRow } from './shared';
 
 /** MIS — the books (one per client organisation) and who may edit them. */
 
@@ -20,10 +20,10 @@ const SUMMARY = {
   firstMonth: misBooks.firstMonth,
 };
 
-/** The books the caller may edit: all for firm-wide admins; otherwise the ones they manage or edit. */
+/** The books the caller may edit: all for firm-wide admins and the MIS team; otherwise the ones they manage or edit. */
 export async function listMyBooks(ctx: AuthContext): Promise<BookSummary[]> {
   assertMisRole(ctx);
-  if (isFirmWideAdmin(ctx.role)) return db.select(SUMMARY).from(misBooks).orderBy(asc(misBooks.orgName));
+  if (await managesAll(ctx)) return db.select(SUMMARY).from(misBooks).orderBy(asc(misBooks.orgName));
   const editorOf = db.select({ id: misBookEditors.bookId }).from(misBookEditors).where(eq(misBookEditors.userId, ctx.userId));
   return db
     .select(SUMMARY)
@@ -42,10 +42,15 @@ export type NewBook = {
   firstMonth?: string | null;
 };
 
-/** A firm-wide admin or a manager starts a book. Project leads cannot. */
-export async function createBook(ctx: AuthContext, input: NewBook): Promise<BookRow> {
+/** Whether the caller may start a book: a firm-wide admin, a manager or an MIS team member. */
+export async function canStartBook(ctx: AuthContext): Promise<boolean> {
   assertMisRole(ctx);
-  if (!isAdminOrManager(ctx.role)) throw forbidden('manager_only');
+  return isAdminOrManager(ctx.role) || (await managesAll(ctx));
+}
+
+/** A firm-wide admin, a manager or an MIS team member starts a book. Other project leads cannot. */
+export async function createBook(ctx: AuthContext, input: NewBook): Promise<BookRow> {
+  if (!(await canStartBook(ctx))) throw forbidden('manager_only');
   const orgName = input.orgName?.trim();
   if (!orgName) throw invalid('org_name_required');
   if (input.firstMonth && !MONTH.test(input.firstMonth)) throw invalid('bad_month');

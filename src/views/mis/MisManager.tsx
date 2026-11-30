@@ -18,6 +18,7 @@ import { EmployeesTab } from './employees/EmployeesTab';
 import { SalariesTab } from './salaries/SalariesTab';
 import { UploadsTab } from './uploads/UploadsTab';
 import { PublishBar } from './PublishBar';
+import { TeamDialog } from './team/TeamDialog';
 import { SentTab } from './sent/SentTab';
 import { VersionsTab } from './versions/VersionsTab';
 
@@ -36,7 +37,7 @@ export function MisManager({ shellBase }: { shellBase: string }) {
   const books = useMisBooks();
   const [creating, setCreating] = useState(false);
 
-  const list = books.data ?? [];
+  const list = books.data?.books ?? [];
   const bookId = list.find((b) => b.id === params.get('book'))?.id ?? list[0]?.id ?? null;
   const month = MONTH_RE.test(params.get('month') ?? '') ? (params.get('month') as string) : closingMonth();
   const tab = (MIS_TABS.find((t) => t.key === params.get('tab'))?.key ?? 'dashboard') as MisTab;
@@ -48,7 +49,9 @@ export function MisManager({ shellBase }: { shellBase: string }) {
     router.replace(`${pathname}?${next.toString()}`);
   };
 
-  const canStart = !shellBase.startsWith('/app/lead');
+  // The server decides: admins, managers and the MIS team may start a book (whatever the shell).
+  const canStart = books.data?.canStart ?? !shellBase.startsWith('/app/lead');
+  const [team, setTeam] = useState(false);
 
   if (books.isLoading) return <div className="p-4 md:p-6" />;
   if (!list.length) {
@@ -58,7 +61,13 @@ export function MisManager({ shellBase }: { shellBase: string }) {
           title={canStart ? 'No MIS yet. Start one for a client to upload its trial balance and timesheet.' : 'No MIS is assigned to you. Ask the manager to add you as an editor.'}
           action={canStart ? <Button onClick={() => setCreating(true)}>Start an MIS</Button> : undefined}
         />
+        {books.data?.managesTeam ? (
+          <Button variant="quiet" size="sm" className="self-start" onClick={() => setTeam(true)}>
+            MIS team
+          </Button>
+        ) : null}
         <NewBookDialog open={creating} onOpenChange={setCreating} onCreated={(id) => go({ book: id })} />
+        <TeamDialog open={team} onOpenChange={setTeam} />
       </div>
     );
   }
@@ -82,8 +91,13 @@ export function MisManager({ shellBase }: { shellBase: string }) {
         />
         <span className="text-[13px] text-ink-muted">{monthLabel(month)}</span>
         {bookId ? <PublishBar bookId={bookId} month={month} /> : status}
+        {books.data?.managesTeam ? (
+          <Button variant="quiet" size="sm" className="ml-auto" onClick={() => setTeam(true)}>
+            MIS team
+          </Button>
+        ) : null}
         {canStart ? (
-          <Button variant="quiet" size="sm" className="ml-auto" onClick={() => setCreating(true)}>
+          <Button variant="quiet" size="sm" className={books.data?.managesTeam ? '' : 'ml-auto'} onClick={() => setCreating(true)}>
             <Plus className="h-4 w-4" /> New MIS
           </Button>
         ) : null}
@@ -93,6 +107,7 @@ export function MisManager({ shellBase }: { shellBase: string }) {
 
       {bookId ? <TabBody tab={tab} bookId={bookId} month={month} onOpenMonth={(m) => go({ month: m })} /> : null}
       <NewBookDialog open={creating} onOpenChange={setCreating} onCreated={(id) => go({ book: id })} />
+      <TeamDialog open={team} onOpenChange={setTeam} />
     </div>
   );
 }

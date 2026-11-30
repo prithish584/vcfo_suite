@@ -75,6 +75,14 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
 - The salaries sheet export holds each person's pay, so it is for the book's manager and the
   firm-wide admins only (403 `manager_only`). Editors see totals only everywhere.
 
+## Who can use MIS (the MIS team)
+
+- Access follows the app role: firm-wide admins manage every book, a manager the books they started, anyone named in `mis_book_editors` that book only.
+- The MIS team (`mis_team_members`, migration 0076) adds staff who manage every book whatever their role, inside MIS only. A client, partner or developer is refused even if listed.
+- An admin adds and removes members from the "MIS team" button on the MIS page. From a shell, through the SSM tunnel: `npm run mis:team -- add <email>`, `-- remove <email>` or `-- list`.
+- A person needs a staff login first (`no_account` otherwise): invite them from Firm people, then add them.
+- Never write a member's address in the repository; it is public.
+
 ## Deploying
 
 - Migration `0075_mis` is additive (eighteen new tables). It has not been applied anywhere yet.
