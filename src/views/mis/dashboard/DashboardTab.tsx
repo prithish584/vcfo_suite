@@ -9,6 +9,7 @@ import { useDraftMonth } from '@/hooks/use-mis';
 import type { LineRow, MisSnapshot } from '@/lib/mis/model';
 import { monthLabel, pct, rupees, short } from '../format';
 import { ChecksPanel } from './ChecksPanel';
+import { OhAllocCard } from './OhAllocCard';
 
 /**
  * The Dashboard tab (docs/specs/mis/WIREFRAMES.md, section 1). Everything on it comes from one
@@ -157,7 +158,10 @@ export function DashboardTab({ bookId, month }: { bookId: string; month: string 
       ) : draft.isLoading ? null : (
         <EmptyState title={`No trial balance applied for ${monthLabel(month)}. Upload it on the Uploads tab.`} />
       )}
-      <ChecksPanel bookId={bookId} month={month} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <OhAllocCard bookId={bookId} month={month} />
+        <ChecksPanel bookId={bookId} month={month} />
+      </div>
     </div>
   );
 }
