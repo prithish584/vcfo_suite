@@ -12,3 +12,4 @@ One line per finished turn: date, item, result, commit.
 | 2026-11-30 | 1.6 entomo sheet reader | green: 7 tests; real file: 5 month sheets, APR'26 52 rows × 20 client columns, MAY–AUG read without Employee ID | (this commit) |
 | 2026-11-30 | 1.7 Service Line Alloc import | green: 3 tests; real sheet: 81 employees, all with ID; categories TA 31, BSS (HR Ops 17, IT and Admin 10, Finance 1), Client mgmt 12, Management 9, Workspace 1 | (this commit) |
 | 2026-11-30 | 1.8 Matcher | green: 5 tests (code with zeros, name/alias, ambiguous not guessed, new columns) | (this commit) |
+| 2026-11-30 | 1.9 Salary split | green: 7 tests (formula, paisa rounding, unallocated, five flags) | (this commit) |

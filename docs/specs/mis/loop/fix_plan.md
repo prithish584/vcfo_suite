@@ -26,7 +26,7 @@ that the owner runs on the real files (client data is never committed).
 - [x] 1.6 entomo sheet parser `src/lib/mis/timesheet/parse-entomo.ts`. Test: `parse-entomo.test.ts` proves sheet choice by month, optional Employee ID, fixed columns, client columns, the duplicated cost block ignored, Service Line / Sub-Line / Cost Per Hour ignored.
 - [x] 1.7 "Sevice Line Alloc" import `src/lib/mis/timesheet/import-alloc.ts`. Test: `import-alloc.test.ts`.
 - [x] 1.8 Matcher `src/lib/mis/timesheet/match.ts`. Test: `match.test.ts` proves code → alias → normalised name, new employees and new columns listed.
-- [ ] 1.9 Split `src/lib/mis/timesheet/split.ts`. Test: `split.test.ts` proves cost/hr, cost per column = workbook formula, unallocated, and the five flags.
+- [x] 1.9 Split `src/lib/mis/timesheet/split.ts`. Test: `split.test.ts` proves cost/hr, cost per column = workbook formula, unallocated, and the five flags.
 - [ ] 1.10 Customer summary `src/lib/mis/customers.ts`. Test: `customers.test.ts` proves grouping (two columns, one customer), kinds, by-line totals, utilisation.
 - [ ] 1.11 Golden script, timesheet mode. Proof: run on `Cost-Centre_TimeSheet_Allocation.xlsx` reproduces every cost cell of APR'26; MAY'26–AUG'26 read without Employee ID.
 
