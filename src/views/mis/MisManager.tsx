@@ -13,16 +13,13 @@ import { useCreateBook, useDraftMonth, useMisBooks } from '@/hooks/use-mis';
 import { toastError } from '@/lib/toast-errors';
 import { ChecksPanel } from './dashboard/ChecksPanel';
 import { closingMonth, monthLabel } from './format';
+import { MIS_TABS, type MisTab } from './tabs';
 
 /**
  * The MIS page (docs/specs/mis/PLAN.md, section 6; wireframe 1). One client book and one month at a
  * time: pick the client and the month, then work through the tabs. The book, the month and the tab
  * live in the address (`?book=&month=&tab=`) so a link opens the same view.
  */
-
-export type MisTab = 'dashboard';
-
-export const MIS_TABS: Array<{ key: MisTab; label: string }> = [{ key: 'dashboard', label: 'Dashboard' }];
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
