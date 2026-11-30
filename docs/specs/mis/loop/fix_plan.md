@@ -24,7 +24,7 @@ that the owner runs on the real files (client data is never committed).
 - [x] 1.4 Checks `src/lib/mis/statement/checks.ts`. Test: `checks.test.ts` proves TB tallies, unmapped, invalid head, OH % (OK / Not allocated / Must total 100%), NP cross-check, overall status.
 - [x] 1.5 Golden script `scripts/mis-golden.ts` (TB). Proof: run on the pilot client's MIS workbook prints the ledger count, 0 unmapped and every Management Summary figure, each "match".
 - [x] 1.6 entomo sheet parser `src/lib/mis/timesheet/parse-entomo.ts`. Test: `parse-entomo.test.ts` proves sheet choice by month, optional Employee ID, fixed columns, client columns, the duplicated cost block ignored, Service Line / Sub-Line / Cost Per Hour ignored.
-- [ ] 1.7 "Sevice Line Alloc" import `src/lib/mis/timesheet/import-alloc.ts`. Test: `import-alloc.test.ts`.
+- [x] 1.7 "Sevice Line Alloc" import `src/lib/mis/timesheet/import-alloc.ts`. Test: `import-alloc.test.ts`.
 - [ ] 1.8 Matcher `src/lib/mis/timesheet/match.ts`. Test: `match.test.ts` proves code → alias → normalised name, new employees and new columns listed.
 - [ ] 1.9 Split `src/lib/mis/timesheet/split.ts`. Test: `split.test.ts` proves cost/hr, cost per column = workbook formula, unallocated, and the five flags.
 - [ ] 1.10 Customer summary `src/lib/mis/customers.ts`. Test: `customers.test.ts` proves grouping (two columns, one customer), kinds, by-line totals, utilisation.
