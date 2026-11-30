@@ -64,7 +64,7 @@ that the owner runs on the real files (client data is never committed).
 
 - [x] 5.1 `notes/facts.ts` + `notes/signals.ts`. Test: facts ids/numbers, ranking.
 - [x] 5.2 `notes/number-check.ts`. Test: ₹ / L / Cr / % / h, rounding, injected wrong number fails.
-- [ ] 5.3 `notes/generate.ts` (provider, mask, meter, schema, zod) + AskPath "mis-notes". Test: provider stubbed via `setAskProviderForTests`.
+- [x] 5.3 `notes/generate.ts` (provider, mask, meter, schema, zod) + AskPath "mis-notes". Test: provider stubbed via `setAskProviderForTests`.
 - [ ] 5.4 Job `src/jobs/mis-notes.ts` + registry + generate/notes routes. Test: job test with inline fallback.
 - [ ] 5.5 CFO notes card (empty / generating / drafts / edit). Test: render test; [!!] blocks Accept.
 
