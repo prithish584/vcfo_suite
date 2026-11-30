@@ -1,0 +1,6 @@
+/**
+ * MIS repositories (docs/specs/mis/PLAN.md, section 3). Every function takes the caller's
+ * AuthContext first; access rules are in `shared.ts`.
+ */
+export * from './shared';
+export * from './books';

@@ -17,3 +17,4 @@ One line per finished turn: date, item, result, commit.
 | 2026-11-30 | 1.11 Golden script (timesheet) | green: APR–AUG'26, 5,473 cost cells and every cost/hr equal the sheet's cost block; 49–54 of 52–56 rows matched from the 81-person master | (this commit) |
 | 2026-11-30 | Milestone 1 gate | green: npm run check (typecheck, lint, 7,939 tests in 781 files). Stopped for the owner's review. | (this commit) |
 | 2026-11-30 | 2.1 Schema + migration 0075_mis | green: typecheck, lint; 18 CREATE TABLE, no ALTER/DROP of existing tables. Not applied to a database (no Docker here). | (this commit) |
+| 2026-11-30 | 2.2 Access + books repository | green: 19 tests (refused before query, cross-manager not found, editor vs manager, lead never manages, merge settings) | (this commit) |
