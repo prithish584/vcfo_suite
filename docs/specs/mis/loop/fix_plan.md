@@ -13,7 +13,7 @@ each default is in `DECISIONS.md`.)
 - Q3 the client's "<Client>-Internal" column = internal, "Future Client" / "Prospects" = pre-sales: default yes.
 - Q4 Default MIS recipients: "Same as last time" from month 2; month 1 starts empty.
 
-## Milestone 1: the engine reproduces the pilot client's workbooks (review: not yet)
+## Milestone 1: the engine reproduces the pilot client's workbooks (review: waiting for the owner)
 
 Verifier first: pure code under `src/lib/mis/`, unit tests on synthetic files, and a golden script
 that the owner runs on the real files (client data is never committed).

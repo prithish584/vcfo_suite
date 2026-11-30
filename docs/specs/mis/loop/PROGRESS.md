@@ -15,3 +15,4 @@ One line per finished turn: date, item, result, commit.
 | 2026-11-30 | 1.9 Salary split | green: 7 tests (formula, paisa rounding, unallocated, five flags) | (this commit) |
 | 2026-11-30 | 1.10 Customer summary | green: 3 tests (site columns grouped, internal/pre-sales apart, by line, totals) | (this commit) |
 | 2026-11-30 | 1.11 Golden script (timesheet) | green: APR–AUG'26, 5,473 cost cells and every cost/hr equal the sheet's cost block; 49–54 of 52–56 rows matched from the 81-person master | (this commit) |
+| 2026-11-30 | Milestone 1 gate | green: npm run check (typecheck, lint, 7,939 tests in 781 files). Stopped for the owner's review. | (this commit) |
