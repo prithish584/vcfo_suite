@@ -60,7 +60,7 @@ export function voucherKey(invoiceNo: string): string {
 }
 
 /** A zip archive (every .xlsx) starts with "PK\x03\x04"; an old BIFF .xls is an OLE file (D0 CF 11 E0). */
-function isZip(bytes: Uint8Array): boolean {
+export function isZip(bytes: Uint8Array): boolean {
   return bytes.length > 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
 }
 
@@ -81,7 +81,7 @@ const COLUMNS = {
 
 type ColumnKey = keyof typeof COLUMNS;
 
-function amountOf(v: ExcelJS.CellValue): number | null {
+export function amountOf(v: ExcelJS.CellValue): number | null {
   if (typeof v === 'number') return v;
   if (v && typeof v === 'object' && 'result' in v && typeof v.result === 'number') return v.result;
   const s = text(v).replace(/[,₹\s]/g, '').replace(/\(([\d.]+)\)/, '-$1');
@@ -90,7 +90,7 @@ function amountOf(v: ExcelJS.CellValue): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-const PERIOD = /\d{1,2}-[A-Za-z]{3}-\d{2,4}\s+to\s+\d{1,2}-[A-Za-z]{3}-\d{2,4}/i;
+export const PERIOD = /\d{1,2}-[A-Za-z]{3}-\d{2,4}\s+to\s+\d{1,2}-[A-Za-z]{3}-\d{2,4}/i;
 
 /** Reads the register. Throws `TallyImportError` when the file is not a Tally Sales Register in xlsx. */
 export async function parseTallySalesRegister(input: Uint8Array | ArrayBuffer): Promise<TallySalesRegister> {

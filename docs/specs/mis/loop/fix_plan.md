@@ -18,7 +18,7 @@ each default is in `DECISIONS.md`.)
 Verifier first: pure code under `src/lib/mis/`, unit tests on synthetic files, and a golden script
 that the owner runs on the real files (client data is never committed).
 
-- [ ] 1.1 Tally TB parser `src/lib/mis/tb/parse-tally-tb.ts`. Test: `src/lib/mis/tb/parse-tally-tb.test.ts` proves title/period/header detection, month amount = Dr − Cr, the workbook's closing-sign rule, Dr/Cr suffixes, group rows and Grand Total skipped, "1. Paste TB" sheet preferred, non-xlsx refused.
+- [x] 1.1 Tally TB parser `src/lib/mis/tb/parse-tally-tb.ts`. Test: `src/lib/mis/tb/parse-tally-tb.test.ts` proves title/period/header detection, month amount = Dr − Cr, the workbook's closing-sign rule, Dr/Cr suffixes, group rows and Grand Total skipped, "1. Paste TB" sheet preferred, non-xlsx refused.
 - [ ] 1.2 Legacy mapping import `src/lib/mis/setup/import-legacy.ts`. Test: `import-legacy.test.ts` proves service lines, report heads (type + line) and ledger → head map are read from a "2. Mapping" sheet, and OH % from rows 11–16.
 - [ ] 1.3 Statement `src/lib/mis/statement/compute.ts`. Test: `compute.test.ts` proves revenue/direct/OH signs, service-line rows, corporate pool allocated or unallocated, EBITDA, PBT, PAT, cash closing, unmapped list — matching the workbook formulas.
 - [ ] 1.4 Checks `src/lib/mis/statement/checks.ts`. Test: `checks.test.ts` proves TB tallies, unmapped, invalid head, OH % (OK / Not allocated / Must total 100%), NP cross-check, overall status.

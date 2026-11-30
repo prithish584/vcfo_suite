@@ -1,0 +1,244 @@
+/**
+ * MIS — the shared types (docs/specs/mis/PLAN.md).
+ *
+ * One MIS "book" holds one client organisation's monthly management report: a Tally trial balance
+ * mapped to report heads and service lines, the salary split from the entomo (HRAPP) timesheet
+ * export, the CFO notes, and the versions that were published and emailed.
+ *
+ * Everything in this file is plain data. The calculations live beside it in `statement/`,
+ * `timesheet/` and `notes/`; the database tables are in `src/db/schema-mis.ts`.
+ */
+
+/** The kind of a report head. The names follow the pilot client's MIS workbook's "Type" column. */
+export const HEAD_TYPES = [
+  'revenue',
+  'direct',
+  'overhead',
+  'other_income',
+  'depreciation',
+  'interest',
+  'tax',
+  'cash',
+  'not_in_mis',
+] as const;
+export type HeadType = (typeof HEAD_TYPES)[number];
+
+/** The workbook's wording for each type, used when reading a legacy mapping sheet and in exports. */
+export const HEAD_TYPE_LABEL: Record<HeadType, string> = {
+  revenue: 'Revenue',
+  direct: 'Direct Cost',
+  overhead: 'Overhead',
+  other_income: 'Other Income',
+  depreciation: 'Depreciation',
+  interest: 'Interest',
+  tax: 'Tax',
+  cash: 'Cash & Bank',
+  not_in_mis: 'Not in MIS',
+};
+
+/**
+ * A service line is either a line that earns revenue (TA, BSS, Workspace …) or an overhead pool
+ * ("Corporate"). Overheads mapped to a pool are spread over the lines by the month's allocation
+ * percentages, or shown as "Unallocated Corporate OH" when no percentages are set.
+ */
+export type ServiceLineKind = 'line' | 'overhead_pool';
+
+export type ServiceLine = { id: string; code: string; name: string; kind: ServiceLineKind; sort: number };
+
+export type ReportHead = { id: string; name: string; type: HeadType; serviceLineId: string | null; sort: number };
+
+/** One ledger of a trial balance, as Tally exported it, with the two signed amounts the MIS uses. */
+export type TbLine = {
+  ledger: string;
+  opening: number;
+  debit: number;
+  credit: number;
+  closing: number;
+  /** Debit − credit for the period: positive for a debit (an expense), negative for a credit. */
+  monthAmount: number;
+  /** The closing balance signed Dr+ / Cr−, worked out the way the pilot workbook does. */
+  closingSigned: number;
+};
+
+/** Ledger name (lower case, trimmed, spaces collapsed) → report head id. */
+export type LedgerMap = Record<string, string>;
+
+/** Service line id → share of the corporate overhead pool, 0..1. Empty means "Not allocated". */
+export type OhAllocation = Record<string, number>;
+
+export type HeadTotal = {
+  headId: string;
+  name: string;
+  type: HeadType;
+  serviceLineId: string | null;
+  /** In the natural sign of the head: revenue and income positive, costs positive. */
+  amount: number;
+};
+
+export type LineRow = {
+  serviceLineId: string;
+  code: string;
+  name: string;
+  revenue: number;
+  direct: number;
+  directOverheads: number;
+  allocatedOverheads: number;
+  ebitda: number;
+  /** EBITDA ÷ revenue, or null when the line had no revenue. */
+  ebitdaPct: number | null;
+};
+
+export type Statement = {
+  revenue: number;
+  direct: number;
+  grossContribution: number;
+  /** Overheads charged to a revenue line. */
+  directOverheads: number;
+  /** Overheads charged to an overhead pool (Corporate). */
+  corporateOverheads: number;
+  /** The part of the pool no line took: the pool when nothing is allocated. */
+  unallocatedOverheads: number;
+  ebitda: number;
+  ebitdaPct: number | null;
+  otherIncome: number;
+  depreciation: number;
+  interest: number;
+  pbt: number;
+  tax: number;
+  pat: number;
+  cashClosing: number;
+  heads: HeadTotal[];
+  lines: LineRow[];
+  /** Ledgers that carry an amount and have no report head yet. */
+  unmapped: Array<{ ledger: string; monthAmount: number; closingSigned: number }>;
+};
+
+export type CheckStatus = 'ok' | 'fail' | 'warn' | 'noted';
+
+export type Check = {
+  code: string;
+  label: string;
+  status: CheckStatus;
+  detail?: string;
+  note?: string;
+};
+
+/* ------------------------------------------------------------------------------------------ */
+/* Salaries (entomo / HRAPP timesheet export)                                                  */
+/* ------------------------------------------------------------------------------------------ */
+
+export type TimesheetColumnKind = 'customer' | 'internal' | 'presales';
+
+/** One row of the entomo sheet, before it is matched to the employee master. */
+export type TimesheetRow = {
+  sourceRow: number;
+  rawCode: string | null;
+  rawName: string;
+  gross: number | null;
+  timesheetHours: number | null;
+  /** Column name exactly as in the sheet → hours. Only non-zero cells are kept. */
+  hours: Record<string, number>;
+};
+
+export type SalaryFlag =
+  | 'hours_mismatch'
+  | 'no_gross'
+  | 'unpaid_hours'
+  | 'copied_hours'
+  | 'cost_spike'
+  | 'unmatched';
+
+/** One employee's split for the month. Amounts are rupees, rounded to the paisa. */
+export type SalarySplit = {
+  employeeId: string | null;
+  name: string;
+  serviceLineId: string | null;
+  gross: number;
+  timesheetHours: number;
+  bookedHours: number;
+  costPerHour: number | null;
+  /** Column name → cost. */
+  cost: Record<string, number>;
+  /** Gross that no column took (no hours, or hours that do not add up). */
+  unallocated: number;
+  flags: SalaryFlag[];
+};
+
+export type CustomerCost = {
+  customer: string;
+  kind: TimesheetColumnKind;
+  hours: number;
+  cost: number;
+  /** Service line id → cost. */
+  byLine: Record<string, number>;
+};
+
+export type SalarySummary = {
+  employees: number;
+  gross: number;
+  hours: number;
+  billableHours: number;
+  unallocated: number;
+  customers: CustomerCost[];
+  /** Service line id → gross. */
+  byLine: Record<string, number>;
+};
+
+/* ------------------------------------------------------------------------------------------ */
+/* Published month                                                                             */
+/* ------------------------------------------------------------------------------------------ */
+
+export type NoteCategory = 'margin' | 'lines' | 'customers' | 'salaries' | 'cash' | 'checks' | 'tax' | 'other';
+export type NoteFlag = 'info' | 'needs_decision';
+
+export type Kpis = {
+  revenue: number;
+  ebitda: number;
+  ebitdaPct: number | null;
+  pat: number;
+  cashClosing: number;
+  /** Same figures for the month before, when it was published or can be computed. */
+  previous: { revenue: number; ebitda: number; ebitdaPct: number | null; pat: number; cashClosing: number } | null;
+};
+
+/** What a version freezes. The page, the email and the Excel pack all read this one shape. */
+export type MisSnapshot = {
+  orgName: string;
+  /** YYYY-MM. */
+  month: string;
+  periodText: string | null;
+  currency: string;
+  serviceLines: ServiceLine[];
+  statement: Statement;
+  kpis: Kpis;
+  salary: SalarySummary | null;
+  checks: Check[];
+  notes: Array<{ category: NoteCategory; flag: NoteFlag; text: string }>;
+};
+
+export type MisSettings = {
+  /** Days-to-collect target, shown on the dashboard when receivables are linked. */
+  dsoTargetDays?: number;
+  /** The working day of the month by which books should close. */
+  closeDayTarget?: number;
+  /** Net profit typed in from Tally, per month (YYYY-MM → amount), for the cross-check. */
+  tallyNetProfit?: Record<string, number>;
+};
+
+export type EmailRecipient = { email: string; name?: string };
+
+/** Ledger names are matched without case and with spaces collapsed, as the workbook's TRIM did. */
+export function ledgerKey(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/** "2026-04-01" or a Date → "2026-04". */
+export function monthKey(d: string | Date): string {
+  const s = typeof d === 'string' ? d : d.toISOString();
+  return s.slice(0, 7);
+}
+
+/** Rounds to the paisa, so sums of many cells stay comparable with the workbook's. */
+export function paise(n: number): number {
+  return Math.round(n * 100) / 100;
+}
