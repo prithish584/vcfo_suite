@@ -20,7 +20,7 @@ that the owner runs on the real files (client data is never committed).
 
 - [x] 1.1 Tally TB parser `src/lib/mis/tb/parse-tally-tb.ts`. Test: `src/lib/mis/tb/parse-tally-tb.test.ts` proves title/period/header detection, month amount = Dr − Cr, the workbook's closing-sign rule, Dr/Cr suffixes, group rows and Grand Total skipped, "1. Paste TB" sheet preferred, non-xlsx refused.
 - [x] 1.2 Legacy mapping import `src/lib/mis/setup/import-legacy.ts`. Test: `import-legacy.test.ts` proves service lines, report heads (type + line) and ledger → head map are read from a "2. Mapping" sheet, and OH % from rows 11–16.
-- [ ] 1.3 Statement `src/lib/mis/statement/compute.ts`. Test: `compute.test.ts` proves revenue/direct/OH signs, service-line rows, corporate pool allocated or unallocated, EBITDA, PBT, PAT, cash closing, unmapped list — matching the workbook formulas.
+- [x] 1.3 Statement `src/lib/mis/statement/compute.ts`. Test: `compute.test.ts` proves revenue/direct/OH signs, service-line rows, corporate pool allocated or unallocated, EBITDA, PBT, PAT, cash closing, unmapped list — matching the workbook formulas.
 - [ ] 1.4 Checks `src/lib/mis/statement/checks.ts`. Test: `checks.test.ts` proves TB tallies, unmapped, invalid head, OH % (OK / Not allocated / Must total 100%), NP cross-check, overall status.
 - [ ] 1.5 Golden script `scripts/mis-golden.ts` (TB). Proof: run on the pilot client's MIS workbook prints the ledger count, 0 unmapped and every Management Summary figure, each "match".
 - [ ] 1.6 entomo sheet parser `src/lib/mis/timesheet/parse-entomo.ts`. Test: `parse-entomo.test.ts` proves sheet choice by month, optional Employee ID, fixed columns, client columns, the duplicated cost block ignored, Service Line / Sub-Line / Cost Per Hour ignored.
