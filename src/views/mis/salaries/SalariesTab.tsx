@@ -5,6 +5,7 @@ import { DashSection } from '@/components/dash/DashSection';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { useDraftMonth, useMisSetup } from '@/hooks/use-mis';
+import { salaryColumns } from '@/lib/mis/salary-columns';
 import type { SalarySplit } from '@/lib/mis/model';
 import { FLAG_TEXT } from './flags';
 import { hours, monthLabel, rupees } from '../format';
@@ -25,11 +26,7 @@ export function SalariesTab({ bookId, month }: { bookId: string; month: string }
   const splits = draft.data?.splits ?? null;
   const lineName = (id: string | null) => setup.data?.serviceLines.find((l) => l.id === id)?.code ?? '–';
 
-  const columns = useMemo(() => {
-    const seen: string[] = [];
-    for (const s of splits ?? []) for (const c of Object.keys(s.cost)) if (!seen.includes(c)) seen.push(c);
-    return seen;
-  }, [splits]);
+  const columns = useMemo(() => salaryColumns(splits ?? []), [splits]);
 
   if (draft.isLoading) return null;
   if (!salary) return <EmptyState title={`No entomo report applied for ${monthLabel(month)}. Upload it on the Uploads tab.`} />;

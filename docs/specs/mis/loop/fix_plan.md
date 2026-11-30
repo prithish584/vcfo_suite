@@ -71,7 +71,7 @@ that the owner runs on the real files (client data is never committed).
 ## Milestone 6: send, Sent tab, Excel pack (review: not yet)
 
 - [x] 6.1 `src/lib/mis/email.ts` (HTML + subject, accepted notes only). Test.
-- [ ] 6.2 `src/lib/mis/xlsx.ts` (pack + salaries layout). Test: workbook sheets and cells.
+- [x] 6.2 `src/lib/mis/xlsx.ts` (pack + salaries layout). Test: workbook sheets and cells.
 - [ ] 6.3 Move `RecipientRow` to `src/components/email/RecipientRow.tsx` (no behaviour change). Test: receivables tests stay green.
 - [ ] 6.4 Send route (202 + poll, Outlook, attachment) + export route. Test: route test with Outlook mocked.
 - [ ] 6.5 Compose dialog + Sent tab. Test: render test.
