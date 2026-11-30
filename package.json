@@ -62,7 +62,8 @@
     "totp:reencrypt": "node --conditions=react-server --import tsx scripts/reencrypt-totp.ts",
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down",
-    "inngest:dev": "npx inngest-cli@latest dev"
+    "inngest:dev": "npx inngest-cli@latest dev",
+    "mis:golden": "node --conditions=react-server --import tsx scripts/mis-golden.ts"
   },
   "dependencies": {
     "@anthropic-ai/bedrock-sdk": "^0.34.0",

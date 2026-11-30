@@ -68,6 +68,7 @@ const PAGE_LABEL: Record<string, string> = {
   incorporation: 'Incorporation',
   'labour-registers': 'Labour registers',
   budgets: 'Budgets',
+  mis: 'MIS',
   payroll: 'Payroll',
   documents: 'Documents',
   settings: 'Profile',

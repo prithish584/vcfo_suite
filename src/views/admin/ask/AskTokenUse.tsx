@@ -30,6 +30,7 @@ const PATH_LABELS: Record<string, string> = {
   agent_run: 'Agent run',
   watch: 'Watch',
   assist_resolve: 'VCFO Assist field match',
+  mis_notes: 'MIS CFO notes',
   unrecorded: 'Before tracking',
 };
 

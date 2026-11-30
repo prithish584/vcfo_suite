@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import {
   Archive,
+  PieChart,
   BadgeCheck,
   BarChart3,
   Bell,
@@ -225,6 +226,11 @@ function budgetsItem(base: string): NavItem {
   return { to: `${base}/budgets`, label: 'Budgets', icon: Calculator, iconTone: TONE.work };
 }
 
+/** The monthly MIS (docs/specs/mis/PLAN.md): one client's P&L, service lines and salary split. */
+function misItem(base: string): NavItem {
+  return { to: `${base}/mis`, label: 'MIS', icon: PieChart, iconTone: TONE.analytics };
+}
+
 function labourRegistersItem(base: string): NavItem {
   return { to: `${base}/labour-registers`, label: 'Labour registers', icon: ScrollText, iconTone: TONE.work };
 }
@@ -261,6 +267,7 @@ const firmAdminItems: NavEntry[] = [
   labourRegistersItem('/app/admin'),
   payrollItem('/app/admin'),
   budgetsItem('/app/admin'),
+  misItem('/app/admin'),
   updatesGroup('/app/admin'),
   { to: '/app/admin/mail', label: 'Email', icon: Mail, iconTone: TONE.work },
   docsGroup('/app/admin'),
@@ -298,6 +305,7 @@ const superAdminItems: NavEntry[] = [
   labourRegistersItem('/app/super/practice'),
   payrollItem('/app/super/practice'),
   budgetsItem('/app/super/practice'),
+  misItem('/app/super/practice'),
   { to: '/app/super/team', label: 'Team', icon: Users, iconTone: TONE.people },
   { to: '/app/super/growth', label: 'Growth', icon: TrendingUp, iconTone: TONE.analytics },
   { to: '/app/super/reports', label: 'Reports', icon: FileText, iconTone: TONE.analytics },
@@ -341,6 +349,7 @@ function managerItems(staffBase: string): NavEntry[] {
     labourRegistersItem(staffBase),
     payrollItem(staffBase),
     budgetsItem(staffBase),
+    misItem(staffBase),
     receivablesItem(),
     updatesGroup(staffBase),
     { to: `${staffBase}/mail`, label: 'Email', icon: Mail, iconTone: TONE.work },
@@ -366,6 +375,7 @@ const internItems: NavEntry[] = [
   labourRegistersItem('/app/lead'),
   payrollItem('/app/lead'),
   budgetsItem('/app/lead'),
+  misItem('/app/lead'),
   receivablesItem(),
   updatesGroup('/app/lead'),
   { to: '/app/lead/mail', label: 'Email', icon: Mail, iconTone: TONE.work },

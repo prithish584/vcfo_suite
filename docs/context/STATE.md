@@ -1,3 +1,5 @@
+Last updated: 2026-11-30 (on `claude/sweet-mendel-m3m4db`, **pushed, not merged, not deployed**: MIS and profitability, milestones 1 to 6 built and gated. **Migration `0075_mis` (additive) is not applied anywhere yet.** See "MIS and profitability" below and `docs/context/notes/mis.md`.)
+
 Last updated: 2026-11-29 (**deployed**: `main` at dcdef994 is live. Ask VCFO learns: corrections become proposed rules approved once on the Teach page; answers use 13 code-drawn templates and list questions need no model call; Open as page; the agent loop (off, `ASK_AGENT_LOOP_ENABLED`); 20 read tools for Zoho, Tally, Outlook (off, `OUTLOOK_MAIL_READ_ENABLED`), SharePoint, GSTZen, receivables and board meetings; one run contract with pause, resume and cancel, live-browser audit events, one approvals inbox and agents.* chat commands. RDS got snapshot `vcfo-suite-db-before-dcdef994-2026-11-29` and then `0074_ask_memory_loop` in `vcfo` and `vcfo_demo`. Rollback image `vcfo-suite:eaf9e706`. Nothing was tried against live Zoho, Tally, Microsoft 365 or GSTZen.)
 
 Last updated: 2026-11-26 (on `main`, **merged, not deployed**: card agents. A robot on every registration, MCA and compliance card beside Ask VCFO, the "Before I fill" check, GST returns through the GSTZen API with the client's consent OTP, the live portal browser (own service, `services/live-browser/`) with live mode and the portal tab, Agents today, Agent runs, Settings > Agents and Agent results. Everything is OFF until configured and switched on. **Migration `0073_card_agents` (six additive tables) must be applied on RDS and on `vcfo_demo` before the deploy.** See "Card agents" below.)
@@ -183,6 +185,48 @@ Last updated: 2026-11-09 (GST registration (`reg-4`) rebuilt as the GST portal's
 | Receivables update to leaders only | on `main` 23 Nov 2026 (owner's request from the firm's leadership). Send email on the Sheet tab now makes one email, to the sheet's leaders (People ▸ Leaders) only: no partner emails, and no other address in To or Cc. The pop-up refuses anyone else and so does the route (`leaders_only`, `checkSummaryEmails` in `src/lib/receivables/summary-send.ts`). The table has three columns: Client, Amount (₹) and Remarks, one row per invoice under its month band, with the month totals and the total box as before; a foreign invoice shows its INR amount. Remarks are typed in the table in the pop-up and are not saved on the sheet; a received row starts with "Received". The Collections report and the automatic emails are unchanged. No migration. Checked in a browser on the local demo sheet (no email was sent: Outlook is not connected locally). **Deployed 23 Nov 2026**: image `vcfo-suite:f3cbcf0f` (= `:latest`), App Runner deploy SUCCEEDED 16:32 to 16:35 IST, `/login` answers 200; rollback image `vcfo-suite:rollback-8123a5d1`. Gate before deploy: typecheck and lint clean, 6578 tests pass and one fails, `src/jobs/receivables-fx-rates.test.ts` (the rate alert email no longer holds the manager link), which this change does not touch. No signed-in live check was run. |
 | Receivables Send email unblocked | on `main` 23 Nov 2026, **deployed** with the security deposits section (84e515de): image `vcfo-suite:cf91c3b2` (= `:latest`), App Runner deploy SUCCEEDED 18:22 to 18:25 IST, `/login` answers 200; rollback image `vcfo-suite:rollback-f3cbcf0f`. The leaders' email was blocked on its second send of a week, because a received invoice goes to a person once and each one had to be removed by hand. The pop-up now leaves those invoices out when it opens, says how many, and lists them under "Removed from this send"; the warning is one line per invoice. The team's WhatsApp update for emails that wait for approval now says nothing is sent until someone presses Approve in Email log (WhatsApp never approves; a member with "can approve" does, in the tool). Checked in a browser on the local demo sheet with the deposits section; no email was sent. Gate: typecheck and lint clean; `src/jobs/receivables-fx-rates.test.ts` still fails (not touched), and `src/lib/ask/capabilities.test.ts` failed once under load and passes alone. No migration. |
 | Receivables security deposits section | on branch `receivables/sd-section` 23 Nov 2026 (owner's request), **not yet deployed**. The receivables update (Send email on the Sheet tab, leaders only) can carry a separate section, "Security deposits" by default: Client, Status, ETA for closure, Total SD (₹) and SD due now / post signing, with its own heading, its own orange-headed table and its own total row (sum and crore figure), after the receivables total box. The rows are typed or pasted (from Excel, Outlook or a chat) in a folding block at the bottom of the Send email pop-up (`src/views/receivables/manager/compose/DepositsSection.tsx`, state in `use-deposits-draft.ts`); the parser and amount reader are `src/lib/receivables/deposits.ts`. They are not saved on the server: they travel with the send request as `deposits`, and this browser remembers the last rows per sheet. The send route checks them (`checkDeposits` in `summary-send.ts`: title up to 80 characters, up to 50 rows, cells up to 200 characters and the due column 300, amount 0 to 1e13 or null; 400 `deposits_*`), refuses them on the Collections report (`deposits_summary_only`) and draws the section again from the checked rows (`depositsSectionHtml`, `withDepositsSection` in `summary-email.ts`). A partner's email never gets it; the leaders-only check is unchanged. Without deposits the email is byte for byte what it was. The weekly leadership digest and the Templates tab are unchanged. No migration. |
+
+## MIS and profitability (30 Nov 2026, branch claude/sweet-mendel-m3m4db, not deployed)
+
+Built from the frozen spec `docs/specs/mis/PLAN.md` and `WIREFRAMES.md` with the loop in
+`docs/specs/mis/loop/` (fix plan, progress log, decisions 1 to 22). Pushed to
+`claude/sweet-mendel-m3m4db`; not merged and not deployed. Gotchas: `docs/context/notes/mis.md`.
+
+What is built, each milestone ending with a green `npm run check`:
+- Milestone 1, the engine (`src/lib/mis/`): the Tally trial balance and entomo timesheet readers,
+  the legacy workbook set-up import, the P&L by report head and service line (EBITDA, PBT, PAT,
+  cash), the checks, and the salary split by hours (cost per hour, cost per client, what is on no
+  client, flags). The golden script (`npm run mis:golden`) reproduces the pilot workbooks exactly;
+  the real files stay local and are never committed.
+- Milestone 2, the data: eighteen `mis_*` tables (migration `0075_mis`) and the repositories in
+  `src/db/repositories/mis/`. Access: firm-wide admins, the book's manager and the editors named on
+  the book; anyone else reads not found, and client, partner and developer are refused before any
+  query. Only the manager or an admin sees per-person salaries, publishes and sends.
+- Milestone 3, the routes under `app/api/mis/` and the page `MisManager` at
+  `/app/{super/practice,admin,manager,lead}/mis` with the Uploads, Employees and Salaries tabs.
+- Milestone 4, the Dashboard tab (KPI tiles, revenue by line, revenue to PAT, service lines,
+  customers, staff cost), the corporate OH allocation card, Update (publish) and the Versions tab
+  with compare.
+- Milestone 5, AI CFO notes: the facts pack, ranked signals, the number check, the generator on
+  the Ask path `mis_notes`, the Inngest job `mis-notes` with an inline fallback, and the card
+  (Generate, drafts with Accept, Edit and Drop, `[!!]` blocking Accept, Write my own).
+- Milestone 6, sending: the monthly email built from a published version (accepted notes only),
+  the Excel MIS pack and the salaries sheet in today's layout, Send email from the sender's own
+  Outlook with To, Cc and Bcc and the pack attached, the Sent tab, and `RecipientRow` moved to
+  `src/components/email/RecipientRow.tsx` for both features.
+
+Before it can go live:
+- **Apply migration `0075_mis` on RDS** (snapshot first), then `npm run db:migrate-demo:prod`.
+- Nothing has been tried in a browser yet. Locally: `npm run infra:up`, `npm run db:migrate`,
+  `npm run dev`, then open `/app/manager/mis`, start a book, upload a trial balance and a timesheet.
+- Each manager connects Outlook once before the first send.
+- Open questions Q1 to Q4 in the plan run on their defaults: entomo "Total_Earning" is read as
+  "Gross Earnings"; Management and Client management are overhead pools; the internal column is
+  internal time and Future Client / Prospects are pre-sales; the first month's email has no
+  recipients and later months offer "Same as last time".
+
+Deferred: the Rewrite presets on a note (decision 22), the client cockpit in the client portal (a
+later phase), and the automatic entomo to Zoho feed (the upload stays manual).
 
 ## Ask memory and the learning loop (29 Nov 2026, branch feat/ask-memory, not deployed)
 
