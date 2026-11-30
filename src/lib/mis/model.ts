@@ -223,6 +223,10 @@ export type MisSettings = {
   closeDayTarget?: number;
   /** Net profit typed in from Tally, per month (YYYY-MM → amount), for the cross-check. */
   tallyNetProfit?: Record<string, number>;
+  /** Service line code → share of the corporate pool, used for a month with no % of its own. */
+  defaultOhAllocation?: Record<string, number>;
+  /** Show amounts in rupees, lakhs or crores. */
+  amountsIn?: 'rupees' | 'lakhs' | 'crores';
 };
 
 export type EmailRecipient = { email: string; name?: string };
