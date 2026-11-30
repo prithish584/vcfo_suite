@@ -13,7 +13,7 @@ each default is in `DECISIONS.md`.)
 - Q3 the client's "<Client>-Internal" column = internal, "Future Client" / "Prospects" = pre-sales: default yes.
 - Q4 Default MIS recipients: "Same as last time" from month 2; month 1 starts empty.
 
-## Milestone 1: the engine reproduces the pilot client's workbooks (review: waiting for the owner)
+## Milestone 1: the engine reproduces the pilot client's workbooks (review: reviewed by the owner, 30 Nov: "go milestone 2")
 
 Verifier first: pure code under `src/lib/mis/`, unit tests on synthetic files, and a golden script
 that the owner runs on the real files (client data is never committed).
@@ -32,7 +32,7 @@ that the owner runs on the real files (client data is never committed).
 
 ## Milestone 2: tables and repositories (review: not yet)
 
-- [ ] 2.1 `src/db/schema-mis.ts` + migration `0075_mis` (additive). Test: typecheck; `db:generate` produces only CREATE statements.
+- [x] 2.1 `src/db/schema-mis.ts` + migration `0075_mis` (additive). Test: typecheck; `db:generate` produces only CREATE statements.
 - [ ] 2.2 `src/db/repositories/mis/shared.ts` + `books.ts` (scopedBook, list/create/editors). Test: `books.test.ts` cross-tenant (other manager → not found; lead not editor → not found; client refused before db).
 - [ ] 2.3 `setup.ts` (service lines, heads, ledger map merge, legacy import, OH %). Test: `setup.test.ts`.
 - [ ] 2.4 `uploads.ts` (stage TB / timesheet to S3 + rows, apply, discard, list). Test: `uploads.test.ts`.

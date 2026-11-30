@@ -1380,3 +1380,4 @@ export * from './schema-expiries';
 export * from './schema-assist';
 export * from './schema-integrations';
 export * from './schema-agents';
+export * from './schema-mis';
