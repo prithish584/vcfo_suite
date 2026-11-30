@@ -12,3 +12,4 @@ export * from './dashboard';
 export * from './versions';
 export * from './notes';
 export * from './emails';
+export * from './team';

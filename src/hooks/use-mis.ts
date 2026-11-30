@@ -15,7 +15,7 @@ const ERROR_TEXT: Record<string, string> = {
   not_found: 'This MIS is not assigned to you.',
   Forbidden: 'Your role cannot open MIS.',
   manager_only: "Only the MIS's manager (or an admin) can do this.",
-  admin_only: 'Only an admin can change the manager.',
+  admin_only: 'Only an admin can do this.',
   bad_month: 'Pick a month.',
   file_required: 'Choose a file.',
   too_large: 'The file is over 10 MB.',
@@ -50,6 +50,8 @@ const ERROR_TEXT: Record<string, string> = {
   subject_required: 'Write a subject.',
   outlook_not_connected: 'Connect your Outlook first.',
   outlook_reconnect: 'Reconnect your Outlook, then send again.',
+  no_account: 'Nobody signs in with this email yet. Invite them first (Firm people), then add them here.',
+  not_staff: 'Only staff logins can be on the MIS team.',
 };
 
 export class MisApiError extends Error {
@@ -151,8 +153,21 @@ export function useMisVersion(id: string | null) {
   });
 }
 
+/** The caller's books, whether they may start one, and whether they manage the MIS team. */
 export function useMisBooks() {
-  return useQuery({ queryKey: misKeys.books, queryFn: () => misCall<{ books: BookDto[] }>('/api/mis/books').then((r) => r.books) });
+  return useQuery({ queryKey: misKeys.books, queryFn: () => misCall<{ books: BookDto[]; canStart?: boolean; managesTeam?: boolean }>('/api/mis/books') });
+}
+
+export type TeamMemberDto = { userId: string; name: string | null; email: string; role: string };
+
+/** The MIS team (firm-wide admins only): staff who manage every book whatever their role. */
+export function useMisTeam(enabled: boolean) {
+  const qc = useQueryClient();
+  const key = ['mis', 'team'] as const;
+  const list = useQuery({ queryKey: key, enabled, queryFn: () => misCall<{ members: TeamMemberDto[] }>('/api/mis/team').then((r) => r.members) });
+  const add = useMutation({ mutationFn: (email: string) => misCall('/api/mis/team', json('POST', { email })), onSuccess: () => qc.invalidateQueries({ queryKey: key }) });
+  const remove = useMutation({ mutationFn: (userId: string) => misCall(`/api/mis/team?user=${userId}`, json('DELETE')), onSuccess: () => qc.invalidateQueries({ queryKey: key }) });
+  return { list, add, remove };
 }
 
 /** Starts an MIS book (firm-wide admins and managers). */

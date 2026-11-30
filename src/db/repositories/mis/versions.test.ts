@@ -45,7 +45,7 @@ describe('publishMonth', () => {
   });
 
   it('an editor runs the close but cannot publish', async () => {
-    state.results = [[book('someone-else')], [{ userId: 'user-intern' }]];
+    state.results = [[book('someone-else')], [], [{ userId: 'user-intern' }]];
     await expect(repo.publishMonth(ctx('intern'), BOOK, '2026-04')).rejects.toMatchObject({ status: 403 });
   });
 });
@@ -57,7 +57,7 @@ describe('getVersion', () => {
   });
 
   it('an editor reads a version with its snapshot', async () => {
-    state.results = [[{ id: VERSION, bookId: BOOK, monthId: 'm1', seq: 1, note: '', publishedAt: new Date(), publishedByName: '', snapshot: { orgName: 'Acme' } }], [book('someone-else')], [{ userId: 'user-intern' }]];
+    state.results = [[{ id: VERSION, bookId: BOOK, monthId: 'm1', seq: 1, note: '', publishedAt: new Date(), publishedByName: '', snapshot: { orgName: 'Acme' } }], [book('someone-else')], [], [{ userId: 'user-intern' }]];
     expect((await repo.getVersion(ctx('intern'), VERSION)).snapshot).toEqual({ orgName: 'Acme' });
   });
 });

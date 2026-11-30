@@ -8,6 +8,7 @@ The loop takes the first open item. One item per turn. A milestone ends with the
 (Open questions from the spec, section 9. The build uses the defaults below until the owner answers;
 each default is in `DECISIONS.md`.)
 
+- (Answered by the owner on 30 Nov 2026: Q1 yes, Q2 yes, Q3 yes, Q4 the default. Decision 23.)
 - Q1 Is entomo/HRAPP "Total_Earning" the same as the sheet's "Gross Earnings"? (affects the reconcile check's wording only)
 - Q2 "Management" and "Client management": default = overhead pools (Corporate; sales spread by OH %).
 - Q3 the client's "<Client>-Internal" column = internal, "Future Client" / "Prospects" = pre-sales: default yes.

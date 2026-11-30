@@ -24,7 +24,7 @@ beforeEach(() => resetDb());
 
 describe('createEmployee (the new-employee card)', () => {
   it('an editor sets a person up once, with the first period and the name seen in the upload', async () => {
-    state.results = [[book('someone-else')], [{ userId: 'user-intern' }], lines, [], [employee({ name: 'Asha Rao', employeeCode: '068' })], [], [], []];
+    state.results = [[book('someone-else')], [], [{ userId: 'user-intern' }], lines, [], [employee({ name: 'Asha Rao', employeeCode: '068' })], [], [], []];
     await repo.createEmployee(ctx('intern'), BOOK, { code: '068', name: 'Asha  Rao', department: 'HR', serviceLineId: LINE_TA, fromMonth: '2026-04', seenAs: 'A. Rao' });
     const [emp, period, alias] = inserts();
     expect(emp.values).toMatchObject({ bookId: BOOK, employeeCode: '068', name: 'Asha Rao', serviceLineId: LINE_TA });
@@ -90,7 +90,7 @@ describe('importAllocSheet', () => {
   });
 
   it('is for the book manager, not an editor', async () => {
-    state.results = [[book('someone-else')], [{ userId: 'user-intern' }]];
+    state.results = [[book('someone-else')], [], [{ userId: 'user-intern' }]];
     await expect(repo.importAllocSheet(ctx('intern'), BOOK, [], '2026-04')).rejects.toMatchObject({ status: 403 });
   });
 });

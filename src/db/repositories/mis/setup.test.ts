@@ -23,9 +23,9 @@ beforeEach(() => resetDb());
 
 describe('service lines and heads: manager only', () => {
   it('an editor cannot change the service lines or heads', async () => {
-    state.results = [[book('someone-else')], [{ userId: 'user-intern' }]];
+    state.results = [[book('someone-else')], [], [{ userId: 'user-intern' }]];
     await expect(repo.saveServiceLines(ctx('intern'), BOOK, [{ code: 'TA', kind: 'line', sort: 0 }])).rejects.toMatchObject({ status: 403 });
-    state.results = [[book('someone-else')], [{ userId: 'user-intern' }]];
+    state.results = [[book('someone-else')], [], [{ userId: 'user-intern' }]];
     await expect(repo.saveReportHeads(ctx('intern'), BOOK, [])).rejects.toMatchObject({ status: 403 });
   });
 
@@ -59,7 +59,7 @@ describe('service lines and heads: manager only', () => {
 
 describe('ledger map: any editor, merged', () => {
   it('an editor maps a new ledger, keyed without case or extra spaces', async () => {
-    state.results = [[book('someone-else')], [{ userId: 'user-intern' }], [{ id: HEAD }], []];
+    state.results = [[book('someone-else')], [], [{ userId: 'user-intern' }], [{ id: HEAD }], []];
     const n = await repo.saveLedgerMap(ctx('intern'), BOOK, [{ ledger: '  Legal   Charges ', headId: HEAD }]);
     expect(n).toBe(1);
     const insert = calls.find((c) => c.op === 'insert')!;

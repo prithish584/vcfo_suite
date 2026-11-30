@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const guard = vi.fn();
 vi.mock('@/auth/guards', () => ({ requireAnyRole: () => guard() }));
 const repo = {
+  canStartBook: vi.fn(),
   listMyBooks: vi.fn(),
   createBook: vi.fn(),
   getDraftMonth: vi.fn(),
@@ -40,8 +41,9 @@ describe('/api/mis/books', () => {
 
   it('lists the books', async () => {
     repo.listMyBooks.mockResolvedValue([{ id: 'b1', orgName: 'Acme' }]);
+    repo.canStartBook.mockResolvedValue(true);
     const res = await books.GET();
-    expect(await res.json()).toEqual({ books: [{ id: 'b1', orgName: 'Acme' }] });
+    expect(await res.json()).toEqual({ books: [{ id: 'b1', orgName: 'Acme' }], canStart: true, managesTeam: false });
     expect(repo.listMyBooks).toHaveBeenCalledWith(ctx);
   });
 

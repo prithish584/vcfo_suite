@@ -42,7 +42,7 @@ describe('recordMisSend', () => {
   });
 
   it('an editor cannot send', async () => {
-    state.results = [[book('someone-else')], [{ userId: 'user-intern' }]];
+    state.results = [[book('someone-else')], [], [{ userId: 'user-intern' }]];
     await expect(repo.recordMisSend(ctx('intern'), BOOK, { versionId: VERSION, subject: 'S', to: [{ email: 'a@b.in' }], cc: [], bcc: [] })).rejects.toMatchObject({ status: 403 });
   });
 });

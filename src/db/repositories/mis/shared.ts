@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { misBookEditors, misBooks, misMonths } from '@/db/schema';
+import { misBookEditors, misBooks, misMonths, misTeamMembers } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
 import { isAdminOrManager, isFirmWideAdmin } from '@/lib/auth';
 import { isMisStaffRole } from '@/lib/mis/roles';
@@ -15,6 +15,9 @@ import { isMisStaffRole } from '@/lib/mis/roles';
  *   manager or project lead reads it as not found. Clients, partners and developers are refused
  *   before the first query. Per-employee salaries are for the firm-wide admins and the book's
  *   manager only; editors see salary totals by customer and service line.
+ *
+ *   The MIS team (`mis_team_members`, owner 30 Nov 2026) manages every book as a firm-wide admin
+ *   does, whatever the member's app role, inside MIS only. A member must still hold a staff role.
  */
 
 export type BookRow = typeof misBooks.$inferSelect;
@@ -47,6 +50,17 @@ export function mayManageBook(ctx: AuthContext, book: Pick<BookRow, 'managerUser
   return isFirmWideAdmin(ctx.role) || (book.managerUserId !== null && book.managerUserId === ctx.userId && isAdminOrManager(ctx.role));
 }
 
+/** True when the person is on the MIS team (manages every book). */
+export async function isMisTeam(userId: string): Promise<boolean> {
+  const [row] = await db.select({ userId: misTeamMembers.userId }).from(misTeamMembers).where(eq(misTeamMembers.userId, userId)).limit(1);
+  return Boolean(row);
+}
+
+/** A firm-wide admin or an MIS team member: sees, starts and manages every book. */
+export async function managesAll(ctx: AuthContext): Promise<boolean> {
+  return isFirmWideAdmin(ctx.role) || (await isMisTeam(ctx.userId));
+}
+
 /** True when the person is named as an extra editor of the book. */
 export async function isBookEditor(userId: string, bookId: string): Promise<boolean> {
   const [row] = await db
@@ -70,6 +84,7 @@ export async function scopedBook(ctx: AuthContext, bookId: string): Promise<Book
   const [book] = await db.select().from(misBooks).where(eq(misBooks.id, bookId)).limit(1);
   if (!book) throw notFound();
   if (mayManageBook(ctx, book)) return { book, manages: true };
+  if (await isMisTeam(ctx.userId)) return { book, manages: true };
   if (await isBookEditor(ctx.userId, book.id)) return { book, manages: false };
   throw notFound();
 }

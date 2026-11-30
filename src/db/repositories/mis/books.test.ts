@@ -36,9 +36,10 @@ describe('refused before any query', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('a project lead cannot start a book', async () => {
+  it('a project lead cannot start a book unless they are on the MIS team', async () => {
+    state.results = [[]];
     await expect(repo.createBook(ctx('intern'), { orgName: 'X' })).rejects.toMatchObject({ status: 403, code: 'manager_only' });
-    expect(calls).toHaveLength(0);
+    expect(calls.some((c) => c.op === 'insert')).toBe(false);
   });
 });
 
@@ -60,7 +61,7 @@ describe('scopedBook', () => {
   });
 
   it('a lead named as editor opens the book but does not manage it', async () => {
-    state.results = [[book('someone-else')], [{ userId: 'user-intern' }]];
+    state.results = [[book('someone-else')], [], [{ userId: 'user-intern' }]];
     expect((await repo.scopedBook(ctx('intern'), BOOK)).manages).toBe(false);
   });
 
@@ -102,9 +103,9 @@ describe('createBook', () => {
 
 describe('editors and settings', () => {
   it('an editor cannot add editors or change settings', async () => {
-    state.results = [[book('someone-else')], [{ userId: 'user-intern' }]];
+    state.results = [[book('someone-else')], [], [{ userId: 'user-intern' }]];
     await expect(repo.addEditor(ctx('intern'), BOOK, OTHER_USER)).rejects.toMatchObject({ status: 403 });
-    state.results = [[book('someone-else')], [{ userId: 'user-intern' }]];
+    state.results = [[book('someone-else')], [], [{ userId: 'user-intern' }]];
     await expect(repo.updateBookSettings(ctx('intern'), BOOK, { orgName: 'X' })).rejects.toMatchObject({ status: 403 });
   });
 

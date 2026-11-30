@@ -64,6 +64,13 @@ describe('MisManager', () => {
     expect(screen.queryByRole('button', { name: 'Start an MIS' })).toBeNull();
   });
 
+  it('a project lead on the MIS team may start one, and an admin sees the MIS team button', async () => {
+    stub({ '/api/mis/books': { books: [], canStart: true, managesTeam: true } });
+    renderPage('/app/lead');
+    expect(await screen.findByRole('button', { name: 'Start an MIS' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'MIS team' })).toBeTruthy();
+  });
+
   it('opens the first book on the month in the address and shows its checks and status', async () => {
     search = new URLSearchParams('month=2026-04');
     stub({ '/api/mis/books/b1': draft(null), '/api/mis/books': { books: [{ id: 'b1', orgName: 'Acme Services' }] } });

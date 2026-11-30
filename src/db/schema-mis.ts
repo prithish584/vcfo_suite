@@ -27,6 +27,7 @@
  *  - mis_oh_alloc           — corporate overhead % per service line per month.
  *  - mis_versions           — what Update published; the email and the Excel pack read only these.
  *  - mis_cfo_notes          — AI-drafted and hand-written CFO notes.
+ *  - mis_team_members       — staff who manage every MIS book whatever their role.
  *  - mis_email_sends        — each MIS email sent (the Sent tab).
  */
 import { boolean, date, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
@@ -78,6 +79,18 @@ export const misBookEditors = pgTable(
     userIdx: index('mis_book_editors_user_idx').on(t.userId),
   }),
 );
+
+/**
+ * The MIS team (owner, 30 Nov 2026): staff who manage every book whatever their app role, as a
+ * firm-wide admin does inside MIS only. Added by an admin on the MIS page or with `npm run mis:team`.
+ */
+export const misTeamMembers = pgTable('mis_team_members', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => base.profiles.id, { onDelete: 'cascade' }),
+  addedBy: uuid('added_by').references(() => base.profiles.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+});
 
 export const misServiceLines = pgTable(
   'mis_service_lines',
