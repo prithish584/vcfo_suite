@@ -4,10 +4,16 @@
  * on the machine that runs this; nothing is written or uploaded.
  *
  *   npm run mis:golden -- path/to/<client>_MIS_<month>.xlsx
+ *   npm run mis:golden -- --timesheet path/to/Cost-Centre_TimeSheet_Allocation.xlsx [--names]
  *
  * Trial balance mode reads the workbook's "2. Mapping" (set-up) and "1. Paste TB" (the trial
  * balance) through the same code the app uses, then checks the result against the cached values
  * in "Management Summary". Exit code 1 when any figure differs by a rupee or more.
+ *
+ * Timesheet mode reads every month sheet of the entomo export, matches the rows to the employee
+ * master built from the "Sevice Line Alloc" sheet, splits salaries with the app's code, and
+ * compares each employee's cost per hour and every client cost with the cells of the sheet's own
+ * cost block. It prints counts only; --names also lists who could not be matched.
  */
 import { readFileSync } from 'node:fs';
 import ExcelJS from 'exceljs';
@@ -16,6 +22,10 @@ import { parseLegacyMisWorkbook } from '../src/lib/mis/setup/import-legacy';
 import { computeStatement } from '../src/lib/mis/statement/compute';
 import { buildChecks } from '../src/lib/mis/statement/checks';
 import { parseTallyTrialBalance } from '../src/lib/mis/tb/parse-tally-tb';
+import { parseServiceLineAlloc, splitCategory } from '../src/lib/mis/timesheet/import-alloc';
+import { matchTimesheet, type MasterEmployee } from '../src/lib/mis/timesheet/match';
+import { parseEntomoTimesheet } from '../src/lib/mis/timesheet/parse-entomo';
+import { splitSalaries } from '../src/lib/mis/timesheet/split';
 
 type Row = { label: string; vcfo: number | string; workbook: number | string | null };
 
@@ -122,14 +132,87 @@ async function trialBalanceMode(path: string): Promise<boolean> {
   return ok;
 }
 
+/** The sheet's own cost block: for each data row, client name → the cost cell, plus Cost Per Hour. */
+async function sheetCostBlock(bytes: Uint8Array, sheetName: string) {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(Buffer.from(bytes) as unknown as ArrayBuffer);
+  const ws = wb.getWorksheet(sheetName)!;
+  const header = ws.getRow(1);
+  const width = Math.max(header.cellCount, ws.columnCount);
+  let cphCol = 0;
+  const seen = new Map<string, number>();
+  const costCol = new Map<string, number>();
+  for (let c = 1; c <= width; c++) {
+    const t = cellText(header.getCell(c).value).trim();
+    if (/^cost per hour$/i.test(t)) cphCol = c;
+    if (!t) continue;
+    if (seen.has(t)) costCol.set(t, c);
+    else seen.set(t, c);
+  }
+  const rows = new Map<number, { cph: number | null; cost: Record<string, number> }>();
+  for (let r = 2; r <= ws.rowCount; r++) {
+    const row = ws.getRow(r);
+    const cost: Record<string, number> = {};
+    for (const [name, c] of costCol) cost[name] = num(row.getCell(c).value) ?? 0;
+    rows.set(r, { cph: cphCol ? num(row.getCell(cphCol).value) : null, cost });
+  }
+  return { rows, hasCostBlock: costCol.size > 0 };
+}
+
+async function timesheetMode(path: string, showNames: boolean): Promise<boolean> {
+  const bytes = new Uint8Array(readFileSync(path));
+  const alloc = await parseServiceLineAlloc(bytes);
+  const master: MasterEmployee[] = alloc.map((a, i) => ({ id: `e${i}`, code: a.code, name: a.name, aliases: [] }));
+  const lineOf = new Map(alloc.map((a, i) => [`e${i}`, splitCategory(a.category).line]));
+  const first = await parseEntomoTimesheet(bytes);
+  console.log(`\nEmployee master from "Sevice Line Alloc": ${master.length} people\n`);
+  let ok = true;
+  for (const sheet of first.sheets) {
+    const t = await parseEntomoTimesheet(bytes, { sheet: sheet.name });
+    const m = matchTimesheet(t.rows, master, t.columns, []);
+    const splits = splitSalaries(t.rows, (r) => {
+      const id = m.matched.get(r.sourceRow);
+      return id ? { id, name: '', serviceLineId: lineOf.get(id) ?? null } : null;
+    });
+    const block = await sheetCostBlock(bytes, sheet.name);
+    let cells = 0;
+    let differ = 0;
+    let cphDiffer = 0;
+    t.rows.forEach((r, i) => {
+      const want = block.rows.get(r.sourceRow);
+      if (!want) return;
+      const got = splits[i];
+      if (want.cph != null && got.costPerHour != null && Math.abs(want.cph - got.costPerHour) > 0.001) cphDiffer++;
+      for (const [col, v] of Object.entries(want.cost)) {
+        cells++;
+        if (Math.abs((got.cost[col] ?? 0) - v) >= 0.01) differ++;
+      }
+    });
+    const gross = splits.reduce((s, x) => s + x.gross, 0);
+    const unalloc = splits.reduce((s, x) => s + x.unallocated, 0);
+    const flagged = splits.filter((x) => x.flags.some((f) => f !== 'unmatched')).length;
+    const sheetOk = differ === 0 && cphDiffer === 0;
+    if (!sheetOk) ok = false;
+    console.log(
+      `${sheetOk ? 'match   ' : 'DIFFERS '} ${sheet.name.padEnd(8)} rows ${String(t.rows.length).padStart(3)} · matched ${String(m.matched.size).padStart(3)} · new ${m.unmatched.length + m.ambiguous.length} · ` +
+        `cost cells ${cells} (${differ} differ) · cost/hr differ ${cphDiffer} · gross ${gross.toLocaleString('en-IN', { maximumFractionDigits: 0 })} · unallocated ${unalloc.toLocaleString('en-IN', { maximumFractionDigits: 0 })} · flagged ${flagged}`,
+    );
+    if (showNames && (m.unmatched.length || m.ambiguous.length)) {
+      console.log(`           not matched: ${[...m.unmatched, ...m.ambiguous].map((r) => r.rawName).join(', ')}`);
+    }
+  }
+  console.log(ok ? '\nEvery cost cell matches the sheet.\n' : '\nSome cost cells differ from the sheet.\n');
+  return ok;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const path = args.find((a) => !a.startsWith('--'));
   if (!path) {
-    console.error('Usage: npm run mis:golden -- <client>_MIS_*.xlsx>');
+    console.error('Usage: npm run mis:golden -- [--timesheet [--names]] <file.xlsx>');
     process.exit(2);
   }
-  const ok = await trialBalanceMode(path);
+  const ok = args.includes('--timesheet') ? await timesheetMode(path, args.includes('--names')) : await trialBalanceMode(path);
   process.exit(ok ? 0 : 1);
 }
 

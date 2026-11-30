@@ -28,7 +28,7 @@ that the owner runs on the real files (client data is never committed).
 - [x] 1.8 Matcher `src/lib/mis/timesheet/match.ts`. Test: `match.test.ts` proves code → alias → normalised name, new employees and new columns listed.
 - [x] 1.9 Split `src/lib/mis/timesheet/split.ts`. Test: `split.test.ts` proves cost/hr, cost per column = workbook formula, unallocated, and the five flags.
 - [x] 1.10 Customer summary `src/lib/mis/customers.ts`. Test: `customers.test.ts` proves grouping (two columns, one customer), kinds, by-line totals, utilisation.
-- [ ] 1.11 Golden script, timesheet mode. Proof: run on `Cost-Centre_TimeSheet_Allocation.xlsx` reproduces every cost cell of APR'26; MAY'26–AUG'26 read without Employee ID.
+- [x] 1.11 Golden script, timesheet mode. Proof: run on `Cost-Centre_TimeSheet_Allocation.xlsx` reproduces every cost cell of APR'26; MAY'26–AUG'26 read without Employee ID.
 
 ## Milestone 2: tables and repositories (review: not yet)
 
