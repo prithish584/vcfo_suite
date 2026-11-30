@@ -9,3 +9,4 @@ export * from './master';
 export * from './uploads';
 export * from './employees';
 export * from './dashboard';
+export * from './versions';

@@ -38,7 +38,7 @@ that the owner runs on the real files (client data is never committed).
 - [x] 2.4 `uploads.ts` (stage TB / timesheet to S3 + rows, apply, discard, list). Test: `uploads.test.ts`.
 - [x] 2.5 `employees.ts` (master, aliases, periods, alloc import, column mapping). Test: `employees.test.ts` incl. editor sees no per-employee salary.
 - [x] 2.6 `src/lib/mis/kpis.ts` + `snapshot.ts` + `dashboard.ts` getDraftMonth. Test: `snapshot.test.ts`, `dashboard.test.ts`.
-- [ ] 2.7 `versions.ts` (publish in one transaction, list, get). Test: `versions.test.ts`.
+- [x] 2.7 `versions.ts` (publish in one transaction, list, get). Test: `versions.test.ts`.
 - [ ] 2.8 `notes.ts` and `emails.ts` repositories. Test: `notes.test.ts`, `emails.test.ts`.
 - [ ] 2.9 README access row. Full `npm run check`.
 
