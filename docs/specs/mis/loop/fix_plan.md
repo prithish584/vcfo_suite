@@ -60,7 +60,7 @@ that the owner runs on the real files (client data is never committed).
 - [x] 4.3 OH allocation card + route. Test.
 - [x] 4.4 Publish bar, publish route, Versions tab (view, compare). Test.
 
-## Milestone 5: AI CFO notes (review: not yet)
+## Milestone 5: AI CFO notes (review: in the end-of-run review)
 
 - [x] 5.1 `notes/facts.ts` + `notes/signals.ts`. Test: facts ids/numbers, ranking.
 - [x] 5.2 `notes/number-check.ts`. Test: ₹ / L / Cr / % / h, rounding, injected wrong number fails.
