@@ -18,6 +18,7 @@ import { EmployeesTab } from './employees/EmployeesTab';
 import { SalariesTab } from './salaries/SalariesTab';
 import { UploadsTab } from './uploads/UploadsTab';
 import { PublishBar } from './PublishBar';
+import { SentTab } from './sent/SentTab';
 import { VersionsTab } from './versions/VersionsTab';
 
 /**
@@ -104,6 +105,8 @@ function TabBody({ tab, bookId, month, onOpenMonth }: { tab: MisTab; bookId: str
       return <EmployeesTab bookId={bookId} month={month} />;
     case 'versions':
       return <VersionsTab bookId={bookId} month={month} />;
+    case 'sent':
+      return <SentTab bookId={bookId} month={month} />;
     case 'uploads':
       return <UploadsTab bookId={bookId} month={month} onOpenMonth={onOpenMonth} />;
     default:

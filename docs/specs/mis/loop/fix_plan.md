@@ -74,7 +74,7 @@ that the owner runs on the real files (client data is never committed).
 - [x] 6.2 `src/lib/mis/xlsx.ts` (pack + salaries layout). Test: workbook sheets and cells.
 - [x] 6.3 Move `RecipientRow` to `src/components/email/RecipientRow.tsx` (no behaviour change). Test: receivables tests stay green.
 - [x] 6.4 Send route (202 + poll, Outlook, attachment) + export route. Test: route test with Outlook mocked.
-- [ ] 6.5 Compose dialog + Sent tab. Test: render test.
+- [x] 6.5 Compose dialog + Sent tab. Test: render test.
 
 ## Milestone 7: docs, smoke, deploy notes (review: not yet)
 

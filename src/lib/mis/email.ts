@@ -1,6 +1,8 @@
 import { emailColor, emailLabel, emailParagraph, escapeHtml, renderEmailDocument } from '@/lib/email/email-layout';
 import { SPECTRUM_EMAIL_FONTS } from '@/lib/email/spectrum-email-tokens';
-import { monthLabel, pct, short } from './format';
+import { misEmailSubject, monthLabel, pct, short } from './format';
+
+export { misEmailSubject };
 import type { MisSnapshot, NoteCategory } from './model';
 
 /**
@@ -17,14 +19,7 @@ export type BuiltMisEmail = { subject: string; html: string; text: string };
 
 const SANS = SPECTRUM_EMAIL_FONTS.sans;
 const LAKH = (n: number) => (n / 1e5).toFixed(1);
-const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const CATEGORY: Record<NoteCategory, string> = { margin: 'Margin', lines: 'Service lines', customers: 'Customers', salaries: 'Salaries', cash: 'Cash', checks: 'Checks', tax: 'Tax', other: 'Other' };
-
-/** "Acme | MIS April 2026 | EBITDA ₹62.5 L". */
-export function misEmailSubject(s: MisSnapshot): string {
-  const [y, m] = s.month.split('-').map(Number);
-  return `${s.orgName} | MIS ${FULL_MONTHS[(m || 1) - 1]} ${y} | EBITDA ${short(s.statement.ebitda)}`;
-}
 
 type Col = { label: string; num?: boolean };
 

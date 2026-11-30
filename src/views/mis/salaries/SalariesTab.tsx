@@ -46,6 +46,11 @@ export function SalariesTab({ bookId, month }: { bookId: string; month: string }
         </span>
         {salary.unallocated ? <span className="text-warning">{rupees(salary.unallocated)} not on any client</span> : null}
         {splits ? <SpectrumTabs className="ml-auto" label="Show" items={[{ key: 'cost', label: 'Cost' }, { key: 'hours', label: 'Hours' }]} value={view} onChange={(k) => setView(k as 'cost' | 'hours')} /> : null}
+        {splits ? (
+          <a className="text-[12.5px] font-medium text-brand-text underline-offset-2 hover:underline" href={`/api/mis/books/${bookId}/export?kind=salaries&month=${month}`}>
+            Excel, sheet layout
+          </a>
+        ) : null}
       </div>
 
       {splits ? (

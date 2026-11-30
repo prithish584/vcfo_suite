@@ -8,8 +8,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TimesheetColumnKind } from '@/lib/mis/model';
 import type { MisSnapshot } from '@/lib/mis/model';
-import type { NoteCategory, NoteFlag } from '@/lib/mis/model';
-import type { BookDto, DraftMonthDto, EmployeeDto, NoteDto, NotesJobDto, SetupDto, StagedUploadDto, UploadDto, VersionSummaryDto } from '@/lib/mis/wire';
+import type { EmailRecipient, NoteCategory, NoteFlag } from '@/lib/mis/model';
+import type { BookDto, DraftMonthDto, EmployeeDto, NoteDto, NotesJobDto, SendDto, SetupDto, StagedUploadDto, UploadDto, VersionSummaryDto } from '@/lib/mis/wire';
 
 const ERROR_TEXT: Record<string, string> = {
   not_found: 'This MIS is not assigned to you.',
@@ -43,6 +43,13 @@ const ERROR_TEXT: Record<string, string> = {
   numbers_unchecked: 'A number in this note is not in the MIS. Edit it before accepting.',
   text_required: 'Write the note.',
   bad_note: 'Pick a category and a flag.',
+  bad_email: 'One of the addresses is not an email address.',
+  to_required: 'Add at least one person in To.',
+  too_many_recipients: 'Send to 50 people at most.',
+  version_required: 'Publish the month (Update) before sending it.',
+  subject_required: 'Write a subject.',
+  outlook_not_connected: 'Connect your Outlook first.',
+  outlook_reconnect: 'Reconnect your Outlook, then send again.',
 };
 
 export class MisApiError extends Error {
@@ -81,7 +88,38 @@ export const misKeys = {
   versions: (bookId: string, month: string) => ['mis', 'versions', bookId, month] as const,
   version: (id: string) => ['mis', 'version', id] as const,
   notes: (bookId: string, month: string) => ['mis', 'notes', bookId, month] as const,
+  sends: (bookId: string) => ['mis', 'sends', bookId] as const,
 };
+
+/** The Sent tab, and the recipients of the last successful send for "Same as last time". */
+export function useMisSends(bookId: string | null) {
+  return useQuery({
+    queryKey: misKeys.sends(bookId ?? ''),
+    enabled: Boolean(bookId),
+    queryFn: () => misCall<{ sends: SendDto[]; last: { to: EmailRecipient[]; cc: EmailRecipient[]; bcc: EmailRecipient[] } | null }>(`/api/mis/books/${bookId}/sends`),
+  });
+}
+
+export type MisSendInput = {
+  versionId: string;
+  to: EmailRecipient[];
+  cc: EmailRecipient[];
+  bcc: EmailRecipient[];
+  subject?: string;
+  message?: string;
+  parts: { kpis: boolean; lines: boolean; customers: boolean; notes: boolean; salary: boolean };
+  attachPack: boolean;
+};
+
+/** Polls a send until Outlook has taken it or it failed (about 30 s at most). */
+export async function waitForMisSend(bookId: string, sendId: string, tries = 15, delayMs = 2000): Promise<{ status: string; error: string | null }> {
+  for (let i = 0; i < tries; i += 1) {
+    const s = await misCall<{ status: string; error: string | null }>(`/api/mis/books/${bookId}/send?send=${sendId}`);
+    if (s.status !== 'sending') return s;
+    await new Promise((r) => setTimeout(r, delayMs));
+  }
+  return { status: 'sending', error: null };
+}
 
 /** The month's CFO notes and the last Generate run; polls every 2 s while a run is going. */
 export function useMisNotes(bookId: string | null, month: string) {
@@ -258,5 +296,10 @@ export function useMisActions(bookId: string, month: string) {
     onSuccess: () => refresh(notesKey, monthKey),
   });
 
-  return { upload, applyUpload, discardUpload, createEmployee, changeEmployee, importAlloc, mapColumn, mapLedgers, importLegacy, setMonthChecks, setAlloc, publish, generateNotes, addNote, changeNote };
+  const sendMis = useMutation({
+    mutationFn: (input: MisSendInput) => misCall<{ sendId: string; from: string }>(`/api/mis/books/${bookId}/send`, json('POST', input)),
+    onSettled: () => refresh(misKeys.sends(bookId)),
+  });
+
+  return { upload, applyUpload, discardUpload, createEmployee, changeEmployee, importAlloc, mapColumn, mapLedgers, importLegacy, setMonthChecks, setAlloc, publish, generateNotes, addNote, changeNote, sendMis };
 }

@@ -44,3 +44,11 @@ export function closingMonth(today = new Date()): string {
   const d = new Date(Date.UTC(today.getFullYear(), today.getMonth() - 1, 1));
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
+
+const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** The MIS email's subject: "Acme | MIS April 2026 | EBITDA ₹62.5 L". Shared by the email and the compose dialog. */
+export function misEmailSubject(s: { orgName: string; month: string; statement: { ebitda: number } }): string {
+  const [y, m] = s.month.split('-').map(Number);
+  return `${s.orgName} | MIS ${FULL_MONTHS[(m || 1) - 1]} ${y} | EBITDA ${short(s.statement.ebitda)}`;
+}

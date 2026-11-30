@@ -7,6 +7,7 @@ import { Chip } from '@/components/ui/spectrum-chip';
 import { useDraftMonth, useMisActions, useMisVersions } from '@/hooks/use-mis';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import { monthLabel } from './format';
+import { SendDialog } from './send/SendDialog';
 
 /**
  * The page header's status and Update button (wireframe 1): Draft or Published vN, and "Update",
@@ -19,6 +20,7 @@ export function PublishBar({ bookId, month }: { bookId: string; month: string })
   const actions = useMisActions(bookId, month);
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState('');
+  const [sending, setSending] = useState(false);
   const latest = versions.data?.[0];
   const d = draft.data;
   if (!d) return null;
@@ -40,7 +42,18 @@ export function PublishBar({ bookId, month }: { bookId: string; month: string })
       <Button size="sm" disabled={Boolean(why)} title={why ?? undefined} onClick={() => setOpen(true)}>
         Update
       </Button>
+      {latest && d.manages ? (
+        <Button size="sm" variant="secondary" onClick={() => setSending(true)}>
+          Send email
+        </Button>
+      ) : null}
+      {latest ? (
+        <a className="text-[12.5px] font-medium text-brand-text underline-offset-2 hover:underline" href={`/api/mis/books/${bookId}/export?kind=pack&version=${latest.id}`}>
+          Excel pack
+        </a>
+      ) : null}
       {why && d.manages ? <span className="text-[12.5px] text-ink-muted">{why}</span> : null}
+      {latest ? <SendDialog bookId={bookId} month={month} versionId={latest.id} seq={latest.seq} open={sending} onOpenChange={setSending} /> : null}
       <Modal
         open={open}
         onOpenChange={setOpen}
