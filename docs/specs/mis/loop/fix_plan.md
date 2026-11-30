@@ -42,7 +42,7 @@ that the owner runs on the real files (client data is never committed).
 - [x] 2.8 `notes.ts` and `emails.ts` repositories. Test: `notes.test.ts`, `emails.test.ts`.
 - [x] 2.9 README access row. Full `npm run check`.
 
-## Milestone 3: routes and the page with Uploads, Employees, Salaries (review: waiting for the owner)
+## Milestone 3: routes and the page with Uploads, Employees, Salaries (review: owner said "build all milestones", 30 Nov)
 
 - [x] 3.1 `app/api/mis/_respond.ts` + books routes. Test: route test for guard + error mapping.
 - [x] 3.2 Upload, apply, discard routes (10 MB). Test: route test.
@@ -55,7 +55,7 @@ that the owner runs on the real files (client data is never committed).
 
 ## Milestone 4: dashboard, charts, publish (review: not yet)
 
-- [ ] 4.1 `DashDonutChart`, `DashWaterfall` in `src/components/charts/`. Test: render tests.
+- [x] 4.1 `DashDonutChart`, `DashWaterfall` in `src/components/charts/`. Test: render tests.
 - [ ] 4.2 Dashboard tab (KPIs, donuts, waterfall, service lines, customers, checks). Test: render test with a snapshot fixture.
 - [ ] 4.3 OH allocation card + route. Test.
 - [ ] 4.4 Publish bar, publish route, Versions tab (view, compare). Test.
