@@ -30,7 +30,7 @@ that the owner runs on the real files (client data is never committed).
 - [x] 1.10 Customer summary `src/lib/mis/customers.ts`. Test: `customers.test.ts` proves grouping (two columns, one customer), kinds, by-line totals, utilisation.
 - [x] 1.11 Golden script, timesheet mode. Proof: run on `Cost-Centre_TimeSheet_Allocation.xlsx` reproduces every cost cell of APR'26; MAY'26–AUG'26 read without Employee ID.
 
-## Milestone 2: tables and repositories (review: waiting for the owner)
+## Milestone 2: tables and repositories (review: reviewed by the owner, 30 Nov: "go milestone 3")
 
 - [x] 2.1 `src/db/schema-mis.ts` + migration `0075_mis` (additive). Test: typecheck; `db:generate` produces only CREATE statements.
 - [x] 2.2 `src/db/repositories/mis/shared.ts` + `books.ts` (scopedBook, list/create/editors). Test: `books.test.ts` cross-tenant (other manager → not found; lead not editor → not found; client refused before db).
@@ -44,7 +44,7 @@ that the owner runs on the real files (client data is never committed).
 
 ## Milestone 3: routes and the page with Uploads, Employees, Salaries (review: not yet)
 
-- [ ] 3.1 `app/api/mis/_respond.ts` + books routes. Test: route test for guard + error mapping.
+- [x] 3.1 `app/api/mis/_respond.ts` + books routes. Test: route test for guard + error mapping.
 - [ ] 3.2 Upload, apply, discard routes (10 MB). Test: route test.
 - [ ] 3.3 Employees, columns, alloc-import routes. Test: route test.
 - [ ] 3.4 `src/hooks/use-mis.ts`. Test: hook test (keys, error text).
