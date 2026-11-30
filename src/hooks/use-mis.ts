@@ -1,0 +1,194 @@
+'use client';
+
+/**
+ * MIS data (docs/specs/mis/PLAN.md, section 6): TanStack Query over /api/mis. Every route scopes by
+ * the caller's AuthContext in its repository. Each write refetches the month, so the dashboard,
+ * the checks and the salary grid always show the applied files.
+ */
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { TimesheetColumnKind } from '@/lib/mis/model';
+import type { BookDto, DraftMonthDto, EmployeeDto, SetupDto, StagedUploadDto, UploadDto } from '@/lib/mis/wire';
+
+const ERROR_TEXT: Record<string, string> = {
+  not_found: 'This MIS is not assigned to you.',
+  Forbidden: 'Your role cannot open MIS.',
+  manager_only: "Only the MIS's manager (or an admin) can do this.",
+  admin_only: 'Only an admin can change the manager.',
+  bad_month: 'Pick a month.',
+  file_required: 'Choose a file.',
+  too_large: 'The file is over 10 MB.',
+  bad_kind: 'Choose a trial balance or a timesheet.',
+  not_xlsx: 'Export the file from Tally or entomo as Excel (.xlsx).',
+  not_trial_balance: 'This is not a Tally trial balance. Export Trial Balance with the month as the period.',
+  no_rows: 'The file has no rows to read.',
+  no_timesheet: 'This file has no timesheet sheet (Employees Name, Gross Earnings, Timesheet Hours).',
+  sheet_not_found: 'That month is not in the file. Pick the sheet.',
+  month_required: 'The file has no period. Pick the month.',
+  discarded: 'This upload was set aside. Upload the file again.',
+  no_mapping_sheet: 'This workbook has no "2. Mapping" sheet.',
+  no_alloc_sheet: 'This workbook has no "Sevice Line Alloc" sheet (Employee ID, Employee Name, Department, Revised Category).',
+  name_required: 'Enter the name.',
+  code_taken: 'Another employee already has this ID.',
+  alias_taken: 'This name already belongs to another employee.',
+  from_month_required: 'Pick the month the change starts.',
+  unknown_service_line: 'Pick one of the service lines.',
+  unknown_report_head: 'Pick one of the report heads.',
+  bad_column: 'Choose customer, internal or pre-sales.',
+  bad_pct: 'Each share must be between 0 and 100%.',
+  checks_failing: 'Fix or explain the failing checks first.',
+};
+
+export class MisApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}
+
+export function misErrorText(code: string | undefined): string {
+  return (code && ERROR_TEXT[code]) || code || 'Something went wrong. Try again.';
+}
+
+export async function misCall<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init);
+  const body = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new MisApiError(misErrorText(body.error), res.status, body.error);
+  return body;
+}
+
+const json = (method: string, body?: unknown): RequestInit => ({
+  method,
+  headers: { 'Content-Type': 'application/json' },
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+
+export const misKeys = {
+  books: ['mis', 'books'] as const,
+  month: (bookId: string, month: string) => ['mis', 'month', bookId, month] as const,
+  setup: (bookId: string) => ['mis', 'setup', bookId] as const,
+  employees: (bookId: string) => ['mis', 'employees', bookId] as const,
+  uploads: (bookId: string, month: string) => ['mis', 'uploads', bookId, month] as const,
+};
+
+export function useMisBooks() {
+  return useQuery({ queryKey: misKeys.books, queryFn: () => misCall<{ books: BookDto[] }>('/api/mis/books').then((r) => r.books) });
+}
+
+export function useDraftMonth(bookId: string | null, month: string) {
+  return useQuery({
+    queryKey: misKeys.month(bookId ?? '', month),
+    enabled: Boolean(bookId),
+    queryFn: () => misCall<DraftMonthDto>(`/api/mis/books/${bookId}?month=${month}`),
+  });
+}
+
+export function useMisSetup(bookId: string | null) {
+  return useQuery({ queryKey: misKeys.setup(bookId ?? ''), enabled: Boolean(bookId), queryFn: () => misCall<SetupDto>(`/api/mis/books/${bookId}/setup`) });
+}
+
+export function useMisEmployees(bookId: string | null) {
+  return useQuery({
+    queryKey: misKeys.employees(bookId ?? ''),
+    enabled: Boolean(bookId),
+    queryFn: () => misCall<{ employees: EmployeeDto[] }>(`/api/mis/books/${bookId}/employees`).then((r) => r.employees),
+  });
+}
+
+export function useMisUploads(bookId: string | null, month: string) {
+  return useQuery({
+    queryKey: misKeys.uploads(bookId ?? '', month),
+    enabled: Boolean(bookId),
+    queryFn: () => misCall<{ uploads: UploadDto[] }>(`/api/mis/books/${bookId}/uploads?month=${month}`).then((r) => r.uploads),
+  });
+}
+
+export type NewEmployeeInput = {
+  code?: string | null;
+  name: string;
+  department?: string | null;
+  category?: string | null;
+  serviceLineId?: string | null;
+  subLine?: string | null;
+  fromMonth: string;
+  seenAs?: string | null;
+};
+
+export type EmployeeChange =
+  | { action: 'update'; name?: string; code?: string | null; department?: string | null; category?: string | null; serviceLineId?: string | null; subLine?: string | null; fromMonth?: string }
+  | { action: 'left'; month: string }
+  | { action: 'alias'; name: string }
+  | { action: 'unalias'; aliasKey: string };
+
+/** Every MIS write for one book and month. Each refetches what it changes. */
+export function useMisActions(bookId: string, month: string) {
+  const qc = useQueryClient();
+  const refresh = (...keys: Array<readonly unknown[]>) => Promise.all(keys.map((queryKey) => qc.invalidateQueries({ queryKey })));
+  const monthKey = misKeys.month(bookId, month);
+  const uploadsKey = misKeys.uploads(bookId, month);
+
+  const upload = useMutation({
+    mutationFn: (input: { kind: 'tb' | 'timesheet'; file: File; month?: string; sheet?: string }) => {
+      const fd = new FormData();
+      fd.set('file', input.file);
+      fd.set('kind', input.kind);
+      if (input.month) fd.set('month', input.month);
+      if (input.sheet) fd.set('sheet', input.sheet);
+      return misCall<StagedUploadDto>(`/api/mis/books/${bookId}/uploads`, { method: 'POST', body: fd });
+    },
+    onSuccess: () => refresh(uploadsKey),
+  });
+  const applyUpload = useMutation({
+    mutationFn: (uploadId: string) => misCall<{ upload: UploadDto }>(`/api/mis/uploads/${uploadId}/apply`, json('POST')),
+    onSuccess: () => refresh(uploadsKey, monthKey),
+  });
+  const discardUpload = useMutation({
+    mutationFn: (uploadId: string) => misCall(`/api/mis/uploads/${uploadId}`, json('DELETE')),
+    onSuccess: () => refresh(uploadsKey, monthKey),
+  });
+  const createEmployee = useMutation({
+    mutationFn: (input: NewEmployeeInput) => misCall(`/api/mis/books/${bookId}/employees`, json('POST', input)),
+    onSuccess: () => refresh(misKeys.employees(bookId), monthKey),
+  });
+  const changeEmployee = useMutation({
+    mutationFn: ({ id, change }: { id: string; change: EmployeeChange }) => misCall(`/api/mis/employees/${id}`, json('PATCH', change)),
+    onSuccess: () => refresh(misKeys.employees(bookId), monthKey),
+  });
+  const importAlloc = useMutation({
+    mutationFn: (input: { file: File; fromMonth: string }) => {
+      const fd = new FormData();
+      fd.set('file', input.file);
+      fd.set('fromMonth', input.fromMonth);
+      return misCall<{ created: number; updated: number; unassignedCategories: string[] }>(`/api/mis/books/${bookId}/employees/import`, { method: 'POST', body: fd });
+    },
+    onSuccess: () => refresh(misKeys.employees(bookId), monthKey),
+  });
+  const mapColumn = useMutation({
+    mutationFn: (input: { name: string; kind: TimesheetColumnKind; customerName?: string | null }) => misCall(`/api/mis/books/${bookId}/columns`, json('PUT', input)),
+    onSuccess: () => refresh(misKeys.setup(bookId), monthKey),
+  });
+  const mapLedgers = useMutation({
+    mutationFn: (entries: Array<{ ledger: string; headId: string }>) => misCall<{ saved: number }>(`/api/mis/books/${bookId}/ledger-map`, json('PUT', { entries })),
+    onSuccess: () => refresh(misKeys.setup(bookId), monthKey),
+  });
+  const importLegacy = useMutation({
+    mutationFn: (file: File) => {
+      const fd = new FormData();
+      fd.set('file', file);
+      return misCall<{ serviceLines: number; heads: number; ledgers: number; warnings: string[] }>(`/api/mis/books/${bookId}/setup/legacy`, { method: 'POST', body: fd });
+    },
+    onSuccess: () => refresh(misKeys.setup(bookId), monthKey),
+  });
+  const setMonthChecks = useMutation({
+    mutationFn: (patch: { tallyNetProfit?: number | null; checkNotes?: Record<string, string> }) => misCall(`/api/mis/books/${bookId}/months/${month}`, json('PATCH', patch)),
+    onSuccess: () => refresh(monthKey),
+  });
+  const setAlloc = useMutation({
+    mutationFn: (alloc: Record<string, number>) => misCall(`/api/mis/books/${bookId}/months/${month}/alloc`, json('PUT', { alloc })),
+    onSuccess: () => refresh(monthKey),
+  });
+
+  return { upload, applyUpload, discardUpload, createEmployee, changeEmployee, importAlloc, mapColumn, mapLedgers, importLegacy, setMonthChecks, setAlloc };
+}
