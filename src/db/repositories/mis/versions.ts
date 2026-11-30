@@ -16,7 +16,7 @@ import { conflict, ensureMonth, managedBook, MONTH, notFound, scopedBook, UUID }
  */
 
 export type VersionSummary = { id: string; monthId: string; seq: number; note: string; publishedAt: Date; publishedByName: string };
-export type VersionDto = VersionSummary & { snapshot: MisSnapshot };
+export type VersionDto = VersionSummary & { bookId: string; snapshot: MisSnapshot };
 
 export async function publishMonth(ctx: AuthContext, bookId: string, month: string, note = ''): Promise<VersionSummary> {
   const book = await managedBook(ctx, bookId);
@@ -58,5 +58,5 @@ export async function getVersion(ctx: AuthContext, versionId: string): Promise<V
   const [v] = await db.select().from(misVersions).where(eq(misVersions.id, versionId)).limit(1);
   if (!v) throw notFound();
   await scopedBook(ctx, v.bookId);
-  return { id: v.id, monthId: v.monthId, seq: v.seq, note: v.note, publishedAt: v.publishedAt, publishedByName: v.publishedByName, snapshot: v.snapshot };
+  return { id: v.id, bookId: v.bookId, monthId: v.monthId, seq: v.seq, note: v.note, publishedAt: v.publishedAt, publishedByName: v.publishedByName, snapshot: v.snapshot };
 }
