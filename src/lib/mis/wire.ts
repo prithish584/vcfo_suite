@@ -70,6 +70,8 @@ export type NoteDto = {
   signalIds: string[];
 };
 
+export type NotesJobDto = { status: 'queued' | 'running' | 'done' | 'failed'; startedAt: string; error?: string };
+
 export type SendDto = { id: string; versionId: string | null; toList: EmailRecipient[]; ccList: EmailRecipient[]; bccList: EmailRecipient[]; subject: string; status: 'sending' | 'sent' | 'failed'; error: string | null; sentAt: string };
 
 export type { Check, HeadType, ServiceLineKind };

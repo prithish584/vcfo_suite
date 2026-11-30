@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { useDraftMonth } from '@/hooks/use-mis';
 import type { LineRow, MisSnapshot } from '@/lib/mis/model';
 import { monthLabel, pct, rupees, short } from '../format';
+import { CfoNotesCard } from './CfoNotesCard';
 import { ChecksPanel } from './ChecksPanel';
 import { OhAllocCard } from './OhAllocCard';
 
@@ -162,6 +163,7 @@ export function DashboardTab({ bookId, month }: { bookId: string; month: string 
         <OhAllocCard bookId={bookId} month={month} />
         <ChecksPanel bookId={bookId} month={month} />
       </div>
+      <CfoNotesCard bookId={bookId} month={month} />
     </div>
   );
 }

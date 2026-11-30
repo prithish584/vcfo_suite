@@ -8,7 +8,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TimesheetColumnKind } from '@/lib/mis/model';
 import type { MisSnapshot } from '@/lib/mis/model';
-import type { BookDto, DraftMonthDto, EmployeeDto, SetupDto, StagedUploadDto, UploadDto, VersionSummaryDto } from '@/lib/mis/wire';
+import type { NoteCategory, NoteFlag } from '@/lib/mis/model';
+import type { BookDto, DraftMonthDto, EmployeeDto, NoteDto, NotesJobDto, SetupDto, StagedUploadDto, UploadDto, VersionSummaryDto } from '@/lib/mis/wire';
 
 const ERROR_TEXT: Record<string, string> = {
   not_found: 'This MIS is not assigned to you.',
@@ -37,6 +38,11 @@ const ERROR_TEXT: Record<string, string> = {
   bad_column: 'Choose customer, internal or pre-sales.',
   bad_pct: 'Each share must be between 0 and 100%.',
   checks_failing: 'Fix or explain the failing checks first.',
+  ai_unavailable: 'AI notes are not set up here. Write your own notes.',
+  notes_running: 'Notes are already being written for this month.',
+  numbers_unchecked: 'A number in this note is not in the MIS. Edit it before accepting.',
+  text_required: 'Write the note.',
+  bad_note: 'Pick a category and a flag.',
 };
 
 export class MisApiError extends Error {
@@ -74,7 +80,21 @@ export const misKeys = {
   uploads: (bookId: string, month: string) => ['mis', 'uploads', bookId, month] as const,
   versions: (bookId: string, month: string) => ['mis', 'versions', bookId, month] as const,
   version: (id: string) => ['mis', 'version', id] as const,
+  notes: (bookId: string, month: string) => ['mis', 'notes', bookId, month] as const,
 };
+
+/** The month's CFO notes and the last Generate run; polls every 2 s while a run is going. */
+export function useMisNotes(bookId: string | null, month: string) {
+  return useQuery({
+    queryKey: misKeys.notes(bookId ?? '', month),
+    enabled: Boolean(bookId),
+    queryFn: () => misCall<{ notes: NoteDto[]; job: NotesJobDto | null }>(`/api/mis/books/${bookId}/months/${month}/notes`),
+    refetchInterval: (q) => (q.state.data?.job && (q.state.data.job.status === 'queued' || q.state.data.job.status === 'running') ? 2000 : false),
+  });
+}
+
+export type NoteOptionsInput = { tone: 'plain' | 'board'; count: number; focus: NoteCategory[] };
+export type NoteChange = { action: 'accept' } | { action: 'drop' } | { action: 'edit'; text: string; category?: NoteCategory; flag?: NoteFlag };
 
 export function useMisVersions(bookId: string | null, month: string) {
   return useQuery({
@@ -224,5 +244,19 @@ export function useMisActions(bookId: string, month: string) {
     onSuccess: () => refresh(monthKey, misKeys.versions(bookId, month)),
   });
 
-  return { upload, applyUpload, discardUpload, createEmployee, changeEmployee, importAlloc, mapColumn, mapLedgers, importLegacy, setMonthChecks, setAlloc, publish };
+  const notesKey = misKeys.notes(bookId, month);
+  const generateNotes = useMutation({
+    mutationFn: (options: NoteOptionsInput) => misCall(`/api/mis/books/${bookId}/months/${month}/notes/generate`, json('POST', options)),
+    onSettled: () => refresh(notesKey),
+  });
+  const addNote = useMutation({
+    mutationFn: (note: { category: NoteCategory; flag: NoteFlag; text: string }) => misCall(`/api/mis/books/${bookId}/months/${month}/notes`, json('POST', note)),
+    onSuccess: () => refresh(notesKey, monthKey),
+  });
+  const changeNote = useMutation({
+    mutationFn: ({ id, change }: { id: string; change: NoteChange }) => misCall(`/api/mis/notes/${id}`, json('PATCH', change)),
+    onSuccess: () => refresh(notesKey, monthKey),
+  });
+
+  return { upload, applyUpload, discardUpload, createEmployee, changeEmployee, importAlloc, mapColumn, mapLedgers, importLegacy, setMonthChecks, setAlloc, publish, generateNotes, addNote, changeNote };
 }

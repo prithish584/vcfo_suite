@@ -69,7 +69,7 @@ describe('MisManager', () => {
     stub({ '/api/mis/books/b1': draft(null), '/api/mis/books': { books: [{ id: 'b1', orgName: 'Acme Services' }] } });
     renderPage();
     expect(await screen.findByText('Acme Services')).toBeTruthy();
-    expect(screen.getByText('Apr-26')).toBeTruthy();
+    expect(screen.getAllByText('Apr-26').length).toBeGreaterThan(0);
     await waitFor(() => expect(screen.getByText('Trial balance uploaded')).toBeTruthy());
     expect(screen.getByText('Draft')).toBeTruthy();
     expect(screen.getByRole('tab', { name: /Dashboard/ })).toBeTruthy();
