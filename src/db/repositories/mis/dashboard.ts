@@ -1,0 +1,170 @@
+import 'server-only';
+import { and, eq, inArray } from 'drizzle-orm';
+import { db } from '@/db/client';
+import { misCfoNotes, misMonths, misTbLines, misTimesheetHours, misTimesheetRows, misVersions } from '@/db/schema';
+import type { AuthContext } from '@/auth/guards';
+import type { NoteCategory, NoteFlag, Statement, TbLine, TimesheetRow } from '@/lib/mis/model';
+import { assembleDraft, type Draft, type DraftInput } from '@/lib/mis/snapshot';
+import { splitRow, type PreviousMonth } from '@/lib/mis/timesheet/split';
+import { columnsOf, masterOf } from './master';
+import { ledgerMapOf, ohAllocationOf, reportHeadsOf, serviceLinesOf } from './setup';
+import { ensureMonth, num, scopedBook, type BookRow, type MonthRow } from './shared';
+import { appliedUpload, type UploadRow } from './uploads';
+
+/**
+ * MIS — the month as the dashboard shows it before publishing (docs/specs/mis/PLAN.md, section 3).
+ * Everything is computed on read from the applied uploads, the set-up and the master; nothing here
+ * is stored. Publishing (versions.ts) freezes the same snapshot.
+ */
+
+export type DraftMonth = Omit<Draft, 'splits'> & {
+  monthId: string;
+  manages: boolean;
+  /** Per-employee split: for the firm-wide admins and the book's manager only, else null. */
+  splits: Draft['splits'] | null;
+  uploads: { tb: UploadRow | null; timesheet: UploadRow | null };
+  publishedVersionId: string | null;
+};
+
+/** Hides per-employee salaries from anyone who does not manage the book. */
+export function redactDraft(draft: Draft, manages: boolean): Pick<DraftMonth, 'splits' | 'unmatched'> {
+  return {
+    splits: manages ? draft.splits : null,
+    unmatched: manages ? draft.unmatched : draft.unmatched.map((r) => ({ ...r, gross: null })),
+  };
+}
+
+function previousMonthKey(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+}
+
+async function tbOf(upload: UploadRow | null): Promise<DraftInput['tb']> {
+  if (!upload) return null;
+  const rows = await db.select().from(misTbLines).where(eq(misTbLines.uploadId, upload.id));
+  const lines: TbLine[] = rows.map((r) => ({
+    ledger: r.ledger,
+    opening: num(r.opening) ?? 0,
+    debit: num(r.debit) ?? 0,
+    credit: num(r.credit) ?? 0,
+    closing: num(r.closing) ?? 0,
+    monthAmount: num(r.monthAmount) ?? 0,
+    closingSigned: num(r.closingSigned) ?? 0,
+  }));
+  return { lines, periodText: upload.stats.periodText ?? null, debit: upload.stats.debit ?? 0, credit: upload.stats.credit ?? 0 };
+}
+
+async function timesheetOf(upload: UploadRow | null): Promise<(DraftInput['timesheet'] & { employeeIds: Map<number, string | null> }) | null> {
+  if (!upload) return null;
+  const rows = await db.select().from(misTimesheetRows).where(eq(misTimesheetRows.uploadId, upload.id));
+  const ids = rows.map((r) => r.id);
+  const cells = ids.length ? await db.select().from(misTimesheetHours).where(inArray(misTimesheetHours.rowId, ids)) : [];
+  const columns: string[] = [];
+  const hoursByRow = new Map<string, Record<string, number>>();
+  for (const c of cells) {
+    if (!columns.includes(c.columnName)) columns.push(c.columnName);
+    hoursByRow.set(c.rowId, { ...(hoursByRow.get(c.rowId) ?? {}), [c.columnName]: num(c.hours) ?? 0 });
+  }
+  const out: TimesheetRow[] = rows
+    .sort((a, b) => a.sourceRow - b.sourceRow)
+    .map((r) => ({ sourceRow: r.sourceRow, rawCode: r.rawCode, rawName: r.rawName, gross: num(r.gross), timesheetHours: num(r.timesheetHours), hours: hoursByRow.get(r.id) ?? {} }));
+  return { rows: out, columns, employeeIds: new Map(rows.map((r) => [r.sourceRow, r.employeeId])) };
+}
+
+/** Everything `assembleDraft` needs for one month. Internal: the caller has scoped the book. */
+export async function loadDraftInput(book: BookRow, m: MonthRow): Promise<DraftInput> {
+  const month = m.month.slice(0, 7);
+  const serviceLines = await serviceLinesOf(book.id);
+  const heads = await reportHeadsOf(book.id);
+  const ledgerMap = await ledgerMapOf(book.id);
+  const ohAllocation = await ohAllocationOf(book.id, m.id, book.settings.defaultOhAllocation);
+  const tb = await tbOf(await appliedUpload(m.id, 'tb'));
+  const ts = await timesheetOf(await appliedUpload(m.id, 'timesheet'));
+  const master = await masterOf(book.id);
+  const columnSetup = await columnsOf(book.id);
+
+  // Last month: its published statement for the KPI deltas, and its salary split for the flags.
+  let previousStatement: Statement | null = null;
+  let previousSalary: Map<string, PreviousMonth> | undefined;
+  const [prev] = await db
+    .select()
+    .from(misMonths)
+    .where(and(eq(misMonths.bookId, book.id), eq(misMonths.month, `${previousMonthKey(month)}-01`)))
+    .limit(1);
+  if (prev?.publishedVersionId) {
+    const [v] = await db.select({ snapshot: misVersions.snapshot }).from(misVersions).where(eq(misVersions.id, prev.publishedVersionId)).limit(1);
+    previousStatement = v?.snapshot.statement ?? null;
+  }
+  if (prev) {
+    const prevTs = await timesheetOf(await appliedUpload(prev.id, 'timesheet'));
+    if (prevTs) {
+      previousSalary = new Map();
+      for (const r of prevTs.rows) {
+        const id = prevTs.employeeIds.get(r.sourceRow);
+        if (id) previousSalary.set(id, { hours: r.hours, costPerHour: splitRow(r, null).costPerHour });
+      }
+    }
+  }
+
+  const notes = await db
+    .select({ category: misCfoNotes.category, flag: misCfoNotes.flag, text: misCfoNotes.text, sort: misCfoNotes.sort })
+    .from(misCfoNotes)
+    .where(and(eq(misCfoNotes.monthId, m.id), eq(misCfoNotes.status, 'accepted')));
+
+  return {
+    orgName: book.orgName,
+    month,
+    currency: book.currency,
+    serviceLines,
+    heads,
+    ledgerMap,
+    ohAllocation,
+    tb,
+    timesheet: ts ? { rows: ts.rows, columns: ts.columns } : null,
+    master,
+    columnSetup,
+    previousSalary,
+    previousStatement,
+    tallyNetProfit: num(m.tallyNetProfit),
+    checkNotes: m.checkNotes ?? {},
+    acceptedNotes: notes.sort((a, b) => a.sort - b.sort).map((n) => ({ category: n.category as NoteCategory, flag: n.flag as NoteFlag, text: n.text })),
+  };
+}
+
+export async function getDraftMonth(ctx: AuthContext, bookId: string, month: string): Promise<DraftMonth> {
+  const { book, manages } = await scopedBook(ctx, bookId);
+  const m = await ensureMonth(book.id, month);
+  const input = await loadDraftInput(book, m);
+  const draft = assembleDraft(input);
+  const uploads = { tb: await appliedUpload(m.id, 'tb'), timesheet: await appliedUpload(m.id, 'timesheet') };
+  return {
+    ...draft,
+    ...redactDraft(draft, manages),
+    monthId: m.id,
+    manages,
+    uploads,
+    publishedVersionId: m.publishedVersionId,
+  };
+}
+
+/** Saves the month's Tally net profit (for the cross-check) and the notes that explain checks. */
+export async function updateMonthChecks(
+  ctx: AuthContext,
+  bookId: string,
+  month: string,
+  patch: { tallyNetProfit?: number | null; checkNotes?: Record<string, string> },
+): Promise<void> {
+  const { book } = await scopedBook(ctx, bookId);
+  const m = await ensureMonth(book.id, month);
+  const set: Partial<typeof misMonths.$inferInsert> = { updatedAt: new Date() };
+  if (patch.tallyNetProfit !== undefined) set.tallyNetProfit = patch.tallyNetProfit === null ? null : String(patch.tallyNetProfit);
+  if (patch.checkNotes) {
+    const merged = { ...(m.checkNotes ?? {}) };
+    for (const [code, note] of Object.entries(patch.checkNotes)) {
+      if (note.trim()) merged[code] = note.trim().slice(0, 500);
+      else delete merged[code];
+    }
+    set.checkNotes = merged;
+  }
+  await db.update(misMonths).set(set).where(eq(misMonths.id, m.id));
+}
