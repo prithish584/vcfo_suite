@@ -10,3 +10,5 @@ export * from './uploads';
 export * from './employees';
 export * from './dashboard';
 export * from './versions';
+export * from './notes';
+export * from './emails';
