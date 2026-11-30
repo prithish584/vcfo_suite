@@ -13,7 +13,8 @@ import { SignNameField } from '../SignNameField';
 import { InvoicesInEmail, RemovableRows } from '../compose/InvoicesInEmail';
 import { paymentReceivedEmail } from '@/lib/receivables/email-v2';
 import { alreadySentHits } from '@/lib/receivables/sent-receipts';
-import { OUTLOOK_CONNECT_HREF, RecipientRow } from '../ComposeSummary';
+import { RecipientRow } from '@/components/email/RecipientRow';
+import { OUTLOOK_CONNECT_HREF } from '../ComposeSummary';
 
 /**
  * The pop-up after Mark received (owner, 17 Nov 2026): "Payment received — send an email?". It
