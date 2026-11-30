@@ -19,3 +19,4 @@ One line per finished turn: date, item, result, commit.
 | 2026-11-30 | 2.1 Schema + migration 0075_mis | green: typecheck, lint; 18 CREATE TABLE, no ALTER/DROP of existing tables. Not applied to a database (no Docker here). | (this commit) |
 | 2026-11-30 | 2.2 Access + books repository | green: 19 tests (refused before query, cross-manager not found, editor vs manager, lead never manages, merge settings) | (this commit) |
 | 2026-11-30 | 2.3 Setup repository | green: 10 tests (manager-only lines/heads, editor maps ledgers, merge keyed by ledgerKey, OH % per month with book default) | (this commit) |
+| 2026-11-30 | 2.4 Uploads repository | green: 7 tests (TB staged with month from file, unmapped listed, S3 key; timesheet rows/hours, match, new people and columns; apply retires the previous file; size/format refusals; cross-book not found) | (this commit) |

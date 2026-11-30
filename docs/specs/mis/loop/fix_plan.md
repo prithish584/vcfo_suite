@@ -35,7 +35,7 @@ that the owner runs on the real files (client data is never committed).
 - [x] 2.1 `src/db/schema-mis.ts` + migration `0075_mis` (additive). Test: typecheck; `db:generate` produces only CREATE statements.
 - [x] 2.2 `src/db/repositories/mis/shared.ts` + `books.ts` (scopedBook, list/create/editors). Test: `books.test.ts` cross-tenant (other manager → not found; lead not editor → not found; client refused before db).
 - [x] 2.3 `setup.ts` (service lines, heads, ledger map merge, legacy import, OH %). Test: `setup.test.ts`.
-- [ ] 2.4 `uploads.ts` (stage TB / timesheet to S3 + rows, apply, discard, list). Test: `uploads.test.ts`.
+- [x] 2.4 `uploads.ts` (stage TB / timesheet to S3 + rows, apply, discard, list). Test: `uploads.test.ts`.
 - [ ] 2.5 `employees.ts` (master, aliases, periods, alloc import, column mapping). Test: `employees.test.ts` incl. editor sees no per-employee salary.
 - [ ] 2.6 `src/lib/mis/kpis.ts` + `snapshot.ts` + `dashboard.ts` getDraftMonth. Test: `snapshot.test.ts`, `dashboard.test.ts`.
 - [ ] 2.7 `versions.ts` (publish in one transaction, list, get). Test: `versions.test.ts`.
