@@ -7,7 +7,8 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TimesheetColumnKind } from '@/lib/mis/model';
-import type { BookDto, DraftMonthDto, EmployeeDto, SetupDto, StagedUploadDto, UploadDto } from '@/lib/mis/wire';
+import type { MisSnapshot } from '@/lib/mis/model';
+import type { BookDto, DraftMonthDto, EmployeeDto, SetupDto, StagedUploadDto, UploadDto, VersionSummaryDto } from '@/lib/mis/wire';
 
 const ERROR_TEXT: Record<string, string> = {
   not_found: 'This MIS is not assigned to you.',
@@ -71,7 +72,26 @@ export const misKeys = {
   setup: (bookId: string) => ['mis', 'setup', bookId] as const,
   employees: (bookId: string) => ['mis', 'employees', bookId] as const,
   uploads: (bookId: string, month: string) => ['mis', 'uploads', bookId, month] as const,
+  versions: (bookId: string, month: string) => ['mis', 'versions', bookId, month] as const,
+  version: (id: string) => ['mis', 'version', id] as const,
 };
+
+export function useMisVersions(bookId: string | null, month: string) {
+  return useQuery({
+    queryKey: misKeys.versions(bookId ?? '', month),
+    enabled: Boolean(bookId),
+    queryFn: () => misCall<{ versions: VersionSummaryDto[] }>(`/api/mis/books/${bookId}/versions?month=${month}`).then((r) => r.versions),
+  });
+}
+
+export function useMisVersion(id: string | null) {
+  return useQuery({
+    queryKey: misKeys.version(id ?? ''),
+    enabled: Boolean(id),
+    staleTime: Infinity,
+    queryFn: () => misCall<{ version: VersionSummaryDto & { snapshot: MisSnapshot } }>(`/api/mis/versions/${id}`).then((r) => r.version),
+  });
+}
 
 export function useMisBooks() {
   return useQuery({ queryKey: misKeys.books, queryFn: () => misCall<{ books: BookDto[] }>('/api/mis/books').then((r) => r.books) });
@@ -199,5 +219,10 @@ export function useMisActions(bookId: string, month: string) {
     onSuccess: () => refresh(monthKey),
   });
 
-  return { upload, applyUpload, discardUpload, createEmployee, changeEmployee, importAlloc, mapColumn, mapLedgers, importLegacy, setMonthChecks, setAlloc };
+  const publish = useMutation({
+    mutationFn: (note: string) => misCall<{ version: VersionSummaryDto }>(`/api/mis/books/${bookId}/months/${month}/publish`, json('POST', { note })).then((r) => r.version),
+    onSuccess: () => refresh(monthKey, misKeys.versions(bookId, month)),
+  });
+
+  return { upload, applyUpload, discardUpload, createEmployee, changeEmployee, importAlloc, mapColumn, mapLedgers, importLegacy, setMonthChecks, setAlloc, publish };
 }

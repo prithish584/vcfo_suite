@@ -77,8 +77,12 @@ describe('MisManager', () => {
 
   it('a published month says so', async () => {
     search = new URLSearchParams('month=2026-04');
-    stub({ '/api/mis/books/b1': draft('v1'), '/api/mis/books': { books: [{ id: 'b1', orgName: 'Acme' }] } });
+    stub({
+      '/api/mis/books/b1/versions': { versions: [{ id: 'v1', monthId: 'm1', seq: 1, note: '', publishedAt: '2026-05-05T10:00:00Z', publishedByName: 'X' }] },
+      '/api/mis/books/b1': draft('v1'),
+      '/api/mis/books': { books: [{ id: 'b1', orgName: 'Acme' }] },
+    });
     renderPage();
-    expect(await screen.findByText('Published')).toBeTruthy();
+    expect(await screen.findByText('Published v1')).toBeTruthy();
   });
 });

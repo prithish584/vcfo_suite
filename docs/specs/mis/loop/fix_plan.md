@@ -53,12 +53,12 @@ that the owner runs on the real files (client data is never committed).
 - [x] 3.7 Employees tab. Test: render test.
 - [x] 3.8 Salaries tab (cost/hours grid, flags, Excel). Test: render test.
 
-## Milestone 4: dashboard, charts, publish (review: not yet)
+## Milestone 4: dashboard, charts, publish (review: in the end-of-run review)
 
 - [x] 4.1 `DashDonutChart`, `DashWaterfall` in `src/components/charts/`. Test: render tests.
 - [x] 4.2 Dashboard tab (KPIs, donuts, waterfall, service lines, customers, checks). Test: render test with a snapshot fixture.
 - [x] 4.3 OH allocation card + route. Test.
-- [ ] 4.4 Publish bar, publish route, Versions tab (view, compare). Test.
+- [x] 4.4 Publish bar, publish route, Versions tab (view, compare). Test.
 
 ## Milestone 5: AI CFO notes (review: not yet)
 

@@ -37,3 +37,5 @@ One line per finished turn: date, item, result, commit.
 | 2026-11-30 | 4.1 Donut and waterfall charts | green: 3 tests (donut parts and shares, losses kept out of the ring, legend values, waterfall stacking). Added CHART_DATA (data-1..6) to the chart theme. | (this commit) |
 | 2026-11-30 | 4.2 Dashboard tab | green: 4 view tests (KPI tiles with change vs last month, service lines with unallocated OH and total, customers with internal time as overhead, staff cost by line, no customer cards without a timesheet) | (this commit) |
 | 2026-11-30 | 4.3 OH allocation card + check notes + Tally net profit | green: 3 view tests (revenue lines only, 100% status, saves fractions; note only on explainable checks; Tally NP with commas). Route was built in 3.3. | (this commit) |
+| 2026-11-30 | 4.4 Update (publish) + Versions tab | green: 3 route tests, 2 compare tests, 4 view tests (publish with note, off while a check fails, editor cannot publish, versions list and compare) | (this commit) |
+| 2026-11-30 | Milestone 4 gate | green: typecheck, lint 0 errors / 612 warnings (no new), 8,083 tests in 804 files | (this commit) |

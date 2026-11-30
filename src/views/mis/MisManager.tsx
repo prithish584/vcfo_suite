@@ -17,6 +17,8 @@ import { MIS_TABS, type MisTab } from './tabs';
 import { EmployeesTab } from './employees/EmployeesTab';
 import { SalariesTab } from './salaries/SalariesTab';
 import { UploadsTab } from './uploads/UploadsTab';
+import { PublishBar } from './PublishBar';
+import { VersionsTab } from './versions/VersionsTab';
 
 /**
  * The MIS page (docs/specs/mis/PLAN.md, section 6; wireframe 1). One client book and one month at a
@@ -78,7 +80,7 @@ export function MisManager({ shellBase }: { shellBase: string }) {
           className="h-control-sm rounded-md border-1.5 border-line-strong bg-surface-raised px-2 text-[13px] font-medium text-ink"
         />
         <span className="text-[13px] text-ink-muted">{monthLabel(month)}</span>
-        {status}
+        {bookId ? <PublishBar bookId={bookId} month={month} /> : status}
         {canStart ? (
           <Button variant="quiet" size="sm" className="ml-auto" onClick={() => setCreating(true)}>
             <Plus className="h-4 w-4" /> New MIS
@@ -100,6 +102,8 @@ function TabBody({ tab, bookId, month, onOpenMonth }: { tab: MisTab; bookId: str
       return <SalariesTab bookId={bookId} month={month} />;
     case 'employees':
       return <EmployeesTab bookId={bookId} month={month} />;
+    case 'versions':
+      return <VersionsTab bookId={bookId} month={month} />;
     case 'uploads':
       return <UploadsTab bookId={bookId} month={month} onOpenMonth={onOpenMonth} />;
     default:
