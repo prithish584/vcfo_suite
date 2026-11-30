@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** /api/mis/books routes: the guard, body checks and error mapping. Access rules are the repository's. */

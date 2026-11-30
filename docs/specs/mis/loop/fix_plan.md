@@ -45,7 +45,7 @@ that the owner runs on the real files (client data is never committed).
 ## Milestone 3: routes and the page with Uploads, Employees, Salaries (review: not yet)
 
 - [x] 3.1 `app/api/mis/_respond.ts` + books routes. Test: route test for guard + error mapping.
-- [ ] 3.2 Upload, apply, discard routes (10 MB). Test: route test.
+- [x] 3.2 Upload, apply, discard routes (10 MB). Test: route test.
 - [ ] 3.3 Employees, columns, alloc-import routes. Test: route test.
 - [ ] 3.4 `src/hooks/use-mis.ts`. Test: hook test (keys, error text).
 - [ ] 3.5 `MisManager.tsx` shell, pages for super/admin/manager/lead, sidebar item. Test: `sidebar-items.test.ts`, view render test.
