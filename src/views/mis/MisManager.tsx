@@ -14,6 +14,7 @@ import { toastError } from '@/lib/toast-errors';
 import { ChecksPanel } from './dashboard/ChecksPanel';
 import { closingMonth, monthLabel } from './format';
 import { MIS_TABS, type MisTab } from './tabs';
+import { UploadsTab } from './uploads/UploadsTab';
 
 /**
  * The MIS page (docs/specs/mis/PLAN.md, section 6; wireframe 1). One client book and one month at a
@@ -85,14 +86,16 @@ export function MisManager({ shellBase }: { shellBase: string }) {
 
       <SpectrumTabs label="MIS" variant="underline" items={MIS_TABS} value={tab} onChange={(k) => go({ tab: k })} />
 
-      {bookId ? <TabBody tab={tab} bookId={bookId} month={month} /> : null}
+      {bookId ? <TabBody tab={tab} bookId={bookId} month={month} onOpenMonth={(m) => go({ month: m })} /> : null}
       <NewBookDialog open={creating} onOpenChange={setCreating} onCreated={(id) => go({ book: id })} />
     </div>
   );
 }
 
-function TabBody({ tab, bookId, month }: { tab: MisTab; bookId: string; month: string }) {
+function TabBody({ tab, bookId, month, onOpenMonth }: { tab: MisTab; bookId: string; month: string; onOpenMonth: (m: string) => void }) {
   switch (tab) {
+    case 'uploads':
+      return <UploadsTab bookId={bookId} month={month} onOpenMonth={onOpenMonth} />;
     default:
       return <ChecksPanel bookId={bookId} month={month} />;
   }
