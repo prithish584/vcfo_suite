@@ -68,7 +68,7 @@ that the owner runs on the real files (client data is never committed).
 - [x] 5.4 Job `src/jobs/mis-notes.ts` + registry + generate/notes routes. Test: job test with inline fallback.
 - [x] 5.5 CFO notes card (empty / generating / drafts / edit). Test: render test; [!!] blocks Accept.
 
-## Milestone 6: send, Sent tab, Excel pack (review: not yet)
+## Milestone 6: send, Sent tab, Excel pack (review: in the end-of-run review)
 
 - [x] 6.1 `src/lib/mis/email.ts` (HTML + subject, accepted notes only). Test.
 - [x] 6.2 `src/lib/mis/xlsx.ts` (pack + salaries layout). Test: workbook sheets and cells.
@@ -76,7 +76,7 @@ that the owner runs on the real files (client data is never committed).
 - [x] 6.4 Send route (202 + poll, Outlook, attachment) + export route. Test: route test with Outlook mocked.
 - [x] 6.5 Compose dialog + Sent tab. Test: render test.
 
-## Milestone 7: docs, smoke, deploy notes (review: not yet)
+## Milestone 7: docs, smoke, deploy notes (review: in the end-of-run review)
 
 - [x] 7.1 `docs/context/notes/mis.md`, STATE.md row, `src/lib/README.md` line, HOW-TO-BUILD page recipe fix.
 - [x] 7.2 `e2e/smoke.spec.ts` routes for super/admin/manager/lead. Full `npm run check`.
