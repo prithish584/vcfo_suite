@@ -30,7 +30,7 @@ that the owner runs on the real files (client data is never committed).
 - [x] 1.10 Customer summary `src/lib/mis/customers.ts`. Test: `customers.test.ts` proves grouping (two columns, one customer), kinds, by-line totals, utilisation.
 - [x] 1.11 Golden script, timesheet mode. Proof: run on `Cost-Centre_TimeSheet_Allocation.xlsx` reproduces every cost cell of APR'26; MAY'26–AUG'26 read without Employee ID.
 
-## Milestone 2: tables and repositories (review: not yet)
+## Milestone 2: tables and repositories (review: waiting for the owner)
 
 - [x] 2.1 `src/db/schema-mis.ts` + migration `0075_mis` (additive). Test: typecheck; `db:generate` produces only CREATE statements.
 - [x] 2.2 `src/db/repositories/mis/shared.ts` + `books.ts` (scopedBook, list/create/editors). Test: `books.test.ts` cross-tenant (other manager → not found; lead not editor → not found; client refused before db).
@@ -40,7 +40,7 @@ that the owner runs on the real files (client data is never committed).
 - [x] 2.6 `src/lib/mis/kpis.ts` + `snapshot.ts` + `dashboard.ts` getDraftMonth. Test: `snapshot.test.ts`, `dashboard.test.ts`.
 - [x] 2.7 `versions.ts` (publish in one transaction, list, get). Test: `versions.test.ts`.
 - [x] 2.8 `notes.ts` and `emails.ts` repositories. Test: `notes.test.ts`, `emails.test.ts`.
-- [ ] 2.9 README access row. Full `npm run check`.
+- [x] 2.9 README access row. Full `npm run check`.
 
 ## Milestone 3: routes and the page with Uploads, Employees, Salaries (review: not yet)
 
