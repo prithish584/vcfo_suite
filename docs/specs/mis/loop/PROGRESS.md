@@ -9,3 +9,4 @@ One line per finished turn: date, item, result, commit.
 | 2026-11-30 | 1.3 Statement | green: 6 tests; real pilot workbook: revenue, EBITDA, PAT, cash and every line equal the workbook's | (this commit) |
 | 2026-11-30 | 1.4 Checks | green: 8 tests (hard fails, noteable fails, OH %, NP, salary) | (this commit) |
 | 2026-11-30 | 1.5 Golden script (TB) | green: `npm run mis:golden -- <client>_MIS_<month>.xlsx` → all 36 figures match the workbook, exit 0 | (this commit) |
+| 2026-11-30 | 1.6 entomo sheet reader | green: 7 tests; real file: 5 month sheets, APR'26 52 rows × 20 client columns, MAY–AUG read without Employee ID | (this commit) |
