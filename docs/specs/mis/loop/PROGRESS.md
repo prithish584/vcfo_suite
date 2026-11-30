@@ -39,3 +39,4 @@ One line per finished turn: date, item, result, commit.
 | 2026-11-30 | 4.3 OH allocation card + check notes + Tally net profit | green: 3 view tests (revenue lines only, 100% status, saves fractions; note only on explainable checks; Tally NP with commas). Route was built in 3.3. | (this commit) |
 | 2026-11-30 | 4.4 Update (publish) + Versions tab | green: 3 route tests, 2 compare tests, 4 view tests (publish with note, off while a check fails, editor cannot publish, versions list and compare) | (this commit) |
 | 2026-11-30 | Milestone 4 gate | green: typecheck, lint 0 errors / 612 warnings (no new), 8,083 tests in 804 files | (this commit) |
+| 2026-11-30 | 5.1 Facts pack + signal ranking | green: 5 tests (ids, % in percent, changes vs last month, no person in salary facts; failing check > loss line > big move; OH, utilisation, concentration; quiet month gets a summary) | (this commit) |
