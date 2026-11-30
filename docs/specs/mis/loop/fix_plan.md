@@ -48,7 +48,7 @@ that the owner runs on the real files (client data is never committed).
 - [x] 3.2 Upload, apply, discard routes (10 MB). Test: route test.
 - [x] 3.3 Employees, columns, alloc-import routes. Test: route test.
 - [x] 3.4 `src/hooks/use-mis.ts`. Test: hook test (keys, error text).
-- [ ] 3.5 `MisManager.tsx` shell, pages for super/admin/manager/lead, sidebar item. Test: `sidebar-items.test.ts`, view render test.
+- [x] 3.5 `MisManager.tsx` shell, pages for super/admin/manager/lead, sidebar item. Test: `sidebar-items.test.ts`, view render test.
 - [ ] 3.6 Uploads tab + New employee / column / ledger cards. Test: render test.
 - [ ] 3.7 Employees tab. Test: render test.
 - [ ] 3.8 Salaries tab (cost/hours grid, flags, Excel). Test: render test.

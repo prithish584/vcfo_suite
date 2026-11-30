@@ -77,6 +77,15 @@ export function useMisBooks() {
   return useQuery({ queryKey: misKeys.books, queryFn: () => misCall<{ books: BookDto[] }>('/api/mis/books').then((r) => r.books) });
 }
 
+/** Starts an MIS book (firm-wide admins and managers). */
+export function useCreateBook() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { orgName: string; firstMonth?: string | null }) => misCall<{ book: BookDto }>('/api/mis/books', json('POST', input)).then((r) => r.book),
+    onSuccess: () => qc.invalidateQueries({ queryKey: misKeys.books }),
+  });
+}
+
 export function useDraftMonth(bookId: string | null, month: string) {
   return useQuery({
     queryKey: misKeys.month(bookId ?? '', month),

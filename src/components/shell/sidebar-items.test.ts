@@ -165,3 +165,20 @@ describe('withAssistRuns', () => {
     expect(withAssistRuns(items, 'super_admin', '/app/super', true)).toBe(items);
   });
 });
+
+describe('MIS row', () => {
+  it.each([
+    ['admin', '/app/admin', '/app/admin/mis'],
+    ['manager', '/app/manager', '/app/manager/mis'],
+    ['intern', '/app/lead', '/app/lead/mis'],
+    ['super_admin', '/app/super', '/app/super/practice/mis'],
+  ] as Array<[Role, string, string]>)('%s has MIS right after Budgets', (role, base, href) => {
+    const items = sidebarItemsFor(role, base).filter((e) => !isNavSectionBreak(e) && !isNavGroup(e)) as Array<{ label: string; to: string }>;
+    const at = items.findIndex((e) => e.label === 'Budgets');
+    expect(items[at + 1]).toMatchObject({ label: 'MIS', to: href });
+  });
+
+  it('a client has no MIS row', () => {
+    expect(sidebarItemsFor('client', '/app/client').some((e) => !isNavSectionBreak(e) && e.label === 'MIS')).toBe(false);
+  });
+});

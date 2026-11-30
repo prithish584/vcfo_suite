@@ -1,0 +1,84 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+/** The MIS page shell: client picker, month, status, tabs and the empty state. `fetch` is stubbed. */
+
+const replace = vi.fn();
+let search = new URLSearchParams('');
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }), usePathname: () => '/app/manager/mis', useSearchParams: () => search }));
+
+const { MisManager } = await import('./MisManager');
+
+function draft(publishedVersionId: string | null) {
+  return {
+    monthId: 'm1',
+    manages: true,
+    publishable: false,
+    publishedVersionId,
+    splits: [],
+    unmatched: [],
+    newColumns: [],
+    uploads: { tb: null, timesheet: null },
+    snapshot: { checks: [{ code: 'tb_read', label: 'Trial balance uploaded', status: 'fail', detail: 'Upload the Tally trial balance first.' }] },
+  };
+}
+
+function stub(routes: Record<string, unknown>) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      const key = Object.keys(routes).find((k) => url.startsWith(k));
+      return new Response(JSON.stringify(key ? routes[key] : {}), { status: 200 });
+    }),
+  );
+}
+
+function renderPage(shellBase = '/app/manager') {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MisManager shellBase={shellBase} />
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  replace.mockClear();
+  search = new URLSearchParams('');
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('MisManager', () => {
+  it('offers to start an MIS when there is none (manager)', async () => {
+    stub({ '/api/mis/books': { books: [] } });
+    renderPage();
+    expect(await screen.findByText(/No MIS yet/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Start an MIS' })).toBeTruthy();
+  });
+
+  it('a project lead with no book is told to ask the manager, with no start button', async () => {
+    stub({ '/api/mis/books': { books: [] } });
+    renderPage('/app/lead');
+    expect(await screen.findByText(/No MIS is assigned to you/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Start an MIS' })).toBeNull();
+  });
+
+  it('opens the first book on the month in the address and shows its checks and status', async () => {
+    search = new URLSearchParams('month=2026-04');
+    stub({ '/api/mis/books/b1': draft(null), '/api/mis/books': { books: [{ id: 'b1', orgName: 'Acme Services' }] } });
+    renderPage();
+    expect(await screen.findByText('Acme Services')).toBeTruthy();
+    expect(screen.getByText('Apr-26')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('Trial balance uploaded')).toBeTruthy());
+    expect(screen.getByText('Draft')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /Dashboard/ })).toBeTruthy();
+  });
+
+  it('a published month says so', async () => {
+    search = new URLSearchParams('month=2026-04');
+    stub({ '/api/mis/books/b1': draft('v1'), '/api/mis/books': { books: [{ id: 'b1', orgName: 'Acme' }] } });
+    renderPage();
+    expect(await screen.findByText('Published')).toBeTruthy();
+  });
+});
