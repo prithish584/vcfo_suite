@@ -139,6 +139,9 @@ are not part of the port and were not committed. A second pass the same day buil
 
 ## Next steps / known issues
 
+- Deployed 1 Dec 2026: `main` at 4d4e3efe (PR #78, MIS team access). RDS on 0076 in both databases; snapshot
+  `vcfo-suite-db-before-4d4e3efe-2026-11-30`; rollback image `vcfo-suite:rollback-839cd735`. Two staff are on the live MIS
+  team; a third has no account yet (invite from Firm people, then `npm run mis:team -- add`). Not yet tried signed in.
 - Deployed 30 Nov 2026: `main` at 839cd735 (PR #77, MIS and profitability at `/app/manager/mis`). RDS on 0075 in both
   databases; snapshot `vcfo-suite-db-before-839cd735-2026-11-30`; rollback image `vcfo-suite:rollback-0f632537`.
   No new env vars; `ASK_KILL_PATHS=mis_notes` turns the AI notes off. Not yet tried signed in; see `docs/context/notes/mis.md`.
