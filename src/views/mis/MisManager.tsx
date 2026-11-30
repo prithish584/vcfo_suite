@@ -14,6 +14,7 @@ import { toastError } from '@/lib/toast-errors';
 import { ChecksPanel } from './dashboard/ChecksPanel';
 import { closingMonth, monthLabel } from './format';
 import { MIS_TABS, type MisTab } from './tabs';
+import { EmployeesTab } from './employees/EmployeesTab';
 import { UploadsTab } from './uploads/UploadsTab';
 
 /**
@@ -94,6 +95,8 @@ export function MisManager({ shellBase }: { shellBase: string }) {
 
 function TabBody({ tab, bookId, month, onOpenMonth }: { tab: MisTab; bookId: string; month: string; onOpenMonth: (m: string) => void }) {
   switch (tab) {
+    case 'employees':
+      return <EmployeesTab bookId={bookId} month={month} />;
     case 'uploads':
       return <UploadsTab bookId={bookId} month={month} onOpenMonth={onOpenMonth} />;
     default:
