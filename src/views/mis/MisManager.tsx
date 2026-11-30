@@ -11,7 +11,7 @@ import { Chip } from '@/components/ui/spectrum-chip';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { useCreateBook, useDraftMonth, useMisBooks } from '@/hooks/use-mis';
 import { toastError } from '@/lib/toast-errors';
-import { ChecksPanel } from './dashboard/ChecksPanel';
+import { DashboardTab } from './dashboard/DashboardTab';
 import { closingMonth, monthLabel } from './format';
 import { MIS_TABS, type MisTab } from './tabs';
 import { EmployeesTab } from './employees/EmployeesTab';
@@ -103,7 +103,7 @@ function TabBody({ tab, bookId, month, onOpenMonth }: { tab: MisTab; bookId: str
     case 'uploads':
       return <UploadsTab bookId={bookId} month={month} onOpenMonth={onOpenMonth} />;
     default:
-      return <ChecksPanel bookId={bookId} month={month} />;
+      return <DashboardTab bookId={bookId} month={month} />;
   }
 }
 

@@ -56,7 +56,7 @@ that the owner runs on the real files (client data is never committed).
 ## Milestone 4: dashboard, charts, publish (review: not yet)
 
 - [x] 4.1 `DashDonutChart`, `DashWaterfall` in `src/components/charts/`. Test: render tests.
-- [ ] 4.2 Dashboard tab (KPIs, donuts, waterfall, service lines, customers, checks). Test: render test with a snapshot fixture.
+- [x] 4.2 Dashboard tab (KPIs, donuts, waterfall, service lines, customers, checks). Test: render test with a snapshot fixture.
 - [ ] 4.3 OH allocation card + route. Test.
 - [ ] 4.4 Publish bar, publish route, Versions tab (view, compare). Test.
 
