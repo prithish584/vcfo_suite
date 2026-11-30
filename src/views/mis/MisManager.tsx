@@ -15,6 +15,7 @@ import { ChecksPanel } from './dashboard/ChecksPanel';
 import { closingMonth, monthLabel } from './format';
 import { MIS_TABS, type MisTab } from './tabs';
 import { EmployeesTab } from './employees/EmployeesTab';
+import { SalariesTab } from './salaries/SalariesTab';
 import { UploadsTab } from './uploads/UploadsTab';
 
 /**
@@ -95,6 +96,8 @@ export function MisManager({ shellBase }: { shellBase: string }) {
 
 function TabBody({ tab, bookId, month, onOpenMonth }: { tab: MisTab; bookId: string; month: string; onOpenMonth: (m: string) => void }) {
   switch (tab) {
+    case 'salaries':
+      return <SalariesTab bookId={bookId} month={month} />;
     case 'employees':
       return <EmployeesTab bookId={bookId} month={month} />;
     case 'uploads':

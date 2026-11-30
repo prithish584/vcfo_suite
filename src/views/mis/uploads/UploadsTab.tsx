@@ -102,7 +102,7 @@ function DropZone({ title, hint, busy, onFile }: { title: string; hint: string; 
         const f = e.dataTransfer.files[0];
         if (f) onFile(f);
       }}
-      className={`flex flex-col items-center gap-2 rounded-lg border-1.5 border-dashed px-4 py-6 text-center ${over ? 'border-brand bg-brand-soft' : 'border-line-strong bg-surface-raised'}`}
+      className={`flex flex-col items-center gap-2 rounded-lg border-1.5 px-4 py-6 text-center ${over ? 'border-brand bg-brand-soft' : 'border-line-strong bg-surface-raised'}`}
     >
       <Upload className="h-5 w-5 text-ink-muted" aria-hidden />
       <p className="text-[14px] font-semibold text-ink">Drop {title} here</p>

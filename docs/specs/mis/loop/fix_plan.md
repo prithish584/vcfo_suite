@@ -42,7 +42,7 @@ that the owner runs on the real files (client data is never committed).
 - [x] 2.8 `notes.ts` and `emails.ts` repositories. Test: `notes.test.ts`, `emails.test.ts`.
 - [x] 2.9 README access row. Full `npm run check`.
 
-## Milestone 3: routes and the page with Uploads, Employees, Salaries (review: not yet)
+## Milestone 3: routes and the page with Uploads, Employees, Salaries (review: waiting for the owner)
 
 - [x] 3.1 `app/api/mis/_respond.ts` + books routes. Test: route test for guard + error mapping.
 - [x] 3.2 Upload, apply, discard routes (10 MB). Test: route test.
@@ -51,7 +51,7 @@ that the owner runs on the real files (client data is never committed).
 - [x] 3.5 `MisManager.tsx` shell, pages for super/admin/manager/lead, sidebar item. Test: `sidebar-items.test.ts`, view render test.
 - [x] 3.6 Uploads tab + New employee / column / ledger cards. Test: render test.
 - [x] 3.7 Employees tab. Test: render test.
-- [ ] 3.8 Salaries tab (cost/hours grid, flags, Excel). Test: render test.
+- [x] 3.8 Salaries tab (cost/hours grid, flags, Excel). Test: render test.
 
 ## Milestone 4: dashboard, charts, publish (review: not yet)
 
