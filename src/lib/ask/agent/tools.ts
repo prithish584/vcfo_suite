@@ -2,7 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 import type { AuthContext } from '@/auth/guards';
-import { createAskChangeset } from '@/db/repositories/ask-changesets';
+import { appendAskChangesetRows, createAskChangeset } from '@/db/repositories/ask-changesets';
 import { listMemoriesForPrompt, proposeMemory } from '@/db/repositories/ask-memories';
 import { listEngagements } from '@/db/repositories/engagements';
 import { actionsForRole } from '@/lib/actions/registry';
@@ -17,6 +17,7 @@ import { MY_DAY_TOOLS } from '@/lib/ask/tools/my-day';
 import { STAFF_TOOLS, type StaffData } from '@/lib/ask/tools/staff';
 import { STAFF_AREA_TOOLS } from '@/lib/ask/tools/staff-areas';
 import { connectorTools } from '@/lib/ask/tools/connectors';
+import type { ChangesetDraft } from '@/lib/ask/changeset/types';
 import type { AgentTool, AgentToolOutput } from './types';
 
 /**
@@ -98,8 +99,28 @@ export async function agentActions(ctx: AuthContext): Promise<AnyAction[]> {
   );
 }
 
+/** A batch card's title: the first change's title, and how many more the card holds. */
+export function batchTitle(first: string, count: number): string {
+  return count <= 1 ? first : `${first}, and ${count - 1} more change${count === 2 ? '' : 's'}`;
+}
+
+/**
+ * Every row names its client in its own target, so a card that later spans many clients still
+ * applies each row to the right one (`src/lib/ask/changeset/apply.ts`).
+ */
+function rowsWithClient(draft: ChangesetDraft): ChangesetDraft['rows'] {
+  const client = draft.engagementId;
+  return client ? draft.rows.map((r) => (typeof r.target.engagementId === 'string' ? r : { ...r, target: { ...r.target, engagementId: client } })) : draft.rows;
+}
+
 function actionTools(deps: AgentToolDeps, actions: readonly AnyAction[]): AgentTool[] {
   const { ctx } = deps;
+  /**
+   * The card this model turn's record changes (T2) go on. A turn that prepares a change for each of
+   * many clients makes one card the person accepts at once, not one card per client. An outward change
+   * (T3) names its own recipients, so it always gets a card of its own.
+   */
+  let batch: { turn: number; changesetId: string; firstTitle: string; count: number } | null = null;
   let options: Array<{ id: string; slug: string | null; companyName: string }> | null = null;
   const clients = async () => (options ??= (await listEngagements(ctx)).filter((r) => !r.deletedAt).map((r) => ({ id: r.id, slug: r.slug ?? null, companyName: r.companyName })));
   /** An id, a slug or a company name, resolved inside the person's own scope. */
@@ -126,7 +147,7 @@ function actionTools(deps: AgentToolDeps, actions: readonly AnyAction[]): AgentT
         description: `${action.description}${approval ? ' This only prepares a card: the person approves it before anything changes.' : ''} engagementId takes the client's id, slug or company name.`,
         input_schema: schema,
       },
-      async run(raw) {
+      async run(raw, call) {
         const input: Record<string, unknown> = { ...raw };
         let engagementId: string | null = null;
         if (typeof input.engagementId === 'string') {
@@ -145,17 +166,32 @@ function actionTools(deps: AgentToolDeps, actions: readonly AnyAction[]): AgentT
           const result = await action.execute(actx, parsed.data);
           return result.ok === false ? err(result.error) : ok(result.summary);
         }
-        const draft = await action.preview(actx, parsed.data);
-        if (!draft || draft.rows.length === 0) return ok('There is nothing to change.');
-        const contentHash = changesetHash(draft.rows.map((r) => ({ action: r.action, target: r.target, newValue: r.newValue })));
-        const changesetId = await createAskChangeset(ctx, {
-          draft,
-          contentHash,
-          conversationId: deps.conversationId,
-          runId: deps.runId,
-          expiresAt: new Date(deps.now.getTime() + deps.approvalHours * 3_600_000),
-        });
-        if (!changesetId) return err('That client is not available.');
+        const preview = await action.preview(actx, parsed.data);
+        if (!preview || preview.rows.length === 0) return ok('There is nothing to change.');
+        const draft: ChangesetDraft = { ...preview, rows: rowsWithClient(preview) };
+        const batchable = draft.tier === 'T2' && !draft.recipients?.length && call !== undefined;
+        let changesetId: string | null = null;
+        if (batchable && batch && batch.turn === call.turn) {
+          const count = batch.count + draft.rows.length;
+          const first = batch.firstTitle;
+          const added = await appendAskChangesetRows(ctx, batch.changesetId, draft.rows, deps.now, { title: () => batchTitle(first, count), engagementId: draft.engagementId });
+          if (added) {
+            batch.count = count;
+            changesetId = batch.changesetId;
+          }
+        }
+        if (!changesetId) {
+          const contentHash = changesetHash(draft.rows.map((r) => ({ action: r.action, target: r.target, newValue: r.newValue })));
+          changesetId = await createAskChangeset(ctx, {
+            draft,
+            contentHash,
+            conversationId: deps.conversationId,
+            runId: deps.runId,
+            expiresAt: new Date(deps.now.getTime() + deps.approvalHours * 3_600_000),
+          });
+          if (!changesetId) return err('That client is not available.');
+          if (batchable) batch = { turn: call.turn, changesetId, firstTitle: draft.title, count: draft.rows.length };
+        }
         const held = draft.rows.find((r) => r.heldReason)?.heldReason;
         const line = held
           ? `I prepared this, but it cannot go yet: ${held}`

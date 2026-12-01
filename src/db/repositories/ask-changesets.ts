@@ -121,13 +121,27 @@ export async function appendAskChangesetRows(
   id: string,
   drafts: readonly ChangesetRowDraft[],
   now: Date,
-  opts: { title?: (rows: ReadonlyArray<{ action: string }>) => string } = {},
+  opts: {
+    title?: (rows: ReadonlyArray<{ action: string }>) => string;
+    /**
+     * The client the new rows are for (an agent batch). It must be one this person can reach. When it
+     * differs from the card's own client, the card becomes a many-client card (`engagementId` null),
+     * and each row's own `target.engagementId` is checked at the click.
+     */
+    engagementId?: string | null;
+  } = {},
 ): Promise<boolean> {
   assertAskRole(ctx);
   if (drafts.length === 0) return true;
+  let client: string | null = null;
+  if (opts.engagementId) {
+    const access = await assertEngagementAccess(ctx, opts.engagementId);
+    if (!access.ok) return false;
+    client = access.dbId;
+  }
   return db.transaction(async (tx) => {
     const [open] = await tx
-      .select({ id: askChangesets.id })
+      .select({ id: askChangesets.id, engagementId: askChangesets.engagementId })
       .from(askChangesets)
       .where(and(eq(askChangesets.id, id), eq(askChangesets.profileId, ctx.userId), eq(askChangesets.status, 'proposed'), gt(askChangesets.expiresAt, now)))
       .for('update')
@@ -155,8 +169,12 @@ export async function appendAskChangesetRows(
     );
     const rows = (await tx.select().from(askChangesetRows).where(eq(askChangesetRows.changesetId, id)).orderBy(asc(askChangesetRows.ordinal))).map(rowValuesAsText);
     const contentHash = changesetHash(rows.map((r) => ({ action: r.action, target: r.target as JsonValue, newValue: r.newValue as JsonValue })));
+    const widen = 'engagementId' in opts && open.engagementId !== null && client !== open.engagementId;
     // The title counts every row, so a card that gained rows from a reply says so.
-    await tx.update(askChangesets).set({ contentHash, ...(opts.title ? { title: opts.title(rows) } : {}) }).where(eq(askChangesets.id, id));
+    await tx
+      .update(askChangesets)
+      .set({ contentHash, ...(opts.title ? { title: opts.title(rows) } : {}), ...(widen ? { engagementId: null } : {}) })
+      .where(eq(askChangesets.id, id));
     return true;
   });
 }

@@ -3,6 +3,7 @@ import 'server-only';
 import type { AuthContext } from '@/auth/guards';
 import { stateByCode } from '@/data/labour-registers/states';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
+import { assertEngagementAccess } from '@/db/repositories/engagements';
 import {
   claimAskChangeset,
   getAskChangesetForDecision,
@@ -46,6 +47,43 @@ export function canDecideRow(found: Pick<ChangesetAccess, 'owner' | 'manager'>, 
 
 function actionContext(ctx: AuthContext, found: ChangesetAccess, now: Date): ActionContext {
   return { auth: ctx, engagementId: found.changeset.engagementId, conversationId: found.changeset.conversationId, runId: found.changeset.runId, now, via: 'ask' };
+}
+
+/** The client a row names in its own target, when it names one. */
+export function rowEngagementId(row: Pick<AskChangesetRowRow, 'target'>): string | null {
+  const id = row.target.engagementId;
+  return typeof id === 'string' && id ? id : null;
+}
+
+/**
+ * Each row runs for its own client. A card made for one client was checked against the person when
+ * it was read (`getAskChangesetForDecision`), and its rows run as that client, as before. A card for
+ * many clients (`engagementId` null) checks every row's client against the person who clicked, once
+ * per client, so a row for a client outside their scope is refused and never runs. A row's own id may
+ * be a slug or an app id, so it is resolved by the repository rather than compared as text.
+ * Returns the row's action context, or the reason it may not run.
+ */
+function rowScope(ctx: AuthContext, found: ChangesetAccess, now: Date) {
+  const checked = new Map<string, Promise<string | null>>();
+  return async (row: Pick<AskChangesetRowRow, 'target'>): Promise<{ actx: ActionContext; engagementId: string | null } | { refused: string }> => {
+    const own = rowEngagementId(row);
+    const base = actionContext(ctx, found, now);
+    const cardClient = found.changeset.engagementId;
+    if (cardClient || !own) return { actx: base, engagementId: cardClient };
+    if (!checked.has(own)) checked.set(own, assertEngagementAccess(ctx, own).then((a) => (a.ok ? a.dbId : null), () => null));
+    const dbId = await checked.get(own)!;
+    if (!dbId) return { refused: 'That client is not available to you.' };
+    return { actx: { ...base, engagementId: dbId }, engagementId: dbId };
+  };
+}
+
+/** One audit line per client a card touched: a many-client card writes one for each. */
+async function auditByClient(
+  ctx: AuthContext,
+  byClient: ReadonlyMap<string, number>,
+  event: (engagementId: string, count: number) => Parameters<typeof recordAuditEvent>[1],
+): Promise<void> {
+  for (const [engagementId, count] of byClient) if (count > 0) await recordAuditEvent(ctx, event(engagementId, count));
 }
 
 async function loadOpen(ctx: AuthContext, id: string, now: Date): Promise<ChangesetAccess> {
@@ -209,17 +247,19 @@ export async function decideChangeset(ctx: AuthContext, id: string, input: { con
     throw new ChangesetRefused('This card has already been decided, or it changed.');
   }
 
-  const actx = actionContext(ctx, found, now);
+  const scope = rowScope(ctx, found, now);
   const result: DecisionResult = { applied: 0, failed: 0, held: 0 };
   const statusById = new Map(found.rows.map((row) => [row.id, row.status]));
-  const fields: string[] = [];
+  const fields = new Map<string, string[]>();
   for (const row of wanted) {
-    const outcome = await applyRow(actx, row);
+    const scoped = await scope(row);
+    const outcome = 'refused' in scoped ? { patch: { status: 'failed', error: scoped.refused } } : await applyRow(scoped.actx, row);
     await updateAskChangesetRows(ctx, found, [{ id: row.id, patch: outcome.patch }]);
     statusById.set(row.id, outcome.patch.status!);
     if (outcome.patch.status === 'applied') {
       result.applied += 1;
-      fields.push(typeof row.target.fieldId === 'string' ? `${String(row.target.stepId)}/${row.target.fieldId}` : `${row.action}:${row.label}`);
+      const client = 'refused' in scoped ? null : scoped.engagementId;
+      if (client) fields.set(client, [...(fields.get(client) ?? []), typeof row.target.fieldId === 'string' ? `${String(row.target.stepId)}/${row.target.fieldId}` : `${row.action}:${row.label}`]);
     } else if (outcome.patch.status === 'held') result.held += 1;
     else result.failed += 1;
   }
@@ -227,15 +267,13 @@ export async function decideChangeset(ctx: AuthContext, id: string, input: { con
   const remaining = [...statusById.values()].some((status) => OPEN_ROW.has(status) || status === 'failed');
   const status = result.applied === 0 ? (found.changeset.status === 'proposed' ? 'proposed' : 'partly_applied') : remaining ? 'partly_applied' : 'applied';
   await setAskChangesetStatus(ctx, found, status, result.applied > 0 ? { appliedAt: now } : {});
-  if (found.changeset.engagementId && result.applied > 0) {
-    await recordAuditEvent(ctx, {
-      engagementId: found.changeset.engagementId,
-      action: 'ask.changeset.applied',
-      summary: `Applied ${result.applied} change${result.applied === 1 ? '' : 's'} from an Ask VCFO card`,
-      metadata: { via: 'ask', changesetId: id, runId: found.changeset.runId, fields },
-      result: 'ok',
-    });
-  }
+  await auditByClient(ctx, new Map([...fields].map(([client, list]) => [client, list.length])), (engagementId, count) => ({
+    engagementId,
+    action: 'ask.changeset.applied',
+    summary: `Applied ${count} change${count === 1 ? '' : 's'} from an Ask VCFO card`,
+    metadata: { via: 'ask', changesetId: id, runId: found.changeset.runId, fields: fields.get(engagementId) ?? [] },
+    result: 'ok',
+  }));
   return result;
 }
 
@@ -279,15 +317,24 @@ export async function undoChangeset(ctx: AuthContext, id: string): Promise<{ und
   const found = await getAskChangesetForDecision(ctx, id);
   if (!found) throw new ChangesetRefused('This card is not available.', 404);
   if (!found.owner && found.changeset.decidedById !== ctx.userId) throw new ChangesetRefused('Only the person who saved this can undo it.', 403);
-  const actx = actionContext(ctx, found, now);
+  const scope = rowScope(ctx, found, now);
   const kept: string[] = [];
+  const undoneByClient = new Map<string, number>();
   let undone = 0;
   for (const row of [...found.rows].reverse()) {
     if (row.status !== 'applied' || row.undoData == null) continue;
+    const scoped = await scope(row);
     const action = await getAction(row.action);
-    const outcome = action?.undo ? await action.undo(actx, row.undoData) : { ok: false as const, error: 'This row cannot be undone.' };
+    const outcome =
+      'refused' in scoped
+        ? { ok: false as const, error: scoped.refused }
+        : action?.undo
+          ? await action.undo(scoped.actx, row.undoData)
+          : { ok: false as const, error: 'This row cannot be undone.' };
     if (outcome.ok === true) {
       undone += 1;
+      const client = 'refused' in scoped ? null : scoped.engagementId;
+      if (client) undoneByClient.set(client, (undoneByClient.get(client) ?? 0) + 1);
       await updateAskChangesetRows(ctx, found, [{ id: row.id, patch: { status: 'undone' } }]);
     } else {
       kept.push(`${row.label}: ${outcome.error}`);
@@ -296,14 +343,12 @@ export async function undoChangeset(ctx: AuthContext, id: string): Promise<{ und
   }
   if (undone === 0 && kept.length === 0) throw new ChangesetRefused('Nothing on this card has been saved.');
   if (kept.length === 0) await setAskChangesetStatus(ctx, found, 'undone', { undoneAt: now });
-  if (found.changeset.engagementId && undone > 0) {
-    await recordAuditEvent(ctx, {
-      engagementId: found.changeset.engagementId,
-      action: 'ask.changeset.undone',
-      summary: `Undid ${undone} value${undone === 1 ? '' : 's'} saved from an Ask VCFO card`,
-      metadata: { via: 'ask', changesetId: id, runId: found.changeset.runId },
-      result: 'ok',
-    });
-  }
+  await auditByClient(ctx, undoneByClient, (engagementId, count) => ({
+    engagementId,
+    action: 'ask.changeset.undone',
+    summary: `Undid ${count} value${count === 1 ? '' : 's'} saved from an Ask VCFO card`,
+    metadata: { via: 'ask', changesetId: id, runId: found.changeset.runId },
+    result: 'ok',
+  }));
   return { undone, kept };
 }

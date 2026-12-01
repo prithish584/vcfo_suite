@@ -41,7 +41,8 @@ export interface AgentTool {
   definition: LlmTool;
   /** The registry name for an action tool (`tasks.create`); the tool name otherwise. */
   source: string;
-  run(input: Record<string, unknown>): Promise<AgentToolOutput>;
+  /** `call.turn` is the model turn that asked for this call, so the action tools can batch a turn's writes onto one card. */
+  run(input: Record<string, unknown>, call?: { turn: number }): Promise<AgentToolOutput>;
 }
 
 /** The loop's own memory between invocations. Plain JSON, so it survives an Inngest step and a redeploy. */

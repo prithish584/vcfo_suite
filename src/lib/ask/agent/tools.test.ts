@@ -6,13 +6,17 @@ import type { AnyAction } from '@/lib/actions/types';
 const proposeMemory = vi.fn();
 const listMemoriesForPrompt = vi.fn();
 const createAskChangeset = vi.fn();
+const appendAskChangesetRows = vi.fn();
 const lockAskRun = vi.fn();
 const actionsForRole = vi.fn();
 vi.mock('@/db/repositories/ask-memories', () => ({
   proposeMemory: (...a: unknown[]) => proposeMemory(...a),
   listMemoriesForPrompt: (...a: unknown[]) => listMemoriesForPrompt(...a),
 }));
-vi.mock('@/db/repositories/ask-changesets', () => ({ createAskChangeset: (...a: unknown[]) => createAskChangeset(...a) }));
+vi.mock('@/db/repositories/ask-changesets', () => ({
+  createAskChangeset: (...a: unknown[]) => createAskChangeset(...a),
+  appendAskChangesetRows: (...a: unknown[]) => appendAskChangesetRows(...a),
+}));
 vi.mock('@/db/repositories/ask-runs', () => ({ lockAskRun: (...a: unknown[]) => lockAskRun(...a) }));
 vi.mock('@/db/repositories/engagements', () => ({
   listEngagements: async () => [
@@ -72,6 +76,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   actionsForRole.mockResolvedValue([task, legal, draftEmail, fetch]);
   createAskChangeset.mockResolvedValue('33333333-3333-4333-8333-333333333333');
+  appendAskChangesetRows.mockResolvedValue(true);
   proposeMemory.mockResolvedValue({ id: 'm1', status: 'proposed' });
   listMemoriesForPrompt.mockResolvedValue([
     { id: 'a', kind: 'rule', scope: 'firm', text: 'Always attach the NOC with the address proof.' },
@@ -133,6 +138,46 @@ describe('buildAgentTools', () => {
     expect(createAskChangeset).toHaveBeenCalledTimes(2);
     // The run is not locked to the first client any more.
     expect(lockAskRun).not.toHaveBeenCalled();
+  });
+
+  it('puts one turn\'s record changes for many clients on one card, and starts a new card the next turn', async () => {
+    const TRIAL = '22222222-2222-4222-8222-222222222222';
+    const tool = await byName(lead, 'do_tasks_create');
+    const first = await tool.run({ engagementId: 'routeware', value: 'Collect the NOC' }, { turn: 1 });
+    const second = await tool.run({ engagementId: 'trial', value: 'Collect the NOC' }, { turn: 1 });
+    expect(second.approval?.changesetId).toBe(first.approval?.changesetId);
+    expect(createAskChangeset).toHaveBeenCalledTimes(1);
+    // The second client's row joins the same card, names its own client, and the card's title counts it.
+    const [, cardId, rows, , opts] = appendAskChangesetRows.mock.calls[0]!;
+    expect(cardId).toBe(first.approval?.changesetId);
+    expect(rows.map((r: { target: { engagementId: string } }) => r.target.engagementId)).toEqual([TRIAL]);
+    expect(opts.engagementId).toBe(TRIAL);
+    expect(opts.title()).toBe('New task, and 1 more change');
+
+    createAskChangeset.mockResolvedValueOnce('44444444-4444-4444-8444-444444444444');
+    const later = await tool.run({ engagementId: 'trial', value: 'File the form' }, { turn: 2 });
+    expect(later.approval?.changesetId).toBe('44444444-4444-4444-8444-444444444444');
+    expect(appendAskChangesetRows).toHaveBeenCalledTimes(1);
+  });
+
+  it('makes a new card when the batch card can no longer take rows', async () => {
+    const tool = await byName(lead, 'do_tasks_create');
+    await tool.run({ engagementId: 'routeware', value: 'Collect the NOC' }, { turn: 1 });
+    appendAskChangesetRows.mockResolvedValueOnce(false);
+    await tool.run({ engagementId: 'trial', value: 'Collect the NOC' }, { turn: 1 });
+    expect(createAskChangeset).toHaveBeenCalledTimes(2);
+  });
+
+  it('stamps the card\'s client on a row that does not name one', async () => {
+    const preview = vi.mocked(task.preview);
+    preview.mockImplementationOnce((async (_a: unknown, input: { engagementId: string; value: string }) => ({
+      title: 'New task',
+      tier: 'T2' as const,
+      engagementId: input.engagementId,
+      rows: [{ action: 'tasks.create', target: {}, label: 'Task', oldValue: null, newValue: input.value, displayOld: '', displayNew: input.value, checks: [], sensitive: false, source: { kind: 'message' as const } }],
+    })) as never);
+    await (await byName(lead, 'do_tasks_create')).run({ engagementId: 'routeware', value: 'Collect the NOC' }, { turn: 1 });
+    expect(createAskChangeset.mock.calls[0]![1].draft.rows[0].target).toEqual({ engagementId: ROUTEWARE });
   });
 
   it('returns the schema errors to the model instead of guessing', async () => {

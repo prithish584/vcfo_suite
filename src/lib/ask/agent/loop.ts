@@ -142,7 +142,7 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
       }
       let output;
       try {
-        output = await tool.run((use.input ?? {}) as Record<string, unknown>);
+        output = await tool.run((use.input ?? {}) as Record<string, unknown>, { turn: state.turns });
       } catch (error) {
         console.warn('[ask-agent] tool failed', use.name, error instanceof Error ? error.message : error);
         output = { content: 'The tool failed.', isError: true };
