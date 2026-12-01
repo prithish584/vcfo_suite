@@ -6,6 +6,8 @@ import type { AuthContext } from '@/auth/guards';
 import { ledgerKey } from '@/lib/mis/model';
 import { parseTallyTrialBalance, TbImportError } from '@/lib/mis/tb/parse-tally-tb';
 import { matchTimesheet } from '@/lib/mis/timesheet/match';
+import { parseClientRevenue, SalesImportError } from '@/lib/mis/sales/parse-client-revenue';
+import { periodDates } from '@/lib/mis/tb/parse-tally-tb';
 import { parseEntomoTimesheet, TimesheetImportError } from '@/lib/mis/timesheet/parse-entomo';
 import { putObject } from '@/storage/s3';
 import { columnsOf, masterOf } from './master';
@@ -18,7 +20,7 @@ import { ensureMonth, invalid, MONTH, notFound, scopedBook, UUID } from './share
  * it aside. The dashboard reads only the applied trial balance and the applied timesheet.
  */
 
-export type UploadKind = 'tb' | 'timesheet';
+export type UploadKind = 'tb' | 'timesheet' | 'sales';
 export type UploadRow = typeof misUploads.$inferSelect;
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -36,18 +38,20 @@ export type StagedUpload = {
   sheets?: Array<{ name: string; month: string | null }>;
 };
 
-function storageKey(bookId: string, month: string, uploadId: string): string {
-  return `mis/${bookId}/${month}/${uploadId}.xlsx`;
+function storageKey(bookId: string, month: string, uploadId: string, ext = 'xlsx'): string {
+  return `mis/${bookId}/${month}/${uploadId}.${ext}`;
 }
+
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 function checkFile(bytes: Uint8Array) {
   if (bytes.length === 0) throw invalid('file_required');
   if (bytes.length > MAX_UPLOAD_BYTES) throw invalid('too_large');
 }
 
-async function insertUpload(values: typeof misUploads.$inferInsert, bytes: Uint8Array): Promise<UploadRow> {
+async function insertUpload(values: typeof misUploads.$inferInsert, bytes: Uint8Array, contentType = XLSX_TYPE): Promise<UploadRow> {
   const [upload] = await db.insert(misUploads).values(values).returning();
-  await putObject(upload.storageKey, bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  await putObject(upload.storageKey, bytes, contentType);
   return upload;
 }
 
@@ -145,6 +149,45 @@ export async function stageTimesheetUpload(
     newColumns: match.newColumns,
     sheets: t.sheets,
   };
+}
+
+/**
+ * Reads the month's sales file (a Tally sales register or a Zoho Books sales export) and stages it.
+ * Revenue per client is kept in the upload's stats; the dashboard sets it beside the entomo staff
+ * cost (src/lib/mis/clients.ts). The month is the one on screen, or the Tally period's last month.
+ */
+export async function stageSalesUpload(ctx: AuthContext, bookId: string, file: { fileName: string; bytes: Uint8Array; month?: string }): Promise<StagedUpload> {
+  const { book } = await scopedBook(ctx, bookId);
+  checkFile(file.bytes);
+  let sales;
+  try {
+    sales = await parseClientRevenue(file.bytes);
+  } catch (e) {
+    if (e instanceof SalesImportError) throw invalid(e.code);
+    throw e;
+  }
+  const periodMonth = sales.periodText ? periodDates(sales.periodText).to?.slice(0, 7) : undefined;
+  const month = file.month ?? periodMonth;
+  if (!month || !MONTH.test(month)) throw invalid('month_required');
+  const m = await ensureMonth(book.id, month);
+  const id = crypto.randomUUID();
+  const csv = !/\.xlsx?$/i.test(file.fileName) && /\.csv$/i.test(file.fileName);
+  const stats: MisUploadStats = {
+    rows: sales.rows,
+    periodText: sales.periodText,
+    sheetName: sales.sheetName,
+    revenueSource: sales.source,
+    parties: sales.parties,
+    total: sales.total,
+    warnings: sales.warnings.slice(0, 20),
+    source: sales.source === 'zoho' ? 'zoho' : 'upload',
+  };
+  const upload = await insertUpload(
+    { id, bookId: book.id, monthId: m.id, kind: 'sales', fileName: file.fileName.slice(0, 200), storageKey: storageKey(book.id, month, id, csv ? 'csv' : 'xlsx'), sheetName: sales.sheetName, stats, uploadedBy: ctx.userId },
+    file.bytes,
+    csv ? 'text/csv' : XLSX_TYPE,
+  );
+  return { upload, month };
 }
 
 async function scopedUpload(ctx: AuthContext, uploadId: string): Promise<UploadRow> {

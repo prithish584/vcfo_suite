@@ -89,6 +89,19 @@ describe('createBook', () => {
     expect(v).toMatchObject({ orgName: 'Acme', managerUserId: 'user-manager', createdBy: 'user-manager' });
   });
 
+  it("starts with SBC's four service lines and the Corporate pool", async () => {
+    state.results = [[book('user-manager')]];
+    await repo.createBook(ctx('manager'), { orgName: 'Acme' });
+    const lines = calls.filter((c) => c.op === 'insert')[1].values as Array<{ code: string; name: string; kind: string }>;
+    expect(lines.map((l) => [l.code, l.name, l.kind])).toEqual([
+      ['BSS', 'Business Support Services', 'line'],
+      ['TA', 'Talent Acquisition', 'line'],
+      ['RE', 'Real Estate', 'line'],
+      ['Consulting', 'Consulting', 'line'],
+      ['Corporate', 'Corporate', 'overhead_pool'],
+    ]);
+  });
+
   it('a firm-wide admin may name the manager', async () => {
     state.results = [[book(OTHER_USER)]];
     await repo.createBook(ctx('admin'), { orgName: 'Acme', managerUserId: OTHER_USER, firstMonth: '2026-04' });

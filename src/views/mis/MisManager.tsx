@@ -16,7 +16,9 @@ import { closingMonth, monthLabel } from './format';
 import { MIS_TABS, type MisTab } from './tabs';
 import { EmployeesTab } from './employees/EmployeesTab';
 import { SalariesTab } from './salaries/SalariesTab';
+import type { StagedUploadDto } from '@/lib/mis/wire';
 import { PublishBar } from './PublishBar';
+import { UploadMenu } from './uploads/UploadMenu';
 import { TeamDialog } from './team/TeamDialog';
 import { DeleteBookDialog } from './DeleteBookDialog';
 import { SentTab } from './sent/SentTab';
@@ -54,6 +56,16 @@ export function MisManager({ shellBase }: { shellBase: string }) {
   const canStart = books.data?.canStart ?? !shellBase.startsWith('/app/lead');
   const [team, setTeam] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // The file just uploaded from the header; it is shown, with Discard or Apply, on the Dashboard.
+  // It belongs to the book it was uploaded to, so switching client hides it; switching month keeps
+  // it, as "Open <month>" on a file for another month expects.
+  const [upload, setUpload] = useState<{ bookId: string; staged: StagedUploadDto } | null>(null);
+  const staged = upload && upload.bookId === bookId ? upload.staged : null;
+  const setStaged = (s: StagedUploadDto | null) => setUpload(s && bookId ? { bookId, staged: s } : null);
+  const onStaged = (s: StagedUploadDto) => {
+    setStaged(s);
+    if (tab !== 'dashboard') go({ tab: 'dashboard' });
+  };
 
   if (books.isLoading) return <div className="p-4 md:p-6" />;
   if (!list.length) {
@@ -92,6 +104,7 @@ export function MisManager({ shellBase }: { shellBase: string }) {
           className="h-control-sm rounded-md border-1.5 border-line-strong bg-surface-raised px-2 text-[13px] font-medium text-ink"
         />
         <span className="text-[13px] text-ink-muted">{monthLabel(month)}</span>
+        {bookId ? <UploadMenu bookId={bookId} month={month} onStaged={onStaged} /> : null}
         {bookId ? <PublishBar bookId={bookId} month={month} /> : status}
         {books.data?.managesTeam ? (
           <>
@@ -112,7 +125,7 @@ export function MisManager({ shellBase }: { shellBase: string }) {
 
       <SpectrumTabs label="MIS" variant="underline" items={MIS_TABS} value={tab} onChange={(k) => go({ tab: k })} />
 
-      {bookId ? <TabBody tab={tab} bookId={bookId} month={month} onOpenMonth={(m) => go({ month: m })} /> : null}
+      {bookId ? <TabBody tab={tab} bookId={bookId} month={month} onOpenMonth={(m) => go({ month: m })} staged={staged} onStagedChange={setStaged} /> : null}
       <NewBookDialog open={creating} onOpenChange={setCreating} onCreated={(id) => go({ book: id })} />
       {bookId && deleting ? (
         <DeleteBookDialog book={{ id: bookId, orgName: list.find((b) => b.id === bookId)?.orgName ?? '' }} open={deleting} onOpenChange={setDeleting} onDeleted={() => go({ book: '' })} />
@@ -122,7 +135,21 @@ export function MisManager({ shellBase }: { shellBase: string }) {
   );
 }
 
-function TabBody({ tab, bookId, month, onOpenMonth }: { tab: MisTab; bookId: string; month: string; onOpenMonth: (m: string) => void }) {
+function TabBody({
+  tab,
+  bookId,
+  month,
+  onOpenMonth,
+  staged,
+  onStagedChange,
+}: {
+  tab: MisTab;
+  bookId: string;
+  month: string;
+  onOpenMonth: (m: string) => void;
+  staged: StagedUploadDto | null;
+  onStagedChange: (s: StagedUploadDto | null) => void;
+}) {
   switch (tab) {
     case 'salaries':
       return <SalariesTab bookId={bookId} month={month} />;
@@ -133,7 +160,7 @@ function TabBody({ tab, bookId, month, onOpenMonth }: { tab: MisTab; bookId: str
     case 'sent':
       return <SentTab bookId={bookId} month={month} />;
     default:
-      return <DashboardTab bookId={bookId} month={month} onOpenMonth={onOpenMonth} />;
+      return <DashboardTab bookId={bookId} month={month} onOpenMonth={onOpenMonth} staged={staged} onStagedChange={onStagedChange} />;
   }
 }
 

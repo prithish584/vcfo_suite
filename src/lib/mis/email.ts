@@ -1,6 +1,6 @@
 import { emailColor, emailLabel, emailParagraph, escapeHtml, renderEmailDocument } from '@/lib/email/email-layout';
 import { SPECTRUM_EMAIL_FONTS } from '@/lib/email/spectrum-email-tokens';
-import { misEmailSubject, monthLabel, pct, short } from './format';
+import { exact, misEmailSubject, monthLabel, pct } from './format';
 
 export { misEmailSubject };
 import type { MisSnapshot, NoteCategory } from './model';
@@ -18,7 +18,6 @@ export const DEFAULT_EMAIL_PARTS: MisEmailParts = { kpis: true, lines: true, cus
 export type BuiltMisEmail = { subject: string; html: string; text: string };
 
 const SANS = SPECTRUM_EMAIL_FONTS.sans;
-const LAKH = (n: number) => (n / 1e5).toFixed(1);
 const CATEGORY: Record<NoteCategory, string> = { margin: 'Margin', lines: 'Service lines', customers: 'Customers', salaries: 'Salaries', cash: 'Cash', checks: 'Checks', tax: 'Tax', other: 'Other' };
 
 type Col = { label: string; num?: boolean };
@@ -45,10 +44,10 @@ function table(cols: Col[], rows: Array<{ cells: string[]; bold?: boolean; loss?
 
 function kpiTiles(s: MisSnapshot): string {
   const tiles = [
-    ['Revenue', short(s.statement.revenue)],
-    ['EBITDA', short(s.statement.ebitda)],
+    ['Revenue', exact(s.statement.revenue)],
+    ['EBITDA', exact(s.statement.ebitda)],
     ['EBITDA %', pct(s.statement.ebitdaPct)],
-    ['Cash', short(s.statement.cashClosing)],
+    ['Cash', exact(s.statement.cashClosing)],
   ];
   const cells = tiles
     .map(
@@ -61,9 +60,9 @@ function kpiTiles(s: MisSnapshot): string {
 
 function lineRows(s: MisSnapshot) {
   const st = s.statement;
-  const rows = st.lines.map((l) => ({ cells: [l.name, LAKH(l.revenue), LAKH(l.ebitda), l.revenue ? pct(l.ebitdaPct) : '–'], loss: l.ebitda < 0 }));
-  if (Math.abs(st.unallocatedOverheads) >= 0.5) rows.push({ cells: ['Corporate OH (not allocated)', '–', LAKH(-st.unallocatedOverheads), ''], loss: true });
-  return [...rows, { cells: ['Total', LAKH(st.revenue), LAKH(st.ebitda), pct(st.ebitdaPct)], bold: true, loss: false }];
+  const rows = st.lines.map((l) => ({ cells: [l.name, exact(l.revenue), exact(l.ebitda), l.revenue ? pct(l.ebitdaPct, 2) : '–'], loss: l.ebitda < 0 }));
+  if (Math.abs(st.unallocatedOverheads) >= 0.5) rows.push({ cells: ['Corporate OH (not allocated)', '–', exact(-st.unallocatedOverheads), ''], loss: true });
+  return [...rows, { cells: ['Total', exact(st.revenue), exact(st.ebitda), pct(st.ebitdaPct, 2)], bold: true, loss: false }];
 }
 
 function topCustomers(s: MisSnapshot) {
@@ -86,25 +85,25 @@ export function buildMisEmail(s: MisSnapshot, opts: { parts?: Partial<MisEmailPa
   }
   if (parts.kpis) {
     html.push(kpiTiles(s));
-    text.push(`Revenue ${short(s.statement.revenue)} | EBITDA ${short(s.statement.ebitda)} | EBITDA % ${pct(s.statement.ebitdaPct)} | Cash ${short(s.statement.cashClosing)}`, '');
+    text.push(`Revenue ${exact(s.statement.revenue)} | EBITDA ${exact(s.statement.ebitda)} | EBITDA % ${pct(s.statement.ebitdaPct)} | Cash ${exact(s.statement.cashClosing)}`, '');
   }
   if (parts.lines && s.statement.lines.length) {
     const rows = lineRows(s);
-    html.push(emailLabel('Service lines (₹ lakh)'), table([{ label: 'Line' }, { label: 'Revenue', num: true }, { label: 'EBITDA', num: true }, { label: 'EBITDA %', num: true }], rows));
+    html.push(emailLabel('Service lines'), table([{ label: 'Line' }, { label: 'Revenue', num: true }, { label: 'EBITDA', num: true }, { label: 'EBITDA %', num: true }], rows));
     text.push('SERVICE LINES (Rs lakh)', ...rows.map((r) => r.cells.filter(Boolean).join('  ')), '');
   }
   const customers = topCustomers(s);
   if (parts.customers && customers.length) {
-    html.push(emailLabel('Top customers by staff cost'), emailParagraph(escapeHtml(customers.map((c) => `${c.customer} ${short(c.cost)}`).join(' | '))));
-    text.push('TOP CUSTOMERS BY STAFF COST', customers.map((c) => `${c.customer} ${short(c.cost)}`).join(' | '), '');
+    html.push(emailLabel('Top customers by staff cost'), emailParagraph(escapeHtml(customers.map((c) => `${c.customer} ${exact(c.cost)}`).join(' | '))));
+    text.push('TOP CUSTOMERS BY STAFF COST', customers.map((c) => `${c.customer} ${exact(c.cost)}`).join(' | '), '');
   }
   if (parts.salary && s.salary) {
     const sal = s.salary;
     const rows = [
       { cells: ['People', String(sal.employees)] },
-      { cells: ['Gross salaries', short(sal.gross)] },
+      { cells: ['Gross salaries', exact(sal.gross)] },
       { cells: ['Hours on customers', `${Math.round(sal.billableHours).toLocaleString('en-IN')} of ${Math.round(sal.hours).toLocaleString('en-IN')} h`] },
-      { cells: ['Not on any customer', short(sal.unallocated)] },
+      { cells: ['Not on any customer', exact(sal.unallocated)] },
     ];
     html.push(emailLabel('Salaries'), table([{ label: '' }, { label: '', num: true }], rows));
     text.push('SALARIES', ...rows.map((r) => r.cells.join(': ')), '');

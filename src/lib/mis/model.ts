@@ -214,6 +214,42 @@ export type MisSnapshot = {
   salary: SalarySummary | null;
   checks: Check[];
   notes: Array<{ category: NoteCategory; flag: NoteFlag; text: string }>;
+  /**
+   * Client level revenue (owner, 1 Dec 2026): each client's revenue from the month's sales file
+   * (a Tally sales register or a Zoho Books "Sales by Customer" export), set beside the hours and
+   * staff cost the entomo split gives it. Absent on versions published before it existed, and null
+   * when the month has neither a sales file nor a timesheet.
+   */
+  clients?: ClientRevenue | null;
+  /** Last month's P&L headlines, for the "vs last month" column; absent on older versions and in a book's first month. */
+  previousPnl?: OrgPnl | null;
+};
+
+/** The organisation's P&L headlines (src/lib/mis/sections.ts, `orgPnl`). */
+export type OrgPnl = { revenue: number; direct: number; overheads: number; ebitda: number; otherIncome: number; depInt: number; tax: number; pat: number };
+
+/** Where a month's client revenue came from. */
+export type RevenueSource = 'tally' | 'zoho';
+
+/** One client in the client level section. A side the month has no file for is null. */
+export type ClientRow = {
+  customer: string;
+  /** Revenue without GST from the sales file, or null when there is no sales file or the client is not in it. */
+  revenue: number | null;
+  /** Hours and staff cost from the entomo split, or null when the client has no timesheet time. */
+  hours: number | null;
+  cost: number | null;
+  /** revenue − cost, when both are known. */
+  margin: number | null;
+};
+
+export type ClientRevenue = {
+  /** null when the month has no sales file, so only hours and staff cost are known. */
+  source: RevenueSource | null;
+  /** Total revenue in the sales file, or null without one. */
+  revenue: number | null;
+  /** Clients, highest revenue first (highest staff cost first without a sales file). */
+  rows: ClientRow[];
 };
 
 export type MisSettings = {

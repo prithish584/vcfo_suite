@@ -30,6 +30,8 @@ export type TallyRow = {
   clientName: string;
   gstin: string | null;
   amountInr: number;
+  /** The Value column: the invoice before GST, or null when the export has no Value column. MIS reads it as revenue; receivables do not use it. */
+  valueInr?: number | null;
   /** 1-based row in the worksheet, for warnings. */
   sourceRow: number;
 };
@@ -77,6 +79,7 @@ const COLUMNS = {
   voucherNo: ['voucherno', 'vouchernumber'],
   gstin: ['gstinuin', 'gstin'],
   grossTotal: ['grosstotal'],
+  value: ['value'],
 } as const;
 
 type ColumnKey = keyof typeof COLUMNS;
@@ -89,6 +92,8 @@ export function amountOf(v: ExcelJS.CellValue): number | null {
   const n = Number(s.replace(/(Dr|Cr)$/i, ''));
   return Number.isFinite(n) ? n : null;
 }
+
+const valueOf = (n: number | null) => (n === null ? null : Math.round(n * 100) / 100);
 
 export const PERIOD = /\d{1,2}-[A-Za-z]{3}-\d{2,4}\s+to\s+\d{1,2}-[A-Za-z]{3}-\d{2,4}/i;
 
@@ -191,6 +196,7 @@ export async function parseTallySalesRegister(input: Uint8Array | ArrayBuffer): 
         clientName,
         gstin: gstin || null,
         amountInr: Math.round(amount * 100) / 100,
+        valueInr: valueOf(amountOf(cell(row, col.value))),
         sourceRow: r,
       });
     }

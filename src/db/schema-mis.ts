@@ -16,7 +16,7 @@
  *  - mis_report_heads       — the P&L heads, each with a type and a service line.
  *  - mis_ledger_map         — Tally ledger → report head, remembered across months.
  *  - mis_months             — one row per book and month: Tally net profit, check notes, notes job.
- *  - mis_uploads            — every uploaded file (trial balance or entomo timesheet) and its state.
+ *  - mis_uploads            — every uploaded file (trial balance, entomo timesheet or sales file) and its state.
  *  - mis_tb_lines           — the ledgers of a trial balance upload.
  *  - mis_employees          — the employee master: code, department, fixed service line, sub-line.
  *  - mis_employee_aliases   — names an employee appears under in uploads.
@@ -188,6 +188,10 @@ export type MisUploadStats = {
   warnings?: string[];
   /** Where the file came from: an entomo or Tally file a person uploaded (`upload`), or a sheet from Zoho, uploaded as a Zoho export or fetched by Sync from Zoho (`zoho`). */
   source?: 'upload' | 'zoho';
+  /** Sales file (kind `sales`): which system wrote it, and the revenue per client before GST. Kept here, not in a table of its own, so client revenue needs no migration. */
+  revenueSource?: 'tally' | 'zoho';
+  parties?: Array<{ name: string; revenue: number }>;
+  total?: number;
 };
 
 export const misUploads = pgTable(
@@ -200,7 +204,7 @@ export const misUploads = pgTable(
     monthId: uuid('month_id')
       .notNull()
       .references(() => misMonths.id, { onDelete: 'cascade' }),
-    /** tb | timesheet. */
+    /** tb | timesheet | sales (the month's sales file, for client revenue). */
     kind: text('kind').notNull(),
     fileName: text('file_name').notNull(),
     /** The file as uploaded, in S3 (`mis/<bookId>/<month>/<uploadId>.xlsx`). */

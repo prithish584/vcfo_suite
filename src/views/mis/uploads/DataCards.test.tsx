@@ -1,14 +1,19 @@
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { StagedUploadDto } from '@/lib/mis/wire';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 /**
- * The "Data for <month>" strip on the Dashboard: one row per kind of file with its buttons, the
- * staged result with Apply, the set-up-once cards and the month's files. `fetch` is stubbed.
+ * The header's "Upload data" menu and the Dashboard cards it feeds: the staged result with Apply,
+ * the set-up-once cards and the month's files. Rendered together, sharing the staged file the way
+ * the MIS page does. `fetch` is stubbed.
  */
 
-vi.mock('@/lib/toast-errors', () => ({ toastError: vi.fn(), toastSuccess: vi.fn() }));
-const { DataStrip } = await import('./DataStrip');
+const toast = vi.hoisted(() => ({ toastError: vi.fn(), toastSuccess: vi.fn() }));
+vi.mock('@/lib/toast-errors', () => toast);
+const { DataCards } = await import('./DataCards');
+const { UploadMenu } = await import('./UploadMenu');
 
 const LINE = { id: 'l1', code: 'TA', name: 'TA', kind: 'line', sort: 0 };
 const HEAD = { id: 'h1', name: 'Legal & Professional', type: 'overhead', serviceLineId: null, sort: 0 };
@@ -52,13 +57,28 @@ function stub(draftOver: object = {}, extra?: (url: string, init?: RequestInit) 
 
 const onOpenMonth = vi.fn();
 
+function Harness() {
+  const [staged, setStaged] = useState<StagedUploadDto | null>(null);
+  return (
+    <>
+      <UploadMenu bookId="b1" month="2026-04" onStaged={setStaged} />
+      <DataCards bookId="b1" month="2026-04" staged={staged} onStagedChange={setStaged} onOpenMonth={onOpenMonth} />
+    </>
+  );
+}
+
 function renderStrip() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <DataStrip bookId="b1" month="2026-04" onOpenMonth={onOpenMonth} />
+      <Harness />
     </QueryClientProvider>,
   );
+}
+
+/** Opens the Upload data menu the way a keyboard does (jsdom has no pointer events for Radix). */
+async function openMenu() {
+  fireEvent.keyDown(await screen.findByRole('button', { name: /Upload data/ }), { key: 'Enter' });
 }
 
 const posted = () => calls.find((c) => c.method === 'POST' && c.url.endsWith('/uploads'))?.body as FormData | undefined;
@@ -68,21 +88,33 @@ afterEach(() => {
   onOpenMonth.mockReset();
 });
 
-describe('DataStrip', () => {
-  it('has a timesheet row and a trial balance row with their buttons, and names the applied files', async () => {
+describe('Upload data and the cards it raises', () => {
+  it('one menu holds every upload, grouped by kind, each group naming the applied file', async () => {
     stub({
       uploads: {
         tb: null,
         timesheet: { id: 't1', kind: 'timesheet', fileName: 'entomo Apr.xlsx', sheetName: 'APR', status: 'applied', stats: { rows: 2 }, createdAt: '', appliedAt: '' },
+        sales: null,
       },
     });
     renderStrip();
-    expect(await screen.findByText('Data for Apr-26')).toBeTruthy();
-    for (const name of ['Upload entomo', 'Upload Zoho export', 'Upload Tally']) expect(screen.getByRole('button', { name })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Sync from Zoho/ })).toBeTruthy();
-    expect(screen.getByText('Automatic sync: coming later')).toBeTruthy();
-    expect(await screen.findByText('entomo Apr.xlsx')).toBeTruthy();
-    expect(screen.getByText('Nothing yet')).toBeTruthy();
+    await openMenu();
+    for (const name of ['Upload entomo', 'Upload Zoho export', 'Sync from Zoho', 'Upload Tally$', 'Upload Tally sales register', 'Upload Zoho sales export', 'Files this month'])
+      expect(await screen.findByRole('menuitem', { name: new RegExp(`^${name}`) })).toBeTruthy();
+    expect(await screen.findByText('✓ entomo Apr.xlsx')).toBeTruthy();
+    expect(screen.getAllByText('Nothing yet')).toHaveLength(2);
+    expect(screen.queryByText(/Data for/)).toBeNull();
+  });
+
+  it('Client revenue takes a Tally sales register or a Zoho export for the page month', async () => {
+    stub();
+    renderStrip();
+    const zoho = (await screen.findByLabelText('Choose Zoho Books sales export')) as HTMLInputElement;
+    expect(zoho.accept).toBe('.xlsx,.xls,.csv');
+    fireEvent.change(zoho, { target: { files: [new File(['x'], 'sales.csv')] } });
+    await waitFor(() => expect(posted()?.get('kind')).toBe('sales'));
+    expect(posted()!.get('month')).toBe('2026-04');
+    expect(posted()!.get('source')).toBeNull();
   });
 
   it('uploads a trial balance from Upload Tally, shows what it found, and applies it', async () => {
@@ -112,14 +144,6 @@ describe('DataStrip', () => {
     fireEvent.change(await screen.findByLabelText('Choose Zoho export'), { target: { files: [new File(['x'], 'zoho.xlsx')] } });
     await waitFor(() => expect(posted()).toBeTruthy());
     expect([posted()!.get('kind'), posted()!.get('month'), posted()!.get('source')]).toEqual(['timesheet', '2026-04', 'zoho']);
-  });
-
-  it('a file dropped on the trial balance row is uploaded as a trial balance', async () => {
-    stub();
-    renderStrip();
-    await screen.findByText('Data for Apr-26');
-    fireEvent.drop(screen.getByTestId('row-Trial balance'), { dataTransfer: { files: [new File(['x'], 'tb.xlsx')] } });
-    await waitFor(() => expect(posted()?.get('kind')).toBe('tb'));
   });
 
   it('a file for another month offers to open that month', async () => {
@@ -153,7 +177,7 @@ describe('DataStrip', () => {
     expect(await screen.findByText("Set up from the client's existing MIS workbook")).toBeTruthy();
   });
 
-  it('Sync from Zoho says when Zoho is not set up; the files list marks Zoho files', async () => {
+  it('Sync from Zoho says when Zoho is not set up; Files this month lists the files and marks Zoho ones', async () => {
     stub({}, (url) => {
       if (url.includes('/zoho-sync')) return new Response(JSON.stringify({ error: 'zoho_not_set_up' }), { status: 409 });
       if (url.includes('/uploads?'))
@@ -163,10 +187,14 @@ describe('DataStrip', () => {
       return undefined;
     });
     renderStrip();
-    expect(await screen.findByText('From Zoho')).toBeTruthy();
-    expect(screen.getByText('Files this month').closest('details')?.open).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: /Sync from Zoho/ }));
-    expect(await screen.findByText(/Zoho is not set up for this client yet/)).toBeTruthy();
+    await openMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Sync from Zoho/ }));
+    await waitFor(() => expect(toast.toastError).toHaveBeenCalledWith('Zoho sync is not ready', expect.stringMatching(/Zoho is not set up for this client yet/)));
     expect(calls.find((c) => c.url.includes('/zoho-sync'))).toMatchObject({ url: '/api/mis/books/b1/months/2026-04/zoho-sync', method: 'POST' });
+    await openMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Files this month/ }));
+    expect(await screen.findByText('Files for Apr-26')).toBeTruthy();
+    expect(screen.getByText('Cost centre.xlsx')).toBeTruthy();
+    expect(screen.getByText('From Zoho')).toBeTruthy();
   });
 });

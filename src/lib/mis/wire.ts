@@ -9,11 +9,17 @@ export type BookDto = { id: string; orgName: string; managerUserId: string | nul
 
 export type UploadDto = {
   id: string;
-  kind: 'tb' | 'timesheet';
+  kind: 'tb' | 'timesheet' | 'sales';
   fileName: string;
   sheetName: string | null;
   status: 'staged' | 'applied' | 'discarded';
-  stats: { rows: number; periodText?: string | null; sheetName?: string | null; debit?: number; credit?: number; gross?: number; hours?: number; columns?: number; source?: 'upload' | 'zoho' };
+  stats: { rows: number; periodText?: string | null; sheetName?: string | null; debit?: number; credit?: number; gross?: number; hours?: number; columns?: number;
+    source?: 'upload' | 'zoho';
+    revenueSource?: 'tally' | 'zoho';
+    parties?: Array<{ name: string; revenue: number }>;
+    total?: number;
+    warnings?: string[];
+  };
   createdAt: string;
   appliedAt: string | null;
 };
@@ -26,7 +32,7 @@ export type DraftMonthDto = {
   splits: SalarySplit[] | null;
   unmatched: TimesheetRow[];
   newColumns: string[];
-  uploads: { tb: UploadDto | null; timesheet: UploadDto | null };
+  uploads: { tb: UploadDto | null; timesheet: UploadDto | null; sales?: UploadDto | null };
   publishedVersionId: string | null;
 };
 

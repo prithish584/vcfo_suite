@@ -22,7 +22,7 @@ export type DraftMonth = Omit<Draft, 'splits'> & {
   manages: boolean;
   /** Per-employee split: for the firm-wide admins and the book's manager only, else null. */
   splits: Draft['splits'] | null;
-  uploads: { tb: UploadRow | null; timesheet: UploadRow | null };
+  uploads: { tb: UploadRow | null; timesheet: UploadRow | null; sales: UploadRow | null };
   publishedVersionId: string | null;
 };
 
@@ -80,6 +80,8 @@ export async function loadDraftInput(book: BookRow, m: MonthRow): Promise<DraftI
   const ohAllocation = await ohAllocationOf(book.id, m.id, book.settings.defaultOhAllocation);
   const tb = await tbOf(await appliedUpload(m.id, 'tb'));
   const ts = await timesheetOf(await appliedUpload(m.id, 'timesheet'));
+  const salesUpload = await appliedUpload(m.id, 'sales');
+  const sales: DraftInput['sales'] = salesUpload?.stats.revenueSource && salesUpload.stats.parties ? { source: salesUpload.stats.revenueSource, parties: salesUpload.stats.parties } : null;
   const master = await masterOf(book.id);
   const columnSetup = await columnsOf(book.id);
 
@@ -121,6 +123,7 @@ export async function loadDraftInput(book: BookRow, m: MonthRow): Promise<DraftI
     ohAllocation,
     tb,
     timesheet: ts ? { rows: ts.rows, columns: ts.columns } : null,
+    sales,
     master,
     columnSetup,
     previousSalary,
@@ -136,7 +139,7 @@ export async function getDraftMonth(ctx: AuthContext, bookId: string, month: str
   const m = await ensureMonth(book.id, month);
   const input = await loadDraftInput(book, m);
   const draft = assembleDraft(input);
-  const uploads = { tb: await appliedUpload(m.id, 'tb'), timesheet: await appliedUpload(m.id, 'timesheet') };
+  const uploads = { tb: await appliedUpload(m.id, 'tb'), timesheet: await appliedUpload(m.id, 'timesheet'), sales: await appliedUpload(m.id, 'sales') };
   return {
     ...draft,
     ...redactDraft(draft, manages),

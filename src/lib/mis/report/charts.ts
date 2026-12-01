@@ -27,9 +27,15 @@ export type ChartSeries = {
   color?: string;
   /**
    * Per-point look on a line chart: `line` colours the segment that ends at this point (so a fall
-   * can be red and a rise green), `hollow` draws a white marker ringed in `marker`.
+   * can be red and a rise green), `hollow` draws a white marker ringed in `marker`. On a bar chart
+   * `fill` colours that one bar.
    */
-  points?: Array<{ idx: number; line?: string; marker?: string; hollow?: boolean }>;
+  points?: Array<{ idx: number; line?: string; marker?: string; hollow?: boolean; fill?: string }>;
+  /**
+   * A data label format for single points, overriding the chart's `numFmt` there. The MIS report
+   * uses it for negative amounts, which need a plain one-section format so the minus sign shows.
+   */
+  labelNumFmts?: Array<{ idx: number; fmt: string }>;
 };
 
 type Common = {
@@ -39,6 +45,8 @@ type Common = {
   series: ChartSeries[];
   /** Excel number format for the value axis and the data labels. */
   numFmt?: string;
+  /** A different number format for the value axis only (the data labels keep `numFmt`). */
+  axisNumFmt?: string;
   /** Show the legend (default true for several series, false for one). */
   legend?: boolean;
 };
@@ -56,6 +64,8 @@ export type DoughnutSpec = Common & {
   colors?: string[];
   /** Show each slice's share as a label (default true). */
   percentLabels?: boolean;
+  /** Label each slice with its amount in `numFmt` instead of its share. */
+  valueLabels?: boolean;
 };
 
 /** The report's chart palette: the app's data-1..6 colours (`docs/design/design-tokens.json`), then the brand. */
@@ -130,9 +140,15 @@ function legend(show: boolean): string {
   return show ? `<c:legend><c:legendPos val="b"/><c:overlay val="0"/>${textProps(900, MUTED)}</c:legend>` : '';
 }
 
-/** Value labels on each point, in the chart's number format. */
-function valueLabels(fmt: string, pos?: string): string {
-  return `<c:dLbls><c:numFmt formatCode="${escapeXml(fmt)}" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${textProps(800, INK)}${pos ? `<c:dLblPos val="${pos}"/>` : ''}<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>`;
+/** The body shared by a series' labels and a single point's label: format, look, position and what to show. */
+function labelBody(fmt: string, pos?: string): string {
+  return `<c:numFmt formatCode="${escapeXml(fmt)}" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${textProps(800, INK)}${pos ? `<c:dLblPos val="${pos}"/>` : ''}<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>`;
+}
+
+/** Value labels on each point, in the chart's number format, with any per-point formats first (the schema wants `c:dLbl` before the rest). */
+function valueLabels(fmt: string, pos?: string, pointFmts: Array<{ idx: number; fmt: string }> = []): string {
+  const one = pointFmts.map((p) => `<c:dLbl><c:idx val="${p.idx}"/>${labelBody(p.fmt, pos)}</c:dLbl>`).join('');
+  return `<c:dLbls>${one}${labelBody(fmt, pos)}</c:dLbls>`;
 }
 
 const CAT_AX = 500000001;
@@ -190,12 +206,12 @@ export function lineChart(spec: LineSpec): string {
       return (
         `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${seriesName(s)}` +
         `<c:spPr><a:ln w="28575" cap="rnd">${solid(c)}<a:round/></a:ln></c:spPr>${marker}${dpts}` +
-        (spec.dataLabels ? valueLabels(fmt, 't') : '') +
+        (spec.dataLabels ? valueLabels(fmt, 't', s.labelNumFmts) : '') +
         `<c:cat>${strRef(cat, spec.categories)}</c:cat><c:val>${numRef(rangeRef(s.valuesRef), s.values, fmt)}</c:val><c:smooth val="0"/></c:ser>`
       );
     })
     .join('');
-  const plot = `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${sers}<c:marker val="1"/><c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:lineChart>${axes({ horizontal: false, fmt })}`;
+  const plot = `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${sers}<c:marker val="1"/><c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:lineChart>${axes({ horizontal: false, fmt: spec.axisNumFmt ?? fmt })}`;
   return chartSpace(spec.title, plot, showLegendFor(spec));
 }
 
@@ -204,21 +220,26 @@ export function barChart(spec: BarSpec): string {
   const fmt = spec.numFmt ?? '#,##0';
   const cat = rangeRef(spec.categoriesRef);
   const sers = spec.series
-    .map(
-      (s, i) =>
-        `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${seriesName(s)}<c:spPr>${solid(colorAt(i, s.color))}</c:spPr><c:invertIfNegative val="0"/>` +
-        (spec.dataLabels ? valueLabels(fmt, 'outEnd') : '') +
-        `<c:cat>${strRef(cat, spec.categories)}</c:cat><c:val>${numRef(rangeRef(s.valuesRef), s.values, fmt)}</c:val></c:ser>`,
-    )
+    .map((s, i) => {
+      const dpts = (s.points ?? [])
+        .filter((p) => p.fill)
+        .map((p) => `<c:dPt><c:idx val="${p.idx}"/><c:invertIfNegative val="0"/><c:bubble3D val="0"/><c:spPr>${solid(p.fill as string)}</c:spPr></c:dPt>`)
+        .join('');
+      return (
+        `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${seriesName(s)}<c:spPr>${solid(colorAt(i, s.color))}</c:spPr><c:invertIfNegative val="0"/>${dpts}` +
+        (spec.dataLabels ? valueLabels(fmt, 'outEnd', s.labelNumFmts) : '') +
+        `<c:cat>${strRef(cat, spec.categories)}</c:cat><c:val>${numRef(rangeRef(s.valuesRef), s.values, fmt)}</c:val></c:ser>`
+      );
+    })
     .join('');
   const plot =
     `<c:barChart><c:barDir val="${spec.dir}"/><c:grouping val="clustered"/><c:varyColors val="0"/>${sers}` +
     `<c:gapWidth val="60"/><c:overlap val="-10"/><c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:barChart>` +
-    axes({ horizontal: spec.dir === 'bar', fmt, topDown: spec.dir === 'bar' && spec.topDown });
+    axes({ horizontal: spec.dir === 'bar', fmt: spec.axisNumFmt ?? fmt, topDown: spec.dir === 'bar' && spec.topDown });
   return chartSpace(spec.title, plot, showLegendFor(spec));
 }
 
-/** A doughnut of one series, a slice per category, labelled with each slice's share. */
+/** A doughnut of one series, a slice per category, labelled with each slice's share (or, with `valueLabels`, its amount). */
 export function doughnutChart(spec: DoughnutSpec): string {
   const fmt = spec.numFmt ?? '#,##0';
   const s = spec.series[0];
@@ -227,8 +248,9 @@ export function doughnutChart(spec: DoughnutSpec): string {
   const points = spec.categories
     .map((_, i) => `<c:dPt><c:idx val="${i}"/><c:bubble3D val="0"/><c:spPr>${solid(palette[i % palette.length])}<a:ln w="12700">${solid('FFFFFF')}</a:ln></c:spPr></c:dPt>`)
     .join('');
-  const labels =
-    spec.percentLabels === false
+  const labels = spec.valueLabels
+    ? `<c:dLbls>${labelBody(fmt)}<c:showLeaderLines val="1"/></c:dLbls>`
+    : spec.percentLabels === false
       ? ''
       : `<c:dLbls><c:numFmt formatCode="0%" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${textProps(900, INK, true)}<c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="1"/><c:showBubbleSize val="0"/><c:showLeaderLines val="0"/></c:dLbls>`;
   const ser =

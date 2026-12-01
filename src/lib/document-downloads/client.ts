@@ -26,7 +26,8 @@ export function fileNameFrom(disposition: string | null, fallback: string): stri
   return disposition?.match(/filename="([^"]+)"/i)?.[1] ?? fallback;
 }
 
-function saveBlob(blob: Blob, fileName: string) {
+/** Saves a blob under a file name without leaving the page. */
+export function saveBlob(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
