@@ -11,7 +11,7 @@ import { DashboardView } from '../dashboard/DashboardTab';
 import { monthLabel, rupees } from '../format';
 
 /**
- * The Versions tab (wireframe 9): every Update of the month, newest first. View opens the frozen
+ * The Versions tab (wireframe 9): every Export of the month, newest first. View opens the frozen
  * dashboard exactly as it was published; Compare lists what moved since the version before.
  */
 export function VersionsTab({ bookId, month }: { bookId: string; month: string }) {
@@ -21,7 +21,7 @@ export function VersionsTab({ bookId, month }: { bookId: string; month: string }
   const list = versions.data ?? [];
 
   if (versions.isLoading) return null;
-  if (!list.length) return <EmptyState title={`${monthLabel(month)} has not been published yet. Update publishes it as v1.`} />;
+  if (!list.length) return <EmptyState title={`${monthLabel(month)} has not been exported yet. Export saves it as v1 and downloads the Excel report.`} />;
 
   return (
     <DashSection title="Versions" meta={monthLabel(month)}>

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getDraftMonth, updateBookSettings } from '@/db/repositories/mis';
+import { deleteBook, getDraftMonth, updateBookSettings } from '@/db/repositories/mis';
 import { body, denied, guardMis, misError, month, uuid, type RouteContext } from '../../_respond';
 
 /**
@@ -40,6 +40,22 @@ export async function PATCH(request: Request, context: RouteContext) {
   const { id } = await context.params;
   try {
     return NextResponse.json({ book: await updateBookSettings(guard.ctx, id, await body(request, Patch)) });
+  } catch (e) {
+    return misError(e);
+  }
+}
+
+/**
+ * DELETE /api/mis/books/:id { confirmName } — deletes the whole MIS (firm-wide admins only; the
+ * name must match). 403 `admin_only`, 400 `name_mismatch`.
+ */
+export async function DELETE(request: Request, context: RouteContext) {
+  const guard = await guardMis();
+  if (guard.ok === false) return denied(guard);
+  const { id } = await context.params;
+  try {
+    const { confirmName } = await body(request, z.object({ confirmName: z.string().max(300) }));
+    return NextResponse.json(await deleteBook(guard.ctx, id, confirmName));
   } catch (e) {
     return misError(e);
   }

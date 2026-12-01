@@ -8,7 +8,7 @@ import { toastError, toastSuccess } from '@/lib/toast-errors';
 import { INPUT, LABEL } from '../ui';
 
 /**
- * The MIS team (firm-wide admins only): staff who manage every MIS book, with salaries, Update and
+ * The MIS team (firm-wide admins only): staff who manage every MIS book, with salaries, Export and
  * Send email, whatever their app role. A person needs a staff login first (Firm people).
  */
 export function TeamDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
@@ -24,7 +24,7 @@ export function TeamDialog({ open, onOpenChange }: { open: boolean; onOpenChange
     });
   const members = team.list.data ?? [];
   return (
-    <Modal open={open} onOpenChange={onOpenChange} title="MIS team" sub="They manage every client's MIS: salaries, Update and Send email, whatever their role.">
+    <Modal open={open} onOpenChange={onOpenChange} title="MIS team" sub="They manage every client's MIS: salaries, Export and Send email, whatever their role.">
       <div className="flex flex-col gap-3 text-[13px]">
         <div className="flex items-end gap-2">
           <label className={`${LABEL} flex-1`}>

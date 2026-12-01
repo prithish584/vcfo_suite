@@ -1,7 +1,8 @@
 import 'server-only';
 import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { misBookEditors, misBooks } from '@/db/schema';
+import { misBookEditors, misBooks, misUploads } from '@/db/schema';
+import { deleteObject } from '@/storage/s3';
 import type { AuthContext } from '@/auth/guards';
 import { isAdminOrManager, isFirmWideAdmin } from '@/lib/auth';
 import type { MisSettings } from '@/lib/mis/model';
@@ -118,4 +119,30 @@ export async function removeEditor(ctx: AuthContext, bookId: string, userId: str
 
 export async function getBook(ctx: AuthContext, bookId: string) {
   return scopedBook(ctx, bookId);
+}
+
+/**
+ * Deletes a whole MIS book (owner, 1 Dec 2026: to clear test data). Firm-wide admins only, and the
+ * caller must type the book's name to confirm. Every MIS table cascades from the book row, so its
+ * months, uploads, employees, versions, notes and sends go with it; the uploaded files are then
+ * removed from storage. A file that cannot be removed is logged and does not undo the delete.
+ */
+export async function deleteBook(ctx: AuthContext, bookId: string, confirmName: string): Promise<{ deleted: true; files: number }> {
+  assertMisRole(ctx);
+  if (!isFirmWideAdmin(ctx.role)) throw forbidden('admin_only');
+  const { book } = await scopedBook(ctx, bookId);
+  const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+  if (norm(confirmName ?? '') !== norm(book.orgName)) throw invalid('name_mismatch');
+  const files = await db.select({ key: misUploads.storageKey }).from(misUploads).where(eq(misUploads.bookId, book.id));
+  await db.delete(misBooks).where(eq(misBooks.id, book.id));
+  let removed = 0;
+  for (const f of files) {
+    try {
+      await deleteObject(f.key);
+      removed++;
+    } catch (error) {
+      console.error('[mis] uploaded file not removed', f.key, error instanceof Error ? error.message : error);
+    }
+  }
+  return { deleted: true, files: removed };
 }

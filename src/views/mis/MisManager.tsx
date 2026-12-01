@@ -18,6 +18,7 @@ import { EmployeesTab } from './employees/EmployeesTab';
 import { SalariesTab } from './salaries/SalariesTab';
 import { PublishBar } from './PublishBar';
 import { TeamDialog } from './team/TeamDialog';
+import { DeleteBookDialog } from './DeleteBookDialog';
 import { SentTab } from './sent/SentTab';
 import { VersionsTab } from './versions/VersionsTab';
 
@@ -52,6 +53,7 @@ export function MisManager({ shellBase }: { shellBase: string }) {
   // The server decides: admins, managers and the MIS team may start a book (whatever the shell).
   const canStart = books.data?.canStart ?? !shellBase.startsWith('/app/lead');
   const [team, setTeam] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   if (books.isLoading) return <div className="p-4 md:p-6" />;
   if (!list.length) {
@@ -92,9 +94,14 @@ export function MisManager({ shellBase }: { shellBase: string }) {
         <span className="text-[13px] text-ink-muted">{monthLabel(month)}</span>
         {bookId ? <PublishBar bookId={bookId} month={month} /> : status}
         {books.data?.managesTeam ? (
-          <Button variant="quiet" size="sm" className="ml-auto" onClick={() => setTeam(true)}>
-            MIS team
-          </Button>
+          <>
+            <Button variant="quiet" size="sm" className="ml-auto" onClick={() => setTeam(true)}>
+              MIS team
+            </Button>
+            <Button variant="quiet" size="sm" onClick={() => setDeleting(true)}>
+              Delete MIS
+            </Button>
+          </>
         ) : null}
         {canStart ? (
           <Button variant="quiet" size="sm" className={books.data?.managesTeam ? '' : 'ml-auto'} onClick={() => setCreating(true)}>
@@ -107,6 +114,9 @@ export function MisManager({ shellBase }: { shellBase: string }) {
 
       {bookId ? <TabBody tab={tab} bookId={bookId} month={month} onOpenMonth={(m) => go({ month: m })} /> : null}
       <NewBookDialog open={creating} onOpenChange={setCreating} onCreated={(id) => go({ book: id })} />
+      {bookId && deleting ? (
+        <DeleteBookDialog book={{ id: bookId, orgName: list.find((b) => b.id === bookId)?.orgName ?? '' }} open={deleting} onOpenChange={setDeleting} onDeleted={() => go({ book: '' })} />
+      ) : null}
       <TeamDialog open={team} onOpenChange={setTeam} />
     </div>
   );
