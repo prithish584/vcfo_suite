@@ -98,9 +98,9 @@ describe('export route', () => {
     const editor = await exportRoute.GET(new Request(`http://x?kind=report&version=${VERSION}`), params);
     expect(editor.headers.get('content-type')).toContain('spreadsheetml');
     expect(editor.headers.get('content-disposition')).toContain('MIS%20Report%20Acme%20Apr-26.xlsx');
-    expect(await sheets(editor)).toEqual(['MIS', 'Data']);
+    expect(await sheets(editor)).toEqual(['MIS']);
     repo.getDraftMonth.mockResolvedValue({ manages: true, splits: [split], snapshot });
-    expect(await sheets(await exportRoute.GET(new Request(`http://x?kind=report&version=${VERSION}`), params))).toEqual(['MIS', 'Data', 'Salary detail']);
+    expect(await sheets(await exportRoute.GET(new Request(`http://x?kind=report&version=${VERSION}`), params))).toEqual(['MIS', 'Salary detail']);
     expect(repo.getDraftMonth).toHaveBeenCalledWith(ctx, BOOK, '2026-04');
   });
 

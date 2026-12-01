@@ -98,6 +98,7 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
 - `src/lib/mis/report/workbook.ts` builds the one-page report from a published snapshot; `charts.ts` writes native chart XML and `inject.ts` adds it to the .xlsx exceljs wrote (exceljs cannot write charts).
 - `<drawing>` must sit after `pageSetup` and before the sheet's own `extLst`. Data bars write an `extLst` inside each conditional-format rule, so placing `<drawing>` before the first `extLst` found puts it inside a rule and LibreOffice drops every chart; `insertDrawingElement` skips nested ones.
 - LibreOffice draws the per-segment line colours (`c:dPt` with a line) as one colour; Excel draws each segment in its own colour. Check a sample with `soffice --headless --convert-to pdf` when changing the layout.
+- The chart numbers live in hidden columns O–S of the MIS sheet, not on a second sheet: some viewers (previews, Google Sheets, WPS) show a hidden sheet as its own page. Charts set `plotVisOnly` to 0 so they still draw hidden cells.
 - Download: `GET /api/mis/books/:id/export?kind=report&version=<id>` (the Excel report link on the header and on each version). Salary detail is added only when the caller manages the book.
 
 ## Who can use MIS (the MIS team)

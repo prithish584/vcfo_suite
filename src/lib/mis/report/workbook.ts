@@ -11,8 +11,10 @@ import { argb, hex, type ReportColor } from './palette';
  * design system). One sheet, "MIS", reads top to bottom: the title band, five KPI tiles with the
  * change against last month and a box for decisions, the "Revenue to profit" line and revenue by
  * service line as native Excel charts, the service lines and the top five clients with in-cell
- * bars, and the CFO notes. A hidden "Data" sheet holds the numbers the charts point at. A manager's
- * download adds "Salary detail" (one row per person); nobody else ever gets per-person pay.
+ * bars, and the CFO notes. The numbers the charts point at sit in hidden columns (O to S) of the
+ * same sheet, outside the print area, so every viewer shows one page (a hidden second sheet showed
+ * up as its own page in some viewers). A manager's download adds "Salary detail" (one row per
+ * person); nobody else ever gets per-person pay.
  *
  * Built from a published version's snapshot, so the file matches what was published and sent.
  */
@@ -25,7 +27,8 @@ export type ReportOptions = {
 
 const FONT = 'Roboto';
 const MIS = 'MIS';
-const DATA = 'Data';
+/** First hidden column for the chart numbers (O). */
+const DATA_COL = 15;
 const LAKH = 1e5;
 const L = (n: number) => Math.round((n / LAKH) * 10) / 10;
 
@@ -143,21 +146,22 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   dHead.alignment = { vertical: 'middle', indent: 1 };
   for (let r = 4; r <= 6; r++) for (let c = 11; c <= 13; c++) ws.getCell(r, c).fill = fill(decisions.length ? 'danger-soft' : 'positive-soft');
 
-  // The hidden Data sheet: the numbers the two charts point at.
-  const data = wb.addWorksheet(DATA, { state: 'hidden' });
+  // The chart numbers, in hidden columns O–S of this sheet (the charts plot hidden cells).
+  const C = { step: DATA_COL, running: DATA_COL + 1, line: DATA_COL + 3, revenue: DATA_COL + 4 };
+  for (let c = DATA_COL; c <= DATA_COL + 4; c++) ws.getColumn(c).hidden = true;
   const steps = profitSteps(st);
-  data.getCell('A1').value = 'Step';
-  data.getCell('B1').value = 'Running (₹ lakh)';
+  ws.getCell(1, C.step).value = 'Step';
+  ws.getCell(1, C.running).value = 'Running (₹ lakh)';
   steps.forEach((p, i) => {
-    data.getCell(i + 2, 1).value = p.label;
-    data.getCell(i + 2, 2).value = p.value;
+    ws.getCell(i + 2, C.step).value = p.label;
+    ws.getCell(i + 2, C.running).value = p.value;
   });
   const lines = st.lines.filter((l) => l.revenue > 0);
-  data.getCell('D1').value = 'Service line';
-  data.getCell('E1').value = 'Revenue (₹ lakh)';
+  ws.getCell(1, C.line).value = 'Service line';
+  ws.getCell(1, C.revenue).value = 'Revenue (₹ lakh)';
   lines.forEach((l, i) => {
-    data.getCell(i + 2, 4).value = l.name;
-    data.getCell(i + 2, 5).value = L(l.revenue);
+    ws.getCell(i + 2, C.line).value = l.name;
+    ws.getCell(i + 2, C.revenue).value = L(l.revenue);
   });
 
   const charts: ChartPlacement[] = [];
@@ -174,8 +178,8 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     xml: lineChart({
       title: 'Revenue to profit (₹ lakh)',
       categories: steps.map((p) => p.label),
-      categoriesRef: { sheet: DATA, col: 1, firstRow: 2, lastRow: steps.length + 1 },
-      series: [{ name: 'Running (₹ lakh)', values: steps.map((p) => p.value), valuesRef: { sheet: DATA, col: 2, firstRow: 2, lastRow: steps.length + 1 }, color: hex('ink-muted'), points }],
+      categoriesRef: { sheet: MIS, col: C.step, firstRow: 2, lastRow: steps.length + 1 },
+      series: [{ name: 'Running (₹ lakh)', values: steps.map((p) => p.value), valuesRef: { sheet: MIS, col: C.running, firstRow: 2, lastRow: steps.length + 1 }, color: hex('ink-muted'), points }],
       numFmt: '0.0',
       dataLabels: true,
       legend: false,
@@ -190,8 +194,8 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       xml: doughnutChart({
         title: 'Revenue by service line',
         categories: lines.map((l) => l.name),
-        categoriesRef: { sheet: DATA, col: 4, firstRow: 2, lastRow: lines.length + 1 },
-        series: [{ name: 'Revenue (₹ lakh)', values: lines.map((l) => L(l.revenue)), valuesRef: { sheet: DATA, col: 5, firstRow: 2, lastRow: lines.length + 1 } }],
+        categoriesRef: { sheet: MIS, col: C.line, firstRow: 2, lastRow: lines.length + 1 },
+        series: [{ name: 'Revenue (₹ lakh)', values: lines.map((l) => L(l.revenue)), valuesRef: { sheet: MIS, col: C.revenue, firstRow: 2, lastRow: lines.length + 1 } }],
         numFmt: '0.0',
       }),
     });

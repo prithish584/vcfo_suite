@@ -155,12 +155,13 @@ function axes(opts: { horizontal: boolean; fmt: string; topDown?: boolean }): st
   );
 }
 
+/** `plotVisOnly` is off so a chart still draws numbers kept in hidden columns. */
 function chartSpace(titleText: string, plot: string, showLegend: boolean): string {
   return (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
     '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
     '<c:lang val="en-IN"/><c:roundedCorners val="0"/>' +
-    `<c:chart>${title(titleText)}<c:plotArea><c:layout/>${plot}</c:plotArea>${legend(showLegend)}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>` +
+    `<c:chart>${title(titleText)}<c:plotArea><c:layout/>${plot}</c:plotArea>${legend(showLegend)}<c:plotVisOnly val="0"/><c:dispBlanksAs val="gap"/></c:chart>` +
     `<c:spPr>${solid('FFFFFF')}<a:ln w="9525">${solid(GRID)}</a:ln></c:spPr>` +
     textProps(900, INK) +
     '</c:chartSpace>'

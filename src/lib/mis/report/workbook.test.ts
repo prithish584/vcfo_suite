@@ -41,7 +41,8 @@ async function open(bytes: Uint8Array) {
 describe('misReportWorkbook', () => {
   it('is one MIS sheet with the title, KPI tiles against last month, the decision box, tables and notes', async () => {
     const wb = await open(await misReportWorkbook(snap()));
-    expect(wb.worksheets.map((w) => [w.name, w.state])).toEqual([['MIS', 'visible'], ['Data', 'hidden']]);
+    expect(wb.worksheets.map((w) => [w.name, w.state])).toEqual([['MIS', 'visible']]);
+    expect(wb.getWorksheet('MIS')!.getColumn(15).hidden).toBe(true);
     const ws = wb.getWorksheet('MIS')!;
     expect(ws.getCell('A1').value).toBe('ACME ADVISORY · MIS · NOV 2026');
     expect(ws.getCell('A5').value).toBe('₹45.0 L');
@@ -67,7 +68,8 @@ describe('misReportWorkbook', () => {
     expect(Object.keys(files).filter((f) => /^xl\/charts\/chart\d+\.xml$/.test(f))).toHaveLength(2);
     const sheet = strFromU8(files['xl/worksheets/sheet1.xml']);
     expect(sheet.match(/<dataBar/g)?.length).toBeGreaterThanOrEqual(2);
-    expect(strFromU8(files['xl/charts/chart1.xml'])).toContain('&apos;Data&apos;!$B$2:$B$9');
+    expect(strFromU8(files['xl/charts/chart1.xml'])).toContain('&apos;MIS&apos;!$P$2:$P$9');
+    expect(strFromU8(files['xl/charts/chart1.xml'])).toContain('<c:plotVisOnly val="0"/>');
     expect((await open(bytes)).getWorksheet('Salary detail')).toBeUndefined();
   });
 
