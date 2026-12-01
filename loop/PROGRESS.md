@@ -6,3 +6,4 @@ One line per finished turn: date, item, result, commit.
 |---|---|---|---|
 | 2026-12-01 | 1.1 Eval harness (tests/ask/evals/general) | Pass. Mock run prints refusal 100%, misroute 100% on the 4 Dec 1 prompts. Also gave cancel.test.ts job import a 30 s timeout (baseline red). | e8c997d5 |
 | 2026-12-01 | 1.2 M1 eval subset (20 prompts, admin, manager, intern) | Pass. Mock run: refusal 95%, misroute 100%. Eval runner now uses the admin shell for manager and intern and mocks findOpenFillCardDetails. Gave two registry-import tests a 30 s timeout (timed out under full-suite load). | (this commit) |
+| 2026-12-01 | 1.3 listRecentAskMessages (ask-messages.ts) | Pass. Last N turns oldest first, PAN masked, another user's chat gives an empty list, count capped at 20. | (this commit) |

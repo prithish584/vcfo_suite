@@ -8,6 +8,7 @@ import type { AnswerEnvelope, AnswerOrigin } from '@/data/ask/schema';
 import { linkAskChangesetMessage } from '@/db/repositories/ask-changesets';
 import { getAskConversation, type AskMessageRow } from '@/db/repositories/ask-conversations';
 import type { AskPath } from '@/lib/ask/paths';
+import { maskIdentityNumbers } from '@/lib/ask/mask';
 
 /**
  * ASK VCFO MESSAGES — owner-only, always through the parent conversation's
@@ -136,4 +137,41 @@ export async function countModelAnswersSince(ctx: AuthContext, since: Date): Pro
       ),
     );
   return Number(row?.n ?? 0);
+}
+
+/** The most turns the agent is ever seeded with, whatever the caller asks for. */
+const RECENT_TURNS_MAX = 20;
+
+export interface RecentAskTurn {
+  sender: 'user' | 'assistant';
+  text: string;
+  createdAt: Date;
+}
+
+/**
+ * The last `limit` messages of the caller's own conversation, oldest first, with identity numbers
+ * masked, so the agent can be seeded with the chat so far. Ownership is checked first through
+ * `getAskConversation`; another person's conversation, or one that does not exist, gives an empty
+ * list and no message query runs. The count is capped at 20.
+ */
+export async function listRecentAskMessages(
+  ctx: AuthContext,
+  conversationId: string,
+  limit = 6,
+): Promise<RecentAskTurn[]> {
+  const take = Math.min(RECENT_TURNS_MAX, Math.floor(Number.isFinite(limit) ? limit : 0));
+  if (take < 1) return [];
+  const conversation = await getAskConversation(ctx, conversationId);
+  if (!conversation) return [];
+  const rows = await db
+    .select({ sender: askMessages.sender, text: askMessages.text, createdAt: askMessages.createdAt })
+    .from(askMessages)
+    .where(eq(askMessages.conversationId, conversation.id))
+    .orderBy(desc(askMessages.createdAt))
+    .limit(take);
+  return rows.reverse().map((row) => ({
+    sender: row.sender === 'assistant' ? 'assistant' : 'user',
+    text: maskIdentityNumbers(row.text ?? ''),
+    createdAt: row.createdAt,
+  }));
 }

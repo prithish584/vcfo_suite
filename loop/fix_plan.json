@@ -99,8 +99,8 @@
           "item": "listRecentAskMessages(ctx, conversationId, 6) in the ask repository, masked, scoped by AuthContext",
           "done_means": "The agent can be given the last six turns of the person's own conversation and never another person's.",
           "test": "src/db/repositories/ask-*.test.ts proves it returns the last 6 messages in order, masks PAN, and refuses another user's conversation",
-          "passes": false,
-          "notes": ""
+          "passes": true,
+          "notes": "Done: listRecentAskMessages in ask-messages.ts (ownership via getAskConversation, newest-first query reversed, maskIdentityNumbers, capped at 20). Test: ask-messages.test.ts."
         },
         {
           "id": "1.4",
