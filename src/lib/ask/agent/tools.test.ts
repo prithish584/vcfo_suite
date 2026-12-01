@@ -59,7 +59,14 @@ const draftEmail: AnyAction = {
   preview: vi.fn(),
   execute: vi.fn(async () => ({ ok: true as const, summary: 'Saved the draft' })),
 };
-const fetch: AnyAction = { ...task, name: 'sharepoint.fetch' };
+const fetch: AnyAction = { ...task, name: 'sharepoint.fetch', tier: 'T1', input: z.object({ engagementId: z.string().min(1) }), execute: vi.fn(async () => ({ ok: true as const, summary: 'Reading the SharePoint folder for Routeware' })) };
+const startAgent: AnyAction = { ...task, name: 'agents.start' };
+const cancelAgent: AnyAction = {
+  ...task,
+  name: 'agents.cancel',
+  input: z.object({ runId: z.string() }),
+  preview: vi.fn(async () => null),
+};
 
 const deps = (ctx: AuthContext, engagementId: string | null = null, agentId: string | null = null) => ({
   ctx,
@@ -74,7 +81,7 @@ const deps = (ctx: AuthContext, engagementId: string | null = null, agentId: str
 
 beforeEach(() => {
   vi.clearAllMocks();
-  actionsForRole.mockResolvedValue([task, legal, draftEmail, fetch]);
+  actionsForRole.mockResolvedValue([task, legal, draftEmail, fetch, startAgent, cancelAgent]);
   createAskChangeset.mockResolvedValue('33333333-3333-4333-8333-333333333333');
   appendAskChangesetRows.mockResolvedValue(true);
   proposeMemory.mockResolvedValue({ id: 'm1', status: 'proposed' });
@@ -94,10 +101,32 @@ describe('buildAgentTools', () => {
     expect(names).toContain(actionToolName('tasks.create'));
     expect(names).toContain(actionToolName('reminders.draftEmail'));
     expect(names).toEqual(expect.arrayContaining(['memory_search', 'memory_propose']));
-    // T4 is never offered, and a SharePoint fetch keeps its own path.
+    // T4 is never offered.
     expect(names).not.toContain(actionToolName('filing.submit'));
-    expect(names).not.toContain(actionToolName('sharepoint.fetch'));
     expect(names.every((n) => /^[a-zA-Z0-9_-]{1,64}$/.test(n))).toBe(true);
+  });
+
+  it('offers the SharePoint fetch and the agent controls to staff, and still never T4', async () => {
+    for (const role of ['super_admin', 'admin', 'manager', 'intern'] as const) {
+      const names = (await buildAgentTools(deps({ ...lead, role }))).map((t) => t.definition.name);
+      expect(names).toEqual(expect.arrayContaining(['do_sharepoint_fetch', 'do_agents_start', 'do_agents_cancel']));
+      expect(names).not.toContain('do_filing_submit');
+    }
+  });
+
+  it('runs the SharePoint fetch now (T1), and puts an agent start on a card', async () => {
+    const fetched = await (await byName(lead, 'do_sharepoint_fetch')).run({ engagementId: 'Routeware' });
+    expect(fetched).toEqual({ content: 'Reading the SharePoint folder for Routeware' });
+    expect(vi.mocked(fetch.execute).mock.calls[0]![1]).toEqual({ engagementId: ROUTEWARE });
+    const started = await (await byName(lead, 'do_agents_start')).run({ engagementId: 'routeware', value: 'gstr-3b' });
+    expect(started.approval?.changesetId).toBeTruthy();
+    expect(vi.mocked(startAgent.execute)).not.toHaveBeenCalled();
+  });
+
+  it('never lets a run stop itself', async () => {
+    const own = await (await byName(lead, 'do_agents_cancel')).run({ runId: 'ask:run-1' });
+    expect(own.isError).toBe(true);
+    expect(cancelAgent.preview).not.toHaveBeenCalled();
   });
 
   it('adds the connector reads, less checkGstin, and the mail reads only behind their flag', async () => {

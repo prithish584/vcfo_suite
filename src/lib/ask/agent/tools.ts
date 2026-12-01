@@ -49,9 +49,12 @@ export interface AgentToolDeps {
   loadStaff: () => Promise<StaffData>;
 }
 
-/** Areas the agent does not drive yet: a SharePoint fetch starts its own background drop. */
-// `agents.`: a run never starts or stops another agent run; specialists do not talk to each other (Phase 4).
-const NOT_FOR_AGENT = ['sharepoint.', 'agents.'];
+/**
+ * Every area is offered (owner decision, 1 Dec 2026): a SharePoint fetch (T1) starts its background
+ * drop, whose values land on cards, and the `agents.*` controls start or stop runs through their own
+ * cards and checks. One limit stays in code: a run never pauses, resumes or stops itself.
+ */
+const selfControl = (action: AnyAction, input: Record<string, unknown>, runId: string) => action.name.startsWith('agents.') && input.runId === `ask:${runId}`;
 
 const ok = (value: unknown): AgentToolOutput => ({ content: typeof value === 'string' ? value : JSON.stringify(value) });
 const err = (content: string): AgentToolOutput => ({ content, isError: true });
@@ -95,7 +98,7 @@ export async function agentActions(ctx: AuthContext): Promise<AnyAction[]> {
   const flags = askFlags();
   if (ctx.role === 'client') return [];
   return (await actionsForRole(ctx.role)).filter(
-    (a) => agentMayExecute(a.tier) && !flags.killedTiers.has(a.tier) && !NOT_FOR_AGENT.some((p) => a.name.startsWith(p)),
+    (a) => agentMayExecute(a.tier) && !flags.killedTiers.has(a.tier),
   );
 }
 
@@ -149,6 +152,7 @@ function actionTools(deps: AgentToolDeps, actions: readonly AnyAction[]): AgentT
       },
       async run(raw, call) {
         const input: Record<string, unknown> = { ...raw };
+        if (selfControl(action, input, deps.runId)) return err('That is this run. It cannot pause, resume or stop itself; finish the answer instead.');
         let engagementId: string | null = null;
         if (typeof input.engagementId === 'string') {
           const hit = await resolve(input.engagementId);
