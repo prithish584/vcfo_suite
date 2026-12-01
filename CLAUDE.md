@@ -145,6 +145,10 @@ are not part of the port and were not committed. A second pass the same day buil
 - Deployed 30 Nov 2026: `main` at 839cd735 (PR #77, MIS and profitability at `/app/manager/mis`). RDS on 0075 in both
   databases; snapshot `vcfo-suite-db-before-839cd735-2026-11-30`; rollback image `vcfo-suite:rollback-0f632537`.
   No new env vars; `ASK_KILL_PATHS=mis_notes` turns the AI notes off. Not yet tried signed in; see `docs/context/notes/mis.md`.
+- Deployed 2 Dec 2026: `main` at cd15084e (PR #87 "Ask VCFO general assistant": agent-first Ask for every staff role, plan and batch cards,
+  Settings > Connections, web search, Zoho MCP, Tally outstanding; also brings the MIS and GST/MCA lookups PRs). RDS on 0077 in both
+  databases; snapshot `vcfo-suite-db-before-ask-general-2026-12-02`; rollback image `vcfo-suite:4d4e3efe`. `ASK_AGENT_LOOP_ENABLED=true`
+  is set on App Runner and in `infra/app.tf`. Not yet set: `WEB_SEARCH_API_KEY` and the Zoho keys. Report: `loop/TRACK-F.md`.
 - Deployed 29 Nov 2026: `main` at dcdef994 (Ask VCFO memory and Teach page, answer cards, Open as page, agent loop,
   20 connector read tools, agent commands and approvals inbox). RDS on 0074 in both databases; snapshot
   `vcfo-suite-db-before-dcdef994-2026-11-29`; rollback image `vcfo-suite:eaf9e706`. `ASK_AGENT_LOOP_ENABLED` and
