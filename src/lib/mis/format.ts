@@ -45,6 +45,12 @@ export function closingMonth(today = new Date()): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
+/** "2026-11" → "November 2026". */
+export function monthLong(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return `${FULL_MONTHS[(m || 1) - 1]} ${y}`;
+}
+
 const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** The MIS email's subject: "Acme | MIS April 2026 | EBITDA ₹62.5 L". Shared by the email and the compose dialog. */

@@ -93,6 +93,13 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
 - Full names are set once in the **Service lines** dialog on the Employees tab (managers); codes of saved lines cannot be changed, because lines are saved by code.
 - The **Service line needed** card lists every active person with no line, with a guess from the sheet's category; Save all writes each line from the month on screen.
 
+## The Excel report
+
+- `src/lib/mis/report/workbook.ts` builds the one-page report from a published snapshot; `charts.ts` writes native chart XML and `inject.ts` adds it to the .xlsx exceljs wrote (exceljs cannot write charts).
+- `<drawing>` must sit after `pageSetup` and before the sheet's own `extLst`. Data bars write an `extLst` inside each conditional-format rule, so placing `<drawing>` before the first `extLst` found puts it inside a rule and LibreOffice drops every chart; `insertDrawingElement` skips nested ones.
+- LibreOffice draws the per-segment line colours (`c:dPt` with a line) as one colour; Excel draws each segment in its own colour. Check a sample with `soffice --headless --convert-to pdf` when changing the layout.
+- Download: `GET /api/mis/books/:id/export?kind=report&version=<id>` (the Excel report link on the header and on each version). Salary detail is added only when the caller manages the book.
+
 ## Who can use MIS (the MIS team)
 
 - Access follows the app role: firm-wide admins manage every book, a manager the books they started, anyone named in `mis_book_editors` that book only.

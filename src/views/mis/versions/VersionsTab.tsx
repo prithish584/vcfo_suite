@@ -35,6 +35,9 @@ export function VersionsTab({ bookId, month }: { bookId: string; month: string }
             <Button size="sm" variant="secondary" onClick={() => setView(v.id)}>
               View
             </Button>
+            <a className="text-[12.5px] font-medium text-brand-text underline-offset-2 hover:underline" href={`/api/mis/books/${bookId}/export?kind=report&version=${v.id}`}>
+              Excel report
+            </a>
             {list[i + 1] ? (
               <Button size="sm" variant="quiet" onClick={() => setCompare({ before: list[i + 1].id, after: v.id })}>
                 Compare with v{list[i + 1].seq}
