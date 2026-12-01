@@ -200,6 +200,11 @@ export async function requireAdminOrManager(): Promise<GuardResult> {
   return requireAnyRole('super_admin', 'admin', 'manager');
 }
 
+/** Any staff role: super admin, admin, manager or project lead. Clients, developers and partners get 403. */
+export async function requireStaff(): Promise<GuardResult> {
+  return requireAnyRole('admin', 'manager', 'intern');
+}
+
 /** Super Admin only. */
 export async function requireSuperAdmin(): Promise<GuardResult> {
   return requireRole('super_admin');
