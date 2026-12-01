@@ -27,6 +27,8 @@ export type ActionItem =
       disabled?: boolean;
       /** A side menu of people. */
       people?: { label?: string; names: string[]; current?: string; onPick: (name: string) => void };
+      /** A group heading: small grey text that names the rows under it; not a row you can pick. */
+      heading?: boolean;
     }
   | 'separator';
 
@@ -51,7 +53,7 @@ export function ActionMenu({
   const [open, setOpen] = React.useState(false);
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
-    const hit = items.find((it) => it !== 'separator' && !it.disabled && it.key && it.key.toLowerCase() === e.key.toLowerCase());
+    const hit = items.find((it) => it !== 'separator' && !it.heading && !it.disabled && it.key && it.key.toLowerCase() === e.key.toLowerCase());
     if (!hit || hit === 'separator') return;
     e.preventDefault();
     e.stopPropagation();
@@ -93,6 +95,14 @@ export function ActionMenu({
         >
           {items.map((it, i) => {
             if (it === 'separator') return <M.Separator key={`s${i}`} className="my-1 h-[1.5px] bg-line-soft" />;
+            if (it.heading) {
+              return (
+                <M.Label key={`h${i}`} className="flex items-center gap-2 px-[9px] pb-0.5 pt-1.5 text-[11.5px] font-semibold uppercase tracking-[0.05em] text-ink-muted">
+                  <span className="flex-none">{it.label}</span>
+                  {it.hint ? <span className="min-w-0 flex-1 truncate text-right font-normal normal-case tracking-normal">{it.hint}</span> : null}
+                </M.Label>
+              );
+            }
             const body = (
               <>
                 {it.Icon ? <it.Icon size={16} strokeWidth={1.6} className={cn('flex-none', it.danger ? 'text-danger' : 'text-ink-muted')} aria-hidden /> : null}

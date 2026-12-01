@@ -9,7 +9,8 @@ import type { EmployeeDto } from '@/lib/mis/wire';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import { monthLabel } from '../format';
 import { INPUT } from '../ui';
-import { guessLine, lineLabel } from './lines';
+import { guessLine } from './lines';
+import { LineOptions } from './LineOptions';
 
 type RowPick = { serviceLineId?: string; subLine?: string };
 
@@ -60,11 +61,7 @@ export function LineNeededCard({ bookId, month, people, lines }: { bookId: strin
   const options = (
     <>
       <option value="">Pick a line</option>
-      {lines.map((l) => (
-        <option key={l.id} value={l.id}>
-          {lineLabel(l)}
-        </option>
-      ))}
+      <LineOptions lines={lines} />
     </>
   );
   const SMALL = `${INPUT.replace('h-control-md', 'h-control-sm')} text-[13px]`;

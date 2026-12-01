@@ -26,7 +26,8 @@ async function lineCall<T>(url: string, init: RequestInit): Promise<T> {
 
 const json = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-export type ServiceLineEdit = { code: string; name: string; kind: ServiceLineKind; sort: number };
+/** `active: false` retires a line: it keeps its history but leaves the pickers. */
+export type ServiceLineEdit = { code: string; name: string; kind: ServiceLineKind; sort: number; active?: boolean };
 
 /** Saves the book's service lines by code (the manager only). Lines left out are kept. */
 export function useSaveServiceLines(bookId: string) {

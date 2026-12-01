@@ -8,6 +8,7 @@ import type { ServiceLine, TimesheetRow } from '@/lib/mis/model';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import { monthLabel, rupees } from '../format';
 import { INPUT, LABEL } from '../ui';
+import { LineOptions } from '../employees/LineOptions';
 
 /**
  * A person in the timesheet who is not in the employee master (wireframe 3). Set up once: ID,
@@ -61,11 +62,7 @@ export function NewEmployeeCard({ bookId, month, rows, serviceLines }: { bookId:
           Service line
           <select className={INPUT} value={form.serviceLineId} onChange={set('serviceLineId')}>
             <option value="">Not decided yet</option>
-            {serviceLines.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
+            <LineOptions lines={serviceLines} />
           </select>
         </label>
         <label className={LABEL}>
