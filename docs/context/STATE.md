@@ -1,3 +1,5 @@
+Last updated: 2026-12-01 (on `claude/sweet-mendel-m3m4db`, not merged: the MIS dashboard's "Revenue to profit" is now one line that falls on costs and rises on income (`src/components/charts/DashProfitLine.tsx`), replacing the waterfall bars. No migration.)
+
 Last updated: 2026-12-01 (on `claude/sweet-mendel-m3m4db`, not merged: importing the MIS "Sevice Line Alloc" sheet now makes the employee list match it: adds new people, updates the rest, marks as left anyone not in the sheet, and brings back anyone who returns. People who left are grouped behind "Show people who left". No migration.)
 
 Last updated: 2026-12-01 (on `claude/sweet-mendel-m3m4db`, not merged: MIS entomo sheet has two ways in, **Upload sheet (entomo)** and **Sync from Zoho**. Sync answers "Zoho is not set up for this client yet" until the owner says where the sheet lives in Zoho and its reader is written (`src/lib/mis/sources/zoho.ts`). No migration, no new env vars.)
