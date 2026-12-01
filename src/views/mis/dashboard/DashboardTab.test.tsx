@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { MisSnapshot } from '@/lib/mis/model';
 import { DashboardTab, DashboardView } from './DashboardTab';
@@ -58,32 +58,80 @@ const snapshot = {
 const lineName = (id: string) => ({ ta: 'TA', ws: 'Workspace', unassigned: 'No line yet' })[id] ?? id;
 
 describe('DashboardView', () => {
-  it('shows the KPI tiles with the change against last month', () => {
-    render(<DashboardView snapshot={snapshot} lineName={lineName} />);
-    expect(screen.getAllByText('₹10.0 L').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('25.0%').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('₹50.0 L').length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/25 %/).length).toBeGreaterThan(0);
+  afterEach(() => {
+    try {
+      window.localStorage.clear();
+    } catch {
+      // no storage
+    }
   });
 
-  it('lists each service line, the unallocated corporate OH and the total', () => {
+  it('splits the month into three sections, each with its own View as menu', () => {
+    render(<DashboardView snapshot={snapshot} lineName={lineName} />);
+    expect(screen.getByText('1 · Organisation level')).toBeTruthy();
+    expect(screen.getByText('2 · Client level cost')).toBeTruthy();
+    expect(screen.getByText('3 · Service line revenue')).toBeTruthy();
+    expect((screen.getByLabelText('View organisation level as') as HTMLSelectElement).value).toBe('line');
+    expect((screen.getByLabelText('View client level as') as HTMLSelectElement).value).toBe('bar');
+    expect((screen.getByLabelText('View service line as') as HTMLSelectElement).value).toBe('donut');
+  });
+
+  it('shows exact amounts in the KPI tiles with the change against last month', () => {
+    render(<DashboardView snapshot={snapshot} lineName={lineName} />);
+    expect(screen.getAllByText('₹10,00,000').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('₹50,00,000').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('25.00%').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/25 %/).length).toBeGreaterThan(0);
+    expect(screen.queryByText('₹10.0 L')).toBeNull();
+  });
+
+  it('switching a section view redraws that section only and is remembered', () => {
+    render(<DashboardView snapshot={snapshot} lineName={lineName} />);
+    fireEvent.change(screen.getByLabelText('View organisation level as'), { target: { value: 'donut' } });
+    expect((screen.getByLabelText('View organisation level as') as HTMLSelectElement).value).toBe('donut');
+    expect((screen.getByLabelText('View service line as') as HTMLSelectElement).value).toBe('donut');
+    expect(screen.getAllByText('Profit (PAT)').length).toBeGreaterThan(0);
+    expect(window.localStorage.getItem('vcfo.mis.views')).toBe('org:donut,clients:bar,lines:donut');
+  });
+
+  it('lists each service line, the unallocated corporate OH and the total, with EBITDA % to two places', () => {
     render(<DashboardView snapshot={snapshot} lineName={lineName} />);
     expect(screen.getAllByText('Unallocated corporate OH').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Total').length).toBeGreaterThan(0);
     expect(screen.getAllByText('₹3,50,000').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('43.8%').length).toBeGreaterThan(0);
-  });
-
-  it('shows customers with internal time marked as overhead, and staff cost by line', () => {
-    render(<DashboardView snapshot={snapshot} lineName={lineName} />);
-    expect(screen.getByText('Client A')).toBeTruthy();
-    expect(screen.getByText('(overhead)')).toBeTruthy();
+    expect(screen.getAllByText('43.75%').length).toBeGreaterThan(0);
     expect(screen.getByText('No line yet')).toBeTruthy();
   });
 
-  it('leaves the customer cards out when no timesheet is applied', () => {
+  it('without a sales file the client section shows hours and staff cost, not internal time', () => {
+    render(<DashboardView snapshot={snapshot} lineName={lineName} />);
+    expect(screen.getAllByText('Client A').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Acme-Internal')).toBeNull();
+    expect(screen.getAllByText('200 h').length).toBeGreaterThan(0);
+  });
+
+  it('with a sales file the client section shows revenue, staff cost and margin', () => {
+    const withSales = {
+      ...snapshot,
+      clients: {
+        source: 'zoho',
+        revenue: 450000.5,
+        rows: [
+          { customer: 'Client A', revenue: 400000.5, hours: 200, cost: 200000, margin: 200000.5 },
+          { customer: 'Client B', revenue: 50000, hours: null, cost: null, margin: 50000 },
+        ],
+      },
+    } as MisSnapshot;
+    render(<DashboardView snapshot={withSales} lineName={lineName} />);
+    expect(screen.getByText('2 · Client level revenue')).toBeTruthy();
+    expect(screen.getByText('Revenue from Zoho Books, staff cost from entomo')).toBeTruthy();
+    expect(screen.getAllByText('₹4,00,000.50').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('₹2,00,000.50').length).toBeGreaterThan(0);
+  });
+
+  it('says there are no client figures when no timesheet is applied', () => {
     render(<DashboardView snapshot={{ ...snapshot, salary: null }} lineName={lineName} />);
-    expect(screen.queryByText('Customers')).toBeNull();
+    expect(screen.getByText(/No client figures this month/)).toBeTruthy();
   });
 });
 

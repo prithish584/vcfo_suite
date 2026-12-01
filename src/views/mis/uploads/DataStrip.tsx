@@ -8,7 +8,7 @@ import { useDraftMonth, useMisActions, useMisSetup, useMisUploads } from '@/hook
 import type { StagedUploadDto, UploadDto } from '@/lib/mis/wire';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import { cn } from '@/lib/utils';
-import { monthLabel } from '../format';
+import { exact, monthLabel } from '../format';
 import { FilesThisMonth } from './FilesThisMonth';
 import { LegacyImport } from './LegacyImport';
 import { NewColumnCard } from './NewColumnCard';
@@ -25,6 +25,9 @@ import { StagedResult } from './StagedResult';
  *   which fetches it automatically once a Zoho source is set up (`src/lib/mis/sources/zoho.ts`) and
  *   until then says it is not set up.
  * - Trial balance: Upload Tally (the trial balance as exported, with the month as the period).
+ * - Client revenue: the month's sales file, for the dashboard's client level section (owner, 1 Dec
+ *   2026: "either from Tally or Zoho; the firm is shifting to Zoho"). Upload Tally sales register or
+ *   Upload Zoho sales export; both go to the same reader, which tells the two apart by their columns.
  *
  * A file can also be dropped on its row. Below the strip sit the staged result (Discard or Apply),
  * the set-up import for a new book, and a card for anything new in the applied files (a ledger with
@@ -41,9 +44,9 @@ export function DataStrip({ bookId, month, onOpenMonth }: { bookId: string; mont
   const manages = draft.data?.manages ?? false;
   const busy = actions.upload.isPending;
 
-  const send = (kind: 'tb' | 'timesheet', file: File, source: 'upload' | 'zoho' = 'upload') =>
+  const send = (kind: 'tb' | 'timesheet' | 'sales', file: File, source: 'upload' | 'zoho' = 'upload') =>
     actions.upload.mutate(
-      { kind, file, month: kind === 'timesheet' ? month : undefined, source: kind === 'timesheet' ? source : undefined },
+      { kind, file, month: kind === 'tb' ? undefined : month, source: kind === 'timesheet' ? source : undefined },
       { onSuccess: setStaged, onError: (e) => toastError('The file could not be read', e.message) },
     );
   const sync = () => {
@@ -107,6 +110,21 @@ export function DataStrip({ bookId, month, onOpenMonth }: { bookId: string; mont
             onDrop={(f) => send('tb', f)}
             pickers={[{ label: 'Upload Tally', input: 'Choose Tally trial balance', onFile: (f) => send('tb', f) }]}
           />
+          <FileRow
+            label="Client revenue"
+            applied={draft.data?.uploads?.sales ?? null}
+            busy={busy}
+            onDrop={(f) => send('sales', f)}
+            pickers={[
+              { label: 'Upload Tally sales register', input: 'Choose Tally sales register', onFile: (f) => send('sales', f) },
+              { label: 'Upload Zoho sales export', input: 'Choose Zoho Books sales export', accept: '.xlsx,.xls,.csv', onFile: (f) => send('sales', f) },
+            ]}
+            note={
+              draft.data?.uploads?.sales
+                ? `${draft.data.uploads.sales.stats.revenueSource === 'zoho' ? 'Zoho Books' : 'Tally'} · ${draft.data.uploads.sales.stats.parties?.length ?? 0} clients · ${exact(draft.data.uploads.sales.stats.total)} before GST`
+                : 'Revenue per client: Tally Sales Register, or Zoho Books Sales by Customer'
+            }
+          />
           <FilesThisMonth files={uploads.data ?? []} month={month} onApply={apply} />
         </div>
       </DashSection>
@@ -120,7 +138,7 @@ export function DataStrip({ bookId, month, onOpenMonth }: { bookId: string; mont
   );
 }
 
-type Picker = { label: string; input: string; onFile: (f: File) => void };
+type Picker = { label: string; input: string; accept?: string; onFile: (f: File) => void };
 
 /** One kind of file: its label, the applied file (or "Nothing yet"), and its buttons. A file dropped on the row goes to `onDrop`. */
 function FileRow({
@@ -180,7 +198,7 @@ function FileRow({
                 inputs.current[i] = el;
               }}
               type="file"
-              accept=".xlsx,.xls"
+              accept={p.accept ?? '.xlsx,.xls'}
               className="hidden"
               aria-label={p.input}
               onChange={(e) => {

@@ -11,8 +11,11 @@ import { escapeXml } from './charts';
  * every new part. Everything else in the package is copied unchanged.
  */
 
-/** Where a chart sits: the cell its top-left corner is in and the cell its bottom-right corner is in, 0-based. */
-export type Anchor = { col: number; row: number };
+/**
+ * Where a chart sits: the cell its top-left corner is in and the cell its bottom-right corner is in,
+ * 0-based, with an optional offset into that cell in EMUs (914400 to the inch).
+ */
+export type Anchor = { col: number; row: number; colOff?: number; rowOff?: number };
 
 export type ChartPlacement = { sheet: string; xml: string; from: Anchor; to: Anchor; name?: string };
 
@@ -117,7 +120,7 @@ export function insertDrawingElement(sheetXml: string, rid: string): string {
 }
 
 function anchorXml(p: ChartPlacement, rid: string, id: number): string {
-  const corner = (tag: string, a: Anchor) => `<xdr:${tag}><xdr:col>${a.col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${a.row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:${tag}>`;
+  const corner = (tag: string, a: Anchor) => `<xdr:${tag}><xdr:col>${a.col}</xdr:col><xdr:colOff>${Math.round(a.colOff ?? 0)}</xdr:colOff><xdr:row>${a.row}</xdr:row><xdr:rowOff>${Math.round(a.rowOff ?? 0)}</xdr:rowOff></xdr:${tag}>`;
   return (
     `<xdr:twoCellAnchor editAs="oneCell">${corner('from', p.from)}${corner('to', p.to)}` +
     `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${id}" name="${escapeXml(p.name ?? `Chart ${id - 1}`)}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>` +

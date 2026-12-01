@@ -78,11 +78,30 @@ describe('DataStrip', () => {
     });
     renderStrip();
     expect(await screen.findByText('Data for Apr-26')).toBeTruthy();
-    for (const name of ['Upload entomo', 'Upload Zoho export', 'Upload Tally']) expect(screen.getByRole('button', { name })).toBeTruthy();
+    for (const name of ['Upload entomo', 'Upload Zoho export', 'Upload Tally', 'Upload Tally sales register', 'Upload Zoho sales export']) expect(screen.getByRole('button', { name })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Sync from Zoho/ })).toBeTruthy();
     expect(screen.getByText('Automatic sync: coming later')).toBeTruthy();
     expect(await screen.findByText('entomo Apr.xlsx')).toBeTruthy();
-    expect(screen.getByText('Nothing yet')).toBeTruthy();
+    expect(screen.getAllByText('Nothing yet')).toHaveLength(2);
+  });
+
+  it('Client revenue takes a Tally sales register or a Zoho export for the page month, and names the applied file', async () => {
+    stub({
+      uploads: {
+        tb: null,
+        timesheet: null,
+        sales: { id: 's1', kind: 'sales', fileName: 'Sales by Customer.csv', sheetName: null, status: 'applied', stats: { rows: 3, revenueSource: 'zoho', parties: [{ name: 'A', revenue: 1 }, { name: 'B', revenue: 2 }], total: 4526384.37 }, createdAt: '', appliedAt: '' },
+      },
+    });
+    renderStrip();
+    expect(await screen.findByText('Sales by Customer.csv')).toBeTruthy();
+    expect(screen.getByText('Zoho Books · 2 clients · ₹45,26,384.37 before GST')).toBeTruthy();
+    const zoho = screen.getByLabelText('Choose Zoho Books sales export') as HTMLInputElement;
+    expect(zoho.accept).toBe('.xlsx,.xls,.csv');
+    fireEvent.change(zoho, { target: { files: [new File(['x'], 'sales.csv')] } });
+    await waitFor(() => expect(posted()?.get('kind')).toBe('sales'));
+    expect(posted()!.get('month')).toBe('2026-04');
+    expect(posted()!.get('source')).toBeNull();
   });
 
   it('uploads a trial balance from Upload Tally, shows what it found, and applies it', async () => {

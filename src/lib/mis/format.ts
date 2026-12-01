@@ -11,7 +11,28 @@ export function rupees(n: number | null | undefined, decimals = false): string {
   return `₹${(decimals ? INR2 : INR).format(n)}`;
 }
 
-/** Short form for tiles: ₹5.24 Cr, ₹97.7 L, ₹8,500. */
+const EXACT = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * The exact amount (owner, 1 Dec 2026: "show the exact number everywhere"): ₹ with Indian grouping
+ * and the paise when there are any, ₹45,26,384 or ₹45,26,384.37. Never rounded to lakhs or crores.
+ * A negative amount carries a true minus sign.
+ */
+export function exact(n: number | null | undefined): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return '–';
+  const a = Math.round(Math.abs(n) * 100) / 100;
+  const sign = n < 0 && a > 0 ? '−' : '';
+  return `${sign}₹${Number.isInteger(a) ? INR.format(a) : EXACT.format(a)}`;
+}
+
+/** The change from one exact amount to another, signed: +₹22,334 or −₹3,728. */
+export function exactChange(n: number | null | undefined): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return '–';
+  const s = exact(n);
+  return Math.round(n * 100) === 0 ? s : n > 0 ? `+${s}` : s;
+}
+
+/** Short form (₹5.24 Cr, ₹97.7 L, ₹8,500). MIS shows exact amounts everywhere since 1 Dec 2026; kept for other callers. */
 export function short(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return '–';
   const a = Math.abs(n);
@@ -53,8 +74,8 @@ export function monthLong(month: string): string {
 
 const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** The MIS email's subject: "Acme | MIS April 2026 | EBITDA ₹62.5 L". Shared by the email and the compose dialog. */
+/** The MIS email's subject: "Acme | MIS April 2026 | EBITDA ₹62,50,000" (exact, owner 1 Dec 2026). Shared by the email and the compose dialog. */
 export function misEmailSubject(s: { orgName: string; month: string; statement: { ebitda: number } }): string {
   const [y, m] = s.month.split('-').map(Number);
-  return `${s.orgName} | MIS ${FULL_MONTHS[(m || 1) - 1]} ${y} | EBITDA ${short(s.statement.ebitda)}`;
+  return `${s.orgName} | MIS ${FULL_MONTHS[(m || 1) - 1]} ${y} | EBITDA ${exact(s.statement.ebitda)}`;
 }

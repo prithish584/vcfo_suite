@@ -36,4 +36,23 @@ describe('chart XML', () => {
     expect(d.match(/<c:dPt>/g)).toHaveLength(2);
     expect(barChart({ title: 'Top', dir: 'bar', categories: ['A'], categoriesRef: cats, series: [{ name: 'Cost', values: [3], valuesRef: vals }] })).toContain('<c:barDir val="bar"/>');
   });
+
+  it('takes a label format per point, a fill per bar, an axis format of its own and amount labels on a doughnut', () => {
+    const bar = barChart({
+      title: 'P&L',
+      dir: 'col',
+      categories: ['Revenue', 'PAT'],
+      categoriesRef: cats,
+      series: [{ name: 'Amount', values: [5, -2], valuesRef: vals, points: [{ idx: 1, fill: 'E11D47' }], labelNumFmts: [{ idx: 1, fmt: '#,##0.00' }] }],
+      numFmt: '0.00',
+      axisNumFmt: '#,##0',
+      dataLabels: true,
+    });
+    expect(bar).toMatch(/<c:dPt><c:idx val="1"\/><c:invertIfNegative val="0"\/><c:bubble3D val="0"\/><c:spPr><a:solidFill><a:srgbClr val="E11D47"\/>/);
+    expect(bar).toMatch(/<c:dLbls><c:dLbl><c:idx val="1"\/><c:numFmt formatCode="#,##0.00" sourceLinked="0"\/>/);
+    expect(bar).toMatch(/<c:valAx>.*<c:numFmt formatCode="#,##0" sourceLinked="0"\/>/);
+    const d = doughnutChart({ title: 'By line', categories: ['TA'], categoriesRef: cats, series: [{ name: 'Revenue', values: [1], valuesRef: vals }], numFmt: '0.00', valueLabels: true });
+    expect(d).toContain('<c:showVal val="1"/>');
+    expect(d).toContain('<c:showPercent val="0"/>');
+  });
 });

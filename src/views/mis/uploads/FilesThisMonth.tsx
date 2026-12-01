@@ -25,7 +25,7 @@ export function FilesThisMonth({ files, month, onApply }: { files: UploadDto[]; 
         <ul className="flex flex-col divide-y divide-line-soft px-4 pb-1 md:px-5">
           {files.map((u) => (
             <li key={u.id} className="flex flex-wrap items-center gap-2 py-1.5 text-[13px]">
-              <span className="w-32 shrink-0 text-ink-muted">{u.kind === 'tb' ? 'Trial balance' : 'Timesheet'}</span>
+              <span className="w-32 shrink-0 text-ink-muted">{u.kind === 'tb' ? 'Trial balance' : u.kind === 'sales' ? 'Client revenue' : 'Timesheet'}</span>
               <span className="min-w-0 flex-1 truncate text-ink">{u.fileName}</span>
               <span className="text-[12px] text-ink-muted">{u.stats.source === 'zoho' ? 'From Zoho' : 'Uploaded'}</span>
               <Chip raw tone={u.status === 'applied' ? 'ok' : u.status === 'staged' ? 'warn' : 'idle'}>

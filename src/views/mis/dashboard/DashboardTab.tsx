@@ -1,154 +1,298 @@
 'use client';
 
-import { DashDonutChart, DashProfitLine } from '@/components/charts';
-import { DashDataTable, type DashColumn } from '@/components/dash/DashDataTable';
 import { DashSection } from '@/components/dash/DashSection';
 import { StatCard } from '@/components/dash/StatCard';
 import { useDraftMonth } from '@/hooks/use-mis';
-import type { LineRow, MisSnapshot } from '@/lib/mis/model';
-import { monthLabel, pct, rupees, short } from '../format';
+import { useMisViews } from '@/hooks/use-mis-views';
+import type { MisSnapshot } from '@/lib/mis/model';
+import { clientItems, clientRows, hasClientRevenue, lineItems, lineSplit, orgBars, orgSlices, orgStatementRows, orgSteps } from '@/lib/mis/sections';
+import { cn } from '@/lib/utils';
+import { exact, exactChange, monthLabel, pct } from '../format';
 import { DataStrip } from '../uploads/DataStrip';
 import { CfoNotesCard } from './CfoNotesCard';
 import { ChecksPanel } from './ChecksPanel';
 import { OhAllocCard } from './OhAllocCard';
+import { SectionChart, ViewAs } from './SectionChart';
 
 /**
- * The Dashboard tab (docs/specs/mis/WIREFRAMES.md, section 1). The month's files come first, in the
- * "Data for <month>" strip (owner, 1 Dec 2026; there is no separate Uploads tab). Everything below
- * it comes from one snapshot: the draft month as it stands, or a published version when one is
- * shown. KPI tiles on one row, revenue by service line and revenue down to PAT two-up, the
- * service-line table at full width, customers and staff cost two-up, then OH %, the checks and the
- * CFO notes side by side on wide screens. The layout is kept tight so the month fits on one screen.
+ * The Dashboard tab (owner, 1 Dec 2026: "divide the view into 3 sections"). The month's files come
+ * first, in the "Data for <month>" strip. Below it the month is split into three columns side by
+ * side, stacked on narrower screens:
+ *
+ *  1. Organisation level: revenue down to PAT, the KPI tiles and the P&L against last month.
+ *  2. Client level revenue: each client's revenue (from the sales file), staff cost (from entomo)
+ *     and margin; "Client level cost" when the month has no sales file yet.
+ *  3. Service line revenue: revenue, cost and EBITDA per line, and where each line's revenue goes.
+ *
+ * Each column has its own "View as" menu (bar graph, donut chart or crypto line). The choice is the
+ * viewer's own (src/hooks/use-mis-views.ts) and the Excel and PDF exports draw the same. Every
+ * amount is exact, with the paise when there are any. The checks, OH allocation and CFO notes sit
+ * under the three columns. Everything comes from one snapshot (src/lib/mis/sections.ts).
  */
 
-type Row = { key: string; name: string; revenue: number | null; direct: number | null; directOh: number | null; corpOh: number | null; ebitda: number; pct: number | null; total?: boolean };
-
-function lineRows(s: MisSnapshot): Row[] {
-  const st = s.statement;
-  const rows: Row[] = st.lines.map((l: LineRow) => ({
-    key: l.serviceLineId,
-    name: l.name,
-    revenue: l.revenue,
-    direct: l.direct,
-    directOh: l.directOverheads,
-    corpOh: l.allocatedOverheads,
-    ebitda: l.ebitda,
-    pct: l.ebitdaPct,
-  }));
-  if (Math.abs(st.unallocatedOverheads) >= 0.5) {
-    rows.push({ key: 'unalloc', name: 'Unallocated corporate OH', revenue: null, direct: null, directOh: null, corpOh: st.unallocatedOverheads, ebitda: -st.unallocatedOverheads, pct: null });
-  }
-  rows.push({
-    key: 'total',
-    name: 'Total',
-    revenue: st.revenue,
-    direct: st.direct,
-    directOh: st.directOverheads,
-    corpOh: st.corporateOverheads,
-    ebitda: st.ebitda,
-    pct: st.ebitdaPct,
-    total: true,
-  });
-  return rows;
-}
-
-const money = (n: number | null) => (n === null ? '' : rupees(n));
-const bold = (r: Row, v: string) => (r.total ? <strong>{v}</strong> : v);
-
-const COLUMNS: Array<DashColumn<Row>> = [
-  { key: 'name', header: 'Service line', width: 'minmax(0,1.4fr)', render: (r) => bold(r, r.name) },
-  { key: 'rev', header: 'Revenue', width: 'minmax(0,1fr)', align: 'right', mono: true, render: (r) => bold(r, money(r.revenue)) },
-  { key: 'dc', header: 'Direct costs', width: 'minmax(0,1fr)', align: 'right', mono: true, render: (r) => bold(r, money(r.direct)) },
-  { key: 'doh', header: 'Direct OH', width: 'minmax(0,1fr)', align: 'right', mono: true, render: (r) => bold(r, money(r.directOh)) },
-  { key: 'coh', header: 'Corporate OH', width: 'minmax(0,1fr)', align: 'right', mono: true, render: (r) => bold(r, money(r.corpOh)) },
-  {
-    key: 'eb',
-    header: 'EBITDA',
-    width: 'minmax(0,1fr)',
-    align: 'right',
-    mono: true,
-    render: (r) => <span className={r.ebitda < 0 ? 'text-danger' : undefined}>{bold(r, rupees(r.ebitda))}</span>,
-  },
-  { key: 'pct', header: 'EBITDA %', width: '6rem', align: 'right', mono: true, render: (r) => <span className={(r.pct ?? 0) < 0 ? 'text-danger' : undefined}>{pct(r.pct)}</span> },
-];
+const NUM = 'whitespace-nowrap text-right font-mono text-[12px] tabular-nums';
 
 function delta(now: number, before: number | undefined | null): { value: number; label: string } | undefined {
   if (before === undefined || before === null || before === 0) return undefined;
-  return { value: Math.round(((now - before) / Math.abs(before)) * 100), label: '%' };
+  return { value: Math.round(((now - before) / Math.abs(before)) * 1000) / 10, label: '%' };
 }
 
-/** The KPI tiles are a little tighter than the default StatCard so all five sit on one row. */
-const TILE = 'px-3 py-2.5';
+/** A KPI tile: the exact figure at a size that fits two tiles to a column row. */
+function Tile({ label, value, change, danger }: { label: string; value: string; change?: { value: number; label: string }; danger?: boolean }) {
+  return <StatCard className="px-3 py-2.5" label={label} value={<span className={cn('text-[16px]', danger && 'text-danger')}>{value}</span>} delta={change} />;
+}
 
-export function DashboardView({ snapshot, lineName }: { snapshot: MisSnapshot; lineName: (id: string) => string }) {
+function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-[12.5px]">
+        <thead>
+          <tr className="border-b border-line text-[11px] uppercase tracking-[0.05em] text-ink-muted">
+            {head.map((h, i) => (
+              <th key={h} className={cn('px-2.5 py-2 font-semibold first:pl-4 last:pr-4', i ? 'text-right' : 'text-left')}>
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line-soft">{children}</tbody>
+      </table>
+    </div>
+  );
+}
+
+const Cell = ({ children, num, strong, tone }: { children: React.ReactNode; num?: boolean; strong?: boolean; tone?: 'up' | 'down' }) => (
+  <td className={cn('px-2.5 py-1.5 first:pl-4 last:pr-4', num ? NUM : 'min-w-0 text-ink', strong && 'font-semibold', tone === 'up' && 'text-positive', tone === 'down' && 'text-danger')}>{children}</td>
+);
+
+function OrgSection({ snapshot }: { snapshot: MisSnapshot }) {
+  const { views, setView } = useMisViews();
   const s = snapshot.statement;
   const k = snapshot.kpis;
   const prev = k.previous;
   const marginDelta = prev && k.ebitdaPct !== null && prev.ebitdaPct !== null ? { value: Math.round((k.ebitdaPct - prev.ebitdaPct) * 1000) / 10, label: 'pts' } : undefined;
-  const salary = snapshot.salary;
-
+  const items = views.org === 'donut' ? orgSlices(s) : orgBars(s);
   return (
-    <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-        <StatCard className={TILE} label="REVENUE" value={short(k.revenue)} delta={delta(k.revenue, prev?.revenue)} />
-        <StatCard className={TILE} label="EBITDA" value={short(k.ebitda)} delta={delta(k.ebitda, prev?.ebitda)} tone={k.ebitda < 0 ? 'danger' : 'positive'} />
-        <StatCard className={TILE} label="EBITDA %" value={pct(k.ebitdaPct)} delta={marginDelta} />
-        <StatCard className={TILE} label="PAT" value={short(k.pat)} delta={delta(k.pat, prev?.pat)} />
-        <StatCard className={TILE} label="CASH & BANK" value={short(k.cashClosing)} delta={delta(k.cashClosing, prev?.cashClosing)} />
+    <DashSection title="1 · Organisation level" meta={snapshot.periodText ?? 'P&L, EBITDA, PAT and cash'} right={<ViewAs section="organisation level" value={views.org} onChange={(v) => setView('org', v)} />} className="flex h-full flex-col" flush>
+      <div className="border-b border-line-soft px-4 py-3">
+        <SectionChart kind={views.org} items={items} steps={views.org === 'line' ? orgSteps(s) : undefined} centre={views.org === 'donut' ? exact(s.revenue + s.otherIncome) : undefined} />
       </div>
-
-      <div className="grid gap-3 md:grid-cols-2">
-        <DashSection title="Revenue by service line" className="flex flex-col" bodyClassName="flex flex-1 flex-col justify-center">
-          <DashDonutChart items={s.lines.map((l) => ({ label: l.name, value: l.revenue }))} valueFormatter={short} />
-        </DashSection>
-        <DashSection title="Revenue to profit" meta={snapshot.periodText ?? undefined}>
-          <DashProfitLine
-            valueFormatter={(v) => short(v)}
-            steps={[
-              { label: 'Revenue', value: s.revenue, kind: 'total' },
-              { label: 'Direct', value: -s.direct, kind: 'delta' },
-              { label: 'Overheads', value: -(s.directOverheads + s.corporateOverheads), kind: 'delta' },
-              { label: 'EBITDA', value: s.ebitda, kind: 'total' },
-              { label: 'Other income', value: s.otherIncome, kind: 'delta' },
-              { label: 'Dep + Int', value: -(s.depreciation + s.interest), kind: 'delta' },
-              { label: 'Tax', value: -s.tax, kind: 'delta' },
-              { label: 'PAT', value: s.pat, kind: 'total' },
-            ]}
-          />
-        </DashSection>
+      <div className="grid grid-cols-2 gap-2 border-b border-line-soft px-4 py-3">
+        <Tile label="REVENUE" value={exact(k.revenue)} change={delta(k.revenue, prev?.revenue)} />
+        <Tile label="EBITDA" value={exact(k.ebitda)} change={delta(k.ebitda, prev?.ebitda)} danger={k.ebitda < 0} />
+        <Tile label="EBITDA %" value={pct(k.ebitdaPct, 2)} change={marginDelta} />
+        <Tile label="PAT" value={exact(k.pat)} change={delta(k.pat, prev?.pat)} danger={k.pat < 0} />
+        <Tile label="CASH & BANK" value={exact(k.cashClosing)} change={delta(k.cashClosing, prev?.cashClosing)} />
+        <Tile label="PAT %" value={s.revenue ? pct(s.pat / s.revenue, 2) : '–'} />
       </div>
+      <Table head={['Statement', monthLabel(snapshot.month), snapshot.previousPnl ? 'Change' : '']}>
+        {orgStatementRows(snapshot).map((r) => {
+          const change = r.before === null ? null : r.now - r.before;
+          return (
+            <tr key={r.label} className={r.total ? 'bg-surface-sunken/60' : undefined}>
+              <Cell strong={r.total}>{r.label}</Cell>
+              <Cell num strong={r.total}>
+                {exact(r.now)}
+              </Cell>
+              <Cell num tone={change === null || Math.abs(change) < 0.005 ? undefined : change > 0 ? 'up' : 'down'}>
+                {change === null ? '' : exactChange(change)}
+              </Cell>
+            </tr>
+          );
+        })}
+      </Table>
+    </DashSection>
+  );
+}
 
-      <DashSection title="Service lines" meta={`Gross contribution ${rupees(s.grossContribution)}`} flush>
-        <DashDataTable columns={COLUMNS} rows={lineRows(snapshot)} rowKey={(r) => r.key} bare />
-      </DashSection>
+function ClientSection({ snapshot }: { snapshot: MisSnapshot }) {
+  const { views, setView } = useMisViews();
+  const revenue = hasClientRevenue(snapshot);
+  const rows = clientRows(snapshot);
+  const items = clientItems(snapshot, 8);
+  const shown = rows.slice(0, 10);
+  const sum = (f: (r: (typeof rows)[number]) => number | null) => rows.reduce((t, r) => t + (f(r) ?? 0), 0);
+  const hasCost = rows.some((r) => r.cost !== null);
+  const source = snapshot.clients?.source === 'zoho' ? 'Zoho Books' : snapshot.clients?.source === 'tally' ? 'Tally sales register' : null;
+  return (
+    <DashSection
+      title={revenue ? '2 · Client level revenue' : '2 · Client level cost'}
+      meta={revenue ? (hasCost ? `Revenue from ${source}, staff cost from entomo` : `Revenue from ${source}; upload entomo for staff cost`) : 'Staff cost from entomo; upload the sales file for revenue'}
+      right={<ViewAs section="client level" value={views.clients} onChange={(v) => setView('clients', v)} />}
+      className="flex h-full flex-col"
+      flush
+    >
+      <div className="border-b border-line-soft px-4 py-3">
+        <SectionChart kind={views.clients} items={items} centre={exact(sum((r) => (revenue ? r.revenue : r.cost)))} />
+      </div>
+      {rows.length ? (
+        <Table head={revenue ? (hasCost ? ['Client', 'Revenue', 'Staff cost', 'Margin'] : ['Client', 'Revenue']) : ['Client', 'Hours', 'Staff cost']}>
+          {shown.map((r) => (
+            <tr key={r.customer}>
+              <Cell>
+                <span className="block max-w-[9.5rem] truncate" title={r.customer}>
+                  {r.customer}
+                </span>
+              </Cell>
+              {revenue ? (
+                <>
+                  <Cell num>{r.revenue === null ? '–' : exact(r.revenue)}</Cell>
+                  {hasCost ? (
+                    <>
+                      <Cell num>{r.cost === null ? '–' : exact(r.cost)}</Cell>
+                      <Cell num tone={r.margin !== null && r.margin < 0 ? 'down' : undefined}>
+                        {r.margin === null ? '–' : exact(r.margin)}
+                      </Cell>
+                    </>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <Cell num>{r.hours === null ? '–' : `${r.hours} h`}</Cell>
+                  <Cell num>{r.cost === null ? '–' : exact(r.cost)}</Cell>
+                </>
+              )}
+            </tr>
+          ))}
+          <tr className="bg-surface-sunken/60">
+            <Cell strong>{rows.length > shown.length ? `All ${rows.length} clients` : 'Total'}</Cell>
+            {revenue ? (
+              <>
+                <Cell num strong>
+                  {exact(sum((r) => r.revenue))}
+                </Cell>
+                {hasCost ? (
+                  <>
+                    <Cell num strong>
+                      {exact(sum((r) => r.cost))}
+                    </Cell>
+                    <Cell num strong>
+                      {exact(sum((r) => r.margin))}
+                    </Cell>
+                  </>
+                ) : null}
+              </>
+            ) : (
+              <>
+                <Cell num strong>
+                  {`${Math.round(sum((r) => r.hours) * 100) / 100} h`}
+                </Cell>
+                <Cell num strong>
+                  {exact(sum((r) => r.cost))}
+                </Cell>
+              </>
+            )}
+          </tr>
+        </Table>
+      ) : (
+        <p className="px-4 py-3 text-[13px] text-ink-muted">No client figures this month. Upload the entomo timesheet and the sales file above.</p>
+      )}
+    </DashSection>
+  );
+}
 
-      {salary ? (
-        <div className="grid gap-3 md:grid-cols-2">
-          <DashSection title="Customers" meta="Staff cost from entomo">
-            <ul className="flex flex-col divide-y divide-line-soft">
-              {salary.customers.slice(0, 10).map((c) => {
-                const top = salary.customers[0]?.cost || 1;
-                return (
-                  <li key={`${c.kind}-${c.customer}`} className="grid grid-cols-[minmax(0,1fr)_5rem_7rem] items-center gap-2 py-1.5 text-[13px]">
-                    <span className="min-w-0 truncate text-ink">
-                      {c.customer}
-                      {c.kind !== 'customer' ? <span className="ml-1 text-ink-muted">({c.kind === 'internal' ? 'overhead' : 'pre-sales'})</span> : null}
-                    </span>
-                    <span className="text-right font-mono text-ink-muted">{Math.round(c.hours)} h</span>
-                    <span className="flex items-center justify-end gap-2 font-mono">
-                      <i className="h-1.5 rounded bg-brand" style={{ width: `${Math.max(4, (c.cost / top) * 40)}px` }} aria-hidden />
-                      {short(c.cost)}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </DashSection>
-          <DashSection title="Staff cost by service line" className="flex flex-col" bodyClassName="flex flex-1 flex-col justify-center">
-            <DashDonutChart items={Object.entries(salary.byLine).map(([id, v]) => ({ label: lineName(id), value: v }))} valueFormatter={short} />
-          </DashSection>
-        </div>
-      ) : null}
+function LineSection({ snapshot, lineName }: { snapshot: MisSnapshot; lineName: (id: string) => string }) {
+  const { views, setView } = useMisViews();
+  const s = snapshot.statement;
+  const split = lineSplit(snapshot);
+  const salary = snapshot.salary;
+  return (
+    <DashSection title="3 · Service line revenue" meta="Revenue, cost and EBITDA per line" right={<ViewAs section="service line" value={views.lines} onChange={(v) => setView('lines', v)} />} className="flex h-full flex-col" flush>
+      <div className="border-b border-line-soft px-4 py-3">
+        <SectionChart kind={views.lines} items={lineItems(snapshot)} centre={exact(s.revenue)} />
+      </div>
+      <Table head={['Line', 'Revenue', 'Cost', 'EBITDA', '%']}>
+        {split.map((l) => (
+          <tr key={l.label}>
+            <Cell>{l.label}</Cell>
+            <Cell num>{exact(l.revenue)}</Cell>
+            <Cell num>{exact(l.cost)}</Cell>
+            <Cell num tone={l.ebitda < 0 ? 'down' : undefined}>
+              {exact(l.ebitda)}
+            </Cell>
+            <Cell num>{pct(l.ebitdaPct, 2)}</Cell>
+          </tr>
+        ))}
+        {Math.abs(s.unallocatedOverheads) >= 0.5 ? (
+          <tr>
+            <Cell>Unallocated corporate OH</Cell>
+            <Cell num>{''}</Cell>
+            <Cell num>{exact(s.unallocatedOverheads)}</Cell>
+            <Cell num tone="down">
+              {exact(-s.unallocatedOverheads)}
+            </Cell>
+            <Cell num>{''}</Cell>
+          </tr>
+        ) : null}
+        <tr className="bg-surface-sunken/60">
+          <Cell strong>Total</Cell>
+          <Cell num strong>
+            {exact(s.revenue)}
+          </Cell>
+          <Cell num strong>
+            {exact(s.revenue - s.ebitda)}
+          </Cell>
+          <Cell num strong>
+            {exact(s.ebitda)}
+          </Cell>
+          <Cell num strong>
+            {pct(s.ebitdaPct, 2)}
+          </Cell>
+        </tr>
+      </Table>
+      <div className="flex flex-col gap-2 border-t border-line-soft px-4 py-3">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-muted">Where each line&apos;s revenue goes</span>
+        {split.map((l) => {
+          const costShare = l.revenue > 0 ? Math.min(1, Math.max(0, l.cost / l.revenue)) : 1;
+          return (
+            <div key={l.label} className="flex flex-col gap-1">
+              <div className="flex items-baseline gap-2 text-[12.5px]">
+                <span className="min-w-0 flex-1 truncate text-ink">{l.label}</span>
+                <span className="font-mono tabular-nums text-ink-muted">
+                  {pct(l.revenue ? l.cost / l.revenue : null, 2)} cost · {pct(l.ebitdaPct, 2)} EBITDA
+                </span>
+              </div>
+              <div className="flex h-2.5 overflow-hidden rounded-sm bg-surface-sunken" aria-hidden>
+                <i className="bg-warning" style={{ width: `${costShare * 100}%` }} />
+                <i className="flex-1 bg-positive" />
+              </div>
+            </div>
+          );
+        })}
+        <details className="group mt-1 text-[12.5px]">
+          <summary className="cursor-pointer text-ink-2">Cost breakdown and staff cost by line</summary>
+          <Table head={['Line', 'Direct', 'Direct OH', 'Corp OH', 'Staff']}>
+            {s.lines.map((l) => (
+              <tr key={l.serviceLineId}>
+                <Cell>{l.name}</Cell>
+                <Cell num>{exact(l.direct)}</Cell>
+                <Cell num>{exact(l.directOverheads)}</Cell>
+                <Cell num>{exact(l.allocatedOverheads)}</Cell>
+                <Cell num>{salary ? exact(salary.byLine[l.serviceLineId] ?? 0) : '–'}</Cell>
+              </tr>
+            ))}
+            {salary && salary.byLine.unassigned ? (
+              <tr>
+                <Cell>{lineName('unassigned')}</Cell>
+                <Cell num>{''}</Cell>
+                <Cell num>{''}</Cell>
+                <Cell num>{''}</Cell>
+                <Cell num>{exact(salary.byLine.unassigned)}</Cell>
+              </tr>
+            ) : null}
+          </Table>
+        </details>
+      </div>
+    </DashSection>
+  );
+}
+
+export function DashboardView({ snapshot, lineName }: { snapshot: MisSnapshot; lineName: (id: string) => string }) {
+  return (
+    <div className="grid items-stretch gap-3 xl:grid-cols-3">
+      <OrgSection snapshot={snapshot} />
+      <ClientSection snapshot={snapshot} />
+      <LineSection snapshot={snapshot} lineName={lineName} />
     </div>
   );
 }

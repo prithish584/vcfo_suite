@@ -115,6 +115,26 @@ describe('stageTimesheetUpload', () => {
   });
 });
 
+describe('stageSalesUpload', () => {
+  it('stages a Zoho CSV for the month on screen with revenue per client in its stats', async () => {
+    const csv = new TextEncoder().encode('Customer Name,Invoice Count,Sales,Sales With Tax\nAcme Retail,2,1500.5,1770.59\nGlobex,1,700,826\n');
+    state.results = [[book('user-manager')], [month], [{ id: UPLOAD, storageKey: `mis/${BOOK}/2026-04/${UPLOAD}.csv` }]];
+    const out = await repo.stageSalesUpload(ctx('manager'), BOOK, { fileName: 'sales.csv', bytes: csv, month: '2026-04' });
+    expect(out.month).toBe('2026-04');
+    const insert = calls.find((c) => c.op === 'insert')!.values as { kind: string; storageKey: string; stats: Record<string, unknown> };
+    expect(insert.kind).toBe('sales');
+    expect(insert.storageKey).toMatch(/\.csv$/);
+    expect(insert.stats).toMatchObject({ revenueSource: 'zoho', total: 2200.5, parties: [{ name: 'Acme Retail', revenue: 1500.5 }, { name: 'Globex', revenue: 700 }] });
+    expect(putObject).toHaveBeenCalledWith(expect.stringMatching(/\.csv$/), csv, 'text/csv');
+  });
+
+  it('refuses a file that is not a sales file', async () => {
+    state.results = [[book('user-manager')]];
+    await expect(repo.stageSalesUpload(ctx('manager'), BOOK, { fileName: 'x.csv', bytes: new TextEncoder().encode('a,b\n1,2\n'), month: '2026-04' })).rejects.toMatchObject({ status: 400, code: 'not_sales_file' });
+    expect(putObject).not.toHaveBeenCalled();
+  });
+});
+
 describe('apply and discard', () => {
   const staged = { id: UPLOAD, bookId: BOOK, monthId: 'm-apr', kind: 'tb', status: 'staged' };
 
