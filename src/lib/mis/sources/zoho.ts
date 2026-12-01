@@ -6,7 +6,7 @@ import type { ZohoTimesheetSource } from '../model';
 
 /**
  * MIS — Sync from Zoho (owner, 1 Dec 2026): the second way in for the month's entomo-style sheet,
- * beside Upload sheet (entomo). A sync stages the sheet exactly as an upload does, with
+ * beside Upload entomo and Upload Zoho export on the Dashboard. A sync stages the sheet exactly as an upload does, with
  * `source: 'zoho'`, so it goes through the same reader, the same new-person and new-column cards
  * and the same Apply. Nothing from Zoho reaches the month until a person applies it.
  *

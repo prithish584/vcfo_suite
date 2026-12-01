@@ -16,6 +16,7 @@ const ERROR_TEXT: Record<string, string> = {
   Forbidden: 'Your role cannot open MIS.',
   manager_only: "Only the MIS's manager (or an admin) can do this.",
   admin_only: 'Only an admin can do this.',
+  bad_source: 'Choose whether the file is an entomo upload or a Zoho export.',
   zoho_not_set_up: 'Zoho is not set up for this client yet. Upload the entomo sheet for now.',
   zoho_source_not_ready: 'Sync from Zoho is not ready for this client yet. Upload the entomo sheet for now.',
   bad_month: 'Pick a month.',
