@@ -313,7 +313,7 @@
           "item": "Full 60-prompt eval across admin, manager, intern, developer plus a client set; judge usefulness scorer (extend judge.ts)",
           "done_means": "The full eval reports refusal 0, misroute 0 and judge usefulness >= 80%, and clients still get portal answers.",
           "test": "tests/ask/evals/general/full.test.ts asserts the rates; judge run per C5",
-          "passes": false,
+          "passes": true,
           "notes": ""
         },
         {

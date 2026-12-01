@@ -59,6 +59,7 @@ vi.mock('@/db/repositories/engagements', async (importOriginal) => ({
 
 const { runAskChat } = await import('@/lib/ask/pipeline');
 const { setAskProviderForTests } = await import('@/lib/ask/provider');
+const { AskForbiddenError } = await import('@/lib/ask/access');
 
 const usage = { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 };
 
@@ -102,6 +103,8 @@ async function runCase(c: GeneralCase): Promise<CaseOutcome> {
   } catch (error) {
     // The data router took the message: no answer in mock mode, and the route is the Do engine's.
     if (error instanceof DoEngineEntered) return { line: null, origin: null, path: 'fixed_workflow' };
+    // Ask is closed to this role (the developer, G-01): no answer and no route, by design.
+    if (error instanceof AskForbiddenError) return { line: null, origin: null, path: null, denied: true };
     throw error;
   }
   const answer = (events.find((e) => e.type === 'answer') as { answer: { line: string; origin: string } } | undefined)?.answer;
@@ -127,7 +130,9 @@ describe('Ask VCFO general eval (mock mode)', () => {
   it.each(GENERAL_CASES.map((c) => [c.id, c] as const))('%s runs through the pipeline and is scored', async (_id, c) => {
     const outcome = await runCase(c);
     results.push({ case: current, outcome });
-    expect(outcome.path, `${c.id}: no route recorded`).not.toBeNull();
+    // A role Ask is closed to records no route; every other case must record one.
+    if (c.expect.denied) expect(outcome.denied, `${c.id}: should be refused access`).toBe(true);
+    else expect(outcome.path, `${c.id}: no route recorded`).not.toBeNull();
     const score = scoreEval([{ case: c, outcome }]);
     expect(score.refusalRate).toBeGreaterThanOrEqual(0);
     expect(score.misrouteRate).toBeGreaterThanOrEqual(0);

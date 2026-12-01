@@ -39,4 +39,26 @@ describe('general eval scorer', () => {
     expect(report).toContain('a: refused; misrouted to router_refusal; missing WebPT');
     expect(report).not.toContain('  c:');
   });
+
+  it('counts a forbidden route, wrong access and the judge usefulness rate (3.7)', () => {
+    const client: GeneralCase = { id: 'cl', role: 'client', prompt: 'What is left?', expect: { not_route: 'agent_run' } };
+    const developer: GeneralCase = { id: 'dev', role: 'developer', prompt: 'List clients.', expect: { denied: true } };
+    const score = scoreEval([
+      { case: agentCase, outcome: { line: 'WebPT can be added.', origin: 'work', path: 'agent_run' }, verdict: { pass: true } },
+      { case: { ...agentCase, id: 'b' }, outcome: { line: 'WebPT, maybe.', origin: 'work', path: 'agent_run' }, verdict: { pass: false } },
+      { case: client, outcome: { line: 'Two steps are left.', origin: 'generated', path: 'agent_run' } },
+      { case: developer, outcome: { line: null, origin: null, path: null, denied: true } },
+      { case: { ...developer, id: 'dev2' }, outcome: { line: 'Here are the clients.', origin: 'work', path: 'agent_run' } },
+    ]);
+    expect(score.misroutes).toBe(1);
+    expect(score.cases.find((c) => c.id === 'cl')).toMatchObject({ misrouted: true });
+    expect(score.accessWrong).toBe(1);
+    expect(score.cases.find((c) => c.id === 'dev')).toMatchObject({ accessWrong: false, refused: false });
+    expect(score).toMatchObject({ judged: 2, useful: 1, usefulRate: 0.5 });
+    const report = formatReport(score);
+    expect(report).toContain('Judge usefulness: 50% (1 of 2)');
+    expect(report).toContain('b: not useful');
+    expect(report).toContain('dev2: wrong access');
+  });
 });
+
