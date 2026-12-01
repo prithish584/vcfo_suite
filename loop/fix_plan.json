@@ -171,7 +171,7 @@
           "item": "PlanCard UI in src/components/ask/ (goal line, numbered steps tagged read/write, Run as primary, Edit, Cancel), rendered in AskThread for the plan outcome",
           "done_means": "In the browser at 1440 px and 390 px the plan card shows steps and one primary Run button, matching TASTE.md.",
           "test": "src/components/ask/__tests__/PlanCard.test.tsx proves steps render with tags and Run calls the plan route; browser check with screenshots in loop/logs",
-          "passes": false,
+          "passes": true,
           "notes": "Model: Claude Code plan mode (DECISIONS #4). Reuse Spectrum parts and button-variants."
         },
         {

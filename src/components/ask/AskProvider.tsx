@@ -409,8 +409,9 @@ export function AskProvider({ children }: { children: ReactNode }) {
                 { id: nextId(), kind: 'assistant', messageId: event.messageId || null, answer: event.answer },
               ]);
               // A background drop started by this message (a SharePoint fetch): show its progress bar.
+              // A plan waits for Run on its card, which picks the poll up itself.
               const started = event.answer.runId;
-              if (shell !== 'client' && started && !event.answer.changesetId && !closedRuns.has(started)) setActiveRunId(started);
+              if (shell !== 'client' && started && !event.answer.changesetId && !event.answer.plan && !closedRuns.has(started)) setActiveRunId(started);
               // An answer that started a fill run: the live fill player picks it up.
               if (shell !== 'client') startFillOnce(event.answer);
             } else {
