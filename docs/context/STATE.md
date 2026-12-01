@@ -1,3 +1,5 @@
+Last updated: 2026-12-01 (on `claude/sweet-mendel-m3m4db`, not merged: **Delete MIS** for firm-wide admins (type the client name to confirm; removes the book, every MIS row and its uploaded files). The owner will use it to clear the test books from the live site once deployed. No migration.)
+
 Last updated: 2026-12-01 (on `claude/sweet-mendel-m3m4db`, not merged: MIS uploads moved onto the Dashboard with Upload entomo, Upload Zoho export, Sync from Zoho (later) and Upload Tally; the Uploads tab is gone and the Dashboard is tighter; a Service lines dialog names the lines once and a Service line needed card asks each new person's line. The Excel report (design B, one page, native charts, VCFO design system) replaces the plain pack for the download and the email. No migration.)
 
 Last updated: 2026-12-01 (on `claude/sweet-mendel-m3m4db`, not merged: the MIS dashboard's "Revenue to profit" is now one line that falls on costs and rises on income (`src/components/charts/DashProfitLine.tsx`), replacing the waterfall bars. No migration.)

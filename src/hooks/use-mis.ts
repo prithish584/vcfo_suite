@@ -33,6 +33,7 @@ const ERROR_TEXT: Record<string, string> = {
   no_mapping_sheet: 'This workbook has no "2. Mapping" sheet.',
   no_alloc_sheet: 'This workbook has no "Sevice Line Alloc" sheet (Employee ID, Employee Name, Department, Revised Category).',
   name_required: 'Enter the name.',
+  name_mismatch: 'Type the client name exactly as shown to confirm.',
   code_taken: 'Another employee already has this ID.',
   alias_taken: 'This name already belongs to another employee.',
   from_month_required: 'Pick the month the change starts.',
@@ -174,6 +175,15 @@ export function useMisTeam(enabled: boolean) {
 }
 
 /** Starts an MIS book (firm-wide admins and managers). */
+/** Deletes a whole MIS (firm-wide admins; the name must be typed to confirm). */
+export function useDeleteBook() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { bookId: string; confirmName: string }) => misCall<{ deleted: true; files: number }>(`/api/mis/books/${input.bookId}`, json('DELETE', { confirmName: input.confirmName })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['mis'] }),
+  });
+}
+
 export function useCreateBook() {
   const qc = useQueryClient();
   return useMutation({

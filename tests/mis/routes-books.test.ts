@@ -7,6 +7,7 @@ const guard = vi.fn();
 vi.mock('@/auth/guards', () => ({ requireAnyRole: () => guard() }));
 const repo = {
   canStartBook: vi.fn(),
+  deleteBook: vi.fn(),
   listMyBooks: vi.fn(),
   createBook: vi.fn(),
   getDraftMonth: vi.fn(),
@@ -82,5 +83,15 @@ describe('/api/mis/books/:id', () => {
   it('a not-found book is 404', async () => {
     repo.getDraftMonth.mockRejectedValue(new MisError(404, 'not_found'));
     expect((await book.GET(new Request('http://x/api/mis/books/b1?month=2026-04'), params('b1'))).status).toBe(404);
+  });
+
+  it('DELETE passes the typed name to the repository and answers its refusals', async () => {
+    const { MisError } = await import('@/db/repositories/mis/shared');
+    repo.deleteBook.mockResolvedValue({ deleted: true, files: 1 });
+    const del = (b: unknown) => book.DELETE(new Request('http://x', { method: 'DELETE', body: JSON.stringify(b) }), { params: Promise.resolve({ id: 'b1' }) });
+    expect(await (await del({ confirmName: 'asdf' })).json()).toEqual({ deleted: true, files: 1 });
+    expect(repo.deleteBook).toHaveBeenCalledWith(ctx, 'b1', 'asdf');
+    repo.deleteBook.mockRejectedValueOnce(new MisError(403, 'admin_only'));
+    expect((await del({ confirmName: 'asdf' })).status).toBe(403);
   });
 });
