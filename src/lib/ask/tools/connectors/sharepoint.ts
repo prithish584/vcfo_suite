@@ -82,8 +82,12 @@ export interface FolderFile {
 
 type Refusal = { error: string; message: string };
 
-function refusal(error: unknown): Refusal {
-  if (error instanceof SharepointRefused) return { error: error.code, message: error.message };
+function refusal(error: unknown): Refusal & { connect?: 'microsoft365' } {
+  if (error instanceof SharepointRefused) {
+    // A missing or expired Microsoft 365 link names the connector, so the chat shows a Connect button.
+    const connect = error.code === 'not_connected' || error.code === 'reconnect';
+    return { error: error.code, message: error.message, ...(connect ? { connect: 'microsoft365' as const } : {}) };
+  }
   console.error('[ask-vcfo] sharepoint tool failed', error instanceof Error ? error.message.slice(0, 200) : error);
   return { error: 'graph_failed', message: SHAREPOINT_COPY.graph_failed };
 }

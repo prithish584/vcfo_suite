@@ -27,8 +27,8 @@ export type SharepointRefusal =
 
 export const SHAREPOINT_COPY: Record<SharepointRefusal, string> = {
   not_configured: 'SharePoint is not set up for this app yet. The firm admin needs to set the SharePoint site first.',
-  not_connected: 'Connect Microsoft 365 in Settings, Email first. Then ask me again.',
-  reconnect: 'Please reconnect Microsoft 365 in Settings, Email once, so I can read SharePoint files. Then ask me again.',
+  not_connected: 'Connect Microsoft 365 in Settings > Connections first. Then ask me again.',
+  reconnect: 'Please reconnect Microsoft 365 in Settings > Connections once, so I can read SharePoint files. Then ask me again.',
   no_project: 'That project is not available.',
   no_access: 'Your Microsoft 365 account cannot open the SharePoint site that holds the client folders.',
   no_clients_folder: 'I cannot find the Clients folder on the SharePoint site.',

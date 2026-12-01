@@ -183,7 +183,7 @@ describe('readClientFile', () => {
 
   it('answers "reconnect" when the token is missing', async () => {
     resolve.mockRejectedValue(new SharepointRefused('reconnect'));
-    expect(await run('readClientFile', { company: 'Kestrel', path: 'x.txt' })).toMatchObject({ error: 'reconnect' });
+    expect(await run('readClientFile', { company: 'Kestrel', path: 'x.txt' })).toMatchObject({ error: 'reconnect', connect: 'microsoft365' });
   });
 });
 

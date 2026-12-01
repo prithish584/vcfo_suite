@@ -7,6 +7,7 @@
 import { z } from 'zod';
 import { answerBlockSchema, MAX_ANSWER_BLOCKS } from './blocks';
 import { gstCardSchema } from '@/lib/ask/gst/card';
+import { CONNECTOR_IDS } from '@/data/connections';
 
 const LEGAL_FORMS = ['company', 'llp', 'partnership', 'proprietorship'] as const;
 const RESIDENCIES = ['domestic', 'foreign'] as const;
@@ -346,6 +347,8 @@ export const answerEnvelopeSchema = z.object({
   gst: gstCardSchema.optional(),
   /** Lines of a paste or a file that fit no field, masked; the card lists them as "I could not place this". */
   unplaced: z.array(z.string().max(300)).max(10).optional(),
+  /** A connector tool this turn found off (fix_plan 4.4); the chat shows "<Name> is not connected" and Connect. Set by code only. */
+  connect: z.object({ connector: z.enum(CONNECTOR_IDS) }).optional(),
 });
 export type AnswerEnvelope = z.infer<typeof answerEnvelopeSchema>;
 
