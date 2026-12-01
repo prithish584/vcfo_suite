@@ -20,3 +20,12 @@ Every major choice the spec did not make. The owner reads this at each milestone
 | P3 | `@modelcontextprotocol/sdk` Streamable HTTP client for Zoho MCP | Custom MCP client | Spec names it; needs the owner's word on installing into the shared node_modules (fix_plan C8) |
 | P4 | Report list from `dhananjay1405/tally-mcp-server` (MIT) as the spec for new Tally reports | Inventing report shapes | Only if the owner picks C4 (a); avoid the AGPL Claudally fork |
 | P5 | Reuse `src/lib/sharepoint/match.ts` `matchClientFolder` for findClient instead of adding a fuzzy-match library | `fuse.js` | Already tuned for client names |
+| 7 | 2026-12-01 | Owner answered owner_must_choose ("go recommended"): C1 keep ASK_AGENT_LOOP_ENABLED default false in code, set it on App Runner at go-live | No surprise switch-on at the next deploy | Change the default in config.ts |
+| 8 | 2026-12-01 | C2 (a): repositories accept a chat flag on AuthContext that widens intern reads, with a test per repository | Golden rule 2: access lives in repositories | Remove the flag |
+| 9 | 2026-12-01 | C3 (a): batch card uses the existing "Accept all clear rows" and lists flagged rows under it | Reuse | Add a true Accept all |
+| 10 | 2026-12-01 | C4 (c): Tally answers from synced vouchers (getTallyLedgers, listTallyVouchers); new connector reports deferred out of this spec | A new connector needs installs at each client | Build the reports and ship a connector release |
+| 11 | 2026-12-01 | C5 (a): the gate runs refusal and misroute metrics with a scripted model; the owner judges usefulness live at M5 | No live keys in the loop | Add Bedrock credentials and live evals |
+| 12 | 2026-12-01 | C6 (b): a firm-settings form stores WhatsApp, Email and Web search keys encrypted in the integrations repository, so they get a real Connect button; env vars stay as fallback | Owner wants a Connect button for every connector | Drop the form; show status only |
+| 13 | 2026-12-01 | C7 (a): Outlook moves to Connections as a "Your mailbox" row, apart from firm rows | One place for connections | Move it back to Account |
+| 14 | 2026-12-01 | C8 (b): before the first item that adds an npm dependency, replace the node_modules symlink in this worktree with its own install (`rm node_modules && npm ci`), then `npm install @modelcontextprotocol/sdk`; never install into the main checkout | Keep main untouched | Remove the dependency |
+| 15 | 2026-12-01 | C9 (a): keep DECISIONS #5. C10 (a): keep this worktree | Owner choice | n/a |
