@@ -3,6 +3,7 @@ import { PgDialect } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
 
 import type { AuthContext } from '@/auth/guards';
+import { chatScope } from '@/lib/auth';
 
 /**
  * Cross-tenant scoping for the engagements repository — the reference seam.
@@ -212,6 +213,33 @@ describe('scopeFor via listEngagements / getEngagementById', () => {
   it('listChecklistIndex uses the same role scope', async () => {
     await repo.listChecklistIndex(ctx('manager'));
     expect(lastWhere().params).toEqual(['user-manager', 'user-manager']);
+  });
+});
+
+describe('chat reads (chatScope, loop/DECISIONS.md #8)', () => {
+  it.each(['intern', 'manager'] as const)('a %s reads firm-wide in chat and stays scoped elsewhere', async (role) => {
+    await repo.listEngagements(chatScope(ctx(role)));
+    expect(lastWhere().sql).toBe('"engagements"."deleted_at" is null');
+    await repo.listChecklistIndex(chatScope(ctx(role)));
+    expect(lastWhere().sql).toBe('"engagements"."deleted_at" is null');
+
+    await repo.listEngagements(ctx(role));
+    expect(lastWhere().sql).toMatch(role === 'intern' ? /intern_id/ : /manager_id/);
+  });
+
+  it('an intern in chat may open any live engagement; outside chat it is forbidden', async () => {
+    selectRows = [row({ internId: 'i-other' })];
+    expect((await repo.assertEngagementAccess(chatScope(ctx('intern')), ENG)).ok).toBe(true);
+    await expect(repo.assertEngagementAccess(ctx('intern'), ENG)).resolves.toMatchObject({ ok: false, forbidden: true });
+    selectRows = [row({ internId: 'i-other', deletedAt: new Date() })];
+    await expect(repo.assertEngagementAccess(chatScope(ctx('intern')), ENG)).resolves.toMatchObject({ ok: false, notFound: true });
+  });
+
+  it('a client stays on its own engagements even with the chat flag', async () => {
+    await repo.listEngagements({ ...ctx('client'), chat: true });
+    expect(lastWhere().sql).toContain('"engagements"."client_user_id" = $1');
+    selectRows = [row({ clientUserId: 'someone-else', clientId: 'c-other' })];
+    await expect(repo.assertEngagementAccess({ ...ctx('client'), chat: true }, ENG)).resolves.toMatchObject({ ok: false, forbidden: true });
   });
 });
 

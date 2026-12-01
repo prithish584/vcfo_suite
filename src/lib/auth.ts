@@ -67,3 +67,26 @@ export function isFirmWideAdmin(role: Role | string | undefined): boolean {
 export function isAdminOrManager(role: Role | string | undefined): boolean {
   return isFirmWideAdmin(role) || role === 'manager';
 }
+
+/** The firm's staff roles: the people Ask VCFO's tools and actions serve. */
+export const STAFF_ROLES = ['super_admin', 'admin', 'manager', 'intern'] as const;
+
+/** True for a staff role (not a client, developer or partner). */
+export function isStaffRole(role: Role | string | undefined): boolean {
+  return (STAFF_ROLES as readonly string[]).includes(role ?? '');
+}
+
+/**
+ * The person's context for the read tools in Ask VCFO (loop/DECISIONS.md #8, C2 (a)). Staff ask the
+ * chat about any firm client, so the copy carries `chat: true` and the repositories read firm-wide
+ * for it (`readsFirmWide`). A client's context comes back unchanged. Only read tools take this
+ * copy; actions and every write keep the person's own context and scope.
+ */
+export function chatScope<T extends { role: string; chat?: boolean }>(ctx: T): T {
+  return isStaffRole(ctx.role) ? { ...ctx, chat: true } : ctx;
+}
+
+/** True when a repository read is firm-wide: a firm admin, or staff reading through the chat. */
+export function readsFirmWide(ctx: { role: string; chat?: boolean }): boolean {
+  return isFirmWideAdmin(ctx.role) || (ctx.chat === true && isStaffRole(ctx.role));
+}

@@ -16,7 +16,7 @@ import type { ActionContext, ActionRecheck } from './types';
  * action on a client outside their scope fails here exactly as the screen would.
  */
 
-export const STAFF_ROLES = ['super_admin', 'admin', 'manager', 'intern'] as const;
+export { STAFF_ROLES } from '@/lib/auth';
 
 /** A calendar day as the screens store it. */
 export const dayInput = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-11-30');

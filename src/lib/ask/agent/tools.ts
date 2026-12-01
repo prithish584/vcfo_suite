@@ -6,6 +6,7 @@ import { appendAskChangesetRows, createAskChangeset } from '@/db/repositories/as
 import { listMemoriesForPrompt, proposeMemory } from '@/db/repositories/ask-memories';
 import { listEngagements } from '@/db/repositories/engagements';
 import { actionsForRole } from '@/lib/actions/registry';
+import { chatScope } from '@/lib/auth';
 import { agentMayExecute, needsApproval, type ActionContext, type AnyAction } from '@/lib/actions/types';
 import { changesetHash } from '@/lib/ask/changeset/hash';
 import { askFlags } from '@/lib/ask/config';
@@ -77,7 +78,8 @@ function readTools(deps: AgentToolDeps): AgentTool[] {
       kind: 'read',
       source: t.definition.name,
       definition: t.definition,
-      run: async (input) => ok(await t.run({ ctx: deps.ctx, data: await deps.loadStaff() }, input)),
+      // Staff read firm-wide in chat (chatScope); actions below keep the person's own scope.
+      run: async (input) => ok(await t.run({ ctx: chatScope(deps.ctx), data: await deps.loadStaff() }, input)),
     }),
   );
   return [...staff, ...areas];

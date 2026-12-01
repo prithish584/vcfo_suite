@@ -38,8 +38,8 @@ agent run (Inngest `ask-run`)
 | Variable | Default | What it does |
 |---|---|---|
 | `ASK_AGENT_LOOP_ENABLED` | off | Turns the loop on. Off, the chat is byte for byte as before. |
-| `ASK_RUN_MAX_TURNS` | 12 | Model turns per run, counted across pauses. |
-| `ASK_RUN_MAX_TOKENS` | 200000 | Input plus output tokens per run, across every step (`ask_runs.budget_tokens`). |
+| `ASK_RUN_MAX_TURNS` | 40 | Model turns per run, counted across pauses. |
+| `ASK_RUN_MAX_TOKENS` | 600000 | Input plus output tokens per run, across every step (`ask_runs.budget_tokens`). |
 | `ASK_AGENT_APPROVAL_HOURS` | 24 | How long a run waits for a card; the card expires at the same time. |
 | `ASK_VCFO_MODEL_AGENT` / `ASK_VCFO_BEDROCK_MODEL_AGENT` | Sonnet 5.5 | The model (`models.agent`). |
 | `ASK_KILL_PATHS=agent_run` | | Stops new runs at once. |

@@ -25,6 +25,10 @@ const AREA_LOADERS = {
   agents: () => import('./agents'),
   clients: () => import('./clients'),
   fill: () => import('./fill'),
+  records: () => import('./records'),
+  // One folder, two areas: the action names are email.send and whatsapp.send (SPEC Changes 6).
+  email: async () => ({ actions: (await import('./messaging')).emailActions }),
+  whatsapp: async () => ({ actions: (await import('./messaging')).whatsappActions }),
 } satisfies Record<string, () => Promise<{ actions: AnyAction[] }>>;
 
 export type ActionArea = keyof typeof AREA_LOADERS;

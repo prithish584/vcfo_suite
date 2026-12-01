@@ -28,7 +28,7 @@ const MODEL_ROWS = 8;
 /** A firm admin may see many sheets; the chat reads no more than this many in one turn. */
 const MAX_SHEETS = 20;
 
-interface SheetInvoices {
+export interface SheetInvoices {
   sheetId: string;
   sheetName: string;
   invoices: ManagerInvoiceDto[];
@@ -54,7 +54,7 @@ function textArg(input: Record<string, unknown>, key: string): string | null {
  * was asked for. `not_available` when the caller has no receivables access at all or the
  * repository refuses the read.
  */
-async function readSheets(ctx: StaffAreaContext['ctx'], input: Record<string, unknown>): Promise<SheetInvoices[] | Refused> {
+export async function readSheets(ctx: StaffAreaContext['ctx'], input: Record<string, unknown>): Promise<SheetInvoices[] | Refused> {
   if (!isReceivablesStaffRole(ctx.role)) return refused;
   try {
     const wanted = textArg(input, 'sheet');

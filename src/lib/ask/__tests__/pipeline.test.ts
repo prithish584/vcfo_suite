@@ -620,7 +620,7 @@ describe('path, usage and limits', () => {
   });
 
   it('stops model calls once the daily budget is reached, while suggestions keep working', async () => {
-    systemTodayTokenTotal.mockResolvedValue(2_000_000);
+    systemTodayTokenTotal.mockResolvedValue(10_000_000);
     const provider = mockProvider([]);
     setAskProviderForTests(provider);
     const { answer } = await run('client', { shell: 'client', engagementId: 'eng-1', message: 'What is a DIN?' });

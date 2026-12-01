@@ -3,6 +3,8 @@ import 'server-only';
 import { mailReadRequested } from '@/lib/outlook/oauth';
 import type { StaffAreaContext } from '../staff-areas';
 import type { AskTool } from '../types';
+import { CALCULATE_TOOLS } from '../calculate';
+import { QUERY_RECORDS_TOOLS } from '../query-records';
 import { AGENT_TOOLS } from './agents';
 import { BOARD_TOOLS } from './board';
 import { FIND_CLIENT_TOOLS } from './find-client';
@@ -30,6 +32,9 @@ export const CONNECTOR_TOOLS: Readonly<Record<string, AskTool<StaffAreaContext>>
   ...FIND_CLIENT_TOOLS,
   ...GSTZEN_TOOLS,
   ...OUTLOOK_TOOLS,
+  // ask-general (M3): general reads that are not connectors but sit in the same shared list.
+  ...CALCULATE_TOOLS,
+  ...QUERY_RECORDS_TOOLS,
   // Phase 4: the agent runs and the one approval inbox. Last, so the Phase 3 order stays as it was.
   ...AGENT_TOOLS,
 };

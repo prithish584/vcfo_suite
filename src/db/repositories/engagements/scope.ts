@@ -3,7 +3,7 @@ import { and, eq, getTableColumns, inArray, isNull, or, sql } from 'drizzle-orm'
 import { engagements } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
 import type { ChecklistItemStateSlice } from '@/lib/checklist/checklist-state-key';
-import { isFirmWideAdmin } from '@/lib/auth';
+import { readsFirmWide } from '@/lib/auth';
 import { listClientMemberEngagementIds } from '@/db/repositories/engagement-clients';
 import { listLeadMemberEngagementIds } from '@/db/repositories/engagement-leads-membership';
 import { listManagerMemberEngagementIds } from '@/db/repositories/engagement-managers-membership';
@@ -57,6 +57,7 @@ export const checklistIndexSql = sql<Record<string, unknown>>`
  *   manager — engagements where manager_id = ctx.userId
  *             (legacy fallback: manager_id IS NULL AND admin_id = ctx.userId)
  *   intern  — intern_id = ctx.internId
+ *   chat    — staff with `ctx.chat` (chatScope, read tools only) read firm-wide, like admin
  *   client  — client_user_id = ctx.userId OR client_id = ctx.clientId
  */
 
@@ -82,7 +83,8 @@ export function rowOwnedByManager(
 /** Build the role-scoped WHERE clause used by list/get. Soft-deleted rows excluded. */
 export async function scopeFor(ctx: AuthContext) {
   const notDeleted = isNull(engagements.deletedAt);
-  if (isFirmWideAdmin(ctx.role)) return notDeleted;
+  // A firm admin, or staff reading through Ask VCFO (chatScope), sees every live engagement.
+  if (readsFirmWide(ctx)) return notDeleted;
   if (ctx.role === 'manager') {
     const memberIds = await listManagerMemberEngagementIds(ctx.userId);
     const conds = [managerOwnsEngagement(ctx.userId)];
