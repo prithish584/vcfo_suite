@@ -88,9 +88,13 @@ describe('listZohoInvoices', () => {
 
   it('answers not connected, not permitted and no match without throwing or calling Zoho', async () => {
     zohoOrgForAsk.mockResolvedValue({ status: 'not_connected' });
-    expect(await run(admin, {})).toMatchObject({ error: 'not_connected' });
+    expect(await run(admin, {})).toMatchObject({ error: 'not_connected', connect: 'zoho', message: expect.stringContaining('Settings > Connections') });
+    zohoOrgForAsk.mockResolvedValue({ status: 'needs_reconnect' });
+    expect(await run(admin, {})).toMatchObject({ error: 'needs_reconnect', connect: 'zoho' });
     zohoOrgForAsk.mockResolvedValue({ status: 'not_permitted' });
-    expect(await run(lead, {})).toMatchObject({ error: 'not_permitted' });
+    const refused = await run(lead, {});
+    expect(refused).toMatchObject({ error: 'not_permitted' });
+    expect(refused).not.toHaveProperty('connect');
     expect(await run(lead, { company: 'Nobody Ltd' })).toMatchObject({ error: 'no_match' });
     expect(await run(admin, { month: '2026-13' })).toMatchObject({ error: 'bad_period' });
     expect(listInvoices).not.toHaveBeenCalled();

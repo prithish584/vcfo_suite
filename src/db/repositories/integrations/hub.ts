@@ -16,13 +16,13 @@ import { assertEngagementAccess } from '@/db/repositories/engagements';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
 import type { DiscoveredOrg } from '@/lib/integrations/zoho/types';
 import type { FirmTarget, MapItem, MapResult, MapTarget } from '@/lib/integrations/zoho/automap';
-import { assertFirmIntegrationAdmin, assertIntegrationStaff } from './access';
+import { assertIntegrationStaff } from './access';
 import { getFirmConnection } from './connections';
 
 /**
  * Organisations, links (the Match clients screen) and jobs of the firm Zoho connection.
- * Firm-wide admins only, except `mappedOrgForEngagement`, which any staff member who can reach
- * the engagement may call (a module's Sync from Zoho).
+ * Any staff role (loop/DECISIONS.md #3). `mappedOrgForEngagement` also needs access to the
+ * engagement (a module's Sync from Zoho).
  */
 
 export type OrgRow = typeof integrationOrgs.$inferSelect;
@@ -30,21 +30,21 @@ export type LinkRow = typeof integrationLinks.$inferSelect;
 export type JobRow = typeof integrationSyncJobs.$inferSelect;
 
 export async function listFirmOrgs(ctx: AuthContext): Promise<OrgRow[]> {
-  assertFirmIntegrationAdmin(ctx);
+  assertIntegrationStaff(ctx);
   const conn = await getFirmConnection(ctx);
   if (!conn) return [];
   return db.select().from(integrationOrgs).where(eq(integrationOrgs.connectionId, conn.id)).orderBy(asc(integrationOrgs.app), asc(integrationOrgs.name));
 }
 
 export async function listFirmLinks(ctx: AuthContext): Promise<LinkRow[]> {
-  assertFirmIntegrationAdmin(ctx);
+  assertIntegrationStaff(ctx);
   const conn = await getFirmConnection(ctx);
   if (!conn) return [];
   return db.select().from(integrationLinks).where(eq(integrationLinks.connectionId, conn.id)).orderBy(asc(integrationLinks.externalName));
 }
 
 export async function latestFirmJob(ctx: AuthContext, module = 'discover'): Promise<JobRow | null> {
-  assertFirmIntegrationAdmin(ctx);
+  assertIntegrationStaff(ctx);
   const conn = await getFirmConnection(ctx);
   if (!conn) return null;
   const [row] = await db
@@ -60,7 +60,7 @@ export type MapTargetOption = { vcfoType: Exclude<LinkVcfoType, 'firm'>; vcfoId:
 
 /** The VCFO records a link may point at, for the picker. */
 export async function listMapTargetOptions(ctx: AuthContext): Promise<MapTargetOption[]> {
-  assertFirmIntegrationAdmin(ctx);
+  assertIntegrationStaff(ctx);
   const engs = await db
     .select({ id: engagements.id, name: engagements.companyName })
     .from(engagements)
@@ -86,7 +86,7 @@ export type LinkDecision =
 
 /** Accept a suggestion, pick a target, ignore, or clear one link of the firm connection. */
 export async function decideLink(ctx: AuthContext, linkId: string, decision: LinkDecision): Promise<LinkRow | null> {
-  assertFirmIntegrationAdmin(ctx);
+  assertIntegrationStaff(ctx);
   const conn = await getFirmConnection(ctx);
   if (!conn) return null;
   const [link] = await db
@@ -125,7 +125,7 @@ export async function decideLink(ctx: AuthContext, linkId: string, decision: Lin
 
 /** Accept every suggestion at once. */
 export async function acceptAllSuggested(ctx: AuthContext): Promise<number> {
-  assertFirmIntegrationAdmin(ctx);
+  assertIntegrationStaff(ctx);
   const conn = await getFirmConnection(ctx);
   if (!conn) return 0;
   const now = new Date();

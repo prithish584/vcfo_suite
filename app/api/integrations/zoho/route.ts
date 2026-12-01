@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireAdmin } from '@/auth/guards';
+import { requireStaff } from '@/auth/guards';
 import { publicErrorMessage } from '@/lib/api-error';
 import { getFirmConnection, latestFirmJob, listFirmLinks, listFirmOrgs } from '@/db/repositories/integrations';
 import { appsInScopes, zohoConfigured } from '@/lib/integrations/zoho/oauth';
@@ -7,10 +7,10 @@ import type { ZohoAppSummaryDto, ZohoStatusDto } from '@/lib/integrations/zoho/w
 
 /**
  * GET /api/integrations/zoho — the firm's Zoho connection, the last discovery, the organisations
- * found and every link for the Match clients screen. Super admin and admin. No token leaves.
+ * found and every link for the Match clients screen. Any staff role. No token leaves.
  */
 export async function GET() {
-  const guard = await requireAdmin();
+  const guard = await requireStaff();
   if (guard.ok === false) return NextResponse.json({ error: guard.error }, { status: guard.status });
   try {
     const conn = await getFirmConnection(guard.ctx);

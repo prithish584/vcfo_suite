@@ -3,7 +3,7 @@ import type { AuthContext } from '@/auth/guards';
 
 /**
  * Integrations hub access (docs/specs/integrations/ZOHO.md): the firm connection, its orgs,
- * links and jobs are firm-wide admin only; a module's read of a client's mapped org needs
+ * links and jobs are open to any staff role (loop/DECISIONS.md #3) and refused to everyone else; a module's read of a client's mapped org needs
  * engagement access; clients are refused before any query. Also: the token refresh on demand.
  */
 
@@ -70,10 +70,10 @@ beforeEach(() => {
   refreshZohoToken.mockReset();
 });
 
-const NON_ADMINS: AuthContext['role'][] = ['manager', 'intern', 'client', 'developer', 'partner'];
+const NON_STAFF: AuthContext['role'][] = ['client', 'developer', 'partner'];
 
 describe('firm connection access', () => {
-  for (const role of NON_ADMINS) {
+  for (const role of NON_STAFF) {
     it(`refuses ${role} before any query`, async () => {
       await expect(repo.getFirmConnection(ctx(role))).rejects.toThrow('not permitted');
       await expect(repo.listFirmLinks(ctx(role))).rejects.toThrow('not permitted');
@@ -89,7 +89,7 @@ describe('firm connection access', () => {
     });
   }
 
-  for (const role of ['super_admin', 'admin'] as const) {
+  for (const role of ['super_admin', 'admin', 'manager', 'intern'] as const) {
     it(`lets ${role} read the firm connection`, async () => {
       results = [[{ id: 'c1', provider: 'zoho' }]];
       await expect(repo.getFirmConnection(ctx(role))).resolves.toMatchObject({ id: 'c1' });
@@ -106,6 +106,18 @@ describe('firm connection access', () => {
     expect(v).toMatchObject({ scope: 'firm', accountsServer: 'https://accounts.zoho.in', apiDomain: 'https://www.zohoapis.in', location: 'in' });
     // The older live connection is retired first.
     expect(calls[0]).toMatchObject({ op: 'update' });
+  });
+
+  it('an intern may connect and disconnect, and each is audited under their name', async () => {
+    const { recordAuditEvent } = await import('@/db/repositories/audit-events');
+    const audit = vi.mocked(recordAuditEvent);
+    audit.mockClear();
+    results = [[], [{ id: 'new' }]];
+    await repo.saveFirmConnection(ctx('intern'), { accountsServer: 'https://accounts.zoho.in', apiDomain: 'https://www.zohoapis.in', location: 'in', accessToken: 'a', refreshToken: 'r', expiresInSec: 3600, scopes: null });
+    expect(audit).toHaveBeenLastCalledWith(expect.objectContaining({ userId: 'user-intern', role: 'intern' }), expect.objectContaining({ action: 'integration.zoho.connected' }));
+    results = [[{ id: 'c1', refreshTokenEnc: encryptSecret('r1'), accountsServer: 'https://accounts.zoho.in' }]];
+    await repo.disconnectFirmConnection(ctx('manager'));
+    expect(audit).toHaveBeenLastCalledWith(expect.objectContaining({ userId: 'user-manager', role: 'manager' }), expect.objectContaining({ action: 'integration.zoho.disconnected' }));
   });
 
   it('a decision on a link of another connection reads as not found', async () => {

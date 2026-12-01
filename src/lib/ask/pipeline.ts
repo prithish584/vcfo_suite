@@ -90,6 +90,7 @@ import type { ToolResultRecord } from '@/lib/ask/templates/define';
 import { blocksFromToolResult, wideToolResult } from '@/lib/ask/templates/from-tools';
 import { hydrateBlocks } from '@/lib/ask/templates/hydrate';
 import { answerLocalTemplate, matchLocalTemplate } from '@/lib/ask/templates/local';
+import { connectHintFrom, withConnectHint } from '@/lib/connections/connect-hint';
 
 /**
  * Ask VCFO request pipeline (§2, §6). Cheapest path first:
@@ -916,6 +917,7 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
     );
   }
   if (!clientData && answer.origin === 'generated') answer = { ...answer, line: `${CLIENT_DATA_OFF_NOTE} ${answer.line}` };
+  answer = withConnectHint(answer, shell === 'client' ? undefined : connectHintFrom(output.toolResults));
   const path: AskPath = output.toolCalls.length > 0 ? 'tool_answer' : 'document_answer';
   const done = await finish(answer, {
     path,

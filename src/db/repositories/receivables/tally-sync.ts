@@ -21,7 +21,7 @@ import {
   type TallyStatusDto,
 } from '@/lib/receivables/tally-live/wire';
 import { stageTallyImport, stageTallyReceipts } from './imports';
-import { ISO_DATE, UUID, conflict, invalid, logChange, notFound, scopedSheet } from './shared';
+import { ISO_DATE, UUID, assertEditorRole, canEditSheet, conflict, invalid, logChange, notFound, scopedSheet } from './shared';
 import { assertNotDemo } from '@/lib/demo-logins';
 
 /**
@@ -167,6 +167,32 @@ export async function getTallyStatus(ctx: AuthContext, sheetId: string, now = ne
     activeJob: active,
     recent,
   };
+}
+
+/** Settings > Connections: the paired Tally PCs on the sheets the caller may edit. Counts and dates only. */
+export interface TallyConnectorSummary {
+  paired: number;
+  online: number;
+  lastSeenAt: string | null;
+}
+
+export async function tallyConnectorSummary(ctx: AuthContext, now = new Date()): Promise<TallyConnectorSummary> {
+  assertEditorRole(ctx);
+  const rows = await db
+    .select({ lastSeenAt: tallyConnectors.lastSeenAt, sheetId: receivableSheets.id, managerUserId: receivableSheets.managerUserId })
+    .from(tallyConnectors)
+    .innerJoin(receivableSheets, eq(receivableSheets.id, tallyConnectors.sheetId))
+    .where(and(isNull(tallyConnectors.revokedAt), isNotNull(tallyConnectors.tokenHash)));
+  let paired = 0;
+  let online = 0;
+  let last: Date | null = null;
+  for (const r of rows) {
+    if (!(await canEditSheet(ctx, { id: r.sheetId, managerUserId: r.managerUserId }))) continue;
+    paired += 1;
+    if (r.lastSeenAt && now.getTime() - r.lastSeenAt.getTime() < ONLINE_MS) online += 1;
+    if (r.lastSeenAt && (!last || r.lastSeenAt > last)) last = r.lastSeenAt;
+  }
+  return { paired, online, lastSeenAt: last ? last.toISOString() : null };
 }
 
 async function recentJobs(sheetId: string, limit: number): Promise<TallyJobDto[]> {

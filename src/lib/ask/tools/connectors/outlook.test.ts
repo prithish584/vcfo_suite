@@ -89,14 +89,14 @@ describe('searchMyMail', () => {
   it('answers reconnect with the connect link when the token lacks Mail.Read, and never calls Graph', async () => {
     getGraphMailAccess.mockResolvedValue({ ok: false, code: 'reconnect' });
     const out = await run('searchMyMail', { query: 'x' });
-    expect(out).toMatchObject({ error: 'reconnect', reconnectHref: OUTLOOK_RECONNECT_HREF, settingsHref: '/app/lead/settings' });
+    expect(out).toMatchObject({ error: 'reconnect', connect: 'microsoft365', reconnectHref: OUTLOOK_RECONNECT_HREF, settingsHref: '/app/lead/settings' });
     expect(String(out.message)).toMatch(/reconnect Microsoft 365/i);
     expect(calls).toHaveLength(0);
   });
 
   it('answers not_connected when the person has no Microsoft 365 link', async () => {
     getGraphMailAccess.mockResolvedValue({ ok: false, code: 'not_connected' });
-    expect(await run('searchMyMail', {})).toMatchObject({ error: 'not_connected', reconnectHref: OUTLOOK_RECONNECT_HREF });
+    expect(await run('searchMyMail', {})).toMatchObject({ error: 'not_connected', connect: 'microsoft365', reconnectHref: OUTLOOK_RECONNECT_HREF });
   });
 
   it('turns a 403 from Graph into reconnect and a 500 into a retry line, without throwing', async () => {

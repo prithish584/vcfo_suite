@@ -8,7 +8,7 @@ import { refreshZohoToken, revokeZohoToken } from '@/lib/integrations/zoho/oauth
 import { dcFromAccountsServer } from '@/lib/integrations/zoho/dc';
 import type { ZohoConn } from '@/lib/integrations/zoho/types';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
-import { assertFirmIntegrationAdmin } from './access';
+import { assertIntegrationStaff } from './access';
 
 /**
  * The firm's Zoho connection. Tokens are sealed with AUTH_SECRET (src/lib/integrations/token-crypto.ts)
@@ -29,7 +29,7 @@ export interface SaveConnectionInput {
 
 /** Saves a new firm connection and retires the previous one (one live firm connection per provider). */
 export async function saveFirmConnection(ctx: AuthContext, input: SaveConnectionInput, provider: IntegrationProvider = 'zoho'): Promise<{ id: string }> {
-  assertFirmIntegrationAdmin(ctx);
+  assertIntegrationStaff(ctx);
   const now = new Date();
   const id = await db.transaction(async (tx) => {
     await tx
@@ -75,15 +75,15 @@ async function liveFirmRow(provider: IntegrationProvider): Promise<ConnectionRow
   return row ?? null;
 }
 
-/** The firm connection, for the hub screen. Firm-wide admins only. */
+/** The firm connection, for the hub screen and Settings > Connections. Any staff role. */
 export async function getFirmConnection(ctx: AuthContext, provider: IntegrationProvider = 'zoho'): Promise<ConnectionRow | null> {
-  assertFirmIntegrationAdmin(ctx);
+  assertIntegrationStaff(ctx);
   return liveFirmRow(provider);
 }
 
 /** Revokes the refresh token at Zoho, then retires the row (even when Zoho could not be reached). */
 export async function disconnectFirmConnection(ctx: AuthContext, provider: IntegrationProvider = 'zoho'): Promise<{ revokedAtZoho: boolean }> {
-  assertFirmIntegrationAdmin(ctx);
+  assertIntegrationStaff(ctx);
   const row = await liveFirmRow(provider);
   if (!row) return { revokedAtZoho: false };
   let revokedAtZoho: boolean;

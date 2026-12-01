@@ -92,3 +92,30 @@ describe('closingAnswer', () => {
     expect(closingAnswer({ kind: 'done', text: 'Your filing is due on 3 March 2027.' }, messages, deps).line).toBe(UNCHECKED_CLOSE_COPY);
   });
 });
+
+describe('the Connect hint (fix_plan 4.4)', () => {
+  const zohoOff: LlmMessage[] = [
+    { role: 'user', content: 'Show the unpaid Zoho invoices' },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 'z1', name: 'listZohoInvoices', input: {} }] },
+    {
+      role: 'user',
+      content: [{ type: 'tool_result', tool_use_id: 'z1', content: JSON.stringify({ error: 'not_connected', connect: 'zoho', message: 'Zoho is not connected.' }) }],
+    },
+  ];
+  const zohoDeps: AgentAnswerDeps = { shell: 'admin', readToolNames: ['listZohoInvoices', 'listOverdueAndDueSoon'] };
+
+  it('puts the connector on the answer when a connector tool reports not connected', () => {
+    const verdict = agentAnswerTool(zohoDeps).check({ line: 'Zoho is not connected yet.', citations: [], actions: [] }, zohoOff);
+    expect(verdict.ok).toBe(true);
+    if (verdict.ok !== true) return;
+    expect(verdict.answer.connect).toEqual({ connector: 'zoho' });
+    expect(closingAnswer({ kind: 'done', text: 'Zoho is not connected yet.' } as never, zohoOff, zohoDeps).connect).toEqual({ connector: 'zoho' });
+  });
+
+  it('never keeps a Connect button the model asked for on its own', () => {
+    const verdict = agentAnswerTool(deps).check({ line: 'All good.', citations: [], actions: [], connect: { connector: 'zoho' } }, messages);
+    expect(verdict.ok).toBe(true);
+    if (verdict.ok !== true) return;
+    expect(verdict.answer).not.toHaveProperty('connect');
+  });
+});

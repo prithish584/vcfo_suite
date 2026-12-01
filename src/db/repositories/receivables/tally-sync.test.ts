@@ -169,3 +169,23 @@ describe('queueSyncJob', () => {
     await expect(repo.queueSyncJob(manager, SHEET, { type: 'sales', from: '2026-11-25', to: '2026-04-01' }, NOW)).rejects.toMatchObject({ code: 'sync_period' });
   });
 });
+
+describe('tallyConnectorSummary', () => {
+  it('counts only the paired PCs on sheets the caller may edit, and which are online', async () => {
+    const other = '11111111-1111-1111-1111-111111111199';
+    results = [
+      [
+        { sheetId: SHEET, managerUserId: MANAGER, lastSeenAt: new Date(NOW.getTime() - 30_000) },
+        { sheetId: other, managerUserId: 'someone-else', lastSeenAt: new Date(NOW.getTime() - 10_000) },
+      ],
+      // isSheetEditor for the other manager's sheet: not an editor.
+      [],
+    ];
+    expect(await repo.tallyConnectorSummary(manager, NOW)).toEqual({ paired: 1, online: 1, lastSeenAt: new Date(NOW.getTime() - 30_000).toISOString() });
+  });
+
+  it('refuses a client before any query', async () => {
+    await expect(repo.tallyConnectorSummary({ ...manager, role: 'client' }, NOW)).rejects.toThrow();
+    expect(calls).toHaveLength(0);
+  });
+});

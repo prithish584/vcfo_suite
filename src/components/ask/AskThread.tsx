@@ -6,6 +6,7 @@ import { AskAnswerCard } from './AskAnswerCard';
 import { AskChangesetCard } from './AskChangesetCard';
 import { AskGstCard } from './gst/AskGstCard';
 import { PlanCard } from './PlanCard';
+import { ConnectPrompt } from './ConnectPrompt';
 import { AskPreviewPicker } from './AskPreviewPicker';
 import { AskHandoffForm } from './AskHandoffForm';
 import { useApp } from '@/context/AppContext';
@@ -81,6 +82,7 @@ export function AskThread() {
             ) : null}
             {item.answer.gst && ask.shell !== 'client' ? <AskGstCard gst={item.answer.gst} /> : null}
             {item.answer.plan && item.answer.runId && ask.shell !== 'client' ? <PlanCard runId={item.answer.runId} plan={item.answer.plan} /> : null}
+            {item.answer.connect && ask.shell !== 'client' && user?.role ? <ConnectPrompt connector={item.answer.connect.connector} userRole={user.role} /> : null}
             {item.answer.runId && ask.shell !== 'client' ? <DropRunCards runId={item.answer.runId} shownChangesetId={item.answer.changesetId} /> : null}
           </AnswerRow>
         );

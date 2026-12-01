@@ -10,6 +10,7 @@ import { blocksFromToolResult } from '@/lib/ask/templates/from-tools';
 import { hydrateBlocks } from '@/lib/ask/templates/hydrate';
 import type { AskLinkBase } from '@/lib/ask/resolve-href';
 import { validateAnswer, withoutVisual } from '@/lib/ask/validate';
+import { connectHintFrom, withConnectHint } from '@/lib/connections/connect-hint';
 import type { AgentAnswerTool, AgentOutcome } from './types';
 
 /**
@@ -89,7 +90,8 @@ function check(raw: unknown, messages: readonly LlmMessage[], deps: AgentAnswerD
     verdict = textOnly;
   }
   const card = verdict.answer.blocks?.length ? undefined : toolCard(records, deps.shell, deps.linkBase);
-  return { ok: true as const, answer: masked(card ? { ...verdict.answer, blocks: card } : verdict.answer) };
+  const answer = withConnectHint(card ? { ...verdict.answer, blocks: card } : verdict.answer, connectHintFrom(records));
+  return { ok: true as const, answer: masked(answer) };
 }
 
 /** The closing tool the loop is given. */
