@@ -115,8 +115,8 @@
           "item": "Hand-over: an inline run moves to the ask-run Inngest job on a plan with writes or after 20 s, keeping the run row and turns so far",
           "done_means": "A long or write-bearing request continues in the background and the chat shows the run block instead of hanging.",
           "test": "src/lib/ask/agent/inline.test.ts proves a 20 s fake clock and a write plan each send ASK_AGENT_RUN_EVENT with the same run id and no turn is lost",
-          "passes": false,
-          "notes": ""
+          "passes": true,
+          "notes": "Done: runAgentTurns takes handOver {beforeWrite, deadline, now} and returns a 'handover' outcome; a handed-over write turn is run first by the next invocation without a new model call. driveAgent closes the run as 'running' with the state and queues ASK_AGENT_RUN_EVENT (queueAgentRun shared with startAgentRun). Inline now offers all tools; the 1.4 test assertion 'action tool not offered' became 'action tool never runs inline' (DECISIONS #17). Tests: inline.test.ts, loop.test.ts."
         },
         {
           "id": "1.6",

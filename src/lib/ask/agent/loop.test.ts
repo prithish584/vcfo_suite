@@ -110,6 +110,38 @@ describe('runAgentTurns', () => {
     expect(outcome.kind).toBe('done');
     expect(JSON.stringify(provider.calls[1]!.messages)).toContain('Unknown tool.');
   });
+
+  it('hands over before a write, and the next invocation runs that write without asking the model again', async () => {
+    vi.mocked(writeTool.run).mockClear();
+    const inline = scripted([toolUse('a', 'listThings'), toolUse('w', 'do_tasks_create')]);
+    const first = await runAgentTurns({ ...base, provider: inline, state: newLoopState('Make tasks'), maxTurns: 5, handOver: { beforeWrite: true } });
+    expect(first.outcome).toEqual({ kind: 'handover' });
+    expect(first.state.turns).toBe(2);
+    expect(writeTool.run).not.toHaveBeenCalled();
+
+    // The job carries on from the saved state: the write runs first, then the loop pauses at its card.
+    const job = scripted([]);
+    const second = await runAgentTurns({ ...base, provider: job, state: first.state, maxTurns: 5 });
+    expect(writeTool.run).toHaveBeenCalledTimes(1);
+    expect(job.calls).toHaveLength(0);
+    expect(second.outcome).toMatchObject({ kind: 'approval', changesetId: 'cs-1' });
+    expect(second.state.turns).toBe(2);
+  });
+
+  it('hands over once the deadline has passed, after the turn whose tools ran', async () => {
+    let clock = 0;
+    const provider: LlmProvider = {
+      name: 'mock',
+      async complete() {
+        clock += 15_000;
+        return toolUse(`t${clock}`, 'listThings');
+      },
+    };
+    const { state, outcome } = await runAgentTurns({ ...base, provider, state: newLoopState('Slow'), maxTurns: 9, handOver: { deadline: 20_000, now: () => clock } });
+    expect(outcome).toEqual({ kind: 'handover' });
+    expect(state.turns).toBe(2);
+    expect(state.messages.at(-1)!.role).toBe('user');
+  });
 });
 
 describe('runAgentTurns with the render_answer close', () => {

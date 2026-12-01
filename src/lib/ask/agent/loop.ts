@@ -29,6 +29,13 @@ export interface AgentLoopInput {
   onTurn?: (turns: number, label: string) => void | Promise<void>;
   /** The closing tool (render_answer). Without it the loop closes on the model's plain text. */
   answer?: AgentAnswerTool;
+  /**
+   * When to stop and hand the run to the background job (the inline agent sets this; the job does
+   * not). `beforeWrite` stops on a turn that calls an action tool, before that tool runs, so the
+   * job prepares the change. `deadline` (epoch ms, read with `now`) stops after a turn whose tools
+   * have all run. Either way the state keeps every turn, so the job carries on from it.
+   */
+  handOver?: { beforeWrite?: boolean; deadline?: number; now?: () => number };
 }
 
 const ONE_AT_A_TIME =
@@ -53,43 +60,69 @@ function turnLabel(tools: readonly AgentTool[], names: readonly string[]): strin
   return 'Looking things up…';
 }
 
+/** One tool call of a model turn, as the loop reads it from a response or from the saved state. */
+interface ToolUse {
+  type: 'tool_use';
+  id: string;
+  name: string;
+  input: unknown;
+}
+
+const isToolUse = (block: { type: string }): block is ToolUse => block.type === 'tool_use';
+
+/** The tool calls of the last message when it is a model turn whose tools have not run yet (a turn handed over before a write). */
+function unansweredUses(messages: AgentLoopState['messages']): ToolUse[] {
+  const last = messages.at(-1);
+  if (!last || last.role !== 'assistant' || typeof last.content === 'string') return [];
+  return (last.content as { type: string }[]).filter(isToolUse);
+}
+
 export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: AgentLoopState; outcome: AgentOutcome }> {
   const state: AgentLoopState = { ...input.state, messages: [...input.state.messages] };
   if (state.pending) return { state, outcome: { kind: 'approval', changesetId: state.pending.changesetId, line: '' } };
   const byName = new Map(input.tools.map((t) => [t.definition.name, t]));
   const tools = toolDefinitions(input.tools, input.answer?.definition);
   const answerName = input.answer?.definition.name;
+  const now = input.handOver?.now ?? Date.now;
   let retried = false;
+  // A run handed over before a write starts by running that turn's tools; the model is not asked again.
+  let carried = unansweredUses(state.messages);
 
   while (true) {
-    if (state.turns >= input.maxTurns) return { state, outcome: { kind: 'max_turns' } };
-    let response;
-    try {
-      response = await input.provider.complete({ model: input.model, maxTokens: MAX_OUTPUT_TOKENS, system: input.system, messages: state.messages, tools });
-    } catch (error) {
-      const name = error instanceof Error ? error.name : '';
-      if (name === 'RunOverBudget') return { state, outcome: { kind: 'over_budget' } };
-      if (name === 'ReadRefused') return { state, outcome: { kind: 'failed', error: (error as Error).message } };
-      throw error;
-    }
-    state.turns += 1;
-    if (response.stopReason === 'refusal') return { state, outcome: { kind: 'failed', error: 'The model declined this request.' } };
+    let uses: ToolUse[];
+    if (carried.length > 0) {
+      uses = carried;
+      carried = [];
+    } else {
+      if (state.turns >= input.maxTurns) return { state, outcome: { kind: 'max_turns' } };
+      let response;
+      try {
+        response = await input.provider.complete({ model: input.model, maxTokens: MAX_OUTPUT_TOKENS, system: input.system, messages: state.messages, tools });
+      } catch (error) {
+        const name = error instanceof Error ? error.name : '';
+        if (name === 'RunOverBudget') return { state, outcome: { kind: 'over_budget' } };
+        if (name === 'ReadRefused') return { state, outcome: { kind: 'failed', error: (error as Error).message } };
+        throw error;
+      }
+      state.turns += 1;
+      if (response.stopReason === 'refusal') return { state, outcome: { kind: 'failed', error: 'The model declined this request.' } };
 
-    state.messages.push({ role: 'assistant', content: response.content });
-    const uses = response.content.filter((b) => b.type === 'tool_use');
-    await input.onTurn?.(state.turns, turnLabel(input.tools, uses.map((u) => (u.type === 'tool_use' ? u.name : '')).filter((n) => n !== answerName)));
-    if (uses.length === 0) {
-      const text = response.content
-        .map((b) => (b.type === 'text' ? b.text : ''))
-        .join('\n')
-        .trim();
-      return { state, outcome: { kind: 'done', text } };
+      state.messages.push({ role: 'assistant', content: response.content });
+      uses = (response.content as { type: string }[]).filter(isToolUse);
+      await input.onTurn?.(state.turns, turnLabel(input.tools, uses.map((u) => u.name).filter((n) => n !== answerName)));
+      if (uses.length === 0) {
+        const text = response.content
+          .map((b) => (b.type === 'text' ? b.text : ''))
+          .join('\n')
+          .trim();
+        return { state, outcome: { kind: 'done', text } };
+      }
+      if (input.handOver?.beforeWrite && uses.some((u) => byName.get(u.name)?.kind === 'action')) return { state, outcome: { kind: 'handover' } };
     }
 
     const results: AgentToolResultBlock[] = [];
     let approval: { toolUseId: string; changesetId: string; line: string } | null = null;
     for (const use of uses) {
-      if (use.type !== 'tool_use') continue;
       if (input.answer && use.name === answerName) {
         // The closing answer, checked against this run's tool results; one retry with the reasons.
         const verdict = input.answer.check(use.input, state.messages);
@@ -131,6 +164,7 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
     }
     // All tool results of one turn go back in a single user message.
     state.messages.push({ role: 'user', content: results });
+    if (input.handOver?.deadline !== undefined && now() >= input.handOver.deadline) return { state, outcome: { kind: 'handover' } };
   }
 }
 

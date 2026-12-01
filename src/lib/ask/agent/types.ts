@@ -82,9 +82,11 @@ export type AgentOutcome =
   | { kind: 'approval'; changesetId: string; line: string }
   | { kind: 'max_turns' }
   | { kind: 'over_budget' }
-  | { kind: 'failed'; error: string };
+  | { kind: 'failed'; error: string }
+  /** The inline agent stopped so the ask-run job carries the run on (a write is next, or the time is up). */
+  | { kind: 'handover' };
 
 /** What one invocation of the run tells the job. */
 export type AgentSegmentResult =
   | { kind: 'approval'; changesetId: string }
-  | { kind: 'done' | 'max_turns' | 'over_budget' | 'failed' | 'skipped' };
+  | { kind: 'done' | 'max_turns' | 'over_budget' | 'failed' | 'skipped' | 'handover' };

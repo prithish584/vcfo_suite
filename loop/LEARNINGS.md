@@ -13,3 +13,4 @@ One line each: date, what happened, what to do instead.
 - (2026-12-01) The pipeline calls `findOpenFillCardDetails` (ask-changesets) for staff; eval runners must mock it or they hit Postgres.
 - (2026-12-01) Under full-suite load, tests that first-import `src/lib/actions/registry` can pass 5 s (capabilities.test.ts, set-field.test.ts). Give them a 30 s timeout; never run vitest in parallel with the gate.
 - (2026-12-01) `pkill -f <pattern>` also kills the Bash tool's own shell when the pattern is in its command line; use `pgrep` plus the PID, or TaskStop.
+- (2026-12-01) A handed-over agent state may end with an assistant turn whose tool calls have not run; runAgentTurns runs those first. Anything that edits agent state must keep that last message intact.

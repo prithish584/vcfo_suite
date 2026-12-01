@@ -19,10 +19,15 @@ import { AGENT_WORKFLOW, type AgentRunState } from './types';
  * progress event. The run still gets an `ask_runs` row, so its turns, spend and tool cards are kept
  * exactly as a job run keeps them.
  *
- * Only read and memory tools are offered here; a request that needs a change stays on the job path
- * (`startAgentRun`). The loop is seeded with the last six masked turns of the conversation, so a
+ * Every tool is offered, but no write runs inside the request: a turn that calls an action tool,
+ * or any turn that ends after 20 seconds, hands the run over to the ask-run job. The run row keeps
+ * every turn so far, the job carries on from it, and the chat gets the run line so the panel shows
+ * the run block. The loop is seeded with the last six masked turns of the conversation, so a
  * follow-up such as "for all" is read against what came before.
  */
+
+/** After this long the inline run hands over to the ask-run job (SPEC, Changes 2). */
+export const INLINE_HAND_OVER_MS = 20_000;
 
 /** How many earlier chat turns the loop reads. */
 export const INLINE_PRIOR_TURNS = 6;
@@ -78,7 +83,7 @@ export async function runInlineAgent(ctx: AuthContext, input: InlineAgentInput, 
   const { answer } = await driveAgent(ctx, row, state, {
     onTurn: (_turns, label) => emit({ type: 'progress', runId: run.id, label }),
     speak: false,
-    readOnly: true,
+    handOver: { beforeWrite: true, deadline: Date.now() + INLINE_HAND_OVER_MS },
   });
   return answer;
 }

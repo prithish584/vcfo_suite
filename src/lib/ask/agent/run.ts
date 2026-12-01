@@ -21,7 +21,7 @@ import { myDayBase } from '@/lib/my-day/gather';
 import { firmDisplayName } from '@/lib/shell/brand';
 import { agentAnswerTool, closingAnswer, type AgentAnswerDeps } from './answer';
 import { expireAgentCard } from './cancel';
-import { newLoopState, resumeWithDecision, runAgentTurns } from './loop';
+import { newLoopState, resumeWithDecision, runAgentTurns, type AgentLoopInput } from './loop';
 import { agentSystem } from './prompt';
 import { buildAgentTools } from './tools';
 import { AGENT_WORKFLOW, ASK_AGENT_RUN_EVENT, type AgentRunState, type AgentSegmentResult } from './types';
@@ -102,15 +102,20 @@ export async function startAgentRun(
     state: asJson(state),
   });
   if (input.engagementId) await lockAskRun(ctx, run.id, input.engagementId).catch(() => false);
+  return queueAgentRun(ctx, run.id);
+}
+
+/** Sends the run to the ask-run job and returns the line the chat shows; a run that cannot be queued is marked failed. */
+async function queueAgentRun(ctx: AuthContext, runId: string): Promise<AnswerEnvelope> {
   try {
     const { inngest } = await import('@/jobs/client');
-    await inngest.send({ name: ASK_AGENT_RUN_EVENT, data: { runId: run.id, profileId: ctx.userId } });
+    await inngest.send({ name: ASK_AGENT_RUN_EVENT, data: { runId, profileId: ctx.userId } });
   } catch (error) {
     console.error('[ask-agent] could not queue the run', error instanceof Error ? error.message : error);
-    await updateAskRun(ctx, run.id, { status: 'failed', error: 'not queued', finishedAt: new Date() });
-    return line(NOT_STARTED_COPY, { runId: run.id });
+    await updateAskRun(ctx, runId, { status: 'failed', error: 'not queued', finishedAt: new Date() });
+    return line(NOT_STARTED_COPY, { runId });
   }
-  return line(AGENT_STARTED_COPY, { runId: run.id });
+  return line(AGENT_STARTED_COPY, { runId });
 }
 
 async function say(ctx: AuthContext, run: Pick<AskRunRow, 'conversationId'>, answer: AnswerEnvelope): Promise<string | null> {
@@ -141,8 +146,8 @@ export interface DriveOptions {
   onTurn: (turns: number, label: string) => void | Promise<void>;
   /** True when the run appends its own answer to the chat (the job); false when the caller sends the answer (inline). */
   speak: boolean;
-  /** Offer only read and memory tools, so the stretch cannot prepare a change. */
-  readOnly?: boolean;
+  /** Stop and queue the ask-run job before a write or at the deadline (the inline agent). */
+  handOver?: AgentLoopInput['handOver'];
 }
 
 /** Drives the loop from `state` until it answers, needs a person, or reaches a cap, and settles the run row. */
@@ -159,7 +164,7 @@ export async function driveAgent(
   const runCtx = createRunContext({ ctx, run, now });
 
   let staff: StaffData | null = null;
-  const all = await buildAgentTools({
+  const tools = await buildAgentTools({
     ctx,
     runId,
     conversationId: run.conversationId,
@@ -169,7 +174,6 @@ export async function driveAgent(
     approvalHours: budgets.agentApprovalHours,
     loadStaff: async () => (staff ??= await loadStaffData(ctx, now)),
   });
-  const tools = options.readOnly ? all.filter((t) => t.kind !== 'action') : all;
   const shell = defaultShellForRole(ctx.role) ?? 'admin';
   // Firm rules in the cached block; the specialist's playbook, the project's and the person's own notes after it.
   const memory = await recallMemories(ctx, run.engagementId, state.specialist ?? null);
@@ -188,6 +192,7 @@ export async function driveAgent(
     maxTurns: budgets.runMaxTurns,
     answer: agentAnswerTool(answerDeps),
     onTurn: options.onTurn,
+    ...(options.handOver ? { handOver: options.handOver } : {}),
   });
   const next: AgentRunState = { ...state, agent: loop, progress: { done: loop.turns, total: budgets.runMaxTurns, label: state.progress.label } };
   await updateAskRun(ctx, runId, { turns: loop.turns });
@@ -212,6 +217,12 @@ export async function driveAgent(
   };
 
   switch (outcome.kind) {
+    case 'handover': {
+      // The run stays open with every turn so far; the job reads this state and carries on from it.
+      next.progress = { ...next.progress, label: 'Carrying on in the background…' };
+      await runCtx.close('running', { state: asJson(next) });
+      return { result: { kind: 'handover' }, answer: await queueAgentRun(ctx, runId) };
+    }
     case 'approval': {
       const answer = await settle(line(outcome.line || 'I prepared this. Nothing changes until you accept.', { changesetId: outcome.changesetId }), 'waiting_approval', 'Waiting for you to decide the card');
       return { result: { kind: 'approval', changesetId: outcome.changesetId }, answer };

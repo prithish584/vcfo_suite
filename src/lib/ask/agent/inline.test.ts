@@ -12,12 +12,16 @@ import type { AgentTool } from './types';
 const admin: AuthContext = { userId: 'u-admin', email: 'a@x.test', name: 'Admin', role: 'admin' };
 
 const requests: LlmRequest[] = [];
-const script = [
+const READ_SCRIPT = [
   { stopReason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'list_clients', input: {} }] },
   { stopReason: 'end_turn', content: [{ type: 'text', text: 'Three SharePoint folders can be added: Webpt, Routeware and Trial.' }] },
 ];
+let script: { stopReason: string; content: unknown[] }[] = READ_SCRIPT;
+/** Runs before each scripted answer, so a test can move the fake clock while the model "thinks". */
+let onCall: (n: number) => void = () => {};
 const complete = vi.fn(async (req: LlmRequest) => {
   requests.push(structuredClone(req));
+  onCall(requests.length);
   return { ...script[requests.length - 1], usage: { inputTokens: 1, outputTokens: 1 } };
 });
 
@@ -66,10 +70,21 @@ vi.mock('@/lib/ask/config', async (load) => {
 
 const { runInlineAgent } = await import('./inline');
 
+const { ASK_AGENT_RUN_EVENT } = await import('./types');
+
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.useRealTimers();
   requests.length = 0;
+  script = READ_SCRIPT;
+  onCall = () => {};
 });
+
+/** The loop state the hand-over wrote to the run row (through the run context's close). */
+function handedOverState() {
+  const call = close.mock.calls.find((c) => c[0] === 'running') as unknown as [string, { state: { agent: { messages: { role: string; content: unknown }[]; turns: number } } }] | undefined;
+  return call?.[1].state.agent;
+}
 
 describe('runInlineAgent', () => {
   it('answers a read-only request in the chat stream, with no job and the earlier turns', async () => {
@@ -92,9 +107,46 @@ describe('runInlineAgent', () => {
     expect(first.messages[0].content).toBe('List SharePoint clients that can be added');
     expect(first.messages[1].content).toContain('Webpt, Routeware and Trial');
     expect(first.messages[2].content).toBe('for all');
-    // Read-only: the action tool is not offered.
+    // The action tool is offered (so a write can be planned) but a read-only request never runs it.
     expect(first.tools?.map((t) => t.name)).toContain('list_clients');
-    expect(first.tools?.map((t) => t.name)).not.toContain('clients_create');
+    expect(actionRun).not.toHaveBeenCalled();
+  });
+
+  it('hands a write over to the ask-run job before it runs, keeping every turn', async () => {
+    script = [
+      { stopReason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'list_clients', input: {} }] },
+      { stopReason: 'tool_use', content: [{ type: 'tool_use', id: 't2', name: 'clients_create', input: { name: 'Webpt' } }] },
+    ];
+    const answer = await runInlineAgent(admin, { conversationId: 'conv-1', message: 'for all' }, () => {});
+
+    expect(actionRun).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledWith({ name: ASK_AGENT_RUN_EVENT, data: { runId: 'run-1', profileId: 'u-admin' } });
+    expect(answer?.runId).toBe('run-1');
+    expect(close).not.toHaveBeenCalledWith('done', expect.anything());
+    const agent = handedOverState();
+    expect(agent?.turns).toBe(2);
+    // Both model turns and the read result are kept; the write's call is last, for the job to run.
+    expect(agent?.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user', 'assistant']);
+    expect(JSON.stringify(agent?.messages.at(-1))).toContain('clients_create');
+  });
+
+  it('hands over after 20 seconds with the same run id and the turns so far', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T10:00:00Z'));
+    script = [
+      { stopReason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'list_clients', input: {} }] },
+      { stopReason: 'end_turn', content: [{ type: 'text', text: 'never reached inline' }] },
+    ];
+    onCall = () => vi.setSystemTime(new Date('2026-12-01T10:00:21Z'));
+    const answer = await runInlineAgent(admin, { conversationId: 'conv-1', message: 'for all' }, () => {});
+
+    expect(requests).toHaveLength(1);
+    expect(send).toHaveBeenCalledWith({ name: ASK_AGENT_RUN_EVENT, data: { runId: 'run-1', profileId: 'u-admin' } });
+    expect(answer?.runId).toBe('run-1');
+    const agent = handedOverState();
+    expect(agent?.turns).toBe(1);
+    expect(agent?.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user']);
+    expect(JSON.stringify(agent?.messages.at(-1))).toContain('Webpt, Routeware, Trial');
   });
 
   it('returns null for a client, so the chat keeps its other paths', async () => {
