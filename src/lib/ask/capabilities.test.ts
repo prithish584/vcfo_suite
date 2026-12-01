@@ -24,7 +24,8 @@ describe('capabilityAnswer', () => {
     const listed = answer.visual?.type === 'steps' ? answer.visual.items.map((i) => i.label).join(' ') : answer.line;
     expect(listed).toMatch(/Fill checklist answers/);
     expect(answer.line).toMatch(/never submit to MCA/);
-  });
+    // The first registry import is heavy and can pass 5 s when the full suite runs in parallel.
+  }, 30_000);
 
   it('tells a client plainly that the lead makes changes', async () => {
     const answer = await capabilityAnswer('client', 'client');

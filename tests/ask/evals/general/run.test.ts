@@ -39,6 +39,11 @@ vi.mock('@/db/repositories/ask-usage', () => ({
   systemRecordAskUsage: vi.fn(async () => undefined),
   systemTodayTokenTotal: vi.fn(async () => 0),
 }));
+vi.mock('@/db/repositories/ask-changesets', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/db/repositories/ask-changesets')>()),
+  // No fill card is open in the eval conversation.
+  findOpenFillCardDetails: vi.fn(async () => null),
+}));
 vi.mock('@/db/repositories/approvals-inbox', () => ({ listApprovalsInbox: async () => [] }));
 vi.mock('@/db/repositories/ask-saved-answers', () => ({ findSavedAnswer: vi.fn(async () => null), saveAnswer: vi.fn(async () => undefined) }));
 vi.mock('@/lib/ask/knowledge-version', () => ({ currentKnowledgeVersion: vi.fn(async () => 'kv') }));
@@ -91,7 +96,7 @@ async function runCase(c: GeneralCase): Promise<CaseOutcome> {
   recordedPaths.length = 0;
   setAskProviderForTests(providerFor(c));
   const events: Array<Record<string, unknown>> = [];
-  const shell = c.role === 'client' ? 'client' : c.role === 'admin' ? 'admin' : 'super';
+  const shell = c.role === 'client' ? 'client' : c.role === 'super_admin' ? 'super' : 'admin';
   try {
     await runAskChat(ctxFor(c.role), { shell, engagementId: shell === 'client' ? 'eng-1' : undefined, message: c.prompt }, (e) => events.push(e as Record<string, unknown>));
   } catch (error) {

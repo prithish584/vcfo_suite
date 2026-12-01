@@ -9,3 +9,6 @@ One line each: date, what happened, what to do instead.
 - (2026-12-01) `node_modules` is a symlink; `.gitignore` has `/node_modules` for it. Never `git add -A`.
 - (2026-12-01) The assistant route is only visible on the `appendAskMessage` call (`path`), not on the emitted answer event; eval runners read it from that mock.
 - (2026-12-01) A prompt like "Search for a similar name" enters the Do engine (`mayHoldValues`) and calls `createAskRun`; the general eval mock throws a sentinel there and scores it as the `fixed_workflow` route.
+- (2026-12-01) Ask shells: admin, manager and intern use the `admin` shell; only super_admin uses `super` (`src/lib/ask/access.ts` shellAllowedForRole). The eval runner must map roles that way.
+- (2026-12-01) The pipeline calls `findOpenFillCardDetails` (ask-changesets) for staff; eval runners must mock it or they hit Postgres.
+- (2026-12-01) Under full-suite load, tests that first-import `src/lib/actions/registry` can pass 5 s (capabilities.test.ts, set-field.test.ts). Give them a 30 s timeout; never run vitest in parallel with the gate.

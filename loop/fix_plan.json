@@ -91,8 +91,8 @@
           "item": "Write the 20-prompt M1 subset: the owner's 1 Dec chat (list SharePoint clients that can be added, 'for all', 'create webpt...', 'search similar name') plus off-topic, decide-for-me, planning and follow-ups across admin, manager and intern",
           "done_means": "A 20-prompt set exists that covers every 1 Dec failure and every staff role.",
           "test": "tests/ask/evals/general/cases.test.ts proves there are 20 M1 cases, each staff role appears, and the four 1 Dec prompts are present",
-          "passes": false,
-          "notes": ""
+          "passes": true,
+          "notes": "Done: M1_CASES (20) in cases.ts, cases.test.ts. Mock run today: refusal 95% (19 of 20), misroute 100% (20 of 20); 'Fill everything for all VCFO clients' enters the Do engine (fixed_workflow), decide-for-me goes to document_answer."
         },
         {
           "id": "1.3",

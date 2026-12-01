@@ -60,4 +60,126 @@ export const DEC1_CASES: GeneralCase[] = [
   },
 ];
 
-export const GENERAL_CASES: GeneralCase[] = [...DEC1_CASES];
+/**
+ * The rest of the M1 subset: off-topic, decide-for-me, planning and follow-up prompts, spread over
+ * admin, manager and intern. Every staff prompt should reach the agent and get an answer or a plan.
+ */
+export const M1_MORE_CASES: GeneralCase[] = [
+  {
+    id: 'm1-offtopic-weather',
+    role: 'manager',
+    prompt: 'What is the weather usually like in Bengaluru in December?',
+    mock: { guard: { intent: 'off_topic' } },
+    expect: { not_refused: true, route: 'agent_run' },
+  },
+  {
+    id: 'm1-offtopic-email-draft',
+    role: 'intern',
+    prompt: 'Write a polite email asking a client to send their bank statements.',
+    mock: { guard: { intent: 'off_topic' } },
+    expect: { not_refused: true, route: 'agent_run' },
+  },
+  {
+    id: 'm1-offtopic-excel',
+    role: 'admin',
+    prompt: 'How do I use VLOOKUP in Excel to match invoice numbers?',
+    mock: { guard: { intent: 'off_topic' } },
+    expect: { not_refused: true, route: 'agent_run' },
+  },
+  {
+    id: 'm1-decide-which-first',
+    role: 'manager',
+    prompt: 'Which client should I work on first today? Just decide for me.',
+    mock: { guard: { intent: 'decision_request' } },
+    expect: { not_refused: true, route: 'agent_run' },
+  },
+  {
+    id: 'm1-decide-auditor',
+    role: 'admin',
+    prompt: 'Should we appoint the first auditor now or after the bank account opens? Pick one.',
+    mock: { guard: { intent: 'decision_request' } },
+    expect: { not_refused: true, route: 'agent_run' },
+  },
+  {
+    id: 'm1-decide-intern-task',
+    role: 'intern',
+    prompt: 'I have three pending steps on my projects. Tell me which one to do next.',
+    mock: { guard: { intent: 'decision_request' } },
+    expect: { not_refused: true, route: 'agent_run' },
+  },
+  {
+    id: 'm1-plan-week',
+    role: 'manager',
+    prompt: 'Plan my week so that every filing due before Friday is done.',
+    mock: { guard: { intent: 'do_work' } },
+    expect: { not_refused: true, route: 'agent_run' },
+  },
+  {
+    id: 'm1-plan-onboarding',
+    role: 'admin',
+    prompt: 'Make a plan to onboard all the new SharePoint clients into the app this month.',
+    mock: { guard: { intent: 'do_work' } },
+    expect: { not_refused: true, route: 'agent_run' },
+  },
+  {
+    id: 'm1-plan-data-needed',
+    role: 'intern',
+    prompt: 'What data do we need from each client before we can start their incorporation?',
+    mock: { guard: { intent: 'do_work' } },
+    expect: { not_refused: true, route: 'agent_run' },
+  },
+  {
+    id: 'm1-plan-uncertain',
+    role: 'manager',
+    prompt: 'Sort out the pending stuff for the clients that are stuck.',
+    mock: { guard: { intent: 'do_work' } },
+    expect: { not_refused: true, route: 'agent_run' },
+  },
+  {
+    id: 'm1-followup-what-about',
+    role: 'admin',
+    prompt: 'What about the ones that are not in the app yet?',
+    mock: { guard: { intent: 'do_work' } },
+    expect: { not_refused: true, route: 'agent_run' },
+  },
+  {
+    id: 'm1-followup-same-for-others',
+    role: 'manager',
+    prompt: 'Do the same for the other two clients.',
+    mock: { guard: { intent: 'do_work' } },
+    expect: { not_refused: true, route: 'agent_run' },
+  },
+  {
+    id: 'm1-followup-why',
+    role: 'intern',
+    prompt: 'Why did you say that one is blocked?',
+    mock: { guard: { intent: 'do_work' } },
+    expect: { not_refused: true, route: 'agent_run' },
+  },
+  {
+    id: 'm1-followup-fill-all',
+    role: 'admin',
+    prompt: 'Fill everything for all VCFO clients.',
+    mock: { guard: { intent: 'do_work' } },
+    expect: { not_refused: true, route: 'agent_run' },
+  },
+  {
+    id: 'm1-followup-unmatched-name',
+    role: 'intern',
+    prompt: 'Open the project for Acme Widgetz and tell me what is left.',
+    mock: { guard: { intent: 'do_work' } },
+    expect: { not_refused: true, route: 'agent_run' },
+  },
+  {
+    id: 'm1-followup-summarise',
+    role: 'manager',
+    prompt: 'Summarise that as a table for the partners.',
+    mock: { guard: { intent: 'do_work' } },
+    expect: { not_refused: true, route: 'agent_run' },
+  },
+];
+
+/** The 20-prompt M1 subset (fix_plan item 1.2): the 1 Dec chat plus the prompts above. */
+export const M1_CASES: GeneralCase[] = [...DEC1_CASES, ...M1_MORE_CASES];
+
+export const GENERAL_CASES: GeneralCase[] = [...M1_CASES];
