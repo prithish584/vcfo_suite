@@ -23,8 +23,10 @@ export {
   queueSyncJob,
   revokeConnector,
   saveJobResult,
+  tallyConnectorSummary,
   touchConnector,
   type ConnectorRow,
+  type TallyConnectorSummary,
 } from './tally-sync';
 export { getZohoSheetStatus, getZohoSheetSyncJob, queueZohoSheetSync, setSheetSource, systemStartZohoSheetSync, type ZohoSyncParams } from './zoho-sync';
 export {
