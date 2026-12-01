@@ -12,6 +12,7 @@ import { RECEIVABLES_TOOLS } from './receivables';
 import { SHAREPOINT_TOOLS } from './sharepoint';
 import { TALLY_TOOLS } from './tally';
 import { ZOHO_TOOLS } from './zoho';
+import { WEB_SEARCH_TOOLS } from '../web-search';
 
 /**
  * The connector read tools (Phase 3) as one list, so the answer path (`pipeline.ts`) and the agent
@@ -32,6 +33,8 @@ export const CONNECTOR_TOOLS: Readonly<Record<string, AskTool<StaffAreaContext>>
   ...OUTLOOK_TOOLS,
   // Phase 4: the agent runs and the one approval inbox. Last, so the Phase 3 order stays as it was.
   ...AGENT_TOOLS,
+  // ask-general 4.5: the web search read (Tavily, Brave fallback). After the Phase 4 reads, so their order stays.
+  ...WEB_SEARCH_TOOLS,
 };
 
 /**
