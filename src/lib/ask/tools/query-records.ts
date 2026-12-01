@@ -18,8 +18,8 @@ import { numberArg, type AskTool } from './types';
  * repository its own page uses (or the staff data the chat already loaded through them), so the
  * caller's scope holds: in chat that is `chatScope`, firm-wide for staff. Filters, sorting and
  * the fields shown may name only the fields an entity lists; anything else is refused, never
- * passed on. Rows carry names, titles, statuses, dates and amounts; never identity numbers,
- * file keys or database ids.
+ * passed on. Rows carry names, titles, statuses, dates and amounts; never identity numbers or file
+ * keys. Tasks and requests carry their id, so `records.update` can name the one to change.
  */
 
 type Value = string | number | boolean | null;
@@ -133,12 +133,13 @@ export const ENTITIES: Readonly<Record<string, Entity>> = {
   },
   tasks: {
     description: 'Tasks on the Work board',
-    fields: { project: 'text', company: 'text', title: 'text', status: 'text', dueAt: 'date', assignedToMe: 'boolean', assignedBy: 'text', completedAt: 'date' },
+    fields: { id: 'text', project: 'text', company: 'text', title: 'text', status: 'text', dueAt: 'date', assignedToMe: 'boolean', assignedBy: 'text', completedAt: 'date' },
     load: async ({ ctx, data }, deps) => {
       const read = await guarded(() => deps.listTasks(ctx));
       if ('error' in read) return read;
       const companyOf = companyIndex(data);
       return read.map((t) => ({
+        id: t.id,
         ...companyOf(t.engagementId),
         title: t.title ?? getItem(t.checklistKey)?.title ?? t.checklistKey,
         status: t.status,
@@ -151,12 +152,13 @@ export const ENTITIES: Readonly<Record<string, Entity>> = {
   },
   requests: {
     description: 'Document requests sent to clients',
-    fields: { project: 'text', company: 'text', label: 'text', status: 'text', dueAt: 'date', uploadedAt: 'date' },
+    fields: { id: 'text', project: 'text', company: 'text', label: 'text', status: 'text', dueAt: 'date', uploadedAt: 'date' },
     load: async ({ ctx, data }, deps) => {
       const read = await guarded(() => deps.listDocumentRequests(ctx));
       if ('error' in read) return read;
       const companyOf = companyIndex(data);
       return read.map((r) => ({
+        id: r.id,
         ...companyOf(r.engagementId),
         label: r.label,
         status: r.status,
