@@ -12,6 +12,7 @@ const LINES = [
 const PEOPLE = [
   { id: 'e1', code: '001', name: 'Asha Rao', department: 'HR', category: 'TA', serviceLineId: 'ta', subLine: null, active: true, leftMonth: null, aliases: ['a rao'] },
   { id: 'e2', code: '002', name: 'Ravi Kumar', department: 'Sales', category: 'Client management', serviceLineId: null, subLine: null, active: true, leftMonth: null, aliases: [] },
+  { id: 'e3', code: '009', name: 'Old Timer', department: 'HR', category: 'TA', serviceLineId: 'ta', subLine: null, active: false, leftMonth: '2026-03-01', aliases: [] },
 ];
 const calls: Array<{ url: string; method: string; body: unknown }> = [];
 
@@ -20,10 +21,11 @@ function stub(manages = true) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
-      calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      calls.push({ url, method: init?.method ?? 'GET', body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
       const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
       if (url.includes('/setup')) return ok({ serviceLines: LINES, reportHeads: [], ledgerMap: {}, columns: [] });
       if (url.endsWith('/employees')) return ok({ employees: PEOPLE });
+      if (url.endsWith('/employees/import')) return ok({ created: 1, updated: 40, left: 2, leftNames: ['Gone One', 'Gone Two'], rejoined: 1, unassignedCategories: [] });
       if (url.startsWith('/api/mis/employees/')) return ok({ ok: true });
       return ok({ manages, snapshot: { checks: [] } });
     }),
@@ -77,5 +79,27 @@ describe('EmployeesTab', () => {
     renderTab();
     await screen.findAllByText('Asha Rao');
     expect(screen.queryByRole('button', { name: /Import/ })).toBeNull();
+  });
+
+  it('keeps people who left in their own group, shown only on request', async () => {
+    stub();
+    renderTab();
+    await screen.findAllByText('Asha Rao');
+    expect(screen.queryAllByText('Old Timer')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Show people who left (1)' }));
+    const group = screen.getByRole('region', { name: 'People who left' });
+    expect(within(group).getAllByText('Old Timer').length).toBeGreaterThan(0);
+    expect(within(group).getAllByText('Left Mar-26').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide people who left (1)' }));
+    expect(screen.queryAllByText('Old Timer')).toHaveLength(0);
+  });
+
+  it('imports the sheet for the month on screen and says who was added, updated, marked as left or back', async () => {
+    const { toastSuccess } = await import('@/lib/toast-errors');
+    stub();
+    renderTab();
+    await screen.findAllByText('Asha Rao');
+    fireEvent.change(screen.getByLabelText('Choose the Sevice Line Alloc workbook'), { target: { files: [new File(['x'], 'alloc.xlsx')] } });
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('1 added, 40 updated, 2 marked as left, 1 back again', 'Not in the sheet, so marked as left from Jun-26: Gone One, Gone Two'));
   });
 });

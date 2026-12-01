@@ -75,6 +75,13 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
 - The salaries sheet export holds each person's pay, so it is for the book's manager and the
   firm-wide admins only (403 `manager_only`). Editors see totals only everywhere.
 
+## Importing the "Sevice Line Alloc" sheet
+
+- The import makes the employee list match the sheet: it adds new people, updates the rest (a new line, sub-line or department becomes a period from the month on screen), marks as left from that month anyone active who is missing, and makes active again anyone left who is back. Nobody is deleted.
+- Import the sheet on the month the changes start; the people marked as left stop counting from that month.
+- An empty sheet is refused (`no_rows`), so a wrong file cannot mark everyone as left.
+- The sheet needs the headers Employee Name, Department and Revised Category (Employee ID is optional) in its first 20 rows, on any tab.
+
 ## Two ways in for the entomo sheet
 
 - The Uploads tab has **Upload sheet (entomo)** and **Sync from Zoho** on the entomo card; the empty Dashboard links there.

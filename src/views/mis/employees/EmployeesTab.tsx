@@ -17,7 +17,10 @@ import { INPUT, LABEL } from '../ui';
 /**
  * The Employees tab (docs/specs/mis/WIREFRAMES.md, section 4): the employee master that replaces the
  * hand-kept "Sevice Line Alloc" sheet. Each person's department and service line are entered once;
- * a move to another line asks from which month, so earlier months keep the old line.
+ * a move to another line asks from which month, so earlier months keep the old line. Importing the
+ * sheet brings the list in line with it: new people are added, changes are recorded, and anyone not
+ * in the sheet is marked as left (owner, 1 Dec 2026). People who left sit in their own group behind
+ * "Show people who left".
  */
 export function EmployeesTab({ bookId, month }: { bookId: string; month: string }) {
   const employees = useMisEmployees(bookId);
@@ -28,18 +31,21 @@ export function EmployeesTab({ bookId, month }: { bookId: string; month: string 
   const [line, setLine] = useState('');
   const [dept, setDept] = useState('');
   const [editing, setEditing] = useState<EmployeeDto | 'new' | null>(null);
+  const [showLeft, setShowLeft] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const lines = setup.data?.serviceLines ?? [];
   const lineName = (id: string | null) => lines.find((l) => l.id === id)?.name ?? null;
   const all = useMemo(() => employees.data ?? [], [employees.data]);
   const depts = useMemo(() => [...new Set(all.map((e) => e.department).filter(Boolean) as string[])].sort(), [all]);
-  const shown = all.filter(
+  const matches = all.filter(
     (e) =>
       (!q || `${e.name} ${e.code ?? ''} ${e.aliases.join(' ')}`.toLowerCase().includes(q.toLowerCase())) &&
       (!line || (line === 'none' ? !e.serviceLineId : e.serviceLineId === line)) &&
       (!dept || e.department === dept),
   );
+  const shown = matches.filter((e) => e.active);
+  const leftPeople = matches.filter((e) => !e.active);
 
   const columns: Array<DashColumn<EmployeeDto>> = [
     { key: 'code', header: 'ID', width: '6rem', mono: true, render: (e) => e.code ?? '–' },
@@ -83,8 +89,13 @@ export function EmployeesTab({ bookId, month }: { bookId: string; month: string 
                   {
                     onSuccess: (r) =>
                       toastSuccess(
-                        `${r.created} added, ${r.updated} updated`,
-                        r.unassignedCategories.length ? `No service line yet for: ${r.unassignedCategories.join(', ')}` : undefined,
+                        [`${r.created} added`, `${r.updated} updated`, r.left ? `${r.left} marked as left` : null, r.rejoined ? `${r.rejoined} back again` : null].filter(Boolean).join(', '),
+                        [
+                          r.leftNames.length ? `Not in the sheet, so marked as left from ${monthLabel(month)}: ${r.leftNames.join(', ')}` : null,
+                          r.unassignedCategories.length ? `No service line yet for: ${r.unassignedCategories.join(', ')}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') || undefined,
                       ),
                     onError: (err) => toastError('Could not import the sheet', err.message),
                   },
@@ -105,7 +116,7 @@ export function EmployeesTab({ bookId, month }: { bookId: string; month: string 
         columns={columns}
         rows={shown}
         rowKey={(e) => e.id}
-        empty={all.length ? 'No one matches.' : 'No employees yet. Import the "Sevice Line Alloc" sheet, or add people as uploads find them.'}
+        empty={all.length ? 'No active employee matches.' : 'No employees yet. Import the "Sevice Line Alloc" sheet, or add people as uploads find them.'}
         mobile={(e) => (
           <button type="button" className="flex w-full flex-col text-left" onClick={() => setEditing(e)}>
             <span className="font-medium text-ink">{e.name}</span>
@@ -115,6 +126,32 @@ export function EmployeesTab({ bookId, month }: { bookId: string; month: string 
           </button>
         )}
       />
+
+      {leftPeople.length ? (
+        <div className="flex flex-col gap-2">
+          <Button variant="quiet" size="sm" className="self-start" aria-expanded={showLeft} onClick={() => setShowLeft((v) => !v)}>
+            {showLeft ? `Hide people who left (${leftPeople.length})` : `Show people who left (${leftPeople.length})`}
+          </Button>
+          {showLeft ? (
+            <section aria-label="People who left" className="flex flex-col gap-2">
+              <h3 className="text-[13px] font-semibold text-ink-2">People who left</h3>
+              <DashDataTable
+                columns={columns}
+                rows={leftPeople}
+                rowKey={(e) => e.id}
+                mobile={(e) => (
+                  <button type="button" className="flex w-full flex-col text-left" onClick={() => setEditing(e)}>
+                    <span className="font-medium text-ink">{e.name}</span>
+                    <span className="text-[12.5px] text-ink-muted">
+                      {e.code ?? '–'} · Left {e.leftMonth ? monthLabel(e.leftMonth.slice(0, 7)) : ''}
+                    </span>
+                  </button>
+                )}
+              />
+            </section>
+          ) : null}
+        </div>
+      ) : null}
 
       {editing ? <EmployeeDialog bookId={bookId} month={month} lines={lines} employee={editing === 'new' ? null : editing} onClose={() => setEditing(null)} /> : null}
     </div>

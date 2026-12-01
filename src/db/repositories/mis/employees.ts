@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { misEmployeeAliases, misEmployeePeriods, misEmployees, misTimesheetColumns } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
@@ -195,16 +195,32 @@ export async function removeAlias(ctx: AuthContext, employeeId: string, aliasKey
     .where(and(eq(misEmployeeAliases.bookId, current.bookId), eq(misEmployeeAliases.employeeId, current.id), eq(misEmployeeAliases.aliasKey, aliasKey)));
 }
 
-export type AllocImportResult = { created: number; updated: number; unassignedCategories: string[] };
+export type AllocImportResult = {
+  created: number;
+  updated: number;
+  /** People who were not in the sheet and are now marked as left from the import month. */
+  left: number;
+  leftNames: string[];
+  /** People marked as left earlier who are in the sheet again, and are active again. */
+  rejoined: number;
+  unassignedCategories: string[];
+};
 
 /**
- * Starts (or refreshes) the master from the hand-kept "Sevice Line Alloc" sheet. A row's category
- * gives its line ("BSS - HR Ops" → line BSS, sub-line HR Ops) when the book has a line of that
- * code; otherwise the person keeps the category and waits for a line (Management, Client
- * management until the owner decides). Rows are matched by code, then by name.
+ * Brings the employee master in line with the "Sevice Line Alloc" sheet (owner, 1 Dec 2026). The
+ * sheet is the list of who works here:
+ *   - a person in the sheet and in the master is updated (a new service line, sub-line or
+ *     department is a new period from `fromMonth`, so earlier months keep the old line);
+ *   - a person in the sheet but not in the master is added;
+ *   - an active person missing from the sheet is marked as left from `fromMonth` (never deleted,
+ *     so earlier months keep their salaries and hours);
+ *   - a person marked as left who is in the sheet again is active again.
+ * People are matched by employee ID (leading zeros ignored), then by name.
  */
 export async function importAllocSheet(ctx: AuthContext, bookId: string, rows: AllocRow[], fromMonth: string): Promise<AllocImportResult> {
   const book = await managedBook(ctx, bookId);
+  // An empty sheet would mark everyone as left; refuse it.
+  if (rows.length === 0) throw invalid('no_rows');
   const from = monthDate(fromMonth);
   const lines = await serviceLinesOf(book.id);
   const lineByCode = new Map(lines.map((l) => [l.code.toLowerCase(), l.id]));
@@ -212,8 +228,10 @@ export async function importAllocSheet(ctx: AuthContext, bookId: string, rows: A
   const byCode = new Map(existing.filter((e) => e.employeeCode).map((e) => [codeKey(e.employeeCode!), e]));
   const byName = new Map(existing.map((e) => [nameKey(e.name), e]));
   const unassigned = new Set<string>();
+  const seen = new Set<string>();
   let created = 0;
   let updated = 0;
+  let rejoined = 0;
 
   for (const r of rows) {
     const { line, subLine } = splitCategory(r.category);
@@ -222,15 +240,36 @@ export async function importAllocSheet(ctx: AuthContext, bookId: string, rows: A
     const values = { employeeCode: r.code, name: r.name, department: r.department, category: r.category, serviceLineId, subLine };
     const found = (r.code && byCode.get(codeKey(r.code))) || byName.get(nameKey(r.name));
     if (found) {
-      await db.update(misEmployees).set({ ...values, updatedAt: new Date() }).where(eq(misEmployees.id, found.id));
+      if (seen.has(found.id)) continue;
+      seen.add(found.id);
+      const back = !found.active;
+      if (back) rejoined++;
+      await db
+        .update(misEmployees)
+        .set({ ...values, ...(back ? { active: true, leftMonth: null } : {}), updatedAt: new Date() })
+        .where(eq(misEmployees.id, found.id));
+      if (found.serviceLineId !== serviceLineId || (found.subLine ?? null) !== subLine || (found.department ?? null) !== (r.department ?? null)) {
+        // One period per month: a second import for the same month replaces it.
+        await db.delete(misEmployeePeriods).where(and(eq(misEmployeePeriods.employeeId, found.id), eq(misEmployeePeriods.fromMonth, from)));
+        await db.insert(misEmployeePeriods).values({ employeeId: found.id, fromMonth: from, serviceLineId, subLine, department: r.department, createdBy: ctx.userId });
+      }
       updated++;
     } else {
       const [row] = await db.insert(misEmployees).values({ bookId: book.id, ...values }).returning();
+      seen.add(row.id);
       await db.insert(misEmployeePeriods).values({ employeeId: row.id, fromMonth: from, serviceLineId, subLine, department: r.department, createdBy: ctx.userId });
       created++;
     }
   }
-  return { created, updated, unassignedCategories: [...unassigned].sort() };
+
+  const gone = existing.filter((e) => e.active && !seen.has(e.id));
+  if (gone.length) {
+    await db
+      .update(misEmployees)
+      .set({ active: false, leftMonth: from, updatedAt: new Date() })
+      .where(inArray(misEmployees.id, gone.map((e) => e.id)));
+  }
+  return { created, updated, left: gone.length, leftNames: gone.map((e) => e.name).sort(), rejoined, unassignedCategories: [...unassigned].sort() };
 }
 
 /** Says what a timesheet column is: a customer (optionally grouped under one name), internal or pre-sales. */
