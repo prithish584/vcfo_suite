@@ -1378,6 +1378,8 @@ export * from './schema-watch';
 export * from './schema-request-lists';
 export * from './schema-expiries';
 export * from './schema-assist';
+export * from './schema-gst';
+export * from './schema-din';
 export * from './schema-integrations';
 export * from './schema-agents';
 export * from './schema-mis';
