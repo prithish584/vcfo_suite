@@ -26,7 +26,7 @@ function stub(withSplits: boolean) {
     'fetch',
     vi.fn(async (url: string) => {
       const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
-      if (url.includes('/setup')) return ok({ serviceLines: [{ id: 'ta', code: 'TA', name: 'TA', kind: 'line', sort: 0 }], reportHeads: [], ledgerMap: {}, columns: [] });
+      if (url.includes('/setup')) return ok({ serviceLines: [{ id: 'ta', code: 'TA', name: 'Talent Acquisition', kind: 'line', sort: 0 }], reportHeads: [], ledgerMap: {}, columns: [] });
       return ok({ manages: withSplits, splits: withSplits ? splits : null, snapshot: { salary, checks: [] } });
     }),
   );
@@ -67,5 +67,13 @@ describe('SalariesTab', () => {
     expect(await screen.findByText('Totals only')).toBeTruthy();
     expect(screen.queryByText('Asha Rao')).toBeNull();
     expect(screen.getByText('Client A')).toBeTruthy();
+  });
+
+  it('shows each person’s line by its full name', async () => {
+    stub(true);
+    renderTab();
+    expect(await screen.findByText('Asha Rao')).toBeTruthy();
+    expect(screen.getAllByText('Talent Acquisition')).toHaveLength(2);
+    expect(screen.queryByText('TA')).toBeNull();
   });
 });
