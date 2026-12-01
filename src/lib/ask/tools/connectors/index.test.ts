@@ -20,8 +20,9 @@ describe('CONNECTOR_TOOLS', () => {
     expect(clashes).toEqual([]);
   });
 
-  it('holds the twenty Phase 3 reads, the two Phase 4 reads, the ask-general SharePoint list, findClient and calculate, each with an object schema', () => {
-    expect(Object.keys(CONNECTOR_TOOLS)).toHaveLength(25);
+  it('holds the twenty Phase 3 reads, the two Phase 4 reads, the ask-general SharePoint list, findClient, calculate and queryRecords, each with an object schema', () => {
+    expect(Object.keys(CONNECTOR_TOOLS)).toHaveLength(26);
+    expect(Object.keys(CONNECTOR_TOOLS)).toContain('queryRecords');
     expect(Object.keys(CONNECTOR_TOOLS)).toContain('calculate');
     expect(Object.keys(CONNECTOR_TOOLS)).toContain('listSharePointClientFolders');
     expect(Object.keys(CONNECTOR_TOOLS)).toContain('findClient');
