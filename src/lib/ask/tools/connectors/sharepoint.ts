@@ -278,7 +278,7 @@ export function markClientFolders(folders: readonly ClientFolder[], engagements:
     });
 }
 
-function folderListRefusal(error: unknown): Refusal & { connect?: string; hint?: string } {
+export function folderListRefusal(error: unknown): Refusal & { connect?: string; hint?: string } {
   const out = refusal(error);
   const hint = CONNECT_HINT[out.error];
   return hint ? { ...out, connect: 'microsoft365', hint } : out;

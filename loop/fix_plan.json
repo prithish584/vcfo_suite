@@ -155,7 +155,7 @@
           "item": "findClient read tool: matchClientFolder over app clients and SharePoint folders, returns ranked similar names",
           "done_means": "'Search similar name to WebPT' returns the close matches from the app and SharePoint.",
           "test": "src/lib/ask/tools/connectors/find-client.test.ts proves fuzzy matches rank 'Web PT Pvt Ltd' above unrelated names and respect the caller's scope",
-          "passes": false,
+          "passes": true,
           "notes": ""
         },
         {

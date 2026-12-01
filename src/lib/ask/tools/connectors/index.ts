@@ -5,6 +5,7 @@ import type { StaffAreaContext } from '../staff-areas';
 import type { AskTool } from '../types';
 import { AGENT_TOOLS } from './agents';
 import { BOARD_TOOLS } from './board';
+import { FIND_CLIENT_TOOLS } from './find-client';
 import { GSTZEN_TOOLS } from './gstzen';
 import { OUTLOOK_TOOLS } from './outlook';
 import { RECEIVABLES_TOOLS } from './receivables';
@@ -26,6 +27,7 @@ export const CONNECTOR_TOOLS: Readonly<Record<string, AskTool<StaffAreaContext>>
   ...ZOHO_TOOLS,
   ...TALLY_TOOLS,
   ...SHAREPOINT_TOOLS,
+  ...FIND_CLIENT_TOOLS,
   ...GSTZEN_TOOLS,
   ...OUTLOOK_TOOLS,
   // Phase 4: the agent runs and the one approval inbox. Last, so the Phase 3 order stays as it was.
