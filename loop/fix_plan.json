@@ -147,8 +147,8 @@
           "item": "listSharePointClientFolders read tool over openClientsRoot, listClientFolders, graphListChildren, marking which folders already match an app client",
           "done_means": "Asking 'which SharePoint clients can be added' lists folders that are not yet clients in the app.",
           "test": "src/lib/ask/tools/connectors/sharepoint.test.ts proves the tool lists folders, flags existing clients via matchClientFolder, and reports 'not connected' with a connect hint when Graph is off",
-          "passes": false,
-          "notes": ""
+          "passes": true,
+          "notes": "Done: listSharePointClientFolders in connectors/sharepoint.ts over openClientsRoot and listClientFolders (injectable deps openRoot, listFolders), markClientFolders flags a folder as in the app when matchClientFolder finds it for a scoped engagement's company name. Returns addable names and matched folders (or every folder with show 'all'), masked, capped at 200. not_connected and reconnect add connect 'microsoft365' and a hint. index.test.ts registry count 22 to 23 (DECISIONS #21)."
         },
         {
           "id": "1.10",

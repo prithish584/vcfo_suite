@@ -16,7 +16,7 @@ what the person sees on the matching screen. Nothing here writes, files or sends
 | Board meetings | `getBoardMeeting`, `listBoardMinutesDue`, `listBoardResolutionsPending` | `connectors/board.ts` | checklist, records, records |
 | Zoho | `listZohoInvoices`, `listZohoContacts`, `listZohoPayroll` | `connectors/zoho.ts`, repository `integrations/ask-zoho.ts` | ledger, table, table |
 | Tally | `getTallyLedgers`, `listTallyVouchers` | `connectors/tally.ts`, repository `receivables/tally-ask.ts` | ledger, table |
-| SharePoint | `searchClientFolder`, `readClientFile` | `connectors/sharepoint.ts` | sources, none |
+| SharePoint | `searchClientFolder`, `readClientFile`, `listSharePointClientFolders` (folders under Clients, addable or already a client) | `connectors/sharepoint.ts` | sources, none |
 | GSTZen | `getGstReturnStatus`, `listGstNotices`, `checkGstin` | `connectors/gstzen.ts` | table, records, none |
 | Outlook | `searchMyMail`, `readMyMail`, `listMyCalendar` | `connectors/outlook.ts`, `src/lib/outlook/graph-read.ts` | records, none, deadlines |
 
