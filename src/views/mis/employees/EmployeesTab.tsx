@@ -17,6 +17,7 @@ import { INPUT, LABEL } from '../ui';
 import { LineNeededCard } from './LineNeededCard';
 import { lineLabel } from './lines';
 import { ServiceLinesDialog } from './ServiceLinesDialog';
+import { LineOptions } from './LineOptions';
 
 /**
  * The Employees tab (docs/specs/mis/WIREFRAMES.md, section 4): the employee master that replaces the
@@ -256,11 +257,7 @@ function EmployeeDialog({ bookId, month, lines, employee, onClose }: { bookId: s
           Service line
           <select className={INPUT} value={form.serviceLineId} onChange={set('serviceLineId')}>
             <option value="">Not decided yet</option>
-            {lines.map((l) => (
-              <option key={l.id} value={l.id}>
-                {lineLabel(l)}
-              </option>
-            ))}
+            <LineOptions lines={lines} />
           </select>
         </label>
         <label className={LABEL}>

@@ -138,7 +138,7 @@ describe('DashboardView', () => {
 describe('DashboardTab', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('with no trial balance shows the data strip and a short note, not a big empty card', async () => {
+  it('with no trial balance shows a short note pointing to Upload data, not a big empty card', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
@@ -156,9 +156,8 @@ describe('DashboardTab', () => {
         <DashboardTab bookId="b1" month="2026-04" onOpenMonth={() => undefined} />
       </QueryClientProvider>,
     );
-    expect(await screen.findByText('No trial balance applied for Apr-26 yet. Upload Tally above to see the figures.')).toBeTruthy();
-    expect(screen.getByText('Data for Apr-26')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Upload Tally' })).toBeTruthy();
+    expect(await screen.findByText('No trial balance applied for Apr-26 yet. Use Upload data at the top, then Upload Tally, to see the figures.')).toBeTruthy();
+    expect(screen.queryByText(/Data for/)).toBeNull();
     expect(screen.queryByText('REVENUE')).toBeNull();
   });
 });

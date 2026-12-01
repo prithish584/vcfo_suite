@@ -8,7 +8,8 @@ import type { MisSnapshot } from '@/lib/mis/model';
 import { clientItems, clientRows, hasClientRevenue, lineItems, lineSplit, orgBars, orgSlices, orgStatementRows, orgSteps } from '@/lib/mis/sections';
 import { cn } from '@/lib/utils';
 import { exact, exactChange, monthLabel, pct } from '../format';
-import { DataStrip } from '../uploads/DataStrip';
+import type { StagedUploadDto } from '@/lib/mis/wire';
+import { DataCards } from '../uploads/DataCards';
 import { CfoNotesCard } from './CfoNotesCard';
 import { ChecksPanel } from './ChecksPanel';
 import { OhAllocCard } from './OhAllocCard';
@@ -16,7 +17,8 @@ import { SectionChart, ViewAs } from './SectionChart';
 
 /**
  * The Dashboard tab (owner, 1 Dec 2026: "divide the view into 3 sections"). The month's files come
- * first, in the "Data for <month>" strip. Below it the month is split into three columns side by
+ * in through "Upload data" in the page header; what a file raises (Apply, new ledgers, new people)
+ * shows first, in `DataCards`. Below it the month is split into three columns side by
  * side, stacked on narrower screens:
  *
  *  1. Organisation level: revenue down to PAT, the KPI tiles and the P&L against last month.
@@ -297,17 +299,30 @@ export function DashboardView({ snapshot, lineName }: { snapshot: MisSnapshot; l
   );
 }
 
-export function DashboardTab({ bookId, month, onOpenMonth }: { bookId: string; month: string; onOpenMonth: (month: string) => void }) {
+export function DashboardTab({
+  bookId,
+  month,
+  onOpenMonth,
+  staged = null,
+  onStagedChange = () => undefined,
+}: {
+  bookId: string;
+  month: string;
+  onOpenMonth: (month: string) => void;
+  /** The file just uploaded from the header's Upload data menu, with Discard or Apply. */
+  staged?: StagedUploadDto | null;
+  onStagedChange?: (staged: StagedUploadDto | null) => void;
+}) {
   const draft = useDraftMonth(bookId, month);
   const snap = draft.data?.snapshot;
   const lineName = (id: string) => snap?.serviceLines.find((l) => l.id === id)?.name ?? (id === 'unassigned' ? 'No line yet' : id);
   return (
     <div className="flex flex-col gap-3">
-      <DataStrip bookId={bookId} month={month} onOpenMonth={onOpenMonth} />
+      <DataCards bookId={bookId} month={month} staged={staged} onStagedChange={onStagedChange} onOpenMonth={onOpenMonth} />
       {snap && draft.data?.uploads.tb ? (
         <DashboardView snapshot={snap} lineName={lineName} />
       ) : draft.isLoading ? null : (
-        <p className="px-1 text-[13px] text-ink-muted">No trial balance applied for {monthLabel(month)} yet. Upload Tally above to see the figures.</p>
+        <p className="px-1 text-[13px] text-ink-muted">No trial balance applied for {monthLabel(month)} yet. Use Upload data at the top, then Upload Tally, to see the figures.</p>
       )}
       {/* Checks first: they decide whether the month can be exported. The three cards share one height. */}
       <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">

@@ -199,13 +199,25 @@ describe('EmployeesTab', () => {
     await waitFor(() =>
       expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({
         serviceLines: [
-          { code: 'TA', name: 'Talent Acquisition', kind: 'line', sort: 0 },
-          { code: 'BSS', name: 'Business Support Services', kind: 'line', sort: 1 },
-          { code: 'ADV', name: 'Advisory', kind: 'overhead_pool', sort: 2 },
+          { code: 'TA', name: 'Talent Acquisition', kind: 'line', sort: 0, active: true },
+          { code: 'BSS', name: 'Business Support Services', kind: 'line', sort: 1, active: true },
+          { code: 'ADV', name: 'Advisory', kind: 'overhead_pool', sort: 2, active: true },
         ],
       }),
     );
     expect(calls.find((c) => c.method === 'PUT')?.url).toBe('/api/mis/books/b1/setup');
+  });
+
+  it("Use SBC's four lines renames the matching lines and adds Real Estate and Consulting", async () => {
+    stub();
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: /Service lines/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: "Use SBC's four lines" }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toBeTruthy());
+    const sent = (calls.find((c) => c.method === 'PUT')!.body as { serviceLines: Array<{ code: string; name: string; active: boolean }> }).serviceLines;
+    expect(sent.filter((l) => l.active).map((l) => l.name).slice(0, 4)).toEqual(['Business Support Services', 'Talent Acquisition', 'Real Estate', 'Consulting']);
   });
 
   it('the Service lines dialog shows why a duplicate code is refused', async () => {

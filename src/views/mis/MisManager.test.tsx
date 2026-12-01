@@ -24,7 +24,7 @@ function draft(publishedVersionId: string | null) {
   };
 }
 
-/** The Dashboard's data strip reads the month's files and the set-up; more specific keys come first. */
+/** The header's Upload data menu and the Dashboard's cards read the month's files and the set-up; more specific keys come first. */
 const STRIP = { '/api/mis/books/b1/uploads': { uploads: [] }, '/api/mis/books/b1/setup': { serviceLines: [], reportHeads: [{ id: 'h1' }], ledgerMap: {}, columns: [] } };
 
 function stub(routes: Record<string, unknown>) {
@@ -85,14 +85,14 @@ describe('MisManager', () => {
     expect(screen.getByRole('tab', { name: /Dashboard/ })).toBeTruthy();
   });
 
-  it('has no Uploads tab, and an old ?tab=uploads link opens the Dashboard with the data strip', async () => {
+  it('has no Uploads tab; an old ?tab=uploads link opens the Dashboard, and Upload data sits in the header', async () => {
     search = new URLSearchParams('month=2026-04&tab=uploads');
     stub({ ...STRIP, '/api/mis/books/b1': draft(null), '/api/mis/books': { books: [{ id: 'b1', orgName: 'Acme Services' }] } });
     renderPage();
-    expect(await screen.findByText('Data for Apr-26')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /Upload data/ })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /Dashboard/ }).getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByRole('tab', { name: /Uploads/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Upload Tally' })).toBeTruthy();
+    expect(screen.queryByText(/Data for/)).toBeNull();
   });
 
   it('a published month says so', async () => {

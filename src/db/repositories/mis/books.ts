@@ -1,11 +1,12 @@
 import 'server-only';
 import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { misBookEditors, misBooks, misUploads } from '@/db/schema';
+import { misBookEditors, misBooks, misServiceLines, misUploads } from '@/db/schema';
 import { deleteObject } from '@/storage/s3';
 import type { AuthContext } from '@/auth/guards';
 import { isAdminOrManager, isFirmWideAdmin } from '@/lib/auth';
 import type { MisSettings } from '@/lib/mis/model';
+import { CORPORATE_POOL, STANDARD_SERVICE_LINES } from '@/lib/mis/service-lines';
 import { assertMisRole, forbidden, invalid, managedBook, managesAll, MONTH, scopedBook, UUID, type BookRow } from './shared';
 
 /** MIS — the books (one per client organisation) and who may edit them. */
@@ -49,7 +50,11 @@ export async function canStartBook(ctx: AuthContext): Promise<boolean> {
   return isAdminOrManager(ctx.role) || (await managesAll(ctx));
 }
 
-/** A firm-wide admin, a manager or an MIS team member starts a book. Other project leads cannot. */
+/**
+ * A firm-wide admin, a manager or an MIS team member starts a book. Other project leads cannot.
+ * The book starts with SBC's four service lines and the Corporate overhead pool
+ * (src/lib/mis/service-lines.ts); a set-up import later adds any line the client's workbook has.
+ */
 export async function createBook(ctx: AuthContext, input: NewBook): Promise<BookRow> {
   if (!(await canStartBook(ctx))) throw forbidden('manager_only');
   const orgName = input.orgName?.trim();
@@ -68,6 +73,7 @@ export async function createBook(ctx: AuthContext, input: NewBook): Promise<Book
       createdBy: ctx.userId,
     })
     .returning();
+  await db.insert(misServiceLines).values([...STANDARD_SERVICE_LINES, CORPORATE_POOL].map((l) => ({ bookId: book.id, code: l.code, name: l.name, kind: l.kind, sort: l.sort })));
   return book;
 }
 
