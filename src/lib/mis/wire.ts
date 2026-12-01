@@ -1,0 +1,83 @@
+import type { Check, EmailRecipient, HeadType, MisSnapshot, NoteCategory, NoteFlag, ReportHead, SalarySplit, ServiceLine, ServiceLineKind, TimesheetColumnKind, TimesheetRow } from './model';
+
+/**
+ * MIS — the JSON the /api/mis routes answer, as the browser sees it (dates are ISO strings).
+ * Kept apart from the repositories so client code never imports server modules.
+ */
+
+export type BookDto = { id: string; orgName: string; managerUserId: string | null; engagementId: string | null; currency: string; firstMonth: string | null };
+
+export type UploadDto = {
+  id: string;
+  kind: 'tb' | 'timesheet' | 'sales';
+  fileName: string;
+  sheetName: string | null;
+  status: 'staged' | 'applied' | 'discarded';
+  stats: { rows: number; periodText?: string | null; sheetName?: string | null; debit?: number; credit?: number; gross?: number; hours?: number; columns?: number;
+    source?: 'upload' | 'zoho';
+    revenueSource?: 'tally' | 'zoho';
+    parties?: Array<{ name: string; revenue: number }>;
+    total?: number;
+    warnings?: string[];
+  };
+  createdAt: string;
+  appliedAt: string | null;
+};
+
+export type DraftMonthDto = {
+  monthId: string;
+  manages: boolean;
+  publishable: boolean;
+  snapshot: MisSnapshot;
+  splits: SalarySplit[] | null;
+  unmatched: TimesheetRow[];
+  newColumns: string[];
+  uploads: { tb: UploadDto | null; timesheet: UploadDto | null; sales?: UploadDto | null };
+  publishedVersionId: string | null;
+};
+
+export type StagedUploadDto = {
+  upload: UploadDto;
+  month: string;
+  unmappedLedgers?: string[];
+  newEmployees?: Array<{ sourceRow: number; rawName: string; rawCode: string | null; gross: number | null; timesheetHours: number | null }>;
+  ambiguous?: Array<{ sourceRow: number; rawName: string }>;
+  newColumns?: string[];
+  sheets?: Array<{ name: string; month: string | null }>;
+};
+
+export type EmployeeDto = {
+  id: string;
+  code: string | null;
+  name: string;
+  department: string | null;
+  category: string | null;
+  serviceLineId: string | null;
+  subLine: string | null;
+  active: boolean;
+  leftMonth: string | null;
+  aliases: string[];
+};
+
+export type ColumnDto = { id: string; key: string; name: string; kind: TimesheetColumnKind; customer: string | null };
+
+export type SetupDto = { serviceLines: ServiceLine[]; reportHeads: ReportHead[]; ledgerMap: Record<string, string>; columns: ColumnDto[] };
+
+export type VersionSummaryDto = { id: string; monthId: string; seq: number; note: string; publishedAt: string; publishedByName: string };
+
+export type NoteDto = {
+  id: string;
+  category: NoteCategory;
+  flag: NoteFlag;
+  text: string;
+  source: 'ai' | 'ai_edited' | 'manual';
+  status: 'draft' | 'accepted' | 'dropped';
+  numberCheck: 'ok' | 'failed' | null;
+  signalIds: string[];
+};
+
+export type NotesJobDto = { status: 'queued' | 'running' | 'done' | 'failed'; startedAt: string; error?: string };
+
+export type SendDto = { id: string; versionId: string | null; toList: EmailRecipient[]; ccList: EmailRecipient[]; bccList: EmailRecipient[]; subject: string; status: 'sending' | 'sent' | 'failed'; error: string | null; sentAt: string };
+
+export type { Check, HeadType, ServiceLineKind };

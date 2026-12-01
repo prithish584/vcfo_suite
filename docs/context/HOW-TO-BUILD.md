@@ -13,8 +13,8 @@ in `src/components/client-portal/`; check that your change adds no new ones.
 | Sign-in, sessions | `src/auth/config.ts` (Node, providers), `src/auth/config.base.ts`, `src/auth/edge.ts` (no DB, used by `proxy.ts`) |
 | Roles, `AuthContext`, API guards | `src/auth/guards.ts` (`AppRole`, `requireAuth`, `requireRole`, `requireAdminOrManager`, `requireAnyRole`) |
 | URL protection and role homes | `proxy.ts` (`roleHome`, `roleSegment`; unauthenticated users go to `/login`) |
-| Staff page routes | `app/app/{super,admin,manager,intern}/**/page.tsx`, shell in `src/components/shell/AppShell.tsx` |
-| Staff navigation | `src/components/shell/RoleSidebar.tsx`, `shell-back.ts` (primary paths), `shell-crumbs.ts`, `CommandPalette.tsx` |
+| Staff page routes | `app/app/{super,admin,manager,lead}/**/page.tsx` (the project lead's folder is `lead`), shell in `src/components/shell/AppShell.tsx` |
+| Staff navigation | `src/components/shell/sidebar-items.ts` (the entries per role), `RoleSidebar.tsx` (renders them), `shell-back.ts` (primary paths), `shell-crumbs.ts`, `CommandPalette.tsx` |
 | Client portal routes and nav | `app/app/client/**`, `src/components/client-portal/routes.ts`, `Sidebar.tsx`, `ClientPortalGate.tsx` |
 | Page components | `src/views/<area>/` (staff and legacy client), `src/components/client-portal/pages/<area>/` (portal) |
 | API route handlers | `app/api/**/route.ts`; body parsing `src/lib/api/parse-body.ts` |
@@ -48,11 +48,12 @@ in `src/components/client-portal/`; check that your change adds no new ones.
    view, as `app/app/manager/announcements/page.tsx` does with `pageMetadata(...)` from
    `src/lib/shell/page-metadata.ts`. The role layout (`app/app/manager/layout.tsx`) already wraps it in
    `AppShell requireRole="manager"`.
-3. Add the sidebar entry in `src/components/shell/RoleSidebar.tsx` (`{ to: \`${base}/slug\`, label, icon, iconTone }`).
+3. Add the sidebar entry in `src/components/shell/sidebar-items.ts`, in each role's list (`{ to: \`${base}/slug\`, label, icon, iconTone }`;
+   a helper such as `misItem(base)` keeps one entry for every role). `RoleSidebar.tsx` only renders the lists.
 4. If it is a top-level destination, add the path to `SHELL_PRIMARY_PATHS` in
    `src/components/shell/shell-back.ts` and a label in `shell-crumbs.ts`; optionally a
    `CommandItem` in `CommandPalette.tsx`.
-5. Repeat step 2 for each role that should see it. `proxy.ts` already blocks other roles' segments.
+5. Repeat step 2 for each role that should see it (`super`, `admin`, `manager`, `lead`; MIS sits under `super/practice` for the super admin). `proxy.ts` already blocks other roles' segments.
 6. Run `npm run check` and open the page under `npm run dev`.
 
 ## Add a client-portal page

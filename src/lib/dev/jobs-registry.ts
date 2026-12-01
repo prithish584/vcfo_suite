@@ -37,6 +37,7 @@ import { liveBrowserReaper } from '@/jobs/live-browser-reaper';
 import { gstReturnWork } from '@/jobs/gst-return-work';
 import { gstnSessionRefresh } from '@/jobs/gstn-session-refresh';
 import { gstNoticesDaily } from '@/jobs/gst-notices-daily';
+import { misNotes } from '@/jobs/mis-notes';
 import { describeFunctions } from './parse';
 import type { JobFunction } from './types';
 
@@ -89,5 +90,6 @@ export function registeredJobs(): JobFunction[] {
     gstReturnWork,
     gstnSessionRefresh,
     gstNoticesDaily,
+    misNotes,
   ]);
 }

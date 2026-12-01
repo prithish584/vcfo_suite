@@ -32,6 +32,7 @@ Domain logic and helpers. Nothing here imports `db`; data access goes through
 - `labour-registers/` — statutory labour registers: the form catalogue for a state and period, column and value matching against a client's payroll sheet, the per-day attendance block, content-addressed caching of generated documents, and the section 14 overtime scoping. Gotchas: `docs/context/notes/labour-registers.md`.
 - `my-day/` — the "My day" plan for staff: gathering due work through the person's own scoped repositories, the ranking shared by the Today card, Ask and the morning email, and that email (automation wave 2, F).
 - `mca-filing/` — the SPICe+ filing record: PDF signature reader, PDF text compare, filing states and clocks, attachment files. Never drives the MCA portal and never signs.
+- `mis/` — MIS and profitability: the Tally trial balance and entomo timesheet readers, the employee master import, the salary split by hours, the P&L by service line with checks, the version snapshot and compare, the AI CFO notes (facts, signals, number check, generator and job run), the monthly email and the Excel pack. Gotchas: `docs/context/notes/mis.md`.
 - `noc/` — the parent company NOC (Pre-2 board resolution) templates and variants.
 - `notifications/` — in-app bell, announcements, popup cadence and the dock animation.
 - `notes/` — the wire type of a staff note on a client record (G-19).

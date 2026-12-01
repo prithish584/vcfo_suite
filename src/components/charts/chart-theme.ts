@@ -55,6 +55,12 @@ export const CHART_STATUS: Record<
   overdue: token('danger-mid'),
 };
 
+/**
+ * Categorical fills for parts of a whole (a donut of service lines, customers, cost heads): the six
+ * `data-*` tokens, used in order and then again. Status colours stay for status.
+ */
+export const CHART_DATA: ChartColor[] = [1, 2, 3, 4, 5, 6].map((n) => token(`data-${n}`));
+
 /** Journey phase fills — the same tokens `LeadPhaseProgress` paints its bars with. */
 const CHART_PHASE: Record<PhaseColorKey, ChartColor> = {
   pre: token('phase-pre'),

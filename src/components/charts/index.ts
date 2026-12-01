@@ -15,3 +15,7 @@ export {
 export { ChartLegend } from '@/components/charts/ChartLegend';
 export { DashBarChart, type ChartRow, type ChartSeries } from '@/components/charts/DashBarChart';
 export { DashLineChart, DashSparkline } from '@/components/charts/DashLineChart';
+export { CHART_DATA } from '@/components/charts/chart-theme';
+export { donutParts, niceTicks, profitLine, type DonutItem, type ProfitPoint, type WaterfallStep } from '@/components/charts/chart-math';
+export { DashDonutChart } from '@/components/charts/DashDonutChart';
+export { DashProfitLine } from '@/components/charts/DashProfitLine';

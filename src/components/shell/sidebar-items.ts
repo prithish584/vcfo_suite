@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import {
   Archive,
+  PieChart,
   BadgeCheck,
   BarChart3,
   Bell,
@@ -17,6 +18,8 @@ import {
   Columns3,
   Database,
   FileText,
+  Fingerprint,
+  IdCard,
   FolderClosed,
   FolderOpen,
   History as HistoryIcon,
@@ -184,6 +187,21 @@ export function withAssistRuns(items: NavEntry[], role: Role, staffBase: string,
 /** The practice block's three labels, in order (R-51). */
 export const PRACTICE_BLOCK_LABELS = ['Incorporation', 'Compliances', 'Registrations'] as const;
 
+/** Registrations group: Overview plus the two number lookups, for staff roles. */
+function registrationsGroup(registrationsPath: string, toolsBase: string): NavGroupDef {
+  return {
+    id: `registrations:${registrationsPath}`,
+    label: 'Registrations',
+    icon: BadgeCheck,
+    iconTone: TONE.work,
+    items: [
+      { to: registrationsPath, label: 'Overview', icon: BadgeCheck, iconTone: TONE.work },
+      { to: `${toolsBase}/gst-lookup`, label: 'GST Lookup', icon: Fingerprint, iconTone: TONE.work },
+      { to: `${toolsBase}/lookup`, label: 'MCA Lookup', icon: IdCard, iconTone: TONE.work },
+    ],
+  };
+}
+
 /**
  * R-51 (D-29): the practice block every practice role shares, in the client's order:
  * Incorporation (Landmark), Compliances (Obligations, Calendar, Filings), Registrations
@@ -201,7 +219,7 @@ function practiceBlock(role: Role, base: string): NavEntry[] {
         { ...complianceLeaves(practice)[0], to: `${practice}/compliances` },
         { ...complianceLeaves(practice)[2], to: `${practice}/filings` },
       ]),
-      { to: `${practice}/registrations`, label: 'Registrations', icon: BadgeCheck, iconTone: TONE.work },
+      registrationsGroup(`${practice}/registrations`, '/app/admin/tools'),
     ];
   }
   return [
@@ -209,7 +227,9 @@ function practiceBlock(role: Role, base: string): NavEntry[] {
       ? { to: `${base}/incorporation`, label: 'Incorporation', icon: Landmark, iconTone: TONE.work }
       : incorporationGroup(base),
     compliancesGroup(compliancesBasePath(role, base)),
-    { to: `${base}/registrations`, label: 'Registrations', icon: BadgeCheck, iconTone: TONE.work },
+    role === 'client'
+      ? { to: `${base}/registrations`, label: 'Registrations', icon: BadgeCheck, iconTone: TONE.work }
+      : registrationsGroup(`${base}/registrations`, `${base}/tools`),
   ];
 }
 
@@ -223,6 +243,11 @@ function practiceBlock(role: Role, base: string): NavEntry[] {
 /** Annual cost budgets (docs/specs/budget/PLAN.md), one per client and year. */
 function budgetsItem(base: string): NavItem {
   return { to: `${base}/budgets`, label: 'Budgets', icon: Calculator, iconTone: TONE.work };
+}
+
+/** The monthly MIS (docs/specs/mis/PLAN.md): one client's P&L, service lines and salary split. */
+function misItem(base: string): NavItem {
+  return { to: `${base}/mis`, label: 'MIS', icon: PieChart, iconTone: TONE.analytics };
 }
 
 function labourRegistersItem(base: string): NavItem {
@@ -261,6 +286,7 @@ const firmAdminItems: NavEntry[] = [
   labourRegistersItem('/app/admin'),
   payrollItem('/app/admin'),
   budgetsItem('/app/admin'),
+  misItem('/app/admin'),
   updatesGroup('/app/admin'),
   { to: '/app/admin/mail', label: 'Email', icon: Mail, iconTone: TONE.work },
   docsGroup('/app/admin'),
@@ -298,6 +324,7 @@ const superAdminItems: NavEntry[] = [
   labourRegistersItem('/app/super/practice'),
   payrollItem('/app/super/practice'),
   budgetsItem('/app/super/practice'),
+  misItem('/app/super/practice'),
   { to: '/app/super/team', label: 'Team', icon: Users, iconTone: TONE.people },
   { to: '/app/super/growth', label: 'Growth', icon: TrendingUp, iconTone: TONE.analytics },
   { to: '/app/super/reports', label: 'Reports', icon: FileText, iconTone: TONE.analytics },
@@ -341,6 +368,7 @@ function managerItems(staffBase: string): NavEntry[] {
     labourRegistersItem(staffBase),
     payrollItem(staffBase),
     budgetsItem(staffBase),
+    misItem(staffBase),
     receivablesItem(),
     updatesGroup(staffBase),
     { to: `${staffBase}/mail`, label: 'Email', icon: Mail, iconTone: TONE.work },
@@ -366,6 +394,7 @@ const internItems: NavEntry[] = [
   labourRegistersItem('/app/lead'),
   payrollItem('/app/lead'),
   budgetsItem('/app/lead'),
+  misItem('/app/lead'),
   receivablesItem(),
   updatesGroup('/app/lead'),
   { to: '/app/lead/mail', label: 'Email', icon: Mail, iconTone: TONE.work },

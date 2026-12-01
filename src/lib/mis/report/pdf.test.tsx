@@ -1,0 +1,88 @@
+// @vitest-environment node
+import { writeFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import type { MisSnapshot } from '../model';
+import type { MisChartKind } from '../views';
+import { misReportPdf, pdfText, reportPdfFileName } from './pdf';
+
+/** The MIS PDF report: one A4 landscape page per the dashboard's three sections, in each chart kind. */
+
+const snap = (over: Partial<MisSnapshot> = {}) =>
+  ({
+    orgName: 'Acme Advisory',
+    month: '2026-11',
+    periodText: '1-Nov-26 to 30-Nov-26',
+    currency: 'INR',
+    serviceLines: [],
+    statement: {
+      revenue: 4526384.37, direct: 1300000, directOverheads: 0, corporateOverheads: 600000, unallocatedOverheads: 0, ebitda: 2626384.37, ebitdaPct: 0.58,
+      otherIncome: 40000, depreciation: 40000, interest: 20000, pbt: 2606384.37, tax: 650000, pat: 1956384.37, cashClosing: 19000000, heads: [], unmapped: [],
+      lines: [
+        { serviceLineId: 'ta', code: 'TA', name: 'Talent Acquisition', revenue: 2526384.37, direct: 700000, directOverheads: 0, allocatedOverheads: 300000, ebitda: 1526384.37, ebitdaPct: 0.604 },
+        { serviceLineId: 'adv', code: 'ADV', name: 'Advisory', revenue: 2000000, direct: 600000, directOverheads: 0, allocatedOverheads: 300000, ebitda: 1100000, ebitdaPct: 0.55 },
+      ],
+    },
+    kpis: { revenue: 4526384.37, ebitda: 2626384.37, ebitdaPct: 0.58, pat: 1956384.37, cashClosing: 19000000, previous: { revenue: 4000000, ebitda: 2600000, ebitdaPct: 0.65, pat: 2000000, cashClosing: 19000000 } },
+    salary: null,
+    checks: [],
+    clients: {
+      source: 'zoho',
+      revenue: 4526384.37,
+      rows: Array.from({ length: 11 }, (_, i) => ({ customer: `Client number ${i + 1} Private Limited`, revenue: 900000 - i * 70000, hours: 120 - i * 5, cost: 300000 - i * 20000, margin: 600000 - i * 50000 })),
+    },
+    previousPnl: { revenue: 4000000, direct: 1200000, overheads: 600000, ebitda: 2200000, otherIncome: 30000, depInt: 60000, tax: 550000, pat: 1620000 },
+    notes: [
+      { category: 'cash', flag: 'info', text: 'Cash is steady at ₹1.9 Cr → no action.' },
+      { category: 'margin', flag: 'needs_decision', text: 'Reprice Advisory: margin fell −7 pts.' },
+    ],
+    ...over,
+  }) as unknown as MisSnapshot;
+
+const isPdf = (b: Uint8Array) => Buffer.from(b.subarray(0, 4)).toString() === '%PDF';
+const out = process.env.MIS_PDF_OUT;
+
+describe('misReportPdf', () => {
+  for (const kind of ['bar', 'donut', 'line'] as MisChartKind[]) {
+    it(`draws every section as a ${kind}`, async () => {
+      const bytes = await misReportPdf(snap(), { views: { org: kind, clients: kind, lines: kind }, versionSeq: 2 });
+      expect(isPdf(bytes)).toBe(true);
+      expect(bytes.length).toBeGreaterThan(2000);
+      if (out) writeFileSync(`${out}/mis-${kind}.pdf`, bytes);
+    }, 30_000);
+  }
+
+  it('renders a month with no clients, no notes and a loss', async () => {
+    const loss = snap({
+      clients: null,
+      notes: [],
+      previousPnl: null,
+      kpis: { revenue: 100000, ebitda: -50000, ebitdaPct: -0.5, pat: -80000, cashClosing: 5000, previous: null },
+    });
+    loss.statement = { ...loss.statement, revenue: 100000, ebitda: -50000, ebitdaPct: -0.5, pat: -80000, tax: -10000, unallocatedOverheads: 25000 };
+    for (const kind of ['bar', 'donut', 'line'] as MisChartKind[]) {
+      const bytes = await misReportPdf(loss, { views: { org: kind, clients: kind, lines: kind } });
+      expect(isPdf(bytes)).toBe(true);
+      if (out && kind === 'line') writeFileSync(`${out}/mis-loss.pdf`, bytes);
+    }
+  }, 30_000);
+
+  it('falls back to staff cost per client when there is no sales file, and to the default views', async () => {
+    const bytes = await misReportPdf(
+      snap({
+        clients: undefined,
+        salary: { employees: 2, gross: 500000, hours: 300, billableHours: 250, unallocated: 0, byLine: {}, customers: [{ customer: 'Client One', kind: 'customer', hours: 200, cost: 300000, byLine: {} }] },
+      } as Partial<MisSnapshot>),
+    );
+    expect(isPdf(bytes)).toBe(true);
+  }, 30_000);
+});
+
+describe('PDF helpers', () => {
+  it('names the file like the Excel report, with .pdf', () => {
+    expect(reportPdfFileName(snap())).toBe('MIS Report Acme Advisory Nov-26.pdf');
+  });
+
+  it('prints rupees and minus signs the built-in font can draw', () => {
+    expect(pdfText('−₹3,728 and ₹ 45')).toBe('-Rs 3,728 and Rs 45');
+  });
+});

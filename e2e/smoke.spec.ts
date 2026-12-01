@@ -217,6 +217,8 @@ const STAFF_COMMON = [
   'registrations',
   'labour-registers',
   'budgets',
+  // MIS (docs/specs/mis/PLAN.md): staff only; a client has no MIS page.
+  'mis',
   'payroll',
   'knowledge-bank',
   'mail',
@@ -234,6 +236,7 @@ const ROUTES: Record<DemoRole, Route[]> = {
     '/app/super/practice/registrations',
     '/app/super/practice/labour-registers',
     '/app/super/practice/budgets',
+    '/app/super/practice/mis',
     '/app/super/practice/payroll',
     '/app/super/team',
     '/app/super/requests',
