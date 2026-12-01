@@ -66,7 +66,7 @@ import {
   topicToAnswer,
 } from '@/lib/ask/topics';
 import { validateAnswer, withoutVisual } from '@/lib/ask/validate';
-import { pickAndPrepare } from '@/lib/ask/do/pick-action';
+import { isPickHandOver, pickAndPrepare } from '@/lib/ask/do/pick-action';
 import { cardIsFresh, isFillRequest, modeFromText, scopeFromText } from '@/lib/ask/fill/intent';
 import { startFetchThenFill, type FetchThenFillStart } from '@/lib/ask/fill/after-fetch';
 import { gstIntent } from '@/lib/ask/gst/intent';
@@ -409,7 +409,11 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
       return;
     }
   }
-  if (
+  // With the agent loop on, a fill request whose client cannot be found, or that finds no card and
+  // nothing to fetch, leaves this block (`break fillShortcut`) and goes on to the agent below instead
+  // of ending on a dead-end line (ask-general SPEC, Changes 1).
+  const agentFallback = flags.agentLoop && clientData;
+  fillShortcut: if (
     shell !== 'client' &&
     ctx.role !== 'client' &&
     typed &&
@@ -445,10 +449,11 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
     if (!cardId) {
       // No card yet, or an old one: the client's folder is read first and the drop starts the fill
       // on its card when it is ready (src/lib/ask/fill/after-fetch.ts).
-      const fetched = await startFetchThenFill(ctx, { message: typed, conversationId, pagePath: request.page?.path, mode, chip, scope, implied: true }).catch((error) => {
+      const fetched = await startFetchThenFill(ctx, { message: typed, conversationId, pagePath: request.page?.path, mode, chip, scope, implied: true, agentFallback }).catch((error) => {
         console.error('[ask-vcfo] fetch before fill failed', error);
         return { line: 'I could not start the fetch. Nothing was read or filled.' } as FetchThenFillStart;
       });
+      if (fetched?.handOver || (agentFallback && !fetched && !card)) break fillShortcut;
       if (fetched?.runId || (fetched && !card)) {
         await finish(work(fetched.line, undefined, fetched.runId), { path: 'fixed_workflow' });
         return;
@@ -708,10 +713,17 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
         provider,
         model: config.models.extract,
         now,
+        agentFallback: flags.agentLoop,
       }).catch((error) => {
         console.error('[ask-vcfo] action pick failed', error);
         return null;
       });
+      // The client could not be settled: the agent finds or asks about it; the old line is the fallback.
+      if (isPickHandOver(prepared)) {
+        if (await handToAgent(guard, startedAt)) return;
+        await finish({ line: prepared.line, citations: [], actions: [], origin: 'work', depth: 'normal' }, { path: 'fixed_workflow', guard, startedAt });
+        return;
+      }
       if (prepared) {
         await finish(prepared, { path: 'fixed_workflow', guard, startedAt });
         return;

@@ -145,3 +145,24 @@ describe('agent first for staff', () => {
     expect(out.line).toBe(REFUSAL_COPY.offTopicClient);
   });
 });
+
+describe('fill dead ends hand over to the agent (ask-general 1.7)', () => {
+  it.each([
+    ['a request across all clients', 'Fill everything for all VCFO clients.'],
+    ['a fill with no card and no client to fetch', 'fill everything'],
+    ['a fill naming a client that is not found', 'fetch the data for Acme Widgets and fill it'],
+  ])('%s goes to the inline agent, not "Which client?" or "no open card"', async (_label, message) => {
+    const out = await ask('intern', 'do_work', message);
+    expect(runInlineAgent).toHaveBeenCalledTimes(1);
+    expect(out.path).toBe('agent_run');
+    expect(out.line).toBe(AGENT_LINE);
+  });
+
+  it('with the agent loop off, a fill with no card keeps the old "no open card" line', async () => {
+    delete process.env.ASK_AGENT_LOOP_ENABLED;
+    const out = await ask('intern', 'do_work', 'fill everything');
+    expect(runInlineAgent).not.toHaveBeenCalled();
+    expect(out.path).toBe('fixed_workflow');
+    expect(out.line).toMatch(/no open card/);
+  });
+});

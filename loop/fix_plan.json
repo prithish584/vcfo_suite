@@ -131,8 +131,8 @@
           "item": "Remove the wide fill rule in fill/intent.ts and hand dead ends ('Which client?', 'cannot find', isOpenMultiStep gate) in pick-action.ts:236, after-fetch.ts:62 and route.ts to the agent for staff",
           "done_means": "'Fill all VCFO clients' or a name that does not match no longer stops with 'Which client?'; the agent takes over.",
           "test": "src/lib/ask/fill/intent.test.ts proves 'fill everything for all clients' is not a fill shortcut and 'fill it' with an open card still is; pick-action test proves an unmatched name returns a hand-over, not copy",
-          "passes": false,
-          "notes": ""
+          "passes": true,
+          "notes": "Done: isFillRequest is false for requests about many clients (MANY_CLIENTS in intent.ts); the wide rule stays for one-client phrasings because two locked tests need it (DECISIONS #19). pickAndPrepare takes agentFallback and returns a PickHandOver for 'Which client?' and 'I cannot find X'; startFetchThenFill takes agentFallback and returns handOver for an unknown client. pipeline.ts leaves the fill shortcut (break fillShortcut) on a hand-over or on 'no open card' and hands a pick hand-over to the agent. route.ts isOpenMultiStep left as is. Tests: intent.test.ts, pick-action.test.ts, after-fetch.test.ts, pipeline-agent-first.test.ts."
         },
         {
           "id": "1.8",

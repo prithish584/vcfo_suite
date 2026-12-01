@@ -23,6 +23,11 @@ export interface FetchThenFillStart {
   line: string;
   /** The drop run, so the chat shows its progress as for any SharePoint fetch. */
   runId?: string;
+  /**
+   * The client the message names is not among the person's clients and the agent loop is on: the
+   * agent takes the request instead of the "I cannot find" line, which stays in `line` as a fallback.
+   */
+  handOver?: true;
 }
 
 const modeWord = (mode: FillMode) => (mode === 'auto' ? 'Auto' : 'Manual');
@@ -47,6 +52,8 @@ export async function startFetchThenFill(
      * project on screen, or the person's only project, is read and filled.
      */
     implied?: boolean;
+    /** The agent loop is on for this staff member, so an unknown client hands over (ask-general SPEC, Changes 1). */
+    agentFallback?: boolean;
   },
 ): Promise<FetchThenFillStart | null> {
   if (ctx.role === 'client') return null;
@@ -59,7 +66,9 @@ export async function startFetchThenFill(
   const lock = named.length > 0 ? lockEngagement({ message: input.message, engagements: options }) : lockEngagement({ message: input.message, pagePath: input.pagePath, engagements: options });
   if (lock.kind === 'choose') return { line: `More than one client matches: ${lock.options.map((o) => o.companyName).join(' and ')}. Which one should I fetch and fill?` };
   if (lock.kind !== 'locked') {
-    return lock.mentioned ? { line: `I cannot find ${maskIdentityNumbers(lock.mentioned)} among your clients, so nothing was fetched.` } : null;
+    if (!lock.mentioned) return null;
+    const deadEnd = `I cannot find ${maskIdentityNumbers(lock.mentioned)} among your clients, so nothing was fetched.`;
+    return input.agentFallback ? { line: deadEnd, handOver: true } : { line: deadEnd };
   }
   const engagement = lock.engagement;
   const fillAfter: DropFillAfter = { mode: input.mode, ...(input.chip && input.chip !== input.mode ? { chip: input.chip } : {}), ...(input.scope ? { scope: input.scope } : {}) };

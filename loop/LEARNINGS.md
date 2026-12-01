@@ -15,3 +15,4 @@ One line each: date, what happened, what to do instead.
 - (2026-12-01) `pkill -f <pattern>` also kills the Bash tool's own shell when the pattern is in its command line; use `pgrep` plus the PID, or TaskStop.
 - (2026-12-01) A handed-over agent state may end with an assistant turn whose tool calls have not run; runAgentTurns runs those first. Anything that edits agent state must keep that last message intact.
 - (2026-12-01) `embeddings.test.ts` went red only in the full suite: the client and the command came from two separate dynamic imports of `@aws-sdk/client-bedrock-runtime` and the real client met the mocked command (`command.resolveMiddleware is not a function`). Load an SDK once per provider and take every export from that one import.
+- (2026-12-01) lockEngagement only reports an unknown client (`mentioned`) for "for/to/of/in <Capitalised Name>"; a lowercase name in a test message gives `mentioned: null`, not a hand-over.
