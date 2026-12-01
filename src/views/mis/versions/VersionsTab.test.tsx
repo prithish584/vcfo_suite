@@ -51,24 +51,31 @@ describe('VersionsTab', () => {
 });
 
 describe('PublishBar', () => {
-  it('the manager publishes with a note when the checks pass', async () => {
+  it('Export saves the next version with the note and downloads its Excel report', async () => {
+    const clicked: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this.getAttribute('href') ?? '');
+    });
     renderIt(<PublishBar bookId="b1" month="2026-04" />);
     expect(await screen.findByText('Published v2')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Update' }));
-    fireEvent.change(await screen.findByLabelText('What changed (optional)'), { target: { value: 'Final' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    expect(await screen.findByText('Saves this month as v3 and downloads its Excel report. v2 stays in Versions.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('What changed (optional)'), { target: { value: 'Final' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Export' }).at(-1)!);
     await waitFor(() => expect(calls.find((c) => c.url.includes('/publish'))?.body).toEqual({ note: 'Final' }));
+    await waitFor(() => expect(clicked.some((h) => h.startsWith('/api/mis/books/b1/export?kind=report&version='))).toBe(true));
+    click.mockRestore();
   });
 
-  it('Update is off, with the reason, while a check fails', async () => {
+  it('Export is off, with the reason, while a check fails', async () => {
     renderIt(<PublishBar bookId="b1" month="2026-04" />, { manages: true, publishable: false });
     expect(await screen.findByText('Fix or explain the failing checks first')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Update' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('an editor cannot publish', async () => {
+  it('an editor cannot export', async () => {
     renderIt(<PublishBar bookId="b1" month="2026-04" />, { manages: false, publishable: true });
     await screen.findByText('Published v2');
-    expect((screen.getByRole('button', { name: 'Update' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

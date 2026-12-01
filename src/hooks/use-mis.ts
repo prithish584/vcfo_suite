@@ -50,7 +50,7 @@ const ERROR_TEXT: Record<string, string> = {
   bad_email: 'One of the addresses is not an email address.',
   to_required: 'Add at least one person in To.',
   too_many_recipients: 'Send to 50 people at most.',
-  version_required: 'Publish the month (Update) before sending it.',
+  version_required: 'Export the month before sending it.',
   subject_required: 'Write a subject.',
   outlook_not_connected: 'Connect your Outlook first.',
   outlook_reconnect: 'Reconnect your Outlook, then send again.',

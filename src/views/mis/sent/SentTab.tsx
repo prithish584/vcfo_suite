@@ -25,7 +25,7 @@ export function SentTab({ bookId, month }: { bookId: string; month: string }) {
   const [again, setAgain] = useState<SendDto | null>(null);
   const list = sends.data?.sends ?? [];
   if (sends.isLoading) return null;
-  if (!list.length) return <EmptyState title="No MIS email sent yet. Publish the month (Update), then Send email." />;
+  if (!list.length) return <EmptyState title="No MIS email sent yet. Export the month, then Send email." />;
   return (
     <div className="flex flex-col gap-2">
       <ul className="flex flex-col divide-y divide-line-soft rounded-lg border border-line bg-surface-raised">
