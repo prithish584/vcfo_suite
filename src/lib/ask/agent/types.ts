@@ -49,8 +49,19 @@ export interface AgentLoopState {
   messages: LlmMessage[];
   /** Model turns taken so far, across every invocation of the run. */
   turns: number;
-  /** Set while the run waits for a person: the tool call that made the card and the other results of that turn. */
-  pending: { toolUseId: string; changesetId: string; results: AgentToolResultBlock[] } | null;
+  /**
+   * Set while the run waits for a person: the tool call that made the card and the other results of
+   * that turn. `also` lists further calls of the turn that added rows to the same card, and `next`
+   * the turn's other cards, which the run waits on one after another (`resumeWithDecision`).
+   */
+  pending: {
+    toolUseId: string;
+    changesetId: string;
+    results: AgentToolResultBlock[];
+    line?: string;
+    also?: string[];
+    next?: Array<{ changesetId: string; toolUseIds: string[]; line: string }>;
+  } | null;
 }
 
 /** The run row's `state`. The progress, files, groups and unplaced keys are what the chat panel's poll reads. */

@@ -116,18 +116,23 @@ describe('buildAgentTools', () => {
     const out = await tool.run({ engagementId: 'Routeware', value: 'Collect the NOC' });
     expect(out.approval?.changesetId).toBe('33333333-3333-4333-8333-333333333333');
     expect(task.execute).not.toHaveBeenCalled();
-    expect(lockAskRun).toHaveBeenCalledWith(lead, 'run-1', ROUTEWARE);
     const [, saved] = createAskChangeset.mock.calls[0]!;
     expect(saved.runId).toBe('run-1');
     // The card expires with the run's approval window.
     expect(saved.expiresAt.toISOString()).toBe('2026-11-30T10:00:00.000Z');
   });
 
-  it('keeps a run on one client', async () => {
+  it('lets one run prepare changes for two clients, each checked against the person\'s own scope', async () => {
     const tool = await byName(lead, 'do_tasks_create', ROUTEWARE);
-    const out = await tool.run({ engagementId: 'trial', value: 'Collect the NOC' });
+    expect((await tool.run({ engagementId: 'routeware', value: 'Collect the NOC' })).approval).toBeTruthy();
+    expect((await tool.run({ engagementId: 'trial', value: 'Collect the NOC' })).approval).toBeTruthy();
+    expect(createAskChangeset.mock.calls.map(([, saved]) => saved.draft.engagementId)).toEqual([ROUTEWARE, '22222222-2222-4222-8222-222222222222']);
+    // A client outside the person's scope is still refused, and nothing is prepared for it.
+    const out = await tool.run({ engagementId: 'Someone Else Pvt Ltd', value: 'Collect the NOC' });
     expect(out.isError).toBe(true);
-    expect(createAskChangeset).not.toHaveBeenCalled();
+    expect(createAskChangeset).toHaveBeenCalledTimes(2);
+    // The run is not locked to the first client any more.
+    expect(lockAskRun).not.toHaveBeenCalled();
   });
 
   it('returns the schema errors to the model instead of guessing', async () => {

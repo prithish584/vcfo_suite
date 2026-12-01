@@ -78,7 +78,7 @@ export async function runInlineAgent(ctx: AuthContext, input: InlineAgentInput, 
     state: state as unknown as JsonValue,
   });
   let row = run;
-  // Locked to the client on screen; the row is read back so the run carries the project's own id.
+  // The client on screen is context (its project notes), not a limit; the row is read back so the run carries the project's own id.
   if (input.engagementId && (await lockAskRun(ctx, run.id, input.engagementId).catch(() => false))) row = (await askRunActor(run.id))?.run ?? run;
   const { answer } = await driveAgent(ctx, row, state, {
     onTurn: (_turns, label) => emit({ type: 'progress', runId: run.id, label }),

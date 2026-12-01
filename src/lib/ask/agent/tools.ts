@@ -4,7 +4,6 @@ import { z } from 'zod';
 import type { AuthContext } from '@/auth/guards';
 import { createAskChangeset } from '@/db/repositories/ask-changesets';
 import { listMemoriesForPrompt, proposeMemory } from '@/db/repositories/ask-memories';
-import { lockAskRun } from '@/db/repositories/ask-runs';
 import { listEngagements } from '@/db/repositories/engagements';
 import { actionsForRole } from '@/lib/actions/registry';
 import { agentMayExecute, needsApproval, type ActionContext, type AnyAction } from '@/lib/actions/types';
@@ -39,7 +38,7 @@ export interface AgentToolDeps {
   ctx: AuthContext;
   runId: string;
   conversationId: string | null;
-  /** The client the run is locked to, when it has one. The first change locks it. */
+  /** The client on screen when the run started, for project notes. Changes may name any client in the person's scope. */
   engagementId: string | null;
   /** The catalog task the run works as (its specialist), when it has one. Its playbook is read and proposed to. */
   agentId?: string | null;
@@ -101,7 +100,6 @@ export async function agentActions(ctx: AuthContext): Promise<AnyAction[]> {
 
 function actionTools(deps: AgentToolDeps, actions: readonly AnyAction[]): AgentTool[] {
   const { ctx } = deps;
-  let locked = deps.engagementId;
   let options: Array<{ id: string; slug: string | null; companyName: string }> | null = null;
   const clients = async () => (options ??= (await listEngagements(ctx)).filter((r) => !r.deletedAt).map((r) => ({ id: r.id, slug: r.slug ?? null, companyName: r.companyName })));
   /** An id, a slug or a company name, resolved inside the person's own scope. */
@@ -134,7 +132,6 @@ function actionTools(deps: AgentToolDeps, actions: readonly AnyAction[]): AgentT
         if (typeof input.engagementId === 'string') {
           const hit = await resolve(input.engagementId);
           if (!hit.found) return err(hit.many ? 'More than one client matches. Ask the person which one.' : 'That client is not among this person\'s clients.');
-          if (locked && locked !== hit.found.id) return err('This run works on one client only. Finish here, and ask the person to start a new request for the other client.');
           engagementId = hit.found.id;
           input.engagementId = engagementId;
         }
@@ -150,10 +147,6 @@ function actionTools(deps: AgentToolDeps, actions: readonly AnyAction[]): AgentT
         }
         const draft = await action.preview(actx, parsed.data);
         if (!draft || draft.rows.length === 0) return ok('There is nothing to change.');
-        if (engagementId && !locked) {
-          await lockAskRun(ctx, deps.runId, engagementId);
-          locked = engagementId;
-        }
         const contentHash = changesetHash(draft.rows.map((r) => ({ action: r.action, target: r.target, newValue: r.newValue })));
         const changesetId = await createAskChangeset(ctx, {
           draft,

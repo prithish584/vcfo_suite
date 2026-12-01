@@ -45,6 +45,19 @@ describe('cancelAgentRunByPerson', () => {
     expect(send).toHaveBeenCalledWith({ name: ASK_AGENT_CANCELLED_EVENT, data: { runId: RUN } });
   });
 
+  it('expires every card the run still waits on when one turn prepared several', async () => {
+    const SECOND = '77777777-7777-4777-8777-777777777777';
+    cancelAskRun.mockResolvedValue({
+      id: RUN,
+      conversationId: null,
+      status: 'waiting_approval',
+      state: { agent: { pending: { changesetId: CARD, next: [{ changesetId: SECOND, toolUseIds: ['w2'], line: '' }] } } },
+    });
+    getAskChangesetForDecision.mockImplementation(async (_ctx: unknown, id: string) => ({ owner: true, changeset: { id, status: 'proposed' } }));
+    await cancelAgentRunByPerson(me, RUN);
+    expect(setAskChangesetStatus.mock.calls.map(([, found]) => (found as { changeset: { id: string } }).changeset.id)).toEqual([CARD, SECOND]);
+  });
+
   it('a running run with no card cancels without touching any card', async () => {
     cancelAskRun.mockResolvedValue({ id: RUN, conversationId: null, status: 'running', state: { agent: { pending: null } } });
     expect(await cancelAgentRunByPerson(me, RUN)).toBe('cancelled');
