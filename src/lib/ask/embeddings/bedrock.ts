@@ -7,16 +7,18 @@ const CONCURRENCY = 5;
 
 /** Titan Text Embeddings V2 on demand. The SDK loads on the first call, so a `none` machine never pays for it. */
 export function bedrockEmbeddingProvider(region: string, model: string): EmbeddingProvider {
-  let client: Promise<import('@aws-sdk/client-bedrock-runtime').BedrockRuntimeClient> | null = null;
+  // One dynamic import serves both the client and the command, so they always come from the same module instance.
+  type Sdk = typeof import('@aws-sdk/client-bedrock-runtime');
+  let sdk: Promise<{ client: InstanceType<Sdk['BedrockRuntimeClient']>; InvokeModelCommand: Sdk['InvokeModelCommand'] }> | null = null;
   const connect = () =>
-    (client ??= import('@aws-sdk/client-bedrock-runtime').then(
-      ({ BedrockRuntimeClient }) =>
-        new BedrockRuntimeClient({ region, maxAttempts: 2, requestHandler: { connectionTimeout: 2_000, requestTimeout: 10_000 } }),
-    ));
+    (sdk ??= import('@aws-sdk/client-bedrock-runtime').then(({ BedrockRuntimeClient, InvokeModelCommand }) => ({
+      client: new BedrockRuntimeClient({ region, maxAttempts: 2, requestHandler: { connectionTimeout: 2_000, requestTimeout: 10_000 } }),
+      InvokeModelCommand,
+    })));
 
   const embedOne = async (text: string): Promise<number[]> => {
-    const { InvokeModelCommand } = await import('@aws-sdk/client-bedrock-runtime');
-    const response = await (await connect()).send(
+    const { client, InvokeModelCommand } = await connect();
+    const response = await client.send(
       new InvokeModelCommand({
         modelId: model,
         contentType: 'application/json',
