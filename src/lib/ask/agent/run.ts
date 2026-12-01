@@ -14,6 +14,7 @@ import { maskIdentityNumbers } from '@/lib/ask/mask';
 import { recallMemories } from '@/lib/ask/memory/chat';
 import { isSpecialistId, pickSpecialist } from '@/lib/ask/memory/specialist';
 import type { LlmProvider } from '@/lib/ask/provider';
+import { chatScope } from '@/lib/auth';
 import { loadStaffData } from '@/lib/ask/tools/staff-data';
 import type { StaffData } from '@/lib/ask/tools/staff';
 import { templatePrompt } from '@/lib/ask/templates/registry';
@@ -172,7 +173,8 @@ export async function driveAgent(
     agentId: state.specialist ?? null,
     now,
     approvalHours: budgets.agentApprovalHours,
-    loadStaff: async () => (staff ??= await loadStaffData(ctx, now)),
+    // The read tools' records: firm-wide for staff in chat (chatScope, loop/DECISIONS.md #8).
+    loadStaff: async () => (staff ??= await loadStaffData(chatScope(ctx), now)),
   });
   const shell = defaultShellForRole(ctx.role) ?? 'admin';
   // Firm rules in the cached block; the specialist's playbook, the project's and the person's own notes after it.

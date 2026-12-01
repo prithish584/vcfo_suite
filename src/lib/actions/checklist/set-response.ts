@@ -14,7 +14,7 @@ import { getItem } from '@/data/checklist';
 import { bucketKey, putObject } from '@/storage/s3';
 import { isUploadField } from '@/lib/ask/field-catalog/upload-fields';
 import type { JsonValue } from '@/lib/ask/changeset/types';
-import { copyAskAttachment, findAskAttachment } from '../shared';
+import { copyAskAttachment, findAskAttachment, STAFF_ROLES } from '../shared';
 import { defineAction, type ActionContext, type ActionRecheck, type ActionResult } from '../types';
 import { checkResponseRow, displayValue, fieldOf, heldReasonOf, responseKey, rowCanApply, type ResponseTarget } from './rules';
 
@@ -38,7 +38,6 @@ const attachInput = targetInput.extend({ attachmentId: z.string().uuid(), value:
 
 type UndoData = { engagementId: string; stepId: string; key: string; previous: string; applied: string; group?: string; entryId?: string; addedEntry?: boolean };
 
-const STAFF = ['super_admin', 'admin', 'manager', 'intern'] as const;
 
 async function loadRow(auth: AuthContext, engagementId: string) {
   const row = await getEngagementById(auth, engagementDbId(engagementId));
@@ -163,7 +162,7 @@ export const setResponse = defineAction({
   capability: 'Fill checklist answers from details you paste or a file you attach (you review a card before anything saves)',
   input: setInput,
   tier: 'T2',
-  roles: STAFF,
+  roles: STAFF_ROLES,
   common: true,
   async preview(actx, input) {
     return previewOf(fieldOf(input)?.label ?? input.fieldId, 'checklist.setResponse', input, await recheck(actx, input, {}, false));
@@ -182,7 +181,7 @@ export const attachFile = defineAction({
   capability: 'Attach a file from the chat to a checklist upload field (after you approve it)',
   input: attachInput,
   tier: 'T2',
-  roles: STAFF,
+  roles: STAFF_ROLES,
   async preview(actx, input) {
     return previewOf(fieldOf(input)?.label ?? input.fieldId, 'checklist.attachFile', input, await recheck(actx, input, {}, true));
   },

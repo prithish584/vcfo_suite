@@ -52,6 +52,11 @@ export interface AuthContext {
    * integration and outbound actions still refuse it.
    */
   demo?: boolean;
+  /**
+   * Set only by `chatScope` (src/lib/auth.ts) on the copy Ask VCFO's read tools use: staff read
+   * firm-wide in chat (loop/DECISIONS.md #8). Never set on a context that writes.
+   */
+  chat?: boolean;
 }
 
 type Ok = { ok: true; ctx: AuthContext };

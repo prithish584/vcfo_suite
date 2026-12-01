@@ -53,6 +53,7 @@ import { loadProjectSnapshot } from '@/lib/ask/snapshot';
 import { getSuggestion, resolveSuggestion, staffToolCard } from '@/lib/ask/suggestions';
 import { shortlistTopics } from '@/lib/ask/topic-match';
 import { CLIENT_TOOLS, type ClientToolContext } from '@/lib/ask/tools/client';
+import { chatScope } from '@/lib/auth';
 import { loadStaffData } from '@/lib/ask/tools/staff-data';
 import { STAFF_TOOLS, type StaffData } from '@/lib/ask/tools/staff';
 import { STAFF_AREA_TOOLS } from '@/lib/ask/tools/staff-areas';
@@ -263,7 +264,8 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
   await appendAskMessage(ctx, conversationId, { sender: 'user', text: userText });
 
   let staffData: StaffData | null = null;
-  const loadStaff = async () => (staffData ??= await loadStaffData(ctx, now));
+  // Staff read firm-wide in chat (chatScope, loop/DECISIONS.md #8); a client never reaches this read.
+  const loadStaff = async () => (staffData ??= await loadStaffData(chatScope(ctx), now));
 
   const linkScope = async (links: readonly AnswerLink[]): Promise<DestinationScope> => {
     if (shell === 'client') {
@@ -553,7 +555,7 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
     const firm = STAFF_TOOLS[name];
     if (firm) return wideToolResult(name, data, input) ?? firm.run(data, input);
     const area = STAFF_AREA_TOOLS[name] ?? MY_DAY_TOOLS[name] ?? connectorTool(name);
-    return area ? area.run({ ctx, data }, input) : null;
+    return area ? area.run({ ctx: chatScope(ctx), data }, input) : null;
   };
   const listQuestion = shell !== 'client' && ctx.role !== 'client' && typed && !request.context && attachmentIds.length === 0 ? matchLocalTemplate(typed) : null;
   if (listQuestion) {
@@ -810,7 +812,7 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
           [...Object.values(STAFF_AREA_TOOLS), ...Object.values(MY_DAY_TOOLS), ...connectorTools()].map((t) => ({
             definition: t.definition,
             run: async (input: Record<string, unknown>) => {
-              const result = await t.run({ ctx, data: await loadStaff() }, input);
+              const result = await t.run({ ctx: chatScope(ctx), data: await loadStaff() }, input);
               noteToolBlocks(t.definition.name, input, result);
               return result;
             },
