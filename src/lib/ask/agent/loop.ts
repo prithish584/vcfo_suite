@@ -145,7 +145,26 @@ export function resumeWithDecision(state: AgentLoopState, decision: string): Age
   };
 }
 
-/** A fresh loop for one request. */
-export function newLoopState(request: string): AgentLoopState {
-  return { messages: [{ role: 'user', content: request }], turns: 0, pending: null };
+/** One earlier chat turn, already masked, that a fresh loop is seeded with. */
+export interface PriorTurn {
+  sender: 'user' | 'assistant';
+  text: string;
+}
+
+/**
+ * A fresh loop for one request. Earlier turns of the chat (oldest first) go before the request, so
+ * the model can read "for all" or "that client" against what was said. The Messages API wants the
+ * first message from the user and the roles to alternate, so leading assistant turns are dropped and
+ * neighbouring turns from the same sender are joined.
+ */
+export function newLoopState(request: string, prior: readonly PriorTurn[] = []): AgentLoopState {
+  const messages: { role: 'user' | 'assistant'; content: string }[] = [];
+  const push = (role: 'user' | 'assistant', text: string) => {
+    const last = messages.at(-1);
+    if (last?.role === role) last.content = `${last.content}\n\n${text}`;
+    else if (messages.length > 0 || role === 'user') messages.push({ role, content: text });
+  };
+  for (const turn of prior) if (turn.text.trim()) push(turn.sender, turn.text.trim());
+  push('user', request);
+  return { messages, turns: 0, pending: null };
 }

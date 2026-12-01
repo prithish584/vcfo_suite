@@ -29,3 +29,4 @@ Every major choice the spec did not make. The owner reads this at each milestone
 | 13 | 2026-12-01 | C7 (a): Outlook moves to Connections as a "Your mailbox" row, apart from firm rows | One place for connections | Move it back to Account |
 | 14 | 2026-12-01 | C8 (b): before the first item that adds an npm dependency, replace the node_modules symlink in this worktree with its own install (`rm node_modules && npm ci`), then `npm install @modelcontextprotocol/sdk`; never install into the main checkout | Keep main untouched | Remove the dependency |
 | 15 | 2026-12-01 | C9 (a): keep DECISIONS #5. C10 (a): keep this worktree | Owner choice | n/a |
+| 16 | 2026-12-01 | Inline agent offers only read and memory tools; any write stays on the ask-run job until the hand-over (1.5) | A card made inline would wait on a job that never started, so nothing could resume the run | Pass all tools to driveAgent in inline.ts |

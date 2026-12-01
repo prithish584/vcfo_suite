@@ -107,8 +107,8 @@
           "item": "Inline agent: run runAgentTurns inside the chat request for read-only work, stream turn labels through the existing emit, seed it with the last 6 turns",
           "done_means": "A staff question that needs only reads is answered in the chat stream without a background job or polling.",
           "test": "src/lib/ask/agent/inline.test.ts proves a read-only scripted run emits status events and an answer, creates no ask-run event, and passes prior turns to the model",
-          "passes": false,
-          "notes": "Reuse run.ts agentSegment and loop.ts onTurn. Keep the ask-run job path."
+          "passes": true,
+          "notes": "Reuse run.ts agentSegment and loop.ts onTurn. Keep the ask-run job path. Built as runInlineAgent in agent/inline.ts over a shared driveAgent (run.ts). Inline offers read and memory tools only; not yet wired into pipeline.ts (routing is 1.6, hand-over 1.5)."
         },
         {
           "id": "1.5",

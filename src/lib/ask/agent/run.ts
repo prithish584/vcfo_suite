@@ -125,14 +125,41 @@ export async function agentSegment(runId: string): Promise<AgentSegmentResult> {
   if (!actor || actor.run.kind !== 'agent') return { kind: 'skipped' };
   const { ctx, run } = actor;
   if (run.status !== 'running') return { kind: 'skipped' };
+  const state = readState(run);
+  const total = askBudgets().runMaxTurns;
+  const { result } = await driveAgent(ctx, run, state, {
+    // The panel polls the run row, so the label is written there. The loop's own state is written once, at the end.
+    onTurn: (turns, label) => updateAskRun(ctx, runId, { state: asJson({ ...state, progress: { done: turns, total, label } }) }),
+    speak: true,
+  });
+  return result;
+}
+
+/** How one stretch of the loop is driven: by the job (it says its answer in the chat itself) or inline in the chat request. */
+export interface DriveOptions {
+  /** Called after each model turn with the progress label. */
+  onTurn: (turns: number, label: string) => void | Promise<void>;
+  /** True when the run appends its own answer to the chat (the job); false when the caller sends the answer (inline). */
+  speak: boolean;
+  /** Offer only read and memory tools, so the stretch cannot prepare a change. */
+  readOnly?: boolean;
+}
+
+/** Drives the loop from `state` until it answers, needs a person, or reaches a cap, and settles the run row. */
+export async function driveAgent(
+  ctx: AuthContext,
+  run: AskRunRow,
+  state: AgentRunState,
+  options: DriveOptions,
+): Promise<{ result: AgentSegmentResult; answer: AnswerEnvelope | null }> {
+  const runId = run.id;
   const now = new Date();
   const config = askConfig();
   const budgets = askBudgets();
-  const state = readState(run);
   const runCtx = createRunContext({ ctx, run, now });
 
   let staff: StaffData | null = null;
-  const tools = await buildAgentTools({
+  const all = await buildAgentTools({
     ctx,
     runId,
     conversationId: run.conversationId,
@@ -142,6 +169,7 @@ export async function agentSegment(runId: string): Promise<AgentSegmentResult> {
     approvalHours: budgets.agentApprovalHours,
     loadStaff: async () => (staff ??= await loadStaffData(ctx, now)),
   });
+  const tools = options.readOnly ? all.filter((t) => t.kind !== 'action') : all;
   const shell = defaultShellForRole(ctx.role) ?? 'admin';
   // Firm rules in the cached block; the specialist's playbook, the project's and the person's own notes after it.
   const memory = await recallMemories(ctx, run.engagementId, state.specialist ?? null);
@@ -159,8 +187,7 @@ export async function agentSegment(runId: string): Promise<AgentSegmentResult> {
     system,
     maxTurns: budgets.runMaxTurns,
     answer: agentAnswerTool(answerDeps),
-    // The panel polls the run row, so the label is written there. The loop's own state is written once, at the end.
-    onTurn: (turns, label) => updateAskRun(ctx, runId, { state: asJson({ ...state, progress: { done: turns, total: budgets.runMaxTurns, label } }) }),
+    onTurn: options.onTurn,
   });
   const next: AgentRunState = { ...state, agent: loop, progress: { done: loop.turns, total: budgets.runMaxTurns, label: state.progress.label } };
   await updateAskRun(ctx, runId, { turns: loop.turns });
@@ -171,32 +198,35 @@ export async function agentSegment(runId: string): Promise<AgentSegmentResult> {
   const latest = await askRunActor(runId);
   if (latest?.run.status === 'cancelled') {
     if (outcome.kind === 'approval') await expireAgentCard(ctx, outcome.changesetId);
-    return { kind: 'skipped' };
+    return { result: { kind: 'skipped' }, answer: null };
   }
 
   const settle = async (answer: AnswerEnvelope, status: string, label: string, error?: string) => {
-    const messageId = await say(ctx, run, answer);
-    if (messageId) next.answerMessageId = messageId;
+    if (options.speak) {
+      const messageId = await say(ctx, run, answer);
+      if (messageId) next.answerMessageId = messageId;
+    }
     next.progress = { ...next.progress, label };
-    return runCtx.close(status, { state: asJson(next), ...(error ? { error } : {}) });
+    await runCtx.close(status, { state: asJson(next), ...(error ? { error } : {}) });
+    return answer;
   };
 
   switch (outcome.kind) {
-    case 'approval':
-      await settle(line(outcome.line || 'I prepared this. Nothing changes until you accept.', { changesetId: outcome.changesetId }), 'waiting_approval', 'Waiting for you to decide the card');
-      return { kind: 'approval', changesetId: outcome.changesetId };
+    case 'approval': {
+      const answer = await settle(line(outcome.line || 'I prepared this. Nothing changes until you accept.', { changesetId: outcome.changesetId }), 'waiting_approval', 'Waiting for you to decide the card');
+      return { result: { kind: 'approval', changesetId: outcome.changesetId }, answer };
+    }
     case 'done':
-      await settle(closingAnswer(outcome, loop.messages, answerDeps), 'done', 'Done');
-      return { kind: 'done' };
+      return { result: { kind: 'done' }, answer: await settle(closingAnswer(outcome, loop.messages, answerDeps), 'done', 'Done') };
     case 'max_turns':
-      await settle(line(`I stopped after ${loop.turns} steps, the most one request may take. What I prepared so far is kept.`), 'failed', 'Stopped at the step limit', 'turn limit');
-      return { kind: 'max_turns' };
+      return {
+        result: { kind: 'max_turns' },
+        answer: await settle(line(`I stopped after ${loop.turns} steps, the most one request may take. What I prepared so far is kept.`), 'failed', 'Stopped at the step limit', 'turn limit'),
+      };
     case 'over_budget':
-      await settle(line(RUN_OVER_BUDGET_COPY), 'over_budget', 'Stopped at the budget');
-      return { kind: 'over_budget' };
+      return { result: { kind: 'over_budget' }, answer: await settle(line(RUN_OVER_BUDGET_COPY), 'over_budget', 'Stopped at the budget') };
     case 'failed':
-      await settle(line(`I could not finish this. ${outcome.error}`), 'failed', 'Stopped', outcome.error);
-      return { kind: 'failed' };
+      return { result: { kind: 'failed' }, answer: await settle(line(`I could not finish this. ${outcome.error}`), 'failed', 'Stopped', outcome.error) };
   }
 }
 
