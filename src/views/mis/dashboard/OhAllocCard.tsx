@@ -12,7 +12,7 @@ import { rupees } from '../format';
  * pool each revenue line carries this month. All blank is "Not allocated" (the pool shows as its
  * own row); otherwise the shares must total 100%, or the checks stop publishing.
  */
-export function OhAllocCard({ bookId, month }: { bookId: string; month: string }) {
+export function OhAllocCard({ bookId, month, className }: { bookId: string; month: string; className?: string }) {
   const draft = useDraftMonth(bookId, month);
   const actions = useMisActions(bookId, month);
   const snap = draft.data?.snapshot;
@@ -39,7 +39,7 @@ export function OhAllocCard({ bookId, month }: { bookId: string; month: string }
     });
 
   return (
-    <DashSection title="Corporate overhead allocation" meta={`Pool ${rupees(pool)}`}>
+    <DashSection title="Corporate overhead allocation" meta={`Pool ${rupees(pool)}`} className={className}>
       <ul className="flex flex-col gap-1.5">
         {lines.map((l) => (
           <li key={l.id} className="grid grid-cols-[minmax(0,1fr)_6rem_8rem] items-center gap-2 text-[13.5px]">

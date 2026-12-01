@@ -24,7 +24,7 @@ import { GENERATE_STEPS, NOTE_CATEGORIES, categoryLabel } from './notes';
 type Editing = { id: string | null; category: NoteCategory; flag: NoteFlag; text: string };
 const BLANK: Editing = { id: null, category: 'margin', flag: 'info', text: '' };
 
-export function CfoNotesCard({ bookId, month }: { bookId: string; month: string }) {
+export function CfoNotesCard({ bookId, month, className }: { bookId: string; month: string; className?: string }) {
   const notes = useMisNotes(bookId, month);
   const actions = useMisActions(bookId, month);
   const [options, setOptions] = useState<NoteOptionsInput>({ tone: 'plain', count: 4, focus: [] });
@@ -60,7 +60,7 @@ export function CfoNotesCard({ bookId, month }: { bookId: string; month: string 
   const toggleFocus = (c: NoteCategory) => setOptions((o) => ({ ...o, focus: o.focus.includes(c) ? o.focus.filter((x) => x !== c) : [...o.focus, c] }));
 
   return (
-    <DashSection title="CFO notes" meta={monthLabel(month)}>
+    <DashSection title="CFO notes" meta={monthLabel(month)} className={className}>
       <div className="flex flex-col gap-3 text-[13px]">
         {running ? (
           <div className="flex flex-col gap-1.5" role="status">

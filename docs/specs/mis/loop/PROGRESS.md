@@ -61,3 +61,4 @@ One line per finished turn: date, item, result, commit.
 | 2026-12-01 | Excel report, design B | green: one-page MIS sheet with native line and doughnut charts, data bars, notes; Salary detail for managers; replaces the plain pack in the download and email; 11 report tests + route tests; rendered with LibreOffice to check the charts | (this commit) |
 | 2026-12-01 | Delete MIS (admins) | green: repository, route, dialog; 5 new tests; MIS suites 179 passed | (this commit) |
 | 2026-12-01 | Update renamed Export | green: Export saves the version and downloads the Excel report; view tests 54 passed | (this commit) |
+| 2026-12-01 | Dashboard and Employees layout | green: equal-height bottom row, compact checks, centred donuts, grouped Service line needed card; checked in a browser | (this commit) |

@@ -18,37 +18,56 @@ import { toastError } from '@/lib/toast-errors';
 const TONE: Record<CheckStatus, ChipTone> = { ok: 'ok', warn: 'warn', fail: 'bad', noted: 'prog' };
 const WORD: Record<CheckStatus, string> = { ok: 'OK', warn: 'Check', fail: 'Fix', noted: 'Noted' };
 
-export function ChecksPanel({ bookId, month }: { bookId: string; month: string }) {
+export function ChecksPanel({ bookId, month, className }: { bookId: string; month: string; className?: string }) {
   const draft = useDraftMonth(bookId, month);
   const actions = useMisActions(bookId, month);
   const [np, setNp] = useState('');
   const checks = draft.data?.snapshot.checks ?? [];
   const saveNp = () =>
     actions.setMonthChecks.mutate({ tallyNetProfit: np.trim() ? Number(np.replace(/[,\s₹]/g, '')) : null }, { onError: (e) => toastError('Could not save', e.message) });
+  const ok = checks.filter((c) => c.status === 'ok').length;
+  const meta = draft.data ? `${ok} of ${checks.length} OK · ${draft.data.publishable ? 'Ready to export' : 'Not ready to export'}` : undefined;
   return (
-    <DashSection title="Checks" meta={draft.data ? (draft.data.publishable ? 'Ready to publish' : 'Not ready to publish') : undefined} loading={draft.isLoading}>
+    <DashSection title="Checks" meta={meta} loading={draft.isLoading} className={className}>
       <ul className="flex flex-col divide-y divide-line-soft">
-        {checks.map((c) => (
-          <li key={c.code} className="flex items-start gap-3 py-2">
-            <Chip tone={TONE[c.status]}>{WORD[c.status]}</Chip>
-            <div className="min-w-0">
-              <p className="text-[14px] text-ink">{c.label}</p>
-              {c.detail ? <p className="text-[12.5px] text-ink-muted">{c.detail}</p> : null}
-              {c.note ? <p className="text-[12.5px] italic text-ink-muted">Note: {c.note}</p> : null}
-              {NOTEABLE.has(c.code) && (c.status === 'fail' || c.status === 'noted') ? <NoteBox check={c} onSave={(note) => actions.setMonthChecks.mutate({ checkNotes: { [c.code]: note } }, { onError: (e) => toastError('Could not save the note', e.message) })} /> : null}
-            </div>
-          </li>
-        ))}
+        {checks.map((c) => {
+          // A passing check is one line; a check that needs attention opens up with its detail and note.
+          const open = c.status !== 'ok';
+          return (
+            <li key={c.code} className="py-1.5">
+              <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+                <Chip tone={TONE[c.status]}>{WORD[c.status]}</Chip>
+                <p className="truncate text-[13.5px] text-ink" title={c.label}>
+                  {c.label}
+                </p>
+                {c.detail && !open ? (
+                  <p className="col-span-2 truncate text-[12.5px] text-ink-muted sm:col-span-1 sm:max-w-[12rem] sm:text-right" title={c.detail}>
+                    {c.detail}
+                  </p>
+                ) : null}
+              </div>
+              {open ? (
+                <div className="mt-1 pl-0 sm:pl-[calc(104px+0.75rem)]">
+                  {c.detail ? <p className="text-[12.5px] text-ink-muted">{c.detail}</p> : null}
+                  {c.note ? <p className="text-[12.5px] italic text-ink-muted">Note: {c.note}</p> : null}
+                  {NOTEABLE.has(c.code) && (c.status === 'fail' || c.status === 'noted') ? <NoteBox check={c} onSave={(note) => actions.setMonthChecks.mutate({ checkNotes: { [c.code]: note } }, { onError: (e) => toastError('Could not save the note', e.message) })} /> : null}
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
       {checks.some((c) => c.code === 'net_profit') ? (
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line-soft pt-3 text-[13px]">
+        <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-line-soft pt-2.5 text-[13px]">
           <label htmlFor="mis-np" className="text-ink-2">
             Net profit in Tally for the month
           </label>
-          <input id="mis-np" inputMode="decimal" className="h-control-sm w-36 rounded-md border-1.5 border-line-strong bg-surface-raised px-2 text-right" value={np} onChange={(e) => setNp(e.target.value)} />
-          <Button size="sm" variant="secondary" onClick={saveNp}>
-            Check
-          </Button>
+          <span className="flex items-center gap-2">
+            <input id="mis-np" inputMode="decimal" className="h-control-sm w-32 rounded-md border-1.5 border-line-strong bg-surface-raised px-2 text-right" value={np} onChange={(e) => setNp(e.target.value)} />
+            <Button size="sm" variant="secondary" onClick={saveNp}>
+              Check
+            </Button>
+          </span>
         </div>
       ) : null}
     </DashSection>

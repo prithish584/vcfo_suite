@@ -98,7 +98,7 @@ export function DashboardView({ snapshot, lineName }: { snapshot: MisSnapshot; l
       </div>
 
       <div className="grid gap-3 md:grid-cols-2">
-        <DashSection title="Revenue by service line">
+        <DashSection title="Revenue by service line" className="flex flex-col" bodyClassName="flex flex-1 flex-col justify-center">
           <DashDonutChart items={s.lines.map((l) => ({ label: l.name, value: l.revenue }))} valueFormatter={short} />
         </DashSection>
         <DashSection title="Revenue to profit" meta={snapshot.periodText ?? undefined}>
@@ -144,7 +144,7 @@ export function DashboardView({ snapshot, lineName }: { snapshot: MisSnapshot; l
               })}
             </ul>
           </DashSection>
-          <DashSection title="Staff cost by service line">
+          <DashSection title="Staff cost by service line" className="flex flex-col" bodyClassName="flex flex-1 flex-col justify-center">
             <DashDonutChart items={Object.entries(salary.byLine).map(([id, v]) => ({ label: lineName(id), value: v }))} valueFormatter={short} />
           </DashSection>
         </div>
@@ -165,10 +165,11 @@ export function DashboardTab({ bookId, month, onOpenMonth }: { bookId: string; m
       ) : draft.isLoading ? null : (
         <p className="px-1 text-[13px] text-ink-muted">No trial balance applied for {monthLabel(month)} yet. Upload Tally above to see the figures.</p>
       )}
-      <div className="grid items-start gap-3 lg:grid-cols-2 xl:grid-cols-3">
-        <OhAllocCard bookId={bookId} month={month} />
-        <ChecksPanel bookId={bookId} month={month} />
-        <CfoNotesCard bookId={bookId} month={month} />
+      {/* Checks first: they decide whether the month can be exported. The three cards share one height. */}
+      <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
+        <ChecksPanel bookId={bookId} month={month} className="h-full" />
+        <OhAllocCard bookId={bookId} month={month} className="h-full" />
+        <CfoNotesCard bookId={bookId} month={month} className="h-full lg:col-span-2 xl:col-span-1" />
       </div>
     </div>
   );
