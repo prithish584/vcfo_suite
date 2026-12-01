@@ -227,7 +227,15 @@ export type MisSettings = {
   defaultOhAllocation?: Record<string, number>;
   /** Show amounts in rupees, lakhs or crores. */
   amountsIn?: 'rupees' | 'lakhs' | 'crores';
+  /**
+   * Where Sync from Zoho reads this client's entomo-style sheet. Unset until the owner says where
+   * the sheet lives in Zoho (WorkDrive file, Zoho Sheet, or People timesheets); see
+   * `src/lib/mis/sources/zoho.ts`.
+   */
+  zohoTimesheet?: ZohoTimesheetSource | null;
 };
+
+export type ZohoTimesheetSource = { kind: 'workdrive_file' | 'zoho_sheet' | 'people_timesheets'; ref: string; label: string };
 
 export type EmailRecipient = { email: string; name?: string };
 

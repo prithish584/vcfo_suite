@@ -105,14 +105,14 @@ export function MisManager({ shellBase }: { shellBase: string }) {
 
       <SpectrumTabs label="MIS" variant="underline" items={MIS_TABS} value={tab} onChange={(k) => go({ tab: k })} />
 
-      {bookId ? <TabBody tab={tab} bookId={bookId} month={month} onOpenMonth={(m) => go({ month: m })} /> : null}
+      {bookId ? <TabBody tab={tab} bookId={bookId} month={month} onOpenMonth={(m) => go({ month: m })} onOpenUploads={() => go({ tab: 'uploads' })} /> : null}
       <NewBookDialog open={creating} onOpenChange={setCreating} onCreated={(id) => go({ book: id })} />
       <TeamDialog open={team} onOpenChange={setTeam} />
     </div>
   );
 }
 
-function TabBody({ tab, bookId, month, onOpenMonth }: { tab: MisTab; bookId: string; month: string; onOpenMonth: (m: string) => void }) {
+function TabBody({ tab, bookId, month, onOpenMonth, onOpenUploads }: { tab: MisTab; bookId: string; month: string; onOpenMonth: (m: string) => void; onOpenUploads: () => void }) {
   switch (tab) {
     case 'salaries':
       return <SalariesTab bookId={bookId} month={month} />;
@@ -125,7 +125,7 @@ function TabBody({ tab, bookId, month, onOpenMonth }: { tab: MisTab; bookId: str
     case 'uploads':
       return <UploadsTab bookId={bookId} month={month} onOpenMonth={onOpenMonth} />;
     default:
-      return <DashboardTab bookId={bookId} month={month} />;
+      return <DashboardTab bookId={bookId} month={month} onOpenUploads={onOpenUploads} />;
   }
 }
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Upload } from 'lucide-react';
+import { RefreshCw, Upload } from 'lucide-react';
 import { DashSection } from '@/components/dash/DashSection';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/spectrum-chip';
@@ -16,7 +16,8 @@ import { NewLedgerCard } from './NewLedgerCard';
 /**
  * The Uploads tab (docs/specs/mis/WIREFRAMES.md, sections 2 and 3). Drop the entomo report and the
  * Tally trial balance exactly as downloaded; the app reads them, says what it found, and Apply makes
- * them the month's files. Anything new (a ledger with no report head, a person not in the master, a
+ * them the month's files. The entomo sheet has two ways in (owner, 1 Dec 2026): Upload sheet (entomo)
+ * and Sync from Zoho, which stages the same sheet fetched from Zoho (`src/lib/mis/sources/zoho.ts`). Anything new (a ledger with no report head, a person not in the master, a
  * client column not set up) gets a card, filled in once and remembered for every later month.
  */
 export function UploadsTab({ bookId, month, onOpenMonth }: { bookId: string; month: string; onOpenMonth: (month: string) => void }) {
@@ -25,6 +26,7 @@ export function UploadsTab({ bookId, month, onOpenMonth }: { bookId: string; mon
   const uploads = useMisUploads(bookId, month);
   const actions = useMisActions(bookId, month);
   const [staged, setStaged] = useState<StagedUploadDto | null>(null);
+  const [zohoNote, setZohoNote] = useState<string | null>(null);
   const manages = draft.data?.manages ?? false;
 
   const send = (kind: 'tb' | 'timesheet', file: File) =>
@@ -32,6 +34,18 @@ export function UploadsTab({ bookId, month, onOpenMonth }: { bookId: string; mon
       { kind, file, month: kind === 'timesheet' ? month : undefined },
       { onSuccess: setStaged, onError: (e) => toastError('The file could not be read', e.message) },
     );
+  const sync = () => {
+    setZohoNote(null);
+    actions.syncZoho.mutate(undefined, {
+      onSuccess: setStaged,
+      onError: (e) => {
+        const code = (e as { code?: string }).code;
+        if (code === 'zoho_not_set_up' || code === 'zoho_source_not_ready') setZohoNote(e.message);
+        else toastError('Could not sync from Zoho', e.message);
+      },
+    });
+  };
+  const lastSync = (uploads.data ?? []).find((u) => u.kind === 'timesheet' && u.stats.source === 'zoho');
   const apply = (id: string) =>
     actions.applyUpload.mutate(id, {
       onSuccess: () => {
@@ -52,7 +66,17 @@ export function UploadsTab({ bookId, month, onOpenMonth }: { bookId: string; mon
       {noSetup && manages ? <LegacyImport bookId={bookId} month={month} /> : null}
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <DropZone title="entomo report" hint={`As downloaded (.xlsx). The ${monthLabel(month)} sheet is read.`} busy={actions.upload.isPending} onFile={(f) => send('timesheet', f)} />
+        <DropZone title="entomo report" chooseLabel="Upload sheet (entomo)" hint={`As downloaded (.xlsx). The ${monthLabel(month)} sheet is read.`} busy={actions.upload.isPending} onFile={(f) => send('timesheet', f)}>
+          <Button size="sm" variant="secondary" disabled={actions.syncZoho.isPending} onClick={sync}>
+            <RefreshCw className="h-4 w-4" aria-hidden /> {actions.syncZoho.isPending ? 'Syncing…' : 'Sync from Zoho'}
+          </Button>
+          {lastSync ? <p className="w-full text-[12px] text-ink-muted">Last synced {new Date(lastSync.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</p> : null}
+          {zohoNote ? (
+            <p role="status" className="w-full text-[12.5px] text-warning">
+              {zohoNote}
+            </p>
+          ) : null}
+        </DropZone>
         <DropZone title="Tally trial balance" hint="As exported (.xlsx), with the month as the period." busy={actions.upload.isPending} onFile={(f) => send('tb', f)} />
       </div>
 
@@ -71,6 +95,7 @@ export function UploadsTab({ bookId, month, onOpenMonth }: { bookId: string; mon
               <li key={u.id} className="flex flex-wrap items-center gap-2 py-2 text-[13.5px]">
                 <span className="w-36 shrink-0 text-ink-muted">{u.kind === 'tb' ? 'Trial balance' : 'entomo report'}</span>
                 <span className="min-w-0 flex-1 truncate text-ink">{u.fileName}</span>
+                <span className="text-[12px] text-ink-muted">{u.stats.source === 'zoho' ? 'From Zoho' : 'Uploaded'}</span>
                 <Chip tone={u.status === 'applied' ? 'ok' : u.status === 'staged' ? 'warn' : 'idle'}>{u.status === 'applied' ? 'Applied' : u.status === 'staged' ? 'Not applied' : 'Set aside'}</Chip>
                 {u.status === 'staged' ? (
                   <Button size="sm" variant="secondary" onClick={() => apply(u.id)}>
@@ -86,7 +111,7 @@ export function UploadsTab({ bookId, month, onOpenMonth }: { bookId: string; mon
   );
 }
 
-function DropZone({ title, hint, busy, onFile }: { title: string; hint: string; busy: boolean; onFile: (f: File) => void }) {
+function DropZone({ title, hint, busy, onFile, chooseLabel = 'Choose file', children }: { title: string; hint: string; busy: boolean; onFile: (f: File) => void; chooseLabel?: string; children?: React.ReactNode }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   return (
@@ -119,9 +144,12 @@ function DropZone({ title, hint, busy, onFile }: { title: string; hint: string; 
           e.target.value = '';
         }}
       />
-      <Button size="sm" variant="secondary" disabled={busy} onClick={() => input.current?.click()}>
-        Choose file
-      </Button>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <Button size="sm" variant="secondary" disabled={busy} onClick={() => input.current?.click()}>
+          {chooseLabel}
+        </Button>
+        {children}
+      </div>
     </div>
   );
 }

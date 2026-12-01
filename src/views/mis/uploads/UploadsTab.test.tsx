@@ -97,4 +97,26 @@ describe('UploadsTab', () => {
     fireEvent.click(screen.getByRole('button', { name: /Save 1 mappings/ }));
     await waitFor(() => expect(calls.find((c) => c.url.includes('/ledger-map'))?.body).toBe(JSON.stringify({ entries: [{ ledger: 'Stray Ledger', headId: 'h1' }] })));
   });
+
+  it('has Upload sheet (entomo) and Sync from Zoho side by side; says when Zoho is not set up, and marks synced files', async () => {
+    stub();
+    const base = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, method: init?.method ?? 'GET', body: init?.body });
+        if (url.includes('/zoho-sync')) return new Response(JSON.stringify({ error: 'zoho_not_set_up' }), { status: 409 });
+        if (url.includes('/uploads?'))
+          return new Response(JSON.stringify({ uploads: [{ id: 'z1', kind: 'timesheet', fileName: 'Cost centre.xlsx', sheetName: null, status: 'applied', stats: { rows: 2, source: 'zoho' }, createdAt: '2026-12-01T02:00:00Z', appliedAt: null }] }));
+        return base(url, init);
+      }),
+    );
+    renderTab();
+    expect(await screen.findByRole('button', { name: 'Upload sheet (entomo)' })).toBeTruthy();
+    expect(await screen.findByText('From Zoho')).toBeTruthy();
+    expect(screen.getByText(/Last synced/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Sync from Zoho/ }));
+    expect(await screen.findByText(/Zoho is not set up for this client yet/)).toBeTruthy();
+    expect(calls.find((c) => c.url.includes('/zoho-sync'))).toMatchObject({ url: '/api/mis/books/b1/months/2026-04/zoho-sync', method: 'POST' });
+  });
 });

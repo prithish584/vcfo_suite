@@ -16,6 +16,8 @@ const ERROR_TEXT: Record<string, string> = {
   Forbidden: 'Your role cannot open MIS.',
   manager_only: "Only the MIS's manager (or an admin) can do this.",
   admin_only: 'Only an admin can do this.',
+  zoho_not_set_up: 'Zoho is not set up for this client yet. Upload the entomo sheet for now.',
+  zoho_source_not_ready: 'Sync from Zoho is not ready for this client yet. Upload the entomo sheet for now.',
   bad_month: 'Pick a month.',
   file_required: 'Choose a file.',
   too_large: 'The file is over 10 MB.',
@@ -242,6 +244,10 @@ export function useMisActions(bookId: string, month: string) {
     },
     onSuccess: () => refresh(uploadsKey),
   });
+  const syncZoho = useMutation({
+    mutationFn: () => misCall<StagedUploadDto>(`/api/mis/books/${bookId}/months/${month}/zoho-sync`, json('POST')),
+    onSuccess: () => refresh(uploadsKey),
+  });
   const applyUpload = useMutation({
     mutationFn: (uploadId: string) => misCall<{ upload: UploadDto }>(`/api/mis/uploads/${uploadId}/apply`, json('POST')),
     onSuccess: () => refresh(uploadsKey, monthKey),
@@ -316,5 +322,5 @@ export function useMisActions(bookId: string, month: string) {
     onSettled: () => refresh(misKeys.sends(bookId)),
   });
 
-  return { upload, applyUpload, discardUpload, createEmployee, changeEmployee, importAlloc, mapColumn, mapLedgers, importLegacy, setMonthChecks, setAlloc, publish, generateNotes, addNote, changeNote, sendMis };
+  return { upload, syncZoho, applyUpload, discardUpload, createEmployee, changeEmployee, importAlloc, mapColumn, mapLedgers, importLegacy, setMonthChecks, setAlloc, publish, generateNotes, addNote, changeNote, sendMis };
 }

@@ -92,7 +92,7 @@ export async function stageTbUpload(ctx: AuthContext, bookId: string, file: { fi
 export async function stageTimesheetUpload(
   ctx: AuthContext,
   bookId: string,
-  file: { fileName: string; bytes: Uint8Array; month?: string; sheet?: string },
+  file: { fileName: string; bytes: Uint8Array; month?: string; sheet?: string; source?: 'upload' | 'zoho' },
 ): Promise<StagedUpload> {
   const { book } = await scopedBook(ctx, bookId);
   checkFile(file.bytes);
@@ -112,7 +112,7 @@ export async function stageTimesheetUpload(
   const id = crypto.randomUUID();
   const gross = t.rows.reduce((s, r) => s + (r.gross ?? 0), 0);
   const hours = t.rows.reduce((s, r) => s + (r.timesheetHours ?? 0), 0);
-  const stats: MisUploadStats = { rows: t.rows.length, sheetName: t.sheetName, gross, hours, columns: t.columns.length };
+  const stats: MisUploadStats = { rows: t.rows.length, sheetName: t.sheetName, gross, hours, columns: t.columns.length, source: file.source ?? 'upload' };
   const upload = await insertUpload(
     { id, bookId: book.id, monthId: m.id, kind: 'timesheet', fileName: file.fileName.slice(0, 200), storageKey: storageKey(book.id, month, id), sheetName: t.sheetName, stats, uploadedBy: ctx.userId },
     file.bytes,

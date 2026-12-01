@@ -105,6 +105,7 @@ describe('stageTimesheetUpload', () => {
     expect(out.newEmployees!.map((e) => e.rawName)).toEqual(['New Person']);
     expect(out.newColumns).toEqual(['Client B']);
     const inserts = calls.filter((c) => c.op === 'insert');
+    expect(inserts[0].values).toMatchObject({ stats: { source: 'upload' } });
     expect((inserts[1].values as Array<{ employeeId: string | null }>).map((r) => r.employeeId)).toEqual(['e1', null]);
     expect(inserts[2].values).toEqual([
       { rowId: 'r1', columnName: 'Client A', hours: '6' },
