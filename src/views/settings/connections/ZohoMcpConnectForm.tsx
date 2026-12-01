@@ -23,7 +23,8 @@ interface McpStatus {
 const API = '/api/integrations/zoho-mcp';
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null);
 
-export function ZohoMcpConnectForm({ initial }: { initial?: McpStatus | null }) {
+/** `showStatus` false leaves the status to the row the form sits on (Settings, Connections). */
+export function ZohoMcpConnectForm({ initial, showStatus = true }: { initial?: McpStatus | null; showStatus?: boolean }) {
   const fieldId = useId();
   const [status, setStatus] = useState<McpStatus | null>(initial ?? null);
   const [editing, setEditing] = useState(false);
@@ -78,12 +79,14 @@ export function ZohoMcpConnectForm({ initial }: { initial?: McpStatus | null }) 
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-muted">
-        <Chip raw tone={status?.lastError ? 'bad' : connected ? 'ok' : 'idle'}>{status?.lastError ? 'Error' : connected ? 'Connected' : 'Not connected'}</Chip>
-        {connected && status?.host ? <span className="font-mono">{status.host}</span> : null}
-        {status?.lastUsed ? <span>Last used {day(status.lastUsed)}</span> : null}
-      </div>
-      {status?.lastError ? <p className="text-[13px] text-danger">{status.lastError}</p> : null}
+      {showStatus ? (
+        <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-muted">
+          <Chip raw tone={status?.lastError ? 'bad' : connected ? 'ok' : 'idle'}>{status?.lastError ? 'Error' : connected ? 'Connected' : 'Not connected'}</Chip>
+          {connected && status?.host ? <span className="font-mono">{status.host}</span> : null}
+          {status?.lastUsed ? <span>Last used {day(status.lastUsed)}</span> : null}
+        </div>
+      ) : null}
+      {showStatus && status?.lastError ? <p className="text-[13px] text-danger">{status.lastError}</p> : null}
       {showForm ? (
         <form onSubmit={connect} className="flex flex-col gap-2" aria-label="Connect Zoho MCP">
           <label htmlFor={`${fieldId}-url`} className="flex flex-col gap-1 text-[13px] text-ink">

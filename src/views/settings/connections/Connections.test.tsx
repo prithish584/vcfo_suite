@@ -110,3 +110,17 @@ describe('connectLabel', () => {
     expect(connectLabel({ state: 'not_connected', connectHref: null })).toBeNull();
   });
 });
+
+describe('Connections: the Zoho MCP row', () => {
+  it('puts the Zoho MCP connect form on its row (merge F.1)', async () => {
+    mockFetch();
+    renderIt();
+    await waitFor(() => expect(rowOf('zoho_mcp')).toBeTruthy());
+    const form = within(rowOf('zoho_mcp')).getByRole('form', { name: 'Connect Zoho MCP' });
+    expect(within(form).getByLabelText('Server URL')).toBeTruthy();
+    // The row's own chip is the only status shown for it.
+    expect(within(rowOf('zoho_mcp')).getAllByText('Not connected')).toHaveLength(1);
+    expect(within(rowOf('zoho')).queryByRole('form')).toBeNull();
+  });
+});
+

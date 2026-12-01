@@ -11,6 +11,7 @@ import { plainDay, time24 } from '@/lib/date-format';
 import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
 import { cn } from '@/lib/utils';
 import { connectLabel } from './connect-label';
+import { ZohoMcpConnectForm } from './ZohoMcpConnectForm';
 import { OutlookMailboxCard } from '../account/OutlookMailboxCard';
 import { ProfileCard } from '../account/settings-layout';
 
@@ -19,8 +20,8 @@ import { ProfileCard } from '../account/settings-layout';
  * integrations list, loop/DECISIONS.md #4). The person's own mailbox comes first, on its own card
  * (C7); the firm's connectors follow, one row each: name and purpose, a status chip, last use and
  * the last error, and one Connect or Reconnect button that starts the existing flow. Disconnect asks
- * in place first (R-40). Connectors set on the server only show their status (C6's key form is not
- * built yet).
+ * in place first (R-40). Zoho MCP's row carries its URL form. Connectors set on the server only
+ * show their status (C6's key form is not built yet).
  */
 
 const CHIP: Record<ConnectorState, { tone: ChipTone; word: string }> = {
@@ -67,6 +68,12 @@ function ConnectionRow({ row }: { row: ConnectionStatusDto }) {
           ) : null}
         </span>
       </div>
+      {row.id === 'zoho_mcp' ? (
+        // Zoho MCP is connected by pasting its server URL, so its row carries the form (4.6).
+        <div className="px-4 pb-3">
+          <ZohoMcpConnectForm showStatus={false} />
+        </div>
+      ) : null}
       {asking ? (
         <InlineConfirm
           question={`Disconnect ${row.label}? Everyone at the firm loses what it reads until someone connects it again.`}

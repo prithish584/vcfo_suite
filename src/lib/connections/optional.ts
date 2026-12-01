@@ -1,11 +1,14 @@
+import 'server-only';
+
 import type { AuthContext } from '@/auth/guards';
+import { status as mcpStatus } from '@/lib/ask/tools/mcp/client';
+import { status as webStatus } from '@/lib/ask/tools/web-search';
 
 /**
- * Status of the two connectors the parallel branch `loop/ask-m4b` builds: Web search
- * (`src/lib/ask/tools/web-search.ts`) and Zoho MCP (`src/lib/ask/tools/mcp/client.ts`). Both export
- * a `status()` with this same shape. Until that branch merges, these stand-ins answer from the
- * deployment's settings only and report not connected when they are absent, so the Connections
- * rows already show. At merge, each body becomes a call to that branch's `status()`.
+ * Status of the two connectors built on `loop/ask-m4b`, for the Connections rows built on
+ * `loop/ask-m4a`: Web search (`src/lib/ask/tools/web-search.ts`, the key, its last use and last
+ * error) and Zoho MCP (`src/lib/ask/tools/mcp/client.ts`, the connection the integrations
+ * repository stores). Both answer in this same shape.
  */
 
 export interface OptionalConnectorStatus {
@@ -14,15 +17,12 @@ export interface OptionalConnectorStatus {
   lastError: string | null;
 }
 
-const OFF: OptionalConnectorStatus = { connected: false, lastUsed: null, lastError: null };
-
 /** Web search (Tavily, Brave as fallback): connected when WEB_SEARCH_API_KEY is set. */
 export async function webSearchStatus(env: Record<string, string | undefined> = process.env): Promise<OptionalConnectorStatus> {
-  return env.WEB_SEARCH_API_KEY?.trim() ? { connected: true, lastUsed: null, lastError: null } : OFF;
+  return webStatus(env);
 }
 
-/** Zoho MCP: its keys are stored by item 4.6 on `loop/ask-m4b`, so here it is never connected yet. */
+/** Zoho MCP: connected once a staff member saved its URL (and key) on the Connections row. */
 export async function zohoMcpStatus(ctx: AuthContext): Promise<OptionalConnectorStatus> {
-  void ctx;
-  return OFF;
+  return mcpStatus(ctx);
 }

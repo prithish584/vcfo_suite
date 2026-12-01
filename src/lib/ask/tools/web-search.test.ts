@@ -5,6 +5,7 @@ import type { StaffData, StaffEngagement } from './staff';
 vi.mock('server-only', () => ({}));
 
 const { runWebSearch, maskSearchQuery, status, resetWebSearchStatus, WEB_DATA_RULE, WEB_SEARCH_TOOL } = await import('./web-search');
+const { connectHintFrom } = await import('@/lib/connections/connect-hint');
 
 const eng = (id: string, companyName: string): StaffEngagement =>
   ({ dbId: `db-${id}`, engagement: { id, slug: id, companyName, stage: 'Pre-Incorporation' }, state: {} }) as unknown as StaffEngagement;
@@ -38,7 +39,9 @@ describe('runWebSearch', () => {
   it('answers not connected and calls nothing when WEB_SEARCH_API_KEY is unset', async () => {
     const fetchImpl = vi.fn();
     const out = await runWebSearch(data, { query: 'GSTR-9 due date' }, { keys: { tavily: null, brave: 'br-test' }, fetchImpl: fetchImpl as unknown as typeof fetch });
-    expect(out).toMatchObject({ error: 'not_connected' });
+    expect(out).toMatchObject({ error: 'not_connected', connect: 'web_search' });
+    // The chat's Connect button reads this (fix_plan 4.4).
+    expect(connectHintFrom([{ result: out }])).toEqual({ connector: 'web_search' });
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(status({}).connected).toBe(false);
     expect(status({ WEB_SEARCH_API_KEY: 'x' }).connected).toBe(true);

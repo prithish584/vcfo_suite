@@ -160,7 +160,8 @@ export interface WebSearchDeps {
 export async function runWebSearch(data: StaffData, input: Record<string, unknown>, deps: WebSearchDeps = {}) {
   const keys = deps.keys ?? webSearchKeys();
   const fetchImpl = deps.fetchImpl ?? fetch;
-  if (!keys.tavily) return { error: 'not_connected' as const, message: WEB_SEARCH_COPY.not_connected, connector: 'web_search', settingsTab: 'connections' };
+  // `connect` draws the chat's Connect button (connect-hint.ts); `connector` is kept for older readers.
+  if (!keys.tavily) return { error: 'not_connected' as const, message: WEB_SEARCH_COPY.not_connected, connect: 'web_search' as const, connector: 'web_search', settingsTab: 'connections' };
   const { query, removed } = maskSearchQuery(str(input.query), data);
   if (!query) return { error: 'empty_query' as const, message: WEB_SEARCH_COPY.empty_query };
   const count = numberArg(input, 'limit', DEFAULT_RESULTS, MAX_RESULTS);
