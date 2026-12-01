@@ -205,6 +205,25 @@ vi.mock('@/lib/agent-runs/runs', async () => {
   };
 });
 
+// SharePoint for the 1 Dec chat: the Clients folder holds these, and Kestrel is already a client.
+const SHAREPOINT_FOLDERS = [
+  { id: 'd-web', name: 'WebPT' },
+  { id: 'd-webs', name: 'Web-PT Services' },
+  { id: 'd-route', name: 'Routeware' },
+  { id: 'd-kes', name: 'Kestrel Foods' },
+];
+vi.mock('@/lib/sharepoint/client-folder', () => {
+  class SharepointRefused extends Error {}
+  return {
+    SharepointRefused,
+    SHAREPOINT_COPY: { not_connected: 'Microsoft 365 is not connected.' },
+    openClientsRoot: async () => ({ access: 'tok', driveId: 'drive-1', rootId: 'clients' }),
+    listClientFolders: async () => SHAREPOINT_FOLDERS,
+  };
+});
+vi.mock('@/db/repositories/sharepoint-files-seen', () => ({ listSeenSharepointFiles: vi.fn(async () => []) }));
+vi.mock('@/db/repositories/ask-runs', () => ({ lockAskRun: vi.fn(async () => true) }));
+
 const { pickAndPrepare } = await import('@/lib/ask/do/pick-action');
 const { applyRow } = await import('@/lib/ask/changeset/apply');
 const { answerLocalTemplate, matchLocalTemplate } = await import('@/lib/ask/templates/local');
@@ -333,4 +352,123 @@ describe('mock mode: one chat commands a live portal session', () => {
     expect((await press(`gst:${uuid()}`, { control: 'pause' })).status).toBe(403);
     expect(gstRuns.size + sessions.size).toBe(0);
   });
+});
+
+/* ------------------------------------------------------ the owner's chat of 1 Dec 2026 (item 1.13) */
+
+describe("mock mode: the owner's 1 Dec chat, as the general agent", () => {
+  /*
+   * Each turn is one fresh inline loop seeded with the earlier turns, as `runInlineAgent` seeds it:
+   * the real agent tools (`buildAgentTools`, with the real listSharePointClientFolders and findClient
+   * over a fake SharePoint), the real prompt, the real loop and `show_plan`. The model is scripted,
+   * but it reads what the tools and the earlier turns gave it, so "for all" can only name the
+   * folders the first turn listed.
+   */
+  it('lists addable SharePoint clients -> "for all" plans every one -> "create webpt" plans -> "search similar name" answers', async () => {
+    const { buildAgentTools } = await import('@/lib/ask/agent/tools');
+    const { newLoopState, runAgentTurns } = await import('@/lib/ask/agent/loop');
+    const { agentSystem } = await import('@/lib/ask/agent/prompt');
+    const { isRefusal } = await import('../../../tests/ask/evals/general/score');
+    type Msg = { role: string; content: unknown };
+    type Turn = { sender: 'user' | 'assistant'; text: string };
+
+    const admin: AuthContext = { userId: 'u-admin', email: 'admin@x.test', name: 'Owner', role: 'admin' };
+    const staffData = { engagements: [{ dbId: KESTREL.id, engagement: { id: KESTREL.slug, slug: KESTREL.slug, companyName: KESTREL.companyName, stage: 'Incorporation' }, state: {} }], filings: [], now: NOW };
+    const tools = await buildAgentTools({ ctx: admin, runId: 'run-dec1', conversationId: 'conv-dec1', engagementId: null, now: NOW, approvalHours: 24, loadStaff: async () => staffData as never });
+    expect(tools.map((t) => t.definition.name)).toEqual(expect.arrayContaining(['listSharePointClientFolders', 'findClient']));
+    const system = agentSystem({ firmName: 'SBC', today: '2026-12-01', memory: { stable: '', turn: '' } });
+
+    const usage = { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 };
+    const call = (name: string, input: Record<string, unknown>) => ({ model: 'mock', stopReason: 'tool_use', usage, content: [{ type: 'tool_use', id: `tu-${name}-${Math.random()}`, name, input }] as never });
+    const say = (text: string) => ({ model: 'mock', stopReason: 'end_turn', usage, content: [{ type: 'text', text }] as never });
+    /** The last tool result the model was sent, parsed. */
+    const lastResult = (messages: Msg[]) => {
+      const blocks = messages.at(-1)!.content as Array<{ type: string; content: string }>;
+      return JSON.parse(blocks.find((b) => b.type === 'tool_result')!.content) as Record<string, unknown>;
+    };
+    const asText = (m: Msg) => (typeof m.content === 'string' ? m.content : '');
+
+    // The scripted model: what it does depends only on the request and what it was sent.
+    const seen: Msg[][] = [];
+    const provider: LlmProvider = {
+      name: 'scripted',
+      async complete(req) {
+        const messages = req.messages as Msg[];
+        seen.push(structuredClone(messages));
+        const request = asText(messages.findLast((m) => typeof m.content === 'string' && m.role === 'user')!);
+        const toolTurn = typeof messages.at(-1)!.content !== 'string';
+        if (/sharepoint that can be added/i.test(request)) {
+          if (!toolTurn) return call('listSharePointClientFolders', {});
+          const result = lastResult(messages) as { addable: string[] };
+          return say(`${result.addable.length} SharePoint client folders can be added: ${result.addable.join(', ')}.`);
+        }
+        if (/for all of them/i.test(request)) {
+          // "them" is the list in the previous answer, read from the earlier turns.
+          const before = messages.slice(0, -1).filter((m) => m.role === 'assistant').map(asText).join('\n');
+          const names = (before.match(/can be added: (.+)\./)?.[1] ?? '').split(', ').filter(Boolean);
+          return call('show_plan', { goal: `Add the ${names.length} SharePoint clients to VCFO Suite`, steps: names.map((n) => ({ text: `Create ${n} as a client with a project`, kind: 'write' })) });
+        }
+        if (/create webpt/i.test(request)) {
+          if (!toolTurn) return call('findClient', { name: 'WebPT' });
+          return call('show_plan', {
+            goal: 'Add WebPT to VCFO Suite and fetch its files',
+            steps: [
+              { text: 'Find WebPT in SharePoint', kind: 'read' },
+              { text: 'Create WebPT as a client with a project', kind: 'write' },
+              { text: 'Fetch its files from SharePoint', kind: 'write' },
+            ],
+          });
+        }
+        if (/similar name/i.test(request)) {
+          if (!toolTurn) {
+            // The name comes from the earlier turn ("create webpt ...").
+            const earlier = messages.slice(0, -1).map(asText).join('\n');
+            return call('findClient', { name: /webpt/i.test(earlier) ? 'WebPT' : '' });
+          }
+          const result = lastResult(messages) as { matches: Array<{ name: string; source: string }> };
+          return say(`Similar names: ${result.matches.slice(0, 3).map((m) => `${m.name} (${m.source})`).join(', ')}.`);
+        }
+        return say('No script for this request.');
+      },
+    };
+
+    const history: Turn[] = [];
+    async function turn(message: string) {
+      const run = await runAgentTurns({ state: newLoopState(message, history), tools, provider, model: 'agent', system, maxTurns: 6, plan: true });
+      history.push({ sender: 'user', text: message });
+      const reply = run.outcome.kind === 'done' ? run.outcome.text : run.outcome.kind === 'plan' ? 'Here is my plan.' : `(${run.outcome.kind})`;
+      history.push({ sender: 'assistant', text: reply });
+      expect(isRefusal({ line: reply, origin: 'generated', path: 'agent_run' }), `${message} -> ${reply}`).toBe(false);
+      return run;
+    }
+
+    // 1. The list: the real tool splits the folders, so Kestrel (already a client) is not addable.
+    const listed = await turn('List the clients in SharePoint that can be added to VCFO Suite.');
+    expect(listed.outcome).toEqual({ kind: 'done', text: '3 SharePoint client folders can be added: WebPT, Web-PT Services, Routeware.' });
+
+    // 2. "For all": a plan with one write per folder the first turn listed, and nothing else.
+    const forAll = await turn('Do it for all of them.');
+    expect(forAll.outcome.kind).toBe('plan');
+    const allPlan = (forAll.outcome as { plan: { steps: Array<{ text: string; kind: string }> } }).plan;
+    expect(allPlan.steps.map((s) => s.text)).toEqual(['Create WebPT as a client with a project', 'Create Web-PT Services as a client with a project', 'Create Routeware as a client with a project']);
+    expect(allPlan.steps.every((s) => s.kind === 'write')).toBe(true);
+    // The model was sent the first turn's list with "for all".
+    expect(JSON.stringify(seen.at(-1))).toContain('can be added: WebPT, Web-PT Services, Routeware');
+
+    // 3. "Create webpt": it looks the name up first, then shows a plan with writes and waits.
+    const create = await turn('Create WebPT as a client with a project, and fetch its files from SharePoint.');
+    expect(create.outcome.kind).toBe('plan');
+    expect(create.state.plan?.plan.steps.map((s) => s.kind)).toEqual(['read', 'write', 'write']);
+    expect(JSON.stringify(create.state.messages)).toContain('findClient');
+
+    // 4. "Search similar name": the name comes from the turn before, and the real findClient ranks it.
+    const similar = await turn('Search for a similar name.');
+    expect(similar.outcome.kind).toBe('done');
+    const line = (similar.outcome as { text: string }).text;
+    expect(line).toMatch(/^Similar names: WebPT \(sharepoint\), Web-PT Services \(sharepoint\)/);
+
+    // Nothing was written: every write in the chat waits on a plan or a card.
+    expect(cards).toHaveLength(0);
+    // The first import of the agent tools loads the action registry, which can pass 5 s under full-suite load.
+  }, 30_000);
 });

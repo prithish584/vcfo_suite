@@ -179,7 +179,7 @@
           "item": "Mock e2e of the 1 Dec chat in src/lib/agent-runs/e2e-mock.test.ts: list addable SharePoint clients, 'for all', 'create webpt...' gives a plan, 'search similar name'",
           "done_means": "The owner's exact 1 Dec chat replays with a scripted model and every turn gets an answer or plan, none a refusal.",
           "test": "src/lib/agent-runs/e2e-mock.test.ts new scenario proves the four turns and that 'for all' uses the previous turn's list",
-          "passes": false,
+          "passes": true,
           "notes": ""
         },
         {
