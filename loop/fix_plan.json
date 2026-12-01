@@ -83,8 +83,8 @@
           "item": "Eval harness: tests/ask/evals/general/ with a case format (role, prompt, expect: not_refused, route, must_mention) and a scorer for refusal rate and misroute rate over the pipeline with a scripted model",
           "done_means": "Running the eval prints refusal and misroute rates for a prompt set, and today's code shows the 1 Dec failures as refusals.",
           "test": "tests/ask/evals/general/score.test.ts proves the scorer counts a REFUSAL_COPY answer as a refusal and a doWork route as a misroute",
-          "passes": false,
-          "notes": "Reuse tests/ask/evals/mock-eval.test.ts scripted provider and golden.ts shapes; do not change golden.ts."
+          "passes": true,
+          "notes": "Reuse tests/ask/evals/mock-eval.test.ts scripted provider and golden.ts shapes; do not change golden.ts. Done: cases.ts, score.ts, score.test.ts, run.test.ts (prints rates). Today: refusal 100% and misroute 100% on the 4 Dec 1 prompts; 'Search for a similar name' enters the Do engine (fixed_workflow)."
         },
         {
           "id": "1.2",

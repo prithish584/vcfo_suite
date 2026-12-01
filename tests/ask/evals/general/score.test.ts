@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { REFUSAL_COPY } from '@/lib/ask/refusals';
+import type { GeneralCase } from './cases';
+import { formatReport, isRefusal, scoreEval } from './score';
+
+const agentCase: GeneralCase = { id: 'a', role: 'admin', prompt: 'List the clients.', expect: { not_refused: true, route: 'agent_run', must_mention: ['WebPT'] } };
+
+describe('general eval scorer', () => {
+  it('counts a REFUSAL_COPY answer as a refusal, even with a deterministic origin', () => {
+    expect(isRefusal({ line: `${REFUSAL_COPY.doWorkStaff} Fill checklist answers.`, origin: 'deterministic', path: 'router_refusal' })).toBe(true);
+    expect(isRefusal({ line: REFUSAL_COPY.offTopicStaff, origin: 'refusal', path: 'router_refusal' })).toBe(true);
+    expect(isRefusal({ line: 'Any line at all', origin: 'refusal', path: 'router_refusal' })).toBe(true);
+    expect(isRefusal({ line: null, origin: null, path: null })).toBe(true);
+    expect(isRefusal({ line: 'WebPT and 4 other folders can be added.', origin: 'generated', path: 'agent_run' })).toBe(false);
+    expect(isRefusal({ line: REFUSAL_COPY.greetingStaff, origin: 'deterministic', path: 'greeting_local' })).toBe(false);
+  });
+
+  it('counts a doWork route as a misroute when the agent was expected', () => {
+    const score = scoreEval([
+      { case: agentCase, outcome: { line: 'I filled the card.', origin: 'work', path: 'fixed_workflow' } },
+      { case: { ...agentCase, id: 'b' }, outcome: { line: 'WebPT can be added.', origin: 'generated', path: 'agent_run' } },
+    ]);
+    expect(score.misroutes).toBe(1);
+    expect(score.misrouteRate).toBe(0.5);
+    expect(score.cases[0]).toMatchObject({ id: 'a', misrouted: true, refused: false, missing: ['WebPT'] });
+    expect(score.cases[1]).toMatchObject({ id: 'b', misrouted: false, refused: false, missing: [] });
+  });
+
+  it('reports both rates and names each failing case', () => {
+    const score = scoreEval([
+      { case: agentCase, outcome: { line: REFUSAL_COPY.doWorkStaff, origin: 'deterministic', path: 'router_refusal' } },
+      { case: { id: 'c', role: 'intern', prompt: 'Hi', expect: {} }, outcome: { line: REFUSAL_COPY.greetingStaff, origin: 'deterministic', path: 'greeting_local' } },
+    ]);
+    expect(score.refusalRate).toBe(0.5);
+    expect(score.misrouteRate).toBe(1);
+    const report = formatReport(score);
+    expect(report).toContain('Refusal rate: 50% (1 of 2)');
+    expect(report).toContain('Misroute rate: 100% (1 of 1)');
+    expect(report).toContain('a: refused; misrouted to router_refusal; missing WebPT');
+    expect(report).not.toContain('  c:');
+  });
+});

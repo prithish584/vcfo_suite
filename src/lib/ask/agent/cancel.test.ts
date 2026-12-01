@@ -78,5 +78,6 @@ describe('the job listens for the cancel', () => {
     const { ASK_RUN_CANCEL_ON, askRun } = await import('@/jobs/ask-run');
     expect(ASK_RUN_CANCEL_ON).toEqual([{ event: ASK_AGENT_CANCELLED_EVENT, match: 'data.runId' }]);
     expect((askRun as unknown as { opts: { cancelOn: unknown } }).opts.cancelOn).toEqual([...ASK_RUN_CANCEL_ON]);
-  });
+    // The dynamic import of the job pulls in the whole agent and takes longer than 5 s under the full suite.
+  }, 30_000);
 });
