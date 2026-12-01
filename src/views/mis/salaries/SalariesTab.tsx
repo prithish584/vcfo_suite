@@ -24,7 +24,10 @@ export function SalariesTab({ bookId, month }: { bookId: string; month: string }
   const [view, setView] = useState<'cost' | 'hours'>('cost');
   const salary = draft.data?.snapshot.salary ?? null;
   const splits = draft.data?.splits ?? null;
-  const lineName = (id: string | null) => setup.data?.serviceLines.find((l) => l.id === id)?.code ?? '–';
+  const lineName = (id: string | null) => {
+    const line = setup.data?.serviceLines.find((l) => l.id === id);
+    return line ? line.name?.trim() || line.code : '–';
+  };
 
   const columns = useMemo(() => salaryColumns(splits ?? []), [splits]);
 
