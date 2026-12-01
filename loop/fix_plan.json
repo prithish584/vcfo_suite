@@ -250,7 +250,7 @@
           "item": "Mock e2e: 'create all VCFO clients from SharePoint' gives plan, Run, one batch card, Accept all, clients exist",
           "done_means": "The M2 scenario replays end to end with a scripted model.",
           "test": "src/lib/agent-runs/e2e-mock.test.ts new scenario proves the plan, one batch card, and created clients",
-          "passes": false,
+          "passes": true,
           "notes": ""
         }
       ]
