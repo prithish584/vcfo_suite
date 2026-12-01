@@ -19,3 +19,18 @@ One line per finished turn: date, item, result, commit.
 | 2026-12-01 | 1.12 PlanCard (components/ask/PlanCard.tsx, AskThread, ask-api decidePlanRun) | Pass. Goal line, numbered steps tagged Read (neutral) or Write (amber), Run as the only main button, Edit turns steps into fields with Read/Write select and Remove, Cancel. Run calls POST /api/ask/runs/:id/plan and resumes the run poll; a plan answer no longer starts the poll before Run. Browser check: the card bundled with esbuild and the project Tailwind config, screenshots at 1440 and 390 px (view and edit) in loop/logs/plancard-*.png, no horizontal overflow. Gate green, lint 608 warnings unchanged. | (this commit) |
 | 2026-12-01 | 1.13 Mock e2e of the 1 Dec chat (agent-runs/e2e-mock.test.ts) | Pass. Four turns, each a fresh loop seeded with the earlier turns, with the real buildAgentTools, listSharePointClientFolders, findClient, prompt, loop and show_plan over a fake SharePoint and a scripted model: the list (3 addable, Kestrel left out), "for all" gives a plan with one write per listed folder (read from the previous answer), "create webpt" calls findClient then a read/write/write plan, "search similar name" ranks WebPT and Web-PT Services from the earlier turn's name. No refusal; no card created. The scenario goes through runAgentTurns, not runInlineAgent, because this file mocks agent/run for the earlier scenarios. Gate green. | (this commit) |
 | 2026-12-01 | 1.14 M1 eval in the gate (tests/ask/evals/general/m1.test.ts) | Pass. The 20 M1 prompts (admin, manager, intern) run through the real runAskChat with ASK_AGENT_LOOP_ENABLED=true and only repositories and the model faked: **refusal rate 0% (0 of 20), misroute rate 0% (0 of 20)**, every answer the agent's own line on path agent_run. For contrast, run.test.ts (loop off, today's production default per DECISIONS #7) still prints refusal 100% and misroute 100%, so the go-live step of setting the flag on App Runner is what turns this on. Gate green. | (this commit) |
+
+## M1 summary (2026-12-01, cloud build agent)
+
+| Item | Result | Commit | Gate |
+|---|---|---|---|
+| 1.11 show_plan tool, plan outcome, plan route | Done | 8faca8d | Green (typecheck, lint 0 errors / 608 warnings, 7982 tests) |
+| 1.12 PlanCard UI | Done; screenshots at 1440 and 390 px in loop/logs (not committed) | 9667f4d | Green |
+| 1.13 Mock e2e of the 1 Dec chat | Done | 089ddea | Green |
+| 1.14 M1 eval in the gate | Done: refusal 0%, misroute 0% (20 prompts, agent loop on) | d6687e8 | Green (7989 tests) |
+
+Environment: no Postgres was started; no test in the gate needs one (the two real-database suites skip without a URL). A fresh clone needs `npx next typegen` before typecheck (LEARNINGS).
+
+Needs owner:
+- A plan with writes has no time-out of its own (DECISIONS #23); it waits at waiting_approval until Run or Cancel.
+- The agent loop is still off by default (DECISIONS #7). Until ASK_AGENT_LOOP_ENABLED is set on App Runner, staff see the old routes (refusal 100% on the same 20 prompts).
