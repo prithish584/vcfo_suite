@@ -21,7 +21,7 @@ import { myDayBase } from '@/lib/my-day/gather';
 import { firmDisplayName } from '@/lib/shell/brand';
 import { agentAnswerTool, closingAnswer, type AgentAnswerDeps } from './answer';
 import { expireAgentCard } from './cancel';
-import { newLoopState, resumeWithDecision, runAgentTurns, type AgentLoopInput } from './loop';
+import { newLoopState, pendingCards, resumeWithDecision, runAgentTurns, type AgentLoopInput } from './loop';
 import { agentSystem } from './prompt';
 import { buildAgentTools } from './tools';
 import { AGENT_WORKFLOW, ASK_AGENT_RUN_EVENT, type AgentRunState, type AgentSegmentResult } from './types';
@@ -71,8 +71,8 @@ function readState(run: Pick<AskRunRow, 'state' | 'goal'>): AgentRunState {
 const asJson = (state: AgentRunState) => state as unknown as JsonValue;
 
 /**
- * Called by the chat for a request the cheap paths could not settle. Creates the run, locks it to
- * the client on screen when there is one, and queues the job. Returns the line the chat shows, with
+ * Called by the chat for a request the cheap paths could not settle. Creates the run, records the
+ * client on screen when there is one, and queues the job. Returns the line the chat shows, with
  * the run id so the panel polls its progress; null when the loop is off or the person is a client.
  */
 export async function startAgentRun(
@@ -102,6 +102,8 @@ export async function startAgentRun(
     budgetTokens: askBudgets().runMaxTokens,
     state: asJson(state),
   });
+  // The client on screen is the run's context (its project notes), not a limit: the run may still
+  // prepare changes for other clients, each checked against the person's own scope.
   if (input.engagementId) await lockAskRun(ctx, run.id, input.engagementId).catch(() => false);
   return queueAgentRun(ctx, run.id);
 }
@@ -204,10 +206,10 @@ export async function driveAgent(
   const spend = runCtx.metered()?.spend() ?? [];
   await systemRecordAskUsage('agent_run', spend).catch((error) => console.error('[ask-agent] usage not recorded', error));
 
-  // Phase 4: the person cancelled while this step worked. Say nothing more, and expire a card it just made.
+  // Phase 4: the person cancelled while this step worked. Say nothing more, and expire the cards it just made.
   const latest = await askRunActor(runId);
   if (latest?.run.status === 'cancelled') {
-    if (outcome.kind === 'approval') await expireAgentCard(ctx, outcome.changesetId);
+    for (const changesetId of pendingCards(loop)) await expireAgentCard(ctx, changesetId);
     return { result: { kind: 'skipped' }, answer: null };
   }
 
@@ -271,7 +273,15 @@ export async function agentDecided(runId: string, changesetId: string): Promise<
   if (run.status !== 'waiting_approval' || state.agent.pending?.changesetId !== changesetId) return 'skipped';
   // As the run's owner, so the outcome is what the card says now.
   const summary = await getAskChangesetSummary(ctx, changesetId).catch(() => null);
-  const next: AgentRunState = { ...state, agent: resumeWithDecision(state.agent, describeDecision(summary)), progress: { ...state.progress, label: 'Carrying on…' } };
+  let agent = resumeWithDecision(state.agent, describeDecision(summary));
+  // The turn prepared more cards: one the person already decided while the run waited on another is
+  // read now, because its decision event came before the job could wait for it.
+  while (agent.pending) {
+    const waiting = await getAskChangesetSummary(ctx, agent.pending.changesetId).catch(() => null);
+    if (waiting && waiting.changeset.status === 'proposed') break;
+    agent = resumeWithDecision(agent, describeDecision(waiting));
+  }
+  const next: AgentRunState = { ...state, agent, progress: { ...state.progress, label: 'Carrying on…' } };
   await updateAskRun(ctx, runId, { status: 'running', state: asJson(next) });
   return 'resumed';
 }

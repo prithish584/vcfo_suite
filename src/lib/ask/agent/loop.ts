@@ -11,8 +11,9 @@ import type { AgentAnswerTool, AgentLoopState, AgentOutcome, AgentPlan, AgentToo
  *   - Tokens are capped by the provider: the run context refuses a call past the run's budget with
  *     `RunOverBudget`, and the loop stops with `over_budget`.
  *   - A write never runs here. An action tool that needs approval prepares a card and returns
- *     `approval`; the loop stops with the other results of that turn kept, and `resumeWithDecision`
- *     adds the person's decision as the tool's result when the run wakes up.
+ *     `approval`; every other call of that turn still runs (more cards included), then the loop stops
+ *     with their results kept. The run waits on its cards one after another, and `resumeWithDecision`
+ *     adds each person's decision as the result of the calls that made that card.
  *   - With `plan` on, the model may call `show_plan`. A read-only plan runs at once; a plan with a
  *     write stops the loop with the `plan` outcome before any change, and `resumeWithPlan` adds the
  *     person's Run (or edited plan) as the tool's result.
@@ -43,9 +44,6 @@ export interface AgentLoopInput {
    */
   handOver?: { beforeWrite?: boolean; deadline?: number; now?: () => number };
 }
-
-const ONE_AT_A_TIME =
-  'Not prepared: one change waits for the person at a time. Propose it again after they decide the card that is already waiting.';
 
 function clip(text: string): string {
   return text.length > TOOL_RESULT_MAX ? `${text.slice(0, TOOL_RESULT_MAX)}… (cut)` : text;
@@ -86,7 +84,7 @@ function unansweredUses(messages: AgentLoopState['messages']): ToolUse[] {
 
 export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: AgentLoopState; outcome: AgentOutcome }> {
   const state: AgentLoopState = { ...input.state, messages: [...input.state.messages] };
-  if (state.pending) return { state, outcome: { kind: 'approval', changesetId: state.pending.changesetId, line: '' } };
+  if (state.pending) return { state, outcome: { kind: 'approval', changesetId: state.pending.changesetId, line: state.pending.line ?? '' } };
   if (state.plan) return { state, outcome: { kind: 'plan', plan: state.plan.plan } };
   const byName = new Map(input.tools.map((t) => [t.definition.name, t]));
   const tools = toolDefinitions(input.tools, input.answer?.definition, input.plan === true);
@@ -143,7 +141,8 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
     const waiting = parkedPlan(uses);
 
     const results: AgentToolResultBlock[] = [];
-    let approval: { toolUseId: string; changesetId: string; line: string } | null = null;
+    // The cards this turn prepared, in order; calls that added rows to the same card share it.
+    const cards: PendingCard[] = [];
     for (const use of uses) {
       if (input.plan && use.name === SHOW_PLAN_TOOL) {
         if (waiting && waiting.use.id === use.id) continue;
@@ -177,19 +176,18 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
         results.push({ type: 'tool_result', tool_use_id: use.id, is_error: true, content: PLAN_WAITING });
         continue;
       }
-      if (approval && tool.kind === 'action') {
-        results.push({ type: 'tool_result', tool_use_id: use.id, is_error: true, content: ONE_AT_A_TIME });
-        continue;
-      }
       let output;
       try {
-        output = await tool.run((use.input ?? {}) as Record<string, unknown>);
+        output = await tool.run((use.input ?? {}) as Record<string, unknown>, { turn: state.turns });
       } catch (error) {
         console.warn('[ask-agent] tool failed', use.name, error instanceof Error ? error.message : error);
         output = { content: 'The tool failed.', isError: true };
       }
       if (output.approval) {
-        approval = { toolUseId: use.id, ...output.approval };
+        const { changesetId, line } = output.approval;
+        const same = cards.find((c) => c.changesetId === changesetId);
+        if (same) same.toolUseIds.push(use.id);
+        else cards.push({ changesetId, toolUseIds: [use.id], line });
         continue;
       }
       results.push({ type: 'tool_result', tool_use_id: use.id, content: clip(output.content), ...(output.isError ? { is_error: true } : {}) });
@@ -198,9 +196,9 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
       state.plan = { toolUseId: waiting.use.id, plan: waiting.plan, results };
       return { state, outcome: { kind: 'plan', plan: waiting.plan } };
     }
-    if (approval) {
-      state.pending = { toolUseId: approval.toolUseId, changesetId: approval.changesetId, results };
-      return { state, outcome: { kind: 'approval', changesetId: approval.changesetId, line: approval.line } };
+    if (cards.length > 0) {
+      state.pending = waitOn(cards[0]!, cards.slice(1), results);
+      return { state, outcome: { kind: 'approval', changesetId: cards[0]!.changesetId, line: cards[0]!.line } };
     }
     // All tool results of one turn go back in a single user message.
     state.messages.push({ role: 'user', content: results });
@@ -208,15 +206,35 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
   }
 }
 
-/** Adds the person's decision as the paused tool's result, so the next turn reads what happened to the card. */
+/** One card a turn prepared and the tool calls that put rows on it. */
+interface PendingCard {
+  changesetId: string;
+  toolUseIds: string[];
+  line: string;
+}
+
+function waitOn(card: PendingCard, next: PendingCard[], results: AgentToolResultBlock[]): NonNullable<AgentLoopState['pending']> {
+  const [toolUseId, ...also] = card.toolUseIds;
+  return { toolUseId: toolUseId!, changesetId: card.changesetId, results, line: card.line, ...(also.length ? { also } : {}), ...(next.length ? { next } : {}) };
+}
+
+/**
+ * Adds the person's decision on the card the run waits on as the result of every call that made it.
+ * When the same turn prepared more cards, the run then waits on the next one; once the last is
+ * decided, all results of the turn go back to the model together.
+ */
 export function resumeWithDecision(state: AgentLoopState, decision: string): AgentLoopState {
   if (!state.pending) return state;
-  const { toolUseId, results } = state.pending;
-  return {
-    ...state,
-    pending: null,
-    messages: [...state.messages, { role: 'user', content: [...results, { type: 'tool_result', tool_use_id: toolUseId, content: decision }] }],
-  };
+  const { toolUseId, also = [], next = [] } = state.pending;
+  const results = [...state.pending.results, ...[toolUseId, ...also].map((id): AgentToolResultBlock => ({ type: 'tool_result', tool_use_id: id, content: decision }))];
+  if (next.length > 0) return { ...state, pending: waitOn(next[0]!, next.slice(1), results) };
+  return { ...state, pending: null, messages: [...state.messages, { role: 'user', content: results }] };
+}
+
+/** Every card the run still waits on, the current one first. */
+export function pendingCards(state: Pick<AgentLoopState, 'pending'> | undefined): string[] {
+  const pending = state?.pending;
+  return pending ? [pending.changesetId, ...(pending.next ?? []).map((c) => c.changesetId)] : [];
 }
 
 /** Adds the person's Run (or their edited plan) as the `show_plan` result, so the next turn carries the plan out. */

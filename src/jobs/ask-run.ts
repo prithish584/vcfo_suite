@@ -28,8 +28,9 @@ export async function askRunHandler({ event, step }: { event: { data: Record<str
   const runId = event.data?.runId;
   if (!isUuid(runId)) return { skipped: 'invalid_payload' };
   const budgets = askBudgets();
-  // Each pause costs at least one turn, so the turn cap also caps the pauses.
-  for (let pause = 0; pause <= budgets.runMaxTurns; pause += 1) {
+  // One turn may prepare more than one card (a write per client), and the run waits on each in turn,
+  // so the pauses are capped at twice the turn cap; the turn cap still bounds the model calls.
+  for (let pause = 0; pause <= budgets.runMaxTurns * 2; pause += 1) {
     const segment = await step.run(`turns-${pause}`, () => agentSegment(runId));
     if (segment.kind !== 'approval') return { runId, status: segment.kind };
     const changesetId = segment.changesetId;

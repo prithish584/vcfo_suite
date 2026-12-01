@@ -15,6 +15,8 @@ const CARD_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 let row: Record<string, unknown> | null = null;
 const messages: Array<{ text: string; answer: Record<string, unknown> }> = [];
 let cardStatus = 'applied';
+/** A card's own status, when a test needs two cards that differ. */
+const cardStatuses: Record<string, string> = {};
 const sent: Array<{ name: string; data: Record<string, unknown> }> = [];
 
 vi.mock('@/jobs/client', () => ({
@@ -41,7 +43,10 @@ vi.mock('@/db/repositories/ask-messages', () => ({
   },
 }));
 vi.mock('@/db/repositories/ask-changesets', () => ({
-  getAskChangesetSummary: async () => ({ changeset: { status: cardStatus, runId: RUN_ID }, rows: [{ status: cardStatus === 'rejected' ? 'proposed' : 'applied' }] }),
+  getAskChangesetSummary: async (_ctx: AuthContext, id: string) => {
+    const status = cardStatuses[id] ?? cardStatus;
+    return { changeset: { status, runId: RUN_ID }, rows: [{ status: status === 'rejected' || status === 'proposed' ? 'proposed' : 'applied' }] };
+  },
 }));
 vi.mock('@/db/repositories/ask-usage', () => ({ systemTodayTokenTotal: async () => 0, systemRecordAskUsage: async () => undefined }));
 vi.mock('@/db/repositories/ask-memories', () => ({ listMemoriesForPrompt: async () => [] }));
@@ -58,9 +63,9 @@ vi.mock('@/lib/ask/agent/tools', () => ({
       kind: 'action',
       source: 'tasks.create',
       definition: { name: 'do_tasks_create', input_schema: { type: 'object' } },
-      run: async () => {
+      run: async (input: { card?: string }) => {
         writeRuns();
-        return { content: '', approval: { changesetId: CARD_ID, line: 'I prepared this. Nothing changes until you accept.' } };
+        return { content: '', approval: { changesetId: input.card ?? CARD_ID, line: 'I prepared this. Nothing changes until you accept.' } };
       },
     },
   ],
@@ -118,6 +123,7 @@ beforeEach(() => {
   calls.length = 0;
   replies.length = 0;
   cardStatus = 'applied';
+  for (const id of Object.keys(cardStatuses)) delete cardStatuses[id];
   writeRuns.mockReset();
   expireAgentCard.mockReset();
   process.env.ASK_AGENT_LOOP_ENABLED = 'true';
@@ -167,6 +173,58 @@ describe('askRunHandler (mock mode)', () => {
     expect(result).toEqual({ runId: RUN_ID, status: 'done' });
     expect(row).toMatchObject({ status: 'done', turns: 3 });
     expect(calls[0]!.model).toBe('claude-sonnet-5-5');
+  });
+
+  it('waits on each card one turn prepared, then gives the model every decision at once', async () => {
+    const SECOND = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    await start();
+    cardStatuses[SECOND] = 'proposed';
+    replies.push(
+      { model: 'sonnet', stopReason: 'tool_use', usage, content: [{ type: 'tool_use', id: 'w1', name: 'do_tasks_create', input: {} }, { type: 'tool_use', id: 'w2', name: 'do_tasks_create', input: { card: SECOND } }] as never },
+      say('One task made for each client.'),
+    );
+    const waits: string[] = [];
+    const ran: string[] = [];
+    const step = {
+      run: async <T,>(id: string, fn: () => Promise<T>) => {
+        ran.push(id);
+        return fn();
+      },
+      waitForEvent: async (_id: string, opts: { if: string }) => {
+        const changesetId = opts.if.includes(SECOND) ? SECOND : CARD_ID;
+        waits.push(changesetId);
+        // The person turns the second card down when it is shown.
+        if (changesetId === SECOND) cardStatuses[SECOND] = 'rejected';
+        return { data: { runId: RUN_ID, changesetId } };
+      },
+    };
+    const result = await askRunHandler({ event: { data: { runId: RUN_ID } }, step });
+
+    expect(result).toEqual({ runId: RUN_ID, status: 'done' });
+    expect(writeRuns).toHaveBeenCalledTimes(2);
+    expect(waits).toEqual([CARD_ID, SECOND]);
+    expect(ran).toEqual(['turns-0', 'decided-0', 'turns-1', 'decided-1', 'turns-2']);
+    // Both cards reached the chat; the model was asked only twice, and read both decisions together.
+    expect(messages.map((m) => m.answer.changesetId ?? null)).toEqual([CARD_ID, SECOND, null]);
+    expect(calls).toHaveLength(2);
+    const last = JSON.stringify(calls.at(-1)!.messages.at(-1));
+    expect(last).toContain('The person decided the card (applied)');
+    expect(last).toContain('turned the card down');
+  });
+
+  it('does not wait again on a card the person decided while the run waited on another', async () => {
+    const SECOND = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    await start();
+    replies.push(
+      { model: 'sonnet', stopReason: 'tool_use', usage, content: [{ type: 'tool_use', id: 'w1', name: 'do_tasks_create', input: {} }, { type: 'tool_use', id: 'w2', name: 'do_tasks_create', input: { card: SECOND } }] as never },
+      say('Both done.'),
+    );
+    const fake = fakeStep('approve');
+    // Both cards are already applied when the first decision arrives.
+    const result = await askRunHandler({ event: { data: { runId: RUN_ID } }, step: fake.step });
+    expect(result).toEqual({ runId: RUN_ID, status: 'done' });
+    expect(fake.waits).toHaveLength(1);
+    expect(calls).toHaveLength(2);
   });
 
   it('closes through render_answer after the pause, checked against the run reads', async () => {

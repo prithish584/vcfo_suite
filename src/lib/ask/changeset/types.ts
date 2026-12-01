@@ -79,7 +79,11 @@ export interface ChangesetRecipient {
 export interface ChangesetDraft {
   title: string;
   tier: Extract<ActionTier, 'T2' | 'T3'>;
-  /** A run is locked to one client, so one changeset never spans two engagements. */
+  /**
+   * The client every row is for, or null for a card that spans many clients (an agent batch). On a
+   * many-client card each row names its own client in `target.engagementId`, and the approval checks
+   * that client against the person who clicks, row by row (`src/lib/ask/changeset/apply.ts`).
+   */
   engagementId: string | null;
   rows: ChangesetRowDraft[];
   /** T3 only: the exact people who will see the result. */

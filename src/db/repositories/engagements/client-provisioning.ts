@@ -12,7 +12,7 @@ import {
   type ParentIndianRelationship,
 } from '@/data/engagements';
 import { isAdminOrManager, isFirmWideAdmin } from '@/lib/auth';
-import { resolveCreateProjectManagerAssignment } from '@/lib/projects/create-project-scope';
+import { mayCreateProject, resolveCreateProjectManagerAssignment, type CreateProjectOrigin } from '@/lib/projects/create-project-scope';
 import { listClientMemberEngagementIds } from '@/db/repositories/engagement-clients';
 import { ensureEngagementLead } from '@/db/repositories/engagement-leads-membership';
 import { ensureEngagementManager } from '@/db/repositories/engagement-managers-membership';
@@ -90,6 +90,18 @@ export interface CreateProjectWithClientResult {
   clientUserId: string;
 }
 
+/** A project lead creating from a card leads the project, under the manager they report to unless named. */
+async function withLeadDefaults(ctx: AuthContext, input: CreateProjectWithClientInput): Promise<CreateProjectWithClientInput> {
+  const hasLead = Boolean(input.internId?.trim() || input.internIds?.some((id) => id.trim()));
+  const hasManager = Boolean(input.managerId?.trim() || input.managerIds?.some((id) => id.trim()));
+  let managerId = input.managerId;
+  if (!hasManager) {
+    const [me] = await db.select({ reportsTo: profiles.reportsToManagerId }).from(profiles).where(eq(profiles.id, ctx.userId)).limit(1);
+    managerId = me?.reportsTo ?? undefined;
+  }
+  return { ...input, ...(hasLead ? {} : { internIds: [ctx.userId] }), ...(managerId ? { managerId } : {}) };
+}
+
 async function uniqueEngagementSlug(companyName: string): Promise<string> {
   const { slugifyCompanyName } = await import('@/lib/slug');
   const base = slugifyCompanyName(companyName);
@@ -108,16 +120,20 @@ async function uniqueEngagementSlug(companyName: string): Promise<string> {
 }
 
 /**
- * Admin or manager: create client profile + engagement in one flow.
+ * Admin or manager: create client profile + engagement in one flow. A project lead may too, but only
+ * when `opts.origin` is `ask_card` (a card they accepted in Ask VCFO); the lead then leads the new
+ * project and its manager defaults to the manager they report to.
  * Caller sends welcome email separately (password is one-time, never logged here).
  */
 export async function createProjectWithClient(
   ctx: AuthContext,
   input: CreateProjectWithClientInput,
+  opts: { origin?: CreateProjectOrigin } = {},
 ): Promise<CreateProjectWithClientResult> {
-  if (!isFirmWideAdmin(ctx.role) && ctx.role !== 'manager') {
+  if (!mayCreateProject(ctx.role, opts.origin)) {
     throw new Error('Only admins or managers may create projects');
   }
+  if (ctx.role === 'intern') input = await withLeadDefaults(ctx, input);
 
   // Checked before any write so a rejected create leaves no orphan client profile.
   const ownershipType = coerceOwnershipType(input.ownershipType);
@@ -175,7 +191,7 @@ export async function createProjectWithClient(
     phoneE164: input.clientPhoneE164,
     // Consent only counts when a number was actually given.
     whatsappConsent: Boolean(input.clientWhatsappConsent && input.clientPhoneE164?.trim()),
-  });
+  }, { origin: opts.origin });
 
   const slug = await uniqueEngagementSlug(input.companyName);
   const stage = input.stage ?? 'Pre-Incorporation';
@@ -227,7 +243,7 @@ export async function createProjectWithClient(
           )
         : {},
       complianceQuestionnaire: input.complianceQuestionnaire ?? {},
-    });
+    }, { origin: opts.origin });
 
     for (const leadId of resolvedLeadIds) {
       await ensureEngagementLead({

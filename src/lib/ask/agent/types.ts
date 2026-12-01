@@ -48,7 +48,8 @@ export interface AgentTool {
   definition: LlmTool;
   /** The registry name for an action tool (`tasks.create`); the tool name otherwise. */
   source: string;
-  run(input: Record<string, unknown>): Promise<AgentToolOutput>;
+  /** `call.turn` is the model turn that asked for this call, so the action tools can batch a turn's writes onto one card. */
+  run(input: Record<string, unknown>, call?: { turn: number }): Promise<AgentToolOutput>;
 }
 
 /** One step of a plan the agent shows before it changes anything. */
@@ -69,8 +70,19 @@ export interface AgentLoopState {
   messages: LlmMessage[];
   /** Model turns taken so far, across every invocation of the run. */
   turns: number;
-  /** Set while the run waits for a person: the tool call that made the card and the other results of that turn. */
-  pending: { toolUseId: string; changesetId: string; results: AgentToolResultBlock[] } | null;
+  /**
+   * Set while the run waits for a person: the tool call that made the card and the other results of
+   * that turn. `also` lists further calls of the turn that added rows to the same card, and `next`
+   * the turn's other cards, which the run waits on one after another (`resumeWithDecision`).
+   */
+  pending: {
+    toolUseId: string;
+    changesetId: string;
+    results: AgentToolResultBlock[];
+    line?: string;
+    also?: string[];
+    next?: Array<{ changesetId: string; toolUseIds: string[]; line: string }>;
+  } | null;
   /**
    * Set while the run waits for the person to Run, Edit or Cancel a plan with writes: the
    * `show_plan` call, the plan it showed and the other results of that turn. Absent on older rows.

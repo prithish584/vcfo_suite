@@ -31,6 +31,10 @@ vi.mock('@/db/repositories/ask-changesets', () => ({
   rowNeedsManager: (row: { target: { needsManager?: boolean } }) => row.target.needsManager === true,
 }));
 const audit = vi.fn();
+// The person's scope: a many-client card checks each row's client here.
+const reachable = new Map([['eng-1', 'db-eng-1'], ['eng-2', 'db-eng-2']]);
+const assertEngagementAccess = vi.fn(async (_ctx: AuthContext, id: string) => (reachable.has(id) ? { ok: true, dbId: reachable.get(id) } : { ok: false }));
+vi.mock('@/db/repositories/engagements', () => ({ assertEngagementAccess: (...a: [AuthContext, string]) => assertEngagementAccess(...a) }));
 vi.mock('@/db/repositories/audit-events', () => ({ recordAuditEvent: (...a: unknown[]) => audit(...a) }));
 
 const captureEdit = vi.fn(async (..._a: unknown[]) => 'mem-1');
@@ -238,6 +242,61 @@ describe('editChangesetRow', () => {
     await editChangesetRow(lead, 'cs-1', 'parent', 'yes');
     const child = updateRows.mock.calls[0]![2].find((u: { id: string }) => u.id === 'child');
     expect(child.patch).toMatchObject({ status: 'proposed', heldReason: null });
+  });
+});
+
+describe('a card for many clients (engagementId null)', () => {
+  const forClient = (id: string, engagementId: string) => makeRow(id, { target: { stepId: 'pre-15', fieldId: id, engagementId } });
+  const manyClients = (rows: ReturnType<typeof makeRow>[]) => {
+    const hash = setCard(rows);
+    (found as { changeset: { engagementId: string | null } }).changeset.engagementId = null;
+    return hash;
+  };
+
+  it('applies each row to its own client, checked once per client, with one audit line per client', async () => {
+    const hash = manyClients([forClient('a', 'eng-1'), forClient('b', 'eng-2'), forClient('c', 'eng-2')]);
+    const result = await decideChangeset(lead, 'cs-1', { contentHash: hash, accept: ['a', 'b', 'c'] });
+    expect(result).toEqual({ applied: 3, failed: 0, held: 0 });
+    expect(execute.mock.calls.map(([actx, input]) => [actx.engagementId, input.engagementId])).toEqual([
+      ['db-eng-1', 'eng-1'],
+      ['db-eng-2', 'eng-2'],
+      ['db-eng-2', 'eng-2'],
+    ]);
+    expect(assertEngagementAccess).toHaveBeenCalledTimes(2);
+    expect(setStatus.mock.calls[0]![2]).toBe('applied');
+    expect(audit.mock.calls.map(([, event]) => [event.engagementId, event.summary])).toEqual([
+      ['db-eng-1', 'Applied 1 change from an Ask VCFO card'],
+      ['db-eng-2', 'Applied 2 changes from an Ask VCFO card'],
+    ]);
+  });
+
+  it('refuses a row for a client outside the person\'s scope and still applies the others', async () => {
+    const hash = manyClients([forClient('a', 'eng-1'), forClient('x', 'eng-elsewhere')]);
+    const result = await decideChangeset(lead, 'cs-1', { contentHash: hash, accept: ['a', 'x'] });
+    expect(result).toEqual({ applied: 1, failed: 1, held: 0 });
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute.mock.calls[0]![1]).toMatchObject({ engagementId: 'eng-1' });
+    expect(updateRows.mock.calls.map(([, , updates]) => updates[0])).toContainEqual({ id: 'x', patch: { status: 'failed', error: 'That client is not available to you.' } });
+    expect(setStatus.mock.calls[0]![2]).toBe('partly_applied');
+    expect(audit).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a card made for one client to the scope read with the card, with no check per row', async () => {
+    const hash = setCard([forClient('a', 'eng-1-slug')]);
+    expect(await decideChangeset(lead, 'cs-1', { contentHash: hash, accept: ['a'] })).toEqual({ applied: 1, failed: 0, held: 0 });
+    expect(assertEngagementAccess).not.toHaveBeenCalled();
+    expect(execute.mock.calls[0]![0]).toMatchObject({ engagementId: 'eng-1' });
+  });
+
+  it('undoes each row as its own client and refuses one now outside the scope', async () => {
+    manyClients([
+      makeRow('a', { status: 'applied', undoData: { n: 1 }, target: { stepId: 'pre-15', fieldId: 'a', engagementId: 'eng-1' } }),
+      makeRow('x', { status: 'applied', undoData: { n: 2 }, target: { stepId: 'pre-15', fieldId: 'x', engagementId: 'eng-gone' } }),
+    ]);
+    const result = await undoChangeset(lead, 'cs-1');
+    expect(result).toEqual({ undone: 1, kept: ['x: That client is not available to you.'] });
+    expect(undo.mock.calls[0]![0]).toMatchObject({ engagementId: 'db-eng-1' });
+    expect(audit.mock.calls[0]![1]).toMatchObject({ engagementId: 'db-eng-1', action: 'ask.changeset.undone' });
   });
 });
 

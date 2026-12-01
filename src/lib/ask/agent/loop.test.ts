@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { LlmProvider, LlmRequest, LlmResult } from '@/lib/ask/provider';
-import { newLoopState, resumeWithDecision, runAgentTurns } from './loop';
+import { newLoopState, pendingCards, resumeWithDecision, runAgentTurns } from './loop';
 import type { AgentAnswerTool, AgentTool } from './types';
 
 const usage = { inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 };
@@ -69,17 +69,17 @@ describe('runAgentTurns', () => {
   });
 
   it('pauses at a write with the other results of the turn kept, and resumes with the decision', async () => {
+    vi.mocked(writeTool.run).mockClear();
     const provider = scripted([
       { model: 'mock', stopReason: 'tool_use', usage, content: [{ type: 'tool_use', id: 'r1', name: 'listThings', input: {} }, { type: 'tool_use', id: 'w1', name: 'do_tasks_create', input: {} }, { type: 'tool_use', id: 'w2', name: 'do_tasks_create', input: {} }] as never },
     ]);
     const first = await runAgentTurns({ ...base, provider, state: newLoopState('Make a task'), maxTurns: 5 });
     expect(first.outcome).toMatchObject({ kind: 'approval', changesetId: 'cs-1' });
     expect(first.state.pending?.toolUseId).toBe('w1');
-    // The read ran; the second write in the same turn was refused, one card at a time.
-    expect(first.state.pending?.results.map((r) => [r.tool_use_id, Boolean(r.is_error)])).toEqual([
-      ['r1', false],
-      ['w2', true],
-    ]);
+    // Both writes of the turn ran and put their rows on the same card; the read's result is kept.
+    expect(writeTool.run).toHaveBeenCalledTimes(2);
+    expect(first.state.pending?.also).toEqual(['w2']);
+    expect(first.state.pending?.results.map((r) => [r.tool_use_id, Boolean(r.is_error)])).toEqual([['r1', false]]);
     // A paused state does not call the model again.
     const again = await runAgentTurns({ ...base, provider, state: first.state, maxTurns: 5 });
     expect(again.outcome.kind).toBe('approval');
@@ -96,6 +96,41 @@ describe('runAgentTurns', () => {
     // Every tool_use of the paused turn has exactly one result.
     const ids = (lastUser.content as Array<{ tool_use_id: string }>).map((b) => b.tool_use_id).sort();
     expect(ids).toEqual(['r1', 'w1', 'w2']);
+  });
+
+  it('lets one turn prepare two cards, and waits on each in turn before the model reads both decisions', async () => {
+    let n = 0;
+    const cardTool: AgentTool = {
+      ...writeTool,
+      run: vi.fn(async () => {
+        n += 1;
+        return { content: '', approval: { changesetId: `cs-${n}`, line: `Card ${n}` } };
+      }),
+    };
+    const provider = scripted([
+      { model: 'mock', stopReason: 'tool_use', usage, content: [{ type: 'tool_use', id: 'w1', name: 'do_tasks_create', input: { engagementId: 'a' } }, { type: 'tool_use', id: 'w2', name: 'do_tasks_create', input: { engagementId: 'b' } }] as never },
+    ]);
+    const tools = [readTool, cardTool];
+    const first = await runAgentTurns({ ...base, tools, provider, state: newLoopState('A task for each client'), maxTurns: 5 });
+    expect(cardTool.run).toHaveBeenCalledTimes(2);
+    expect(first.outcome).toEqual({ kind: 'approval', changesetId: 'cs-1', line: 'Card 1' });
+    expect(pendingCards(first.state)).toEqual(['cs-1', 'cs-2']);
+
+    // The first decision moves the wait to the second card; the model is not asked yet.
+    const second = resumeWithDecision(first.state, 'Applied: 1.');
+    const waiting = await runAgentTurns({ ...base, tools, provider, state: second, maxTurns: 5 });
+    expect(waiting.outcome).toEqual({ kind: 'approval', changesetId: 'cs-2', line: 'Card 2' });
+    expect(provider.calls).toHaveLength(1);
+
+    const resumed = resumeWithDecision(second, 'Turned down.');
+    expect(resumed.pending).toBeNull();
+    const after = scripted([text('One task made, one turned down.')]);
+    await runAgentTurns({ ...base, tools, provider: after, state: resumed, maxTurns: 5 });
+    const results = after.calls[0]!.messages.at(-1)!.content as Array<{ tool_use_id: string; content: string }>;
+    expect(results.map((r) => [r.tool_use_id, r.content])).toEqual([
+      ['w1', 'Applied: 1.'],
+      ['w2', 'Turned down.'],
+    ]);
   });
 
   it('stops with over_budget when the run context refuses the call', async () => {

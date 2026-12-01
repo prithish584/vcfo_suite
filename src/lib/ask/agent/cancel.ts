@@ -5,13 +5,14 @@ import type { AnswerEnvelope } from '@/data/ask/schema';
 import { getAskChangesetForDecision, setAskChangesetStatus } from '@/db/repositories/ask-changesets';
 import { appendAskMessage } from '@/db/repositories/ask-messages';
 import { cancelAskRun } from '@/db/repositories/ask-runs';
+import { pendingCards } from './loop';
 import { ASK_AGENT_CANCELLED_EVENT, type AgentRunState } from './types';
 
 /**
  * A PERSON CANCELS THEIR AGENT RUN (Phase 4 controls, `src/lib/agent-runs/controls.ts`). It reuses the
  * run's own state path: the row moves to `cancelled` (and `updateAskRun` never moves a cancelled run
  * again), so `agentSegment` and `agentDecided` skip it. Then:
- *   - the card the run waits on, if any, expires, so nothing it prepared can still be applied;
+ *   - every card the run waits on, if any, expires, so nothing it prepared can still be applied;
  *   - the chat says the run stopped;
  *   - `ask/agent.cancelled` is sent, and the job's `cancelOn` stops the Inngest run at its next step,
  *     including while it waits for the card.
@@ -38,8 +39,7 @@ export async function cancelAgentRunByPerson(ctx: AuthContext, runId: string): P
   const before = await cancelAskRun(ctx, runId);
   if (!before) return 'not_open';
   const state = (before.state ?? {}) as unknown as Partial<AgentRunState>;
-  const pending = state.agent?.pending?.changesetId;
-  if (pending) await expireAgentCard(ctx, pending);
+  for (const changesetId of pendingCards(state.agent)) await expireAgentCard(ctx, changesetId);
   if (before.conversationId) {
     const answer: AnswerEnvelope = { line: AGENT_CANCELLED_COPY, citations: [], actions: [], origin: 'work', depth: 'normal' };
     await appendAskMessage(ctx, before.conversationId, { sender: 'assistant', text: answer.line, answer, origin: 'work', path: 'agent_run' }).catch(() => null);

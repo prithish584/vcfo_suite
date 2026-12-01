@@ -1,0 +1,199 @@
+import 'server-only';
+
+import { randomBytes } from 'node:crypto';
+import { z } from 'zod';
+import { recordAuditEvent } from '@/db/repositories/audit-events';
+import { createProjectWithClient, listEngagements } from '@/db/repositories/engagements';
+import { listInternOptions, listManagerOptions } from '@/db/repositories/profiles';
+import { companyNameSchema, companyTypeSchema, emailSchema, ownershipTypeSchema, parentIndianRelationshipSchema } from '@/lib/api/schemas';
+import { requestComplianceRegenerate } from '@/lib/compliance/regenerate-event';
+import { resolvePortalUrl, sendWelcomeEmail } from '@/lib/email/welcome-email';
+import { engagementDbId } from '@/lib/projects/legacy-engagement-ids';
+import { projectPathForRole } from '@/lib/projects/project-step-path';
+import type { RowCheck } from '@/lib/ask/changeset/types';
+import { jsonTarget, recheckOf, STAFF_ROLES } from '../shared';
+import { defineAction, type ActionContext, type ActionRecheck } from '../types';
+
+/**
+ * A new client and its project, created from chat after the person accepts the card (SPEC Changes 6,
+ * item 2.3). It is the same `createProjectWithClient` the Create project form calls, with the
+ * `ask_card` origin, which also admits a project lead (who then leads the project under the manager
+ * they report to). The client's email is the row's value, so the person can correct it on the card.
+ * The welcome email is off unless the card says it goes; with it off, the client signs in later with
+ * a reset or a resent welcome, because the password made here is never stored or shown.
+ */
+export const createInput = z.object({
+  companyName: companyNameSchema,
+  /** Foreign or Indian parent. A foreign subsidiary is the firm's usual client. */
+  companyType: companyTypeSchema.default('foreign'),
+  ownershipType: ownershipTypeSchema.default('subsidiary'),
+  /** Only for an Indian subsidiary (domestic + subsidiary). */
+  parentIndianRelationship: parentIndianRelationshipSchema.optional(),
+  /** The client contact's name; the company name when not given. */
+  clientName: z.string().trim().max(120).optional(),
+  /** The project lead, by name, email or id. Admins and managers name one; a project lead leads it themselves. */
+  lead: z.string().trim().min(1).max(200).optional(),
+  /** The project manager, by name, email or id. A manager manages it themselves; a lead's manager is the one they report to. */
+  manager: z.string().trim().min(1).max(200).optional(),
+  /** Send the welcome email with the sign-in details. Off unless the person asked for it. */
+  sendWelcomeEmail: z.boolean().default(false),
+  /** The client's email, which becomes their sign-in. */
+  value: emailSchema,
+});
+export type CreateInput = z.infer<typeof createInput>;
+
+type Person = { id: string; profileId?: string; name: string; email: string };
+
+/** A name, email or id matched once, ignoring case; null when none or more than one match. */
+export function pickPerson(people: readonly Person[], key: string | undefined): Person | null {
+  const q = key?.trim().toLowerCase();
+  if (!q) return null;
+  const exact = people.filter((p) => p.id.toLowerCase() === q || p.profileId?.toLowerCase() === q || p.email.toLowerCase() === q);
+  if (exact.length === 1) return exact[0]!;
+  const named = people.filter((p) => p.name.toLowerCase() === q || p.name.toLowerCase().includes(q));
+  return named.length === 1 ? named[0]! : null;
+}
+
+interface Team {
+  leadId?: string;
+  managerId?: string;
+  leadLabel: string;
+  managerLabel: string;
+  checks: RowCheck[];
+}
+
+/** Who leads and manages the new project, read through the same pickers the form uses. */
+async function resolveTeam(actx: ActionContext, input: CreateInput): Promise<Team> {
+  const role = actx.auth.role;
+  if (role === 'intern') {
+    return { leadLabel: 'you', managerLabel: 'the manager you report to', checks: [{ rule: 'team', ok: true }] };
+  }
+  const checks: RowCheck[] = [];
+  const leads = await listInternOptions(actx.auth).catch(() => [] as Person[]);
+  const lead = pickPerson(leads, input.lead);
+  if (!lead) checks.push({ rule: 'lead', ok: false, message: input.lead ? `No single project lead matches "${input.lead}".` : 'Name the project lead.' });
+  const manager: Person | null =
+    role === 'manager' ? { id: actx.auth.userId, name: 'you', email: actx.auth.email } : pickPerson(await listManagerOptions(actx.auth).catch(() => [] as Person[]), input.manager);
+  if (!manager) checks.push({ rule: 'manager', ok: false, message: input.manager ? `No single manager matches "${input.manager}".` : 'Name the project manager.' });
+  if (checks.length === 0) checks.push({ rule: 'team', ok: true });
+  return { leadId: lead?.id, managerId: manager?.id, leadLabel: lead?.name ?? '—', managerLabel: manager?.name ?? '—', checks };
+}
+
+async function check(actx: ActionContext, input: CreateInput): Promise<ActionRecheck & { team: Team }> {
+  const team = await resolveTeam(actx, input);
+  const name = input.companyName.trim().toLowerCase();
+  const existing = (await listEngagements(actx.auth)).some((e) => !e.deletedAt && e.companyName.trim().toLowerCase() === name);
+  const indianSubsidiary = input.ownershipType === 'subsidiary' && input.companyType === 'domestic';
+  const checks: RowCheck[] = [
+    existing ? { rule: 'duplicate', ok: false, message: `${input.companyName} is already a client.` } : { rule: 'duplicate', ok: true },
+    indianSubsidiary && !input.parentIndianRelationship
+      ? { rule: 'parent', ok: false, message: 'Say whether the Indian parent invests or lends its name only.' }
+      : { rule: 'parent', ok: true },
+    ...team.checks,
+  ];
+  const kind = input.ownershipType === 'independent' ? 'standalone company' : `${input.companyType} subsidiary`;
+  const shown = [
+    input.value,
+    `${input.companyName} (${kind})`,
+    `led by ${team.leadLabel}, managed by ${team.managerLabel}`,
+    input.sendWelcomeEmail ? 'welcome email goes' : 'no welcome email',
+  ].join(' · ');
+  return { ...recheckOf(checks, { oldValue: '', value: input.value, displayOld: '', displayNew: shown }), team };
+}
+
+export const createProjectWithClientAction = defineAction({
+  name: 'clients.createProjectWithClient',
+  description:
+    'Create a new client and its incorporation project (the client portal sign-in and the project), for a company that is not a client yet. The value is the client contact\'s email. Name the project lead and, for an admin, the manager. Leave sendWelcomeEmail false unless the person asked for the welcome email.',
+  capability: 'Create a new client and project',
+  input: createInput,
+  tier: 'T2',
+  roles: STAFF_ROLES,
+  async preview(actx, input) {
+    const { value: _value, ...target } = input;
+    const { team: _team, ...checked } = await check(actx, input);
+    return {
+      title: `New client ${input.companyName}`,
+      tier: 'T2',
+      // A new client has no project yet, so the card is not tied to one.
+      engagementId: null,
+      rows: [
+        {
+          action: 'clients.createProjectWithClient',
+          target: jsonTarget(target),
+          label: `Client email for ${input.companyName}`,
+          oldValue: '',
+          newValue: checked.value,
+          displayOld: '',
+          displayNew: checked.displayNew,
+          sensitive: false,
+          source: { kind: 'message' },
+          checks: checked.checks,
+          ...(checked.heldReason ? { heldReason: checked.heldReason } : {}),
+        },
+      ],
+    };
+  },
+  async recheck(actx, input) {
+    const { team: _team, ...checked } = await check(actx, input);
+    return checked;
+  },
+  async execute(actx, input) {
+    const { team, canApply, heldReason } = await check(actx, input);
+    if (!canApply) return { ok: false, error: heldReason ?? 'A check failed.' };
+    // Never stored or shown; the welcome email carries it, or the client resets it later.
+    const password = randomBytes(18).toString('base64url');
+    let created: Awaited<ReturnType<typeof createProjectWithClient>>;
+    try {
+      created = await createProjectWithClient(
+        actx.auth,
+        {
+          companyName: input.companyName,
+          companyType: input.companyType,
+          ownershipType: input.ownershipType,
+          parentIndianRelationship: input.parentIndianRelationship ?? null,
+          clientEmail: input.value,
+          clientPassword: password,
+          clientName: input.clientName,
+          ...(team.leadId ? { internIds: [team.leadId] } : {}),
+          ...(team.managerId ? { managerId: team.managerId } : {}),
+        },
+        { origin: 'ask_card' },
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (message === 'email_already_registered') return { ok: false, error: 'That email already has an account. Change the email on the card.' };
+      if (message.includes('managerId')) return { ok: false, error: 'The project needs a manager. Name one and prepare it again.' };
+      if (message.includes('internId')) return { ok: false, error: 'The project needs a project lead. Name one and prepare it again.' };
+      throw error;
+    }
+    const engagement = created.engagement;
+    // Every statutory compliance applies to a new company until its questionnaire says otherwise.
+    await requestComplianceRegenerate(engagementDbId(engagement.id));
+    let welcome = 'No welcome email was sent.';
+    if (input.sendWelcomeEmail) {
+      const sent = await sendWelcomeEmail({
+        clientEmail: input.value,
+        clientName: input.clientName?.trim() || input.companyName.trim(),
+        companyName: input.companyName.trim(),
+        stage: engagement.stage,
+        health: engagement.health,
+        createdAt: engagement.createdAt,
+        clientPassword: password,
+        engagementProgressCc: [],
+        managerName: actx.auth.name,
+        managerEmail: actx.auth.email,
+        portalUrl: resolvePortalUrl(),
+      }).catch((error: unknown) => ({ ok: false as const, error: error instanceof Error ? error.message : 'failed' }));
+      welcome = sent.ok ? `The welcome email went to ${input.value}.` : 'The welcome email could not be sent; resend it from the project.';
+    }
+    await recordAuditEvent(actx.auth, {
+      engagementId: engagement.id,
+      action: 'engagement.create',
+      summary: `Created project ${engagement.companyName}`,
+      metadata: { via: 'ask', clientId: created.clientId, clientUserId: created.clientUserId, welcomeEmailRequested: input.sendWelcomeEmail },
+      result: 'ok',
+    });
+    return { ok: true, summary: `Created the client ${engagement.companyName} and its project. ${welcome}`, href: projectPathForRole(actx.auth.role, engagement) };
+  },
+});

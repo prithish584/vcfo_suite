@@ -21,6 +21,7 @@ import { systemGetWhatsAppGatePrefs } from '@/db/repositories/notification-prefs
 import type { WhatsAppGatePrefs } from '@/lib/notify/prefs-gate';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
 import { assertNotDemo } from '@/lib/demo-logins';
+import { mayCreateProject, type CreateProjectOrigin } from '@/lib/projects/create-project-scope';
 import { generateTotpSecret, otpauthUri } from '@/lib/totp/totp';
 import { encryptTotpSecret, reencryptTotpSecret } from '@/lib/totp/secret-box';
 import { checkTotpCode } from '@/lib/totp/check';
@@ -189,9 +190,11 @@ function generateClientId(): string {
 export async function createClientProfile(
   ctx: AuthContext,
   input: CreateClientProfileInput,
+  opts: { origin?: CreateProjectOrigin } = {},
 ): Promise<CreateClientProfileResult> {
   assertNotDemo(ctx, 'createClientProfile');
-  if (!isAdminOrManager(ctx.role)) {
+  // A project lead only through an accepted Ask VCFO card (`createProjectWithClient`).
+  if (!isAdminOrManager(ctx.role) && !mayCreateProject(ctx.role, opts.origin)) {
     throw new Error('Only admins or managers may create client accounts');
   }
 
