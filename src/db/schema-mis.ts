@@ -186,6 +186,8 @@ export type MisUploadStats = {
   hours?: number;
   columns?: number;
   warnings?: string[];
+  /** Where the file came from: picked by a person (`upload`) or fetched by Sync from Zoho (`zoho`). */
+  source?: 'upload' | 'zoho';
 };
 
 export const misUploads = pgTable(

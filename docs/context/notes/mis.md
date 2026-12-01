@@ -75,6 +75,12 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
 - The salaries sheet export holds each person's pay, so it is for the book's manager and the
   firm-wide admins only (403 `manager_only`). Editors see totals only everywhere.
 
+## Two ways in for the entomo sheet
+
+- The Uploads tab has **Upload sheet (entomo)** and **Sync from Zoho** on the entomo card; the empty Dashboard links there.
+- Sync calls `POST /api/mis/books/:id/months/:month/zoho-sync`, which runs `syncTimesheetFromZoho` (`src/lib/mis/sources/zoho.ts`) and stages the sheet as an upload marked `source: 'zoho'`. The file list says "From Zoho" or "Uploaded", and the card shows the last sync this month.
+- Until a book has `settings.zohoTimesheet`, Sync answers 409 `zoho_not_set_up` and the card says to upload the sheet for now. The owner will say where the sheet lives in Zoho; then write the reader for that kind in `READERS` (and add the Zoho read scope it needs in `src/lib/integrations/zoho/oauth.ts`, which means everyone reconnects Zoho once).
+
 ## Who can use MIS (the MIS team)
 
 - Access follows the app role: firm-wide admins manage every book, a manager the books they started, anyone named in `mis_book_editors` that book only.

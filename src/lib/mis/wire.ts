@@ -13,7 +13,7 @@ export type UploadDto = {
   fileName: string;
   sheetName: string | null;
   status: 'staged' | 'applied' | 'discarded';
-  stats: { rows: number; periodText?: string | null; sheetName?: string | null; debit?: number; credit?: number; gross?: number; hours?: number; columns?: number };
+  stats: { rows: number; periodText?: string | null; sheetName?: string | null; debit?: number; credit?: number; gross?: number; hours?: number; columns?: number; source?: 'upload' | 'zoho' };
   createdAt: string;
   appliedAt: string | null;
 };

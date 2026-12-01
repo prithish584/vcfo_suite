@@ -4,6 +4,7 @@ import { DashDonutChart, DashWaterfall } from '@/components/charts';
 import { DashDataTable, type DashColumn } from '@/components/dash/DashDataTable';
 import { DashSection } from '@/components/dash/DashSection';
 import { StatCard } from '@/components/dash/StatCard';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useDraftMonth } from '@/hooks/use-mis';
 import type { LineRow, MisSnapshot } from '@/lib/mis/model';
@@ -148,7 +149,7 @@ export function DashboardView({ snapshot, lineName }: { snapshot: MisSnapshot; l
   );
 }
 
-export function DashboardTab({ bookId, month }: { bookId: string; month: string }) {
+export function DashboardTab({ bookId, month, onOpenUploads }: { bookId: string; month: string; onOpenUploads?: () => void }) {
   const draft = useDraftMonth(bookId, month);
   const snap = draft.data?.snapshot;
   const lineName = (id: string) => snap?.serviceLines.find((l) => l.id === id)?.name ?? (id === 'unassigned' ? 'No line yet' : id);
@@ -157,7 +158,10 @@ export function DashboardTab({ bookId, month }: { bookId: string; month: string 
       {snap && draft.data?.uploads.tb ? (
         <DashboardView snapshot={snap} lineName={lineName} />
       ) : draft.isLoading ? null : (
-        <EmptyState title={`No trial balance applied for ${monthLabel(month)}. Upload it on the Uploads tab.`} />
+        <EmptyState
+          title={`No trial balance applied for ${monthLabel(month)}. Upload the files, or sync the entomo sheet from Zoho, on the Uploads tab.`}
+          action={onOpenUploads ? <Button onClick={onOpenUploads}>Upload sheet or sync from Zoho</Button> : undefined}
+        />
       )}
       <div className="grid gap-4 lg:grid-cols-2">
         <OhAllocCard bookId={bookId} month={month} />
