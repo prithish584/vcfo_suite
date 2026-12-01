@@ -16,6 +16,7 @@ const ERROR_TEXT: Record<string, string> = {
   Forbidden: 'Your role cannot open MIS.',
   manager_only: "Only the MIS's manager (or an admin) can do this.",
   admin_only: 'Only an admin can do this.',
+  bad_source: 'Choose whether the file is an entomo upload or a Zoho export.',
   zoho_not_set_up: 'Zoho is not set up for this client yet. Upload the entomo sheet for now.',
   zoho_source_not_ready: 'Sync from Zoho is not ready for this client yet. Upload the entomo sheet for now.',
   bad_month: 'Pick a month.',
@@ -234,12 +235,13 @@ export function useMisActions(bookId: string, month: string) {
   const uploadsKey = misKeys.uploads(bookId, month);
 
   const upload = useMutation({
-    mutationFn: (input: { kind: 'tb' | 'timesheet'; file: File; month?: string; sheet?: string }) => {
+    mutationFn: (input: { kind: 'tb' | 'timesheet'; file: File; month?: string; sheet?: string; source?: 'upload' | 'zoho' }) => {
       const fd = new FormData();
       fd.set('file', input.file);
       fd.set('kind', input.kind);
       if (input.month) fd.set('month', input.month);
       if (input.sheet) fd.set('sheet', input.sheet);
+      if (input.source) fd.set('source', input.source);
       return misCall<StagedUploadDto>(`/api/mis/books/${bookId}/uploads`, { method: 'POST', body: fd });
     },
     onSuccess: () => refresh(uploadsKey),

@@ -16,7 +16,6 @@ import { closingMonth, monthLabel } from './format';
 import { MIS_TABS, type MisTab } from './tabs';
 import { EmployeesTab } from './employees/EmployeesTab';
 import { SalariesTab } from './salaries/SalariesTab';
-import { UploadsTab } from './uploads/UploadsTab';
 import { PublishBar } from './PublishBar';
 import { TeamDialog } from './team/TeamDialog';
 import { SentTab } from './sent/SentTab';
@@ -25,7 +24,8 @@ import { VersionsTab } from './versions/VersionsTab';
 /**
  * The MIS page (docs/specs/mis/PLAN.md, section 6; wireframe 1). One client book and one month at a
  * time: pick the client and the month, then work through the tabs. The book, the month and the tab
- * live in the address (`?book=&month=&tab=`) so a link opens the same view.
+ * live in the address (`?book=&month=&tab=`) so a link opens the same view; a tab that is not in the
+ * list (an old `?tab=uploads` link) opens the Dashboard, where the uploads now sit.
  */
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -105,14 +105,14 @@ export function MisManager({ shellBase }: { shellBase: string }) {
 
       <SpectrumTabs label="MIS" variant="underline" items={MIS_TABS} value={tab} onChange={(k) => go({ tab: k })} />
 
-      {bookId ? <TabBody tab={tab} bookId={bookId} month={month} onOpenMonth={(m) => go({ month: m })} onOpenUploads={() => go({ tab: 'uploads' })} /> : null}
+      {bookId ? <TabBody tab={tab} bookId={bookId} month={month} onOpenMonth={(m) => go({ month: m })} /> : null}
       <NewBookDialog open={creating} onOpenChange={setCreating} onCreated={(id) => go({ book: id })} />
       <TeamDialog open={team} onOpenChange={setTeam} />
     </div>
   );
 }
 
-function TabBody({ tab, bookId, month, onOpenMonth, onOpenUploads }: { tab: MisTab; bookId: string; month: string; onOpenMonth: (m: string) => void; onOpenUploads: () => void }) {
+function TabBody({ tab, bookId, month, onOpenMonth }: { tab: MisTab; bookId: string; month: string; onOpenMonth: (m: string) => void }) {
   switch (tab) {
     case 'salaries':
       return <SalariesTab bookId={bookId} month={month} />;
@@ -122,10 +122,8 @@ function TabBody({ tab, bookId, month, onOpenMonth, onOpenUploads }: { tab: MisT
       return <VersionsTab bookId={bookId} month={month} />;
     case 'sent':
       return <SentTab bookId={bookId} month={month} />;
-    case 'uploads':
-      return <UploadsTab bookId={bookId} month={month} onOpenMonth={onOpenMonth} />;
     default:
-      return <DashboardTab bookId={bookId} month={month} onOpenUploads={onOpenUploads} />;
+      return <DashboardTab bookId={bookId} month={month} onOpenMonth={onOpenMonth} />;
   }
 }
 

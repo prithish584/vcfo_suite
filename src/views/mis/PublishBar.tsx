@@ -48,8 +48,8 @@ export function PublishBar({ bookId, month }: { bookId: string; month: string })
         </Button>
       ) : null}
       {latest ? (
-        <a className="text-[12.5px] font-medium text-brand-text underline-offset-2 hover:underline" href={`/api/mis/books/${bookId}/export?kind=pack&version=${latest.id}`}>
-          Excel pack
+        <a className="text-[12.5px] font-medium text-brand-text underline-offset-2 hover:underline" href={`/api/mis/books/${bookId}/export?kind=report&version=${latest.id}`}>
+          Excel report
         </a>
       ) : null}
       {why && d.manages ? <span className="text-[12.5px] text-ink-muted">{why}</span> : null}

@@ -5,8 +5,10 @@ import { denied, guardMis, MAX_FILE_BYTES, misError, month, type RouteContext } 
 /**
  * GET  /api/mis/books/:id/uploads?month=YYYY-MM — the month's uploads, newest first.
  * POST /api/mis/books/:id/uploads — multipart: `file` (xlsx, at most 10 MB), `kind` (tb | timesheet),
- *      and optionally `month` (YYYY-MM; otherwise read from the file) and `sheet` (timesheet sheet name).
- *      The file is kept as uploaded and staged; Apply makes it the month's file.
+ *      and optionally `month` (YYYY-MM; otherwise read from the file), `sheet` (timesheet sheet name)
+ *      and `source` (upload | zoho; a timesheet exported from Zoho by hand is `zoho`, and a trial
+ *      balance is always `upload`). The file is kept as uploaded and staged; Apply makes it the
+ *      month's file.
  */
 export async function GET(request: Request, context: RouteContext) {
   const guard = await guardMis();
@@ -30,6 +32,8 @@ export async function POST(request: Request, context: RouteContext) {
   if (!(file instanceof File)) return NextResponse.json({ error: 'file_required' }, { status: 400 });
   if (file.size > MAX_FILE_BYTES) return NextResponse.json({ error: 'too_large' }, { status: 400 });
   if (kind !== 'tb' && kind !== 'timesheet') return NextResponse.json({ error: 'bad_kind' }, { status: 400 });
+  const source = String(form?.get('source') ?? '').trim() || undefined;
+  if (source !== undefined && source !== 'upload' && !(source === 'zoho' && kind === 'timesheet')) return NextResponse.json({ error: 'bad_source' }, { status: 400 });
   const monthField = String(form?.get('month') ?? '').trim();
   const sheet = String(form?.get('sheet') ?? '').trim() || undefined;
   try {
@@ -38,7 +42,7 @@ export async function POST(request: Request, context: RouteContext) {
     const staged =
       kind === 'tb'
         ? await stageTbUpload(guard.ctx, id, { fileName: file.name, bytes, month: m })
-        : await stageTimesheetUpload(guard.ctx, id, { fileName: file.name, bytes, month: m, sheet });
+        : await stageTimesheetUpload(guard.ctx, id, { fileName: file.name, bytes, month: m, sheet, source: source as 'upload' | 'zoho' | undefined });
     return NextResponse.json(staged, { status: 201 });
   } catch (e) {
     return misError(e);

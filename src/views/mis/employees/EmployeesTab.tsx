@@ -1,18 +1,22 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { Plus, Upload, X } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ListOrdered, Plus, Upload, X } from 'lucide-react';
 import { DashDataTable, type DashColumn } from '@/components/dash/DashDataTable';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { FilterSelect } from '@/components/ui/native-select';
 import { Chip } from '@/components/ui/spectrum-chip';
-import { useDraftMonth, useMisActions, useMisEmployees, useMisSetup } from '@/hooks/use-mis';
+import { misKeys, useDraftMonth, useMisActions, useMisEmployees, useMisSetup } from '@/hooks/use-mis';
 import type { ServiceLine } from '@/lib/mis/model';
 import type { EmployeeDto } from '@/lib/mis/wire';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import { monthLabel } from '../format';
 import { INPUT, LABEL } from '../ui';
+import { LineNeededCard } from './LineNeededCard';
+import { lineLabel } from './lines';
+import { ServiceLinesDialog } from './ServiceLinesDialog';
 
 /**
  * The Employees tab (docs/specs/mis/WIREFRAMES.md, section 4): the employee master that replaces the
@@ -20,23 +24,28 @@ import { INPUT, LABEL } from '../ui';
  * a move to another line asks from which month, so earlier months keep the old line. Importing the
  * sheet brings the list in line with it: new people are added, changes are recorded, and anyone not
  * in the sheet is marked as left (owner, 1 Dec 2026). People who left sit in their own group behind
- * "Show people who left".
+ * "Show people who left". The sheet gives no service line for a new person, so every active person
+ * without one is asked for in the "Service line needed" card at the top, and the lines themselves are
+ * named once in the Service lines dialog (owner, 1 Dec 2026).
  */
 export function EmployeesTab({ bookId, month }: { bookId: string; month: string }) {
   const employees = useMisEmployees(bookId);
   const setup = useMisSetup(bookId);
   const draft = useDraftMonth(bookId, month);
   const actions = useMisActions(bookId, month);
+  const qc = useQueryClient();
   const [q, setQ] = useState('');
   const [line, setLine] = useState('');
   const [dept, setDept] = useState('');
   const [editing, setEditing] = useState<EmployeeDto | 'new' | null>(null);
   const [showLeft, setShowLeft] = useState(false);
+  const [editingLines, setEditingLines] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const lines = setup.data?.serviceLines ?? [];
-  const lineName = (id: string | null) => lines.find((l) => l.id === id)?.name ?? null;
+  const lineName = (id: string | null) => lineLabel(lines.find((l) => l.id === id));
   const all = useMemo(() => employees.data ?? [], [employees.data]);
+  const needLine = all.filter((e) => e.active && !e.serviceLineId);
   const depts = useMemo(() => [...new Set(all.map((e) => e.department).filter(Boolean) as string[])].sort(), [all]);
   const matches = all.filter(
     (e) =>
@@ -67,9 +76,11 @@ export function EmployeesTab({ bookId, month }: { bookId: string; month: string 
 
   return (
     <div className="flex flex-col gap-3">
+      {needLine.length && setup.data ? <LineNeededCard bookId={bookId} month={month} people={needLine} lines={lines} /> : null}
+
       <div className="flex flex-wrap items-center gap-2">
         <input aria-label="Search employees" placeholder="Search name, ID or alias" className={`${INPUT} max-w-xs`} value={q} onChange={(e) => setQ(e.target.value)} />
-        <FilterSelect aria-label="Service line" value={line} onChange={(e) => setLine(e.target.value)} options={[{ value: '', label: 'All lines' }, ...lines.map((l) => ({ value: l.id, label: l.name })), { value: 'none', label: 'No line yet' }]} />
+        <FilterSelect aria-label="Service line" value={line} onChange={(e) => setLine(e.target.value)} options={[{ value: '', label: 'All lines' }, ...lines.map((l) => ({ value: l.id, label: lineLabel(l) ?? l.code })), { value: 'none', label: 'No line yet' }]} />
         {depts.length > 1 ? <FilterSelect aria-label="Department" value={dept} onChange={(e) => setDept(e.target.value)} options={[{ value: '', label: 'All departments' }, ...depts.map((d) => ({ value: d, label: d }))]} /> : null}
         <span className="ml-auto" />
         {draft.data?.manages ? (
@@ -84,19 +95,25 @@ export function EmployeesTab({ bookId, month }: { bookId: string; month: string 
                 const f = e.target.files?.[0];
                 e.target.value = '';
                 if (!f) return;
+                const before = new Set(all.map((p) => p.id));
                 actions.importAlloc.mutate(
                   { file: f, fromMonth: month },
                   {
-                    onSuccess: (r) =>
+                    onSuccess: (r) => {
+                      // The mutation refetches the master before this runs, so the new people are in the cache.
+                      const after = qc.getQueryData<EmployeeDto[]>(misKeys.employees(bookId)) ?? [];
+                      const newWithoutLine = after.filter((p) => p.active && !p.serviceLineId && !before.has(p.id)).length;
                       toastSuccess(
                         [`${r.created} added`, `${r.updated} updated`, r.left ? `${r.left} marked as left` : null, r.rejoined ? `${r.rejoined} back again` : null].filter(Boolean).join(', '),
                         [
+                          newWithoutLine ? (newWithoutLine === 1 ? '1 new person needs a service line' : `${newWithoutLine} new people need a service line`) : null,
                           r.leftNames.length ? `Not in the sheet, so marked as left from ${monthLabel(month)}: ${r.leftNames.join(', ')}` : null,
                           r.unassignedCategories.length ? `No service line yet for: ${r.unassignedCategories.join(', ')}` : null,
                         ]
                           .filter(Boolean)
                           .join(' · ') || undefined,
-                      ),
+                      );
+                    },
                     onError: (err) => toastError('Could not import the sheet', err.message),
                   },
                 );
@@ -104,6 +121,9 @@ export function EmployeesTab({ bookId, month }: { bookId: string; month: string 
             />
             <Button variant="secondary" size="sm" disabled={actions.importAlloc.isPending} onClick={() => fileInput.current?.click()}>
               <Upload className="h-4 w-4" /> Import &ldquo;Sevice Line Alloc&rdquo;
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => setEditingLines(true)}>
+              <ListOrdered className="h-4 w-4" /> Service lines
             </Button>
           </>
         ) : null}
@@ -153,6 +173,7 @@ export function EmployeesTab({ bookId, month }: { bookId: string; month: string 
         </div>
       ) : null}
 
+      {editingLines ? <ServiceLinesDialog bookId={bookId} lines={lines} onClose={() => setEditingLines(false)} /> : null}
       {editing ? <EmployeeDialog bookId={bookId} month={month} lines={lines} employee={editing === 'new' ? null : editing} onClose={() => setEditing(null)} /> : null}
     </div>
   );
@@ -237,7 +258,7 @@ function EmployeeDialog({ bookId, month, lines, employee, onClose }: { bookId: s
             <option value="">Not decided yet</option>
             {lines.map((l) => (
               <option key={l.id} value={l.id}>
-                {l.name}
+                {lineLabel(l)}
               </option>
             ))}
           </select>

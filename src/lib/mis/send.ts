@@ -3,9 +3,8 @@ import 'server-only';
 import { finishMisSend } from '@/db/repositories/mis';
 import { sendMailViaOutlook } from '@/db/repositories/outlook-connections';
 import type { AuthContext } from '@/auth/guards';
-import { monthLabel } from './format';
 import type { EmailRecipient, MisSnapshot } from './model';
-import { misPackWorkbook } from './xlsx';
+import { misReportWorkbook, reportFileName } from './report/workbook';
 
 /**
  * MIS — sends one email from the sender's own Outlook after the route has answered (PLAN section 6,
@@ -16,15 +15,12 @@ import { misPackWorkbook } from './xlsx';
 
 export const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
-export function packFileName(s: MisSnapshot): string {
-  return `MIS ${s.orgName.replace(/[\\/:*?"<>|]+/g, ' ').trim()} ${monthLabel(s.month)}.xlsx`;
-}
-
 export type MisMail = { to: EmailRecipient[]; cc: EmailRecipient[]; bcc: EmailRecipient[]; subject: string; html: string; text: string; attachPack: boolean };
 
 export async function deliverMisSend(ctx: AuthContext, sendId: string, snapshot: MisSnapshot, mail: MisMail): Promise<void> {
   try {
-    const attachments = mail.attachPack ? [{ name: packFileName(snapshot), contentType: XLSX_TYPE, contentBase64: Buffer.from(await misPackWorkbook(snapshot)).toString('base64') }] : undefined;
+    // The designed report, never with per-person salaries: those are only in a manager's own download.
+    const attachments = mail.attachPack ? [{ name: reportFileName(snapshot), contentType: XLSX_TYPE, contentBase64: Buffer.from(await misReportWorkbook(snapshot)).toString('base64') }] : undefined;
     await sendMailViaOutlook(ctx, {
       to: mail.to.map((r) => r.email),
       cc: mail.cc.map((r) => r.email),

@@ -1,0 +1,239 @@
+import { hex } from './palette';
+
+/**
+ * MIS report — native Excel chart parts (DrawingML `c:chartSpace`), written as plain XML strings: a line
+ * chart, a clustered bar or column chart, and a doughnut.
+ *
+ * exceljs cannot write charts, so the report workbook is written by exceljs first and these parts
+ * are added to the .xlsx afterwards (`inject.ts`). Each chart points at real cell ranges, such as
+ * `'Summary'!$C$20:$C$27`, so it follows the cells when someone edits them. Each range also carries
+ * a cache of the values (`c:strCache`, `c:numCache`), so the chart draws as soon as the file opens,
+ * before Excel or LibreOffice recalculates anything.
+ *
+ * Everything here is pure: a spec in, a string out.
+ */
+
+/** A rectangular run of cells in one column, 1-based (column 1 is A). */
+export type CellRange = { sheet: string; col: number; firstRow: number; lastRow: number };
+
+export type ChartSeries = {
+  /** The series name, shown in the legend. */
+  name: string;
+  /** The cell that holds the name, when there is one. */
+  nameCell?: { sheet: string; col: number; row: number };
+  values: Array<number | null>;
+  valuesRef: CellRange;
+  /** Hex colour without the hash, such as "635BFF". */
+  color?: string;
+  /**
+   * Per-point look on a line chart: `line` colours the segment that ends at this point (so a fall
+   * can be red and a rise green), `hollow` draws a white marker ringed in `marker`.
+   */
+  points?: Array<{ idx: number; line?: string; marker?: string; hollow?: boolean }>;
+};
+
+type Common = {
+  title: string;
+  categories: string[];
+  categoriesRef: CellRange;
+  series: ChartSeries[];
+  /** Excel number format for the value axis and the data labels. */
+  numFmt?: string;
+  /** Show the legend (default true for several series, false for one). */
+  legend?: boolean;
+};
+
+export type LineSpec = Common & { markers?: boolean; dataLabels?: boolean };
+export type BarSpec = Common & {
+  /** `col` draws vertical columns, `bar` horizontal bars. */
+  dir: 'col' | 'bar';
+  dataLabels?: boolean;
+  /** Draw the first category at the top of a horizontal bar chart, as the table reads. */
+  topDown?: boolean;
+};
+export type DoughnutSpec = Common & {
+  /** One colour per slice; the palette repeats when there are more slices. */
+  colors?: string[];
+  /** Show each slice's share as a label (default true). */
+  percentLabels?: boolean;
+};
+
+/** The report's chart palette: the app's data-1..6 colours (`docs/design/design-tokens.json`), then the brand. */
+export const CHART_COLORS = [hex('data-1'), hex('data-2'), hex('data-3'), hex('data-4'), hex('data-5'), hex('data-6'), hex('brand')];
+
+const FONT = 'Roboto';
+const INK = hex('ink');
+const MUTED = hex('ink-muted');
+const GRID = hex('line');
+
+export function escapeXml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+}
+
+/** 1 → A, 27 → AA. */
+export function colLetter(col: number): string {
+  let n = col;
+  let s = '';
+  while (n > 0) {
+    const r = (n - 1) % 26;
+    s = String.fromCharCode(65 + r) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
+/** The sheet name as a formula needs it: always quoted, with inner quotes doubled. */
+export function sheetRef(sheet: string): string {
+  return `'${sheet.replace(/'/g, "''")}'`;
+}
+
+/** `'Summary'!$C$20:$C$27`. */
+export function rangeRef(r: CellRange): string {
+  const c = colLetter(r.col);
+  return `${sheetRef(r.sheet)}!$${c}$${r.firstRow}:$${c}$${r.lastRow}`;
+}
+
+/** `'Summary'!$C$19`. */
+export function cellRef(sheet: string, col: number, row: number): string {
+  return `${sheetRef(sheet)}!$${colLetter(col)}$${row}`;
+}
+
+const num = (n: number) => (Number.isFinite(n) ? String(Math.round(n * 1e6) / 1e6) : '0');
+
+function strRef(ref: string, items: string[]): string {
+  const pts = items.map((v, i) => `<c:pt idx="${i}"><c:v>${escapeXml(v)}</c:v></c:pt>`).join('');
+  return `<c:strRef><c:f>${escapeXml(ref)}</c:f><c:strCache><c:ptCount val="${items.length}"/>${pts}</c:strCache></c:strRef>`;
+}
+
+function numRef(ref: string, values: Array<number | null>, fmt: string): string {
+  // A blank cell has no point in the cache, which is how Excel writes it too.
+  const pts = values.map((v, i) => (v === null || !Number.isFinite(v) ? '' : `<c:pt idx="${i}"><c:v>${num(v)}</c:v></c:pt>`)).join('');
+  return `<c:numRef><c:f>${escapeXml(ref)}</c:f><c:numCache><c:formatCode>${escapeXml(fmt)}</c:formatCode><c:ptCount val="${values.length}"/>${pts}</c:numCache></c:numRef>`;
+}
+
+function seriesName(s: ChartSeries): string {
+  if (s.nameCell) return `<c:tx>${strRef(cellRef(s.nameCell.sheet, s.nameCell.col, s.nameCell.row), [s.name])}</c:tx>`;
+  return `<c:tx><c:v>${escapeXml(s.name)}</c:v></c:tx>`;
+}
+
+const solid = (hex: string) => `<a:solidFill><a:srgbClr val="${hex}"/></a:solidFill>`;
+
+function textProps(size: number, color: string, bold = false): string {
+  return `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${size}" b="${bold ? 1 : 0}">${solid(color)}<a:latin typeface="${FONT}"/><a:cs typeface="${FONT}"/></a:defRPr></a:pPr><a:endParaRPr lang="en-IN"/></a:p></c:txPr>`;
+}
+
+function title(text: string): string {
+  return `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1200" b="1">${solid(INK)}<a:latin typeface="${FONT}"/></a:defRPr></a:pPr><a:r><a:rPr lang="en-IN" sz="1200" b="1">${solid(INK)}<a:latin typeface="${FONT}"/></a:rPr><a:t>${escapeXml(text)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>`;
+}
+
+function legend(show: boolean): string {
+  return show ? `<c:legend><c:legendPos val="b"/><c:overlay val="0"/>${textProps(900, MUTED)}</c:legend>` : '';
+}
+
+/** Value labels on each point, in the chart's number format. */
+function valueLabels(fmt: string, pos?: string): string {
+  return `<c:dLbls><c:numFmt formatCode="${escapeXml(fmt)}" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${textProps(800, INK)}${pos ? `<c:dLblPos val="${pos}"/>` : ''}<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>`;
+}
+
+const CAT_AX = 500000001;
+const VAL_AX = 500000002;
+
+function axes(opts: { horizontal: boolean; fmt: string; topDown?: boolean }): string {
+  const catPos = opts.horizontal ? 'l' : 'b';
+  const valPos = opts.horizontal ? 'b' : 'l';
+  const catOrient = opts.topDown ? 'maxMin' : 'minMax';
+  const line = `<c:spPr><a:ln w="9525">${solid(GRID)}</a:ln></c:spPr>`;
+  return (
+    `<c:catAx><c:axId val="${CAT_AX}"/><c:scaling><c:orientation val="${catOrient}"/></c:scaling><c:delete val="0"/><c:axPos val="${catPos}"/>` +
+    `<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>${line}${textProps(900, MUTED)}` +
+    `<c:crossAx val="${VAL_AX}"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>` +
+    `<c:valAx><c:axId val="${VAL_AX}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${valPos}"/>` +
+    `<c:majorGridlines><c:spPr><a:ln w="6350">${solid(GRID)}</a:ln></c:spPr></c:majorGridlines>` +
+    `<c:numFmt formatCode="${escapeXml(opts.fmt)}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>` +
+    `<c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${textProps(900, MUTED)}` +
+    `<c:crossAx val="${CAT_AX}"/><c:crosses val="${opts.topDown ? 'max' : 'autoZero'}"/><c:crossBetween val="between"/></c:valAx>`
+  );
+}
+
+/** `plotVisOnly` is off so a chart still draws numbers kept in hidden columns. */
+function chartSpace(titleText: string, plot: string, showLegend: boolean): string {
+  return (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+    '<c:lang val="en-IN"/><c:roundedCorners val="0"/>' +
+    `<c:chart>${title(titleText)}<c:plotArea><c:layout/>${plot}</c:plotArea>${legend(showLegend)}<c:plotVisOnly val="0"/><c:dispBlanksAs val="gap"/></c:chart>` +
+    `<c:spPr>${solid('FFFFFF')}<a:ln w="9525">${solid(GRID)}</a:ln></c:spPr>` +
+    textProps(900, INK) +
+    '</c:chartSpace>'
+  );
+}
+
+const colorAt = (i: number, given?: string) => given ?? CHART_COLORS[i % CHART_COLORS.length];
+const showLegendFor = (spec: Common) => spec.legend ?? spec.series.length > 1;
+
+/** A line chart with one line per series. */
+export function lineChart(spec: LineSpec): string {
+  const fmt = spec.numFmt ?? '#,##0';
+  const cat = rangeRef(spec.categoriesRef);
+  const sers = spec.series
+    .map((s, i) => {
+      const c = colorAt(i, s.color);
+      const marker = spec.markers === false ? '<c:marker><c:symbol val="none"/></c:marker>' : `<c:marker><c:symbol val="circle"/><c:size val="7"/><c:spPr>${solid(c)}<a:ln w="9525">${solid('FFFFFF')}</a:ln></c:spPr></c:marker>`;
+      const dpts = (s.points ?? [])
+        .map((p) => {
+          const m = p.marker ?? p.line ?? c;
+          const mk = `<c:marker><c:symbol val="circle"/><c:size val="${p.hollow ? 8 : 6}"/><c:spPr>${solid(p.hollow ? 'FFFFFF' : m)}<a:ln w="${p.hollow ? 22225 : 9525}">${solid(p.hollow ? m : 'FFFFFF')}</a:ln></c:spPr></c:marker>`;
+          const ln = p.line ? `<c:spPr><a:ln w="28575" cap="rnd">${solid(p.line)}<a:round/></a:ln></c:spPr>` : '';
+          return `<c:dPt><c:idx val="${p.idx}"/>${mk}<c:bubble3D val="0"/>${ln}</c:dPt>`;
+        })
+        .join('');
+      return (
+        `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${seriesName(s)}` +
+        `<c:spPr><a:ln w="28575" cap="rnd">${solid(c)}<a:round/></a:ln></c:spPr>${marker}${dpts}` +
+        (spec.dataLabels ? valueLabels(fmt, 't') : '') +
+        `<c:cat>${strRef(cat, spec.categories)}</c:cat><c:val>${numRef(rangeRef(s.valuesRef), s.values, fmt)}</c:val><c:smooth val="0"/></c:ser>`
+      );
+    })
+    .join('');
+  const plot = `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${sers}<c:marker val="1"/><c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:lineChart>${axes({ horizontal: false, fmt })}`;
+  return chartSpace(spec.title, plot, showLegendFor(spec));
+}
+
+/** A clustered column (`dir: 'col'`) or bar (`dir: 'bar'`) chart. */
+export function barChart(spec: BarSpec): string {
+  const fmt = spec.numFmt ?? '#,##0';
+  const cat = rangeRef(spec.categoriesRef);
+  const sers = spec.series
+    .map(
+      (s, i) =>
+        `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${seriesName(s)}<c:spPr>${solid(colorAt(i, s.color))}</c:spPr><c:invertIfNegative val="0"/>` +
+        (spec.dataLabels ? valueLabels(fmt, 'outEnd') : '') +
+        `<c:cat>${strRef(cat, spec.categories)}</c:cat><c:val>${numRef(rangeRef(s.valuesRef), s.values, fmt)}</c:val></c:ser>`,
+    )
+    .join('');
+  const plot =
+    `<c:barChart><c:barDir val="${spec.dir}"/><c:grouping val="clustered"/><c:varyColors val="0"/>${sers}` +
+    `<c:gapWidth val="60"/><c:overlap val="-10"/><c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:barChart>` +
+    axes({ horizontal: spec.dir === 'bar', fmt, topDown: spec.dir === 'bar' && spec.topDown });
+  return chartSpace(spec.title, plot, showLegendFor(spec));
+}
+
+/** A doughnut of one series, a slice per category, labelled with each slice's share. */
+export function doughnutChart(spec: DoughnutSpec): string {
+  const fmt = spec.numFmt ?? '#,##0';
+  const s = spec.series[0];
+  if (!s) throw new Error('A doughnut needs one series.');
+  const palette = spec.colors ?? CHART_COLORS;
+  const points = spec.categories
+    .map((_, i) => `<c:dPt><c:idx val="${i}"/><c:bubble3D val="0"/><c:spPr>${solid(palette[i % palette.length])}<a:ln w="12700">${solid('FFFFFF')}</a:ln></c:spPr></c:dPt>`)
+    .join('');
+  const labels =
+    spec.percentLabels === false
+      ? ''
+      : `<c:dLbls><c:numFmt formatCode="0%" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${textProps(900, INK, true)}<c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="1"/><c:showBubbleSize val="0"/><c:showLeaderLines val="0"/></c:dLbls>`;
+  const ser =
+    `<c:ser><c:idx val="0"/><c:order val="0"/>${seriesName(s)}${points}${labels}` +
+    `<c:cat>${strRef(rangeRef(spec.categoriesRef), spec.categories)}</c:cat><c:val>${numRef(rangeRef(s.valuesRef), s.values, fmt)}</c:val></c:ser>`;
+  const plot = `<c:doughnutChart><c:varyColors val="1"/>${ser}<c:firstSliceAng val="0"/><c:holeSize val="58"/></c:doughnutChart>`;
+  return chartSpace(spec.title, plot, spec.legend ?? true);
+}

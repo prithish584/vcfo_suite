@@ -1,21 +1,8 @@
 import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
-import type { MisSnapshot, SalarySplit } from './model';
-import { misPackWorkbook, salariesWorkbook } from './xlsx';
+import type { SalarySplit } from './model';
+import { salariesWorkbook } from './xlsx';
 
-const snap = {
-  month: '2026-04',
-  serviceLines: [{ id: 'ta', code: 'TA', name: 'TA', kind: 'line', sort: 0 }],
-  statement: {
-    revenue: 1000, direct: 600, grossContribution: 400, directOverheads: 50, corporateOverheads: 100, unallocatedOverheads: 100, ebitda: 250, ebitdaPct: 0.25,
-    otherIncome: 0, depreciation: 10, interest: 5, pbt: 235, tax: 0, pat: 235, cashClosing: 9000,
-    heads: [{ headId: 'h1', name: 'TA Service Revenue', type: 'revenue', serviceLineId: 'ta', amount: 1000 }],
-    lines: [{ serviceLineId: 'ta', name: 'TA', revenue: 1000, direct: 600, directOverheads: 50, allocatedOverheads: 0, ebitda: 350, ebitdaPct: 0.35 }],
-  },
-  salary: { customers: [{ customer: 'Client A', kind: 'customer', hours: 6, cost: 3600, byLine: {} }] },
-  checks: [{ code: 'tb_tallies', label: 'Trial balance tallies', status: 'ok' }],
-  notes: [{ category: 'margin', flag: 'needs_decision', text: 'Reprice.' }],
-} as unknown as MisSnapshot;
 
 async function read(bytes: Uint8Array) {
   const wb = new ExcelJS.Workbook();
@@ -23,21 +10,6 @@ async function read(bytes: Uint8Array) {
   return wb;
 }
 const values = (ws: ExcelJS.Worksheet, row: number) => (ws.getRow(row).values as unknown[]).slice(1);
-
-describe('MIS pack', () => {
-  it('has the summary, P&L, service lines with unallocated OH and total, customers, checks and notes', async () => {
-    const wb = await read(await misPackWorkbook(snap));
-    expect(wb.worksheets.map((w) => w.name)).toEqual(['Summary', 'P&L by head', 'Service lines', 'Customers', 'Checks', 'CFO notes']);
-    const summary = wb.getWorksheet('Summary')!;
-    expect(values(summary, 1)).toEqual(['Figure', 'Apr-26 (₹)']);
-    expect(values(summary, 7)).toEqual(['EBITDA', 250]);
-    expect(values(summary, 8)).toEqual(['EBITDA %', 25]);
-    const lines = wb.getWorksheet('Service lines')!;
-    expect(values(lines, 3)).toEqual(['Corporate OH (not allocated)', '', '', '', 100, -100, '']);
-    expect(values(lines, 4)).toEqual(['Total', 1000, 600, 50, 100, 250, 25]);
-    expect(values(wb.getWorksheet('CFO notes')!, 2)).toEqual(['margin', 'needs decision', 'Reprice.']);
-  });
-});
 
 describe('salaries sheet', () => {
   it('is one row per person: an hours block, then a cost block, then what is on no client', async () => {

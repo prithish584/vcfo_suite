@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getDraftMonth, getVersion } from '@/db/repositories/mis';
 import { monthLabel } from '@/lib/mis/format';
-import { packFileName, XLSX_TYPE } from '@/lib/mis/send';
-import { misPackWorkbook, salariesWorkbook } from '@/lib/mis/xlsx';
+import { misReportWorkbook, reportFileName } from '@/lib/mis/report/workbook';
+import { XLSX_TYPE } from '@/lib/mis/send';
+import { salariesWorkbook } from '@/lib/mis/xlsx';
 import { denied, guardMis, misError, month, type RouteContext } from '../../../_respond';
 
 function xlsx(bytes: Uint8Array, fileName: string) {
@@ -17,7 +18,9 @@ function xlsx(bytes: Uint8Array, fileName: string) {
 }
 
 /**
- * GET /api/mis/books/:id/export?kind=pack&version=<id> — the MIS pack of a published version.
+ * GET /api/mis/books/:id/export?kind=report&version=<id> — the Excel report of a published version
+ * (`src/lib/mis/report/workbook.ts`). The book's manager or an admin also gets the Salary detail
+ * sheet; anyone else who can read the book gets the report without it. `kind=pack` is the old name.
  * GET /api/mis/books/:id/export?kind=salaries&month=YYYY-MM — the month's salary grid in today's
  * sheet layout. It holds each person's pay, so only the book's manager or an admin gets it (403).
  */
@@ -36,7 +39,10 @@ export async function GET(request: Request, context: RouteContext) {
     }
     const version = await getVersion(guard.ctx, q.get('version') ?? '');
     if (version.bookId !== id) return NextResponse.json({ error: 'not_found' }, { status: 404 });
-    return xlsx(await misPackWorkbook(version.snapshot), packFileName(version.snapshot));
+    const draft = await getDraftMonth(guard.ctx, id, version.snapshot.month);
+    const lineName = (lineId: string | null) => draft.snapshot.serviceLines.find((l) => l.id === lineId)?.name ?? '–';
+    const splits = draft.manages ? draft.splits : null;
+    return xlsx(await misReportWorkbook(version.snapshot, { splits, lineName }), reportFileName(version.snapshot));
   } catch (e) {
     return misError(e);
   }

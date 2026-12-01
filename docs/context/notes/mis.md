@@ -82,11 +82,24 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
 - An empty sheet is refused (`no_rows`), so a wrong file cannot mark everyone as left.
 - The sheet needs the headers Employee Name, Department and Revised Category (Employee ID is optional) in its first 20 rows, on any tab.
 
-## Two ways in for the entomo sheet
+## Uploads on the Dashboard
 
-- The Uploads tab has **Upload sheet (entomo)** and **Sync from Zoho** on the entomo card; the empty Dashboard links there.
-- Sync calls `POST /api/mis/books/:id/months/:month/zoho-sync`, which runs `syncTimesheetFromZoho` (`src/lib/mis/sources/zoho.ts`) and stages the sheet as an upload marked `source: 'zoho'`. The file list says "From Zoho" or "Uploaded", and the card shows the last sync this month.
-- Until a book has `settings.zohoTimesheet`, Sync answers 409 `zoho_not_set_up` and the card says to upload the sheet for now. The owner will say where the sheet lives in Zoho; then write the reader for that kind in `READERS` (and add the Zoho read scope it needs in `src/lib/integrations/zoho/oauth.ts`, which means everyone reconnects Zoho once).
+- The Dashboard's "Data for <month>" strip has **Upload entomo**, **Upload Zoho export**, **Sync from Zoho** and **Upload Tally**. There is no Uploads tab any more; `?tab=uploads` opens the Dashboard.
+- Upload Zoho export reads the same timesheet columns as the entomo sheet and is stored with `stats.source = 'zoho'` (the upload form's `source` field; anything else is 400 `bad_source`).
+- Sync from Zoho calls `POST /api/mis/books/:id/months/:month/zoho-sync` (`src/lib/mis/sources/zoho.ts`). Until a book has `settings.zohoTimesheet` it answers 409 `zoho_not_set_up`; the reader for each kind of Zoho source plugs into `READERS` once the owner says where the sheet lives.
+
+## Service lines and new people
+
+- Full names are set once in the **Service lines** dialog on the Employees tab (managers); codes of saved lines cannot be changed, because lines are saved by code.
+- The **Service line needed** card lists every active person with no line, with a guess from the sheet's category; Save all writes each line from the month on screen.
+
+## The Excel report
+
+- `src/lib/mis/report/workbook.ts` builds the one-page report from a published snapshot; `charts.ts` writes native chart XML and `inject.ts` adds it to the .xlsx exceljs wrote (exceljs cannot write charts).
+- `<drawing>` must sit after `pageSetup` and before the sheet's own `extLst`. Data bars write an `extLst` inside each conditional-format rule, so placing `<drawing>` before the first `extLst` found puts it inside a rule and LibreOffice drops every chart; `insertDrawingElement` skips nested ones.
+- LibreOffice draws the per-segment line colours (`c:dPt` with a line) as one colour; Excel draws each segment in its own colour. Check a sample with `soffice --headless --convert-to pdf` when changing the layout.
+- The chart numbers live in hidden columns O–S of the MIS sheet, not on a second sheet: some viewers (previews, Google Sheets, WPS) show a hidden sheet as its own page. Charts set `plotVisOnly` to 0 so they still draw hidden cells.
+- Download: `GET /api/mis/books/:id/export?kind=report&version=<id>` (the Excel report link on the header and on each version). Salary detail is added only when the caller manages the book.
 
 ## Who can use MIS (the MIS team)
 
