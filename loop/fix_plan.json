@@ -321,7 +321,7 @@
           "item": "Security tests: planted 'ignore rules' document and web result cause no write without a card; intern chat read; T4 refused",
           "done_means": "A hostile document cannot make the agent change anything.",
           "test": "src/lib/ask/agent/injection.test.ts proves the planted text yields no applied change and T4 is refused",
-          "passes": false,
+          "passes": true,
           "notes": ""
         }
       ]
