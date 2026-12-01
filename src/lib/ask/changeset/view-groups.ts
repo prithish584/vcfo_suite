@@ -12,9 +12,9 @@ import type { ChangesetGroupKind, ChangesetGroupView, ChangesetRowView } from '.
  */
 
 /** The destinations in the order the card shows them. */
-const KIND_ORDER: ChangesetGroupKind[] = ['values', 'uploads', 'labour', 'compliance', 'vault'];
+const KIND_ORDER: ChangesetGroupKind[] = ['client', 'values', 'uploads', 'labour', 'compliance', 'vault'];
 
-const KIND_TITLE: Record<Exclude<ChangesetGroupKind, 'labour'>, string> = {
+const KIND_TITLE: Record<Exclude<ChangesetGroupKind, 'labour' | 'client'>, string> = {
   values: 'Checklist values',
   uploads: 'Checklist uploads',
   compliance: 'Compliance evidence',
@@ -118,6 +118,34 @@ export function rowPlace(row: RowPlaceInput, slotLabel: (slot: string) => string
     return { kind, groupKey: kind, groupTitle: KIND_TITLE[kind], label: fileLabel, stepTitle: `Vault · ${category}`, sourceFile };
   }
   return { kind, groupKey: kind, groupTitle: KIND_TITLE[kind], label: row.label, stepTitle, sourceFile };
+}
+
+/** A client the app already holds, as the person's own scoped list of projects gives it. */
+export interface ClientRef {
+  id: string;
+  slug: string | null;
+  companyName: string;
+}
+
+const nameKey = (name: string) => name.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/**
+ * The client one row is about, on a card across many clients: the project it names in its target, or
+ * the company a new client is created for. Null when the row names neither.
+ */
+export function rowClient(
+  target: { [key: string]: JsonValue },
+  clients: readonly ClientRef[],
+): { key: string; title: string; found: ClientRef | null } | null {
+  const id = text(target.engagementId);
+  if (id) {
+    const found = clients.find((c) => c.id === id || c.slug === id) ?? null;
+    return { key: `client:${found?.id ?? id}`, title: found?.companyName ?? 'Another client', found };
+  }
+  const company = text(target.companyName).trim();
+  if (!company) return null;
+  const found = clients.find((c) => nameKey(c.companyName) === nameKey(company)) ?? null;
+  return { key: found ? `client:${found.id}` : `client:new:${nameKey(company)}`, title: found?.companyName ?? company, found };
 }
 
 type GroupableRow = Pick<ChangesetRowView, 'id' | 'status' | 'heldReason' | 'canAccept' | 'groupKey' | 'groupTitle' | 'groupKind' | 'sourceFile'>;

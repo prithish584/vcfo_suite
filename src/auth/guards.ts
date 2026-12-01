@@ -52,6 +52,11 @@ export interface AuthContext {
    * integration and outbound actions still refuse it.
    */
   demo?: boolean;
+  /**
+   * Set only by `chatScope` (src/lib/auth.ts) on the copy Ask VCFO's read tools use: staff read
+   * firm-wide in chat (loop/DECISIONS.md #8). Never set on a context that writes.
+   */
+  chat?: boolean;
 }
 
 type Ok = { ok: true; ctx: AuthContext };
@@ -198,6 +203,11 @@ export async function requireAdmin(): Promise<GuardResult> {
 /** Firm Admin, Super Admin, or Project Manager. */
 export async function requireAdminOrManager(): Promise<GuardResult> {
   return requireAnyRole('super_admin', 'admin', 'manager');
+}
+
+/** Any staff role: super admin, admin, manager or project lead. Clients, developers and partners get 403. */
+export async function requireStaff(): Promise<GuardResult> {
+  return requireAnyRole('admin', 'manager', 'intern');
 }
 
 /** Super Admin only. */

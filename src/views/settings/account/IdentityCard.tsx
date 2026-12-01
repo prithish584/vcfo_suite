@@ -83,7 +83,7 @@ export function IdentityCard({
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         const code = typeof body.error === 'string' ? body.error : '';
-        if (code === 'outlook_not_connected') throw new Error('Connect Outlook in Email, then try again.');
+        if (code === 'outlook_not_connected') throw new Error('Connect Outlook in Connections, then try again.');
         if (code === 'outlook_photo_missing') throw new Error('No photo on this Microsoft account.');
         throw new Error(errorMessage(body.error, 'Could not fetch Outlook photo.'));
       }
@@ -155,7 +155,7 @@ export function IdentityCard({
             variant="secondary"
             size="sm"
             disabled={loading || busy !== null || !outlookConnected}
-            title={outlookConnected ? undefined : 'Connect Outlook in Email to use your Microsoft photo'}
+            title={outlookConnected ? undefined : 'Connect Outlook in Connections to use your Microsoft photo'}
             onClick={() => void applyOutlookPhoto()}
           >
             {busy === 'outlook' ? <Loader2 className="animate-spin" aria-hidden /> : null}

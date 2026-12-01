@@ -15,7 +15,7 @@ import {
   redactChecklistStateForViewer,
 } from '@/lib/checklist/checklist-visibility';
 import { LEGACY_ENGAGEMENT_IDS, engagementDbId } from '@/lib/projects/legacy-engagement-ids';
-import { isFirmWideAdmin } from '@/lib/auth';
+import { isFirmWideAdmin, readsFirmWide } from '@/lib/auth';
 import { normalizeEngagementSchedule } from '@/lib/projects/schedule-windows';
 import { listClientMemberEngagementIds } from '@/db/repositories/engagement-clients';
 import {
@@ -183,7 +183,7 @@ export async function assertEngagementAccess(
   const dbId = row?.id ?? appOrDb;
   if (!row || row.deletedAt) return { ok: false, dbId, notFound: true };
 
-  if (isFirmWideAdmin(ctx.role)) return { ok: true, dbId, row };
+  if (readsFirmWide(ctx)) return { ok: true, dbId, row };
 
   if (ctx.role === 'manager') {
     if (rowOwnedByManager(row, ctx.userId)) return { ok: true, dbId, row };

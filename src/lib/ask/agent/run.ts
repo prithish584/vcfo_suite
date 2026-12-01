@@ -14,6 +14,7 @@ import { maskIdentityNumbers } from '@/lib/ask/mask';
 import { recallMemories } from '@/lib/ask/memory/chat';
 import { isSpecialistId, pickSpecialist } from '@/lib/ask/memory/specialist';
 import type { LlmProvider } from '@/lib/ask/provider';
+import { chatScope } from '@/lib/auth';
 import { loadStaffData } from '@/lib/ask/tools/staff-data';
 import type { StaffData } from '@/lib/ask/tools/staff';
 import { templatePrompt } from '@/lib/ask/templates/registry';
@@ -21,7 +22,7 @@ import { myDayBase } from '@/lib/my-day/gather';
 import { firmDisplayName } from '@/lib/shell/brand';
 import { agentAnswerTool, closingAnswer, type AgentAnswerDeps } from './answer';
 import { expireAgentCard } from './cancel';
-import { newLoopState, resumeWithDecision, runAgentTurns } from './loop';
+import { newLoopState, pendingCards, resumeWithDecision, runAgentTurns, type AgentLoopInput } from './loop';
 import { agentSystem } from './prompt';
 import { buildAgentTools } from './tools';
 import { AGENT_WORKFLOW, ASK_AGENT_RUN_EVENT, type AgentRunState, type AgentSegmentResult } from './types';
@@ -50,6 +51,7 @@ const line = (text: string, extra: Partial<AnswerEnvelope> = {}): AnswerEnvelope
 });
 
 export const AGENT_STARTED_COPY = 'I am working on this. You can close the panel; any change comes to you as a card first, and nothing is saved until you accept.';
+export const PLAN_SHOWN_COPY = 'Here is my plan. Nothing changes until you press Run, and each change still comes to you as a card.';
 const NOT_STARTED_COPY = 'I could not start this just now. Please try again in a moment.';
 
 function readState(run: Pick<AskRunRow, 'state' | 'goal'>): AgentRunState {
@@ -70,8 +72,8 @@ function readState(run: Pick<AskRunRow, 'state' | 'goal'>): AgentRunState {
 const asJson = (state: AgentRunState) => state as unknown as JsonValue;
 
 /**
- * Called by the chat for a request the cheap paths could not settle. Creates the run, locks it to
- * the client on screen when there is one, and queues the job. Returns the line the chat shows, with
+ * Called by the chat for a request the cheap paths could not settle. Creates the run, records the
+ * client on screen when there is one, and queues the job. Returns the line the chat shows, with
  * the run id so the panel polls its progress; null when the loop is off or the person is a client.
  */
 export async function startAgentRun(
@@ -101,16 +103,26 @@ export async function startAgentRun(
     budgetTokens: askBudgets().runMaxTokens,
     state: asJson(state),
   });
+  // The client on screen is the run's context (its project notes), not a limit: the run may still
+  // prepare changes for other clients, each checked against the person's own scope.
   if (input.engagementId) await lockAskRun(ctx, run.id, input.engagementId).catch(() => false);
+  return queueAgentRun(ctx, run.id);
+}
+
+/**
+ * Sends the run to the ask-run job and returns the line the chat shows; a run that cannot be queued
+ * is marked failed. The plan route sends `ask/agent.plan-decided` instead, which starts the same job.
+ */
+export async function queueAgentRun(ctx: AuthContext, runId: string, event: string = ASK_AGENT_RUN_EVENT): Promise<AnswerEnvelope> {
   try {
     const { inngest } = await import('@/jobs/client');
-    await inngest.send({ name: ASK_AGENT_RUN_EVENT, data: { runId: run.id, profileId: ctx.userId } });
+    await inngest.send({ name: event, data: { runId, profileId: ctx.userId } });
   } catch (error) {
     console.error('[ask-agent] could not queue the run', error instanceof Error ? error.message : error);
-    await updateAskRun(ctx, run.id, { status: 'failed', error: 'not queued', finishedAt: new Date() });
-    return line(NOT_STARTED_COPY, { runId: run.id });
+    await updateAskRun(ctx, runId, { status: 'failed', error: 'not queued', finishedAt: new Date() });
+    return line(NOT_STARTED_COPY, { runId });
   }
-  return line(AGENT_STARTED_COPY, { runId: run.id });
+  return line(AGENT_STARTED_COPY, { runId });
 }
 
 async function say(ctx: AuthContext, run: Pick<AskRunRow, 'conversationId'>, answer: AnswerEnvelope): Promise<string | null> {
@@ -125,10 +137,37 @@ export async function agentSegment(runId: string): Promise<AgentSegmentResult> {
   if (!actor || actor.run.kind !== 'agent') return { kind: 'skipped' };
   const { ctx, run } = actor;
   if (run.status !== 'running') return { kind: 'skipped' };
+  const state = readState(run);
+  const total = askBudgets().runMaxTurns;
+  const { result } = await driveAgent(ctx, run, state, {
+    // The panel polls the run row, so the label is written there. The loop's own state is written once, at the end.
+    onTurn: (turns, label) => updateAskRun(ctx, runId, { state: asJson({ ...state, progress: { done: turns, total, label } }) }),
+    speak: true,
+  });
+  return result;
+}
+
+/** How one stretch of the loop is driven: by the job (it says its answer in the chat itself) or inline in the chat request. */
+export interface DriveOptions {
+  /** Called after each model turn with the progress label. */
+  onTurn: (turns: number, label: string) => void | Promise<void>;
+  /** True when the run appends its own answer to the chat (the job); false when the caller sends the answer (inline). */
+  speak: boolean;
+  /** Stop and queue the ask-run job before a write or at the deadline (the inline agent). */
+  handOver?: AgentLoopInput['handOver'];
+}
+
+/** Drives the loop from `state` until it answers, needs a person, or reaches a cap, and settles the run row. */
+export async function driveAgent(
+  ctx: AuthContext,
+  run: AskRunRow,
+  state: AgentRunState,
+  options: DriveOptions,
+): Promise<{ result: AgentSegmentResult; answer: AnswerEnvelope | null }> {
+  const runId = run.id;
   const now = new Date();
   const config = askConfig();
   const budgets = askBudgets();
-  const state = readState(run);
   const runCtx = createRunContext({ ctx, run, now });
 
   let staff: StaffData | null = null;
@@ -140,7 +179,8 @@ export async function agentSegment(runId: string): Promise<AgentSegmentResult> {
     agentId: state.specialist ?? null,
     now,
     approvalHours: budgets.agentApprovalHours,
-    loadStaff: async () => (staff ??= await loadStaffData(ctx, now)),
+    // The read tools' records: firm-wide for staff in chat (chatScope, loop/DECISIONS.md #8).
+    loadStaff: async () => (staff ??= await loadStaffData(chatScope(ctx), now)),
   });
   const shell = defaultShellForRole(ctx.role) ?? 'admin';
   // Firm rules in the cached block; the specialist's playbook, the project's and the person's own notes after it.
@@ -159,44 +199,60 @@ export async function agentSegment(runId: string): Promise<AgentSegmentResult> {
     system,
     maxTurns: budgets.runMaxTurns,
     answer: agentAnswerTool(answerDeps),
-    // The panel polls the run row, so the label is written there. The loop's own state is written once, at the end.
-    onTurn: (turns, label) => updateAskRun(ctx, runId, { state: asJson({ ...state, progress: { done: turns, total: budgets.runMaxTurns, label } }) }),
+    plan: true,
+    onTurn: options.onTurn,
+    ...(options.handOver ? { handOver: options.handOver } : {}),
   });
   const next: AgentRunState = { ...state, agent: loop, progress: { done: loop.turns, total: budgets.runMaxTurns, label: state.progress.label } };
   await updateAskRun(ctx, runId, { turns: loop.turns });
   const spend = runCtx.metered()?.spend() ?? [];
   await systemRecordAskUsage('agent_run', spend).catch((error) => console.error('[ask-agent] usage not recorded', error));
 
-  // Phase 4: the person cancelled while this step worked. Say nothing more, and expire a card it just made.
+  // Phase 4: the person cancelled while this step worked. Say nothing more, and expire the cards it just made.
   const latest = await askRunActor(runId);
   if (latest?.run.status === 'cancelled') {
-    if (outcome.kind === 'approval') await expireAgentCard(ctx, outcome.changesetId);
-    return { kind: 'skipped' };
+    for (const changesetId of pendingCards(loop)) await expireAgentCard(ctx, changesetId);
+    return { result: { kind: 'skipped' }, answer: null };
   }
 
   const settle = async (answer: AnswerEnvelope, status: string, label: string, error?: string) => {
-    const messageId = await say(ctx, run, answer);
-    if (messageId) next.answerMessageId = messageId;
+    if (options.speak) {
+      const messageId = await say(ctx, run, answer);
+      if (messageId) next.answerMessageId = messageId;
+    }
     next.progress = { ...next.progress, label };
-    return runCtx.close(status, { state: asJson(next), ...(error ? { error } : {}) });
+    await runCtx.close(status, { state: asJson(next), ...(error ? { error } : {}) });
+    return answer;
   };
 
   switch (outcome.kind) {
-    case 'approval':
-      await settle(line(outcome.line || 'I prepared this. Nothing changes until you accept.', { changesetId: outcome.changesetId }), 'waiting_approval', 'Waiting for you to decide the card');
-      return { kind: 'approval', changesetId: outcome.changesetId };
+    case 'handover': {
+      // The run stays open with every turn so far; the job reads this state and carries on from it.
+      next.progress = { ...next.progress, label: 'Carrying on in the background…' };
+      await runCtx.close('running', { state: asJson(next) });
+      return { result: { kind: 'handover' }, answer: await queueAgentRun(ctx, runId) };
+    }
+    case 'plan': {
+      // Nothing has changed yet. The plan card's Run, Edit and Cancel go to the plan route with the run id.
+      const plan = { goal: maskIdentityNumbers(outcome.plan.goal), steps: outcome.plan.steps.map((s) => ({ ...s, text: maskIdentityNumbers(s.text) })) };
+      const answer = await settle(line(PLAN_SHOWN_COPY, { runId, plan }), 'waiting_approval', 'Waiting for you to run the plan');
+      return { result: { kind: 'plan' }, answer };
+    }
+    case 'approval': {
+      const answer = await settle(line(outcome.line || 'I prepared this. Nothing changes until you accept.', { changesetId: outcome.changesetId }), 'waiting_approval', 'Waiting for you to decide the card');
+      return { result: { kind: 'approval', changesetId: outcome.changesetId }, answer };
+    }
     case 'done':
-      await settle(closingAnswer(outcome, loop.messages, answerDeps), 'done', 'Done');
-      return { kind: 'done' };
+      return { result: { kind: 'done' }, answer: await settle(closingAnswer(outcome, loop.messages, answerDeps), 'done', 'Done') };
     case 'max_turns':
-      await settle(line(`I stopped after ${loop.turns} steps, the most one request may take. What I prepared so far is kept.`), 'failed', 'Stopped at the step limit', 'turn limit');
-      return { kind: 'max_turns' };
+      return {
+        result: { kind: 'max_turns' },
+        answer: await settle(line(`I stopped after ${loop.turns} steps, the most one request may take. What I prepared so far is kept.`), 'failed', 'Stopped at the step limit', 'turn limit'),
+      };
     case 'over_budget':
-      await settle(line(RUN_OVER_BUDGET_COPY), 'over_budget', 'Stopped at the budget');
-      return { kind: 'over_budget' };
+      return { result: { kind: 'over_budget' }, answer: await settle(line(RUN_OVER_BUDGET_COPY), 'over_budget', 'Stopped at the budget') };
     case 'failed':
-      await settle(line(`I could not finish this. ${outcome.error}`), 'failed', 'Stopped', outcome.error);
-      return { kind: 'failed' };
+      return { result: { kind: 'failed' }, answer: await settle(line(`I could not finish this. ${outcome.error}`), 'failed', 'Stopped', outcome.error) };
   }
 }
 
@@ -219,7 +275,15 @@ export async function agentDecided(runId: string, changesetId: string): Promise<
   if (run.status !== 'waiting_approval' || state.agent.pending?.changesetId !== changesetId) return 'skipped';
   // As the run's owner, so the outcome is what the card says now.
   const summary = await getAskChangesetSummary(ctx, changesetId).catch(() => null);
-  const next: AgentRunState = { ...state, agent: resumeWithDecision(state.agent, describeDecision(summary)), progress: { ...state.progress, label: 'Carrying on…' } };
+  let agent = resumeWithDecision(state.agent, describeDecision(summary));
+  // The turn prepared more cards: one the person already decided while the run waited on another is
+  // read now, because its decision event came before the job could wait for it.
+  while (agent.pending) {
+    const waiting = await getAskChangesetSummary(ctx, agent.pending.changesetId).catch(() => null);
+    if (waiting && waiting.changeset.status === 'proposed') break;
+    agent = resumeWithDecision(agent, describeDecision(waiting));
+  }
+  const next: AgentRunState = { ...state, agent, progress: { ...state.progress, label: 'Carrying on…' } };
   await updateAskRun(ctx, runId, { status: 'running', state: asJson(next) });
   return 'resumed';
 }

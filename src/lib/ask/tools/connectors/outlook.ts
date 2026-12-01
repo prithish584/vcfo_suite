@@ -40,8 +40,8 @@ const DAY_MS = 86_400_000;
 export const OUTLOOK_RECONNECT_HREF = '/api/outlook/connect';
 
 const COPY = {
-  not_connected: 'Connect Microsoft 365 in Settings, Email first, so I can read your mail and calendar. Then ask me again.',
-  reconnect: 'Please reconnect Microsoft 365 in Settings, Email once, so I can read your mail and calendar. Then ask me again.',
+  not_connected: 'Connect Microsoft 365 in Settings > Connections first, so I can read your mail and calendar. Then ask me again.',
+  reconnect: 'Please reconnect Microsoft 365 in Settings > Connections once, so I can read your mail and calendar. Then ask me again.',
   not_found: 'That message is not in your mailbox any more.',
   graph_failed: 'Outlook did not answer just now. Please try again in a minute.',
 } as const;
@@ -53,7 +53,7 @@ function refusal(ctx: StaffAreaContext['ctx'], code: Refusal) {
   return {
     error: code,
     message: COPY[code],
-    ...(connect ? { reconnectHref: OUTLOOK_RECONNECT_HREF, settingsHref: roleSettingsPath(ctx.role) } : {}),
+    ...(connect ? { connect: 'microsoft365' as const, reconnectHref: OUTLOOK_RECONNECT_HREF, settingsHref: roleSettingsPath(ctx.role) } : {}),
   };
 }
 

@@ -183,7 +183,7 @@ describe('readClientFile', () => {
 
   it('answers "reconnect" when the token is missing', async () => {
     resolve.mockRejectedValue(new SharepointRefused('reconnect'));
-    expect(await run('readClientFile', { company: 'Kestrel', path: 'x.txt' })).toMatchObject({ error: 'reconnect' });
+    expect(await run('readClientFile', { company: 'Kestrel', path: 'x.txt' })).toMatchObject({ error: 'reconnect', connect: 'microsoft365' });
   });
 });
 
@@ -201,5 +201,60 @@ describe('walk and rank', () => {
       { itemId: '2', name: 'AOA final.pdf', path: 'K/AOA final.pdf', size: 1, modified: null, webUrl: null, cTag: null },
     ];
     expect(rankFiles(files, 'moa final', new Set()).map((f) => f.itemId)).toEqual(['1']);
+  });
+});
+
+describe('listSharePointClientFolders', () => {
+  const clientsRoot = { access: 'tok', driveId: 'drive-1', rootId: 'clients' };
+  const folders = [
+    { id: 'd-bon', name: 'Bonterra Foods' },
+    { id: 'd-kes', name: 'Kestrel Analytics' },
+    { id: 'd-web', name: 'WebPT ABCDE1234F' },
+  ];
+  const openRoot = vi.fn(async (..._a: unknown[]) => clientsRoot);
+  const listFolders = vi.fn(async (..._a: unknown[]) => folders);
+  const listTools = createSharepointTools({ ...deps, openRoot, listFolders });
+  const list = (input: Record<string, unknown> = {}, ctx: AuthContext = lead) =>
+    listTools.listSharePointClientFolders!.run({ ctx, data }, input) as Promise<Record<string, unknown>>;
+
+  beforeEach(() => {
+    openRoot.mockResolvedValue(clientsRoot);
+    listFolders.mockResolvedValue(folders);
+  });
+
+  it('lists the folders under Clients and flags the ones that already match a client in the app', async () => {
+    const out = await list();
+    expect(openRoot).toHaveBeenCalledWith(lead);
+    expect(listFolders).toHaveBeenCalledWith(clientsRoot);
+    expect(out).toMatchObject({ total: 3, addableCount: 2, inAppCount: 1 });
+    expect(out.addable).toEqual(['Bonterra Foods', 'WebPT XXXXXX234F']);
+    expect(out.inApp).toEqual([{ folder: 'Kestrel Analytics', client: 'Kestrel Analytics Private Limited', engagementId: 'kestrel' }]);
+    expect(JSON.stringify(out)).not.toContain('ABCDE1234F');
+  });
+
+  it('narrows the list by words in the folder name, and can show every folder', async () => {
+    const out = await list({ query: 'bon' });
+    expect(out.addable).toEqual(['Bonterra Foods']);
+    expect(out.inApp).toEqual([]);
+    const all = await list({ show: 'all' });
+    expect(all.folders).toEqual([
+      { folder: 'Bonterra Foods', inApp: false },
+      { folder: 'Kestrel Analytics', inApp: true, client: 'Kestrel Analytics Private Limited', engagementId: 'kestrel' },
+      { folder: 'WebPT XXXXXX234F', inApp: false },
+    ]);
+  });
+
+  it('reports "not connected" with a connect hint when Microsoft 365 is off, and never throws', async () => {
+    openRoot.mockRejectedValue(new SharepointRefused('not_connected'));
+    const out = await list();
+    expect(out).toMatchObject({ error: 'not_connected', connect: 'microsoft365' });
+    expect(String(out.hint)).toMatch(/Connect Microsoft 365/);
+    expect(listFolders).not.toHaveBeenCalled();
+  });
+
+  it('refuses the client shell without any Graph call', async () => {
+    const out = await list({}, client);
+    expect(out.error).toBe('not_available');
+    expect(openRoot).not.toHaveBeenCalled();
   });
 });

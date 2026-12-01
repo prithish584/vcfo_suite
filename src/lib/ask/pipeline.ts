@@ -53,6 +53,7 @@ import { loadProjectSnapshot } from '@/lib/ask/snapshot';
 import { getSuggestion, resolveSuggestion, staffToolCard } from '@/lib/ask/suggestions';
 import { shortlistTopics } from '@/lib/ask/topic-match';
 import { CLIENT_TOOLS, type ClientToolContext } from '@/lib/ask/tools/client';
+import { chatScope } from '@/lib/auth';
 import { loadStaffData } from '@/lib/ask/tools/staff-data';
 import { STAFF_TOOLS, type StaffData } from '@/lib/ask/tools/staff';
 import { STAFF_AREA_TOOLS } from '@/lib/ask/tools/staff-areas';
@@ -66,7 +67,7 @@ import {
   topicToAnswer,
 } from '@/lib/ask/topics';
 import { validateAnswer, withoutVisual } from '@/lib/ask/validate';
-import { pickAndPrepare } from '@/lib/ask/do/pick-action';
+import { isPickHandOver, pickAndPrepare } from '@/lib/ask/do/pick-action';
 import { cardIsFresh, isFillRequest, modeFromText, scopeFromText } from '@/lib/ask/fill/intent';
 import { startFetchThenFill, type FetchThenFillStart } from '@/lib/ask/fill/after-fetch';
 import { gstIntent } from '@/lib/ask/gst/intent';
@@ -80,6 +81,7 @@ import { memoryCommandAnswer, recallMemories, rememberAnswer } from '@/lib/ask/m
 import { memoryCommandFrom, teachingFrom } from '@/lib/ask/memory/memory';
 import { queueConversationSummary, summaryDue } from '@/lib/ask/memory/summary';
 import { handleDoWork, isDataMessage, pageContext, pendingDoRun, STORED_USER_TEXT_MAX, type DoEvent } from '@/lib/ask/do/entry';
+import { runInlineAgent } from '@/lib/ask/agent/inline';
 import { startAgentRun } from '@/lib/ask/agent/run';
 import { isOpenMultiStep } from '@/lib/ask/agent/route';
 import type { AnswerBlock } from '@/data/ask/blocks';
@@ -88,6 +90,7 @@ import type { ToolResultRecord } from '@/lib/ask/templates/define';
 import { blocksFromToolResult, wideToolResult } from '@/lib/ask/templates/from-tools';
 import { hydrateBlocks } from '@/lib/ask/templates/hydrate';
 import { answerLocalTemplate, matchLocalTemplate } from '@/lib/ask/templates/local';
+import { connectHintFrom, withConnectHint } from '@/lib/connections/connect-hint';
 
 /**
  * Ask VCFO request pipeline (§2, §6). Cheapest path first:
@@ -262,7 +265,8 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
   await appendAskMessage(ctx, conversationId, { sender: 'user', text: userText });
 
   let staffData: StaffData | null = null;
-  const loadStaff = async () => (staffData ??= await loadStaffData(ctx, now));
+  // Staff read firm-wide in chat (chatScope, loop/DECISIONS.md #8); a client never reaches this read.
+  const loadStaff = async () => (staffData ??= await loadStaffData(chatScope(ctx), now));
 
   const linkScope = async (links: readonly AnswerLink[]): Promise<DestinationScope> => {
     if (shell === 'client') {
@@ -408,7 +412,11 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
       return;
     }
   }
-  if (
+  // With the agent loop on, a fill request whose client cannot be found, or that finds no card and
+  // nothing to fetch, leaves this block (`break fillShortcut`) and goes on to the agent below instead
+  // of ending on a dead-end line (ask-general SPEC, Changes 1).
+  const agentFallback = flags.agentLoop && clientData;
+  fillShortcut: if (
     shell !== 'client' &&
     ctx.role !== 'client' &&
     typed &&
@@ -444,10 +452,11 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
     if (!cardId) {
       // No card yet, or an old one: the client's folder is read first and the drop starts the fill
       // on its card when it is ready (src/lib/ask/fill/after-fetch.ts).
-      const fetched = await startFetchThenFill(ctx, { message: typed, conversationId, pagePath: request.page?.path, mode, chip, scope, implied: true }).catch((error) => {
+      const fetched = await startFetchThenFill(ctx, { message: typed, conversationId, pagePath: request.page?.path, mode, chip, scope, implied: true, agentFallback }).catch((error) => {
         console.error('[ask-vcfo] fetch before fill failed', error);
         return { line: 'I could not start the fetch. Nothing was read or filled.' } as FetchThenFillStart;
       });
+      if (fetched?.handOver || (agentFallback && !fetched && !card)) break fillShortcut;
       if (fetched?.runId || (fetched && !card)) {
         await finish(work(fetched.line, undefined, fetched.runId), { path: 'fixed_workflow' });
         return;
@@ -547,7 +556,7 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
     const firm = STAFF_TOOLS[name];
     if (firm) return wideToolResult(name, data, input) ?? firm.run(data, input);
     const area = STAFF_AREA_TOOLS[name] ?? MY_DAY_TOOLS[name] ?? connectorTool(name);
-    return area ? area.run({ ctx, data }, input) : null;
+    return area ? area.run({ ctx: chatScope(ctx), data }, input) : null;
   };
   const listQuestion = shell !== 'client' && ctx.role !== 'client' && typed && !request.context && attachmentIds.length === 0 ? matchLocalTemplate(typed) : null;
   if (listQuestion) {
@@ -661,6 +670,26 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
     return true;
   };
 
+  // Agent first for staff (ask-general SPEC, Changes 1): with the agent loop on, every staff message
+  // that reached the router goes to the inline agent, which answers in the chat stream or hands over
+  // to the ask-run job before a write. That covers the old refusals (off topic, "no decisions",
+  // "can't do from chat") and the "I'm not certain" line. An unsafe message is still refused, and a
+  // client never reaches the agent. When the agent cannot start, the paths below answer as before.
+  if (flags.agentLoop && shell !== 'client' && ctx.role !== 'client' && clientData && typed && attachmentIds.length === 0 && guard.intent !== 'unsafe') {
+    const answer = await runInlineAgent(
+      ctx,
+      { conversationId, message: typed, engagementId: engagementId ?? page?.engagementId ?? null, onScreen: onScreenLine },
+      emit,
+    ).catch((error) => {
+      console.error('[ask-agent] inline run failed', error);
+      return null;
+    });
+    if (answer) {
+      await finish(answer, { path: 'agent_run', guard, startedAt });
+      return;
+    }
+  }
+
   if (guard.intent === 'off_topic' || guard.intent === 'unsafe') {
     await finish(offTopicAnswer(shell), { path: 'router_refusal', guard, startedAt });
     return;
@@ -687,10 +716,17 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
         provider,
         model: config.models.extract,
         now,
+        agentFallback: flags.agentLoop,
       }).catch((error) => {
         console.error('[ask-vcfo] action pick failed', error);
         return null;
       });
+      // The client could not be settled: the agent finds or asks about it; the old line is the fallback.
+      if (isPickHandOver(prepared)) {
+        if (await handToAgent(guard, startedAt)) return;
+        await finish({ line: prepared.line, citations: [], actions: [], origin: 'work', depth: 'normal' }, { path: 'fixed_workflow', guard, startedAt });
+        return;
+      }
       if (prepared) {
         await finish(prepared, { path: 'fixed_workflow', guard, startedAt });
         return;
@@ -777,7 +813,7 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
           [...Object.values(STAFF_AREA_TOOLS), ...Object.values(MY_DAY_TOOLS), ...connectorTools()].map((t) => ({
             definition: t.definition,
             run: async (input: Record<string, unknown>) => {
-              const result = await t.run({ ctx, data: await loadStaff() }, input);
+              const result = await t.run({ ctx: chatScope(ctx), data: await loadStaff() }, input);
               noteToolBlocks(t.definition.name, input, result);
               return result;
             },
@@ -881,6 +917,7 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
     );
   }
   if (!clientData && answer.origin === 'generated') answer = { ...answer, line: `${CLIENT_DATA_OFF_NOTE} ${answer.line}` };
+  answer = withConnectHint(answer, shell === 'client' ? undefined : connectHintFrom(output.toolResults));
   const path: AskPath = output.toolCalls.length > 0 ? 'tool_answer' : 'document_answer';
   const done = await finish(answer, {
     path,

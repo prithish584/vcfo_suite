@@ -3,14 +3,18 @@ import 'server-only';
 import { mailReadRequested } from '@/lib/outlook/oauth';
 import type { StaffAreaContext } from '../staff-areas';
 import type { AskTool } from '../types';
+import { CALCULATE_TOOLS } from '../calculate';
+import { QUERY_RECORDS_TOOLS } from '../query-records';
 import { AGENT_TOOLS } from './agents';
 import { BOARD_TOOLS } from './board';
+import { FIND_CLIENT_TOOLS } from './find-client';
 import { GSTZEN_TOOLS } from './gstzen';
 import { OUTLOOK_TOOLS } from './outlook';
 import { RECEIVABLES_TOOLS } from './receivables';
 import { SHAREPOINT_TOOLS } from './sharepoint';
 import { TALLY_TOOLS } from './tally';
 import { ZOHO_TOOLS } from './zoho';
+import { WEB_SEARCH_TOOLS } from '../web-search';
 
 /**
  * The connector read tools (Phase 3) as one list, so the answer path (`pipeline.ts`) and the agent
@@ -26,10 +30,16 @@ export const CONNECTOR_TOOLS: Readonly<Record<string, AskTool<StaffAreaContext>>
   ...ZOHO_TOOLS,
   ...TALLY_TOOLS,
   ...SHAREPOINT_TOOLS,
+  ...FIND_CLIENT_TOOLS,
   ...GSTZEN_TOOLS,
   ...OUTLOOK_TOOLS,
+  // ask-general (M3): general reads that are not connectors but sit in the same shared list.
+  ...CALCULATE_TOOLS,
+  ...QUERY_RECORDS_TOOLS,
   // Phase 4: the agent runs and the one approval inbox. Last, so the Phase 3 order stays as it was.
   ...AGENT_TOOLS,
+  // ask-general 4.5: the web search read (Tavily, Brave fallback). After the Phase 4 reads, so their order stays.
+  ...WEB_SEARCH_TOOLS,
 };
 
 /**

@@ -32,10 +32,12 @@ export interface ChangesetRowView {
   groupKind: ChangesetGroupKind;
   /** The file the row came from, so a section can gather rows by file. */
   sourceFile: string | null;
+  /** Once applied, the page of the client the row created or changed, for the card's done line. */
+  link?: { href: string; label: string };
 }
 
-/** The destinations a card is split into. */
-export type ChangesetGroupKind = 'values' | 'uploads' | 'labour' | 'compliance' | 'vault';
+/** The destinations a card is split into; `client` is one client's rows on a card across many clients. */
+export type ChangesetGroupKind = 'client' | 'values' | 'uploads' | 'labour' | 'compliance' | 'vault';
 
 /** One section of the card: a destination, its rows in display order, and how many are ready, held or saved. */
 export interface ChangesetGroupView {
@@ -59,6 +61,8 @@ export interface ChangesetView {
   expiresAt: string;
   canUndo: boolean;
   rows: ChangesetRowView[];
+  /** A batch card across more than one client: its sections are clients, not destinations. */
+  byClient?: boolean;
   /** The rows by destination, then by source file. Every row is in exactly one group. */
   groups: ChangesetGroupView[];
   /**

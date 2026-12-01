@@ -142,6 +142,16 @@ const FIXTURES: Record<string, { input: Record<string, unknown>; result: unknown
     input: {},
     result: { syncedAt: '2026-11-28T12:00:00.000Z', count: 1, top: [{ date: '2026-10-20', voucherNo: 'R-9', party: 'Acme', kind: 'receipt', amount: '₹2,500', approval: 'pending' }] },
   },
+  getTallyOutstanding: {
+    input: {},
+    result: {
+      syncedAt: '2026-11-28T12:00:00.000Z',
+      count: 1,
+      totals: { outstanding: '₹1,000', overdue: '₹1,000' },
+      ageing: [{ label: 'Not yet due', amount: '₹0', value: 0, invoices: 0 }, { label: '1 to 30 days overdue', amount: '₹1,000', value: 1000, invoices: 1 }],
+      parties: [{ party: 'Acme India', outstanding: '₹1,000', overdue: '₹1,000', outstandingValue: 1000, overdueValue: 1000, oldestDaysOverdue: 25 }],
+    },
+  },
   listReceivablesOutstanding: {
     input: {},
     result: {

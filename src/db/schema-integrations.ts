@@ -15,7 +15,8 @@ import { sql } from 'drizzle-orm';
 import { index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import * as base from './schema';
 
-export type IntegrationProvider = 'zoho';
+/** 'zoho_mcp' is the Zoho MCP hub (ask-general 4.6): its URL and key sealed in refresh_token_enc. */
+export type IntegrationProvider = 'zoho' | 'zoho_mcp';
 export type IntegrationScope = 'firm' | 'engagement';
 export type IntegrationStatus = 'active' | 'error' | 'revoked';
 export type ZohoApp = 'books' | 'invoice' | 'crm' | 'payroll' | 'people';

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { requireAdmin } from '@/auth/guards';
+import { requireStaff } from '@/auth/guards';
 import { noDemo } from '@/lib/demo-logins';
 import { publicErrorMessage } from '@/lib/api-error';
 import { acceptAllSuggested, decideLink, getFirmConnection, listMapTargetOptions } from '@/db/repositories/integrations';
@@ -13,7 +13,7 @@ import { queueZohoDiscover } from '@/lib/integrations/zoho/run-discover';
  *      so the firm's customers are matched to its receivable clients.
  */
 export async function GET() {
-  const guard = await requireAdmin();
+  const guard = await requireStaff();
   if (guard.ok === false) return NextResponse.json({ error: guard.error }, { status: guard.status });
   try {
     return NextResponse.json({ targets: await listMapTargetOptions(guard.ctx) }, { headers: { 'Cache-Control': 'no-store' } });
@@ -29,7 +29,7 @@ const Body = z.union([
 ]);
 
 export async function POST(request: Request) {
-  const guard = noDemo(await requireAdmin());
+  const guard = noDemo(await requireStaff());
   if (guard.ok === false) return NextResponse.json({ error: guard.error }, { status: guard.status });
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'invalid_body' }, { status: 400 });

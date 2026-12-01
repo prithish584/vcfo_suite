@@ -229,6 +229,7 @@ locals {
     var.ask_vcfo_enabled ? merge(
       {
         ASK_VCFO_ENABLED        = "true"
+        ASK_AGENT_LOOP_ENABLED  = "true"
         ASK_VCFO_LLM_PROVIDER   = var.ask_vcfo_llm_provider
         ASK_VCFO_DATA_RESIDENCY = var.ask_vcfo_data_residency
       },

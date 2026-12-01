@@ -7,8 +7,17 @@ import type { ReadResult } from '@/lib/ask/data-router/types';
 import { ZIP_ENTRY_MAX_BYTES } from '@/lib/ask/drop/unzip';
 import { ExtractError, extractSourceText } from '@/lib/ask/ingest/extract';
 import { maskIdentityNumbers } from '@/lib/ask/mask';
-import { resolveProjectFolder, SharepointRefused, SHAREPOINT_COPY, type ClientsRoot } from '@/lib/sharepoint/client-folder';
+import {
+  listClientFolders,
+  openClientsRoot,
+  resolveProjectFolder,
+  SharepointRefused,
+  SHAREPOINT_COPY,
+  type ClientFolder,
+  type ClientsRoot,
+} from '@/lib/sharepoint/client-folder';
 import { graphDownload, graphListChildren, graphSearchFolder, type DriveItem } from '@/lib/sharepoint/graph';
+import { matchClientFolder } from '@/lib/sharepoint/match';
 import { getObjectBuffer } from '@/storage/s3';
 import { routeKey } from '../staff';
 import { findEngagement, type StaffAreaContext } from '../staff-areas';
@@ -27,6 +36,10 @@ import { numberArg, type AskTool } from '../types';
  * file is reached only by walking that folder, never by a path the model typed, so nothing outside
  * the client folder can be read.
  *
+ * A third tool, `listSharePointClientFolders`, lists the folders directly under Clients and marks
+ * which of them already match a client the caller can see in the app, so the person can see which
+ * SharePoint clients are still to be added.
+ *
  * A missing or old Microsoft 365 connection answers with the "reconnect" sentence, never a throw.
  * File text is untrusted data: it is masked for identity numbers and wrapped in `<document>` tags,
  * as the document reader wraps it.
@@ -36,12 +49,18 @@ export type SharepointToolDeps = {
   listChildren: (root: ClientsRoot, itemId: string) => Promise<DriveItem[]>;
   search: (root: ClientsRoot, itemId: string, query: string) => Promise<string[]>;
   download: (root: ClientsRoot, itemId: string, maxBytes: number) => Promise<Buffer>;
+  /** The caller's token and the Clients folder. Defaults to `openClientsRoot`. */
+  openRoot?: (ctx: AuthContext) => Promise<ClientsRoot>;
+  /** The folders directly under Clients. Defaults to `listClientFolders`. */
+  listFolders?: (root: ClientsRoot) => Promise<ClientFolder[]>;
 };
 
 const graphDeps: SharepointToolDeps = {
   listChildren: (root, itemId) => graphListChildren(root.access, root.driveId, itemId),
   search: (root, itemId, query) => graphSearchFolder(root.access, root.driveId, itemId, query),
   download: (root, itemId, maxBytes) => graphDownload(root.access, root.driveId, itemId, maxBytes),
+  openRoot: (ctx) => openClientsRoot(ctx),
+  listFolders: (root) => listClientFolders(root),
 };
 
 /** The walk stops here, so a very large folder costs a bounded number of Graph pages. */
@@ -63,8 +82,12 @@ export interface FolderFile {
 
 type Refusal = { error: string; message: string };
 
-function refusal(error: unknown): Refusal {
-  if (error instanceof SharepointRefused) return { error: error.code, message: error.message };
+function refusal(error: unknown): Refusal & { connect?: 'microsoft365' } {
+  if (error instanceof SharepointRefused) {
+    // A missing or expired Microsoft 365 link names the connector, so the chat shows a Connect button.
+    const connect = error.code === 'not_connected' || error.code === 'reconnect';
+    return { error: error.code, message: error.message, ...(connect ? { connect: 'microsoft365' as const } : {}) };
+  }
   console.error('[ask-vcfo] sharepoint tool failed', error instanceof Error ? error.message.slice(0, 200) : error);
   return { error: 'graph_failed', message: SHAREPOINT_COPY.graph_failed };
 }
@@ -228,10 +251,90 @@ function documentOf(text: string): { text: string; truncated: boolean; chars: nu
   return { text: asDocument(cut), truncated: cut.length < masked.length, chars: masked.length };
 }
 
+/** The most folder names one answer lists, so a very large Clients folder stays a bounded answer. */
+export const FOLDER_LIST_MAX = 200;
+
+/** Refusals that a Microsoft 365 connection fixes, so the chat can offer a Connect button. */
+const CONNECT_HINT: Partial<Record<string, string>> = {
+  not_connected: 'Connect Microsoft 365 under Settings, then ask me again.',
+  reconnect: 'Reconnect Microsoft 365 under Settings, then ask me again.',
+};
+
+interface FolderRow {
+  folder: string;
+  inApp: boolean;
+  client?: string;
+  engagementId?: string;
+}
+
+/**
+ * Each folder under Clients beside the client in the app it already belongs to, if any. A folder
+ * belongs to a client when `matchClientFolder` finds it for that client's company name, the same
+ * rule the fetch uses to find a project's folder.
+ */
+export function markClientFolders(folders: readonly ClientFolder[], engagements: StaffAreaContext['data']['engagements']): FolderRow[] {
+  return folders
+    .filter((f) => !f.name.startsWith('.'))
+    .map((f) => {
+      const owner = engagements.find((e) => matchClientFolder(e.engagement.companyName, [f]).kind === 'one');
+      const folder = maskIdentityNumbers(f.name);
+      return owner ? { folder, inApp: true, client: owner.engagement.companyName, engagementId: routeKey(owner) } : { folder, inApp: false };
+    });
+}
+
+export function folderListRefusal(error: unknown): Refusal & { connect?: string; hint?: string } {
+  const out = refusal(error);
+  const hint = CONNECT_HINT[out.error];
+  return hint ? { ...out, connect: 'microsoft365', hint } : out;
+}
+
 const COMPANY_PROP = { type: 'string', description: 'Client company name or project id' } as const;
 
 export function createSharepointTools(deps: SharepointToolDeps = graphDeps): Record<string, AskTool<StaffAreaContext>> {
+  const openRoot = deps.openRoot ?? graphDeps.openRoot!;
+  const listFolders = deps.listFolders ?? graphDeps.listFolders!;
   return {
+    listSharePointClientFolders: {
+      definition: {
+        name: 'listSharePointClientFolders',
+        description:
+          'The client folders on SharePoint (directly under SteadFast/Clients), split into the ones not yet a client in the app (addable) and the ones that already match a client you can see. Use it for "which SharePoint clients can be added". Read only.',
+        input_schema: {
+          type: 'object',
+          properties: {
+            query: { type: 'string', description: 'Optional words that must appear in the folder name' },
+            show: { type: 'string', enum: ['addable', 'all'], description: 'addable (default) lists addable names and the matched ones; all lists every folder in order' },
+          },
+          additionalProperties: false,
+        },
+      },
+      run: async ({ ctx, data }, input) => {
+        if (ctx.role === 'client') return { error: 'not_available', message: 'Reading SharePoint is not available here.' };
+        try {
+          const root = await openRoot(ctx);
+          const rows = markClientFolders(await listFolders(root), data.engagements);
+          const words = norm(typeof input.query === 'string' ? input.query.slice(0, 120) : '').split(' ').filter(Boolean);
+          const shown = words.length ? rows.filter((r) => words.every((w) => norm(r.folder).includes(w))) : rows;
+          const addable = shown.filter((r) => !r.inApp);
+          const inApp = shown.filter((r) => r.inApp);
+          const base = {
+            total: shown.length,
+            addableCount: addable.length,
+            inAppCount: inApp.length,
+            ...(words.length ? { query: words.join(' ') } : {}),
+            ...(shown.length > FOLDER_LIST_MAX ? { note: `Only the first ${FOLDER_LIST_MAX} folders are listed.` } : {}),
+          };
+          if (input.show === 'all') return { ...base, folders: shown.slice(0, FOLDER_LIST_MAX) };
+          return {
+            ...base,
+            addable: addable.slice(0, FOLDER_LIST_MAX).map((r) => r.folder),
+            inApp: inApp.slice(0, FOLDER_LIST_MAX).map(({ folder, client, engagementId }) => ({ folder, client, engagementId })),
+          };
+        } catch (error) {
+          return folderListRefusal(error);
+        }
+      },
+    },
     searchClientFolder: {
       definition: {
         name: 'searchClientFolder',

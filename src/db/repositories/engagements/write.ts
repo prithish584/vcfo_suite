@@ -6,6 +6,7 @@ import type { AuthContext } from '@/auth/guards';
 import { normalizeParentIndianRelationship } from '@/data/engagements';
 import { engagementDbId } from '@/lib/projects/legacy-engagement-ids';
 import { isFirmWideAdmin } from '@/lib/auth';
+import { mayCreateProject, type CreateProjectOrigin } from '@/lib/projects/create-project-scope';
 import { ensureEngagementClientMember } from '@/db/repositories/engagement-clients';
 import { ensureEngagementLead } from '@/db/repositories/engagement-leads-membership';
 import { ensureEngagementManager } from '@/db/repositories/engagement-managers-membership';
@@ -24,8 +25,9 @@ import { newlyAwaitingReview, queueStaffAlert } from '@/lib/notify/staff-alerts'
 export async function createEngagement(
   ctx: AuthContext,
   input: typeof engagements.$inferInsert,
+  opts: { origin?: CreateProjectOrigin } = {},
 ) {
-  if (!isFirmWideAdmin(ctx.role) && ctx.role !== 'manager') {
+  if (!mayCreateProject(ctx.role, opts.origin)) {
     throw new Error('Only admins or managers may create engagements');
   }
   const [row] = await db.insert(engagements).values(input).returning();

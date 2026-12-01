@@ -94,7 +94,8 @@ describe('pickableActions', () => {
       'statuses.setStep',
       'tasks.create',
     ]);
-  });
+    // The first import of the action registry can pass 5 s under full-suite load (loop/LEARNINGS.md).
+  }, 30_000);
 
   it('offers a client nothing', async () => {
     expect(await pickableActions({ ...lead, role: 'client' })).toEqual([]);
@@ -178,6 +179,18 @@ describe('pickAndPrepare', () => {
   it('says so when the client is not in scope', async () => {
     const answer = await run('create a task for Acme', { action: 'tasks.create', company: 'Acme Widgets', title: 'Call' });
     expect(answer?.line).toBe('I cannot find Acme Widgets among your clients.');
+  });
+
+  it('hands an unmatched name to the agent instead of a dead-end line when the agent is on (ask-general 1.7)', async () => {
+    const answer = await pickAndPrepare({ ctx: lead, message: 'create a task for Acme', onScreen: null, conversationId: 'conv-1', provider: provider({ action: 'tasks.create', company: 'Acme Widgets', title: 'Call' }), model: 'haiku', now: NOW, agentFallback: true });
+    expect(answer).toMatchObject({ handOver: 'agent' });
+    expect(answer && 'citations' in answer).toBe(false);
+  });
+
+  it('hands "Which client?" to the agent when the agent is on, and nothing is prepared', async () => {
+    const answer = await pickAndPrepare({ ctx: lead, message: 'create a task to call them', onScreen: null, conversationId: 'conv-1', provider: provider({ action: 'tasks.create', title: 'Call' }), model: 'haiku', now: NOW, agentFallback: true });
+    expect(answer).toMatchObject({ handOver: 'agent' });
+    expect(createAskChangeset).not.toHaveBeenCalled();
   });
 
   it('never trusts an action name outside the list', async () => {

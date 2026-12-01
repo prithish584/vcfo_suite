@@ -107,3 +107,15 @@ describe('cardIsFresh', () => {
     expect(cardIsFresh({ ...card, createdAt: new Date('2026-11-28T08:00:00Z') }, { now, namedEngagementIds: [] })).toBe(false);
   });
 });
+
+describe('isFillRequest across many clients (ask-general 1.7)', () => {
+  it.each(['fill everything for all clients', 'Fill everything for all VCFO clients.', 'fill the data for every client', 'fill all our clients from sharepoint', 'fill each project'])(
+    'leaves "%s" to the agent, not the one-client fill shortcut',
+    (text) => expect(isFillRequest(text)).toBe(false),
+  );
+  it('still reads "fill it" and "fill everything" as the fill shortcut for the open card', () => {
+    expect(isFillRequest('fill it')).toBe(true);
+    expect(isFillRequest('fill everything')).toBe(true);
+    expect(isFillRequest('fill all the empty fields')).toBe(true);
+  });
+});

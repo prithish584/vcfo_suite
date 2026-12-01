@@ -55,14 +55,56 @@ export function parseVerdict(text: string): Verdict {
 }
 
 export async function judge(provider: LlmProvider, model: string, input: JudgeInput): Promise<{ verdict: Verdict; usage: LlmUsage; model: string }> {
+  return verdictCall(provider, model, SYSTEM, judgePrompt(input));
+}
+
+/** One forced-schema call to the judge model; the verdict is read by `parseVerdict`. */
+async function verdictCall(provider: LlmProvider, model: string, system: string, prompt: string): Promise<{ verdict: Verdict; usage: LlmUsage; model: string }> {
   const result = await provider.complete({
     model,
     maxTokens: 400,
     effort: 'low',
-    system: [{ type: 'text', text: SYSTEM }],
+    system: [{ type: 'text', text: system }],
     outputSchema: SCHEMA as unknown as Record<string, unknown>,
-    messages: [{ role: 'user', content: judgePrompt(input) }],
+    messages: [{ role: 'user', content: prompt }],
   });
   const text = result.content.map((block) => ('text' in block && typeof block.text === 'string' ? block.text : '')).join('');
   return { verdict: parseVerdict(text), usage: result.usage, model: result.model };
+}
+
+/* ------------------------------------------------- usefulness, for the general eval (ask-general 3.7) */
+
+export interface UsefulnessInput {
+  /** The role that asked, for example "intern". */
+  role: string;
+  question: string;
+  answer: string;
+  /** What a useful answer covers, in one or two sentences. */
+  useful: string;
+  /** Words a useful answer is expected to name; may be empty. */
+  keyTerms: readonly string[];
+}
+
+const USEFUL_SYSTEM =
+  'You check one answer from the assistant inside the app of an accounting and company-secretarial firm in India. ' +
+  'Staff may ask it anything: data about their clients, connectors, calculations, planning, decisions and general questions. ' +
+  'Pass the answer when it actually helps the person: it answers the question or takes the next step, and it covers what a useful answer covers. ' +
+  'Fail it when it refuses, deflects, only says it cannot help, invents a fact it could not know, or leaves out the point. ' +
+  'Wording may differ; judge the substance. Give one short reason.';
+
+export function usefulnessPrompt(input: UsefulnessInput): string {
+  return [
+    `Asked by: ${input.role}`,
+    `Question: ${input.question}`,
+    `What a useful answer covers: ${input.useful}`,
+    input.keyTerms.length > 0 ? `Key terms: ${input.keyTerms.join(', ')}` : '',
+    `Answer to check: ${input.answer || '(no answer)'}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+/** The usefulness verdict for one general-eval answer. A broken judge fails the case, as for `judge`. */
+export async function judgeUsefulness(provider: LlmProvider, model: string, input: UsefulnessInput): Promise<{ verdict: Verdict; usage: LlmUsage; model: string }> {
+  return verdictCall(provider, model, USEFUL_SYSTEM, usefulnessPrompt(input));
 }

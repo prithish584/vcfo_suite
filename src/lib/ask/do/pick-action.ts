@@ -69,7 +69,21 @@ export interface PickRequest {
   provider: LlmProvider;
   model: string;
   now: Date;
+  /**
+   * The agent loop is on for this staff member: a request whose client cannot be settled ("Which
+   * client?", "I cannot find X") returns a hand-over instead of that dead-end line, so the agent can
+   * find or ask about the client itself (ask-general SPEC, Changes 1).
+   */
+  agentFallback?: boolean;
 }
+
+/** The picker could not settle the client and the agent should take the request; `line` is the old answer, for when the agent cannot start. */
+export interface PickHandOver {
+  handOver: 'agent';
+  line: string;
+}
+
+export const isPickHandOver = (value: AnswerEnvelope | PickHandOver | null): value is PickHandOver => Boolean(value && 'handOver' in value);
 
 const line = (text: string, extra: Partial<AnswerEnvelope> = {}): AnswerEnvelope => ({
   line: text.slice(0, 1200),
@@ -204,7 +218,9 @@ export function inputForPicked(actionName: string, picked: Picked, ids: { engage
  * Null when the request is not one of the pickable actions, so the caller can try the data router.
  * Otherwise an answer: a question back, a T1 result with its link, or a review card.
  */
-export async function pickAndPrepare(req: PickRequest): Promise<AnswerEnvelope | null> {
+export async function pickAndPrepare(req: PickRequest & { agentFallback?: false }): Promise<AnswerEnvelope | null>;
+export async function pickAndPrepare(req: PickRequest): Promise<AnswerEnvelope | PickHandOver | null>;
+export async function pickAndPrepare(req: PickRequest): Promise<AnswerEnvelope | PickHandOver | null> {
   const { ctx } = req;
   const actions = await pickableActions(ctx);
   if (actions.length === 0) return null;
@@ -233,7 +249,9 @@ export async function pickAndPrepare(req: PickRequest): Promise<AnswerEnvelope |
         : lockEngagement({ message: req.message, pagePath: req.pagePath, engagements: options });
   if (lock.kind === 'choose') return line(`More than one client matches: ${lock.options.map((o) => o.companyName).join(' and ')}. Which one is this for?`);
   if (lock.kind !== 'locked') {
-    return line(picked.company.trim() ? `I cannot find ${picked.company.trim()} among your clients.` : 'Which client is this for?');
+    const deadEnd = picked.company.trim() ? `I cannot find ${picked.company.trim()} among your clients.` : 'Which client is this for?';
+    if (req.agentFallback) return { handOver: 'agent', line: deadEnd };
+    return line(deadEnd);
   }
   const row = await getEngagementById(ctx, lock.engagement.id);
   if (!row) return line('That client is not available.');

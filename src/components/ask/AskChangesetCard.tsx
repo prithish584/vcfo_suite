@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { decideChangeset, editChangesetRow, fetchChangeset, startFill, undoChangeset } from '@/hooks/ask/ask-api';
@@ -25,6 +26,11 @@ import { dispatchFillStart, serverFillMode, useFillMode, useFillSpeed } from './
  * Undo still works), and then, when the step order still holds rows, starts "Fill into app" in the
  * composer's mode and speed. Rows it cannot accept stay on the card, and one line says how many were
  * accepted and why the rest were left. The fill saves drafts only; it never submits.
+ *
+ * A batch card across many clients (`byClient`, from the agent) is the same card with its sections
+ * set to the clients, folded until "Review each" opens them. It has one primary "Accept all" at the
+ * top, the rows it would leave are named under it, and once rows are saved a done line links to each
+ * client the card created.
  */
 
 const FOLD_ABOVE = 20;
@@ -110,6 +116,7 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
   const heldByOrder = fillWaiting(card);
   const pickable = card.rows.filter(canPick);
   const working = acceptAll.isPending || change.isPending || fill.isPending;
+  const batch = card.byClient === true;
   const acceptAllButton =
     pickable.length > 0 ? (
       <Button
@@ -117,9 +124,9 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
         size="sm"
         disabled={working}
         onClick={() => acceptAll.mutate({ ids: pickable.map((row) => row.id), contentHash: card.contentHash })}
-        title="Accept every row you may accept, save them, then fill them into the app as drafts"
+        title={batch ? 'Accept and save every row you may accept, for every client on this card' : 'Accept every row you may accept, save them, then fill them into the app as drafts'}
       >
-        {acceptAll.isPending ? 'Accepting and filling…' : `Accept all and fill (${pickable.length})`}
+        {batch ? (acceptAll.isPending ? 'Accepting…' : `Accept all (${pickable.length})`) : acceptAll.isPending ? 'Accepting and filling…' : `Accept all and fill (${pickable.length})`}
       </Button>
     ) : null;
   const acceptAllStatus = acceptAllNote ? (
@@ -132,7 +139,11 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
   // An older server may send no groups; the whole card is then one plain list.
   const groups = card.groups?.length ? card.groups : [{ key: 'all', title: card.title, kind: 'values' as const, rowIds: card.rows.map((row) => row.id), counts: { ready: 0, held: 0, applied: 0 } }];
   const sectioned = groups.length > 1 || card.rows.length > FOLD_ABOVE;
-  const foldedByDefault = card.rows.length > FOLD_ABOVE;
+  const foldedByDefault = batch || card.rows.length > FOLD_ABOVE;
+  // On a batch card, the open rows "Accept all" leaves for a person to look at, by client.
+  const flagged = batch && open ? card.rows.filter((row) => OPEN_ROWS.has(row.status) && row.status !== 'accepted' && !canPick(row)) : [];
+  // The clients this card created or changed, once saved.
+  const links = card.rows.flatMap((row) => (row.status === 'applied' && row.link ? [row.link] : []));
   const toggle = (id: string) =>
     setAccepted((now) => {
       const next = new Set(now);
@@ -166,7 +177,26 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
               : 'Nobody is set up to receive this yet.'}
           </p>
         ) : null}
-        {acceptAllButton ? <div className="mt-2">{acceptAllButton}</div> : null}
+        {batch ? <p className="mt-0.5 text-[12px] text-ink-muted">{`${groups.length} clients`}</p> : null}
+        {acceptAllButton || (batch && sectioned) ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {acceptAllButton}
+            {batch && sectioned ? (
+              <Button type="button" size="sm" variant="ghost" onClick={() => setFolded(Object.fromEntries(groups.map((group) => [group.key, false])))}>
+                Review each
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        {flagged.length > 0 ? (
+          <ul data-testid="changeset-flagged" className="mt-2 space-y-0.5 text-[12px] text-ink-muted">
+            {flagged.map((row) => (
+              <li key={row.id} className="break-words">
+                {`${row.groupTitle}: ${row.heldReason ?? row.error ?? (row.canDecide ? 'needs a look' : 'not yours to accept')}`}
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </header>
       {sectioned ? (
         <div>
@@ -192,7 +222,7 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
         <ul className="divide-y divide-line">{groups.flatMap((group) => group.rowIds).map((id) => byId.get(id)).filter((row): row is ChangesetRowView => Boolean(row)).map(renderRow)}</ul>
       )}
       <footer className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2">
-        {acceptAllButton}
+        {batch ? null : acceptAllButton}
         {open && easy.length > 1 ? (
           <Button type="button" size="sm" variant="ghost" onClick={() => acceptMore(easy.map((row) => row.id))}>
             Accept all clear rows
@@ -203,6 +233,7 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
             <Button
               type="button"
               size="sm"
+              variant={batch ? 'outline' : 'default'}
               disabled={chosen.length === 0 || change.isPending}
               onClick={() => change.mutate(() => decideChangeset(card.id, { contentHash: card.contentHash, accept: chosen.map((row) => row.id) }))}
             >
@@ -226,6 +257,19 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
         {card.status === 'rejected' ? <p className="text-[12px] text-ink-muted">Discarded. Nothing was saved.</p> : null}
         {card.status === 'expired' ? <p className="text-[12px] text-ink-muted">This card expired. Please send the details again.</p> : null}
         {acceptAllStatus}
+        {links.length > 0 ? (
+          <p data-testid="changeset-done" className="w-full break-words text-[12px] text-ink">
+            Done:{' '}
+            {links.map((link, index) => (
+              <span key={link.href}>
+                {index > 0 ? ', ' : null}
+                <Link href={link.href} className="font-medium text-brand-text underline-offset-2 hover:underline">
+                  {link.label}
+                </Link>
+              </span>
+            ))}
+          </p>
+        ) : null}
         {acceptAll.error ? (
           <p role="alert" className="w-full text-[12px] text-danger">
             {(acceptAll.error as Error).message}

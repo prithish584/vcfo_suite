@@ -245,6 +245,22 @@ export function useAccountSettings() {
     display.role === 'admin' ||
     display.role === 'manager' ||
     display.role === 'intern';
+  // "Use Outlook photo" needs to know about the mailbox before anyone opens Connections, where its card now lives.
+  useEffect(() => {
+    if (!isStaff) return;
+    let cancelled = false;
+    fetch('/api/outlook')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { connected?: boolean } | null) => {
+        if (!cancelled && body) setOutlookConnected(Boolean(body.connected));
+      })
+      .catch(() => {
+        /* The photo button stays off; Connections shows the mailbox's own state. */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isStaff]);
   /** The developer console's own account (G-01): staff-like rows, no client parts. */
   const isDeveloper = display.role === 'developer';
   const emailChanging =

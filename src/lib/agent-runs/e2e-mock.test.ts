@@ -31,8 +31,18 @@ const outside = { liveStarts: [] as Array<Record<string, unknown>>, gstActions: 
 let seq = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, '0')}`;
 
+// Clients the M2 scenario creates through the real clients.createProjectWithClient action (item 2.7).
+const created: Array<{ id: string; slug: string; companyName: string; deletedAt: null; state: object; stage: string; health: string; createdAt: Date }> = [];
+const createProjectWithClient = vi.fn(async (_ctx: unknown, input: { companyName: string; clientEmail: string; internIds?: string[]; managerId?: string }, _opts: unknown) => {
+  const slug = input.companyName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const engagement = { id: uuid(), slug, companyName: input.companyName, deletedAt: null, state: {}, stage: 'Onboarding', health: 'on_track', createdAt: NOW };
+  created.push(engagement);
+  return { engagement, clientId: `client-${slug}`, clientUserId: `user-${slug}` };
+});
+
 vi.mock('@/db/repositories/engagements', () => ({
-  listEngagements: async () => [KESTREL],
+  listEngagements: async () => [KESTREL, ...created],
+  createProjectWithClient: (...a: Parameters<typeof createProjectWithClient>) => createProjectWithClient(...a),
   getEngagementById: async (_ctx: unknown, id: string) => (id === KESTREL.id ? KESTREL : null),
   checklistStateFromRow: () => ({}),
 }));
@@ -42,12 +52,41 @@ vi.mock('@/db/repositories/ask-changesets', () => ({
     cards.push({ id, draft: input.draft });
     return id;
   },
+  // The agent batches one turn's T2 changes onto the card that turn opened (item 2.2).
+  appendAskChangesetRows: async (_ctx: unknown, id: string, rows: Array<Record<string, unknown>>, _now: Date, opts: { title: () => string; engagementId: string | null }) => {
+    const card = cards.find((c) => c.id === id) as { draft: { rows: Array<Record<string, unknown>>; title?: string; engagementId?: string | null } } | undefined;
+    if (!card) return false;
+    card.draft.rows.push(...rows);
+    card.draft.title = opts.title();
+    if (card.draft.engagementId !== opts.engagementId) card.draft.engagementId = null;
+    return true;
+  },
+  // The repository's own rule (a pure function there): a row marked needsManager waits for the manager.
+  rowNeedsManager: (row: { target: Record<string, unknown> }) => row.target.needsManager === true,
+  // What the card view reads; row status is kept in `rowStatus` as decideChangeset would store it.
+  getAskChangesetSummary: async (_ctx: unknown, id: string) => {
+    const card = cards.find((c) => c.id === id) as { id: string; draft: { title: string; engagementId: string | null; rows: Array<Record<string, unknown>> } } | undefined;
+    if (!card) return null;
+    return {
+      owner: true,
+      manager: true,
+      companyName: '',
+      changeset: { id, title: card.draft.title, tier: 'T2', recipients: [], engagementId: card.draft.engagementId ?? null, status: 'proposed', contentHash: 'h', expiresAt: NOW, decidedById: null },
+      rows: card.draft.rows.map((row, i) => ({ ...row, id: `${id}-r${i}`, status: rowStatus.get(`${id}-r${i}`) ?? 'proposed', heldReason: row.heldReason ?? null, error: null })),
+    };
+  },
 }));
+const rowStatus = new Map<string, string>();
+vi.mock('@/db/repositories/profiles', () => ({
+  listInternOptions: async () => [{ id: 'u-lead', name: 'Asha', email: 'lead@x.test' }],
+  listManagerOptions: async () => [{ id: 'u-mgr', name: 'Ravi', email: 'ravi@x.test' }],
+}));
+vi.mock('@/lib/compliance/regenerate-event', () => ({ requestComplianceRegenerate: vi.fn(async () => undefined) }));
 vi.mock('@/db/repositories/ask-memories', () => ({ listMemoriesForPrompt: async () => [] }));
 vi.mock('@/db/repositories/engagement-recipients', () => ({ resolveEngagementRecipients: async () => null }));
 vi.mock('@/db/repositories/client-reminders', () => ({ resolveReminderTarget: vi.fn(), lastReminderWithinWindow: vi.fn() }));
-vi.mock('@/db/repositories/tasks', () => ({ createTask: vi.fn(), updateTask: vi.fn() }));
-vi.mock('@/db/repositories/document-requests', () => ({ createDocumentRequest: vi.fn() }));
+vi.mock('@/db/repositories/tasks', () => ({ createTask: vi.fn(), updateTask: vi.fn(), listTasks: vi.fn(async () => []) }));
+vi.mock('@/db/repositories/document-requests', () => ({ createDocumentRequest: vi.fn(), updateDocumentRequest: vi.fn(), listDocumentRequests: vi.fn(async () => []) }));
 vi.mock('@/db/repositories/audit-events', () => ({ recordAuditEvent: vi.fn(), recordAuditEventOnce: vi.fn() }));
 vi.mock('@/lib/email/send-after-response', () => ({ notifyEngagementEventSoon: vi.fn() }));
 vi.mock('@/lib/reminders/send-client-reminder', () => ({ sendClientReminder: vi.fn() }));
@@ -205,6 +244,25 @@ vi.mock('@/lib/agent-runs/runs', async () => {
   };
 });
 
+// SharePoint for the 1 Dec chat: the Clients folder holds these, and Kestrel is already a client.
+const SHAREPOINT_FOLDERS = [
+  { id: 'd-web', name: 'WebPT' },
+  { id: 'd-webs', name: 'Web-PT Services' },
+  { id: 'd-route', name: 'Routeware' },
+  { id: 'd-kes', name: 'Kestrel Foods' },
+];
+vi.mock('@/lib/sharepoint/client-folder', () => {
+  class SharepointRefused extends Error {}
+  return {
+    SharepointRefused,
+    SHAREPOINT_COPY: { not_connected: 'Microsoft 365 is not connected.' },
+    openClientsRoot: async () => ({ access: 'tok', driveId: 'drive-1', rootId: 'clients' }),
+    listClientFolders: async () => SHAREPOINT_FOLDERS,
+  };
+});
+vi.mock('@/db/repositories/sharepoint-files-seen', () => ({ listSeenSharepointFiles: vi.fn(async () => []) }));
+vi.mock('@/db/repositories/ask-runs', () => ({ lockAskRun: vi.fn(async () => true) }));
+
 const { pickAndPrepare } = await import('@/lib/ask/do/pick-action');
 const { applyRow } = await import('@/lib/ask/changeset/apply');
 const { answerLocalTemplate, matchLocalTemplate } = await import('@/lib/ask/templates/local');
@@ -242,6 +300,8 @@ beforeEach(() => {
   sessions.clear();
   gstRuns.clear();
   cards.length = 0;
+  created.length = 0;
+  rowStatus.clear();
   for (const list of Object.values(outside)) list.length = 0;
   requireAnyRole.mockResolvedValue({ ok: true, ctx: lead });
 });
@@ -334,3 +394,224 @@ describe('mock mode: one chat commands a live portal session', () => {
     expect(gstRuns.size + sessions.size).toBe(0);
   });
 });
+
+/* ------------------------------------------------------ the owner's chat of 1 Dec 2026 (item 1.13) */
+
+describe("mock mode: the owner's 1 Dec chat, as the general agent", () => {
+  /*
+   * Each turn is one fresh inline loop seeded with the earlier turns, as `runInlineAgent` seeds it:
+   * the real agent tools (`buildAgentTools`, with the real listSharePointClientFolders and findClient
+   * over a fake SharePoint), the real prompt, the real loop and `show_plan`. The model is scripted,
+   * but it reads what the tools and the earlier turns gave it, so "for all" can only name the
+   * folders the first turn listed.
+   */
+  it('lists addable SharePoint clients -> "for all" plans every one -> "create webpt" plans -> "search similar name" answers', async () => {
+    const { buildAgentTools } = await import('@/lib/ask/agent/tools');
+    const { newLoopState, runAgentTurns } = await import('@/lib/ask/agent/loop');
+    const { agentSystem } = await import('@/lib/ask/agent/prompt');
+    const { isRefusal } = await import('../../../tests/ask/evals/general/score');
+    type Msg = { role: string; content: unknown };
+    type Turn = { sender: 'user' | 'assistant'; text: string };
+
+    const admin: AuthContext = { userId: 'u-admin', email: 'admin@x.test', name: 'Owner', role: 'admin' };
+    const staffData = { engagements: [{ dbId: KESTREL.id, engagement: { id: KESTREL.slug, slug: KESTREL.slug, companyName: KESTREL.companyName, stage: 'Incorporation' }, state: {} }], filings: [], now: NOW };
+    const tools = await buildAgentTools({ ctx: admin, runId: 'run-dec1', conversationId: 'conv-dec1', engagementId: null, now: NOW, approvalHours: 24, loadStaff: async () => staffData as never });
+    expect(tools.map((t) => t.definition.name)).toEqual(expect.arrayContaining(['listSharePointClientFolders', 'findClient']));
+    const system = agentSystem({ firmName: 'SBC', today: '2026-12-01', memory: { stable: '', turn: '' } });
+
+    const usage = { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 };
+    const call = (name: string, input: Record<string, unknown>) => ({ model: 'mock', stopReason: 'tool_use', usage, content: [{ type: 'tool_use', id: `tu-${name}-${Math.random()}`, name, input }] as never });
+    const say = (text: string) => ({ model: 'mock', stopReason: 'end_turn', usage, content: [{ type: 'text', text }] as never });
+    /** The last tool result the model was sent, parsed. */
+    const lastResult = (messages: Msg[]) => {
+      const blocks = messages.at(-1)!.content as Array<{ type: string; content: string }>;
+      return JSON.parse(blocks.find((b) => b.type === 'tool_result')!.content) as Record<string, unknown>;
+    };
+    const asText = (m: Msg) => (typeof m.content === 'string' ? m.content : '');
+
+    // The scripted model: what it does depends only on the request and what it was sent.
+    const seen: Msg[][] = [];
+    const provider: LlmProvider = {
+      name: 'scripted',
+      async complete(req) {
+        const messages = req.messages as Msg[];
+        seen.push(structuredClone(messages));
+        const request = asText(messages.findLast((m) => typeof m.content === 'string' && m.role === 'user')!);
+        const toolTurn = typeof messages.at(-1)!.content !== 'string';
+        if (/sharepoint that can be added/i.test(request)) {
+          if (!toolTurn) return call('listSharePointClientFolders', {});
+          const result = lastResult(messages) as { addable: string[] };
+          return say(`${result.addable.length} SharePoint client folders can be added: ${result.addable.join(', ')}.`);
+        }
+        if (/for all of them/i.test(request)) {
+          // "them" is the list in the previous answer, read from the earlier turns.
+          const before = messages.slice(0, -1).filter((m) => m.role === 'assistant').map(asText).join('\n');
+          const names = (before.match(/can be added: (.+)\./)?.[1] ?? '').split(', ').filter(Boolean);
+          return call('show_plan', { goal: `Add the ${names.length} SharePoint clients to VCFO Suite`, steps: names.map((n) => ({ text: `Create ${n} as a client with a project`, kind: 'write' })) });
+        }
+        if (/create webpt/i.test(request)) {
+          if (!toolTurn) return call('findClient', { name: 'WebPT' });
+          return call('show_plan', {
+            goal: 'Add WebPT to VCFO Suite and fetch its files',
+            steps: [
+              { text: 'Find WebPT in SharePoint', kind: 'read' },
+              { text: 'Create WebPT as a client with a project', kind: 'write' },
+              { text: 'Fetch its files from SharePoint', kind: 'write' },
+            ],
+          });
+        }
+        if (/similar name/i.test(request)) {
+          if (!toolTurn) {
+            // The name comes from the earlier turn ("create webpt ...").
+            const earlier = messages.slice(0, -1).map(asText).join('\n');
+            return call('findClient', { name: /webpt/i.test(earlier) ? 'WebPT' : '' });
+          }
+          const result = lastResult(messages) as { matches: Array<{ name: string; source: string }> };
+          return say(`Similar names: ${result.matches.slice(0, 3).map((m) => `${m.name} (${m.source})`).join(', ')}.`);
+        }
+        return say('No script for this request.');
+      },
+    };
+
+    const history: Turn[] = [];
+    async function turn(message: string) {
+      const run = await runAgentTurns({ state: newLoopState(message, history), tools, provider, model: 'agent', system, maxTurns: 6, plan: true });
+      history.push({ sender: 'user', text: message });
+      const reply = run.outcome.kind === 'done' ? run.outcome.text : run.outcome.kind === 'plan' ? 'Here is my plan.' : `(${run.outcome.kind})`;
+      history.push({ sender: 'assistant', text: reply });
+      expect(isRefusal({ line: reply, origin: 'generated', path: 'agent_run' }), `${message} -> ${reply}`).toBe(false);
+      return run;
+    }
+
+    // 1. The list: the real tool splits the folders, so Kestrel (already a client) is not addable.
+    const listed = await turn('List the clients in SharePoint that can be added to VCFO Suite.');
+    expect(listed.outcome).toEqual({ kind: 'done', text: '3 SharePoint client folders can be added: WebPT, Web-PT Services, Routeware.' });
+
+    // 2. "For all": a plan with one write per folder the first turn listed, and nothing else.
+    const forAll = await turn('Do it for all of them.');
+    expect(forAll.outcome.kind).toBe('plan');
+    const allPlan = (forAll.outcome as { plan: { steps: Array<{ text: string; kind: string }> } }).plan;
+    expect(allPlan.steps.map((s) => s.text)).toEqual(['Create WebPT as a client with a project', 'Create Web-PT Services as a client with a project', 'Create Routeware as a client with a project']);
+    expect(allPlan.steps.every((s) => s.kind === 'write')).toBe(true);
+    // The model was sent the first turn's list with "for all".
+    expect(JSON.stringify(seen.at(-1))).toContain('can be added: WebPT, Web-PT Services, Routeware');
+
+    // 3. "Create webpt": it looks the name up first, then shows a plan with writes and waits.
+    const create = await turn('Create WebPT as a client with a project, and fetch its files from SharePoint.');
+    expect(create.outcome.kind).toBe('plan');
+    expect(create.state.plan?.plan.steps.map((s) => s.kind)).toEqual(['read', 'write', 'write']);
+    expect(JSON.stringify(create.state.messages)).toContain('findClient');
+
+    // 4. "Search similar name": the name comes from the turn before, and the real findClient ranks it.
+    const similar = await turn('Search for a similar name.');
+    expect(similar.outcome.kind).toBe('done');
+    const line = (similar.outcome as { text: string }).text;
+    expect(line).toMatch(/^Similar names: WebPT \(sharepoint\), Web-PT Services \(sharepoint\)/);
+
+    // Nothing was written: every write in the chat waits on a plan or a card.
+    expect(cards).toHaveLength(0);
+    // The first import of the agent tools loads the action registry, which can pass 5 s under full-suite load.
+  }, 30_000);
+});
+
+/* --------------------------------------------- M2: every VCFO client from SharePoint (item 2.7) */
+
+describe('mock mode: create all VCFO clients from SharePoint, as the general agent', () => {
+  /*
+   * One request through the real agent tools, prompt, loop, show_plan and the real
+   * clients.createProjectWithClient action: the plan waits for Run, Run gives one batch card with a
+   * row per addable folder, Accept all applies every row, and the clients then exist. Only the
+   * repositories, SharePoint and the model are fakes.
+   */
+  it('plan -> Run -> one batch card grouped by client -> Accept all -> the clients exist', async () => {
+    const { buildAgentTools, actionToolName } = await import('@/lib/ask/agent/tools');
+    const { newLoopState, resumeWithDecision, resumeWithPlan, runAgentTurns } = await import('@/lib/ask/agent/loop');
+    const { agentSystem } = await import('@/lib/ask/agent/prompt');
+    const { PLAN_APPROVED } = await import('@/lib/ask/agent/plan-tool');
+    // This file mocks agent/run for the earlier scenarios; the decision line is the real one.
+    const { describeDecision } = await vi.importActual<typeof import('@/lib/ask/agent/run')>('@/lib/ask/agent/run');
+    const { loadChangesetView } = await import('@/lib/ask/changeset/view');
+    type Msg = { role: string; content: unknown };
+
+    const admin: AuthContext = { userId: 'u-admin', email: 'admin@x.test', name: 'Owner', role: 'admin' };
+    const staffData = { engagements: [{ dbId: KESTREL.id, engagement: { id: KESTREL.slug, slug: KESTREL.slug, companyName: KESTREL.companyName, stage: 'Incorporation' }, state: {} }], filings: [], now: NOW };
+    const tools = await buildAgentTools({ ctx: admin, runId: 'run-m2', conversationId: 'conv-m2', engagementId: null, now: NOW, approvalHours: 24, loadStaff: async () => staffData as never });
+    const createTool = actionToolName('clients.createProjectWithClient');
+    expect(tools.map((t) => t.definition.name)).toEqual(expect.arrayContaining(['listSharePointClientFolders', createTool]));
+    const system = agentSystem({ firmName: 'SBC', today: '2026-12-01', memory: { stable: '', turn: '' } });
+
+    const usage = { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 };
+    let n = 0;
+    const calls = (...list: Array<[string, Record<string, unknown>]>) => ({ model: 'mock', stopReason: 'tool_use', usage, content: list.map(([name, input]) => ({ type: 'tool_use', id: `tu-${++n}`, name, input })) as never });
+    const say = (text: string) => ({ model: 'mock', stopReason: 'end_turn', usage, content: [{ type: 'text', text }] as never });
+    const results = (messages: Msg[]) => (typeof messages.at(-1)!.content === 'string' ? [] : (messages.at(-1)!.content as Array<{ type: string; content: string }>).filter((b) => b.type === 'tool_result'));
+
+    // The scripted model reads only the request and what the tools sent back.
+    let folders: string[] = [];
+    const provider: LlmProvider = {
+      name: 'scripted',
+      async complete(req) {
+        const messages = req.messages as Msg[];
+        const back = results(messages);
+        if (back.length === 0) return calls(['listSharePointClientFolders', {}]);
+        const first = back[0]!.content;
+        if (first.startsWith('{') && 'addable' in JSON.parse(first)) {
+          folders = (JSON.parse(first) as { addable: string[] }).addable;
+          return calls(['show_plan', { goal: `Add the ${folders.length} SharePoint clients to VCFO Suite`, steps: [{ text: 'List the SharePoint client folders', kind: 'read' }, ...folders.map((f) => ({ text: `Create ${f} as a client with a project`, kind: 'write' }))] }]);
+        }
+        if (first === PLAN_APPROVED) {
+          // Every change in one turn, so they land on one card.
+          return calls(...folders.map((f): [string, Record<string, unknown>] => [createTool, { companyName: `${f} Private Limited`, value: `founder@${f.toLowerCase().replace(/[^a-z]/g, '')}.test`, lead: 'Asha', manager: 'Ravi' }]));
+        }
+        if (first.startsWith('The person decided the card')) return say(`Created ${folders.length} clients: ${folders.join(', ')}. ${first}`);
+        return say('No script for this step.');
+      },
+    };
+
+    // 1. The request: the real list tool, then a plan with writes. Nothing is prepared yet.
+    const asked = await runAgentTurns({ state: newLoopState('Create all VCFO clients from SharePoint.'), tools, provider, model: 'agent', system, maxTurns: 8, plan: true });
+    expect(asked.outcome.kind).toBe('plan');
+    const plan = (asked.outcome as { plan: { steps: Array<{ text: string; kind: string }> } }).plan;
+    expect(plan.steps.filter((s) => s.kind === 'write').map((s) => s.text)).toEqual(['Create WebPT as a client with a project', 'Create Web-PT Services as a client with a project', 'Create Routeware as a client with a project']);
+    expect(cards).toHaveLength(0);
+
+    // 2. Run: the plan route's text goes back as the show_plan result, and one turn prepares one card.
+    const ran = await runAgentTurns({ state: resumeWithPlan(asked.state, PLAN_APPROVED), tools, provider, model: 'agent', system, maxTurns: 8, plan: true });
+    expect(ran.outcome.kind).toBe('approval');
+    expect(cards).toHaveLength(1);
+    const card = cards[0]!;
+    expect((ran.outcome as { changesetId: string }).changesetId).toBe(card.id);
+    expect(card.draft.rows.map((r) => (r.target as { companyName: string }).companyName)).toEqual(['WebPT Private Limited', 'Web-PT Services Private Limited', 'Routeware Private Limited']);
+    expect(card.draft.rows.every((r) => !r.heldReason)).toBe(true);
+    // The run waits on that one card for all three calls.
+    expect(ran.state.pending).toMatchObject({ changesetId: card.id });
+    expect(ran.state.pending!.also).toHaveLength(2);
+    expect(ran.state.pending!.next).toBeUndefined();
+    expect(createProjectWithClient).not.toHaveBeenCalled();
+
+    // The card the person sees: one batch, a section per client.
+    const before = await loadChangesetView(admin, card.id);
+    expect(before!.byClient).toBe(true);
+    expect(before!.groups.map((g) => g.title)).toEqual(['WebPT Private Limited', 'Web-PT Services Private Limited', 'Routeware Private Limited']);
+
+    // 3. Accept all: each row applies through the real action, for its own client.
+    for (const [i, row] of card.draft.rows.entries()) {
+      const outcome = await applyRow({ auth: admin, engagementId: null, conversationId: 'conv-m2', runId: 'run-m2', now: NOW, via: 'ask' }, { id: `${card.id}-r${i}`, status: 'proposed', ...row } as never);
+      expect(outcome.patch.status).toBe('applied');
+      rowStatus.set(`${card.id}-r${i}`, 'applied');
+    }
+
+    // 4. The clients exist, each led by Asha and managed by Ravi, with no welcome email.
+    expect(created.map((c) => c.companyName)).toEqual(['WebPT Private Limited', 'Web-PT Services Private Limited', 'Routeware Private Limited']);
+    expect(createProjectWithClient.mock.calls.every(([, input, opts]) => input.internIds?.[0] === 'u-lead' && input.managerId === 'u-mgr' && (opts as { origin: string }).origin === 'ask_card')).toBe(true);
+    const after = await loadChangesetView(admin, card.id);
+    expect(after!.rows.map((r) => r.link?.href)).toEqual(['/app/admin/projects/webpt-private-limited', '/app/admin/projects/web-pt-services-private-limited', '/app/admin/projects/routeware-private-limited']);
+
+    // 5. The decision goes back to the model for every call on the card, and the run closes.
+    const decided = describeDecision({ changeset: { status: 'applied' }, rows: card.draft.rows.map(() => ({ status: 'applied' })) });
+    const closed = await runAgentTurns({ state: resumeWithDecision(ran.state, decided), tools, provider, model: 'agent', system, maxTurns: 8, plan: true });
+    expect(closed.outcome).toEqual({ kind: 'done', text: `Created 3 clients: WebPT, Web-PT Services, Routeware. ${decided}` });
+    expect(cards).toHaveLength(1);
+  }, 30_000);
+});
+

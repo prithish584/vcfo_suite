@@ -94,7 +94,7 @@ export function askConfig(): AskConfig {
     provider,
     models: provider === 'bedrock' && dataResidency === 'india' ? indiaModels() : apiModels(),
     answerEffort: effort === 'medium' || effort === 'high' ? effort : 'low',
-    rateLimit: { hour: intEnv('ASK_VCFO_RATE_LIMIT_HOUR', 30), day: intEnv('ASK_VCFO_RATE_LIMIT_DAY', 200) },
+    rateLimit: { hour: intEnv('ASK_VCFO_RATE_LIMIT_HOUR', 120), day: intEnv('ASK_VCFO_RATE_LIMIT_DAY', 1000) },
     retrievalTopK: intEnv('ASK_VCFO_RETRIEVAL_TOP_K', 4),
     bedrockRegion: process.env.ASK_VCFO_BEDROCK_REGION?.trim() || null,
     dataResidency,
@@ -161,12 +161,16 @@ export interface AskBudgets {
   agentApprovalHours: number;
 }
 
+/**
+ * Raised for the general assistant (docs/specs/ask-general/SPEC.md, "RAISE"): long multi-client requests
+ * need more turns and tokens. Ten million tokens a day on the smart model is roughly US$30–40 at most.
+ */
 export function askBudgets(): AskBudgets {
   return {
-    runMaxTurns: intEnv('ASK_RUN_MAX_TURNS', 12),
-    runMaxTokens: intEnv('ASK_RUN_MAX_TOKENS', 200_000),
+    runMaxTurns: intEnv('ASK_RUN_MAX_TURNS', 40),
+    runMaxTokens: intEnv('ASK_RUN_MAX_TOKENS', 600_000),
     answerMaxTokens: intEnv('ASK_ANSWER_MAX_TOKENS', 40_000),
-    dailyTokens: intEnv('ASK_DAILY_TOKEN_BUDGET', 2_000_000),
+    dailyTokens: intEnv('ASK_DAILY_TOKEN_BUDGET', 10_000_000),
     dropMaxTokens: intEnv('ASK_DROP_MAX_TOKENS', 400_000),
     fetchMaxTokens: intEnv('ASK_FETCH_MAX_TOKENS', 1_500_000),
     agentApprovalHours: intEnv('ASK_AGENT_APPROVAL_HOURS', 24),

@@ -7,6 +7,7 @@
 import { z } from 'zod';
 import { answerBlockSchema, MAX_ANSWER_BLOCKS } from './blocks';
 import { gstCardSchema } from '@/lib/ask/gst/card';
+import { CONNECTOR_IDS } from '@/data/connections';
 
 const LEGAL_FORMS = ['company', 'llp', 'partnership', 'proprietorship'] as const;
 const RESIDENCIES = ['domestic', 'foreign'] as const;
@@ -305,6 +306,18 @@ export const MAX_ANSWER_LINKS = 2;
 
 // ---------- Answer envelope (§6.5) ----------
 
+/**
+ * A plan the agent shows before it changes anything (ask-general SPEC, Changes 4): a goal line and
+ * numbered steps, each tagged read or write. The `show_plan` tool and the plan card share it.
+ */
+export const agentPlanSchema = z.object({
+  goal: z.string().trim().min(1).max(300),
+  steps: z
+    .array(z.object({ text: z.string().trim().min(1).max(300), kind: z.enum(['read', 'write']) }))
+    .min(1)
+    .max(20),
+});
+
 const answerCitationSchema = z.object({
   id: z.string().trim().min(1),
   label: z.string().trim().min(1).max(200),
@@ -346,6 +359,10 @@ export const answerEnvelopeSchema = z.object({
   gst: gstCardSchema.optional(),
   /** Lines of a paste or a file that fit no field, masked; the card lists them as "I could not place this". */
   unplaced: z.array(z.string().max(300)).max(10).optional(),
+  /** A plan with writes waiting on the person (the plan card's Run, Edit and Cancel act on `runId`). */
+  plan: agentPlanSchema.optional(),
+  /** A connector tool this turn found off (fix_plan 4.4); the chat shows "<Name> is not connected" and Connect. Set by code only. */
+  connect: z.object({ connector: z.enum(CONNECTOR_IDS) }).optional(),
 });
 export type AnswerEnvelope = z.infer<typeof answerEnvelopeSchema>;
 

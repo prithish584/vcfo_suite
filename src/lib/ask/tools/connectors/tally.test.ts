@@ -100,3 +100,60 @@ describe('listTallyVouchers', () => {
     expect(listLastTallySyncs).toHaveBeenCalledWith(ctx, { sheet: null, kind: 'receipts' });
   });
 });
+
+describe('getTallyOutstanding (ask-general 4.8, C4: from the synced vouchers)', () => {
+  it('nets receipts against their invoices and ages what is still owed as of today', async () => {
+    listLastTallySyncs.mockResolvedValue([sales, receipts]);
+    const out = (await TALLY_TOOLS.getTallyOutstanding!.run({ ctx, data }, { sheet: 'summit' })) as Record<string, unknown>;
+    expect(listLastTallySyncs).toHaveBeenCalledWith(ctx, { sheet: 'summit', kind: null });
+    expect(out.syncedAt).toBe('2026-11-28T12:00:00.000Z');
+    expect(out.asOf).toBe('2026-11-29');
+    expect(String(out.basis)).toMatch(/not the Tally closing balance/);
+    // S-2 (2,500) was paid by R-9; S-1 (1,000) and S-3 (400) are open and 25 days past their 4 Nov due date.
+    expect(out.totals).toMatchObject({ outstandingValue: 1400, overdueValue: 1400, unmatchedReceiptsValue: 0, outstanding: '₹1,400' });
+    expect((out.ageing as Array<{ label: string; value: number; invoices: number }>).map((a) => [a.label, a.value, a.invoices])).toEqual([
+      ['Not yet due', 0, 0],
+      ['1 to 30 days overdue', 1400, 2],
+      ['31 to 60 days overdue', 0, 0],
+      ['61 to 90 days overdue', 0, 0],
+      ['Over 90 days overdue', 0, 0],
+    ]);
+    expect((out.parties as Array<Record<string, unknown>>).map((p) => [p.party, p.outstandingValue, p.oldestDaysOverdue])).toEqual([
+      ['Acme Private Limited', 1000, 25],
+      ['Beta LLP', 400, 25],
+    ]);
+    expect((out.overdueInvoices as Array<Record<string, unknown>>).map((o) => [o.invoiceNo, o.daysOverdue, o.balanceValue])).toEqual([
+      ['S-1', 25, 1000],
+      ['S-3', 25, 400],
+    ]);
+    expect(JSON.stringify(out)).not.toContain('ABCDE1234F');
+  });
+
+  it('keeps a part payment open, a not-yet-due invoice out of overdue, and lists a receipt with no synced invoice apart', async () => {
+    listLastTallySyncs.mockResolvedValue([
+      { ...sales, rows: [row({ invoiceNo: 'S-7', dueDate: '2026-12-15', amountInr: 5000 }), row({ invoiceNo: 'S-8', dueDate: '2026-07-01', amountInr: 800 })] },
+      {
+        ...receipts,
+        rows: [
+          row({ kind: 'receipt', invoiceNo: 'S-7', receiptNo: 'R-1', receivedOn: '2026-11-20', amountInr: 2000 }),
+          row({ kind: 'receipt', invoiceNo: 'OLD-1', receiptNo: 'R-2', receivedOn: '2026-11-21', amountInr: 300, party: 'Gamma Ltd' }),
+        ],
+      },
+    ]);
+    const out = (await TALLY_TOOLS.getTallyOutstanding!.run({ ctx, data }, {})) as Record<string, unknown>;
+    expect(out.totals).toMatchObject({ outstandingValue: 3800, overdueValue: 800, unmatchedReceiptsValue: 300 });
+    const ageing = Object.fromEntries((out.ageing as Array<{ label: string; value: number }>).map((a) => [a.label, a.value]));
+    expect(ageing['Not yet due']).toBe(3000);
+    expect(ageing['Over 90 days overdue']).toBe(800);
+    expect(out.unmatchedReceipts).toEqual([{ party: 'Gamma Ltd', amount: '₹300', value: 300 }]);
+  });
+
+  it('narrows to one party, and says when no sync has finished', async () => {
+    listLastTallySyncs.mockResolvedValue([sales, receipts]);
+    const out = (await TALLY_TOOLS.getTallyOutstanding!.run({ ctx, data }, { party: 'beta' })) as Record<string, unknown>;
+    expect(out.count).toBe(1);
+    expect(out.totals).toMatchObject({ outstandingValue: 400 });
+    listLastTallySyncs.mockResolvedValue([]);
+    expect(await TALLY_TOOLS.getTallyOutstanding!.run({ ctx, data }, {})).toMatchObject({ error: 'no_sync' });
+  });
+});

@@ -52,7 +52,8 @@ describe('registrations.setField', () => {
   it('is a T2 staff action in the registry', async () => {
     const { getAction } = await import('../registry');
     expect((await getAction('registrations.setField'))?.tier).toBe('T2');
-  });
+    // The first registry import is heavy and can pass 5 s when the full suite runs in parallel.
+  }, 30_000);
 
   it('saves the field through saveSubjectFields as the person, audits it, and undoes it', async () => {
     const out = await setField.execute(actx(lead), district);

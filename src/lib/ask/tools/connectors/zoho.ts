@@ -24,15 +24,17 @@ const CONTACT_PAGES = 5;
 const PAYROLL_PAGES = 3;
 
 const REFUSAL_MESSAGE: Record<ZohoAskRefusal, string> = {
-  not_connected: 'Zoho is not connected. A firm admin connects it in Firm settings > Integrations.',
-  needs_reconnect: 'The Zoho sign-in has expired or was refused. A firm admin reconnects Zoho in Firm settings > Integrations.',
+  not_connected: 'Zoho is not connected. Connect it in Settings > Connections, then ask me again.',
+  needs_reconnect: 'The Zoho sign-in has expired or was refused. Reconnect Zoho in Settings > Connections, then ask me again.',
   not_permitted: 'Only firm admins may read the firm’s own Zoho books; staff may read the Zoho organisation of a client they work on.',
   not_mapped: 'No Zoho organisation is matched to this yet. A firm admin matches it in Firm settings > Integrations > Match clients.',
   no_client: 'Name a client you work on.',
 };
 
+/** A refusal that a Zoho connection fixes names the connector, so the chat shows a Connect button. */
 function refusal(status: ZohoAskRefusal) {
-  return { error: status, message: REFUSAL_MESSAGE[status] };
+  const connect = status === 'not_connected' || status === 'needs_reconnect';
+  return { error: status, message: REFUSAL_MESSAGE[status], ...(connect ? { connect: 'zoho' as const } : {}) };
 }
 
 function readFailed(error: unknown) {

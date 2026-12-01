@@ -366,6 +366,21 @@ export async function fetchAskRun(id: string): Promise<DropRunView> {
   return json(await fetch(`/api/ask/runs/${encodeURIComponent(id)}`, { cache: 'no-store' }), 'Could not load the progress.');
 }
 
+/** One step of an agent plan, as the plan card shows and edits it. */
+export interface PlanStepInput {
+  text: string;
+  kind: 'read' | 'write';
+}
+
+/** POST /api/ask/runs/:id/plan: the plan card's Run, Edit (with the edited plan) or Cancel. */
+export async function decidePlanRun(
+  runId: string,
+  body: { action: 'run' } | { action: 'cancel' } | { action: 'edit'; plan: { goal: string; steps: PlanStepInput[] } },
+): Promise<{ ok: true; status: 'running' | 'cancelled'; runId: string }> {
+  const res = await fetch(`/api/ask/runs/${encodeURIComponent(runId)}/plan`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return json(res, 'Could not send your decision on the plan.');
+}
+
 const changesetUrl = (id: string) => `/api/ask/changesets/${encodeURIComponent(id)}`;
 
 export async function fetchChangeset(id: string): Promise<ChangesetView> {

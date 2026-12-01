@@ -33,7 +33,37 @@ describe('CONNECTOR_FINANCE_TEMPLATES', () => {
       listZohoContacts: 'table',
       listZohoPayroll: 'table',
       listTallyVouchers: 'table',
+      getTallyOutstanding: 'ledger',
     });
+  });
+});
+
+describe('getTallyOutstanding card (ask-general 4.8)', () => {
+  it('draws what each party owes, the overdue part in red, and the ageing bars', () => {
+    const block = connectorFinanceBlock('getTallyOutstanding', {
+      syncedAt: '2026-11-28T12:00:00.000Z',
+      count: 2,
+      totals: { outstanding: '₹3,800', overdue: '₹800' },
+      ageing: [
+        { label: 'Not yet due', amount: '₹3,000', value: 3000, invoices: 1 },
+        { label: 'Over 90 days overdue', amount: '₹800', value: 800, invoices: 1 },
+      ],
+      parties: [
+        { party: 'Acme Private Limited', outstanding: '₹3,000', overdue: '₹0', outstandingValue: 3000, overdueValue: 0, oldestDaysOverdue: 0 },
+        { party: 'Beta LLP', outstanding: '₹800', overdue: '₹800', outstandingValue: 800, overdueValue: 800, oldestDaysOverdue: 151 },
+      ],
+    });
+    expect(block).toMatchObject({
+      type: 'ledger',
+      title: 'Tally outstanding · synced 28 Nov 2026',
+      total: { label: 'Outstanding', amount: '₹3,800' },
+      rows: [
+        { label: 'Acme Private Limited', amount: '₹3,000' },
+        { label: 'Beta LLP', amount: '₹800', tone: 'bad', sub: 'Overdue ₹800 · oldest 151 days' },
+      ],
+    });
+    expect((block as { buckets: unknown[] }).buckets).toHaveLength(2);
+    expect(connectorFinanceBlock('getTallyOutstanding', { error: 'no_sync' })).toBeNull();
   });
 });
 

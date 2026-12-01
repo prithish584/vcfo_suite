@@ -42,11 +42,19 @@ const FILL_WORD = /\b(fill|filled|filling|populate|prefill|pre-fill|autofill)\b/
 const FILL_TARGET = /\b(here|fields?|boxes|blanks?|gaps|incorporation|spice\s*\+?|steps?|phases?|checklist|app|form|data|details|everything|all)\b/;
 const SOMEONE_ELSE = /\b((the\s+)?(client|clients|they|he|she|someone|director|directors|customer)\s+(will|would|can|may|should|is\s+going\s+to|to)\s+fill|will\s+be\s+filled|tomorrow|later|next\s+week)\b/;
 
+/**
+ * A request about many clients at once ("fill everything for all VCFO clients", "fill each project").
+ * The fill shortcut fills one card for one client, so such a request is not a fill shortcut: staff
+ * messages like it go to the agent, which can plan the work across clients (ask-general SPEC, Changes 1).
+ */
+const MANY_CLIENTS = /\b(all|every|each)\s+((the|our|my|of|vcfo|firm|firm's)\s+)*(clients?|compan(y|ies)|projects?|engagements?|customers?)\b/;
+
 const normal = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim();
 
 export function isFillRequest(text: string): boolean {
   const t = normal(text);
   if (!t || t.length > 240) return false;
+  if (MANY_CLIENTS.test(t)) return false;
   if (SHORT.test(t)) return true;
   if (QUESTION.test(t)) return false;
   if (LEADING_FILL.test(t)) return true;

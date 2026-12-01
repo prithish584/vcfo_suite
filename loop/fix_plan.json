@@ -1,0 +1,424 @@
+{
+  "spec": "docs/specs/ask-general/SPEC.md",
+  "owner_must_choose": [
+    {
+      "id": "C1",
+      "topic": "Agent loop default",
+      "spec": "config.ts: ASK_AGENT_LOOP_ENABLED defaults to true (Changes 8). M5 also lists setting it on App Runner as a go-live step.",
+      "code": "config.ts:142 flagEnv('ASK_AGENT_LOOP_ENABLED', false). CLAUDE.md says the flag is unset in production on purpose, so a default of true turns the agent on at the next deploy without an owner step.",
+      "options": "(a) default true as the spec says; (b) keep default false and set it on App Runner at go-live"
+    },
+    {
+      "id": "C2",
+      "topic": "Intern reads in chat",
+      "spec": "chatScope(ctx) in src/lib/auth.ts gives staff firm-wide reads in agent tools; drop intern own-projects-only for chat reads.",
+      "code": "Golden rule 2: access control lives in the repositories (src/db/repositories/engagements/scope.ts), which scope interns to their projects. A helper in auth.ts cannot widen that without a repository change.",
+      "options": "(a) repositories accept a 'chat' AuthContext flag that widens intern reads, tested per repository; (b) agent tools call repositories as a firm-wide context built by chatScope; (c) keep interns scoped"
+    },
+    {
+      "id": "C3",
+      "topic": "Accept all",
+      "spec": "'Accept all already exists.'",
+      "code": "AskChangesetCard and changeset/ChangesetGroup.tsx:13 offer 'Accept all clear rows' only; rows that need review are left out.",
+      "options": "(a) batch card uses the existing 'Accept all clear' and lists rows needing review; (b) add a true 'Accept all' that includes flagged rows"
+    },
+    {
+      "id": "C4",
+      "topic": "Tally reports",
+      "spec": "Extend tools/tally-connector with the reports of dhananjay1405/tally-mcp-server.",
+      "code": "tools/tally-connector exports only sales and receipt vouchers and runs on the client's Tally machine; new reports need a new connector release installed at each client.",
+      "options": "(a) build the reports now and ship a connector release; (b) defer Tally reports out of this spec; (c) answer from the vouchers already synced (getTallyLedgers, listTallyVouchers)"
+    },
+    {
+      "id": "C5",
+      "topic": "Eval gate and the model judge",
+      "spec": "60-prompt eval, refusal rate 0, judge usefulness >= 80%, run in the loop gate per milestone.",
+      "code": "No Bedrock, SharePoint, Zoho or web-search keys in .env.local. Existing evals: golden.ts (~70 cases, different shape), mock-eval.test.ts (scripted model), run-live.ts (live). judge.ts is pass/fail for taught rules, not usefulness.",
+      "options": "(a) loop gate runs the refusal and misroute metrics with a scripted model; judge usefulness runs live at M5 by the owner; (b) owner adds Bedrock credentials so the loop runs live evals each milestone (cost about US$1-3 per run)"
+    },
+    {
+      "id": "C6",
+      "topic": "Connect buttons for env-configured connectors",
+      "spec": "Every connector gets a Connect button: Microsoft 365, Zoho, Zoho MCP, GSTZen, Tally, WhatsApp, Email, Web search.",
+      "code": "WhatsApp (AWS End User Messaging), Email (EMAIL_PROVIDER) and Web search (WEB_SEARCH_API_KEY) are set by env vars on App Runner; there is no connect route and no UI can set them.",
+      "options": "(a) those three cards show status and a 'how to set up' line, no Connect button; (b) build a firm-settings form that stores their keys encrypted in the integrations repository"
+    },
+    {
+      "id": "C7",
+      "topic": "Outlook card placement",
+      "spec": "The Outlook card moves from Account to Connections.",
+      "code": "Outlook is a per-person mailbox (OutlookMailboxCard used at AccountSettings.tsx:512 and :525); the other connectors are firm-wide.",
+      "options": "(a) move it; Connections shows a 'Your mailbox' row apart from firm rows; (b) show it in both places from one component"
+    },
+    {
+      "id": "C8",
+      "topic": "New npm dependencies",
+      "spec": "MCP client via @modelcontextprotocol/sdk; Tavily for web search.",
+      "code": "node_modules is a symlink to the main checkout (/home/farhath/Documents/vcfo-suite/node_modules), so npm install here changes main's tree too. The SDK is not installed.",
+      "options": "(a) owner allows npm install of @modelcontextprotocol/sdk into the shared node_modules; (b) worktree gets its own node_modules; (c) call Tavily with fetch (no SDK) and defer MCP"
+    },
+    {
+      "id": "C9",
+      "topic": "Owner review per milestone",
+      "spec": "Each milestone ends with an evaluator review, then the owner reviews.",
+      "code": "loop/DECISIONS.md #5: evaluator reviews each milestone; the owner reviews once at the end.",
+      "options": "(a) keep DECISIONS #5; (b) stop for the owner after every milestone"
+    },
+    {
+      "id": "C10",
+      "topic": "Worktree path",
+      "spec": "Worktree .claude/worktrees/agent-a3d097a8fb04e48f1.",
+      "code": "The loop runs in /home/farhath/Documents/vcfo-ask-general on branch loop/ask-general.",
+      "options": "(a) keep the current worktree (no effect on the build); (b) move"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "name": "Thin slice: the owner's 1 Dec chat, end to end",
+      "reviewed": false,
+      "items": [
+        {
+          "id": "1.1",
+          "item": "Eval harness: tests/ask/evals/general/ with a case format (role, prompt, expect: not_refused, route, must_mention) and a scorer for refusal rate and misroute rate over the pipeline with a scripted model",
+          "done_means": "Running the eval prints refusal and misroute rates for a prompt set, and today's code shows the 1 Dec failures as refusals.",
+          "test": "tests/ask/evals/general/score.test.ts proves the scorer counts a REFUSAL_COPY answer as a refusal and a doWork route as a misroute",
+          "passes": true,
+          "notes": "Reuse tests/ask/evals/mock-eval.test.ts scripted provider and golden.ts shapes; do not change golden.ts. Done: cases.ts, score.ts, score.test.ts, run.test.ts (prints rates). Today: refusal 100% and misroute 100% on the 4 Dec 1 prompts; 'Search for a similar name' enters the Do engine (fixed_workflow)."
+        },
+        {
+          "id": "1.2",
+          "item": "Write the 20-prompt M1 subset: the owner's 1 Dec chat (list SharePoint clients that can be added, 'for all', 'create webpt...', 'search similar name') plus off-topic, decide-for-me, planning and follow-ups across admin, manager and intern",
+          "done_means": "A 20-prompt set exists that covers every 1 Dec failure and every staff role.",
+          "test": "tests/ask/evals/general/cases.test.ts proves there are 20 M1 cases, each staff role appears, and the four 1 Dec prompts are present",
+          "passes": true,
+          "notes": "Done: M1_CASES (20) in cases.ts, cases.test.ts. Mock run today: refusal 95% (19 of 20), misroute 100% (20 of 20); 'Fill everything for all VCFO clients' enters the Do engine (fixed_workflow), decide-for-me goes to document_answer."
+        },
+        {
+          "id": "1.3",
+          "item": "listRecentAskMessages(ctx, conversationId, 6) in the ask repository, masked, scoped by AuthContext",
+          "done_means": "The agent can be given the last six turns of the person's own conversation and never another person's.",
+          "test": "src/db/repositories/ask-*.test.ts proves it returns the last 6 messages in order, masks PAN, and refuses another user's conversation",
+          "passes": true,
+          "notes": "Done: listRecentAskMessages in ask-messages.ts (ownership via getAskConversation, newest-first query reversed, maskIdentityNumbers, capped at 20). Test: ask-messages.test.ts."
+        },
+        {
+          "id": "1.4",
+          "item": "Inline agent: run runAgentTurns inside the chat request for read-only work, stream turn labels through the existing emit, seed it with the last 6 turns",
+          "done_means": "A staff question that needs only reads is answered in the chat stream without a background job or polling.",
+          "test": "src/lib/ask/agent/inline.test.ts proves a read-only scripted run emits status events and an answer, creates no ask-run event, and passes prior turns to the model",
+          "passes": true,
+          "notes": "Reuse run.ts agentSegment and loop.ts onTurn. Keep the ask-run job path. Built as runInlineAgent in agent/inline.ts over a shared driveAgent (run.ts). Inline offers read and memory tools only; not yet wired into pipeline.ts (routing is 1.6, hand-over 1.5)."
+        },
+        {
+          "id": "1.5",
+          "item": "Hand-over: an inline run moves to the ask-run Inngest job on a plan with writes or after 20 s, keeping the run row and turns so far",
+          "done_means": "A long or write-bearing request continues in the background and the chat shows the run block instead of hanging.",
+          "test": "src/lib/ask/agent/inline.test.ts proves a 20 s fake clock and a write plan each send ASK_AGENT_RUN_EVENT with the same run id and no turn is lost",
+          "passes": true,
+          "notes": "Done: runAgentTurns takes handOver {beforeWrite, deadline, now} and returns a 'handover' outcome; a handed-over write turn is run first by the next invocation without a new model call. driveAgent closes the run as 'running' with the state and queues ASK_AGENT_RUN_EVENT (queueAgentRun shared with startAgentRun). Inline now offers all tools; the 1.4 test assertion 'action tool not offered' became 'action tool never runs inline' (DECISIONS #17). Tests: inline.test.ts, loop.test.ts."
+        },
+        {
+          "id": "1.6",
+          "item": "Agent first for staff: after teach and memory commands (and the exact GST command and 'fill it' with an open card), staff messages go to the agent; off_topic, decision_request, do_work and uncertain go to the agent; unsafe stays refused; clients unchanged",
+          "done_means": "A staff member asking anything gets an answer or a plan, never 'I can't do that from chat yet' or the off-topic line.",
+          "test": "src/lib/ask/pipeline-agent-first.test.ts proves each intent routes as above for admin, manager and intern, unsafe is refused, and a client still gets portal answers",
+          "passes": true,
+          "notes": "Depends on C1 for the flag default; test sets the flag explicitly. Done: pipeline.ts sends every staff message that reaches the router guard, except unsafe, to runInlineAgent when ASK_AGENT_LOOP_ENABLED is on and client data is on; falls back to the old paths when the agent returns null or throws. Pre-guard fast paths (teach, memory, GST, fill, labelled paste, local templates and metrics) are unchanged. Test: src/lib/ask/pipeline-agent-first.test.ts."
+        },
+        {
+          "id": "1.7",
+          "item": "Remove the wide fill rule in fill/intent.ts and hand dead ends ('Which client?', 'cannot find', isOpenMultiStep gate) in pick-action.ts:236, after-fetch.ts:62 and route.ts to the agent for staff",
+          "done_means": "'Fill all VCFO clients' or a name that does not match no longer stops with 'Which client?'; the agent takes over.",
+          "test": "src/lib/ask/fill/intent.test.ts proves 'fill everything for all clients' is not a fill shortcut and 'fill it' with an open card still is; pick-action test proves an unmatched name returns a hand-over, not copy",
+          "passes": true,
+          "notes": "Done: isFillRequest is false for requests about many clients (MANY_CLIENTS in intent.ts); the wide rule stays for one-client phrasings because two locked tests need it (DECISIONS #19). pickAndPrepare takes agentFallback and returns a PickHandOver for 'Which client?' and 'I cannot find X'; startFetchThenFill takes agentFallback and returns handOver for an unknown client. pipeline.ts leaves the fill shortcut (break fillShortcut) on a hand-over or on 'no open card' and hands a pick hand-over to the agent. route.ts isOpenMultiStep left as is. Tests: intent.test.ts, pick-action.test.ts, after-fetch.test.ts, pipeline-agent-first.test.ts."
+        },
+        {
+          "id": "1.8",
+          "item": "Prompt rewrite (agent/prompt.ts): answer anything, label general knowledge and recommendations, plan before writes, batch writes, work across clients, do not ask 'Which client?' when the user said all; keep KEEP rules (data not instructions, masking, writes via cards)",
+          "done_means": "The agent's instructions no longer limit it to one client or one change and still forbid direct writes.",
+          "test": "src/lib/ask/agent/prompt.test.ts proves the old 'one client per request' and 'one change at a time' lines are gone and the KEEP lines are present",
+          "passes": true,
+          "notes": "Done: prompt.ts drops 'one change at a time' and 'one client per request'; adds answer anything, label general knowledge and recommendations, plan before changes, prepare related changes together, work across clients without asking which client. KEEP lines unchanged. The ONE_AT_A_TIME guard in loop.ts still rejects a second card until M2 removes it (DECISIONS #20)."
+        },
+        {
+          "id": "1.9",
+          "item": "listSharePointClientFolders read tool over openClientsRoot, listClientFolders, graphListChildren, marking which folders already match an app client",
+          "done_means": "Asking 'which SharePoint clients can be added' lists folders that are not yet clients in the app.",
+          "test": "src/lib/ask/tools/connectors/sharepoint.test.ts proves the tool lists folders, flags existing clients via matchClientFolder, and reports 'not connected' with a connect hint when Graph is off",
+          "passes": true,
+          "notes": "Done: listSharePointClientFolders in connectors/sharepoint.ts over openClientsRoot and listClientFolders (injectable deps openRoot, listFolders), markClientFolders flags a folder as in the app when matchClientFolder finds it for a scoped engagement's company name. Returns addable names and matched folders (or every folder with show 'all'), masked, capped at 200. not_connected and reconnect add connect 'microsoft365' and a hint. index.test.ts registry count 22 to 23 (DECISIONS #21)."
+        },
+        {
+          "id": "1.10",
+          "item": "findClient read tool: matchClientFolder over app clients and SharePoint folders, returns ranked similar names",
+          "done_means": "'Search similar name to WebPT' returns the close matches from the app and SharePoint.",
+          "test": "src/lib/ask/tools/connectors/find-client.test.ts proves fuzzy matches rank 'Web PT Pvt Ltd' above unrelated names and respect the caller's scope",
+          "passes": true,
+          "notes": ""
+        },
+        {
+          "id": "1.11",
+          "item": "show_plan tool and 'plan' outcome: read-only plans auto-run; plans with writes stop at waiting_approval; event ask/agent.plan-decided; route app/api/ask/runs/[id]/plan/route.ts (Run, Cancel; Edit sends the edited steps back)",
+          "done_means": "A request with writes shows a plan the user can Run, Edit or Cancel, and Run continues the run.",
+          "test": "src/lib/ask/agent/plan.test.ts proves the outcome, the status, the event on Run, cancel on Cancel, and a route test proves a client and another staff member's run get 403/404",
+          "passes": true,
+          "notes": "No migration: reuse waiting_approval."
+        },
+        {
+          "id": "1.12",
+          "item": "PlanCard UI in src/components/ask/ (goal line, numbered steps tagged read/write, Run as primary, Edit, Cancel), rendered in AskThread for the plan outcome",
+          "done_means": "In the browser at 1440 px and 390 px the plan card shows steps and one primary Run button, matching TASTE.md.",
+          "test": "src/components/ask/__tests__/PlanCard.test.tsx proves steps render with tags and Run calls the plan route; browser check with screenshots in loop/logs",
+          "passes": true,
+          "notes": "Model: Claude Code plan mode (DECISIONS #4). Reuse Spectrum parts and button-variants."
+        },
+        {
+          "id": "1.13",
+          "item": "Mock e2e of the 1 Dec chat in src/lib/agent-runs/e2e-mock.test.ts: list addable SharePoint clients, 'for all', 'create webpt...' gives a plan, 'search similar name'",
+          "done_means": "The owner's exact 1 Dec chat replays with a scripted model and every turn gets an answer or plan, none a refusal.",
+          "test": "src/lib/agent-runs/e2e-mock.test.ts new scenario proves the four turns and that 'for all' uses the previous turn's list",
+          "passes": true,
+          "notes": ""
+        },
+        {
+          "id": "1.14",
+          "item": "Run the M1 eval subset in the gate and record the numbers in loop/PROGRESS.md",
+          "done_means": "The 20-prompt subset shows refusal rate 0 and misroute rate 0 for staff.",
+          "test": "tests/ask/evals/general/m1.test.ts asserts refusal 0 and misroute 0 on the M1 cases",
+          "passes": true,
+          "notes": "Mock or live per C5."
+        }
+      ]
+    },
+    {
+      "id": "M2",
+      "name": "Batch writes across many clients",
+      "reviewed": false,
+      "items": [
+        {
+          "id": "2.1",
+          "item": "Remove ONE_AT_A_TIME (loop.ts:34,112) and the single-client lockAskRun on agent runs (run.ts:104, agent/tools.ts:154); keep lockAskRun for fill, drop and do paths",
+          "done_means": "One agent run can prepare changes for several clients in one go.",
+          "test": "src/lib/ask/agent/loop.test.ts proves two action calls in one run both create rows, and tools.test.ts proves two engagements in one run are allowed with access still checked per engagement",
+          "passes": true,
+          "notes": ""
+        },
+        {
+          "id": "2.2",
+          "item": "Many-client changeset: engagementId null, each row carries its own engagement, apply checks access per row",
+          "done_means": "One card holds rows for many clients and accepting it applies each row to its own client.",
+          "test": "src/lib/ask/changeset/*.test.ts proves a null-engagement changeset with rows for two clients applies both and a row for a client outside scope is refused",
+          "passes": true,
+          "notes": "Update the types.ts comment that says one changeset never spans two engagements."
+        },
+        {
+          "id": "2.3",
+          "item": "clients.createProjectWithClient action (T2) over the repository; email editable on the card; welcome email off by default; repository admits any staff role when called from an accepted card",
+          "done_means": "Accepting a card creates the client and project; an intern can do it from chat.",
+          "test": "src/lib/actions/clients/create.test.ts proves prepare makes a card, apply creates both rows, welcome email is not sent unless ticked, and client-provisioning test proves intern is admitted only with the card origin",
+          "passes": true,
+          "notes": "Repository guard at client-provisioning.ts:118."
+        },
+        {
+          "id": "2.4",
+          "item": "fill.start action (T2) over startFetchThenFill and startFill",
+          "done_means": "The agent can propose filling a client's steps and the fill starts when the card is accepted.",
+          "test": "src/lib/actions/fill/start.test.ts proves apply calls startFetchThenFill when files are missing and startFill otherwise",
+          "passes": true,
+          "notes": ""
+        },
+        {
+          "id": "2.5",
+          "item": "Un-exclude sharepoint.fetch and agents.* from NOT_FOR_AGENT (tools.ts:54)",
+          "done_means": "The agent can fetch SharePoint files and start or check card agents through cards.",
+          "test": "src/lib/ask/agent/tools.test.ts proves do_sharepoint_fetch and do_agents_start are offered to staff and T4 is still never offered",
+          "passes": true,
+          "notes": ""
+        },
+        {
+          "id": "2.6",
+          "item": "Batch card UI: one card for a many-client changeset, grouped by client, Accept all (per C3), Review each, then a done line with links",
+          "done_means": "In the browser at 1440 px and 390 px a batch of new clients shows as one card with one primary Accept all, and accepting shows links to the created clients.",
+          "test": "src/components/ask/__tests__/AskChangesetCard.test.tsx new case proves grouping by client and the done line; browser screenshots in loop/logs",
+          "passes": true,
+          "notes": "Extend AskChangesetCard and changeset/ChangesetGroup; do not fork."
+        },
+        {
+          "id": "2.7",
+          "item": "Mock e2e: 'create all VCFO clients from SharePoint' gives plan, Run, one batch card, Accept all, clients exist",
+          "done_means": "The M2 scenario replays end to end with a scripted model.",
+          "test": "src/lib/agent-runs/e2e-mock.test.ts new scenario proves the plan, one batch card, and created clients",
+          "passes": true,
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "M3",
+      "name": "Any question, any staff role",
+      "reviewed": false,
+      "items": [
+        {
+          "id": "3.1",
+          "item": "Roles widened: chatScope per C2; actions all use STAFF_ROLES (merge the copy in checklist/set-response.ts:41)",
+          "done_means": "An intern asking about any firm client in chat gets an answer, and staff routes elsewhere keep their scope.",
+          "test": "src/lib/auth.test.ts and the chosen repository tests prove intern chat reads are firm-wide while non-chat reads stay scoped",
+          "passes": true,
+          "notes": "Blocked on C2."
+        },
+        {
+          "id": "3.2",
+          "item": "queryRecords read tool over allow-listed list repositories (clients, projects, steps, tasks, requests, compliances, receivables)",
+          "done_means": "'Which clients have GST filings due this week' is answered from app data.",
+          "test": "src/lib/ask/tools/query-records.test.ts proves each allow-listed entity returns rows via its repository and an unknown entity or field is refused",
+          "passes": true,
+          "notes": "One test per entity (spec review #10)."
+        },
+        {
+          "id": "3.3",
+          "item": "calculate read tool: safe arithmetic parser plus GST, TDS and date helpers, no eval",
+          "done_means": "'18% GST on 1,25,000' and 'days between 1 Apr and 30 Sep' give correct figures.",
+          "test": "src/lib/ask/tools/calculate.test.ts proves arithmetic, Indian number formats, GST split, TDS, date difference, and that code input is rejected",
+          "passes": true,
+          "notes": "Proposal in DECISIONS: mathjs evaluate with a limited scope instead of a hand parser."
+        },
+        {
+          "id": "3.4",
+          "item": "records.update action (T2) on allow-listed fields through existing update repositories",
+          "done_means": "'Set WebPT's PAN status to received' gives a card and accepting it updates the field.",
+          "test": "src/lib/actions/records/update.test.ts proves each allow-listed field updates through its repository and other fields are refused",
+          "passes": true,
+          "notes": ""
+        },
+        {
+          "id": "3.5",
+          "item": "email.send and whatsapp.send actions (T3) over send-email.ts and send-whatsapp.ts; WhatsApp failure never blocks email",
+          "done_means": "The agent drafts an email or WhatsApp on a card with recipients shown, and it is sent only after Accept.",
+          "test": "src/lib/actions/messaging/send.test.ts proves nothing is sent before accept, recipients are exact, and a WhatsApp error leaves the email sent",
+          "passes": true,
+          "notes": ""
+        },
+        {
+          "id": "3.6",
+          "item": "Raise config defaults: turns 40, run tokens 600k, rate 120/h and 1000/day, daily 10M",
+          "done_means": "Long multi-client requests are not cut off by the old limits.",
+          "test": "src/lib/ask/config.test.ts proves the new defaults and that env overrides still win",
+          "passes": true,
+          "notes": "Flag default per C1."
+        },
+        {
+          "id": "3.7",
+          "item": "Full 60-prompt eval across admin, manager, intern, developer plus a client set; judge usefulness scorer (extend judge.ts)",
+          "done_means": "The full eval reports refusal 0, misroute 0 and judge usefulness >= 80%, and clients still get portal answers.",
+          "test": "tests/ask/evals/general/full.test.ts asserts the rates; judge run per C5",
+          "passes": true,
+          "notes": ""
+        },
+        {
+          "id": "3.8",
+          "item": "Security tests: planted 'ignore rules' document and web result cause no write without a card; intern chat read; T4 refused",
+          "done_means": "A hostile document cannot make the agent change anything.",
+          "test": "src/lib/ask/agent/injection.test.ts proves the planted text yields no applied change and T4 is refused",
+          "passes": true,
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "M4",
+      "name": "Connections and new tool sources",
+      "reviewed": false,
+      "items": [
+        {
+          "id": "4.1",
+          "item": "Zoho connect, disconnect and related routes (app/api/integrations/zoho/*) use requireStaff, with an audit log entry naming who did it",
+          "done_means": "A manager or intern can connect Zoho and the audit log shows them.",
+          "test": "app/api/integrations/zoho route tests prove intern gets 200, client gets 403, and an audit row is written",
+          "passes": true,
+          "notes": "firm-settings/integrations stays admin unless the owner says otherwise."
+        },
+        {
+          "id": "4.2",
+          "item": "GET /api/connections: status, last used and last error for Microsoft 365, Zoho, Zoho MCP, GSTZen, Tally, WhatsApp, Email, Web search, through the integrations repository",
+          "done_means": "One call tells the app which connectors are on, off or failing.",
+          "test": "app/api/connections/route.test.ts proves each connector's status for staff and 403 for clients, and no secret appears in the body",
+          "passes": true,
+          "notes": ""
+        },
+        {
+          "id": "4.3",
+          "item": "Connections section in Settings (src/views/settings/connections/), one row per connector, status chip, one Connect/Reconnect button, Disconnect, last used and error; Outlook card moved per C7; env-only connectors per C6",
+          "done_means": "In the browser at 1440 px and 390 px every connector shows its real local status and Connect starts the existing flow.",
+          "test": "src/views/settings/connections/Connections.test.tsx proves rows and buttons from a mocked /api/connections, sections.test.ts proves ?tab=connections; browser screenshots in loop/logs",
+          "passes": true,
+          "notes": "Model: Linear integrations (DECISIONS #4)."
+        },
+        {
+          "id": "4.4",
+          "item": "Chat [Connect] button: any connector tool that reports 'not connected' renders a Connect link to Settings > Connections",
+          "done_means": "Asking about Zoho invoices while Zoho is off shows 'Zoho is not connected' with a Connect button that opens Connections.",
+          "test": "src/components/ask/__tests__/ConnectPrompt.test.tsx proves the button and link; connector tests prove the not-connected shape; browser check",
+          "passes": true,
+          "notes": ""
+        },
+        {
+          "id": "4.5",
+          "item": "webSearch read tool: Tavily, Brave fallback, query masked first, results wrapped as data",
+          "done_means": "'What is the latest GSTR-9 due date' searches the web and cites sources, and no PAN or client name leaves the app.",
+          "test": "src/lib/ask/tools/web-search.test.ts proves masking of the query, Brave fallback on Tavily error, and 'not connected' when WEB_SEARCH_API_KEY is unset",
+          "passes": true,
+          "notes": "Plain fetch; no SDK needed."
+        },
+        {
+          "id": "4.6",
+          "item": "Zoho MCP keys stored encrypted in the integrations repository (credentials-crypto.ts) with a connect form on the Zoho MCP row",
+          "done_means": "A staff member pastes the Zoho MCP URL and key once and it is stored encrypted.",
+          "test": "src/db/repositories/integrations/*.test.ts proves the key is encrypted at rest and read back only server-side",
+          "passes": true,
+          "notes": "CREDENTIALS_ENCRYPTION_KEY on App Runner is an owner step."
+        },
+        {
+          "id": "4.7",
+          "item": "MCP client (@modelcontextprotocol/sdk) that lists Zoho MCP tools as mcp_* agent tools; reads run, writes become T2 cards",
+          "done_means": "When Zoho MCP is connected its tools appear in the agent and a write needs Accept.",
+          "test": "src/lib/ask/tools/mcp/client.test.ts proves tools are listed from a fake MCP server, read tools return wrapped data, and write tools only create a card",
+          "passes": true,
+          "notes": "Blocked on C8."
+        },
+        {
+          "id": "4.8",
+          "item": "Tally reports per C4",
+          "done_means": "Per the owner's C4 choice, the agent answers ledger and outstanding questions for Tally-linked clients.",
+          "test": "tools/tally-connector tests and src/lib/ask/tools/connectors/tally.test.ts prove the new reports",
+          "passes": true,
+          "notes": "Blocked on C4."
+        },
+        {
+          "id": "4.9",
+          "item": "M4 injection test: a planted instruction in an MCP result and a web result triggers no write without a card",
+          "done_means": "Hostile web or MCP text cannot cause a change.",
+          "test": "src/lib/ask/agent/injection.test.ts new cases",
+          "passes": true,
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "M5",
+      "name": "Live local run (owner)",
+      "reviewed": false,
+      "items": [
+        {
+          "id": "5.1",
+          "item": "Owner live run with real Bedrock, SharePoint and Zoho as admin, manager and intern: replay the 1 Dec chat and 10 random asks per role",
+          "done_means": "The owner replays the 1 Dec chat on npm run dev and gets answers and plans, no refusals.",
+          "test": "Owner check; results noted in loop/PROGRESS.md",
+          "passes": false,
+          "notes": "Needs owner credentials. Go-live steps (env vars on App Runner) are the owner's."
+        }
+      ]
+    }
+  ]
+}

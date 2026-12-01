@@ -94,6 +94,12 @@ describe('startFetchThenFill', () => {
     expect(out).toEqual({ line: 'I cannot find a SharePoint folder for Bonterra. Nothing was filled.' });
   });
 
+  it('hands an unknown client to the agent when the agent is on, and fetches nothing (ask-general 1.7)', async () => {
+    const out = await startFetchThenFill(lead, { message: 'fetch the data for Acme Widgets and fill it', conversationId: 'conv-1', mode: 'manual', scope: null, agentFallback: true });
+    expect(out).toMatchObject({ handOver: true });
+    expect(startDrop).not.toHaveBeenCalled();
+  });
+
   it('is not for a client', async () => {
     const client: AuthContext = { userId: 'c', email: 'c@x.test', name: 'C', role: 'client', clientId: 'c-1' };
     expect(await startFetchThenFill(client, { message: PROD, conversationId: 'conv-1', mode: 'manual', scope: null })).toBeNull();
