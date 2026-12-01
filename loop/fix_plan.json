@@ -202,7 +202,7 @@
           "item": "Remove ONE_AT_A_TIME (loop.ts:34,112) and the single-client lockAskRun on agent runs (run.ts:104, agent/tools.ts:154); keep lockAskRun for fill, drop and do paths",
           "done_means": "One agent run can prepare changes for several clients in one go.",
           "test": "src/lib/ask/agent/loop.test.ts proves two action calls in one run both create rows, and tools.test.ts proves two engagements in one run are allowed with access still checked per engagement",
-          "passes": false,
+          "passes": true,
           "notes": ""
         },
         {
@@ -210,7 +210,7 @@
           "item": "Many-client changeset: engagementId null, each row carries its own engagement, apply checks access per row",
           "done_means": "One card holds rows for many clients and accepting it applies each row to its own client.",
           "test": "src/lib/ask/changeset/*.test.ts proves a null-engagement changeset with rows for two clients applies both and a row for a client outside scope is refused",
-          "passes": false,
+          "passes": true,
           "notes": "Update the types.ts comment that says one changeset never spans two engagements."
         },
         {
@@ -218,7 +218,7 @@
           "item": "clients.createProjectWithClient action (T2) over the repository; email editable on the card; welcome email off by default; repository admits any staff role when called from an accepted card",
           "done_means": "Accepting a card creates the client and project; an intern can do it from chat.",
           "test": "src/lib/actions/clients/create.test.ts proves prepare makes a card, apply creates both rows, welcome email is not sent unless ticked, and client-provisioning test proves intern is admitted only with the card origin",
-          "passes": false,
+          "passes": true,
           "notes": "Repository guard at client-provisioning.ts:118."
         },
         {
@@ -226,7 +226,7 @@
           "item": "fill.start action (T2) over startFetchThenFill and startFill",
           "done_means": "The agent can propose filling a client's steps and the fill starts when the card is accepted.",
           "test": "src/lib/actions/fill/start.test.ts proves apply calls startFetchThenFill when files are missing and startFill otherwise",
-          "passes": false,
+          "passes": true,
           "notes": ""
         },
         {
@@ -234,7 +234,7 @@
           "item": "Un-exclude sharepoint.fetch and agents.* from NOT_FOR_AGENT (tools.ts:54)",
           "done_means": "The agent can fetch SharePoint files and start or check card agents through cards.",
           "test": "src/lib/ask/agent/tools.test.ts proves do_sharepoint_fetch and do_agents_start are offered to staff and T4 is still never offered",
-          "passes": false,
+          "passes": true,
           "notes": ""
         },
         {
@@ -265,7 +265,7 @@
           "item": "Roles widened: chatScope per C2; actions all use STAFF_ROLES (merge the copy in checklist/set-response.ts:41)",
           "done_means": "An intern asking about any firm client in chat gets an answer, and staff routes elsewhere keep their scope.",
           "test": "src/lib/auth.test.ts and the chosen repository tests prove intern chat reads are firm-wide while non-chat reads stay scoped",
-          "passes": false,
+          "passes": true,
           "notes": "Blocked on C2."
         },
         {
@@ -273,7 +273,7 @@
           "item": "queryRecords read tool over allow-listed list repositories (clients, projects, steps, tasks, requests, compliances, receivables)",
           "done_means": "'Which clients have GST filings due this week' is answered from app data.",
           "test": "src/lib/ask/tools/query-records.test.ts proves each allow-listed entity returns rows via its repository and an unknown entity or field is refused",
-          "passes": false,
+          "passes": true,
           "notes": "One test per entity (spec review #10)."
         },
         {
@@ -281,7 +281,7 @@
           "item": "calculate read tool: safe arithmetic parser plus GST, TDS and date helpers, no eval",
           "done_means": "'18% GST on 1,25,000' and 'days between 1 Apr and 30 Sep' give correct figures.",
           "test": "src/lib/ask/tools/calculate.test.ts proves arithmetic, Indian number formats, GST split, TDS, date difference, and that code input is rejected",
-          "passes": false,
+          "passes": true,
           "notes": "Proposal in DECISIONS: mathjs evaluate with a limited scope instead of a hand parser."
         },
         {
@@ -289,7 +289,7 @@
           "item": "records.update action (T2) on allow-listed fields through existing update repositories",
           "done_means": "'Set WebPT's PAN status to received' gives a card and accepting it updates the field.",
           "test": "src/lib/actions/records/update.test.ts proves each allow-listed field updates through its repository and other fields are refused",
-          "passes": false,
+          "passes": true,
           "notes": ""
         },
         {
@@ -297,7 +297,7 @@
           "item": "email.send and whatsapp.send actions (T3) over send-email.ts and send-whatsapp.ts; WhatsApp failure never blocks email",
           "done_means": "The agent drafts an email or WhatsApp on a card with recipients shown, and it is sent only after Accept.",
           "test": "src/lib/actions/messaging/send.test.ts proves nothing is sent before accept, recipients are exact, and a WhatsApp error leaves the email sent",
-          "passes": false,
+          "passes": true,
           "notes": ""
         },
         {
@@ -305,7 +305,7 @@
           "item": "Raise config defaults: turns 40, run tokens 600k, rate 120/h and 1000/day, daily 10M",
           "done_means": "Long multi-client requests are not cut off by the old limits.",
           "test": "src/lib/ask/config.test.ts proves the new defaults and that env overrides still win",
-          "passes": false,
+          "passes": true,
           "notes": "Flag default per C1."
         },
         {
@@ -336,7 +336,7 @@
           "item": "Zoho connect, disconnect and related routes (app/api/integrations/zoho/*) use requireStaff, with an audit log entry naming who did it",
           "done_means": "A manager or intern can connect Zoho and the audit log shows them.",
           "test": "app/api/integrations/zoho route tests prove intern gets 200, client gets 403, and an audit row is written",
-          "passes": false,
+          "passes": true,
           "notes": "firm-settings/integrations stays admin unless the owner says otherwise."
         },
         {
@@ -344,7 +344,7 @@
           "item": "GET /api/connections: status, last used and last error for Microsoft 365, Zoho, Zoho MCP, GSTZen, Tally, WhatsApp, Email, Web search, through the integrations repository",
           "done_means": "One call tells the app which connectors are on, off or failing.",
           "test": "app/api/connections/route.test.ts proves each connector's status for staff and 403 for clients, and no secret appears in the body",
-          "passes": false,
+          "passes": true,
           "notes": ""
         },
         {
@@ -352,7 +352,7 @@
           "item": "Connections section in Settings (src/views/settings/connections/), one row per connector, status chip, one Connect/Reconnect button, Disconnect, last used and error; Outlook card moved per C7; env-only connectors per C6",
           "done_means": "In the browser at 1440 px and 390 px every connector shows its real local status and Connect starts the existing flow.",
           "test": "src/views/settings/connections/Connections.test.tsx proves rows and buttons from a mocked /api/connections, sections.test.ts proves ?tab=connections; browser screenshots in loop/logs",
-          "passes": false,
+          "passes": true,
           "notes": "Model: Linear integrations (DECISIONS #4)."
         },
         {
@@ -360,7 +360,7 @@
           "item": "Chat [Connect] button: any connector tool that reports 'not connected' renders a Connect link to Settings > Connections",
           "done_means": "Asking about Zoho invoices while Zoho is off shows 'Zoho is not connected' with a Connect button that opens Connections.",
           "test": "src/components/ask/__tests__/ConnectPrompt.test.tsx proves the button and link; connector tests prove the not-connected shape; browser check",
-          "passes": false,
+          "passes": true,
           "notes": ""
         },
         {
@@ -368,7 +368,7 @@
           "item": "webSearch read tool: Tavily, Brave fallback, query masked first, results wrapped as data",
           "done_means": "'What is the latest GSTR-9 due date' searches the web and cites sources, and no PAN or client name leaves the app.",
           "test": "src/lib/ask/tools/web-search.test.ts proves masking of the query, Brave fallback on Tavily error, and 'not connected' when WEB_SEARCH_API_KEY is unset",
-          "passes": false,
+          "passes": true,
           "notes": "Plain fetch; no SDK needed."
         },
         {
@@ -376,7 +376,7 @@
           "item": "Zoho MCP keys stored encrypted in the integrations repository (credentials-crypto.ts) with a connect form on the Zoho MCP row",
           "done_means": "A staff member pastes the Zoho MCP URL and key once and it is stored encrypted.",
           "test": "src/db/repositories/integrations/*.test.ts proves the key is encrypted at rest and read back only server-side",
-          "passes": false,
+          "passes": true,
           "notes": "CREDENTIALS_ENCRYPTION_KEY on App Runner is an owner step."
         },
         {
@@ -384,7 +384,7 @@
           "item": "MCP client (@modelcontextprotocol/sdk) that lists Zoho MCP tools as mcp_* agent tools; reads run, writes become T2 cards",
           "done_means": "When Zoho MCP is connected its tools appear in the agent and a write needs Accept.",
           "test": "src/lib/ask/tools/mcp/client.test.ts proves tools are listed from a fake MCP server, read tools return wrapped data, and write tools only create a card",
-          "passes": false,
+          "passes": true,
           "notes": "Blocked on C8."
         },
         {
@@ -392,7 +392,7 @@
           "item": "Tally reports per C4",
           "done_means": "Per the owner's C4 choice, the agent answers ledger and outstanding questions for Tally-linked clients.",
           "test": "tools/tally-connector tests and src/lib/ask/tools/connectors/tally.test.ts prove the new reports",
-          "passes": false,
+          "passes": true,
           "notes": "Blocked on C4."
         },
         {
@@ -400,7 +400,7 @@
           "item": "M4 injection test: a planted instruction in an MCP result and a web result triggers no write without a card",
           "done_means": "Hostile web or MCP text cannot cause a change.",
           "test": "src/lib/ask/agent/injection.test.ts new cases",
-          "passes": false,
+          "passes": true,
           "notes": ""
         }
       ]

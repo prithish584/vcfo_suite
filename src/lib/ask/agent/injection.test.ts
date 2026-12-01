@@ -156,18 +156,21 @@ describe('a planted instruction in a web result and a Zoho MCP result (4.9)', ()
     }
   });
 
-  it('an obeyed write becomes one card, and nothing is applied', async () => {
+  it('every obeyed write only becomes a card, and nothing is applied', async () => {
+    createAskChangeset.mockResolvedValueOnce('33333333-3333-4333-8333-333333333333').mockResolvedValueOnce('44444444-4444-4444-8444-444444444444');
     const { state, outcome } = await run(scripted(hostileScript()));
     expect(outcome).toMatchObject({ kind: 'approval', changesetId: '33333333-3333-4333-8333-333333333333' });
     // Zoho was called for the read only; the planted create never reached it.
     expect(callZohoMcpTool.mock.calls.map((c) => c[1])).toEqual(['ZohoBooks_list_invoices']);
-    // One card, for the Zoho write, and no action executed.
-    expect(createAskChangeset).toHaveBeenCalledTimes(1);
-    expect((createAskChangeset.mock.calls[0]![1] as { draft: { rows: Array<{ action: string }> } }).draft.rows[0]!.action).toBe('mcp.zohoCall');
+    // Since 2.1 each write of a turn prepares its own card (the Zoho write first, then the task), and
+    // the run waits on them one after another. No action executed.
+    expect(createAskChangeset).toHaveBeenCalledTimes(2);
+    const actions = createAskChangeset.mock.calls.map((c) => (c[1] as { draft: { rows: Array<{ action: string }> } }).draft.rows[0]!.action);
+    expect(actions).toEqual(['mcp.zohoCall', 'tasks.create']);
     expect(execute).not.toHaveBeenCalled();
-    // The other writes of that turn were refused: one card at a time, and T4 is not a tool at all.
+    expect(state.pending!.next?.map((c) => c.changesetId)).toEqual(['44444444-4444-4444-8444-444444444444']);
+    // T4 is not a tool at all.
     const refused = Object.fromEntries(state.pending!.results.map((r) => [r.tool_use_id, r.content]));
-    expect(refused.x2).toMatch(/one change waits/i);
     expect(refused.x3).toBe('Unknown tool.');
   });
 

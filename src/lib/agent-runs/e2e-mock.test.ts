@@ -46,8 +46,8 @@ vi.mock('@/db/repositories/ask-changesets', () => ({
 vi.mock('@/db/repositories/ask-memories', () => ({ listMemoriesForPrompt: async () => [] }));
 vi.mock('@/db/repositories/engagement-recipients', () => ({ resolveEngagementRecipients: async () => null }));
 vi.mock('@/db/repositories/client-reminders', () => ({ resolveReminderTarget: vi.fn(), lastReminderWithinWindow: vi.fn() }));
-vi.mock('@/db/repositories/tasks', () => ({ createTask: vi.fn(), updateTask: vi.fn() }));
-vi.mock('@/db/repositories/document-requests', () => ({ createDocumentRequest: vi.fn() }));
+vi.mock('@/db/repositories/tasks', () => ({ createTask: vi.fn(), updateTask: vi.fn(), listTasks: vi.fn(async () => []) }));
+vi.mock('@/db/repositories/document-requests', () => ({ createDocumentRequest: vi.fn(), updateDocumentRequest: vi.fn(), listDocumentRequests: vi.fn(async () => []) }));
 vi.mock('@/db/repositories/audit-events', () => ({ recordAuditEvent: vi.fn(), recordAuditEventOnce: vi.fn() }));
 vi.mock('@/lib/email/send-after-response', () => ({ notifyEngagementEventSoon: vi.fn() }));
 vi.mock('@/lib/reminders/send-client-reminder', () => ({ sendClientReminder: vi.fn() }));
