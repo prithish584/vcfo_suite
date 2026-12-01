@@ -187,7 +187,7 @@
           "item": "Run the M1 eval subset in the gate and record the numbers in loop/PROGRESS.md",
           "done_means": "The 20-prompt subset shows refusal rate 0 and misroute rate 0 for staff.",
           "test": "tests/ask/evals/general/m1.test.ts asserts refusal 0 and misroute 0 on the M1 cases",
-          "passes": false,
+          "passes": true,
           "notes": "Mock or live per C5."
         }
       ]
