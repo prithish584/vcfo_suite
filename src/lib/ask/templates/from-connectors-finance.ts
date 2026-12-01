@@ -14,6 +14,7 @@ export const CONNECTOR_FINANCE_TEMPLATES: Readonly<Record<string, AnswerBlockTyp
   listZohoContacts: 'table',
   listZohoPayroll: 'table',
   listTallyVouchers: 'table',
+  getTallyOutstanding: 'ledger',
 };
 
 type Raw = Record<string, unknown>;
@@ -97,6 +98,35 @@ function tallyLedger(result: Raw): BlockOf<'ledger'> | null {
   });
 }
 
+/** What parties still owe from the synced Tally vouchers (ask-general 4.8), with the ageing bars. */
+function tallyOutstandingLedger(result: Raw): BlockOf<'ledger'> | null {
+  const top = rowsOf(result.parties);
+  if (top.length === 0) return null;
+  const totals = isObject(result.totals) ? result.totals : {};
+  const rows = top.slice(0, 15).map((p) =>
+    compactObject({
+      label: clip(p.party, 120) ?? 'Party',
+      amount: clip(p.outstanding, 32) ?? '—',
+      tone: typeof p.overdueValue === 'number' && p.overdueValue > 0 ? ('bad' as const) : undefined,
+      sub: clip(
+        joined([
+          typeof p.overdueValue === 'number' && p.overdueValue > 0 ? `Overdue ${text(p.overdue)}` : undefined,
+          typeof p.oldestDaysOverdue === 'number' && p.oldestDaysOverdue > 0 ? `oldest ${p.oldestDaysOverdue} days` : undefined,
+        ]),
+        80,
+      ),
+    }),
+  );
+  const synced = istDay(result.syncedAt);
+  return compactObject({
+    type: 'ledger' as const,
+    title: clip(withCount(joined(['Tally outstanding', synced ? `synced ${synced}` : undefined])!, rows.length, result.count), 80),
+    rows,
+    total: clip(totals.outstanding, 32) ? { label: 'Outstanding', amount: clip(totals.outstanding, 32)! } : undefined,
+    buckets: bucketsOf(result.ageing),
+  });
+}
+
 function table(title: string, columns: string[], rows: string[][], numeric?: number[]): BlockOf<'table'> | null {
   if (rows.length === 0) return null;
   return compactObject({ type: 'table' as const, title: clip(title, 80), columns, rows: rows.slice(0, 20), numeric });
@@ -140,6 +170,7 @@ const BUILDERS: Record<string, (result: Raw) => AnswerBlock | null> = {
   listZohoContacts: zohoContactsTable,
   listZohoPayroll: zohoPayrollTable,
   listTallyVouchers: tallyVouchersTable,
+  getTallyOutstanding: tallyOutstandingLedger,
 };
 
 /**

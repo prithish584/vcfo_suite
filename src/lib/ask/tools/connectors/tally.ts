@@ -11,6 +11,8 @@ import { inr, maskId, maskText, round2, stringArg } from './finance-shared';
  * receivable sheet staged (`listLastTallySyncs`), so every answer carries the sync date and the
  * period it covered. Scoped like receivables: firm-wide admins see every sheet, others only the
  * sheets they manage or edit. Amounts are added up here and arrive formatted; GSTINs are masked.
+ * `getTallyOutstanding` (ask-general 4.8, DECISIONS #10) answers what is still owed from the same
+ * synced vouchers; no new connector report is needed.
  */
 
 const MODEL_ROWS = 10;
@@ -169,8 +171,124 @@ export const LIST_TALLY_VOUCHERS_TOOL: AskTool<StaffAreaContext> = {
   },
 };
 
+const DAY_MS = 86_400_000;
+const AGE_BUCKETS = [
+  { label: 'Not yet due', max: 0 },
+  { label: '1 to 30 days overdue', max: 30 },
+  { label: '31 to 60 days overdue', max: 60 },
+  { label: '61 to 90 days overdue', max: 90 },
+  { label: 'Over 90 days overdue', max: Infinity },
+] as const;
+
+const daysPastDue = (dueDate: string | null, today: string) =>
+  dueDate && /^\d{4}-\d{2}-\d{2}$/.test(dueDate) && dueDate < today ? Math.round((Date.parse(today) - Date.parse(dueDate)) / DAY_MS) : 0;
+
+/**
+ * DECISIONS #10 (C4 c): what parties still owe, from the vouchers the last syncs already hold.
+ * Each synced sales invoice, less the synced receipts made against its number on the same sheet,
+ * is the open balance; a receipt that names no synced invoice is listed apart as unmatched. It
+ * cannot see opening balances or invoices outside the synced period, and says so in `basis`.
+ */
+export const GET_TALLY_OUTSTANDING_TOOL: AskTool<StaffAreaContext> = {
+  definition: {
+    name: 'getTallyOutstanding',
+    description:
+      'What parties still owe, from the last Sync from Tally of each receivable sheet you edit (Tally is not called live): each synced sales invoice less the receipts made against it, the overdue amount by age, the overdue invoices, and receipts that match no synced invoice. It covers only invoices in the synced period, not opening balances: say so, and say the sync date. Filter by sheet and party.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        sheet: { type: 'string', description: 'Part of a receivable sheet name or its client organisation' },
+        party: { type: 'string', description: 'Part of a party (ledger) name' },
+        limit: { type: 'integer', description: 'How many parties and overdue invoices to list, 1 to 20' },
+      },
+      required: [],
+      additionalProperties: false,
+    },
+  },
+  run: async ({ ctx, data }, input) => {
+    const syncs = await read(ctx, input, null);
+    if ('error' in syncs) return syncs;
+    if (syncs.length === 0) return NO_SYNC;
+    const keep = partyFilter(input);
+    const today = data.now.toISOString().slice(0, 10);
+    type Open = { sheet: string; party: string; invoiceNo: string | null; invoiceDate: string | null; dueDate: string | null; amount: number; received: number };
+    const invoices = new Map<string, Open>();
+    const keyOf = (sheetId: string, invoiceNo: string | null) => (invoiceNo ? `${sheetId}|${invoiceNo.trim().toLowerCase()}` : null);
+    // Sales first, so a receipt in another sync of the same sheet finds its invoice.
+    for (const sync of syncs) {
+      sync.rows.forEach((row, i) => {
+        if (isReceipt(sync, row) || !keep(row)) return;
+        const key = keyOf(sync.sheetId, row.invoiceNo) ?? `${sync.sheetId}|#${sync.kind}-${i}`;
+        const prior = invoices.get(key);
+        // The same invoice staged twice (sales and a re-sync) counts once.
+        if (prior) return;
+        invoices.set(key, { sheet: sync.sheetName, party: row.party.trim(), invoiceNo: row.invoiceNo, invoiceDate: row.invoiceDate, dueDate: row.dueDate, amount: row.amountInr, received: 0 });
+      });
+    }
+    const unmatched = new Map<string, number>();
+    for (const sync of syncs) {
+      for (const row of sync.rows) {
+        if (!isReceipt(sync, row) || !keep(row)) continue;
+        const key = keyOf(sync.sheetId, row.invoiceNo);
+        const invoice = key ? invoices.get(key) : undefined;
+        if (invoice) invoice.received = round2(invoice.received + row.amountInr);
+        else unmatched.set(row.party.trim(), round2((unmatched.get(row.party.trim()) ?? 0) + row.amountInr));
+      }
+    }
+
+    const ages = AGE_BUCKETS.map((b) => ({ label: b.label, value: 0, invoices: 0 }));
+    const parties = new Map<string, { party: string; outstanding: number; overdue: number; oldestDays: number; invoices: number }>();
+    const overdue: Array<Open & { balance: number; days: number }> = [];
+    let outstanding = 0;
+    let overdueTotal = 0;
+    for (const inv of invoices.values()) {
+      const balance = round2(inv.amount - inv.received);
+      if (balance <= 0.005) continue;
+      const days = daysPastDue(inv.dueDate, today);
+      const bucket = AGE_BUCKETS.findIndex((b) => days <= b.max);
+      ages[bucket]!.value = round2(ages[bucket]!.value + balance);
+      ages[bucket]!.invoices += 1;
+      outstanding = round2(outstanding + balance);
+      const p = parties.get(inv.party.toLowerCase()) ?? { party: inv.party, outstanding: 0, overdue: 0, oldestDays: 0, invoices: 0 };
+      p.outstanding = round2(p.outstanding + balance);
+      p.invoices += 1;
+      if (days > 0) {
+        overdueTotal = round2(overdueTotal + balance);
+        p.overdue = round2(p.overdue + balance);
+        p.oldestDays = Math.max(p.oldestDays, days);
+        overdue.push({ ...inv, balance, days });
+      }
+      parties.set(inv.party.toLowerCase(), p);
+    }
+    const limit = numberArg(input, 'limit', MODEL_ROWS, 20);
+    const unmatchedTotal = round2([...unmatched.values()].reduce((s, v) => s + v, 0));
+    return {
+      source: 'Tally (last sync)',
+      syncedAt: syncs[0]!.syncedAt,
+      syncs: syncsOf(syncs),
+      basis: 'Synced sales invoices less the synced receipts against them, as of today. Opening balances and invoices outside the synced period are not included, so this is not the Tally closing balance.',
+      asOf: today,
+      totals: { outstanding: inr(outstanding), overdue: inr(overdueTotal), unmatchedReceipts: inr(unmatchedTotal), outstandingValue: outstanding, overdueValue: overdueTotal, unmatchedReceiptsValue: unmatchedTotal },
+      ageing: ages.map((a) => ({ label: a.label, amount: inr(a.value), value: a.value, invoices: a.invoices })),
+      count: parties.size,
+      parties: [...parties.values()]
+        .sort((a, b) => b.outstanding - a.outstanding || a.party.localeCompare(b.party))
+        .slice(0, limit)
+        .map((p) => ({ party: maskText(p.party), outstanding: inr(p.outstanding), overdue: inr(p.overdue), outstandingValue: p.outstanding, overdueValue: p.overdue, oldestDaysOverdue: p.oldestDays, invoices: p.invoices })),
+      overdueInvoices: overdue
+        .sort((a, b) => b.days - a.days || b.balance - a.balance)
+        .slice(0, limit)
+        .map((o) => ({ sheet: o.sheet, party: maskText(o.party), invoiceNo: maskText(o.invoiceNo), invoiceDate: o.invoiceDate, dueDate: o.dueDate, daysOverdue: o.days, balance: inr(o.balance), balanceValue: o.balance })),
+      ...(unmatched.size > 0
+        ? { unmatchedReceipts: [...unmatched.entries()].slice(0, limit).map(([party, value]) => ({ party: maskText(party), amount: inr(value), value })) }
+        : {}),
+    };
+  },
+};
+
 /** Keyed like `STAFF_AREA_TOOLS`, so the pipeline and the agent can spread it into that map. */
 export const TALLY_TOOLS: Record<string, AskTool<StaffAreaContext>> = {
   getTallyLedgers: GET_TALLY_LEDGERS_TOOL,
   listTallyVouchers: LIST_TALLY_VOUCHERS_TOOL,
+  getTallyOutstanding: GET_TALLY_OUTSTANDING_TOOL,
 };

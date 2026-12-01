@@ -24,7 +24,16 @@ vi.mock('@/db/repositories/engagements', () => ({
     { id: '22222222-2222-4222-8222-222222222222', slug: 'trial', companyName: 'Trial Private Ltd', deletedAt: null },
   ],
 }));
-vi.mock('@/lib/actions/registry', () => ({ actionsForRole: (...a: unknown[]) => actionsForRole(...a) }));
+const getAction = vi.fn();
+vi.mock('@/lib/actions/registry', () => ({ actionsForRole: (...a: unknown[]) => actionsForRole(...a), getAction: (name: string) => getAction(name) }));
+// Zoho MCP (ask-general 4.7): a fake listing; a real call would reach Zoho, so it must never happen from a write tool.
+const listZohoMcpTools = vi.fn();
+const callZohoMcpTool = vi.fn();
+vi.mock('@/lib/ask/tools/mcp/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/ask/tools/mcp/client')>()),
+  listZohoMcpTools: (...a: unknown[]) => listZohoMcpTools(...a),
+  callZohoMcpTool: (...a: unknown[]) => callZohoMcpTool(...a),
+}));
 vi.mock('@/lib/ask/tools/staff', () => ({
   STAFF_TOOLS: { listWaitingOnClient: { definition: { name: 'listWaitingOnClient', input_schema: { type: 'object' } }, run: async () => ({ count: 1 }) } },
 }));
@@ -32,6 +41,7 @@ vi.mock('@/lib/ask/tools/staff-areas', () => ({ STAFF_AREA_TOOLS: {} }));
 vi.mock('@/lib/ask/tools/my-day', () => ({ MY_DAY_TOOLS: {} }));
 
 const { buildAgentTools, actionToolName } = await import('./tools');
+const { actions: mcpActions } = await import('@/lib/actions/mcp');
 
 const lead: AuthContext = { userId: 'u-lead', email: 'l@x.test', name: 'Lead', role: 'intern' };
 const client: AuthContext = { userId: 'u-c', email: 'c@x.test', name: 'C', role: 'client' };
@@ -82,6 +92,8 @@ const deps = (ctx: AuthContext, engagementId: string | null = null, agentId: str
 beforeEach(() => {
   vi.clearAllMocks();
   actionsForRole.mockResolvedValue([task, legal, draftEmail, fetch, startAgent, cancelAgent]);
+  getAction.mockImplementation(async (name: string) => mcpActions.find((a) => a.name === name) ?? null);
+  listZohoMcpTools.mockResolvedValue([]);
   createAskChangeset.mockResolvedValue('33333333-3333-4333-8333-333333333333');
   appendAskChangesetRows.mockResolvedValue(true);
   proposeMemory.mockResolvedValue({ id: 'm1', status: 'proposed' });
@@ -280,5 +292,48 @@ describe('specialist playbook tools', () => {
     expect((tool.definition.input_schema.properties as Record<string, { enum?: string[] }>).scope!.enum).not.toContain('agent');
     expect((await tool.run({ text: 'Check the ITC ledger before the 3B.', scope: 'agent' })).isError).toBe(true);
     expect(proposeMemory).not.toHaveBeenCalled();
+  });
+});
+
+describe('Zoho MCP tools (ask-general 4.7)', () => {
+  const zohoTools = [
+    { name: 'ZohoBooks_list_invoices', description: 'List invoices', inputSchema: { type: 'object', properties: {} }, readOnly: true },
+    { name: 'ZohoBooks_create_invoice', description: 'Create an invoice', inputSchema: { type: 'object', properties: { total: { type: 'number' } } }, readOnly: false },
+  ];
+
+  it('offers nothing from Zoho MCP when it is not connected', async () => {
+    const names = (await buildAgentTools(deps(lead))).map((t) => t.definition.name);
+    expect(names.some((n) => n.startsWith('mcp_'))).toBe(false);
+    // The card action is never offered under its own name.
+    expect(names).not.toContain(actionToolName('mcp.zohoCall'));
+  });
+
+  it('offers the listed tools; a read runs, a write only saves an mcp.zohoCall card', async () => {
+    listZohoMcpTools.mockResolvedValue(zohoTools);
+    callZohoMcpTool.mockResolvedValue({ ok: true, isError: false, text: '<document>\nINV-1\n</document>' });
+    const tools = await buildAgentTools(deps(lead));
+    const read = tools.find((t) => t.definition.name === 'mcp_zoho_ZohoBooks_list_invoices')!;
+    const write = tools.find((t) => t.definition.name === 'mcp_zoho_ZohoBooks_create_invoice')!;
+    expect([read.kind, write.kind]).toEqual(['read', 'action']);
+    expect((await read.run({})).content).toContain('INV-1');
+    callZohoMcpTool.mockClear();
+    const out = await write.run({ total: 1180 });
+    expect(out.approval?.changesetId).toBe('33333333-3333-4333-8333-333333333333');
+    expect(callZohoMcpTool).not.toHaveBeenCalled();
+    const saved = createAskChangeset.mock.calls[0]![1] as { draft: { tier: string; rows: Array<{ action: string; target: unknown; newValue: unknown }> } };
+    expect(saved.draft.tier).toBe('T2');
+    expect(saved.draft.rows[0]).toMatchObject({ action: 'mcp.zohoCall', target: { tool: 'ZohoBooks_create_invoice' }, newValue: JSON.stringify({ total: 1180 }) });
+  });
+
+  it('leaves the write tools out when T2 is switched off', async () => {
+    vi.stubEnv('ASK_KILL_TIERS', 'T2');
+    try {
+      listZohoMcpTools.mockResolvedValue(zohoTools);
+      const names = (await buildAgentTools(deps(lead))).map((t) => t.definition.name);
+      expect(names).toContain('mcp_zoho_ZohoBooks_list_invoices');
+      expect(names).not.toContain('mcp_zoho_ZohoBooks_create_invoice');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

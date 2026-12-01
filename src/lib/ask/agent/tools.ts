@@ -5,10 +5,12 @@ import type { AuthContext } from '@/auth/guards';
 import { appendAskChangesetRows, createAskChangeset } from '@/db/repositories/ask-changesets';
 import { listMemoriesForPrompt, proposeMemory } from '@/db/repositories/ask-memories';
 import { listEngagements } from '@/db/repositories/engagements';
-import { actionsForRole } from '@/lib/actions/registry';
+import { actionsForRole, getAction } from '@/lib/actions/registry';
+import { ZOHO_MCP_CALL } from '@/lib/actions/mcp';
 import { chatScope } from '@/lib/auth';
 import { agentMayExecute, needsApproval, type ActionContext, type AnyAction } from '@/lib/actions/types';
 import { changesetHash } from '@/lib/ask/changeset/hash';
+import type { ChangesetDraft } from '@/lib/ask/changeset/types';
 import { askFlags } from '@/lib/ask/config';
 import { companiesNamed } from '@/lib/ask/data-router/lock';
 import { maskIdentityNumbers } from '@/lib/ask/mask';
@@ -18,7 +20,8 @@ import { MY_DAY_TOOLS } from '@/lib/ask/tools/my-day';
 import { STAFF_TOOLS, type StaffData } from '@/lib/ask/tools/staff';
 import { STAFF_AREA_TOOLS } from '@/lib/ask/tools/staff-areas';
 import { connectorTools } from '@/lib/ask/tools/connectors';
-import type { ChangesetDraft } from '@/lib/ask/changeset/types';
+import { listZohoMcpTools } from '@/lib/ask/tools/mcp/client';
+import { zohoMcpAgentTools } from '@/lib/ask/tools/mcp/agent-tools';
 import type { AgentTool, AgentToolOutput } from './types';
 
 /**
@@ -56,6 +59,9 @@ export interface AgentToolDeps {
  * cards and checks. One limit stays in code: a run never pauses, resumes or stops itself.
  */
 const selfControl = (action: AnyAction, input: Record<string, unknown>, runId: string) => action.name.startsWith('agents.') && input.runId === `ask:${runId}`;
+
+/** `mcp.`: the Zoho MCP card is reached only through the `mcp_zoho_*` tools (`mcpTools` below), never as a plain action. */
+const NOT_FOR_AGENT = ['mcp.'];
 
 const ok = (value: unknown): AgentToolOutput => ({ content: typeof value === 'string' ? value : JSON.stringify(value) });
 const err = (content: string): AgentToolOutput => ({ content, isError: true });
@@ -100,7 +106,7 @@ export async function agentActions(ctx: AuthContext): Promise<AnyAction[]> {
   const flags = askFlags();
   if (ctx.role === 'client') return [];
   return (await actionsForRole(ctx.role)).filter(
-    (a) => agentMayExecute(a.tier) && !flags.killedTiers.has(a.tier),
+    (a) => agentMayExecute(a.tier) && !flags.killedTiers.has(a.tier) && !NOT_FOR_AGENT.some((p) => a.name.startsWith(p)),
   );
 }
 
@@ -198,17 +204,60 @@ function actionTools(deps: AgentToolDeps, actions: readonly AnyAction[]): AgentT
           if (!changesetId) return err('That client is not available.');
           if (batchable) batch = { turn: call.turn, changesetId, firstTitle: draft.title, count: draft.rows.length };
         }
-        const held = draft.rows.find((r) => r.heldReason)?.heldReason;
-        const line = held
-          ? `I prepared this, but it cannot go yet: ${held}`
-          : draft.tier === 'T3'
-            ? 'I prepared this. It goes to the people named on the card only when you accept.'
-            : 'I prepared this. Nothing changes until you accept.';
-        return { content: '', approval: { changesetId, line } };
+        return { content: '', approval: { changesetId, line: cardLine(draft) } };
       },
     });
   }
   return tools;
+}
+
+/** Saves a prepared draft as a card and pauses the run on it. Nothing is applied here. */
+async function saveCard(deps: AgentToolDeps, draft: ChangesetDraft): Promise<AgentToolOutput> {
+  const contentHash = changesetHash(draft.rows.map((r) => ({ action: r.action, target: r.target, newValue: r.newValue })));
+  const changesetId = await createAskChangeset(deps.ctx, {
+    draft,
+    contentHash,
+    conversationId: deps.conversationId,
+    runId: deps.runId,
+    expiresAt: new Date(deps.now.getTime() + deps.approvalHours * 3_600_000),
+  });
+  if (!changesetId) return err('That client is not available.');
+  return { content: '', approval: { changesetId, line: cardLine(draft) } };
+}
+
+/** The line the chat shows under a prepared card. */
+function cardLine(draft: ChangesetDraft): string {
+  const held = draft.rows.find((r) => r.heldReason)?.heldReason;
+  return held
+    ? `I prepared this, but it cannot go yet: ${held}`
+    : draft.tier === 'T3'
+      ? 'I prepared this. It goes to the people named on the card only when you accept.'
+      : 'I prepared this. Nothing changes until you accept.';
+}
+
+/**
+ * The Zoho MCP hub's tools (ask-general 4.7), when it is connected: reads run, and every other
+ * tool only prepares an `mcp.zohoCall` card through `saveCard`. When the T2 tier is switched off,
+ * the write tools are not offered at all.
+ */
+async function mcpTools(deps: AgentToolDeps): Promise<AgentTool[]> {
+  const listed = await listZohoMcpTools(deps.ctx);
+  if (listed.length === 0) return [];
+  const action = await getAction(ZOHO_MCP_CALL);
+  const writable = Boolean(action && action.roles.includes(deps.ctx.role) && agentMayExecute(action.tier) && !askFlags().killedTiers.has(action.tier));
+  return zohoMcpAgentTools(
+    deps.ctx,
+    listed.filter((t) => t.readOnly || writable),
+    async ({ tool, args }) => {
+      if (!action || !writable) return err('Changes in Zoho are switched off.');
+      const parsed = action.input.safeParse({ tool, value: JSON.stringify(args) });
+      if (!parsed.success) return err('The input is not valid for this Zoho tool.');
+      const actx: ActionContext = { auth: deps.ctx, engagementId: null, conversationId: deps.conversationId, runId: deps.runId, now: deps.now, via: 'ask' };
+      const draft = await action.preview(actx, parsed.data);
+      if (!draft || draft.rows.length === 0) return ok('There is nothing to change.');
+      return saveCard(deps, draft);
+    },
+  );
 }
 
 const SEARCH_ROWS = 10;
@@ -286,5 +335,5 @@ function memoryTools(deps: AgentToolDeps): AgentTool[] {
 /** Every tool this person's run may call. A client gets none: the agent is for staff. */
 export async function buildAgentTools(deps: AgentToolDeps): Promise<AgentTool[]> {
   if (deps.ctx.role === 'client') return [];
-  return [...readTools(deps), ...actionTools(deps, await agentActions(deps.ctx)), ...memoryTools(deps)];
+  return [...readTools(deps), ...actionTools(deps, await agentActions(deps.ctx)), ...memoryTools(deps), ...(await mcpTools(deps))];
 }
