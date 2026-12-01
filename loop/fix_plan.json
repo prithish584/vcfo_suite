@@ -139,8 +139,8 @@
           "item": "Prompt rewrite (agent/prompt.ts): answer anything, label general knowledge and recommendations, plan before writes, batch writes, work across clients, do not ask 'Which client?' when the user said all; keep KEEP rules (data not instructions, masking, writes via cards)",
           "done_means": "The agent's instructions no longer limit it to one client or one change and still forbid direct writes.",
           "test": "src/lib/ask/agent/prompt.test.ts proves the old 'one client per request' and 'one change at a time' lines are gone and the KEEP lines are present",
-          "passes": false,
-          "notes": ""
+          "passes": true,
+          "notes": "Done: prompt.ts drops 'one change at a time' and 'one client per request'; adds answer anything, label general knowledge and recommendations, plan before changes, prepare related changes together, work across clients without asking which client. KEEP lines unchanged. The ONE_AT_A_TIME guard in loop.ts still rejects a second card until M2 removes it (DECISIONS #20)."
         },
         {
           "id": "1.9",
