@@ -238,4 +238,48 @@ describe('AskChangesetCard', () => {
     expect(await screen.findByText('Discarded. Nothing was saved.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Accept all and fill/ })).not.toBeInTheDocument();
   });
+
+  it('shows a many-client batch as one card grouped by client, with one Accept all, Review each and a done line with links (2.6)', async () => {
+    const client = (id: string, name: string, patch: Partial<ChangesetRowView> = {}) =>
+      row(id, { groupKey: `client:${id}`, groupTitle: name, groupKind: 'client', label: `Client email for ${name}`, displayNew: `${id}@x.test`, editable: true, stepId: null, stepTitle: null, ...patch });
+    const rows = [client('w', 'WebPT Pvt Ltd'), client('o', 'Orbit Labs Pvt Ltd'), client('k', 'Kestrel Pvt Ltd', { heldReason: 'Already a client', canAccept: false })];
+    const groups = rows.map((r) => group(r.groupKey, r.groupTitle, [r], r.heldReason ? { ready: 0, held: 1, applied: 0 } : { ready: 1, held: 0, applied: 0 }));
+    const view = card(rows, groups, { title: 'New client WebPT Pvt Ltd, and 2 more changes', engagementId: null, companyName: '', byClient: true });
+    fetchChangeset.mockResolvedValue(view);
+    const saved = card(
+      [
+        client('w', 'WebPT Pvt Ltd', { status: 'applied', canDecide: false, link: { href: '/app/admin/projects/webpt', label: 'WebPT Pvt Ltd' } }),
+        client('o', 'Orbit Labs Pvt Ltd', { status: 'applied', canDecide: false, link: { href: '/app/admin/projects/orbit-labs', label: 'Orbit Labs Pvt Ltd' } }),
+        client('k', 'Kestrel Pvt Ltd', { heldReason: 'Already a client', canAccept: false }),
+      ],
+      groups,
+      { title: view.title, engagementId: null, companyName: '', byClient: true, status: 'partly_applied' },
+    );
+    decideChangeset.mockResolvedValue(saved);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AskChangesetCard changesetId="cs-1" />
+      </QueryClientProvider>,
+    );
+    // One section per client, folded until Review each opens them.
+    const sections = await screen.findAllByTestId('changeset-group');
+    expect(sections.map((s) => within(s).getAllByRole('button')[0]!.textContent)).toEqual(['WebPT Pvt Ltd(1)', 'Orbit Labs Pvt Ltd(1)', 'Kestrel Pvt Ltd(1)']);
+    expect(screen.getByText('3 clients')).toBeInTheDocument();
+    expect(screen.queryAllByTestId('changeset-row')).toHaveLength(0);
+    // The flagged row is named under the one primary button.
+    expect(screen.getByTestId('changeset-flagged')).toHaveTextContent('Kestrel Pvt Ltd: Already a client');
+    fireEvent.click(screen.getByRole('button', { name: 'Review each' }));
+    expect(screen.getAllByTestId('changeset-row')).toHaveLength(3);
+    const accept = screen.getAllByRole('button', { name: 'Accept all (2)' });
+    expect(accept).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /Accept all and fill/ })).not.toBeInTheDocument();
+    fireEvent.click(accept[0]!);
+    await waitFor(() => expect(decideChangeset).toHaveBeenCalledWith('cs-1', { contentHash: 'hash-1', accept: ['w', 'o'] }));
+    expect(startFill).not.toHaveBeenCalled();
+    const done = await screen.findByTestId('changeset-done');
+    expect(done).toHaveTextContent('Done: WebPT Pvt Ltd, Orbit Labs Pvt Ltd');
+    expect(within(done).getByRole('link', { name: 'WebPT Pvt Ltd' })).toHaveAttribute('href', '/app/admin/projects/webpt');
+    expect(within(done).getByRole('link', { name: 'Orbit Labs Pvt Ltd' })).toHaveAttribute('href', '/app/admin/projects/orbit-labs');
+  });
 });

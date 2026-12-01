@@ -10,6 +10,8 @@ const lead: AuthContext = { userId: 'lead-1', email: 'l@x.test', name: 'Lead', r
 let found: unknown = null;
 vi.mock('@/db/repositories/ask-changesets', () => ({ getAskChangesetSummary: vi.fn(async () => found) }));
 vi.mock('@/lib/actions/labour/upload-sheet', () => ({ SLOT_LABEL: { paysheet: 'Paysheet', attendance: 'Attendance' } }));
+const listEngagements = vi.fn(async () => [] as Array<{ id: string; slug: string | null; companyName: string; deletedAt: Date | null }>);
+vi.mock('@/db/repositories/engagements', () => ({ listEngagements: () => listEngagements() }));
 vi.mock('./apply', () => ({
   canDecideRow: () => true,
   rowEditable: (action: string) => action === 'checklist.setResponse' || action === 'labour.uploadSheet',
@@ -65,5 +67,55 @@ describe('rowSourceText (PLAN M11)', () => {
     const long = rowSourceText({ kind: 'attachment', fileName: 'a.pdf', quote: 'x '.repeat(200) })!;
     expect(long.length).toBeLessThan(180);
     expect(long.endsWith('…”')).toBe(true);
+  });
+});
+
+describe('loadChangesetView for a card across many clients (2.6)', () => {
+  const admin: AuthContext = { userId: 'admin-1', email: 'a@x.test', name: 'Admin', role: 'admin' };
+  const newClient = (id: string, companyName: string, patch: Record<string, unknown> = {}) => ({
+    ...base,
+    id,
+    action: 'clients.createProjectWithClient',
+    target: { companyName, companyType: 'private_limited', ownershipType: 'indian', sendWelcomeEmail: false },
+    label: `Client email for ${companyName}`,
+    source: { kind: 'message' },
+    ...patch,
+  });
+
+  it('groups the rows by client, marks the card as a batch and links each created client', async () => {
+    found = {
+      owner: true,
+      companyName: '',
+      changeset: { id: 'cs-2', title: 'New client WebPT, and 2 more changes', tier: 'T2', recipients: [], engagementId: null, status: 'partly_applied', contentHash: 'h', expiresAt: new Date('2026-12-01T00:00:00Z'), decidedById: 'admin-1' },
+      rows: [
+        newClient('n1', 'WebPT Pvt Ltd', { status: 'applied' }),
+        newClient('n2', 'Orbit Labs Pvt Ltd', { status: 'held', heldReason: 'Already a client' }),
+        { ...base, id: 't1', action: 'tasks.create', target: { engagementId: 'e9', title: 'Call' }, label: 'New task', source: { kind: 'message' } },
+      ],
+    };
+    listEngagements.mockResolvedValue([
+      { id: 'e9', slug: 'acme', companyName: 'Acme Pvt Ltd', deletedAt: null },
+      { id: 'e10', slug: 'webpt', companyName: 'WebPT Pvt Ltd', deletedAt: null },
+    ]);
+    const view = await loadChangesetView(admin, 'cs-2');
+    expect(view!.byClient).toBe(true);
+    expect(view!.groups.map((g) => [g.title, g.kind, g.rowIds])).toEqual([
+      ['WebPT Pvt Ltd', 'client', ['n1']],
+      ['Orbit Labs Pvt Ltd', 'client', ['n2']],
+      ['Acme Pvt Ltd', 'client', ['t1']],
+    ]);
+    const byId = new Map(view!.rows.map((r) => [r.id, r]));
+    expect(byId.get('n1')!.link).toEqual({ href: '/app/admin/projects/webpt', label: 'WebPT Pvt Ltd' });
+    // Not applied yet, so no link.
+    expect(byId.get('n2')!.link).toBeUndefined();
+    expect(byId.get('t1')!.link).toBeUndefined();
+  });
+
+  it('keeps a one-client card grouped by destination, without the client lookup', async () => {
+    listEngagements.mockClear();
+    const view = await loadChangesetView(lead, 'cs-1');
+    expect(view!.byClient).toBe(false);
+    expect(view!.groups[0]!.kind).toBe('values');
+    expect(listEngagements).not.toHaveBeenCalled();
   });
 });

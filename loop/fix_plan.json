@@ -242,7 +242,7 @@
           "item": "Batch card UI: one card for a many-client changeset, grouped by client, Accept all (per C3), Review each, then a done line with links",
           "done_means": "In the browser at 1440 px and 390 px a batch of new clients shows as one card with one primary Accept all, and accepting shows links to the created clients.",
           "test": "src/components/ask/__tests__/AskChangesetCard.test.tsx new case proves grouping by client and the done line; browser screenshots in loop/logs",
-          "passes": false,
+          "passes": true,
           "notes": "Extend AskChangesetCard and changeset/ChangesetGroup; do not fork."
         },
         {
