@@ -17,7 +17,7 @@ import { toastError } from '@/lib/toast-errors';
 import { AppearanceSettings } from '@/views/settings/AppearanceSettings';
 import { ProfileCard, SettingsRow } from './account/settings-layout';
 import { IdentityCard } from './account/IdentityCard';
-import { OutlookMailboxCard } from './account/OutlookMailboxCard';
+import { Connections } from './connections/Connections';
 import { TwoStepRows } from './account/TwoStepRows';
 import { MicrosoftSignInRow } from './account/MicrosoftSignInRow';
 import { DevicesRows } from './account/DevicesRows';
@@ -37,15 +37,17 @@ type Props = {
  * in the prototype; the older `#appearance` link from the greeting card and the Outlook connect
  * return (`?outlook=`) still open the right section. G-25 adds two-step sign-in, the devices
  * list and Notifications. Project leads, managers and admins also get Settings: the old staff
- * Settings page (profile form, password, Outlook) in two columns (StaffSettingsSection).
+ * Settings page (profile form and password) in two columns (StaffSettingsSection). Staff also get
+ * Connections (loop/DECISIONS.md C7): their own Outlook mailbox and the firm's connectors, so the
+ * Outlook card no longer sits in Email or Settings; `?outlook=` and `#email` now open Connections.
  */
-type SectionKey = 'profile' | 'security' | 'notify' | 'email' | 'appearance' | 'settings';
+type SectionKey = 'profile' | 'security' | 'notify' | 'connections' | 'appearance' | 'settings';
 
 const SECTION_LABEL: Record<SectionKey, string> = {
   profile: 'About you',
   security: 'Sign-in and security',
   notify: 'Notifications',
-  email: 'Email',
+  connections: 'Connections',
   appearance: 'Appearance',
   settings: 'Settings',
 };
@@ -108,7 +110,7 @@ export default function AccountSettings({ path }: Props) {
         'profile',
         'security',
         'notify',
-        'email',
+        'connections',
         'appearance',
         ...(STAFF_SETTINGS_ROLES.has(display.role) ? (['settings'] as const) : []),
       ]
@@ -508,8 +510,8 @@ export default function AccountSettings({ path }: Props) {
         userRole={display.role}
       />
     );
-  } else if (active === 'email') {
-    body = <OutlookMailboxCard onConnectedChange={setOutlookConnected} />;
+  } else if (active === 'connections') {
+    body = <Connections onMailboxChange={setOutlookConnected} />;
   } else if (active === 'appearance') {
     body = <AppearanceSettings />;
   } else if (active === 'settings') {
@@ -518,12 +520,9 @@ export default function AccountSettings({ path }: Props) {
         <ProfileCard id="settings-profile" title="Profile" meta={savedChip}>
           {loading ? loadingRows : profileForm(true, photoRow)}
         </ProfileCard>
-        <div className="grid min-w-0 gap-4">
-          <ProfileCard id="settings-security" title="Security">
-            {passwordForm(true)}
-          </ProfileCard>
-          <OutlookMailboxCard title="Outlook" onConnectedChange={setOutlookConnected} />
-        </div>
+        <ProfileCard id="settings-security" title="Security">
+          {passwordForm(true)}
+        </ProfileCard>
       </div>
     );
   }
