@@ -163,7 +163,7 @@
           "item": "show_plan tool and 'plan' outcome: read-only plans auto-run; plans with writes stop at waiting_approval; event ask/agent.plan-decided; route app/api/ask/runs/[id]/plan/route.ts (Run, Cancel; Edit sends the edited steps back)",
           "done_means": "A request with writes shows a plan the user can Run, Edit or Cancel, and Run continues the run.",
           "test": "src/lib/ask/agent/plan.test.ts proves the outcome, the status, the event on Run, cancel on Cancel, and a route test proves a client and another staff member's run get 403/404",
-          "passes": false,
+          "passes": true,
           "notes": "No migration: reuse waiting_approval."
         },
         {

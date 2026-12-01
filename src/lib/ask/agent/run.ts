@@ -50,6 +50,7 @@ const line = (text: string, extra: Partial<AnswerEnvelope> = {}): AnswerEnvelope
 });
 
 export const AGENT_STARTED_COPY = 'I am working on this. You can close the panel; any change comes to you as a card first, and nothing is saved until you accept.';
+export const PLAN_SHOWN_COPY = 'Here is my plan. Nothing changes until you press Run, and each change still comes to you as a card.';
 const NOT_STARTED_COPY = 'I could not start this just now. Please try again in a moment.';
 
 function readState(run: Pick<AskRunRow, 'state' | 'goal'>): AgentRunState {
@@ -105,11 +106,14 @@ export async function startAgentRun(
   return queueAgentRun(ctx, run.id);
 }
 
-/** Sends the run to the ask-run job and returns the line the chat shows; a run that cannot be queued is marked failed. */
-async function queueAgentRun(ctx: AuthContext, runId: string): Promise<AnswerEnvelope> {
+/**
+ * Sends the run to the ask-run job and returns the line the chat shows; a run that cannot be queued
+ * is marked failed. The plan route sends `ask/agent.plan-decided` instead, which starts the same job.
+ */
+export async function queueAgentRun(ctx: AuthContext, runId: string, event: string = ASK_AGENT_RUN_EVENT): Promise<AnswerEnvelope> {
   try {
     const { inngest } = await import('@/jobs/client');
-    await inngest.send({ name: ASK_AGENT_RUN_EVENT, data: { runId, profileId: ctx.userId } });
+    await inngest.send({ name: event, data: { runId, profileId: ctx.userId } });
   } catch (error) {
     console.error('[ask-agent] could not queue the run', error instanceof Error ? error.message : error);
     await updateAskRun(ctx, runId, { status: 'failed', error: 'not queued', finishedAt: new Date() });
@@ -191,6 +195,7 @@ export async function driveAgent(
     system,
     maxTurns: budgets.runMaxTurns,
     answer: agentAnswerTool(answerDeps),
+    plan: true,
     onTurn: options.onTurn,
     ...(options.handOver ? { handOver: options.handOver } : {}),
   });
@@ -222,6 +227,12 @@ export async function driveAgent(
       next.progress = { ...next.progress, label: 'Carrying on in the background…' };
       await runCtx.close('running', { state: asJson(next) });
       return { result: { kind: 'handover' }, answer: await queueAgentRun(ctx, runId) };
+    }
+    case 'plan': {
+      // Nothing has changed yet. The plan card's Run, Edit and Cancel go to the plan route with the run id.
+      const plan = { goal: maskIdentityNumbers(outcome.plan.goal), steps: outcome.plan.steps.map((s) => ({ ...s, text: maskIdentityNumbers(s.text) })) };
+      const answer = await settle(line(PLAN_SHOWN_COPY, { runId, plan }), 'waiting_approval', 'Waiting for you to run the plan');
+      return { result: { kind: 'plan' }, answer };
     }
     case 'approval': {
       const answer = await settle(line(outcome.line || 'I prepared this. Nothing changes until you accept.', { changesetId: outcome.changesetId }), 'waiting_approval', 'Waiting for you to decide the card');

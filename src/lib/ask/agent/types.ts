@@ -16,6 +16,13 @@ export const ASK_AGENT_RUN_EVENT = 'ask/agent.run';
 /** A person decided a card the run prepared. Its data is `{ runId, changesetId }`; the job reads the outcome itself. */
 export const ASK_AGENT_DECIDED_EVENT = 'ask/agent.decided';
 
+/**
+ * A person pressed Run (or sent an edited plan) on the run's plan card. Its data is
+ * `{ runId, profileId }`. The plan route has already written the decision into the run row and set
+ * it running, so this event simply starts the ask-run job again, which carries on from the row.
+ */
+export const ASK_AGENT_PLAN_DECIDED_EVENT = 'ask/agent.plan-decided';
+
 /** A person cancelled the run (Phase 4 controls). Its data is `{ runId }`; the job's `cancelOn` stops the Inngest run. */
 export const ASK_AGENT_CANCELLED_EVENT = 'ask/agent.cancelled';
 
@@ -44,6 +51,19 @@ export interface AgentTool {
   run(input: Record<string, unknown>): Promise<AgentToolOutput>;
 }
 
+/** One step of a plan the agent shows before it changes anything. */
+export interface AgentPlanStep {
+  text: string;
+  /** `write` when the step prepares a change (a card); `read` when it only looks something up. */
+  kind: 'read' | 'write';
+}
+
+/** The plan the `show_plan` tool carries: a goal line and its numbered steps. */
+export interface AgentPlan {
+  goal: string;
+  steps: AgentPlanStep[];
+}
+
 /** The loop's own memory between invocations. Plain JSON, so it survives an Inngest step and a redeploy. */
 export interface AgentLoopState {
   messages: LlmMessage[];
@@ -51,6 +71,11 @@ export interface AgentLoopState {
   turns: number;
   /** Set while the run waits for a person: the tool call that made the card and the other results of that turn. */
   pending: { toolUseId: string; changesetId: string; results: AgentToolResultBlock[] } | null;
+  /**
+   * Set while the run waits for the person to Run, Edit or Cancel a plan with writes: the
+   * `show_plan` call, the plan it showed and the other results of that turn. Absent on older rows.
+   */
+  plan?: { toolUseId: string; plan: AgentPlan; results: AgentToolResultBlock[] } | null;
 }
 
 /** The run row's `state`. The progress, files, groups and unplaced keys are what the chat panel's poll reads. */
@@ -80,6 +105,8 @@ export type AgentOutcome =
   /** `answer` is set when the model closed with `render_answer` and the answer passed its checks. */
   | { kind: 'done'; text: string; answer?: AnswerEnvelope }
   | { kind: 'approval'; changesetId: string; line: string }
+  /** The model showed a plan with writes; the run waits for the person to Run, Edit or Cancel it. */
+  | { kind: 'plan'; plan: AgentPlan }
   | { kind: 'max_turns' }
   | { kind: 'over_budget' }
   | { kind: 'failed'; error: string }
@@ -89,4 +116,4 @@ export type AgentOutcome =
 /** What one invocation of the run tells the job. */
 export type AgentSegmentResult =
   | { kind: 'approval'; changesetId: string }
-  | { kind: 'done' | 'max_turns' | 'over_budget' | 'failed' | 'skipped' | 'handover' };
+  | { kind: 'done' | 'max_turns' | 'over_budget' | 'failed' | 'skipped' | 'handover' | 'plan' };
