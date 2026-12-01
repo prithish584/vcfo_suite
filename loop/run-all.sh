@@ -8,7 +8,7 @@ export GATE="${GATE:-npm run check}"
 export MAX_BUDGET_USD="${MAX_BUDGET_USD:-8}"
 export TOTAL_BUDGET_USD="${TOTAL_BUDGET_USD:-150}"
 export TURN_TIMEOUT="${TURN_TIMEOUT:-60m}"
-STATE=loop/run-all.state; : > "$STATE"
+mkdir -p loop/logs; STATE=loop/logs/run-all.state; : > "$STATE"
 say() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$STATE"; }
 commit_loop() { git add loop/fix_plan.json loop/PROGRESS.md loop/DECISIONS.md loop/LEARNINGS.md 2>/dev/null; git diff --cached --quiet || git commit -qm "loop: $1
 
