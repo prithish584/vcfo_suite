@@ -269,7 +269,7 @@ export function useMisActions(bookId: string, month: string) {
       const fd = new FormData();
       fd.set('file', input.file);
       fd.set('fromMonth', input.fromMonth);
-      return misCall<{ created: number; updated: number; unassignedCategories: string[] }>(`/api/mis/books/${bookId}/employees/import`, { method: 'POST', body: fd });
+      return misCall<{ created: number; updated: number; left: number; leftNames: string[]; rejoined: number; unassignedCategories: string[] }>(`/api/mis/books/${bookId}/employees/import`, { method: 'POST', body: fd });
     },
     onSuccess: () => refresh(misKeys.employees(bookId), monthKey),
   });

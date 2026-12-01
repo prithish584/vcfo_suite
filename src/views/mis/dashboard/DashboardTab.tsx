@@ -1,6 +1,6 @@
 'use client';
 
-import { DashDonutChart, DashWaterfall } from '@/components/charts';
+import { DashDonutChart, DashProfitLine } from '@/components/charts';
 import { DashDataTable, type DashColumn } from '@/components/dash/DashDataTable';
 import { DashSection } from '@/components/dash/DashSection';
 import { StatCard } from '@/components/dash/StatCard';
@@ -98,8 +98,8 @@ export function DashboardView({ snapshot, lineName }: { snapshot: MisSnapshot; l
           <DashDonutChart items={s.lines.map((l) => ({ label: l.name, value: l.revenue }))} valueFormatter={short} />
         </DashSection>
         <DashSection title="Revenue to profit" meta={snapshot.periodText ?? undefined}>
-          <DashWaterfall
-            valueFormatter={(v) => short(Number(v ?? 0))}
+          <DashProfitLine
+            valueFormatter={(v) => short(v)}
             steps={[
               { label: 'Revenue', value: s.revenue, kind: 'total' },
               { label: 'Direct', value: -s.direct, kind: 'delta' },

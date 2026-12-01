@@ -81,12 +81,35 @@ describe('importAllocSheet', () => {
       ],
       '2026-04',
     );
-    expect(out).toEqual({ created: 2, updated: 1, unassignedCategories: ['Client management'] });
+    expect(out).toEqual({ created: 2, updated: 1, left: 0, leftNames: [], rejoined: 0, unassignedCategories: ['Client management'] });
     const created = inserts().filter((c) => (c.values as { name?: string }).name);
     expect(created.map((c) => c.values)).toEqual([
       expect.objectContaining({ name: 'Ravi Kumar', serviceLineId: LINE_BSS, subLine: 'HR Ops' }),
       expect.objectContaining({ name: 'Meena Iyer', serviceLineId: null, category: 'Client management' }),
     ]);
+  });
+
+  it('marks as left everyone active who is not in the sheet, from the import month', async () => {
+    const gone = employee({ id: 'gone1', employeeCode: '009', name: 'Old Timer' });
+    state.results = [[book('user-manager')], lines, [employee(), gone], [], []];
+    const out = await repo.importAllocSheet(ctx('manager'), BOOK, [{ code: '001', name: 'Asha Rao', department: 'HR', category: 'TA', sourceRow: 2 }], '2026-06');
+    expect(out).toMatchObject({ created: 0, updated: 1, left: 1, leftNames: ['Old Timer'], rejoined: 0 });
+    const leftUpdate = calls.filter((c) => c.op === 'update').at(-1)!;
+    expect(leftUpdate.set).toMatchObject({ active: false, leftMonth: '2026-06-01' });
+  });
+
+  it('brings back someone marked as left who is in the sheet again, and records a line move from the import month', async () => {
+    state.results = [[book('user-manager')], lines, [employee({ active: false, leftMonth: '2026-03-01' })], [], [], []];
+    const out = await repo.importAllocSheet(ctx('manager'), BOOK, [{ code: '001', name: 'Asha Rao', department: 'HR', category: 'BSS - HR Ops', sourceRow: 2 }], '2026-06');
+    expect(out).toMatchObject({ updated: 1, rejoined: 1, left: 0 });
+    expect(calls.find((c) => c.op === 'update')!.set).toMatchObject({ active: true, leftMonth: null, serviceLineId: LINE_BSS, subLine: 'HR Ops' });
+    expect(inserts()[0].values).toMatchObject({ employeeId: EMP, fromMonth: '2026-06-01', serviceLineId: LINE_BSS, subLine: 'HR Ops' });
+  });
+
+  it('refuses an empty sheet, which would mark everyone as left', async () => {
+    state.results = [[book('user-manager')]];
+    await expect(repo.importAllocSheet(ctx('manager'), BOOK, [], '2026-06')).rejects.toMatchObject({ code: 'no_rows' });
+    expect(calls.some((c) => c.op === 'update')).toBe(false);
   });
 
   it('is for the book manager, not an editor', async () => {

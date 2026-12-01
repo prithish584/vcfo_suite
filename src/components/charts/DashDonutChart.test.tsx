@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { donutParts, waterfallRows } from './chart-math';
+import { donutParts, niceTicks, profitLine } from './chart-math';
 import { DashDonutChart } from './DashDonutChart';
 
 describe('donutParts', () => {
@@ -29,21 +29,32 @@ describe('DashDonutChart', () => {
   });
 });
 
-describe('waterfallRows', () => {
-  it('stacks each step on the running total: totals from zero, deductions hang down', () => {
-    const rows = waterfallRows([
+describe('profitLine', () => {
+  it('runs from the first total through each step: totals set the line, deltas move it', () => {
+    const out = profitLine([
       { label: 'Revenue', value: 1000, kind: 'total' },
       { label: 'Direct', value: -600, kind: 'delta' },
-      { label: 'Overheads', value: -100, kind: 'delta' },
-      { label: 'EBITDA', value: 300, kind: 'total' },
+      { label: 'EBITDA', value: 400, kind: 'total' },
       { label: 'Other income', value: 20, kind: 'delta' },
+      { label: 'PAT', value: 420, kind: 'total' },
     ]);
-    expect(rows).toEqual([
-      { label: 'Revenue', base: 0, up: 0, down: 0, total: 1000 },
-      { label: 'Direct', base: 400, up: 0, down: 600, total: 0 },
-      { label: 'Overheads', base: 300, up: 0, down: 100, total: 0 },
-      { label: 'EBITDA', base: 0, up: 0, down: 0, total: 300 },
-      { label: 'Other income', base: 300, up: 20, down: 0, total: 0 },
+    expect(out.points).toEqual([
+      { label: 'Revenue', kind: 'total', value: 1000, delta: 0 },
+      { label: 'Direct', kind: 'delta', value: 400, delta: -600 },
+      { label: 'EBITDA', kind: 'total', value: 400, delta: 0 },
+      { label: 'Other income', kind: 'delta', value: 420, delta: 20 },
+      { label: 'PAT', kind: 'total', value: 420, delta: 0 },
     ]);
+    expect(out).toMatchObject({ start: 1000, end: 420, change: -580, kept: 0.42 });
+  });
+});
+
+describe('niceTicks', () => {
+  it('gives round steps that include zero and cover the range', () => {
+    expect(niceTicks(1950739, 4526384)).toEqual([0, 1000000, 2000000, 3000000, 4000000, 5000000]);
+    const loss = niceTicks(-120, 300);
+    expect(loss[0]).toBeLessThanOrEqual(-120);
+    expect(loss.at(-1)).toBeGreaterThanOrEqual(300);
+    expect(loss).toContain(0);
   });
 });
