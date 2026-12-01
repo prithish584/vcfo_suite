@@ -1,5 +1,7 @@
+import { mergeClients, type SalesInput } from "./clients";
 import { summariseSalaries, type ColumnSetup } from "./customers";
 import { computeKpis } from "./kpis";
+import { orgPnl } from "./sections";
 import type {
   Check,
   LedgerMap,
@@ -41,6 +43,8 @@ export type DraftInput = {
     credit: number;
   } | null;
   timesheet: { rows: TimesheetRow[]; columns: string[] } | null;
+  /** The month's applied sales file (Tally sales register or Zoho sales export), for client revenue. */
+  sales?: SalesInput | null;
   master: Array<MasterEmployee & { serviceLineId: string | null }>;
   columnSetup: ColumnSetup[];
   /** Employee id → last month's hours and cost per hour, for the copied-timesheet and spike flags. */
@@ -177,6 +181,8 @@ export function assembleDraft(input: DraftInput): Draft {
     salary,
     checks: checks as Check[],
     notes: input.acceptedNotes,
+    clients: mergeClients(input.sales ?? null, salary),
+    previousPnl: input.previousStatement ? orgPnl(input.previousStatement) : null,
   };
   return { snapshot, publishable, splits, unmatched, newColumns };
 }

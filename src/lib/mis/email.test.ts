@@ -24,19 +24,19 @@ const snap = {
 
 describe('misEmailSubject', () => {
   it('names the firm, the month and the EBITDA', () => {
-    expect(misEmailSubject(snap)).toBe('Acme Services | MIS April 2026 | EBITDA ₹62.5 L');
+    expect(misEmailSubject(snap)).toBe('Acme Services | MIS April 2026 | EBITDA ₹62,50,000');
   });
 });
 
 describe('buildMisEmail', () => {
-  it('carries the KPIs, the service lines in lakhs with the unallocated OH and total, customers only, and notes with decisions first', () => {
+  it('carries the KPIs, the service lines in exact rupees with the unallocated OH and total, customers only, and notes with decisions first', () => {
     const e = buildMisEmail(snap, { senderName: 'SBC manager', message: 'Hi all,\n\nApril is below.' });
-    expect(e.html).toContain('₹3.13 Cr');
-    expect(e.html).toContain('Service lines (₹ lakh)');
-    expect(e.text).toContain('Workspace  26.4  -5.5  -20.8%');
-    expect(e.text).toContain('Corporate OH (not allocated)  –  -15.5');
-    expect(e.text).toContain('Total  312.6  62.5  20.0%');
-    expect(e.text).toContain('Client A ₹14.2 L');
+    expect(e.html).toContain('₹3,12,60,000');
+    expect(e.html).toContain('Service lines');
+    expect(e.text).toContain('Workspace  ₹26,40,000  −₹5,50,000  -20.80%');
+    expect(e.text).toContain('Corporate OH (not allocated)  –  −₹15,50,000');
+    expect(e.text).toContain('Total  ₹3,12,60,000  ₹62,50,000  20.00%');
+    expect(e.text).toContain('Client A ₹14,20,000');
     expect(e.text).not.toContain('Acme-Internal');
     expect(e.text.indexOf('Margin - needs your decision')).toBeLessThan(e.text.indexOf('Cash: Cash is comfortable.'));
     expect(e.html).toContain('Workspace lost &lt;money&gt;');

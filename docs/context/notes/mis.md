@@ -88,6 +88,20 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
 - Upload Zoho export reads the same timesheet columns as the entomo sheet and is stored with `stats.source = 'zoho'` (the upload form's `source` field; anything else is 400 `bad_source`).
 - Sync from Zoho calls `POST /api/mis/books/:id/months/:month/zoho-sync` (`src/lib/mis/sources/zoho.ts`). Until a book has `settings.zohoTimesheet` it answers 409 `zoho_not_set_up`; the reader for each kind of Zoho source plugs into `READERS` once the owner says where the sheet lives.
 
+## The three dashboard sections and View as
+
+- The Dashboard shows the month in three columns (owner, 1 Dec 2026): **Organisation level**, **Client level revenue** and **Service line revenue**. Each has a **View as** menu (Bar graph, Donut chart, Crypto line). The figures for all three come from `src/lib/mis/sections.ts`, which the page, the Excel report and the PDF share; change a figure there, never in one output.
+- The choice is per viewer, kept in localStorage under `vcfo.mis.views` (`src/hooks/use-mis-views.ts`), and travels to the export as `?views=org:line,clients:bar,lines:donut` (`src/lib/mis/views.ts`). Nothing about it is stored on the server, so an emailed report uses the defaults.
+- Every amount is exact (`exact()` in `src/lib/mis/format.ts`: ₹45,26,384 or ₹45,26,384.37). `short()` (lakhs and crores) stays only for the email subject.
+- The bar graph on the page is a ranked list of bars with the exact amount beside each, not `DashBarChart`: in a third of the screen recharts drops its axis labels. The crypto line has a `compact` mode for a column (`DashProfitLine`).
+
+## Client revenue (the sales file)
+
+- The "Data for <month>" strip has a **Client revenue** row: **Upload Tally sales register** or **Upload Zoho sales export**. Both go to `parseClientRevenue` (`src/lib/mis/sales/parse-client-revenue.ts`), which tells them apart by the header row ("Voucher No." is Tally, "Customer Name" is Zoho). Upload kind is `sales`; a CSV is accepted for Zoho.
+- Tally revenue is the register's **Value** column (before GST), read by the receivables parser (`valueInr`); without a Value column it falls back to Gross Total and warns. Zoho revenue is **Sales** (without tax), else Sub Total, Item Total, Amount or Total; Sales With Tax only as a last resort, with a warning.
+- Revenue per client is kept in the upload's `stats.parties` (jsonb), so this needed no migration. `mergeClients` (`src/lib/mis/clients.ts`) joins parties to the timesheet's clients on a key with company suffixes removed; a short name joins a longer one only when exactly one party fits it, else the two stay apart. A client on one side only keeps its row.
+- Without a sales file the section is titled **Client level cost** and shows hours and staff cost. A Zoho Books live sync can replace the upload once Connect Zoho is set up.
+
 ## Service lines and new people
 
 - Full names are set once in the **Service lines** dialog on the Employees tab (managers); codes of saved lines cannot be changed, because lines are saved by code.
@@ -98,8 +112,9 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
 - `src/lib/mis/report/workbook.ts` builds the one-page report from a published snapshot; `charts.ts` writes native chart XML and `inject.ts` adds it to the .xlsx exceljs wrote (exceljs cannot write charts).
 - `<drawing>` must sit after `pageSetup` and before the sheet's own `extLst`. Data bars write an `extLst` inside each conditional-format rule, so placing `<drawing>` before the first `extLst` found puts it inside a rule and LibreOffice drops every chart; `insertDrawingElement` skips nested ones.
 - LibreOffice draws the per-segment line colours (`c:dPt` with a line) as one colour; Excel draws each segment in its own colour. Check a sample with `soffice --headless --convert-to pdf` when changing the layout.
-- The chart numbers live in hidden columns O–S of the MIS sheet, not on a second sheet: some viewers (previews, Google Sheets, WPS) show a hidden sheet as its own page. Charts set `plotVisOnly` to 0 so they still draw hidden cells.
-- Download: `GET /api/mis/books/:id/export?kind=report&version=<id>` (the Excel report link on the header and on each version). Salary detail is added only when the caller manages the book.
+- The chart numbers live in hidden columns O–T of the MIS sheet (organisation O/P, clients Q/R, service lines S/T), not on a second sheet: some viewers (previews, Google Sheets, WPS) show a hidden sheet as its own page. Charts set `plotVisOnly` to 0 so they still draw hidden cells.
+- Download: **Export ▾** on the header (PDF, Excel, or both). `GET /api/mis/books/:id/export?kind=report|pdf&version=<id>&views=<org:..,clients:..,lines:..>`. Salary detail is added to the Excel only when the caller manages the book; the PDF never has it. The menu fetches each file and saves it as a blob (`saveBlob`): two plain link clicks in a row cancel each other, which lost the PDF.
+- The PDF (`src/lib/mis/report/pdf.tsx`, @react-pdf) is A4 landscape: KPI tiles, the three sections as three columns, then the CFO notes. It uses the built-in Helvetica, which has no ₹ glyph, so amounts print as "Rs 45,26,384.37"; registering a Roboto TTF would bring ₹ back. It is made in the request, like the Excel report (a page takes about 0.2 s).
 
 ## Who can use MIS (the MIS team)
 

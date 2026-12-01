@@ -4,7 +4,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('@/lib/toast-errors', () => ({ toastError: vi.fn(), toastSuccess: vi.fn() }));
 const { VersionsTab } = await import('./VersionsTab');
-const { PublishBar } = await import('../PublishBar');
 
 const snap = (revenue: number) => ({
   serviceLines: [],
@@ -50,32 +49,4 @@ describe('VersionsTab', () => {
   });
 });
 
-describe('PublishBar', () => {
-  it('Export saves the next version with the note and downloads its Excel report', async () => {
-    const clicked: string[] = [];
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-      clicked.push(this.getAttribute('href') ?? '');
-    });
-    renderIt(<PublishBar bookId="b1" month="2026-04" />);
-    expect(await screen.findByText('Published v2')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
-    expect(await screen.findByText('Saves this month as v3 and downloads its Excel report. v2 stays in Versions.')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('What changed (optional)'), { target: { value: 'Final' } });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Export' }).at(-1)!);
-    await waitFor(() => expect(calls.find((c) => c.url.includes('/publish'))?.body).toEqual({ note: 'Final' }));
-    await waitFor(() => expect(clicked.some((h) => h.startsWith('/api/mis/books/b1/export?kind=report&version='))).toBe(true));
-    click.mockRestore();
-  });
-
-  it('Export is off, with the reason, while a check fails', async () => {
-    renderIt(<PublishBar bookId="b1" month="2026-04" />, { manages: true, publishable: false });
-    expect(await screen.findByText('Fix or explain the failing checks first')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it('an editor cannot export', async () => {
-    renderIt(<PublishBar bookId="b1" month="2026-04" />, { manages: false, publishable: true });
-    await screen.findByText('Published v2');
-    expect((screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement).disabled).toBe(true);
-  });
-});
+// The PublishBar (Export menu) tests live in src/views/mis/PublishBar.test.tsx.

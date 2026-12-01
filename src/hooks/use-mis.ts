@@ -22,7 +22,8 @@ const ERROR_TEXT: Record<string, string> = {
   bad_month: 'Pick a month.',
   file_required: 'Choose a file.',
   too_large: 'The file is over 10 MB.',
-  bad_kind: 'Choose a trial balance or a timesheet.',
+  bad_kind: 'Choose a trial balance, a timesheet or a sales file.',
+  not_sales_file: 'This is not a sales file. Upload the Tally Sales Register (Excel) or the Zoho Books Sales by Customer export (Excel or CSV).',
   not_xlsx: 'Export the file from Tally or entomo as Excel (.xlsx).',
   not_trial_balance: 'This is not a Tally trial balance. Export Trial Balance with the month as the period.',
   no_rows: 'The file has no rows to read.',
@@ -245,7 +246,7 @@ export function useMisActions(bookId: string, month: string) {
   const uploadsKey = misKeys.uploads(bookId, month);
 
   const upload = useMutation({
-    mutationFn: (input: { kind: 'tb' | 'timesheet'; file: File; month?: string; sheet?: string; source?: 'upload' | 'zoho' }) => {
+    mutationFn: (input: { kind: 'tb' | 'timesheet' | 'sales'; file: File; month?: string; sheet?: string; source?: 'upload' | 'zoho' }) => {
       const fd = new FormData();
       fd.set('file', input.file);
       fd.set('kind', input.kind);

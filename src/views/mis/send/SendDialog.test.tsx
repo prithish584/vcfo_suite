@@ -42,7 +42,7 @@ describe('SendDialog', () => {
   it('fills the subject, takes last time’s people, and sends the chosen parts with the pack', async () => {
     stub({ status: 202, body: { ok: true, sendId: 's2', from: 'me@sbc.example' } });
     wrap(<SendDialog bookId="b1" month="2026-04" versionId="v1" seq={2} open onOpenChange={() => {}} />);
-    await waitFor(() => expect((screen.getByLabelText('Subject') as HTMLInputElement).value).toBe('Acme | MIS April 2026 | EBITDA ₹62.5 L'));
+    await waitFor(() => expect((screen.getByLabelText('Subject') as HTMLInputElement).value).toBe('Acme | MIS April 2026 | EBITDA ₹62,50,000'));
     expect(screen.getByRole('button', { name: 'Send' })).toHaveProperty('disabled', true);
     fireEvent.click(await screen.findByRole('button', { name: 'Same as last time' }));
     fireEvent.click(screen.getByLabelText('Top customers'));
