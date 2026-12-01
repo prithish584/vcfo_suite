@@ -80,6 +80,7 @@ import { memoryCommandAnswer, recallMemories, rememberAnswer } from '@/lib/ask/m
 import { memoryCommandFrom, teachingFrom } from '@/lib/ask/memory/memory';
 import { queueConversationSummary, summaryDue } from '@/lib/ask/memory/summary';
 import { handleDoWork, isDataMessage, pageContext, pendingDoRun, STORED_USER_TEXT_MAX, type DoEvent } from '@/lib/ask/do/entry';
+import { runInlineAgent } from '@/lib/ask/agent/inline';
 import { startAgentRun } from '@/lib/ask/agent/run';
 import { isOpenMultiStep } from '@/lib/ask/agent/route';
 import type { AnswerBlock } from '@/data/ask/blocks';
@@ -660,6 +661,26 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
     await finish(started, { path: 'agent_run', guard: routed, startedAt: at });
     return true;
   };
+
+  // Agent first for staff (ask-general SPEC, Changes 1): with the agent loop on, every staff message
+  // that reached the router goes to the inline agent, which answers in the chat stream or hands over
+  // to the ask-run job before a write. That covers the old refusals (off topic, "no decisions",
+  // "can't do from chat") and the "I'm not certain" line. An unsafe message is still refused, and a
+  // client never reaches the agent. When the agent cannot start, the paths below answer as before.
+  if (flags.agentLoop && shell !== 'client' && ctx.role !== 'client' && clientData && typed && attachmentIds.length === 0 && guard.intent !== 'unsafe') {
+    const answer = await runInlineAgent(
+      ctx,
+      { conversationId, message: typed, engagementId: engagementId ?? page?.engagementId ?? null, onScreen: onScreenLine },
+      emit,
+    ).catch((error) => {
+      console.error('[ask-agent] inline run failed', error);
+      return null;
+    });
+    if (answer) {
+      await finish(answer, { path: 'agent_run', guard, startedAt });
+      return;
+    }
+  }
 
   if (guard.intent === 'off_topic' || guard.intent === 'unsafe') {
     await finish(offTopicAnswer(shell), { path: 'router_refusal', guard, startedAt });

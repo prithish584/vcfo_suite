@@ -123,8 +123,8 @@
           "item": "Agent first for staff: after teach and memory commands (and the exact GST command and 'fill it' with an open card), staff messages go to the agent; off_topic, decision_request, do_work and uncertain go to the agent; unsafe stays refused; clients unchanged",
           "done_means": "A staff member asking anything gets an answer or a plan, never 'I can't do that from chat yet' or the off-topic line.",
           "test": "src/lib/ask/pipeline-agent-first.test.ts proves each intent routes as above for admin, manager and intern, unsafe is refused, and a client still gets portal answers",
-          "passes": false,
-          "notes": "Depends on C1 for the flag default; test sets the flag explicitly."
+          "passes": true,
+          "notes": "Depends on C1 for the flag default; test sets the flag explicitly. Done: pipeline.ts sends every staff message that reaches the router guard, except unsafe, to runInlineAgent when ASK_AGENT_LOOP_ENABLED is on and client data is on; falls back to the old paths when the agent returns null or throws. Pre-guard fast paths (teach, memory, GST, fill, labelled paste, local templates and metrics) are unchanged. Test: src/lib/ask/pipeline-agent-first.test.ts."
         },
         {
           "id": "1.7",
