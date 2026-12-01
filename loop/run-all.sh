@@ -54,5 +54,8 @@ for cycle in $(seq 1 30); do
   read -r ms3 open3 < <(current_ms)
   if [ "$open3" -eq 0 ]; then mark_reviewed "$ms"; say "$ms passed review"; fi
   commit_loop "$ms evaluator review"
+  # The evaluator may leave screenshots or notes; keep them out of the build tree.
+  mkdir -p loop/logs/review-files; git ls-files --others --exclude-standard | while read -r f; do mkdir -p "loop/logs/review-files/$(dirname "$f")"; mv "$f" "loop/logs/review-files/$f"; done
+  git diff --quiet || { git stash push -q -m "review leftovers $ms" && say "stashed review edits to tracked files"; }
 done
 say "cycle limit"
