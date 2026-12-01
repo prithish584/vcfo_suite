@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { MisSnapshot } from '@/lib/mis/model';
-import { DashboardView } from './DashboardTab';
+import { DashboardTab, DashboardView } from './DashboardTab';
 
-/** The dashboard from one snapshot (sample figures). */
+/** The dashboard from one snapshot (sample figures), and the tab around it. */
 
 const snapshot = {
   orgName: 'Acme',
@@ -83,5 +84,33 @@ describe('DashboardView', () => {
   it('leaves the customer cards out when no timesheet is applied', () => {
     render(<DashboardView snapshot={{ ...snapshot, salary: null }} lineName={lineName} />);
     expect(screen.queryByText('Customers')).toBeNull();
+  });
+});
+
+describe('DashboardTab', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('with no trial balance shows the data strip and a short note, not a big empty card', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const body = url.includes('/setup')
+          ? { serviceLines: [], reportHeads: [{ id: 'h1' }], ledgerMap: {}, columns: [] }
+          : url.includes('/uploads?')
+            ? { uploads: [] }
+            : { monthId: 'm1', manages: false, publishable: false, publishedVersionId: null, splits: [], unmatched: [], newColumns: [], uploads: { tb: null, timesheet: null }, snapshot: { checks: [], serviceLines: [], statement: { unmapped: [], lines: [] } } };
+        return new Response(JSON.stringify(body), { status: 200 });
+      }),
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <DashboardTab bookId="b1" month="2026-04" onOpenMonth={() => undefined} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('No trial balance applied for Apr-26 yet. Upload Tally above to see the figures.')).toBeTruthy();
+    expect(screen.getByText('Data for Apr-26')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Upload Tally' })).toBeTruthy();
+    expect(screen.queryByText('REVENUE')).toBeNull();
   });
 });

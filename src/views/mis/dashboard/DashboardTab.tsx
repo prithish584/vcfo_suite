@@ -4,20 +4,21 @@ import { DashDonutChart, DashProfitLine } from '@/components/charts';
 import { DashDataTable, type DashColumn } from '@/components/dash/DashDataTable';
 import { DashSection } from '@/components/dash/DashSection';
 import { StatCard } from '@/components/dash/StatCard';
-import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
 import { useDraftMonth } from '@/hooks/use-mis';
 import type { LineRow, MisSnapshot } from '@/lib/mis/model';
 import { monthLabel, pct, rupees, short } from '../format';
+import { DataStrip } from '../uploads/DataStrip';
 import { CfoNotesCard } from './CfoNotesCard';
 import { ChecksPanel } from './ChecksPanel';
 import { OhAllocCard } from './OhAllocCard';
 
 /**
- * The Dashboard tab (docs/specs/mis/WIREFRAMES.md, section 1). Everything on it comes from one
- * snapshot: the draft month as it stands, or a published version when one is shown. KPI tiles,
- * revenue by service line, revenue down to PAT, the service-line table, customers and staff cost,
- * and the checks. OH % and CFO notes sit beside it in their own cards.
+ * The Dashboard tab (docs/specs/mis/WIREFRAMES.md, section 1). The month's files come first, in the
+ * "Data for <month>" strip (owner, 1 Dec 2026; there is no separate Uploads tab). Everything below
+ * it comes from one snapshot: the draft month as it stands, or a published version when one is
+ * shown. KPI tiles on one row, revenue by service line and revenue down to PAT two-up, the
+ * service-line table at full width, customers and staff cost two-up, then OH %, the checks and the
+ * CFO notes side by side on wide screens. The layout is kept tight so the month fits on one screen.
  */
 
 type Row = { key: string; name: string; revenue: number | null; direct: number | null; directOh: number | null; corpOh: number | null; ebitda: number; pct: number | null; total?: boolean };
@@ -76,6 +77,9 @@ function delta(now: number, before: number | undefined | null): { value: number;
   return { value: Math.round(((now - before) / Math.abs(before)) * 100), label: '%' };
 }
 
+/** The KPI tiles are a little tighter than the default StatCard so all five sit on one row. */
+const TILE = 'px-3 py-2.5';
+
 export function DashboardView({ snapshot, lineName }: { snapshot: MisSnapshot; lineName: (id: string) => string }) {
   const s = snapshot.statement;
   const k = snapshot.kpis;
@@ -84,16 +88,16 @@ export function DashboardView({ snapshot, lineName }: { snapshot: MisSnapshot; l
   const salary = snapshot.salary;
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <StatCard label="REVENUE" value={short(k.revenue)} delta={delta(k.revenue, prev?.revenue)} />
-        <StatCard label="EBITDA" value={short(k.ebitda)} delta={delta(k.ebitda, prev?.ebitda)} tone={k.ebitda < 0 ? 'danger' : 'positive'} />
-        <StatCard label="EBITDA %" value={pct(k.ebitdaPct)} delta={marginDelta} />
-        <StatCard label="PAT" value={short(k.pat)} delta={delta(k.pat, prev?.pat)} />
-        <StatCard label="CASH & BANK" value={short(k.cashClosing)} delta={delta(k.cashClosing, prev?.cashClosing)} />
+    <div className="flex flex-col gap-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        <StatCard className={TILE} label="REVENUE" value={short(k.revenue)} delta={delta(k.revenue, prev?.revenue)} />
+        <StatCard className={TILE} label="EBITDA" value={short(k.ebitda)} delta={delta(k.ebitda, prev?.ebitda)} tone={k.ebitda < 0 ? 'danger' : 'positive'} />
+        <StatCard className={TILE} label="EBITDA %" value={pct(k.ebitdaPct)} delta={marginDelta} />
+        <StatCard className={TILE} label="PAT" value={short(k.pat)} delta={delta(k.pat, prev?.pat)} />
+        <StatCard className={TILE} label="CASH & BANK" value={short(k.cashClosing)} delta={delta(k.cashClosing, prev?.cashClosing)} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-3 md:grid-cols-2">
         <DashSection title="Revenue by service line">
           <DashDonutChart items={s.lines.map((l) => ({ label: l.name, value: l.revenue }))} valueFormatter={short} />
         </DashSection>
@@ -119,7 +123,7 @@ export function DashboardView({ snapshot, lineName }: { snapshot: MisSnapshot; l
       </DashSection>
 
       {salary ? (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-3 md:grid-cols-2">
           <DashSection title="Customers" meta="Staff cost from entomo">
             <ul className="flex flex-col divide-y divide-line-soft">
               {salary.customers.slice(0, 10).map((c) => {
@@ -149,25 +153,23 @@ export function DashboardView({ snapshot, lineName }: { snapshot: MisSnapshot; l
   );
 }
 
-export function DashboardTab({ bookId, month, onOpenUploads }: { bookId: string; month: string; onOpenUploads?: () => void }) {
+export function DashboardTab({ bookId, month, onOpenMonth }: { bookId: string; month: string; onOpenMonth: (month: string) => void }) {
   const draft = useDraftMonth(bookId, month);
   const snap = draft.data?.snapshot;
   const lineName = (id: string) => snap?.serviceLines.find((l) => l.id === id)?.name ?? (id === 'unassigned' ? 'No line yet' : id);
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
+      <DataStrip bookId={bookId} month={month} onOpenMonth={onOpenMonth} />
       {snap && draft.data?.uploads.tb ? (
         <DashboardView snapshot={snap} lineName={lineName} />
       ) : draft.isLoading ? null : (
-        <EmptyState
-          title={`No trial balance applied for ${monthLabel(month)}. Upload the files, or sync the entomo sheet from Zoho, on the Uploads tab.`}
-          action={onOpenUploads ? <Button onClick={onOpenUploads}>Upload sheet or sync from Zoho</Button> : undefined}
-        />
+        <p className="px-1 text-[13px] text-ink-muted">No trial balance applied for {monthLabel(month)} yet. Upload Tally above to see the figures.</p>
       )}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-3 lg:grid-cols-2 xl:grid-cols-3">
         <OhAllocCard bookId={bookId} month={month} />
         <ChecksPanel bookId={bookId} month={month} />
+        <CfoNotesCard bookId={bookId} month={month} />
       </div>
-      <CfoNotesCard bookId={bookId} month={month} />
     </div>
   );
 }

@@ -234,12 +234,13 @@ export function useMisActions(bookId: string, month: string) {
   const uploadsKey = misKeys.uploads(bookId, month);
 
   const upload = useMutation({
-    mutationFn: (input: { kind: 'tb' | 'timesheet'; file: File; month?: string; sheet?: string }) => {
+    mutationFn: (input: { kind: 'tb' | 'timesheet'; file: File; month?: string; sheet?: string; source?: 'upload' | 'zoho' }) => {
       const fd = new FormData();
       fd.set('file', input.file);
       fd.set('kind', input.kind);
       if (input.month) fd.set('month', input.month);
       if (input.sheet) fd.set('sheet', input.sheet);
+      if (input.source) fd.set('source', input.source);
       return misCall<StagedUploadDto>(`/api/mis/books/${bookId}/uploads`, { method: 'POST', body: fd });
     },
     onSuccess: () => refresh(uploadsKey),

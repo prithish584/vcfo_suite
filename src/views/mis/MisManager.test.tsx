@@ -24,6 +24,9 @@ function draft(publishedVersionId: string | null) {
   };
 }
 
+/** The Dashboard's data strip reads the month's files and the set-up; more specific keys come first. */
+const STRIP = { '/api/mis/books/b1/uploads': { uploads: [] }, '/api/mis/books/b1/setup': { serviceLines: [], reportHeads: [{ id: 'h1' }], ledgerMap: {}, columns: [] } };
+
 function stub(routes: Record<string, unknown>) {
   vi.stubGlobal(
     'fetch',
@@ -73,7 +76,7 @@ describe('MisManager', () => {
 
   it('opens the first book on the month in the address and shows its checks and status', async () => {
     search = new URLSearchParams('month=2026-04');
-    stub({ '/api/mis/books/b1': draft(null), '/api/mis/books': { books: [{ id: 'b1', orgName: 'Acme Services' }] } });
+    stub({ ...STRIP, '/api/mis/books/b1': draft(null), '/api/mis/books': { books: [{ id: 'b1', orgName: 'Acme Services' }] } });
     renderPage();
     expect(await screen.findByText('Acme Services')).toBeTruthy();
     expect(screen.getAllByText('Apr-26').length).toBeGreaterThan(0);
@@ -82,11 +85,21 @@ describe('MisManager', () => {
     expect(screen.getByRole('tab', { name: /Dashboard/ })).toBeTruthy();
   });
 
+  it('has no Uploads tab, and an old ?tab=uploads link opens the Dashboard with the data strip', async () => {
+    search = new URLSearchParams('month=2026-04&tab=uploads');
+    stub({ ...STRIP, '/api/mis/books/b1': draft(null), '/api/mis/books': { books: [{ id: 'b1', orgName: 'Acme Services' }] } });
+    renderPage();
+    expect(await screen.findByText('Data for Apr-26')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /Dashboard/ }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByRole('tab', { name: /Uploads/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Upload Tally' })).toBeTruthy();
+  });
+
   it('a published month says so', async () => {
     search = new URLSearchParams('month=2026-04');
     stub({
       '/api/mis/books/b1/versions': { versions: [{ id: 'v1', monthId: 'm1', seq: 1, note: '', publishedAt: '2026-05-05T10:00:00Z', publishedByName: 'X' }] },
-      '/api/mis/books/b1': draft('v1'),
+      ...STRIP, '/api/mis/books/b1': draft('v1'),
       '/api/mis/books': { books: [{ id: 'b1', orgName: 'Acme' }] },
     });
     renderPage();

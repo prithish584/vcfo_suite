@@ -43,6 +43,25 @@ describe('POST /api/mis/books/:id/uploads', () => {
     expect(repo.stageTimesheetUpload).toHaveBeenCalledWith(ctx, 'b1', expect.objectContaining({ month: '2026-05', sheet: "MAY'26" }));
   });
 
+  it('passes a timesheet source through: zoho for a Zoho export, upload by default', async () => {
+    repo.stageTimesheetUpload.mockResolvedValue({ month: '2026-04' });
+    const res = await uploads.POST(form({ file: xlsx(), kind: 'timesheet', month: '2026-04', source: 'zoho' }), params('b1'));
+    expect(res.status).toBe(201);
+    expect(repo.stageTimesheetUpload).toHaveBeenLastCalledWith(ctx, 'b1', expect.objectContaining({ source: 'zoho' }));
+    await uploads.POST(form({ file: xlsx(), kind: 'timesheet', month: '2026-04' }), params('b1'));
+    expect(repo.stageTimesheetUpload).toHaveBeenLastCalledWith(ctx, 'b1', expect.objectContaining({ source: undefined }));
+  });
+
+  it('refuses an unknown source, and a Zoho source on a trial balance', async () => {
+    for (const f of [{ file: xlsx(), kind: 'timesheet', source: 'drive' }, { file: xlsx(), kind: 'tb', source: 'zoho' }]) {
+      const res = await uploads.POST(form(f), params('b1'));
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe('bad_source');
+    }
+    expect(repo.stageTimesheetUpload).not.toHaveBeenCalled();
+    expect(repo.stageTbUpload).not.toHaveBeenCalled();
+  });
+
   it('refuses a missing file, a bad kind, a bad month and an oversized file before the repository', async () => {
     const codes = [];
     for (const f of [{ kind: 'tb' }, { file: xlsx(), kind: 'pdf' }, { file: xlsx(), kind: 'tb', month: '26-04' }, { file: xlsx(10 * 1024 * 1024 + 1), kind: 'tb' }]) {
