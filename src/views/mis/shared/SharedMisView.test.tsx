@@ -1,9 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { MisSnapshot } from '@/lib/mis/model';
 
-const search = { value: new URLSearchParams() };
-vi.mock('next/navigation', () => ({ useSearchParams: () => search.value, usePathname: () => '/mis/s/tok123' }));
 const { SharedMisView } = await import('./SharedMisView');
 
 /** The shared MIS page for the user's seniors: read-only dashboard, their own chart choices, downloads. */
@@ -61,7 +59,6 @@ const snapshot = { ...base, notes: [{ category: 'margin', flag: 'needs_decision'
 const shared = { snapshot, orgName: 'Acme', month: '2026-04', seq: 4, publishedAt: '2026-05-02T10:00:00Z', expiresAt: '2026-07-31T10:00:00Z' };
 
 afterEach(() => {
-  search.value = new URLSearchParams();
   try {
     window.localStorage.clear();
   } catch {
@@ -70,31 +67,34 @@ afterEach(() => {
 });
 
 describe('SharedMisView', () => {
-  it('shows the header, the version, the three sections with both menus, and the CFO notes', () => {
+  it('is laid out as the PDF: header, KPI tiles, the three sections side by side with both menus, and the notes strip', () => {
     render(<SharedMisView shared={shared} token="tok123" />);
     expect(screen.getByText('Monthly MIS Dashboard')).toBeTruthy();
-    expect(screen.getByText(/Version v4 · published 2 May 2026/)).toBeTruthy();
+    expect(screen.getByText(/Version v4, published 2 May 2026/)).toBeTruthy();
+    for (const band of ['Profitability – Organisation Level', 'Profitability – Client Level', 'Profitability – Service line Level']) expect(screen.getByText(band)).toBeTruthy();
     expect(screen.getByLabelText('Chart view for Client level')).toBeTruthy();
     expect(screen.getByLabelText('Chart type for Service line level')).toBeTruthy();
-    expect(screen.getByText('Needs decision')).toBeTruthy();
+    expect(screen.getByText('CFO Management Notes & Action Items')).toBeTruthy();
+    expect(screen.getByText('Needs Decision')).toBeTruthy();
     expect(screen.getByText('Reprice Workspace.')).toBeTruthy();
-    expect(screen.queryByText(/Upload data|Send email|Delete MIS/)).toBeNull();
+    expect(screen.queryByText(/Upload data|Send email|Delete MIS|Full table/)).toBeNull();
+  });
+
+  it('shows the full table of the chosen view, with every row and the total', () => {
+    render(<SharedMisView shared={shared} token="tok123" />);
+    expect(screen.getByText('Organisation P&L summary')).toBeTruthy();
+    expect(screen.getAllByText('₹10,00,000').length).toBeGreaterThan(0);
+    // The row the app's short dashboard table leaves out is here, as in the PDF.
+    expect(screen.getByText('Unallocated corporate OH / not on a line')).toBeTruthy();
   });
 
   it('downloads follow the visitor’s choices', () => {
     render(<SharedMisView shared={shared} token="tok123" />);
     fireEvent.change(screen.getByLabelText('Chart view for Organisation level'), { target: { value: 'mvy' } });
+    expect(screen.getByText('Monthly vs YTD', { selector: 'h3' })).toBeTruthy();
     const pdf = screen.getByRole('link', { name: 'Download PDF' }).getAttribute('href')!;
     expect(pdf.startsWith('/api/public/mis/tok123/export?kind=pdf&')).toBe(true);
     expect(decodeURIComponent(pdf)).toContain('views=org:mvy,clients:cost,lines:revenue');
     expect(screen.getByRole('link', { name: 'Download Excel' }).getAttribute('href')).toContain('kind=report');
-  });
-
-  it('Full table opens one section at full width on the same page', () => {
-    search.value = new URLSearchParams({ expand: 'lines', view: 'revenue' });
-    render(<SharedMisView shared={shared} token="tok123" />);
-    expect(screen.getByRole('link', { name: /Back to the MIS/ }).getAttribute('href')).toBe('/mis/s/tok123');
-    expect(screen.getByText('Service line level')).toBeTruthy();
-    expect(screen.queryByText('Organisation level')).toBeNull();
   });
 });
