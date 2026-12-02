@@ -60,7 +60,15 @@ export async function POST(request: Request, context: RouteContext) {
     const png = await picture(`${version.id}|${viewsParam(views)}|${chartsParam(charts)}`, async () => (await misDashboardPicture(snapshot, { views, charts, versionSeq })).png);
     const built = composeMisEmail(
       snapshot,
-      { senderName: guard.ctx.name || guard.ctx.email, message: input.message, greetingName: input.greetingName?.trim() || null, links: misEmailLinks(link?.token ?? 'preview', views, charts), views, charts, versionSeq },
+      {
+        senderName: guard.ctx.name || guard.ctx.email,
+        message: input.message,
+        greetingName: input.greetingName?.trim() || null,
+        links: misEmailLinks(link?.token ?? 'preview', views, charts),
+        views,
+        charts,
+        versionSeq,
+      },
       png ? `data:image/png;base64,${png.toString('base64')}` : null,
     );
     return NextResponse.json({ subject: built.subject, html: built.html, hasPicture: Boolean(png) }, { headers: { 'Cache-Control': 'no-store' } });

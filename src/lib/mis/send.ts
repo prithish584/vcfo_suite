@@ -67,7 +67,8 @@ export async function deliverMisSend(ctx: AuthContext, sendId: string, snapshot:
     if (png) attachments.push({ name: 'mis-dashboard.png', contentType: 'image/png', contentBase64: png.toString('base64'), contentId: MIS_EMAIL_IMAGE_CID });
     if (mail.attachPdf && pdf) attachments.push({ name: reportPdfFileName(snapshot), contentType: 'application/pdf', contentBase64: base64(pdf) });
     // The designed report without the Salary detail sheet: per-person pay is only in a manager's own download.
-    if (mail.attachExcel) attachments.push({ name: reportFileName(snapshot), contentType: XLSX_TYPE, contentBase64: base64(await misReportWorkbook(snapshot, { views: mail.views, charts: mail.charts })) });
+    if (mail.attachExcel)
+      attachments.push({ name: reportFileName(snapshot), contentType: XLSX_TYPE, contentBase64: base64(await misReportWorkbook(snapshot, { views: mail.views, charts: mail.charts })) });
     await sendMailViaOutlook(ctx, {
       to: mail.to.map((r) => r.email),
       cc: mail.cc.map((r) => r.email),

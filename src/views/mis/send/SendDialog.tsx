@@ -40,7 +40,23 @@ function useSettled<T>(value: T, delayMs = 500): T {
   return settled;
 }
 
-export function SendDialog({ bookId, month, versionId, seq, open, onOpenChange, preset }: { bookId: string; month: string; versionId: string; seq: number; open: boolean; onOpenChange: (v: boolean) => void; preset?: { to: EmailRecipient[]; cc: EmailRecipient[]; bcc: EmailRecipient[] } | null }) {
+export function SendDialog({
+  bookId,
+  month,
+  versionId,
+  seq,
+  open,
+  onOpenChange,
+  preset,
+}: {
+  bookId: string;
+  month: string;
+  versionId: string;
+  seq: number;
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  preset?: { to: EmailRecipient[]; cc: EmailRecipient[]; bcc: EmailRecipient[] } | null;
+}) {
   const sends = useMisSends(open ? bookId : null);
   const version = useMisVersion(open ? versionId : null);
   const actions = useMisActions(bookId, month);
@@ -117,7 +133,11 @@ export function SendDialog({ bookId, month, versionId, seq, open, onOpenChange, 
         <div className="flex min-w-0 flex-col gap-3 border-b border-line-soft p-4 text-[13px] md:border-b-0 md:border-r">
           {needsOutlook ? (
             <p className="text-danger">
-              Your Outlook is not connected. <a className="underline" href={connectHref}>Connect Outlook</a>, then send again.
+              Your Outlook is not connected.{' '}
+              <a className="underline" href={connectHref}>
+                Connect Outlook
+              </a>
+              , then send again.
             </p>
           ) : null}
           <div className="flex items-center justify-between">
@@ -139,7 +159,13 @@ export function SendDialog({ bookId, month, versionId, seq, open, onOpenChange, 
           </label>
           <label className={LABEL}>
             Message (optional)
-            <textarea className={`${INPUT} h-24 py-2`} maxLength={4000} value={message} placeholder="Shown under the greeting, above the headline figures." onChange={(e) => setMessage(e.target.value)} />
+            <textarea
+              className={`${INPUT} h-24 py-2`}
+              maxLength={4000}
+              value={message}
+              placeholder="Shown under the greeting, above the headline figures."
+              onChange={(e) => setMessage(e.target.value)}
+            />
           </label>
           <fieldset className="flex flex-col gap-1.5">
             <legend className="mb-1 text-[12.5px] font-medium text-ink-2">Attachments</legend>
@@ -152,7 +178,9 @@ export function SendDialog({ bookId, month, versionId, seq, open, onOpenChange, 
               Attach Excel
             </label>
           </fieldset>
-          <p className="text-[12.5px] text-ink-muted">The picture and both files show the dashboard as your screen draws it now. The buttons open this month’s share link, which is made if there is none. Per-person salaries are never included.</p>
+          <p className="text-[12.5px] text-ink-muted">
+            The picture and both files show the dashboard as your screen draws it now. The buttons open this month’s share link, which is made if there is none. Per-person salaries are never included.
+          </p>
         </div>
         <div className="flex min-w-0 flex-col bg-surface-sunken p-3">
           <div className="mb-2 flex items-center justify-between text-[12.5px] text-ink-muted">
@@ -163,7 +191,9 @@ export function SendDialog({ bookId, month, versionId, seq, open, onOpenChange, 
             <>
               {/* The email is a whole HTML document with its own styles, so it is shown in a frame that runs no script. */}
               <iframe title="Email preview" sandbox="" srcDoc={preview.data.html} className="h-[62vh] min-h-[360px] w-full rounded-md border border-line-strong bg-white" />
-              {preview.data.hasPicture ? null : <p className="mt-2 text-[12.5px] text-warning">The dashboard picture could not be drawn. The email will go without it; the text, the buttons and the attachments are unchanged.</p>}
+              {preview.data.hasPicture ? null : (
+                <p className="mt-2 text-[12.5px] text-warning">The dashboard picture could not be drawn. The email will go without it; the text, the buttons and the attachments are unchanged.</p>
+              )}
             </>
           ) : (
             <p role={preview.isError ? 'alert' : undefined} className={`rounded-md border border-line bg-surface-raised p-4 text-[13px] ${preview.isError ? 'text-danger' : 'text-ink-muted'}`}>
