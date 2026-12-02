@@ -89,7 +89,7 @@ function misGrid(): Grid {
         icons.push(add(3.6));
       }
       // The middle section has one spacer pair more, so its columns are a little narrower.
-      table.push(add(i === 0 ? 20 : b === 1 ? 10.7 : 11.5));
+      table.push(add(i === 0 ? 19 : b === 1 ? 11.6 : 12.4));
     }
     blocks.push({ pad, table, end: add(1.2) });
     if (b < 2) add(1.6);
@@ -350,8 +350,20 @@ function logoPng(...parts: string[]): Uint8Array | null {
  * section sheets, where each table has the full width.
  */
 function linesOf(m: SectionModel): Array<{ cells: string[]; kind: string }> {
-  return m.empty ? [{ cells: [m.empty], kind: 'note' }] : m.rows.map((tr) => ({ cells: tr.cells.map((c) => cellText(c)), kind: tr.kind ?? '' }));
+  return m.empty ? [{ cells: [m.empty], kind: 'note' }] : m.rows.map((tr) => ({ cells: spread(tr.cells.map((c) => cellText(c))), kind: tr.kind ?? '' }));
 }
+
+/**
+ * A row of a table narrower than the section's seven columns, with its first cell kept on the left
+ * and the others moved to the right edge, so a three-column table spans the card as in the PDF.
+ */
+function spread(cells: string[]): string[] {
+  if (cells.length >= BLOCK || cells.length < 2) return cells;
+  return [cells[0], ...Array<string>(BLOCK - cells.length).fill(''), ...cells.slice(1)];
+}
+
+/** A view's head on the MIS sheet, spread like its rows. */
+const headOf = (m: SectionModel): string[] => (m.empty ? [] : spread(m.head));
 
 /** The small white glyph on each band's orange icon cell, standing in for the PDF's icons. */
 const BAND_GLYPH: Record<MisSectionKey, string> = { org: '▮▮▮', clients: '●', lines: '◆' };
@@ -425,7 +437,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   // The pale page under the white cards.
   box(1, 1, FOOT, LAST, REPORT.page);
   const heights: Record<number, number> = { 1: 8, [ROW.title]: 30, [ROW.client]: 18, [ROW.version]: 15, [ROW.missing]: 14, 6: 6, [ROW.tileLabel]: 17, [ROW.tileValue]: 26, [ROW.tileChange]: 17, 10: 8 };
-  Object.assign(heights, { [ROW.band]: 24, [ROW.view]: 21, [TABLE_TITLE]: 22, [HEAD_ROW]: 28, [cardEnd]: 8, [cardEnd + 1]: 8, [NOTES]: 6, [TAG]: 18, [TAG + 1]: 16, [TAG + 2]: 16, [NOTES + 4]: 6, [NOTES + 5]: 6, [FOOT]: 14 });
+  Object.assign(heights, { [ROW.band]: 24, [ROW.view]: 21, [TABLE_TITLE]: 22, [HEAD_ROW]: 28, [cardEnd]: 8, [cardEnd + 1]: 8, [NOTES]: 6, [TAG]: 18, [TAG + 1]: 19, [TAG + 2]: 19, [NOTES + 4]: 6, [NOTES + 5]: 6, [FOOT]: 14 });
   for (const [r, h] of Object.entries(heights)) ws.getRow(Number(r)).height = h;
 
   // Rows 2–5: the logos (placed after the cells are written), the title, the client and the version on
@@ -498,7 +510,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       const vc = base + v * VIEW_W;
       ws.getCell(1, vc).value = m.tableTitle;
       ws.getCell(1, vc + 8).value = chartTitleOf(m);
-      const head = m.empty ? [] : m.head;
+      const head = headOf(m);
       for (let i = 0; i < BLOCK; i++) ws.getCell(2, vc + i).value = head[i] ?? '';
       const lines = linesOf(m);
       for (let r = 0; r < maxRows; r++) {
@@ -540,8 +552,8 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     // (added by the number format, so the cell's value stays the view's label for MATCH).
     const dd = put(ROW.view, t0, table[1], options[cur].label, { bold: true, color: REPORT.navy, fill: REPORT.page });
     dd.numFmt = '@" ▾"';
-    for (let c = t0; c <= table[1]; c++)
-      ws.getCell(ROW.view, c).border = { top: thin(REPORT.info), bottom: thin(REPORT.info), left: c === t0 ? thin(REPORT.info) : undefined, right: c === table[1] ? thin(REPORT.info) : undefined };
+    // Every cell of the merged pill gets the whole outline: the programs draw only its outer edges.
+    for (let c = t0; c <= table[1]; c++) ws.getCell(ROW.view, c).border = { top: thin(REPORT.info), bottom: thin(REPORT.info), left: thin(REPORT.info), right: thin(REPORT.info) };
     dd.dataValidation = { type: 'list', allowBlank: false, formulae: [`${ref(2, sw + 3)}:${ref(5, sw + 3)}`], showErrorMessage: true, errorTitle: 'Chart view', error: 'Pick one of the four views.' };
     put(ROW.view, table[3], t1, 'Right-click the chart › Change Chart Type', { size: 7.5, color: REPORT.muted, right: true });
 
@@ -571,7 +583,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     tt.font = font(11, REPORT.navy, true);
     tt.border = { left: { style: 'thick', color: { argb: argbOf(REPORT.orange) } } };
     tt.alignment = { vertical: 'middle', indent: 1 };
-    const curHead = all[cur].empty ? [] : all[cur].head;
+    const curHead = headOf(all[cur]);
     for (let c = t0; c <= t1; c++) {
       const i = table.indexOf(c);
       const x = ws.getCell(HEAD_ROW, c);
@@ -590,8 +602,8 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         const i = table.indexOf(c);
         const x = ws.getCell(row, c);
         if (i >= 0) x.value = pick(3 + r, i, curLines[r]?.cells[i] ?? '');
-        x.font = font(9, REPORT.ink);
-        x.alignment = { vertical: 'middle', horizontal: i ? 'right' : 'left', indent: 1, wrapText: i === 0 };
+        x.font = font(8.5, REPORT.ink);
+        x.alignment = { vertical: 'middle', horizontal: i ? 'right' : 'left', indent: 1, shrinkToFit: i === 0 };
         x.border = { bottom: thin(REPORT.line) };
       }
     }
@@ -635,12 +647,12 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   const notes = [...decisions, ...s.notes.filter((n) => n.flag !== 'needs_decision')].slice(0, 3);
   box(NOTES, left, NOTES + 4, right, REPORT.card);
   const headCol = blocks[0].table[0];
-  ws.mergeCells(TAG, headCol, TAG + 2, blocks[0].table[2]);
+  ws.mergeCells(TAG, headCol, TAG + 2, blocks[0].table[1]);
   const head = ws.getCell(TAG, headCol);
   head.value = 'CFO Management Notes & Action Items';
   head.font = font(12, 'FFFFFF', true);
   head.alignment = { wrapText: true, vertical: 'middle', indent: 1 };
-  box(TAG, headCol, TAG + 2, blocks[0].table[2], REPORT.navy);
+  box(TAG, headCol, TAG + 2, blocks[0].table[1], REPORT.navy);
   const spans = splitCols(blocks[0].table[3], right - 1, 3);
   const tagColour = (flag: string, i: number) => (flag === 'needs_decision' ? REPORT.danger : [REPORT.info, REPORT.positive, REPORT.orange][i % 3]);
   if (!notes.length) put(TAG, spans[0][0], right - 1, 'No CFO notes were accepted for this month.', { color: REPORT.muted });
