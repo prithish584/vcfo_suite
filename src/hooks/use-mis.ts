@@ -8,9 +8,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TimesheetColumnKind } from '@/lib/mis/model';
 import type { MisSnapshot } from '@/lib/mis/model';
-import { snapshotInUsd, type UsdRates } from '@/lib/mis/currency';
-import { monthLabel } from '@/lib/mis/format';
 import type { EmailRecipient, NoteCategory, NoteFlag } from '@/lib/mis/model';
+import type { ShareLinkDto } from '@/lib/mis/wire';
 import type { BookDto, DraftMonthDto, EmployeeDto, NoteDto, NotesJobDto, SendDto, SetupDto, StagedUploadDto, UploadDto, VersionSummaryDto } from '@/lib/mis/wire';
 
 const ERROR_TEXT: Record<string, string> = {
@@ -19,12 +18,13 @@ const ERROR_TEXT: Record<string, string> = {
   manager_only: "Only the MIS's manager (or an admin) can do this.",
   admin_only: 'Only an admin can do this.',
   bad_source: 'Choose whether the file is an entomo upload or a Zoho export.',
-  zoho_not_set_up: 'Zoho is not set up for this client yet. Upload the entomo sheet for now.',
-  zoho_source_not_ready: 'Sync from Zoho is not ready for this client yet. Upload the entomo sheet for now.',
   bad_month: 'Pick a month.',
+  not_published: 'Export this month first: a share link shows the exported (published) MIS.',
   file_required: 'Choose a file.',
   too_large: 'The file is over 10 MB.',
   bad_kind: 'Choose a trial balance, a timesheet or a sales file.',
+  not_accounts_file: 'This is not a Tally or Zoho Books file MIS can read. Import the Tally Trial Balance or Sales Register, or the Zoho Books Sales by Customer report, exported as Excel.',
+  zoho_tb_not_supported: 'This is a Zoho Books trial balance. MIS cannot read it yet; send a sample to the VCFO team, and import the Tally trial balance for now.',
   not_sales_file: 'This is not a sales file. Upload the Tally Sales Register (Excel) or the Zoho Books Sales by Customer export (Excel or CSV).',
   not_xlsx: 'Export the file from Tally or entomo as Excel (.xlsx).',
   not_trial_balance: 'This is not a Tally trial balance. Export Trial Balance with the month as the period.',
@@ -98,7 +98,7 @@ export const misKeys = {
   version: (id: string) => ['mis', 'version', id] as const,
   notes: (bookId: string, month: string) => ['mis', 'notes', bookId, month] as const,
   sends: (bookId: string) => ['mis', 'sends', bookId] as const,
-  fx: (bookId: string, month: string) => ['mis', 'fx', bookId, month] as const,
+  share: (bookId: string, month: string) => ['mis', 'share', bookId, month] as const,
 };
 
 /** The Sent tab, and the recipients of the last successful send for "Same as last time". */
@@ -204,29 +204,15 @@ export function useDraftMonth(bookId: string | null, month: string) {
   });
 }
 
-/** The INR-per-USD rates of the year to `month`, fetched only when the viewer picked USD. */
-export function useUsdRates(bookId: string | null, month: string, enabled: boolean) {
-  return useQuery({
-    queryKey: misKeys.fx(bookId ?? '', month),
-    enabled: Boolean(bookId) && enabled,
-    staleTime: 10 * 60_000,
-    queryFn: () => misCall<{ rates: UsdRates }>(`/api/mis/books/${bookId}/fx?month=${month}`),
-  });
-}
-
-/**
- * The snapshot in the viewer's currency (src/lib/mis/currency.ts). In INR it is the snapshot as it
- * is. In USD it waits for the rates; `fxProblem` says why the figures stayed in INR, or which
- * earlier months YTD and the "vs last month" changes leave out for want of a rate.
- */
-export function useSnapshotInCurrency(bookId: string | null, month: string, snapshot: MisSnapshot | undefined, currency: 'INR' | 'USD'): { snapshot: MisSnapshot | undefined; fxProblem: string | null; loading: boolean } {
-  const rates = useUsdRates(bookId, month, currency === 'USD');
-  if (!snapshot || currency === 'INR') return { snapshot, fxProblem: null, loading: false };
-  if (rates.isLoading) return { snapshot: undefined, fxProblem: null, loading: true };
-  if (!rates.data) return { snapshot, fxProblem: 'The US dollar rates could not be loaded, so the figures are in INR.', loading: false };
-  const { snapshot: out, missing } = snapshotInUsd(snapshot, rates.data.rates);
-  if (out.currency !== 'USD') return { snapshot: out, fxProblem: `No INR to USD rate is stored for ${monthLabel(month)}, so the figures are in INR. Rates come from the firm's daily FX rates (Receivables › FX).`, loading: false };
-  return { snapshot: out, fxProblem: missing.length ? `No USD rate for ${missing.map(monthLabel).join(', ')}: left out of YTD and the change against last month.` : null, loading: false };
+/** The month's share link for the user's seniors (src/db/repositories/mis/share.ts): read, make anew, stop. */
+export function useShareLink(bookId: string, month: string, enabled = true) {
+  const qc = useQueryClient();
+  const key = misKeys.share(bookId, month);
+  const url = `/api/mis/books/${bookId}/months/${month}/share`;
+  const link = useQuery({ queryKey: key, enabled, queryFn: () => misCall<{ link: ShareLinkDto | null }>(url) });
+  const create = useMutation({ mutationFn: () => misCall<{ link: ShareLinkDto }>(url, json('POST')), onSuccess: () => qc.invalidateQueries({ queryKey: key }) });
+  const revoke = useMutation({ mutationFn: () => misCall(url, json('DELETE')), onSuccess: () => qc.invalidateQueries({ queryKey: key }) });
+  return { link, create, revoke };
 }
 
 export function useMisSetup(bookId: string | null) {
@@ -274,19 +260,14 @@ export function useMisActions(bookId: string, month: string) {
   const uploadsKey = misKeys.uploads(bookId, month);
 
   const upload = useMutation({
-    mutationFn: (input: { kind: 'tb' | 'timesheet' | 'sales'; file: File; month?: string; sheet?: string; source?: 'upload' | 'zoho' }) => {
+    mutationFn: (input: { kind: 'accounts' | 'tb' | 'timesheet' | 'sales'; file: File; month?: string; sheet?: string }) => {
       const fd = new FormData();
       fd.set('file', input.file);
       fd.set('kind', input.kind);
       if (input.month) fd.set('month', input.month);
       if (input.sheet) fd.set('sheet', input.sheet);
-      if (input.source) fd.set('source', input.source);
       return misCall<StagedUploadDto>(`/api/mis/books/${bookId}/uploads`, { method: 'POST', body: fd });
     },
-    onSuccess: () => refresh(uploadsKey),
-  });
-  const syncZoho = useMutation({
-    mutationFn: () => misCall<StagedUploadDto>(`/api/mis/books/${bookId}/months/${month}/zoho-sync`, json('POST')),
     onSuccess: () => refresh(uploadsKey),
   });
   const applyUpload = useMutation({
@@ -363,5 +344,5 @@ export function useMisActions(bookId: string, month: string) {
     onSettled: () => refresh(misKeys.sends(bookId)),
   });
 
-  return { upload, syncZoho, applyUpload, discardUpload, createEmployee, changeEmployee, importAlloc, mapColumn, mapLedgers, importLegacy, setMonthChecks, setAlloc, publish, generateNotes, addNote, changeNote, sendMis };
+  return { upload, applyUpload, discardUpload, createEmployee, changeEmployee, importAlloc, mapColumn, mapLedgers, importLegacy, setMonthChecks, setAlloc, publish, generateNotes, addNote, changeNote, sendMis };
 }

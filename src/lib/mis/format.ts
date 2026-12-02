@@ -31,24 +31,6 @@ export function exact(n: number | null | undefined): string {
   return `${sign}₹${Number.isInteger(a) ? INR.format(a) : EXACT.format(a)}`;
 }
 
-const USD = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
-const USD2 = new Intl.NumberFormat('en-US', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
-/**
- * The exact amount in the currency the viewer chose (owner, 2 Dec 2026: INR by default, or US
- * dollars): ₹ with Indian grouping (`exact`), or $ with western grouping, $1,234,567.89.
- */
-export function exactIn(n: number | null | undefined, currency: string | null | undefined): string {
-  if (currency !== 'USD') return exact(n);
-  if (n === null || n === undefined || !Number.isFinite(n)) return '–';
-  const a = Math.round(Math.abs(n) * 100) / 100;
-  const sign = n < 0 && a > 0 ? '−' : '';
-  return `${sign}$${Number.isInteger(a) ? USD.format(a) : USD2.format(a)}`;
-}
-
 /** The change from one exact amount to another, signed: +₹22,334 or −₹3,728. */
 export function exactChange(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return '–';

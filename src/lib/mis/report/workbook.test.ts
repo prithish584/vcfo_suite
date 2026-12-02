@@ -13,19 +13,48 @@ const snap = (over: Partial<MisSnapshot> = {}) =>
     currency: 'INR',
     serviceLines: [],
     statement: {
-      revenue: 4500000, direct: 1300000, directOverheads: 0, corporateOverheads: 600000, unallocatedOverheads: 0, ebitda: 2600000, ebitdaPct: 0.578,
-      otherIncome: 40000, depreciation: 40000, interest: 20000, pbt: 2580000, tax: 650000, pat: 1930000, cashClosing: 19000000, heads: [], unmapped: [],
+      revenue: 4500000,
+      direct: 1300000,
+      directOverheads: 0,
+      corporateOverheads: 600000,
+      unallocatedOverheads: 0,
+      ebitda: 2600000,
+      ebitdaPct: 0.578,
+      otherIncome: 40000,
+      depreciation: 40000,
+      interest: 20000,
+      pbt: 2580000,
+      tax: 650000,
+      pat: 1930000,
+      cashClosing: 19000000,
+      heads: [],
+      unmapped: [],
       lines: [
         { serviceLineId: 'ta', code: 'TA', name: 'Talent Acquisition', revenue: 2500000, direct: 700000, directOverheads: 0, allocatedOverheads: 300000, ebitda: 1500000, ebitdaPct: 0.6 },
         { serviceLineId: 'adv', code: 'ADV', name: 'Advisory', revenue: 2000000, direct: 600000, directOverheads: 0, allocatedOverheads: 300000, ebitda: 1100000, ebitdaPct: 0.55 },
       ],
     },
-    kpis: { revenue: 4500000, ebitda: 2600000, ebitdaPct: 0.578, pat: 1930000, cashClosing: 19000000, previous: { revenue: 4000000, ebitda: 2600000, ebitdaPct: 0.65, pat: 2000000, cashClosing: 19000000 } },
+    kpis: {
+      revenue: 4500000,
+      ebitda: 2600000,
+      ebitdaPct: 0.578,
+      pat: 1930000,
+      cashClosing: 19000000,
+      previous: { revenue: 4000000, ebitda: 2600000, ebitdaPct: 0.65, pat: 2000000, cashClosing: 19000000 },
+    },
     previousPnl: { revenue: 4000000, direct: 1200000, overheads: 600000, ebitda: 2200000, otherIncome: 10000, depInt: 50000, tax: 500000, pat: 1660000 },
-    salary: { employees: 3, gross: 900000, hours: 500, billableHours: 400, unallocated: 0, byLine: {}, customers: [
-      { customer: 'Client One', kind: 'customer', hours: 200, cost: 300000, byLine: {} },
-      { customer: 'Internal', kind: 'internal', hours: 100, cost: 100000, byLine: {} },
-    ] },
+    salary: {
+      employees: 3,
+      gross: 900000,
+      hours: 500,
+      billableHours: 400,
+      unallocated: 0,
+      byLine: {},
+      customers: [
+        { customer: 'Client One', kind: 'customer', hours: 200, cost: 300000, byLine: {} },
+        { customer: 'Internal', kind: 'internal', hours: 100, cost: 100000, byLine: {} },
+      ],
+    },
     checks: [],
     notes: [
       { category: 'cash', flag: 'info', text: 'Cash is steady.' },
@@ -125,10 +154,10 @@ describe('misReportWorkbook', () => {
   });
 
   it('draws each chart in the type chosen in the app, or the view’s natural type', async () => {
-    expect(chartKinds(await misReportWorkbook(snap({ clients: withSales })))).toEqual(['doughnutChart', 'doughnutChart', 'doughnutChart']);
+    expect(chartKinds(await misReportWorkbook(snap({ clients: withSales }))).slice(0, 3)).toEqual(['doughnutChart', 'doughnutChart', 'doughnutChart']);
     const chosen = await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'contribution', clients: 'revenue', lines: 'pct' }, charts: { clients: 'bar', lines: 'donut' } });
     // A donut does not suit percentages, so the service line chart stays a bar.
-    expect(chartKinds(chosen)).toEqual(['lineChart', 'barChart', 'barChart']);
+    expect(chartKinds(chosen).slice(0, 3)).toEqual(['lineChart', 'barChart', 'barChart']);
     const files = unzipSync(chosen);
     // Each chart plots its section's switched cells, and takes its title from a cell.
     for (const n of [1, 2, 3]) {
@@ -157,12 +186,45 @@ describe('misReportWorkbook', () => {
     expect(org.getCell(rev, 2).numFmt).toBe(moneyFormat(1).replace(/\\/g, ''));
   });
 
-  it('shows US dollars when the snapshot is in USD', async () => {
-    const usd = snap({ currency: 'USD', fx: { avg: 84, close: 84.5 } } as Partial<MisSnapshot>);
-    const ws = (await open(await misReportWorkbook(usd))).getWorksheet('MIS')!;
-    expect(ws.getCell('A6').value).toBe('$4,500,000');
-    expect(ws.getCell('S3').value).toBe('Currency: USD ($)');
-    expect(ws.getCell('S4').value).toBe('1 USD = ₹84.0000 (month average) · Cash & Bank at ₹84.5000 (month end)');
+  it("draws a chart beside every view on each section sheet, from that sheet's hidden columns", async () => {
+    const heads = [
+      { headId: 'h1', name: 'Salaries', type: 'direct', serviceLineId: null, amount: 1300000 },
+      { headId: 'h2', name: 'Rent', type: 'overhead', serviceLineId: null, amount: 600000 },
+    ];
+    const bytes = await misReportWorkbook(snap({ clients: withSales, statement: { ...snap().statement, heads } as MisSnapshot['statement'] }));
+    const files = unzipSync(bytes);
+    const wb = await open(bytes);
+    // Which sheet part each sheet name is, and which drawing each sheet part points at.
+    const workbookXml = strFromU8(files['xl/workbook.xml']);
+    const rels = strFromU8(files['xl/_rels/workbook.xml.rels']);
+    const partOf = (name: string) => {
+      const rid = new RegExp(`<sheet [^>]*name="${name}"[^>]*r:id="(rId\\d+)"`).exec(workbookXml)![1];
+      return `xl/${new RegExp(`Id="${rid}"[^>]*Target="([^"]+)"`).exec(rels)?.[1] ?? new RegExp(`Target="([^"]+)"[^>]*Id="${rid}"`).exec(rels)![1]}`.replace('xl//xl/', 'xl/');
+    };
+    const chartsOf = (name: string) => {
+      const part = partOf(name);
+      const sheetRels = strFromU8(files[part.replace(/worksheets\/(sheet\d+\.xml)$/, 'worksheets/_rels/$1.rels')]);
+      const drawing = /Target="\.\.\/drawings\/(drawing\d+\.xml)"/.exec(sheetRels)![1];
+      const dRels = strFromU8(files[`xl/drawings/_rels/${drawing}.rels`]);
+      return [...dRels.matchAll(/Target="\.\.\/charts\/(chart\d+\.xml)"/g)].map((x) => strFromU8(files[`xl/charts/${x[1]}`]));
+    };
+    for (const name of ['Organisation', 'Clients', 'Service lines']) {
+      const list = chartsOf(name);
+      expect(list).toHaveLength(4);
+      for (const xml of list) expect(xml).toMatch(new RegExp(`<c:cat><c:strRef><c:f>&apos;${name}&apos;!\\$(R|U|X|AA)\\$3:`));
+      const sh = wb.getWorksheet(name)!;
+      for (let c = 18; c < 30; c++) expect(sh.getColumn(c).hidden).toBe(true);
+      expect(sh.getColumn(1).hidden).toBe(false);
+    }
+    // The profit walk (the third view, in columns X and Y) ends at PAT in its hidden figures.
+    const org = wb.getWorksheet('Organisation')!;
+    expect(chartsOf('Organisation').some((x) => x.includes('<c:lineChart>'))).toBe(true);
+    expect(
+      [3, 4, 5, 6, 7, 8, 9, 10]
+        .map((r) => org.getCell(r, 25).value)
+        .filter((v) => v !== null)
+        .pop(),
+    ).toBe(1930000);
   });
 
   it('says what to upload instead of drawing a client view it has no figures for', async () => {
@@ -173,7 +235,9 @@ describe('misReportWorkbook', () => {
 
   it('adds Salary detail only when given the split, and handles a quiet month', async () => {
     expect((await open(await misReportWorkbook(snap()))).getWorksheet('Salary detail')).toBeUndefined();
-    const splits: SalarySplit[] = [{ employeeId: 'e1', name: 'Person One', serviceLineId: 'ta', gross: 6000, timesheetHours: 10, bookedHours: 10, costPerHour: 600, cost: { 'Client One': 6000 }, unallocated: 0, flags: [] }];
+    const splits: SalarySplit[] = [
+      { employeeId: 'e1', name: 'Person One', serviceLineId: 'ta', gross: 6000, timesheetHours: 10, bookedHours: 10, costPerHour: 600, cost: { 'Client One': 6000 }, unallocated: 0, flags: [] },
+    ];
     const wb = await open(await misReportWorkbook(snap(), { splits, lineName: () => 'Talent Acquisition' }));
     expect(wb.worksheets.map((w) => w.name)).toEqual(['MIS', 'Organisation', 'Clients', 'Service lines', 'Salary detail']);
     expect(wb.getWorksheet('Salary detail')!.getCell('A2').value).toBe('Person One');

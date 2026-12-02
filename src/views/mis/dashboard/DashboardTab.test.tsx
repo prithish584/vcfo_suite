@@ -80,14 +80,6 @@ describe('DashboardView', () => {
     expect(expand[0].getAttribute('target')).toBe('_blank');
   });
 
-  it('heads the dashboard with the SBC and VCFO Suite logos, the title, the period and the currency switch', () => {
-    wrap(<DashboardView snapshot={snapshot} />);
-    expect(screen.getByText('Monthly MIS Dashboard')).toBeTruthy();
-    expect(screen.getAllByAltText('VCFO Suite').length).toBeGreaterThan(0);
-    expect(screen.getByText(/Period 1-Apr-2026 to 30-Apr-2026/)).toBeTruthy();
-    expect(screen.getByRole('radio', { name: '₹ INR' }).getAttribute('aria-checked')).toBe('true');
-  });
-
   it('each section has a Chart type menu with the types that suit its view, and the choice is remembered', () => {
     wrap(<DashboardView snapshot={snapshot} />);
     const org = screen.getByLabelText('Chart type for Organisation level') as HTMLSelectElement;
@@ -119,18 +111,32 @@ describe('DashboardView', () => {
     expect(window.localStorage.getItem('vcfo.mis.views.v2')).toBe('org:contribution,clients:cost,lines:revenue');
   });
 
-  it('lists each service line, the overhead no line took and the total, with margins to two places', () => {
-    wrap(<DashboardView snapshot={snapshot} />);
-    expect(screen.getAllByText('Unallocated corporate OH / not on a line').length).toBeGreaterThan(0);
+  it('keeps the dashboard table short: main lines, this month’s columns and the total, with a link to the full table', () => {
+    wrap(<DashboardView snapshot={snapshot} expandHref={(section, view) => `/x/view?section=${section}&view=${view}`} />);
+    // Revenue by Service Line: name, revenue, EBITDA and margin this month; the YTD columns and the
+    // unallocated row are on the Expand page only.
     expect(screen.getAllByText('₹3,50,000').length).toBeGreaterThan(0);
     expect(screen.getAllByText('43.75%').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Unallocated corporate OH / not on a line')).toBeNull();
+    expect(screen.queryByText(/^Revenue YTD/)).toBeNull();
+    expect(screen.queryByText(/Show all/)).toBeNull();
+    const full = screen.getAllByRole('link', { name: 'Full table ›' });
+    expect(full.map((a) => a.getAttribute('href'))).toContain('/x/view?section=lines&view=revenue');
   });
 
-  it('without a sales file the client section shows hours and staff cost, not internal time', () => {
+  it('keeps the P&L rows in their own order on the dashboard (EBITDA between Overheads and Other income)', () => {
+    wrap(<DashboardView snapshot={snapshot} />);
+    const table = screen.getByText('Organisation P&L summary').parentElement!.querySelector('table')!;
+    const labels = [...table.querySelectorAll('tbody tr')].map((tr) => tr.querySelector('td')!.textContent);
+    expect(labels).toEqual(['Revenue', 'Direct costs', 'Overheads', 'EBITDA', 'Other income', 'Depreciation + Interest', 'PAT']);
+  });
+
+  it('without a sales file the client section shows staff cost, not internal time (hours are on the Expand page)', () => {
     wrap(<DashboardView snapshot={snapshot} />);
     expect(screen.getAllByText('Client A').length).toBeGreaterThan(0);
     expect(screen.queryByText('Acme-Internal')).toBeNull();
-    expect(screen.getAllByText('200 h').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('₹2,00,000').length).toBeGreaterThan(0);
+    expect(screen.queryByText('200 h')).toBeNull();
     fireEvent.change(screen.getByLabelText('Chart view for Client level'), { target: { value: 'ebitda' } });
     expect(screen.getByText(/Upload the month’s sales file/)).toBeTruthy();
   });
@@ -149,8 +155,9 @@ describe('DashboardView', () => {
     } as MisSnapshot;
     wrap(<DashboardView snapshot={withSales} />);
     fireEvent.change(screen.getByLabelText('Chart view for Client level'), { target: { value: 'ebitda' } });
-    expect(screen.getAllByText('₹4,00,000.50').length).toBeGreaterThan(0);
+    // The dashboard keeps EBITDA this month and YTD; revenue and staff cost are on the Expand page.
     expect(screen.getAllByText('₹2,00,000.50').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('₹50,000').length).toBeGreaterThan(0);
     expect(screen.getByText('Total = firm EBITDA')).toBeTruthy();
   });
 

@@ -81,3 +81,6 @@ export type NotesJobDto = { status: 'queued' | 'running' | 'done' | 'failed'; st
 export type SendDto = { id: string; versionId: string | null; toList: EmailRecipient[]; ccList: EmailRecipient[]; bccList: EmailRecipient[]; subject: string; status: 'sending' | 'sent' | 'failed'; error: string | null; sentAt: string };
 
 export type { Check, HeadType, ServiceLineKind };
+
+/** The month's share link, as GET/POST …/share returns it (src/db/repositories/mis/share.ts). */
+export type ShareLinkDto = { id: string; token: string; expiresAt: string | null; viewCount: number; lastViewedAt: string | null; createdAt: string };

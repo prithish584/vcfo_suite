@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-/** The MIS header's Export menu: PDF, Excel or both, downloading the latest version or saving the next one. */
+/** The MIS header's Export button: its panel picks PDF, Excel or both, then downloads the latest version or saves the next one. */
 
 const toast = vi.hoisted(() => ({ toastError: vi.fn(), toastSuccess: vi.fn() }));
 vi.mock('@/lib/toast-errors', () => toast);
@@ -38,11 +38,14 @@ function renderIt(draft: object, versions: unknown[] = VERSIONS) {
   );
 }
 
-/** Opens the Export menu the way a keyboard does (jsdom has no pointer events for Radix). */
-function openMenu() {
-  const trigger = screen.getByRole('button', { name: 'Export' });
-  fireEvent.keyDown(trigger, { key: 'Enter' });
+/** Opens the Export panel and picks the format. */
+async function exportAs(format: 'PDF' | 'Excel' | 'Both') {
+  fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+  fireEvent.click(await screen.findByRole('radio', { name: format }));
 }
+
+/** Each section's chart type, filled in from the stored views' natural types. */
+const CHARTS = encodeURIComponent('org:bar,clients:bar,lines:bar');
 
 beforeEach(() => {
   clicked = [];
@@ -62,27 +65,29 @@ afterEach(() => {
 });
 
 describe('PublishBar', () => {
-  it('offers the PDF, the Excel report or both, and no separate Excel report link', async () => {
+  it('opens a panel with the three sections, prefilled from the dashboard, and the three formats', async () => {
     renderIt({ manages: true, publishable: true });
     expect(await screen.findByText('Published v1')).toBeTruthy();
     expect(screen.queryByText('Excel report')).toBeNull();
-    openMenu();
-    expect(await screen.findByRole('menuitem', { name: 'Export as PDF' })).toBeTruthy();
-    expect(screen.getByRole('menuitem', { name: 'Export as Excel' })).toBeTruthy();
-    expect(screen.getByRole('menuitem', { name: 'Export both (PDF + Excel)' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    expect(((await screen.findByLabelText('Chart view for Organisation level')) as HTMLSelectElement).value).toBe('mvy');
+    expect((screen.getByLabelText('Chart view for Client level') as HTMLSelectElement).value).toBe('ebitda');
+    expect((screen.getByLabelText('Chart view for Service line level') as HTMLSelectElement).value).toBe('pct');
+    expect(screen.getByRole('radio', { name: 'PDF' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'Excel' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Both' })).toBeTruthy();
   });
 
   it('someone who cannot publish downloads the latest version only, drawn their way', async () => {
     renderIt({ manages: false, publishable: true });
     await screen.findByText('Published v1');
-    openMenu();
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Export as Excel' }));
+    await exportAs('Excel');
     expect(await screen.findByRole('button', { name: 'Download v1' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Save as v2/ })).toBeNull();
     expect(screen.getByText("Only the MIS's manager exports, so a new version cannot be saved here.")).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Download v1' }));
     await waitFor(() => expect(clicked.length).toBe(1));
-    expect(clicked).toEqual([`/api/mis/books/b1/export?kind=report&version=v1&views=${encodeURIComponent('org:mvy,clients:ebitda,lines:pct')}`]);
+    expect(clicked).toEqual([`/api/mis/books/b1/export?kind=report&version=v1&views=${encodeURIComponent('org:mvy,clients:ebitda,lines:pct')}&charts=${CHARTS}`]);
     expect(calls.some((c) => c.url.includes('/publish'))).toBe(false);
     expect(toast.toastSuccess).toHaveBeenCalledWith('Downloading Apr-26 v1', 'The Excel report is downloading.');
   });
@@ -90,8 +95,7 @@ describe('PublishBar', () => {
   it('the manager saves the next version with the note and downloads the PDF and the Excel report', async () => {
     renderIt({ manages: true, publishable: true });
     await screen.findByText('Published v1');
-    openMenu();
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Export both (PDF + Excel)' }));
+    await exportAs('Both');
     expect(await screen.findByRole('button', { name: 'Download v1' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('What changed (optional)'), { target: { value: 'Final' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save as v2 and download' }));
@@ -103,6 +107,21 @@ describe('PublishBar', () => {
     expect(toast.toastSuccess).toHaveBeenCalledWith('Exported Apr-26 v2', 'The PDF and the Excel report are downloading.');
   });
 
+  it('choices in the panel go into the file but leave the dashboard as it was', async () => {
+    renderIt({ manages: false, publishable: true });
+    await screen.findByText('Published v1');
+    await exportAs('PDF');
+    fireEvent.change(screen.getByLabelText('Chart view for Organisation level'), { target: { value: 'composition' } });
+    fireEvent.change(screen.getByLabelText('Chart type for Organisation level'), { target: { value: 'line' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Download v1' }));
+    await waitFor(() => expect(clicked.length).toBe(1));
+    const q = new URLSearchParams(clicked[0].split('?')[1]);
+    expect(q.get('views')).toBe('org:composition,clients:ebitda,lines:pct');
+    expect(q.get('charts')).toBe('org:line,clients:bar,lines:bar');
+    expect(window.localStorage.getItem('vcfo.mis.views.v2')).toBe('org:mvy,clients:ebitda,lines:pct');
+    expect(window.localStorage.getItem('vcfo.mis.charts')).toBeNull();
+  });
+
   it('with no version yet and a failing check, Export is off with the reason', async () => {
     renderIt({ manages: true, publishable: false }, []);
     expect(await screen.findByText('Fix or explain the failing checks first')).toBeTruthy();
@@ -112,8 +131,7 @@ describe('PublishBar', () => {
   it('with a failing check the manager can still download the latest version', async () => {
     renderIt({ manages: true, publishable: false });
     await screen.findByText('Published v1');
-    openMenu();
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Export as PDF' }));
+    await exportAs('PDF');
     expect(await screen.findByRole('button', { name: 'Download v1' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Save as/ })).toBeNull();
   });
@@ -122,8 +140,7 @@ describe('PublishBar', () => {
     failExport = true;
     renderIt({ manages: false, publishable: true });
     await screen.findByText('Published v1');
-    openMenu();
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Export as PDF' }));
+    await exportAs('PDF');
     fireEvent.click(await screen.findByRole('button', { name: 'Download v1' }));
     await waitFor(() => expect(toast.toastError).toHaveBeenCalledWith('Download failed', 'The PDF could not be made (not_found).'));
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MisSnapshot, Statement } from './model';
-import { clientView, lineView, orgView, sectionModel, sectionViews, withChartKind, ytdNote, type SectionModel } from './section-views';
+import { clientView, compactTable, lineView, orgView, sectionModel, sectionViews, withChartKind, ytdNote, type SectionModel } from './section-views';
 import { chartKindFor, chartKindsFor, DEFAULT_VIEWS, exportQuery, parseCharts, parseViews, viewsParam } from './views';
 import type { MisYtd } from './ytd';
 
@@ -265,9 +265,32 @@ describe('YTD and views', () => {
     expect(sectionViews(snap, DEFAULT_VIEWS, { clients: 'bar' }).map((m) => m.chartKind)).toEqual(['donut', 'bar', 'donut']);
   });
 
-  it('carries the views, chart types and currency to the export route', () => {
+  it('carries the views and chart types to the export route', () => {
     expect(parseCharts('org:bar,clients:pie,lines:line')).toEqual({ org: 'bar', lines: 'line' });
-    expect(exportQuery(DEFAULT_VIEWS, { org: 'bar' }, 'USD')).toBe('views=org%3Acomposition%2Cclients%3Acost%2Clines%3Arevenue&charts=org%3Abar&currency=USD');
+    expect(exportQuery(DEFAULT_VIEWS, { org: 'bar' })).toBe('views=org%3Acomposition%2Cclients%3Acost%2Clines%3Arevenue&charts=org%3Abar');
     expect(exportQuery(DEFAULT_VIEWS, {})).toBe('views=org%3Acomposition%2Cclients%3Acost%2Clines%3Arevenue');
+  });
+});
+
+describe('the dashboard table (compactTable)', () => {
+  it('keeps at most five plain rows in order, subtotals and totals in place, and no rest rows', () => {
+    const p = compactTable(orgView(snap, 'composition'));
+    expect(p.rows.map((r) => r.cells[0].value)).toEqual(['Revenue', 'Direct costs', 'Overheads', 'EBITDA', 'Other income', 'Depreciation + Interest', 'PAT']);
+    expect(p.cut).toBe(true);
+    const l = compactTable(lineView({ ...snap, statement: { ...statement, revenue: statement.revenue + 1000 } } as MisSnapshot, 'ebitda'));
+    expect(l.rows.map((r) => r.kind ?? 'plain')).toEqual(['plain', 'plain', 'plain', 'plain', 'total']);
+    expect(l.cut).toBe(true);
+  });
+
+  it('shows only the view’s main columns, and the whole table when nothing is left out', () => {
+    const cost = compactTable(orgView(snap, 'cost'));
+    expect(cost.head).toEqual(['Cost head', 'Nov-26', 'YTD Apr–Nov']);
+    expect(cost.rows.at(-1)!.cells.map((c) => c.value)).toEqual(['Total costs', 2138537, 11862773 + 5097642]);
+    expect(cost.cut).toBe(true);
+    expect(compactTable(lineView(snap, 'revenue')).head).toEqual(['Service line', 'Revenue', 'EBITDA', 'Margin']);
+    expect(compactTable(clientView(snap, 'ebitda')).head).toEqual(['Client', 'EBITDA Nov-26', 'EBITDA YTD Apr–Nov']);
+    const pct = compactTable(lineView(snap, 'pct'));
+    expect(pct.head).toEqual(['Service line', 'Margin Nov-26', 'Margin YTD Apr–Nov']);
+    expect(pct.cut).toBe(false);
   });
 });

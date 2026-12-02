@@ -5,7 +5,7 @@ import path from 'node:path';
 import type { ComponentType, ReactNode } from 'react';
 import { Circle, Document, Font, G, Image, Line, Page, Path, Polygon, Rect, StyleSheet, Svg, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { niceTicks, profitLine } from '@/components/charts/chart-math';
-import { exactIn, hours, monthLabel, monthLong, pct } from '../format';
+import { exact, hours, monthLabel, monthLong, pct } from '../format';
 import type { MisSnapshot } from '../model';
 import { sectionViews, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
 import type { ChartItem } from '../sections';
@@ -16,14 +16,14 @@ import { reportFileName } from './workbook';
 /**
  * MIS — the PDF report, one A4 landscape page laid out as the seniors' reference (owner, 2 Dec
  * 2026: "the pdf should now come like this"): the SBC and VCFO Suite logos with the title, the
- * client, the month, the period, YTD and the currency; five KPI tiles with the change against last
+ * client, the month, the period and YTD; five KPI tiles with the change against last
  * month; the three sections side by side (Organisation, Client and Service line level), each with a
  * navy band, its chart view, the chart in the chosen type and the view's table with this month and
  * YTD; and the CFO notes strip along the bottom.
  *
  * Every figure comes from `src/lib/mis/section-views.ts`, the model the dashboard and the Excel
  * read, and every amount is exact. Roboto is embedded (public/fonts) so ₹ and the true minus sign
- * print; amounts are in the snapshot's currency (INR, or USD when the viewer chose dollars). A
+ * print. A
  * long table keeps its first rows and adds the rest up as "Others", so the page stays one page.
  */
 
@@ -486,9 +486,8 @@ function kpiTiles(snap: MisSnapshot, money: Money): Tile[] {
     const d = (k.ebitdaPct - p.ebitdaPct) * 100;
     margin = { ...margin, change: `${d >= 0 ? '+' : '−'}${Math.abs(d).toFixed(2)} pts ${vs}`, tone: Math.abs(d) < 0.005 ? 'flat' : d > 0 ? 'up' : 'down' };
   }
-  const cur = snap.currency === 'USD' ? '$' : '₹';
   return [
-    amount('Revenue', iconText(cur), k.revenue, p?.revenue),
+    amount('Revenue', iconText('₹'), k.revenue, p?.revenue),
     amount('EBITDA', iconText('E'), k.ebitda, p?.ebitda),
     margin,
     amount('PAT', iconText('P'), k.pat, p?.pat),
@@ -523,9 +522,8 @@ function Notes({ snap }: { snap: MisSnapshot }) {
 }
 
 function MisPdf({ snap, views, charts, versionSeq }: { snap: MisSnapshot; views: MisViews; charts: Partial<MisCharts>; versionSeq: number | null }) {
-  const money: Money = (n) => exactIn(n, snap.currency);
+  const money: Money = exact;
   const ytd = snap.ytd;
-  const currency = snap.currency === 'USD' ? 'USD ($)' : 'INR (₹)';
   const missing = ytdNote(ytd);
   const models = sectionViews(snap, views, charts);
   const title = `${snap.orgName} · Monthly MIS · ${monthLong(snap.month)}`;
@@ -554,8 +552,7 @@ function MisPdf({ snap, views, charts, versionSeq }: { snap: MisSnapshot; views:
             <View>
               <Text style={s.month}>{monthLong(snap.month)}</Text>
               <Text style={s.periodLine}>{`Period: ${periodRange(snap.month)}${versionSeq ? ` · Version v${versionSeq}` : ''}`}</Text>
-              <Text style={s.periodLine}>{`${ytd ? `YTD: ${periodRange(ytd.from, ytd.to)}  |  ` : ''}Currency: ${currency}`}</Text>
-              {snap.currency === 'USD' && snap.fx ? <Text style={s.periodLine}>{`1 USD = ₹${snap.fx.avg.toFixed(4)} (month average) · Cash at ₹${snap.fx.close.toFixed(4)} (month end)`}</Text> : null}
+              <Text style={s.periodLine}>{`${ytd ? `YTD: ${periodRange(ytd.from, ytd.to)}  |  ` : ''}Currency: INR (₹)`}</Text>
               {missing && ytd ? <Text style={[s.periodLine, { color: C.danger }]}>{missing}</Text> : null}
             </View>
           </View>

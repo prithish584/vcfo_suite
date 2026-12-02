@@ -230,11 +230,6 @@ export type MisSnapshot = {
    * published before it existed; the YTD columns then show a dash.
    */
   ytd?: MisYtd | null;
-  /**
-   * Set when the snapshot was turned into US dollars for a viewer (src/lib/mis/currency.ts): the
-   * INR-per-USD rates used, the month's average and its month-end rate. Never stored.
-   */
-  fx?: { avg: number; close: number } | null;
 };
 
 /** The organisation's P&L headlines (src/lib/mis/sections.ts, `orgPnl`). */
@@ -275,15 +270,7 @@ export type MisSettings = {
   defaultOhAllocation?: Record<string, number>;
   /** Show amounts in rupees, lakhs or crores. */
   amountsIn?: 'rupees' | 'lakhs' | 'crores';
-  /**
-   * Where Sync from Zoho reads this client's entomo-style sheet. Unset until the owner says where
-   * the sheet lives in Zoho (WorkDrive file, Zoho Sheet, or People timesheets); see
-   * `src/lib/mis/sources/zoho.ts`.
-   */
-  zohoTimesheet?: ZohoTimesheetSource | null;
 };
-
-export type ZohoTimesheetSource = { kind: 'workdrive_file' | 'zoho_sheet' | 'people_timesheets'; ref: string; label: string };
 
 export type EmailRecipient = { email: string; name?: string };
 

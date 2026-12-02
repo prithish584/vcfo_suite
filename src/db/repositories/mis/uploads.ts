@@ -12,7 +12,8 @@ import { parseEntomoTimesheet, TimesheetImportError } from '@/lib/mis/timesheet/
 import { putObject } from '@/storage/s3';
 import { columnsOf, masterOf } from './master';
 import { ledgerMapOf } from './setup';
-import { ensureMonth, invalid, MONTH, notFound, scopedBook, UUID } from './shared';
+import { ensureMonth, invalid, MisError, MONTH, notFound, scopedBook, UUID } from './shared';
+import { looksLikeZohoTrialBalance } from '@/lib/mis/tb/detect-zoho-tb';
 
 /**
  * MIS — uploaded files. Every upload is kept (the file in S3, its rows in the database) and starts
@@ -234,4 +235,26 @@ export async function appliedUpload(monthId: string, kind: UploadKind): Promise<
     .orderBy(desc(misUploads.appliedAt))
     .limit(1);
   return row ?? null;
+}
+
+/**
+ * "Import Tally / Zoho Books Excel" (owner, 2 Dec 2026): one import for the accounts files, which
+ * works out what the file is. A Tally trial balance is staged as the month's trial balance; a Tally
+ * Sales Register or a Zoho Books Sales by Customer export as its client revenue. A Zoho Books trial
+ * balance is recognised but not read yet (400 `zoho_tb_not_supported`); anything else is 400
+ * `not_accounts_file`. `month` is only used for a sales file (a trial balance carries its period).
+ */
+export async function stageAccountsUpload(ctx: AuthContext, bookId: string, file: { fileName: string; bytes: Uint8Array; month?: string }): Promise<StagedUpload> {
+  const notThis = (e: unknown, codes: string[]) => e instanceof MisError && e.status === 400 && codes.includes(e.code);
+  try {
+    return await stageTbUpload(ctx, bookId, { fileName: file.fileName, bytes: file.bytes });
+  } catch (e) {
+    if (!notThis(e, ['not_trial_balance', 'not_xlsx', 'no_rows'])) throw e;
+  }
+  try {
+    return await stageSalesUpload(ctx, bookId, file);
+  } catch (e) {
+    if (!notThis(e, ['not_sales_file', 'not_xlsx', 'no_rows'])) throw e;
+  }
+  throw invalid((await looksLikeZohoTrialBalance(file.bytes)) ? 'zoho_tb_not_supported' : 'not_accounts_file');
 }

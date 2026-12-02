@@ -18,6 +18,15 @@ import type { MisYtd } from './ytd';
  * 2 Dec 2026). Other direct costs and overheads are not spread over clients; they sit in one
  * "Costs and overheads not charged to clients" row, so the column adds up to the firm's EBITDA.
  * The owner may change this rule later; it lives in `clientEbitdaTable` alone.
+ *
+ * The dashboard shows a short table (`compactTable`, `compactCols`); the columns it keeps per view:
+ * - Organisation: P&L composition, Profit contribution (3 columns) and Monthly vs YTD (4) keep all;
+ *   Cost structure keeps Cost head, this month and YTD (Type and % of revenue drop).
+ * - Client: Cost keeps Client, staff cost this month and YTD (Hours drop); Revenue (4) and
+ *   Profitability % (3) keep all; EBITDA keeps Client, EBITDA this month and YTD (Revenue and
+ *   Staff cost drop, since EBITDA is their difference).
+ * - Service line: Revenue keeps Service line, Revenue, EBITDA and Margin for this month (the three
+ *   YTD columns drop); EBITDA (4), Profitability % (3) and Cost (4) keep all.
  */
 
 export type CellFormat = 'money' | 'pct' | 'hours' | 'text';
@@ -60,11 +69,36 @@ export type SectionModel = {
   note: string | null;
   /** Set when the view cannot be drawn this month, with what to upload. The chart and rows are then empty. */
   empty: string | null;
-  /** INR or USD: the currency the snapshot's amounts are in (src/lib/mis/currency.ts). */
-  currency: string;
   /** The chart type drawn, once `sectionModel` has applied the viewer's choice. */
   chartKind?: MisChartKind;
+  /**
+   * The column indexes the dashboard shows (always the first, the name column). Left out, the
+   * dashboard shows every column. The Expand page, the Excel and the PDF always show every column.
+   */
+  compactCols?: number[];
 };
+
+/** Plain rows the dashboard shows before it points to the full table on the Expand page. */
+export const COMPACT_ROW_LIMIT = 5;
+
+/**
+ * The table as the dashboard shows it (owner, 2 Dec 2026: "only the visual representation, some
+ * lines in the table which are important and the total"): the first five plain rows in their own
+ * order, every subtotal and total where it stands (EBITDA stays between Overheads and Other income),
+ * no "rest" rows, and only the view's `compactCols`. `cut` says whether anything was left out, so the
+ * dashboard can link to the full table. Pure.
+ */
+export function compactTable(m: Pick<SectionModel, 'head' | 'rows' | 'compactCols'>, limit = COMPACT_ROW_LIMIT): { head: string[]; rows: TableRow[]; cut: boolean } {
+  const cols = m.compactCols?.filter((i) => i >= 0 && i < m.head.length) ?? null;
+  let plain = 0;
+  const rows = m.rows.filter((r) => (r.kind ? r.kind !== 'rest' : ++plain <= limit));
+  const pick = <T>(xs: T[]): T[] => (cols ? cols.map((i) => xs[i]) : xs);
+  return {
+    head: pick(m.head),
+    rows: rows.map((r) => ({ ...r, cells: pick(r.cells) })),
+    cut: rows.length < m.rows.length || Boolean(cols && cols.length < m.head.length),
+  };
+}
 
 const money = (value: number | null | undefined): TableCell => ({
   value: value ?? null,
@@ -108,7 +142,7 @@ function capItems(items: ChartItem[], top: number): ChartItem[] {
   return [...items.slice(0, top - 1), { label: `Others (${items.length - top + 1})`, value: rest }];
 }
 
-function base(snap: MisSnapshot, section: MisSectionKey, view: string): Pick<SectionModel, 'section' | 'view' | 'title' | 'viewLabel' | 'note' | 'empty' | 'currency'> {
+function base(snap: MisSnapshot, section: MisSectionKey, view: string): Pick<SectionModel, 'section' | 'view' | 'title' | 'viewLabel' | 'note' | 'empty'> {
   return {
     section,
     view,
@@ -116,7 +150,6 @@ function base(snap: MisSnapshot, section: MisSectionKey, view: string): Pick<Sec
     viewLabel: viewLabel(section, view),
     note: ytdNote(snap.ytd),
     empty: null,
-    currency: snap.currency === 'USD' ? 'USD' : 'INR',
   };
 }
 
@@ -182,6 +215,7 @@ export function orgView(snap: MisSnapshot, view: OrgView): SectionModel {
       tableTitle: 'Cost structure',
       head: ['Cost head', 'Type', p.month, '% of revenue', p.ytd],
       rows,
+      compactCols: [0, 2, 4],
     };
   }
 
@@ -326,6 +360,7 @@ export function clientView(snap: MisSnapshot, view: ClientView): SectionModel {
       },
       tableTitle: 'Client cost analysis',
       head: ['Client', 'Hours', `Staff cost ${p.month}`, `Staff cost ${p.ytd}`],
+      compactCols: [0, 2, 3],
       rows: [
         ...[...withCost]
           .sort((a, c) => (c.now?.cost ?? 0) - (a.now?.cost ?? 0))
@@ -451,6 +486,7 @@ function clientEbitdaTable(snap: MisSnapshot, b: ReturnType<typeof base>, pairs:
     tableTitle: 'Client EBITDA analysis',
     head: ['Client', 'Revenue', 'Staff cost', `EBITDA ${p.month}`, `EBITDA ${p.ytd}`],
     rows,
+    compactCols: [0, 3, 4],
     note: [
       ytdNote(snap.ytd),
       'Client EBITDA = client revenue − staff cost from the entomo split. Other direct costs and overheads are not spread over clients; they sit in their own row, so the column adds up to the firm’s EBITDA.',
@@ -629,6 +665,7 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
     tableTitle: 'Service line financial analysis',
     head: ['Service line', 'Revenue', 'EBITDA', 'Margin', `Revenue ${p.ytd}`, `EBITDA ${p.ytd}`, `Margin ${p.ytd}`],
     rows,
+    compactCols: [0, 1, 2, 3],
   };
 }
 

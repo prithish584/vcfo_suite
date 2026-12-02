@@ -13,4 +13,4 @@ export * from './versions';
 export * from './notes';
 export * from './emails';
 export * from './team';
-export * from './fx';
+export * from './share';

@@ -29,6 +29,8 @@
  *  - mis_cfo_notes          — AI-drafted and hand-written CFO notes.
  *  - mis_team_members       — staff who manage every MIS book whatever their role.
  *  - mis_email_sends        — each MIS email sent (the Sent tab).
+ *  - mis_share_links        — the read-only link to a month's published MIS, for the user's seniors.
+ *  - mis_share_views        — each opening of a share link.
  */
 import { boolean, date, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import * as base from './schema';
@@ -455,5 +457,51 @@ export const misEmailSends = pgTable(
   },
   (t) => ({
     bookIdx: index('mis_email_sends_book_idx').on(t.bookId, t.sentAt),
+  }),
+);
+
+/**
+ * A read-only link to one month's published MIS (owner, 2 Dec 2026): anyone with the link may open
+ * `/mis/s/<token>`, view it, change the chart views and download the PDF or Excel. One live link
+ * per month; making a new one revokes the old. It always shows the month's latest published
+ * version and never per-person pay.
+ */
+export const misShareLinks = pgTable(
+  'mis_share_links',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    bookId: uuid('book_id')
+      .notNull()
+      .references(() => misBooks.id, { onDelete: 'cascade' }),
+    monthId: uuid('month_id')
+      .notNull()
+      .references(() => misMonths.id, { onDelete: 'cascade' }),
+    /** The random, URL-safe part of the link. */
+    token: text('token').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    viewCount: integer('view_count').notNull().default(0),
+    lastViewedAt: timestamp('last_viewed_at', { withTimezone: true }),
+    createdBy: uuid('created_by').references(() => base.profiles.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    tokenIdx: uniqueIndex('mis_share_links_token_idx').on(t.token),
+    monthIdx: index('mis_share_links_month_idx').on(t.monthId),
+  }),
+);
+
+/** One row per opening of a share link, so the sharer sees how often and when it was opened. */
+export const misShareViews = pgTable(
+  'mis_share_views',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    linkId: uuid('link_id')
+      .notNull()
+      .references(() => misShareLinks.id, { onDelete: 'cascade' }),
+    viewedAt: timestamp('viewed_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    linkIdx: index('mis_share_views_link_idx').on(t.linkId, t.viewedAt),
   }),
 );

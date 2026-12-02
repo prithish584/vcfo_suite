@@ -3,11 +3,11 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { useDraftMonth, useSnapshotInCurrency } from '@/hooks/use-mis';
+import { useDraftMonth } from '@/hooks/use-mis';
 import { useMisViews } from '@/hooks/use-mis-views';
 import { sectionModel } from '@/lib/mis/section-views';
 import { exportQuery, isSectionKey, isViewOf, DEFAULT_VIEWS, type MisSectionKey, type MisViews } from '@/lib/mis/views';
-import { MisHeader } from './dashboard/DashboardTab';
+import { MisHeader } from './MisHeader';
 import { monthLabel } from './format';
 import { SectionPanel } from './dashboard/SectionPanel';
 
@@ -28,7 +28,7 @@ export function MisViewPage() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const { views, charts, currency, setView, setChart, setCurrency } = useMisViews();
+  const { views, charts, setView, setChart } = useMisViews();
   const bookId = params.get('book');
   const month = MONTH_RE.test(params.get('month') ?? '') ? (params.get('month') as string) : null;
   const sectionParam = params.get('section');
@@ -36,13 +36,12 @@ export function MisViewPage() {
   const viewParam = params.get('view');
   const view = (isViewOf(section, viewParam) ? viewParam : views[section]) as MisViews[typeof section];
   const draft = useDraftMonth(bookId && month ? bookId : null, month ?? '2000-01');
-  const shown = useSnapshotInCurrency(bookId, month ?? '2000-01', draft.data?.snapshot, currency);
 
   if (!bookId || !month) return <EmptyState className="m-6" title="This link is missing the client or the month. Open the MIS page and use Expand again." />;
   if (draft.isLoading) return <div className="p-4 md:p-6" />;
   if (draft.isError || !draft.data) return <EmptyState className="m-6" title="This MIS could not be opened. You may not have access to it." />;
 
-  const snap = shown.snapshot ?? draft.data.snapshot;
+  const snap = draft.data.snapshot;
   const onView = (v: string) => {
     setView(section, v as never);
     const next = new URLSearchParams(params.toString());
@@ -50,32 +49,33 @@ export function MisViewPage() {
     router.replace(`${pathname}?${next.toString()}`);
   };
   const versionId = draft.data.publishedVersionId;
-  const query = exportQuery({ ...DEFAULT_VIEWS, ...views, [section]: view } as MisViews, charts, currency);
+  const query = exportQuery({ ...DEFAULT_VIEWS, ...views, [section]: view } as MisViews, charts);
   const href = (kind: 'pdf' | 'report') => `/api/mis/books/${bookId}/export?kind=${kind}&version=${versionId}&${query}`;
 
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6 print:p-0">
-      <MisHeader snapshot={snap} currency={currency} onCurrency={setCurrency} fxProblem={shown.loading ? 'Loading the US dollar rates…' : shown.fxProblem} />
-      <div className="flex flex-wrap items-center gap-2 print:hidden">
-        <span className="text-[13px] text-ink-muted">
-          {draft.data.publishedVersionId ? 'Published' : 'Draft'} · {monthLabel(snap.month)}
-        </span>
-        {versionId ? (
-          <>
-            <Button asChild variant="quiet" size="sm">
-              <a href={href('pdf')}>PDF</a>
-            </Button>
-            <Button asChild variant="quiet" size="sm">
-              <a href={href('report')}>Excel</a>
-            </Button>
-          </>
-        ) : (
-          <span className="self-center text-[12.5px] text-ink-muted">Export the month on the MIS page to download PDF or Excel.</span>
-        )}
-        <Button variant="quiet" size="sm" onClick={() => window.print()}>
-          Print
-        </Button>
-      </div>
+      <MisHeader orgName={snap.orgName} month={snap.month} ytd={snap.ytd}>
+        <div className="flex w-full flex-wrap items-center gap-2 print:hidden">
+          <span className="text-[13px] text-ink-muted">
+            {draft.data.publishedVersionId ? 'Published' : 'Draft'} · {monthLabel(snap.month)}
+          </span>
+          {versionId ? (
+            <>
+              <Button asChild variant="quiet" size="sm">
+                <a href={href('pdf')}>PDF</a>
+              </Button>
+              <Button asChild variant="quiet" size="sm">
+                <a href={href('report')}>Excel</a>
+              </Button>
+            </>
+          ) : (
+            <span className="self-center text-[12.5px] text-ink-muted">Export the month on the MIS page to download PDF or Excel.</span>
+          )}
+          <Button variant="quiet" size="sm" onClick={() => window.print()}>
+            Print
+          </Button>
+        </div>
+      </MisHeader>
       {draft.data.uploads.tb ? (
         <SectionPanel model={sectionModel(snap, section, view, charts[section])} section={section} view={view} onView={onView} onChart={(k) => setChart(section, k)} large />
       ) : (
