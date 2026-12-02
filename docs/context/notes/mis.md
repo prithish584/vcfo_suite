@@ -116,6 +116,12 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
 - Full names are set once in the **Service lines** dialog on the Employees tab (managers); codes of saved lines cannot be changed, because lines are saved by code.
 - The **Service line needed** card lists every active person with no line, with a guess from the sheet's category; Save all writes each line from the month on screen.
 
+## Share link for seniors
+
+- **Share link** on the MIS header (`src/views/mis/ShareLinkButton.tsx`) makes a read-only link to the month's exported MIS: `/mis/s/<token>` (owner, 2 Dec 2026: anyone with the link; one link per month; view and download only; the user passes it on to their seniors). It is off until the month is published.
+- The page (`app/mis/s/[token]/page.tsx`, `src/views/mis/shared/SharedMisView.tsx`) shows the header, KPI tiles, the three sections with Chart view and Chart type (kept in the visitor's own browser), Full table (`?expand=`) and the CFO notes, with Download PDF and Excel drawn in the visitor's choices (`GET /api/public/mis/:token/export`). Never per-person pay. `/mis` is not in the proxy matcher, so it needs no sign-in.
+- Links live in `mis_share_links` (migration `0078_mis_share_links`, additive) with each opening in `mis_share_views`; `src/db/repositories/mis/share.ts`. Anyone who can open the book may make, renew (the old link stops) or stop the link; a link lasts 90 days and always shows the month's latest published version.
+
 ## The Excel report and the PDF
 
 - Both follow the seniors' reference, not the app's design system (owner, 2 Dec 2026): navy section bands with an SBC orange accent, the logos, the five KPI tiles, the three sections side by side and the CFO notes strip. Colours: `src/lib/mis/report/brand.ts`.

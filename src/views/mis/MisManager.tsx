@@ -19,6 +19,7 @@ import { SalariesTab } from './salaries/SalariesTab';
 import type { StagedUploadDto } from '@/lib/mis/wire';
 import { MisHeader } from './MisHeader';
 import { PublishBar } from './PublishBar';
+import { ShareLinkButton } from './ShareLinkButton';
 import { UploadMenu } from './uploads/UploadMenu';
 import { TeamDialog } from './team/TeamDialog';
 import { DeleteBookDialog } from './DeleteBookDialog';
@@ -105,6 +106,7 @@ export function MisManager({ shellBase }: { shellBase: string }) {
         />
         {bookId ? <UploadMenu bookId={bookId} month={month} onStaged={onStaged} /> : null}
         {bookId ? <PublishBar bookId={bookId} month={month} /> : status}
+        {bookId ? <ShareLinkButton bookId={bookId} month={month} /> : null}
         {books.data?.managesTeam ? (
           <>
             <Button variant="quiet" size="sm" className="ml-auto" onClick={() => setTeam(true)}>

@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TimesheetColumnKind } from '@/lib/mis/model';
 import type { MisSnapshot } from '@/lib/mis/model';
 import type { EmailRecipient, NoteCategory, NoteFlag } from '@/lib/mis/model';
+import type { ShareLinkDto } from '@/lib/mis/wire';
 import type { BookDto, DraftMonthDto, EmployeeDto, NoteDto, NotesJobDto, SendDto, SetupDto, StagedUploadDto, UploadDto, VersionSummaryDto } from '@/lib/mis/wire';
 
 const ERROR_TEXT: Record<string, string> = {
@@ -18,6 +19,7 @@ const ERROR_TEXT: Record<string, string> = {
   admin_only: 'Only an admin can do this.',
   bad_source: 'Choose whether the file is an entomo upload or a Zoho export.',
   bad_month: 'Pick a month.',
+  not_published: 'Export this month first: a share link shows the exported (published) MIS.',
   file_required: 'Choose a file.',
   too_large: 'The file is over 10 MB.',
   bad_kind: 'Choose a trial balance, a timesheet or a sales file.',
@@ -96,6 +98,7 @@ export const misKeys = {
   version: (id: string) => ['mis', 'version', id] as const,
   notes: (bookId: string, month: string) => ['mis', 'notes', bookId, month] as const,
   sends: (bookId: string) => ['mis', 'sends', bookId] as const,
+  share: (bookId: string, month: string) => ['mis', 'share', bookId, month] as const,
 };
 
 /** The Sent tab, and the recipients of the last successful send for "Same as last time". */
@@ -199,6 +202,17 @@ export function useDraftMonth(bookId: string | null, month: string) {
     enabled: Boolean(bookId),
     queryFn: () => misCall<DraftMonthDto>(`/api/mis/books/${bookId}?month=${month}`),
   });
+}
+
+/** The month's share link for the user's seniors (src/db/repositories/mis/share.ts): read, make anew, stop. */
+export function useShareLink(bookId: string, month: string, enabled = true) {
+  const qc = useQueryClient();
+  const key = misKeys.share(bookId, month);
+  const url = `/api/mis/books/${bookId}/months/${month}/share`;
+  const link = useQuery({ queryKey: key, enabled, queryFn: () => misCall<{ link: ShareLinkDto | null }>(url) });
+  const create = useMutation({ mutationFn: () => misCall<{ link: ShareLinkDto }>(url, json('POST')), onSuccess: () => qc.invalidateQueries({ queryKey: key }) });
+  const revoke = useMutation({ mutationFn: () => misCall(url, json('DELETE')), onSuccess: () => qc.invalidateQueries({ queryKey: key }) });
+  return { link, create, revoke };
 }
 
 export function useMisSetup(bookId: string | null) {
