@@ -65,7 +65,8 @@ function registerFonts() {
 /** The logos as PNG data URIs (react-pdf draws PNG and JPEG, not the app's WebP), read once. */
 const logos: { sbc?: string; vcfo?: string } = {};
 function logo(which: 'sbc' | 'vcfo'): string {
-  logos[which] ??= `data:image/png;base64,${readFileSync(path.join(process.cwd(), 'public', ...(which === 'sbc' ? ['sbc-logo-light.png'] : ['client-portal', 'vcfo-logo-on-white.png']))).toString('base64')}`;
+  logos[which] ??=
+    `data:image/png;base64,${readFileSync(path.join(process.cwd(), 'public', ...(which === 'sbc' ? ['sbc-logo-light.png'] : ['client-portal', 'vcfo-logo-on-white.png']))).toString('base64')}`;
   return logos[which]!;
 }
 
@@ -80,7 +81,7 @@ const CHART_H = 138;
 const MAX_ROWS = 8;
 /** The appendix: two view blocks side by side, each with a shorter chart and table. */
 const CELL_W = Math.floor((INNER - GAP) / 2);
-const APPX_CHART_H = 112;
+const APPX_CHART_H = 104;
 const APPX_ROWS = 6;
 
 /** The named destination of a view block on the appendix pages, and of page 1's header. */
@@ -111,14 +112,7 @@ const tone = (n: number) => hexOf(seriesColour(n));
 
 /** Text the embedded font can draw: Roboto has ₹ and −, not the arrows an AI note may carry. */
 export function pdfText(s: string): string {
-  return s
-    .replace(/▲/g, '+')
-    .replace(/▼/g, '-')
-    .replace(/→/g, '->')
-    .replace(/▸/g, '›')
-    .replace(/≈/g, '~')
-    .replace(/≥/g, '>=')
-    .replace(/≤/g, '<=');
+  return s.replace(/▲/g, '+').replace(/▼/g, '-').replace(/→/g, '->').replace(/▸/g, '›').replace(/≈/g, '~').replace(/≥/g, '>=').replace(/≤/g, '<=');
 }
 
 function clip(label: string, chars: number): string {
@@ -332,7 +326,14 @@ function LineChart({ points, width, format, money, h: chartH = CHART_H }: { poin
           ),
         )}
         {points.map((p, i) => (
-          <SvgText key={`l${i}`} x={i === 0 && n > 1 ? pad.l : i === n - 1 && n > 1 ? x(i) + inset : x(i)} y={h - 3} fontSize={5} fill={C.ink} textAnchor={i === 0 && n > 1 ? 'start' : i === n - 1 && n > 1 ? 'end' : 'middle'}>
+          <SvgText
+            key={`l${i}`}
+            x={i === 0 && n > 1 ? pad.l : i === n - 1 && n > 1 ? x(i) + inset : x(i)}
+            y={h - 3}
+            fontSize={5}
+            fill={C.ink}
+            textAnchor={i === 0 && n > 1 ? 'start' : i === n - 1 && n > 1 ? 'end' : 'middle'}
+          >
             {clip(p.label, chars)}
           </SvgText>
         ))}
@@ -352,9 +353,7 @@ function ViewChart({ m, width, money, h = CHART_H }: { m: SectionModel; width: n
     ]);
     return <BarChart items={items} width={width} format="money" money={money} h={h} />;
   }
-  const points = c.plain
-    ? c.steps.map((st, i) => ({ label: st.label, value: st.value, delta: i ? st.value - c.steps[i - 1].value : 0, kind: 'delta' as const }))
-    : profitLine(c.steps).points;
+  const points = c.plain ? c.steps.map((st, i) => ({ label: st.label, value: st.value, delta: i ? st.value - c.steps[i - 1].value : 0, kind: 'delta' as const })) : profitLine(c.steps).points;
   return <LineChart points={points} width={width} format={c.format ?? 'money'} money={money} h={h} />;
 }
 
@@ -413,7 +412,10 @@ function Table({ m, money, max = MAX_ROWS, oneLine = false }: { m: SectionModel;
       {rows.map((r, n) => (
         <View key={n} style={[s.tr, r.kind === 'total' ? s.total : r.kind === 'subtotal' ? s.sub : r.kind === 'rest' ? s.rest : n % 2 ? { backgroundColor: C.rowAlt } : {}]} wrap={false}>
           {r.cells.map((c, i) => (
-            <Text key={i} style={[i ? (c.format === 'text' ? [s.num, { textAlign: 'left' as const }] : s.num) : name, typeof c.value === 'number' && c.value < -0.005 && c.format !== 'text' ? s.neg : {}]}>
+            <Text
+              key={i}
+              style={[i ? (c.format === 'text' ? [s.num, { textAlign: 'left' as const }] : s.num) : name, typeof c.value === 'number' && c.value < -0.005 && c.format !== 'text' ? s.neg : {}]}
+            >
               {cellText(c, money)}
             </Text>
           ))}

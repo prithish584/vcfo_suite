@@ -19,20 +19,47 @@ const snap = (over: Partial<MisSnapshot> = {}) =>
     currency: 'INR',
     serviceLines: [],
     statement: {
-      revenue: 4526384.37, direct: 1300000, directOverheads: 0, corporateOverheads: 600000, unallocatedOverheads: 0, ebitda: 2626384.37, ebitdaPct: 0.58,
-      otherIncome: 40000, depreciation: 40000, interest: 20000, pbt: 2606384.37, tax: 650000, pat: 1956384.37, cashClosing: 19000000, heads: [], unmapped: [],
+      revenue: 4526384.37,
+      direct: 1300000,
+      directOverheads: 0,
+      corporateOverheads: 600000,
+      unallocatedOverheads: 0,
+      ebitda: 2626384.37,
+      ebitdaPct: 0.58,
+      otherIncome: 40000,
+      depreciation: 40000,
+      interest: 20000,
+      pbt: 2606384.37,
+      tax: 650000,
+      pat: 1956384.37,
+      cashClosing: 19000000,
+      heads: [],
+      unmapped: [],
       lines: [
         { serviceLineId: 'ta', code: 'TA', name: 'Talent Acquisition', revenue: 2526384.37, direct: 700000, directOverheads: 0, allocatedOverheads: 300000, ebitda: 1526384.37, ebitdaPct: 0.604 },
         { serviceLineId: 'adv', code: 'ADV', name: 'Advisory', revenue: 2000000, direct: 600000, directOverheads: 0, allocatedOverheads: 300000, ebitda: 1100000, ebitdaPct: 0.55 },
       ],
     },
-    kpis: { revenue: 4526384.37, ebitda: 2626384.37, ebitdaPct: 0.58, pat: 1956384.37, cashClosing: 19000000, previous: { revenue: 4000000, ebitda: 2600000, ebitdaPct: 0.65, pat: 2000000, cashClosing: 19000000 } },
+    kpis: {
+      revenue: 4526384.37,
+      ebitda: 2626384.37,
+      ebitdaPct: 0.58,
+      pat: 1956384.37,
+      cashClosing: 19000000,
+      previous: { revenue: 4000000, ebitda: 2600000, ebitdaPct: 0.65, pat: 2000000, cashClosing: 19000000 },
+    },
     salary: null,
     checks: [],
     clients: {
       source: 'zoho',
       revenue: 4526384.37,
-      rows: Array.from({ length: 11 }, (_, i) => ({ customer: `Client number ${i + 1} Private Limited`, revenue: 900000 - i * 70000, hours: 120 - i * 5, cost: 300000 - i * 20000, margin: 600000 - i * 50000 })),
+      rows: Array.from({ length: 11 }, (_, i) => ({
+        customer: `Client number ${i + 1} Private Limited`,
+        revenue: 900000 - i * 70000,
+        hours: 120 - i * 5,
+        cost: 300000 - i * 20000,
+        margin: 600000 - i * 50000,
+      })),
     },
     previousPnl: { revenue: 4000000, direct: 1200000, overheads: 600000, ebitda: 2200000, otherIncome: 30000, depInt: 60000, tax: 550000, pat: 1620000 },
     notes: [
@@ -93,7 +120,15 @@ describe('misReportPdf', () => {
     const bytes = await misReportPdf(
       snap({
         clients: undefined,
-        salary: { employees: 2, gross: 500000, hours: 300, billableHours: 250, unallocated: 0, byLine: {}, customers: [{ customer: 'Client One', kind: 'customer', hours: 200, cost: 300000, byLine: {} }] },
+        salary: {
+          employees: 2,
+          gross: 500000,
+          hours: 300,
+          billableHours: 250,
+          unallocated: 0,
+          byLine: {},
+          customers: [{ customer: 'Client One', kind: 'customer', hours: 200, cost: 300000, byLine: {} }],
+        },
       } as Partial<MisSnapshot>),
     );
     expect(isPdf(bytes)).toBe(true);
@@ -115,13 +150,36 @@ describe('PDF helpers', () => {
   });
 
   it('keeps a long table on the page by adding the rest up as Others, so the total still matches', () => {
-    const row = (name: string, v: number) => ({ cells: [{ value: name, format: 'text' as const }, { value: v, format: 'money' as const }] });
-    const m = { rows: [...Array.from({ length: 12 }, (_, i) => row(`Client ${i + 1}`, 100 + i)), { kind: 'total' as const, cells: [{ value: 'Total', format: 'text' as const }, { value: 1266, format: 'money' as const }] }] } as unknown as SectionModel;
+    const row = (name: string, v: number) => ({
+      cells: [
+        { value: name, format: 'text' as const },
+        { value: v, format: 'money' as const },
+      ],
+    });
+    const m = {
+      rows: [
+        ...Array.from({ length: 12 }, (_, i) => row(`Client ${i + 1}`, 100 + i)),
+        {
+          kind: 'total' as const,
+          cells: [
+            { value: 'Total', format: 'text' as const },
+            { value: 1266, format: 'money' as const },
+          ],
+        },
+      ],
+    } as unknown as SectionModel;
     const { rows, more } = capRows(m, 8);
     expect(more).toBe(0);
     expect(rows.map((r) => r.cells[0].value)).toEqual(['Client 1', 'Client 2', 'Client 3', 'Client 4', 'Client 5', 'Client 6', 'Client 7', 'Others (5)', 'Total']);
     expect(rows[7].cells[1].value).toBe(107 + 108 + 109 + 110 + 111);
-    const pctRows = { rows: Array.from({ length: 12 }, (_, i) => ({ cells: [{ value: `L${i}`, format: 'text' }, { value: 0.5, format: 'pct' }] })) } as unknown as SectionModel;
+    const pctRows = {
+      rows: Array.from({ length: 12 }, (_, i) => ({
+        cells: [
+          { value: `L${i}`, format: 'text' },
+          { value: 0.5, format: 'pct' },
+        ],
+      })),
+    } as unknown as SectionModel;
     expect(capRows(pctRows, 8)).toMatchObject({ more: 4 });
   });
 });
