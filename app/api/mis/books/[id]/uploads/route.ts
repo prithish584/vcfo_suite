@@ -17,12 +17,12 @@ import { excelFilesInZip, isPlainZip, ZipImportError } from '@/lib/mis/uploads/u
  *      two on its own is 400 `need_timesheet_file` (a pay register came alone) or `need_pay_register`
  *      (a day-by-day timesheet came alone). The pair is also refused with 400 `month_required` (no
  *      month given and none readable) and `no_hours_in_month` (no timesheet entry in that month).
- *      One zip may be sent as `file` in place of the files themselves (at most 40 MB, 12 Excel or CSV
+ *      One zip may be sent as `file` in place of the files themselves (at most 40 MB, 80 Excel or CSV
  *      files inside), from the `accounts` or the `timesheet` import alike: each file inside is staged as
  *      what it is (trial balance, client sales, or the entomo salaries and hours), and the answer is
  *      the first staged upload with the others in `others` and the files left out in `skipped`. Two
  *      `accounts` files sent as `file` and `file2` are sorted the same way. A zip is refused with 400
- *      `bad_zip`, `empty_zip`, `zip_too_large` or `too_many_files`.
+ *      `bad_zip`, `empty_zip`, `zip_too_large` or `zip_too_many_files`.
  */
 /** The largest zip accepted; its Excel files are still limited one by one, and in total once opened. */
 const MAX_ZIP_BYTES = 40 * 1024 * 1024;

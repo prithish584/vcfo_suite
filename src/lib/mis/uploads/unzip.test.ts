@@ -38,7 +38,10 @@ describe('excelFilesInZip', () => {
   it('refuses a zip with no Excel file, too many of them, or bytes that are not a zip', () => {
     expect(codeOf(() => excelFilesInZip(zipSync({ 'readme.txt': strToU8('r') })))).toBe('empty_zip');
     const many = Object.fromEntries(Array.from({ length: MAX_ZIP_FILES + 1 }, (_, i) => [`f${i}.xlsx`, strToU8('x')]));
-    expect(codeOf(() => excelFilesInZip(zipSync(many)))).toBe('too_many_files');
+    expect(codeOf(() => excelFilesInZip(zipSync(many)))).toBe('zip_too_many_files');
+    // A month of Zoho cost-centre P&L files (one per client) fits.
+    const month = Object.fromEntries(Array.from({ length: 29 }, (_, i) => [`Profit and Loss - Client ${i} - Oct 2026.xlsx`, strToU8('x')]));
+    expect(excelFilesInZip(zipSync(month))).toHaveLength(29);
     expect(codeOf(() => excelFilesInZip(strToU8('not a zip')))).toBe('bad_zip');
   });
 });

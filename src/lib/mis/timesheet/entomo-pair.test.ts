@@ -129,10 +129,10 @@ const timesheetLog = (rows = logRows) => workbook([{ name: 'Timesheet Comprehens
 
 const PAY_NAME = 'Sample_Pay_Register_Oct-26.xlsx';
 const LOG_NAME = 'Timesheet Comprehensive.xlsx';
-const pair = async (opts: { month?: string } = {}, pay = payRegister(), log = timesheetLog()) =>
+const pair = async (opts: { month?: string } = {}, pay = payRegister(), log = timesheetLog(), payName = PAY_NAME) =>
   parseEntomoPair(
     [
-      { name: PAY_NAME, bytes: await pay },
+      { name: payName, bytes: await pay },
       { name: LOG_NAME, bytes: await log },
     ],
     opts,
@@ -217,7 +217,7 @@ describe('parseEntomoPair', () => {
     expect(out.rows[4]).toMatchObject({ kind: 'fte', gross: null, rawCode: 'con007', timesheetHours: 5 });
   });
 
-  it('takes the month from the dates above the heading, then the file name, then the busiest month', async () => {
+  it('takes the month from the dates above the heading, then the file name, then the month on screen, then the busiest month', async () => {
     expect((await pair()).month).toBe('2026-10');
     const noDates = payRegister({ dates: false });
     const files = async (payName: string) => [
@@ -227,6 +227,12 @@ describe('parseEntomoPair', () => {
     expect((await parseEntomoPair(await files('Sample_Pay_Register_Sep-26.xlsx'))).month).toBe('2026-09');
     expect((await parseEntomoPair(await files('register.xlsx'))).month).toBe('2026-10');
     expect((await parseEntomoPair(await files('register.xlsx'), { month: '2026-11' })).month).toBe('2026-11');
+  });
+
+  it("keeps the register's own month when another month is on screen (October files opened under November)", async () => {
+    const out = await pair({ month: '2026-11' });
+    expect(out.month).toBe('2026-10');
+    expect(out.rows.reduce((s, r) => s + (r.timesheetHours ?? 0), 0)).toBe(31.75);
   });
 
   it('reads month names in file names', () => {
@@ -240,7 +246,8 @@ describe('parseEntomoPair', () => {
     const out = await pair();
     expect(out.outsideMonth).toBe(2);
     expect(out.rows.reduce((s, r) => s + (r.timesheetHours ?? 0), 0)).toBe(31.75);
-    const nov = await pair({ month: '2026-11' });
+    // A register that does not say its month takes the month on screen.
+    const nov = await pair({ month: '2026-11' }, payRegister({ dates: false }), timesheetLog(), 'register.xlsx');
     expect(nov.outsideMonth).toBe(9);
     expect(nov.rows.find((r) => r.rawName === 'Dev Shah')).toMatchObject({ timesheetHours: 5, hours: { 'Client Two': 5 } });
     expect(nov.columns).toEqual(['Client Two']);
@@ -299,7 +306,8 @@ describe('parseEntomoPair', () => {
     expect(await codeOf(parseEntomoPair([emptyPay, emptyLog]))).toBe('month_required');
     expect(await codeOf(parseEntomoPair([emptyPay, log], { month: '2026-12' }))).toBe('no_hours_in_month');
     // People in the pay register are enough: the month then simply has no hours yet.
-    const quiet = await parseEntomoPair([pay, log], { month: '2026-12' });
+    const undated = { name: 'register.xlsx', bytes: await payRegister({ dates: false }) };
+    const quiet = await parseEntomoPair([undated, log], { month: '2026-12' });
     expect(quiet.rows.every((r) => r.timesheetHours === null)).toBe(true);
     expect(quiet.columns).toEqual([]);
   });

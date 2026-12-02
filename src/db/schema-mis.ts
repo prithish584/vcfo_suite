@@ -194,6 +194,8 @@ export type MisUploadStats = {
   revenueSource?: 'tally' | 'zoho';
   parties?: Array<{ name: string; revenue: number }>;
   total?: number;
+  /** Zoho Books Profit and Loss by cost centre: each cost centre's own costs (salaries, legal and so on charged to it). Kept for client EBITDA; not used by the dashboard yet. */
+  partyCosts?: Array<{ name: string; cost: number }>;
   /** Timesheet from a pay register and a day-by-day timesheet: the two file names, and the hours counted from entries not yet approved. */
   files?: string[];
   draft?: { entries: number; hours: number };

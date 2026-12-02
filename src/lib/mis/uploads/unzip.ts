@@ -13,15 +13,19 @@ import { unzipSync } from 'fflate';
  */
 
 export class ZipImportError extends Error {
-  constructor(readonly code: 'bad_zip' | 'empty_zip' | 'zip_too_large' | 'too_many_files') {
+  constructor(readonly code: 'bad_zip' | 'empty_zip' | 'zip_too_large' | 'zip_too_many_files') {
     super(code);
   }
 }
 
 export type ZippedFile = { fileName: string; bytes: Uint8Array };
 
-/** How many Excel files a zip may hold, and how large they may be once opened, in total. */
-export const MAX_ZIP_FILES = 12;
+/**
+ * How many Excel files a zip may hold, and how large they may be once opened, in total. Zoho Books
+ * exports "Profit and Loss" one file per cost centre (client), so a month can be 30 files or more
+ * (owner, 2 Dec 2026: a 29-file zip was refused at the old limit of 12).
+ */
+export const MAX_ZIP_FILES = 80;
 export const MAX_UNZIPPED_BYTES = 80 * 1024 * 1024;
 
 const isZipBytes = (b: Uint8Array) => b.length > 3 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04;
@@ -58,7 +62,7 @@ export function excelFilesInZip(bytes: Uint8Array): ZippedFile[] {
         if (f.name.endsWith('/') || isHidden(f.name) || !isExcelName(f.name)) return false;
         count++;
         total += f.originalSize;
-        if (count > MAX_ZIP_FILES) throw new ZipImportError('too_many_files');
+        if (count > MAX_ZIP_FILES) throw new ZipImportError('zip_too_many_files');
         if (total > MAX_UNZIPPED_BYTES) throw new ZipImportError('zip_too_large');
         return true;
       },

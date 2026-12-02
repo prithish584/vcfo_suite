@@ -6,7 +6,9 @@ import type { AuthContext } from '@/auth/guards';
 import { ledgerKey } from '@/lib/mis/model';
 import { parseTallyTrialBalance, TbImportError } from '@/lib/mis/tb/parse-tally-tb';
 import { matchTimesheet } from '@/lib/mis/timesheet/match';
+import { zipSync } from 'fflate';
 import { parseClientRevenue, SalesImportError } from '@/lib/mis/sales/parse-client-revenue';
+import { readCostCentrePl, type CostCentrePl } from '@/lib/mis/sales/parse-cost-centre-pl';
 import { periodDates } from '@/lib/mis/tb/parse-tally-tb';
 import { detectEntomoFile, parseEntomoPair, type EntomoPair } from '@/lib/mis/timesheet/entomo-pair';
 import { stageSortedFiles, type SkippedFile } from '@/lib/mis/uploads/sort-files';
@@ -144,7 +146,7 @@ export async function stageTimesheetUpload(
   const { book } = await scopedBook(ctx, bookId);
   const files: TimesheetUploadFile[] = file.files?.length ? file.files : file.bytes ? [{ fileName: file.fileName ?? 'timesheet.xlsx', bytes: file.bytes }] : [];
   if (files.length === 0) throw invalid('file_required');
-  if (files.length > MAX_ZIP_FILES) throw invalid('too_many_files');
+  if (files.length > MAX_ZIP_FILES) throw invalid('zip_too_many_files');
   for (const f of files) checkFile(f.bytes);
   let t: EntomoTimesheet;
   let draft: MisUploadStats['draft'];
@@ -228,8 +230,9 @@ export async function stageSalesUpload(ctx: AuthContext, bookId: string, file: {
     if (e instanceof SalesImportError) throw invalid(e.code);
     throw e;
   }
+  // The period printed in the file wins over the month on screen, as it does for the entomo files.
   const periodMonth = sales.periodText ? periodDates(sales.periodText).to?.slice(0, 7) : undefined;
-  const month = file.month ?? periodMonth;
+  const month = periodMonth ?? file.month;
   if (!month || !MONTH.test(month)) throw invalid('month_required');
   const m = await ensureMonth(book.id, month);
   const id = crypto.randomUUID();
@@ -251,6 +254,75 @@ export async function stageSalesUpload(ctx: AuthContext, bookId: string, file: {
   );
   return { upload, month };
 }
+
+/**
+ * Stages Zoho Books "Profit and Loss" files run per cost centre (one per client) as the month's
+ * client revenue (owner, 2 Dec 2026). The files of one month become ONE sales upload: each cost
+ * centre is a client, its revenue the Operating Income added up from the account rows, and its own
+ * costs are kept beside it in `partyCosts`. A cost centre with costs only (the firm-wide one) is
+ * named in a warning. Files for other months are staged as their own upload, one per month. The
+ * files are stored together as one zip.
+ */
+export async function stageCostCentreSales(
+  ctx: AuthContext,
+  bookId: string,
+  files: Array<{ fileName: string; bytes: Uint8Array; pl: CostCentrePl }>,
+  screenMonth?: string,
+): Promise<StagedUpload[]> {
+  const { book } = await scopedBook(ctx, bookId);
+  const byMonth = new Map<string, typeof files>();
+  for (const f of files) {
+    const month = f.pl.month ?? screenMonth;
+    if (!month || !MONTH.test(month)) throw invalid('month_required');
+    byMonth.set(month, [...(byMonth.get(month) ?? []), f]);
+  }
+  const out: StagedUpload[] = [];
+  for (const [month, group] of [...byMonth].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const revenue = new Map<string, number>();
+    const costs = new Map<string, number>();
+    for (const { pl } of group) {
+      revenue.set(pl.costCentre, paiseOf((revenue.get(pl.costCentre) ?? 0) + pl.revenue));
+      costs.set(pl.costCentre, paiseOf((costs.get(pl.costCentre) ?? 0) + pl.cost));
+    }
+    const parties = [...revenue].filter(([, r]) => r !== 0).map(([name, r]) => ({ name, revenue: r })).sort((a, b) => b.revenue - a.revenue);
+    if (!parties.length) throw invalid('no_rows');
+    const costsOnly = [...revenue].filter(([, r]) => r === 0).map(([name]) => name);
+    const warnings = costsOnly.length ? [`No income in ${costsOnly.length} cost ${costsOnly.length === 1 ? 'centre' : 'centres'} (costs only): ${costsOnly.join(', ')}.`] : [];
+    const m = await ensureMonth(book.id, month);
+    const id = crypto.randomUUID();
+    const one = group.length === 1;
+    const stats: MisUploadStats = {
+      rows: group.length,
+      periodText: group[0].pl.periodText,
+      sheetName: null,
+      revenueSource: 'zoho',
+      parties,
+      partyCosts: [...costs].map(([name, cost]) => ({ name, cost })),
+      total: paiseOf(parties.reduce((t, p) => t + p.revenue, 0)),
+      warnings,
+      source: 'zoho',
+    };
+    const upload = await insertUpload(
+      {
+        id,
+        bookId: book.id,
+        monthId: m.id,
+        kind: 'sales',
+        fileName: (one ? group[0].fileName : `Zoho Books P&L by cost centre (${group.length} files)`).slice(0, 200),
+        storageKey: storageKey(book.id, month, id, one ? 'xlsx' : 'zip'),
+        sheetName: null,
+        stats,
+        uploadedBy: ctx.userId,
+      },
+      one ? group[0].bytes : zipSync(Object.fromEntries(group.map((f) => [f.fileName, f.bytes]))),
+      one ? XLSX_TYPE : 'application/zip',
+    );
+    out.push({ upload, month });
+  }
+  return out;
+}
+
+const paiseOf = (n: number) => Math.round(n * 100) / 100;
 
 /** The upload, if and only if the caller may edit its book; anything else reads as not found. */
 export async function scopedUpload(ctx: AuthContext, uploadId: string): Promise<UploadRow> {
@@ -318,6 +390,8 @@ export async function stageAccountsUpload(ctx: AuthContext, bookId: string, file
   } catch (e) {
     if (!notThis(e, ['not_sales_file', 'not_xlsx', 'no_rows'])) throw e;
   }
+  const pl = await readCostCentrePl(file.bytes);
+  if (pl) return (await stageCostCentreSales(ctx, bookId, [{ fileName: file.fileName, bytes: file.bytes, pl }], file.month))[0];
   throw invalid((await looksLikeZohoTrialBalance(file.bytes)) ? 'zoho_tb_not_supported' : 'not_accounts_file');
 }
 
@@ -333,14 +407,27 @@ export type StagedBatch = { staged: StagedUpload[]; skipped: SkippedFile[] };
 export async function stageMonthFiles(ctx: AuthContext, bookId: string, input: { files: TimesheetUploadFile[]; month?: string }): Promise<StagedBatch> {
   await scopedBook(ctx, bookId);
   if (input.files.length === 0) throw invalid('file_required');
-  if (input.files.length > MAX_ZIP_FILES) throw invalid('too_many_files');
-  const out = await stageSortedFiles<StagedUpload>(input.files, {
+  if (input.files.length > MAX_ZIP_FILES) throw invalid('zip_too_many_files');
+  // Zoho cost-centre P&L files (one per client) are staged together as one client-revenue upload;
+  // every other file is sorted file by file.
+  const plFiles: Array<{ fileName: string; bytes: Uint8Array; pl: CostCentrePl }> = [];
+  const rest: TimesheetUploadFile[] = [];
+  for (const f of input.files) {
+    const pl = await readCostCentrePl(f.bytes);
+    if (pl) plFiles.push({ ...f, pl });
+    else rest.push(f);
+  }
+  const fromPl = plFiles.length ? await stageCostCentreSales(ctx, bookId, plFiles, input.month) : [];
+  if (!rest.length) return { staged: fromPl, skipped: [] };
+  const out = await stageSortedFiles<StagedUpload>(rest, {
     isEntomo: async (f) => (await detectEntomoFile(f.bytes)) !== null,
     stageAccounts: (f) => stageAccountsUpload(ctx, bookId, { fileName: f.fileName, bytes: f.bytes, month: input.month }),
     stageTimesheet: (files) => stageTimesheetUpload(ctx, bookId, { files, month: input.month }),
     refusalCode: (e) => (e instanceof MisError && e.status === 400 ? e.code : null),
     kindOf: (staged) => staged.upload.kind,
   });
-  if (out.staged.length === 0) throw invalid(out.firstRefusal ?? 'not_accounts_file');
-  return { staged: out.staged, skipped: out.skipped };
+  const order: Record<string, number> = { tb: 0, sales: 1, timesheet: 2 };
+  const staged = [...out.staged, ...fromPl].sort((a, b) => (order[a.upload.kind] ?? 9) - (order[b.upload.kind] ?? 9));
+  if (staged.length === 0) throw invalid(out.firstRefusal ?? 'not_accounts_file');
+  return { staged, skipped: out.skipped };
 }
