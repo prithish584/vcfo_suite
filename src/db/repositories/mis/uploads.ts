@@ -17,7 +17,7 @@ import { parseEntomoTimesheet, TimesheetImportError, type EntomoTimesheet } from
 import { putObject } from '@/storage/s3';
 import { columnsOf, masterOf } from './master';
 import { ledgerMapOf } from './setup';
-import { ensureMonth, invalid, MisError, MONTH, notFound, scopedBook, UUID } from './shared';
+import { ensureMonth, invalid, MisError, MONTH, notFound, scopedBook, UUID, type BookRow } from './shared';
 import { looksLikeZohoTrialBalance } from '@/lib/mis/tb/detect-zoho-tb';
 
 /**
@@ -234,25 +234,53 @@ export async function stageSalesUpload(ctx: AuthContext, bookId: string, file: {
   const periodMonth = sales.periodText ? periodDates(sales.periodText).to?.slice(0, 7) : undefined;
   const month = periodMonth ?? file.month;
   if (!month || !MONTH.test(month)) throw invalid('month_required');
-  const m = await ensureMonth(book.id, month);
-  const id = crypto.randomUUID();
   const csv = !/\.xlsx?$/i.test(file.fileName) && /\.csv$/i.test(file.fileName);
-  const stats: MisUploadStats = {
-    rows: sales.rows,
-    periodText: sales.periodText,
+  return stageSalesParties(ctx, book, {
+    month,
+    fileName: file.fileName,
     sheetName: sales.sheetName,
-    revenueSource: sales.source,
-    parties: sales.parties,
-    total: sales.total,
-    warnings: sales.warnings.slice(0, 20),
-    source: sales.source === 'zoho' ? 'zoho' : 'upload',
-  };
+    file: { bytes: file.bytes, ext: csv ? 'csv' : 'xlsx', contentType: csv ? 'text/csv' : XLSX_TYPE },
+    stats: {
+      rows: sales.rows,
+      periodText: sales.periodText,
+      sheetName: sales.sheetName,
+      revenueSource: sales.source,
+      parties: sales.parties,
+      total: sales.total,
+      warnings: sales.warnings.slice(0, 20),
+      source: sales.source === 'zoho' ? 'zoho' : 'upload',
+    },
+  });
+}
+
+/**
+ * Internal: the caller has scoped the book. Stages revenue per party as the month's client revenue
+ * (one `sales` upload, which waits for Apply like any other) and keeps `file` beside it in S3: the
+ * uploaded sales file, the zip of cost-centre files, or the JSON summary of a Sync from Zoho.
+ */
+export async function stageSalesParties(
+  ctx: AuthContext,
+  book: Pick<BookRow, 'id'>,
+  input: { month: string; fileName: string; sheetName?: string | null; file: { bytes: Uint8Array; ext: string; contentType: string }; stats: MisUploadStats },
+): Promise<StagedUpload> {
+  const m = await ensureMonth(book.id, input.month);
+  const id = crypto.randomUUID();
   const upload = await insertUpload(
-    { id, bookId: book.id, monthId: m.id, kind: 'sales', fileName: file.fileName.slice(0, 200), storageKey: storageKey(book.id, month, id, csv ? 'csv' : 'xlsx'), sheetName: sales.sheetName, stats, uploadedBy: ctx.userId },
-    file.bytes,
-    csv ? 'text/csv' : XLSX_TYPE,
+    {
+      id,
+      bookId: book.id,
+      monthId: m.id,
+      kind: 'sales',
+      fileName: input.fileName.slice(0, 200),
+      storageKey: storageKey(book.id, input.month, id, input.file.ext),
+      sheetName: input.sheetName ?? null,
+      stats: input.stats,
+      uploadedBy: ctx.userId,
+    },
+    input.file.bytes,
+    input.file.contentType,
   );
-  return { upload, month };
+  return { upload, month: input.month };
 }
 
 /**
@@ -288,36 +316,26 @@ export async function stageCostCentreSales(
     if (!parties.length) throw invalid('no_rows');
     const costsOnly = [...revenue].filter(([, r]) => r === 0).map(([name]) => name);
     const warnings = costsOnly.length ? [`No income in ${costsOnly.length} cost ${costsOnly.length === 1 ? 'centre' : 'centres'} (costs only): ${costsOnly.join(', ')}.`] : [];
-    const m = await ensureMonth(book.id, month);
-    const id = crypto.randomUUID();
     const one = group.length === 1;
-    const stats: MisUploadStats = {
-      rows: group.length,
-      periodText: group[0].pl.periodText,
-      sheetName: null,
-      revenueSource: 'zoho',
-      parties,
-      partyCosts: [...costs].map(([name, cost]) => ({ name, cost })),
-      total: paiseOf(parties.reduce((t, p) => t + p.revenue, 0)),
-      warnings,
-      source: 'zoho',
-    };
-    const upload = await insertUpload(
-      {
-        id,
-        bookId: book.id,
-        monthId: m.id,
-        kind: 'sales',
-        fileName: (one ? group[0].fileName : `Zoho Books P&L by cost centre (${group.length} files)`).slice(0, 200),
-        storageKey: storageKey(book.id, month, id, one ? 'xlsx' : 'zip'),
+    const staged = await stageSalesParties(ctx, book, {
+      month,
+      fileName: one ? group[0].fileName : `Zoho Books P&L by cost centre (${group.length} files)`,
+      file: one
+        ? { bytes: group[0].bytes, ext: 'xlsx', contentType: XLSX_TYPE }
+        : { bytes: zipSync(Object.fromEntries(group.map((f) => [f.fileName, f.bytes]))), ext: 'zip', contentType: 'application/zip' },
+      stats: {
+        rows: group.length,
+        periodText: group[0].pl.periodText,
         sheetName: null,
-        stats,
-        uploadedBy: ctx.userId,
+        revenueSource: 'zoho',
+        parties,
+        partyCosts: [...costs].map(([name, cost]) => ({ name, cost })),
+        total: paiseOf(parties.reduce((t, p) => t + p.revenue, 0)),
+        warnings,
+        source: 'zoho',
       },
-      one ? group[0].bytes : zipSync(Object.fromEntries(group.map((f) => [f.fileName, f.bytes]))),
-      one ? XLSX_TYPE : 'application/zip',
-    );
-    out.push({ upload, month });
+    });
+    out.push(staged);
   }
   return out;
 }

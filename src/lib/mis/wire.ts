@@ -119,3 +119,18 @@ export type { Check, HeadType, ServiceLineKind };
 
 /** The month's share link, as GET/POST …/share returns it (src/db/repositories/mis/share.ts). */
 export type ShareLinkDto = { id: string; token: string; expiresAt: string | null; viewCount: number; lastViewedAt: string | null; createdAt: string };
+
+/**
+ * "Sync from Zoho" for a book, as GET/PUT /api/mis/books/:id/zoho returns it
+ * (src/db/repositories/mis/zoho.ts). `configured` is false until the firm's Zoho keys are set;
+ * `connected` is true while the firm has a live Zoho connection; `orgs` are the firm's discovered
+ * Zoho Books organisations (empty when not connected); `canChoose` is true for whoever manages the book.
+ */
+export type MisZohoDto = {
+  configured: boolean;
+  connected: boolean;
+  orgId: string | null;
+  orgName: string | null;
+  orgs: Array<{ id: string; name: string }>;
+  canChoose: boolean;
+};

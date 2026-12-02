@@ -285,6 +285,12 @@ export type MisSettings = {
   defaultOhAllocation?: Record<string, number>;
   /** Show amounts in rupees, lakhs or crores. */
   amountsIn?: 'rupees' | 'lakhs' | 'crores';
+  /**
+   * The client's Zoho Books organisation on the firm's Zoho connection, for "Sync from Zoho" of the
+   * month's client revenue. The name is kept as it was when chosen, in case the organisation later
+   * drops out of the firm's discovered list.
+   */
+  zohoBooks?: { orgId: string; name: string };
 };
 
 export type EmailRecipient = { email: string; name?: string };
