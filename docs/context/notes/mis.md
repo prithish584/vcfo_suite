@@ -89,12 +89,19 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
 - Upload Zoho export reads the same timesheet columns as the entomo sheet and is stored with `stats.source = 'zoho'` (the upload form's `source` field; anything else is 400 `bad_source`).
 - Sync from Zoho calls `POST /api/mis/books/:id/months/:month/zoho-sync` (`src/lib/mis/sources/zoho.ts`). Until a book has `settings.zohoTimesheet` it answers 409 `zoho_not_set_up`, shown as a toast; the reader for each kind of Zoho source plugs into `READERS` once the owner says where the sheet lives.
 
-## The three dashboard sections and View as
+## The three dashboard sections, Chart view and Chart type
 
-- The Dashboard shows the month in three columns (owner, 1 Dec 2026): **Organisation level**, **Client level revenue** and **Service line revenue**. Each has a **View as** menu (Bar graph, Donut chart, Crypto line). The figures for all three come from `src/lib/mis/sections.ts`, which the page, the Excel report and the PDF share; change a figure there, never in one output.
-- The choice is per viewer, kept in localStorage under `vcfo.mis.views` (`src/hooks/use-mis-views.ts`), and travels to the export as `?views=org:line,clients:bar,lines:donut` (`src/lib/mis/views.ts`). Nothing about it is stored on the server, so an emailed report uses the defaults.
-- Every amount is exact (`exact()` in `src/lib/mis/format.ts`: ₹45,26,384 or ₹45,26,384.37). `short()` (lakhs and crores) stays only for the email subject.
-- The bar graph on the page is a ranked list of bars with the exact amount beside each, not `DashBarChart`: in a third of the screen recharts drops its axis labels. The crypto line has a `compact` mode for a column (`DashProfitLine`).
+- The Dashboard follows the seniors' reference (owner, 2 Dec 2026): a header card with the SBC and VCFO Suite logos, the title, the period, YTD and an **INR / USD** switch; five KPI tiles; then **Organisation**, **Client** and **Service line level** side by side. Each section has a **Chart view** menu (what is measured, four views each, twelve in all) and a **Chart type** menu (Donut, Bar or Line, only the types that suit the view: `chartKindsFor` in `src/lib/mis/views.ts`), plus **Expand**, which opens the section alone at `/app/<role>/mis/view?book=&month=&section=&view=` (`MisViewPage`) with the same two menus.
+- Every figure, table and chart of every view comes from `src/lib/mis/section-views.ts` (`sectionModel`, `withChartKind`), which the page, the Expand page, the Excel and the PDF all render. Change a figure there, never in one output. A view changes the chart and the table, never the figures; every money table adds up to its total (tested on the reference's demo figures).
+- Client EBITDA is client revenue − staff cost (owner's option B). Other direct costs and overheads sit in "Costs and overheads not charged to clients", so the column adds up to the firm's EBITDA. The owner may change this rule later: it lives in `clientEbitdaTable` alone.
+- YTD (`src/lib/mis/ytd.ts`): April to the month; each month counts its published version, else its draft when a trial balance is applied (`priorMonthsOf` in `src/db/repositories/mis/dashboard.ts`); months with neither are named ("YTD excludes Jun-26"). The snapshot keeps each month's figures in `ytd.parts`, so a version can be shown in USD month by month; versions from before 2 Dec 2026 show a dash in the YTD columns.
+- The viewer's choices are kept in localStorage: `vcfo.mis.views.v2`, `vcfo.mis.charts` and `vcfo.mis.currency` (`src/hooks/use-mis-views.ts`). The export gets them as `?views=…&charts=…&currency=USD` (`exportQuery`).
+- Every amount is exact (`exact()` / `exactIn()` in `src/lib/mis/format.ts`). Chart colours follow the reference's order (green, blue, purple, pink, then amber and lime); an item's `tone` keeps its colour across views (`misColour`, `src/lib/mis/report/brand.ts`).
+
+## US dollars
+
+- `src/lib/mis/currency.ts` (`snapshotInUsd`) divides P&L, client and salary figures by the month's **average** INR-per-USD rate and Cash & Bank by the **month-end** rate (Ind AS 21, owner's choice); YTD adds each month at its own rate; last month's figures use last month's rates. Ratios do not change.
+- Rates come from the firm's daily `fx_rates` (Receivables › FX: FBIL, the ECB fallback, or a manager's manual rate, which wins for its day): `src/db/repositories/mis/fx.ts`, route `GET /api/mis/books/:id/fx?month=`. A month with no rate stays in INR and the header says why; a YTD month with none is left out and named. Nothing is converted on the server's stored data: the page converts on read, and the export route converts the version it sends.
 
 ## Client revenue (the sales file)
 
@@ -111,14 +118,14 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
 - Full names are set once in the **Service lines** dialog on the Employees tab (managers); codes of saved lines cannot be changed, because lines are saved by code.
 - The **Service line needed** card lists every active person with no line, with a guess from the sheet's category; Save all writes each line from the month on screen.
 
-## The Excel report
+## The Excel report and the PDF
 
-- `src/lib/mis/report/workbook.ts` builds the one-page report from a published snapshot; `charts.ts` writes native chart XML and `inject.ts` adds it to the .xlsx exceljs wrote (exceljs cannot write charts).
-- `<drawing>` must sit after `pageSetup` and before the sheet's own `extLst`. Data bars write an `extLst` inside each conditional-format rule, so placing `<drawing>` before the first `extLst` found puts it inside a rule and LibreOffice drops every chart; `insertDrawingElement` skips nested ones.
-- LibreOffice draws the per-segment line colours (`c:dPt` with a line) as one colour; Excel draws each segment in its own colour. Check a sample with `soffice --headless --convert-to pdf` when changing the layout.
-- The chart numbers live in hidden columns O–T of the MIS sheet (organisation O/P, clients Q/R, service lines S/T), not on a second sheet: some viewers (previews, Google Sheets, WPS) show a hidden sheet as its own page. Charts set `plotVisOnly` to 0 so they still draw hidden cells.
-- Download: **Export ▾** on the header (PDF, Excel, or both). `GET /api/mis/books/:id/export?kind=report|pdf&version=<id>&views=<org:..,clients:..,lines:..>`. Salary detail is added to the Excel only when the caller manages the book; the PDF never has it. The menu fetches each file and saves it as a blob (`saveBlob`): two plain link clicks in a row cancel each other, which lost the PDF.
-- The PDF (`src/lib/mis/report/pdf.tsx`, @react-pdf) is A4 landscape: KPI tiles, the three sections as three columns, then the CFO notes. It uses the built-in Helvetica, which has no ₹ glyph, so amounts print as "Rs 45,26,384.37"; registering a Roboto TTF would bring ₹ back. It is made in the request, like the Excel report (a page takes about 0.2 s).
+- Both follow the seniors' reference, not the app's design system (owner, 2 Dec 2026): navy section bands with an SBC orange accent, the logos, the five KPI tiles, the three sections side by side and the CFO notes strip. Colours: `src/lib/mis/report/brand.ts`.
+- Excel (`src/lib/mis/report/workbook.ts`): the "MIS" sheet has a **Chart view** dropdown cell per section (B10, J10, R10). The four views' figures sit in hidden columns from Z; `CHOOSE(MATCH(dropdown, …), …)&""` switches the table, the chart data and the chart title (`titleRef`), so no macros are needed. The table cells are the app's text (₹ with Indian grouping); the "Organisation", "Clients" and "Service lines" sheets hold every view's table as numbers. The chart opens in the type chosen in the app; *Change Chart Type* in Excel does the rest. Notes under the tables are only on the section sheets (a row is shared by the three sections).
+- `inject.ts` adds the native charts and the logos (PNG, `xl/media`) in one drawing per sheet; exceljs's own images would add a second drawing, which the injector refuses. `<drawing>` must sit after `pageSetup` and before the sheet's own `extLst`.
+- LibreOffice keeps a chart title's cached text and, without `fullCalcOnLoad`, cached formula results; to test the dropdown, strip the cached `<v>` of formula cells and convert with `soffice --headless --convert-to pdf`.
+- The PDF (`src/lib/mis/report/pdf.tsx`) is one A4 landscape page. Roboto is embedded from `public/fonts` (a Latin subset with ₹ and −, made from the Apache-2.0 Roboto), so ₹ prints; ▲ ▼ ▸ are not in it and are drawn or replaced. Logos are PNG data URIs (react-pdf does not draw WebP). A table keeps eight rows and adds the rest up as "Others (n)" (`capRows`).
+- Download: **Export ▾** on the header (PDF, Excel, or both); the Expand page has PDF, Excel and Print. `GET /api/mis/books/:id/export?kind=report|pdf&version=<id>&views=…&charts=…&currency=USD`. Salary detail is added to the Excel only for the book's manager or an admin; the PDF never has it.
 
 ## Who can use MIS (the MIS team)
 

@@ -5,6 +5,8 @@ import { CHART_DATA } from '@/components/charts/chart-theme';
 export interface DonutItem {
   label: string;
   value: number;
+  /** A colour of its own; without it the parts take the `data-*` colours in order. */
+  color?: string;
 }
 
 export function donutParts(items: DonutItem[]) {
@@ -12,7 +14,7 @@ export function donutParts(items: DonutItem[]) {
   const total = shown.reduce((a, i) => a + i.value, 0);
   return {
     total,
-    parts: shown.map((i, n) => ({ ...i, color: CHART_DATA[n % CHART_DATA.length], share: total ? i.value / total : 0 })),
+    parts: shown.map((i, n) => ({ ...i, color: i.color ?? CHART_DATA[n % CHART_DATA.length], share: total ? i.value / total : 0 })),
     left: items.filter((i) => i.value <= 0),
   };
 }

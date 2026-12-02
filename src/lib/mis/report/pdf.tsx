@@ -1,189 +1,211 @@
 import 'server-only';
 
-import type { ComponentType } from 'react';
-import { Circle, Document, G, Line, Page, Path, Rect, StyleSheet, Svg, Text, View, renderToBuffer } from '@react-pdf/renderer';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import type { ComponentType, ReactNode } from 'react';
+import { Circle, Document, Font, G, Image, Line, Page, Path, Polygon, Rect, StyleSheet, Svg, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { niceTicks, profitLine } from '@/components/charts/chart-math';
-import { PDF_COLORS, PDF_FONTS } from '@/lib/doc-style/spectrum-pdf';
-import { SPECTRUM_HEX } from '@/lib/doc-style/spectrum-tokens';
-import { exact, exactChange, hours, monthLabel, monthLong, pct } from '../format';
+import { exactIn, hours, monthLabel, monthLong, pct } from '../format';
 import type { MisSnapshot } from '../model';
-import { sectionViews, ytdNote, type SectionModel, type TableCell } from '../section-views';
+import { sectionViews, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
 import type { ChartItem } from '../sections';
-import { DEFAULT_VIEWS, type MisViews } from '../views';
+import { DEFAULT_VIEWS, type MisCharts, type MisViews } from '../views';
+import { hexOf, REPORT, seriesColour } from './brand';
 import { reportFileName } from './workbook';
 
 /**
- * MIS — the PDF report (owner, 1 Dec 2026: "in export option there should be 2 options, 1 is pdf
- * and another is excel"). A4 landscape: the header band, the five KPI tiles with the change against
- * last month, then the dashboard's three sections (owner, 2 Dec 2026: Organisation, Client and
- * Service line level), each in the view the viewer picked on screen. Each section is one
- * full-width band, the chart on the left and the view's table (this month and YTD) on the right:
- * exact amounts for the month and the year do not fit in a third of the page. The CFO notes follow.
- * Sections never split across a page.
+ * MIS — the PDF report, one A4 landscape page laid out as the seniors' reference (owner, 2 Dec
+ * 2026: "the pdf should now come like this"): the SBC and VCFO Suite logos with the title, the
+ * client, the month, the period, YTD and the currency; five KPI tiles with the change against last
+ * month; the three sections side by side (Organisation, Client and Service line level), each with a
+ * navy band, its chart view, the chart in the chosen type and the view's table with this month and
+ * YTD; and the CFO notes strip along the bottom.
  *
- * Every figure comes from `src/lib/mis/section-views.ts`, the same model the dashboard and the
- * Excel report read, and every amount is the exact figure (`exact()`), never rounded to lakhs.
- * The PDF holds no per-person pay: the client section shows only each client's total staff cost.
- *
- * The built-in Helvetica cannot draw "₹" or the true minus sign (the repo ships no TTF of the
- * Spectrum faces), so amounts print as "Rs 45,26,384" and "-Rs 3,728", as the budget PDF does.
+ * Every figure comes from `src/lib/mis/section-views.ts`, the model the dashboard and the Excel
+ * read, and every amount is exact. Roboto is embedded (public/fonts) so ₹ and the true minus sign
+ * print; amounts are in the snapshot's currency (INR, or USD when the viewer chose dollars). A
+ * long table keeps its first rows and adds the rest up as "Others", so the page stays one page.
  */
 
 export type PdfOptions = {
-  /** How each section is drawn; the viewer's choice on the dashboard. */
+  /** Each section's view, as chosen on the dashboard. */
   views?: MisViews;
+  /** Each section's chart type, as chosen on the dashboard; a section left out uses its view's natural type. */
+  charts?: Partial<MisCharts>;
   /** The published version's number, shown in the header. */
   versionSeq?: number | null;
 };
 
 /* ------------------------------------------------------------------------------------------ */
-/* Page geometry and colours                                                                   */
+/* Fonts, page and colours                                                                     */
 /* ------------------------------------------------------------------------------------------ */
 
+const FONT_DIR = path.join(process.cwd(), 'public', 'fonts');
+let fontsReady = false;
+function registerFonts() {
+  if (fontsReady) return;
+  Font.register({
+    family: 'Roboto',
+    fonts: [
+      { src: path.join(FONT_DIR, 'Roboto-Regular.ttf'), fontWeight: 400 },
+      { src: path.join(FONT_DIR, 'Roboto-Medium.ttf'), fontWeight: 500 },
+      { src: path.join(FONT_DIR, 'Roboto-Bold.ttf'), fontWeight: 700 },
+    ],
+  });
+  // Keep words whole: react-pdf would otherwise hyphenate amounts and names across lines.
+  Font.registerHyphenationCallback((word) => [word]);
+  fontsReady = true;
+}
+
+/** The logos as PNG data URIs (react-pdf draws PNG and JPEG, not the app's WebP), read once. */
+const logos: { sbc?: string; vcfo?: string } = {};
+function logo(which: 'sbc' | 'vcfo'): string {
+  logos[which] ??= `data:image/png;base64,${readFileSync(path.join(process.cwd(), 'public', ...(which === 'sbc' ? ['sbc-logo-light.png'] : ['client-portal', 'vcfo-logo-on-white.png']))).toString('base64')}`;
+  return logos[which]!;
+}
+
 const PAGE_W = 841.89;
-const PAD_X = 24;
-const GAP = 12;
-/** The width of a section's chart, on the left of its band. */
-const CHART_W = 300;
-const CHART_H = 150;
+const PAD_X = 20;
+const GAP = 9;
+const INNER = PAGE_W - PAD_X * 2;
+/** The three columns: the service line table has the most columns, so it gets the most room. */
+const COL_W = [Math.floor((INNER - GAP * 2) * 0.31), Math.floor((INNER - GAP * 2) * 0.31), Math.floor((INNER - GAP * 2) * 0.38)];
+const CHART_H = 138;
+/** Rows a table keeps before the rest are added up as "Others". */
+const MAX_ROWS = 8;
 
-const DATA = [SPECTRUM_HEX['data-1'], SPECTRUM_HEX['data-2'], SPECTRUM_HEX['data-3'], SPECTRUM_HEX['data-4'], SPECTRUM_HEX['data-5'], SPECTRUM_HEX['data-6']];
 const C = {
-  ...PDF_COLORS,
+  navy: hexOf(REPORT.navy),
+  navyMid: hexOf(REPORT.navyMid),
+  orange: hexOf(REPORT.orange),
+  orangeSoft: hexOf(REPORT.orangeSoft),
+  ink: hexOf(REPORT.ink),
+  muted: hexOf(REPORT.muted),
+  line: hexOf(REPORT.line),
+  page: hexOf(REPORT.page),
+  rowAlt: hexOf(REPORT.rowAlt),
+  positive: hexOf(REPORT.positive),
+  danger: hexOf(REPORT.danger),
+  info: hexOf(REPORT.info),
   white: '#ffffff',
-  /** The crypto line's flat step (a subtotal that does not move the line). */
-  flat: PDF_COLORS.inkMuted,
 };
+const tone = (n: number) => hexOf(seriesColour(n));
 
-/**
- * Text the built-in font can draw: "₹" becomes "Rs ", the true minus a hyphen, and the arrows
- * and symbols an AI-written note may carry become plain characters. Applied to every string.
- */
+/** Text the embedded font can draw: Roboto has ₹ and −, not the arrows an AI note may carry. */
 export function pdfText(s: string): string {
   return s
-    .replace(/₹\s?/g, 'Rs ')
-    .replace(/−/g, '-')
     .replace(/▲/g, '+')
     .replace(/▼/g, '-')
     .replace(/→/g, '->')
+    .replace(/▸/g, '›')
     .replace(/≈/g, '~')
     .replace(/≥/g, '>=')
     .replace(/≤/g, '<=');
 }
 
-/** An exact amount as the PDF prints it: "-Rs 3,728" rather than "−₹3,728". */
-const amt = (n: number | null | undefined) => pdfText(exact(n));
-
-/** Cuts a label to about `chars` characters so it fits under a point or beside a bar. */
 function clip(label: string, chars: number): string {
   const t = pdfText(label);
   return t.length <= chars ? t : `${t.slice(0, Math.max(1, chars - 1)).trimEnd()}…`;
 }
 
-/** Keeps a word whole: react-pdf would otherwise hyphenate a short label across two lines. */
-const noBreak = (word: string) => [word];
-
 /** react-pdf draws SVG text from props its types do not list (fontSize, fontFamily). */
-type SvgTextProps = {
-  x: number;
-  y: number;
-  fill?: string;
-  fontSize?: number;
-  fontFamily?: string;
-  textAnchor?: 'start' | 'middle' | 'end';
-  children: string;
-};
-const SvgText = Text as unknown as ComponentType<SvgTextProps>;
+type SvgTextProps = { x: number; y: number; fill?: string; fontSize?: number; fontFamily?: string; fontWeight?: number; textAnchor?: 'start' | 'middle' | 'end'; children: string };
+const SvgTextBase = Text as unknown as ComponentType<SvgTextProps>;
+/** SVG text in Roboto, so ₹ and the minus sign print inside charts too. */
+const SvgText = (props: SvgTextProps) => <SvgTextBase fontFamily="Roboto" {...props} />;
 
 const s = StyleSheet.create({
-  page: { paddingTop: 20, paddingBottom: 26, paddingHorizontal: PAD_X, fontSize: 8, fontFamily: PDF_FONTS.ui, color: C.ink },
-  header: { flexDirection: 'row', alignItems: 'flex-end', paddingBottom: 6, marginBottom: 10, borderBottom: `1.5pt solid ${C.brand}` },
-  title: { fontSize: 14, fontFamily: PDF_FONTS.uiBold, color: C.ink },
-  sub: { fontSize: 8, color: C.inkMuted, marginTop: 2 },
-  headRight: { marginLeft: 'auto', alignItems: 'flex-end' },
-  brandLine: { fontSize: 9, fontFamily: PDF_FONTS.uiBold, color: C.brandText },
-  pageNo: { fontSize: 7.5, color: C.inkMuted, marginTop: 2 },
-  tiles: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  tile: { flex: 1, border: `1pt solid ${C.line}`, borderTop: `2pt solid ${C.brand}`, borderRadius: 3, paddingVertical: 5, paddingHorizontal: 7 },
-  tileLabel: { fontSize: 7, color: C.inkMuted, textTransform: 'uppercase', letterSpacing: 0.4 },
-  tileValue: { fontSize: 11.5, fontFamily: PDF_FONTS.uiBold, marginTop: 2 },
-  tileChange: { fontSize: 7, marginTop: 2 },
+  page: { paddingTop: 14, paddingBottom: 18, paddingHorizontal: PAD_X, fontSize: 7, fontFamily: 'Roboto', color: C.ink, backgroundColor: C.page },
+  head: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
+  logos: { flexDirection: 'row', alignItems: 'center' },
+  divider: { width: 0.8, height: 26, backgroundColor: C.line, marginHorizontal: 9 },
+  titleBox: { marginLeft: 16 },
+  title: { fontSize: 18, fontWeight: 700, color: C.navy },
+  client: { fontSize: 10, fontWeight: 500, color: C.navyMid, marginTop: 1 },
+  period: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', borderLeft: `1pt solid ${C.orange}`, paddingLeft: 10 },
+  calIcon: { width: 24, height: 24, borderRadius: 4, backgroundColor: C.orange, alignItems: 'center', justifyContent: 'center', marginRight: 7 },
+  month: { fontSize: 12, fontWeight: 700, color: C.navy },
+  periodLine: { fontSize: 6.8, color: C.ink, marginTop: 1 },
+  tiles: { flexDirection: 'row', gap: GAP, marginBottom: 8 },
+  tile: { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: C.white, border: `0.8pt solid ${C.line}`, borderRadius: 5, paddingVertical: 5, paddingHorizontal: 7 },
+  tileIcon: { width: 22, height: 22, borderRadius: 11, backgroundColor: C.orange, alignItems: 'center', justifyContent: 'center', marginRight: 7 },
+  tileIconText: { fontSize: 9, fontWeight: 700, color: C.white },
+  tileLabel: { fontSize: 7.5, fontWeight: 700, color: C.navy },
+  tileValue: { fontSize: 12.5, fontWeight: 700, color: C.navy, marginTop: 1 },
+  tileChange: { flexDirection: 'row', alignItems: 'center', marginTop: 1 },
   cols: { flexDirection: 'row', gap: GAP },
-  col: { width: PAGE_W - PAD_X * 2, border: `1pt solid ${C.line}`, borderRadius: 3, padding: 7, marginBottom: GAP },
-  band: { flexDirection: 'row', gap: GAP },
-  bandChart: { width: CHART_W },
-  bandTable: { flex: 1 },
-  tableTitle: { fontSize: 8, fontFamily: PDF_FONTS.uiBold, marginBottom: 3 },
-  cell: { flex: 1, textAlign: 'right', paddingRight: 2 },
-  rest: { color: C.ink2 },
-  sub2: { backgroundColor: C.headFill, fontFamily: PDF_FONTS.uiBold },
-  noteLine: { fontSize: 6, color: C.inkMuted, marginTop: 3 },
-  colHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
-  colTitle: { fontSize: 10, fontFamily: PDF_FONTS.uiBold },
-  colKind: { marginLeft: 'auto', fontSize: 6.5, color: C.brandText, backgroundColor: C.brandSoft, paddingVertical: 1.5, paddingHorizontal: 4, borderRadius: 2 },
-  chart: { height: CHART_H, justifyContent: 'center', marginBottom: 6 },
-  empty: { fontSize: 7.5, color: C.inkMuted, textAlign: 'center' },
-  row: { flexDirection: 'row', borderBottom: `0.5pt solid ${C.lineSoft}`, paddingVertical: 2, fontSize: 6.8 },
-  th: { backgroundColor: C.headFill, fontFamily: PDF_FONTS.uiBold, color: C.ink2 },
-  total: { backgroundColor: C.totalFill, fontFamily: PDF_FONTS.uiBold, borderBottom: `0.5pt solid ${C.line}` },
-  name: { flex: 1, paddingLeft: 2 },
-  num: { width: 62, textAlign: 'right', paddingRight: 2 },
-  numNarrow: { width: 34, textAlign: 'right', paddingRight: 2 },
+  col: { backgroundColor: C.white, border: `0.8pt solid ${C.line}`, borderRadius: 5, overflow: 'hidden' },
+  band: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.navy, borderBottom: `2pt solid ${C.orange}` },
+  bandIcon: { backgroundColor: C.orange, width: 22, height: 20, alignItems: 'center', justifyContent: 'center' },
+  bandTitle: { fontSize: 8.6, fontWeight: 700, color: C.white, paddingHorizontal: 7 },
+  body: { padding: 6 },
+  viewRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 3 },
+  viewLabel: { fontSize: 6.4, fontWeight: 700, color: C.ink, marginRight: 4 },
+  viewPill: { fontSize: 6.4, fontWeight: 500, color: C.navy, border: `0.8pt solid ${C.info}`, borderRadius: 7, paddingVertical: 1.5, paddingHorizontal: 7 },
+  chart: { height: CHART_H, justifyContent: 'center' },
+  tableTitle: { flexDirection: 'row', alignItems: 'center', marginTop: 4, marginBottom: 3 },
+  tableTitleBar: { width: 3, height: 9, backgroundColor: C.orange, marginRight: 4 },
+  tableTitleText: { fontSize: 7.6, fontWeight: 700, color: C.navy },
+  tr: { flexDirection: 'row', borderBottom: `0.4pt solid ${C.line}`, paddingVertical: 1.8, fontSize: 5.9 },
+  th: { backgroundColor: C.navy, color: C.white, fontWeight: 700, fontSize: 5.6, paddingVertical: 2.6 },
+  sub: { backgroundColor: C.orangeSoft, fontWeight: 700 },
+  total: { backgroundColor: C.orangeSoft, fontWeight: 700, borderTop: `0.8pt solid ${C.orange}` },
+  rest: { color: C.muted },
+  name: { flex: 1.5, paddingLeft: 3 },
+  num: { flex: 1, textAlign: 'right', paddingRight: 3 },
   neg: { color: C.danger },
-  legend: { flex: 1, marginLeft: 8, justifyContent: 'center' },
-  legendRow: { flexDirection: 'row', alignItems: 'center', marginVertical: 1.2, fontSize: 6 },
+  note: { fontSize: 5.4, color: C.muted, marginTop: 2 },
+  empty: { fontSize: 7, color: C.muted, textAlign: 'center', paddingVertical: 30 },
+  legend: { flex: 1, marginLeft: 6, justifyContent: 'center' },
+  legendRow: { flexDirection: 'row', alignItems: 'center', marginVertical: 1.4, fontSize: 6.6 },
   swatch: { width: 6, height: 6, borderRadius: 1, marginRight: 4 },
-  legendKey: { flexDirection: 'row', gap: 10, marginTop: 3, fontSize: 6.2, color: C.ink2 },
-  notesHead: { fontSize: 10, fontFamily: PDF_FONTS.uiBold, marginTop: 12, marginBottom: 4 },
-  note: { flexDirection: 'row', paddingVertical: 3, borderBottom: `0.5pt solid ${C.lineSoft}` },
-  noteTag: { width: 110, fontSize: 7, fontFamily: PDF_FONTS.uiBold },
-  noteText: { flex: 1, fontSize: 8, lineHeight: 1.35 },
-  footer: { position: 'absolute', bottom: 12, left: PAD_X, right: PAD_X, fontSize: 6.5, color: C.inkMuted, flexDirection: 'row' },
+  notes: { flexDirection: 'row', marginTop: 8, backgroundColor: C.white, border: `0.8pt solid ${C.line}`, borderRadius: 5, padding: 6, gap: 10 },
+  notesHead: { width: 120, backgroundColor: C.navy, borderRadius: 4, padding: 7, justifyContent: 'center' },
+  notesTitle: { fontSize: 9, fontWeight: 700, color: C.white },
+  noteBox: { flex: 1, borderLeft: `0.6pt solid ${C.line}`, paddingLeft: 8 },
+  noteTag: { fontSize: 7.4, fontWeight: 700, marginBottom: 2 },
+  noteText: { fontSize: 6.6, color: C.ink, lineHeight: 1.3 },
+  footer: { position: 'absolute', bottom: 7, left: PAD_X, right: PAD_X, fontSize: 5.6, color: C.muted, flexDirection: 'row' },
 });
 
 /* ------------------------------------------------------------------------------------------ */
-/* Charts, drawn with react-pdf's SVG primitives                                               */
+/* Charts                                                                                      */
 /* ------------------------------------------------------------------------------------------ */
 
+type Money = (n: number | null | undefined) => string;
+
 function Empty({ text }: { text: string }) {
-  return (
-    <View style={s.chart}>
-      <Text style={s.empty}>{text}</Text>
-    </View>
-  );
+  return <Text style={s.empty}>{pdfText(text)}</Text>;
 }
 
-/** Horizontal bars, one per item, with the label at the left and the exact amount at the right. */
-function BarChart({ items, format = 'money' }: { items: ChartItem[]; format?: 'money' | 'pct' }) {
+function BarChart({ items, width, format, money }: { items: ChartItem[]; width: number; format: 'money' | 'pct'; money: Money }) {
   if (!items.length) return <Empty text="Nothing to draw this month." />;
-  const w = CHART_W - 16;
-  const labelW = 62;
-  const valueW = 64;
+  const w = width;
+  const labelW = 64;
+  const valueW = 60;
   const area = w - labelW - valueW - 6;
   const lo = Math.min(0, ...items.map((i) => i.value));
   const hi = Math.max(0, ...items.map((i) => i.value));
   const span = hi - lo || 1;
   const zeroX = labelW + ((0 - lo) / span) * area;
-  const rowH = Math.min(18, CHART_H / items.length);
+  const rowH = Math.min(15, CHART_H / items.length);
   const barH = Math.max(4, rowH * 0.62);
   const h = rowH * items.length;
   return (
     <View style={s.chart}>
       <Svg width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
         {items.map((it, i) => {
-          const width = (Math.abs(it.value) / span) * area;
-          const x = it.value >= 0 ? zeroX : zeroX - width;
-          const y = i * rowH + (rowH - barH) / 2;
+          const bw = (Math.abs(it.value) / span) * area;
+          const x = it.value >= 0 ? zeroX : zeroX - bw;
           const mid = i * rowH + rowH / 2 + 2;
-          const fill = it.value < 0 ? C.danger : DATA[i % DATA.length];
           return (
             <G key={`${it.label}-${i}`}>
-              <SvgText x={labelW - 4} y={mid} fontSize={6.2} fill={C.ink2} textAnchor="end">
-                {clip(it.label, 17)}
+              <SvgText x={labelW - 4} y={mid} fontSize={5.8} fill={C.ink} textAnchor="end">
+                {clip(it.label, 18)}
               </SvgText>
-              <Rect x={x} y={y} width={Math.max(width, 0.6)} height={barH} rx={1.2} fill={fill} />
-              <SvgText x={w} y={mid} fontSize={6.2} fill={it.value < 0 ? C.danger : C.ink} textAnchor="end">
-                {format === 'pct' ? pct(it.value, 2) : amt(it.value)}
+              <Rect x={x} y={i * rowH + (rowH - barH) / 2} width={Math.max(bw, 0.6)} height={barH} rx={1.2} fill={it.value < 0 ? C.danger : tone(it.tone ?? i)} />
+              <SvgText x={w} y={mid} fontSize={5.8} fill={it.value < 0 ? C.danger : C.ink} textAnchor="end">
+                {format === 'pct' ? pct(it.value, 2) : money(it.value)}
               </SvgText>
             </G>
           );
@@ -194,7 +216,6 @@ function BarChart({ items, format = 'money' }: { items: ChartItem[]; format?: 'm
   );
 }
 
-/** One ring slice from angle a0 to a1 (radians, clockwise from the top). */
 function slicePath(cx: number, cy: number, R: number, r: number, a0: number, a1: number): string {
   const end = Math.min(a1, a0 + Math.PI * 2 - 0.0005);
   const p = (rad: number, a: number) => `${(cx + rad * Math.sin(a)).toFixed(2)},${(cy - rad * Math.cos(a)).toFixed(2)}`;
@@ -202,14 +223,15 @@ function slicePath(cx: number, cy: number, R: number, r: number, a0: number, a1:
   return `M${p(R, a0)} A${R},${R} 0 ${large} 1 ${p(R, end)} L${p(r, end)} A${r},${r} 0 ${large} 0 ${p(r, a0)} Z`;
 }
 
-/** A ring of the items that are above zero, the total in the middle and a legend with each exact amount and share. */
-function DonutChart({ items, leftOutNote }: { items: ChartItem[]; leftOutNote?: string }) {
-  const shown = items.filter((i) => i.value > 0.5);
+/** The reference's donut: a thick ring, the total in the middle, the legend with each share. */
+function DonutChart({ items, centreLabel, centre, money }: { items: ChartItem[]; centreLabel: string; centre: number; money: Money }) {
+  const all = items.map((it, i) => ({ ...it, colour: tone(it.tone ?? i) }));
+  const shown = all.filter((i) => i.value > 0.5);
   if (!shown.length) return <Empty text="Nothing above zero to draw this month." />;
   const total = shown.reduce((t, i) => t + i.value, 0);
-  const D = 94;
+  const D = 118;
   const R = D / 2 - 1;
-  const r = R * 0.6;
+  const r = R * 0.66;
   let a = 0;
   return (
     <View style={[s.chart, { flexDirection: 'row', alignItems: 'center' }]}>
@@ -217,27 +239,24 @@ function DonutChart({ items, leftOutNote }: { items: ChartItem[]; leftOutNote?: 
         {shown.map((it, i) => {
           const a0 = a;
           a += (it.value / total) * Math.PI * 2;
-          return <Path key={`${it.label}-${i}`} d={slicePath(D / 2, D / 2, R, r, a0, a)} fill={DATA[i % DATA.length]} stroke={C.white} strokeWidth={0.8} />;
+          return <Path key={`${it.label}-${i}`} d={slicePath(D / 2, D / 2, R, r, a0, a)} fill={it.colour} stroke={C.white} strokeWidth={1} />;
         })}
-        <SvgText x={D / 2} y={D / 2 - 3} fontSize={5.6} fill={C.inkMuted} textAnchor="middle">
-          Total
+        <SvgText x={D / 2} y={D / 2 - 4} fontSize={6} fontWeight={700} fill={C.navy} textAnchor="middle">
+          {clip(centreLabel, 18)}
         </SvgText>
-        <SvgText x={D / 2} y={D / 2 + 6} fontSize={6.4} fontFamily={PDF_FONTS.uiBold} fill={C.ink} textAnchor="middle">
-          {amt(total)}
+        <SvgText x={D / 2} y={D / 2 + 6} fontSize={6.8} fontWeight={700} fill={C.navy} textAnchor="middle">
+          {money(centre)}
         </SvgText>
       </Svg>
       <View style={s.legend}>
         {shown.map((it, i) => (
           <View key={`${it.label}-${i}`} style={s.legendRow}>
-            <View style={[s.swatch, { backgroundColor: DATA[i % DATA.length] }]} />
-            <Text style={{ flex: 1 }} hyphenationCallback={noBreak}>
-              {clip(it.label, 26)}
-            </Text>
-            <Text style={{ width: 56, textAlign: 'right' }}>{amt(it.value)}</Text>
-            <Text style={{ width: 20, textAlign: 'right', color: C.inkMuted }}>{pct(it.value / total, 1)}</Text>
+            <View style={[s.swatch, { backgroundColor: it.colour }]} />
+            <Text style={{ flex: 1 }}>{clip(it.label, 30)}</Text>
+            <Text style={{ width: 26, textAlign: 'right', fontWeight: 700 }}>{pct(it.value / total, 1)}</Text>
           </View>
         ))}
-        {leftOutNote ? <Text style={{ fontSize: 5.8, color: C.inkMuted, marginTop: 2 }}>{leftOutNote}</Text> : null}
+        {all.some((i) => i.value <= 0.5) ? <Text style={{ fontSize: 5.2, color: C.muted, marginTop: 2 }}>A figure at or below zero is not a slice; see the table.</Text> : null}
       </View>
     </View>
   );
@@ -245,239 +264,339 @@ function DonutChart({ items, leftOutNote }: { items: ChartItem[]; leftOutNote?: 
 
 type LinePoint = { label: string; value: number; delta: number; kind: 'total' | 'delta' };
 
-/**
- * The crypto line: green where it rises, red where it falls, grey where it stays level, with a
- * running figure (Revenue, EBITDA, PAT) as a hollow point in the brand colour. The axis on the
- * right gives exact round amounts; the exact figure of every point is in the table under it.
- */
-function CryptoLine({ points }: { points: LinePoint[] }) {
+/** The line: green where it rises, red where it falls; running totals are hollow points. */
+function LineChart({ points, width, format, money }: { points: LinePoint[]; width: number; format: 'money' | 'pct'; money: Money }) {
   if (!points.length) return <Empty text="Nothing to draw this month." />;
-  const w = CHART_W - 16;
-  const h = CHART_H - 14;
-  const pad = { l: 8, r: 50, t: 8, b: 16 };
+  const w = width;
+  const h = CHART_H - 4;
+  const pad = { l: 6, r: 52, t: 8, b: 14 };
+  const fmt = (v: number) => (format === 'pct' ? pct(v, 1) : money(v));
   const ticks = niceTicks(Math.min(...points.map((p) => p.value)), Math.max(...points.map((p) => p.value)), 4);
   const lo = ticks[0];
   const hi = ticks[ticks.length - 1];
   const plotW = w - pad.l - pad.r;
   const n = points.length;
-  // Inset the first and last points so their labels, centred under them, stay inside the chart.
-  const inset = Math.min(22, plotW / (2 * n));
+  const inset = Math.min(18, plotW / (2 * n));
   const step = n > 1 ? (plotW - 2 * inset) / (n - 1) : plotW;
   const x = (i: number) => (n === 1 ? pad.l + plotW / 2 : pad.l + inset + i * step);
   const y = (v: number) => pad.t + (1 - (v - lo) / (hi - lo || 1)) * (h - pad.t - pad.b);
-  const colour = (d: number) => (Math.abs(d) < 0.5 ? C.flat : d > 0 ? C.positive : C.danger);
-  const base = y(Math.max(lo, 0));
-  const area = `M${x(0)},${y(points[0].value)} ${points.map((p, i) => `L${x(i)},${y(p.value)}`).join(' ')} L${x(points.length - 1)},${base} L${x(0)},${base} Z`;
-  const chars = Math.max(4, Math.floor(Math.min(step, 2 * (inset + pad.l)) / 2.9));
+  const colour = (d: number) => (Math.abs(d) < 0.000001 ? C.muted : d > 0 ? C.positive : C.danger);
+  const chars = Math.max(4, Math.floor(step / 2.8));
   return (
     <View style={s.chart}>
       <Svg width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
         {ticks.map((t) => (
           <G key={`t${t}`}>
-            <Line x1={pad.l} x2={w - pad.r + 3} y1={y(t)} y2={y(t)} stroke={C.lineSoft} strokeWidth={0.5} />
-            <SvgText x={w - pad.r + 5} y={y(t) + 2} fontSize={5.2} fill={C.inkMuted}>
-              {amt(t)}
+            <Line x1={pad.l} x2={w - pad.r + 3} y1={y(t)} y2={y(t)} stroke={C.line} strokeWidth={0.5} />
+            <SvgText x={w - pad.r + 5} y={y(t) + 2} fontSize={5} fill={C.muted}>
+              {fmt(t)}
             </SvgText>
           </G>
         ))}
-        <Path d={area} fill={C.brand} fillOpacity={0.07} />
         {points.slice(1).map((p, i) => (
           <Line key={`s${i}`} x1={x(i)} y1={y(points[i].value)} x2={x(i + 1)} y2={y(p.value)} stroke={colour(p.value - points[i].value)} strokeWidth={1.6} strokeLinecap="round" />
         ))}
         {points.map((p, i) =>
           p.kind === 'total' ? (
-            <Circle key={`p${i}`} cx={x(i)} cy={y(p.value)} r={2.8} fill={C.white} stroke={C.brand} strokeWidth={1.3} />
+            <Circle key={`p${i}`} cx={x(i)} cy={y(p.value)} r={2.6} fill={C.white} stroke={C.navy} strokeWidth={1.2} />
           ) : (
-            <Circle key={`p${i}`} cx={x(i)} cy={y(p.value)} r={2.1} fill={colour(p.delta)} />
+            <Circle key={`p${i}`} cx={x(i)} cy={y(p.value)} r={2} fill={colour(p.delta)} />
           ),
         )}
         {points.map((p, i) => (
-          <SvgText key={`l${i}`} x={x(i)} y={h - 4} fontSize={5.2} fill={C.ink2} textAnchor="middle">
+          <SvgText key={`l${i}`} x={i === 0 && n > 1 ? pad.l : i === n - 1 && n > 1 ? x(i) + inset : x(i)} y={h - 3} fontSize={5} fill={C.ink} textAnchor={i === 0 && n > 1 ? 'start' : i === n - 1 && n > 1 ? 'end' : 'middle'}>
             {clip(p.label, chars)}
           </SvgText>
         ))}
       </Svg>
-      <View style={s.legendKey}>
-        <Key colour={C.positive} text="Rises" />
-        <Key colour={C.danger} text="Falls" />
-        <Key colour={C.brand} text="Running figure" hollow />
-      </View>
     </View>
   );
 }
 
-function Key({ colour, text, hollow }: { colour: string; text: string; hollow?: boolean }) {
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <View style={hollow ? { width: 5, height: 5, borderRadius: 3, border: `1pt solid ${colour}`, marginRight: 3 } : { width: 9, height: 1.6, backgroundColor: colour, marginRight: 3 }} />
-      <Text>{text}</Text>
-    </View>
-  );
+function ViewChart({ m, width, money }: { m: SectionModel; width: number; money: Money }) {
+  const c = m.chart;
+  if (c.kind === 'donut') return <DonutChart items={c.items} centreLabel={c.centreLabel} centre={c.centre} money={money} />;
+  if (c.kind === 'bar') return <BarChart items={c.items} width={width} format={c.format} money={money} />;
+  if (c.kind === 'pair') {
+    const items = c.items.flatMap((i) => [
+      { label: `${i.label} · ${c.aLabel}`, value: i.a, tone: 1 },
+      { label: `${i.label} · avg`, value: i.b, tone: 2 },
+    ]);
+    return <BarChart items={items} width={width} format="money" money={money} />;
+  }
+  const points = c.plain
+    ? c.steps.map((st, i) => ({ label: st.label, value: st.value, delta: i ? st.value - c.steps[i - 1].value : 0, kind: 'delta' as const }))
+    : profitLine(c.steps).points;
+  return <LineChart points={points} width={width} format={c.format ?? 'money'} money={money} />;
 }
 
 /* ------------------------------------------------------------------------------------------ */
 /* Tables                                                                                      */
 /* ------------------------------------------------------------------------------------------ */
 
-/* ------------------------------------------------------------------------------------------ */
-/* The three sections                                                                          */
-/* ------------------------------------------------------------------------------------------ */
-
-function cellText(c: TableCell): string {
+function cellText(c: TableCell, money: Money): string {
   if (c.format === 'text') return pdfText(String(c.value ?? ''));
   if (c.value === null) return '–';
   if (typeof c.value === 'string') return pdfText(c.value);
   if (c.format === 'pct') return pct(c.value, 2);
   if (c.format === 'hours') return hours(c.value);
-  return amt(c.value);
+  return money(c.value);
 }
 
-/** One section's chart as the view draws it. */
-function ViewChart({ m }: { m: SectionModel }) {
-  const c = m.chart;
-  if (c.kind === 'line') return <CryptoLine points={profitLine(c.steps).points} />;
-  if (c.kind === 'donut') return <DonutChart items={c.items} leftOutNote={c.items.some((i) => i.value <= 0.5) ? 'A figure at or below zero is not a slice; see the table.' : undefined} />;
-  if (c.kind === 'pair') return <BarChart items={c.items.flatMap((i) => [{ label: `${i.label} · ${c.aLabel}`, value: i.a }, { label: `${i.label} · avg`, value: i.b }])} />;
-  return <BarChart items={c.items} format={c.format} />;
+/**
+ * At most `MAX_ROWS` body rows; the rest are added up as "Others (n)" so the table still adds up to
+ * its total. A table of percentages cannot add its rows up, so it says how many more the Excel has.
+ */
+export function capRows(m: SectionModel, max = MAX_ROWS): { rows: TableRow[]; more: number } {
+  const body = m.rows.filter((r) => !r.kind);
+  if (body.length <= max) return { rows: m.rows, more: 0 };
+  const keep = body.slice(0, max - 1);
+  const rest = body.slice(max - 1);
+  const foot = m.rows.filter((r) => r.kind);
+  const additive = rest[0].cells.every((c, i) => i === 0 || c.format === 'money' || c.format === 'hours' || c.format === 'text');
+  if (!additive) return { rows: [...body.slice(0, max), ...foot], more: body.length - max };
+  const others: TableRow = {
+    cells: rest[0].cells.map((c, i) => {
+      if (i === 0) return { value: `Others (${rest.length})`, format: 'text' };
+      if (c.format === 'text') return { value: '', format: 'text' };
+      const vals = rest.map((r) => r.cells[i].value).filter((v): v is number => typeof v === 'number');
+      return { value: vals.length ? vals.reduce((t, v) => t + v, 0) : null, format: c.format };
+    }),
+  };
+  return { rows: [...keep, others, ...foot], more: 0 };
 }
 
-/** One section as a band: the chart on the left, the table for the same view on the right. */
-function Section({ m }: { m: SectionModel }) {
+function Table({ m, money }: { m: SectionModel; money: Money }) {
+  const { rows, more } = capRows(m);
   return (
-    <View style={s.col} wrap={false}>
-      <View style={s.colHead}>
-        <Text style={s.colTitle}>{m.title}</Text>
-        <Text style={s.colKind}>{pdfText(m.viewLabel)}</Text>
+    <View>
+      <View style={[s.tr, s.th]}>
+        {m.head.map((h, i) => (
+          <Text key={`${h}-${i}`} style={i ? s.num : s.name}>
+            {pdfText(h)}
+          </Text>
+        ))}
       </View>
-      {m.empty ? (
-        <Text style={s.empty}>{pdfText(m.empty)}</Text>
-      ) : (
-        <View style={s.band}>
-          <View style={s.bandChart}>
-            <Text style={s.tableTitle}>{pdfText(m.chartTitle)}</Text>
-            <ViewChart m={m} />
-          </View>
-          <View style={s.bandTable}>
-            <Text style={s.tableTitle}>{pdfText(m.tableTitle)}</Text>
-            <View style={[s.row, s.th]}>
-              {m.head.map((h, i) => (
-                <Text key={h} style={i ? s.cell : [s.name, { flex: 1.7 }]} hyphenationCallback={noBreak}>
-                  {pdfText(h)}
-                </Text>
-              ))}
-            </View>
-            {m.rows.map((r, n) => (
-              <View key={n} style={[s.row, r.kind === 'total' ? s.total : {}, r.kind === 'subtotal' ? s.sub2 : {}, r.kind === 'rest' ? s.rest : {}]} wrap={false}>
-                {r.cells.map((c, i) => (
-                  <Text
-                    key={i}
-                    style={[i ? (c.format === 'text' ? [s.cell, { textAlign: 'left' as const }] : s.cell) : [s.name, { flex: 1.7 }], typeof c.value === 'number' && c.value < -0.005 && c.format !== 'text' ? s.neg : {}]}
-                    hyphenationCallback={noBreak}
-                  >
-                    {cellText(c)}
-                  </Text>
-                ))}
-              </View>
-            ))}
-            {m.note ? <Text style={s.noteLine}>{pdfText(m.note)}</Text> : null}
-          </View>
+      {rows.map((r, n) => (
+        <View key={n} style={[s.tr, r.kind === 'total' ? s.total : r.kind === 'subtotal' ? s.sub : r.kind === 'rest' ? s.rest : n % 2 ? { backgroundColor: C.rowAlt } : {}]} wrap={false}>
+          {r.cells.map((c, i) => (
+            <Text key={i} style={[i ? (c.format === 'text' ? [s.num, { textAlign: 'left' as const }] : s.num) : s.name, typeof c.value === 'number' && c.value < -0.005 && c.format !== 'text' ? s.neg : {}]}>
+              {cellText(c, money)}
+            </Text>
+          ))}
         </View>
-      )}
+      ))}
+      {more ? <Text style={s.note}>{`${more} more row${more === 1 ? '' : 's'} in the Excel report.`}</Text> : null}
+      {m.note ? <Text style={s.note}>{pdfText(m.note)}</Text> : null}
     </View>
   );
 }
 
 /* ------------------------------------------------------------------------------------------ */
-/* Header, KPI tiles and notes                                                                 */
+/* Page parts                                                                                  */
 /* ------------------------------------------------------------------------------------------ */
+
+function Column({ m, width, money }: { m: SectionModel; width: number; money: Money }) {
+  return (
+    <View style={[s.col, { width }]}>
+      <View style={s.band}>
+        <View style={s.bandIcon}>
+          <Svg width={10} height={10} viewBox="0 0 10 10">
+            {m.section === 'org' ? (
+              <G>
+                <Rect x={0} y={6} width={2.4} height={4} fill={C.white} />
+                <Rect x={3.8} y={3} width={2.4} height={7} fill={C.white} />
+                <Rect x={7.6} y={0} width={2.4} height={10} fill={C.white} />
+              </G>
+            ) : m.section === 'clients' ? (
+              <G>
+                <Circle cx={5} cy={3} r={2.4} fill={C.white} />
+                <Path d="M0.5,10 C0.5,6 9.5,6 9.5,10 Z" fill={C.white} />
+              </G>
+            ) : (
+              <G>
+                <Polygon points="5,0 10,2.6 5,5.2 0,2.6" fill={C.white} />
+                <Polygon points="0,5 5,7.6 10,5 10,7 5,9.6 0,7" fill={C.white} />
+              </G>
+            )}
+          </Svg>
+        </View>
+        <Text style={s.bandTitle}>{`Profitability – ${m.title.replace(' level', ' Level')}`}</Text>
+      </View>
+      <View style={s.body}>
+        <View style={s.viewRow}>
+          <Text style={s.viewLabel}>Chart View:</Text>
+          <Text style={s.viewPill}>{pdfText(m.viewLabel)}</Text>
+        </View>
+        {m.empty ? (
+          <Empty text={m.empty} />
+        ) : (
+          <>
+            <ViewChart m={m} width={width - 12} money={money} />
+            <View style={s.tableTitle}>
+              <View style={s.tableTitleBar} />
+              <Text style={s.tableTitleText}>{pdfText(m.tableTitle)}</Text>
+            </View>
+            <Table m={m} money={money} />
+          </>
+        )}
+      </View>
+    </View>
+  );
+}
 
 function previousMonth(month: string): string {
   const [y, m] = month.split('-').map(Number);
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
 }
 
-type Tile = { label: string; value: string; change: string; tone: 'up' | 'down' | 'flat' };
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function periodRange(from: string, to: string = from): string {
+  const [fy, fm] = from.split('-').map(Number);
+  const [ty, tm] = to.split('-').map(Number);
+  return `1-${MON[fm - 1]}-${fy} to ${new Date(Date.UTC(ty, tm, 0)).getUTCDate()}-${MON[tm - 1]}-${ty}`;
+}
 
-function kpiTiles(snap: MisSnapshot): Tile[] {
+type Tile = { label: string; icon: ReactNode; value: string; change: string; tone: 'up' | 'down' | 'flat'; negative?: boolean };
+
+function Arrow({ up, colour }: { up: boolean; colour: string }) {
+  return (
+    <Svg width={6} height={5} viewBox="0 0 6 5" style={{ marginRight: 2 }}>
+      <Polygon points={up ? '3,0 6,5 0,5' : '0,0 6,0 3,5'} fill={colour} />
+    </Svg>
+  );
+}
+
+function iconText(t: string) {
+  return <Text style={s.tileIconText}>{t}</Text>;
+}
+
+function kpiTiles(snap: MisSnapshot, money: Money): Tile[] {
   const k = snap.kpis;
   const p = k.previous;
   const vs = `vs ${monthLabel(previousMonth(snap.month))}`;
-  const money = (label: string, now: number, before: number | undefined): Tile => {
-    if (!p || before === undefined) return { label, value: amt(now), change: 'No earlier month', tone: 'flat' };
+  const amount = (label: string, icon: ReactNode, now: number, before: number | undefined): Tile => {
+    if (!p || before === undefined) return { label, icon, value: money(now), change: 'No earlier month', tone: 'flat', negative: now < 0 };
     const d = now - before;
-    return { label, value: amt(now), change: `${pdfText(exactChange(d))} ${vs}`, tone: Math.abs(d) < 0.5 ? 'flat' : d > 0 ? 'up' : 'down' };
+    const share = before ? ` (${d >= 0 ? '+' : '−'}${Math.abs((d / Math.abs(before)) * 100).toFixed(1)}%)` : '';
+    return { label, icon, value: money(now), change: `${d >= 0 ? '+' : '−'}${money(Math.abs(d))}${share} ${vs}`, tone: Math.abs(d) < 0.005 ? 'flat' : d > 0 ? 'up' : 'down', negative: now < 0 };
   };
-  let margin: Tile = { label: 'EBITDA %', value: pct(k.ebitdaPct, 2), change: 'No earlier month', tone: 'flat' };
+  let margin: Tile = { label: 'EBITDA %', icon: iconText('%'), value: pct(k.ebitdaPct, 2), change: 'No earlier month', tone: 'flat' };
   if (p && k.ebitdaPct !== null && p.ebitdaPct !== null) {
     const d = (k.ebitdaPct - p.ebitdaPct) * 100;
-    margin = { ...margin, change: Math.abs(d) < 0.005 ? `Same ${vs}` : `${d > 0 ? '+' : '-'}${Math.abs(d).toFixed(2)} pts ${vs}`, tone: Math.abs(d) < 0.005 ? 'flat' : d > 0 ? 'up' : 'down' };
+    margin = { ...margin, change: `${d >= 0 ? '+' : '−'}${Math.abs(d).toFixed(2)} pts ${vs}`, tone: Math.abs(d) < 0.005 ? 'flat' : d > 0 ? 'up' : 'down' };
   }
-  return [money('Revenue', k.revenue, p?.revenue), money('EBITDA', k.ebitda, p?.ebitda), margin, money('PAT', k.pat, p?.pat), money('Cash & bank', k.cashClosing, p?.cashClosing)];
+  const cur = snap.currency === 'USD' ? '$' : '₹';
+  return [
+    amount('Revenue', iconText(cur), k.revenue, p?.revenue),
+    amount('EBITDA', iconText('E'), k.ebitda, p?.ebitda),
+    margin,
+    amount('PAT', iconText('P'), k.pat, p?.pat),
+    amount('Cash & Bank', iconText('B'), k.cashClosing, p?.cashClosing),
+  ];
 }
 
 function Notes({ snap }: { snap: MisSnapshot }) {
   const notes = snap.notes ?? [];
-  const ordered = [...notes.filter((n) => n.flag === 'needs_decision'), ...notes.filter((n) => n.flag !== 'needs_decision')];
+  const ordered = [...notes.filter((n) => n.flag === 'needs_decision'), ...notes.filter((n) => n.flag !== 'needs_decision')].slice(0, 3);
+  const colour = (flag: string, i: number) => (flag === 'needs_decision' ? C.danger : [C.info, C.positive, C.orange][i % 3]);
+  const tag = (n: (typeof notes)[number]) => (n.flag === 'needs_decision' ? 'Needs Decision' : n.category.charAt(0).toUpperCase() + n.category.slice(1));
   return (
-    <View>
-      <Text style={s.notesHead} minPresenceAhead={30}>
-        CFO notes
-      </Text>
-      {!ordered.length ? <Text style={{ fontSize: 8, color: C.inkMuted }}>No CFO notes were accepted for this month.</Text> : null}
-      {ordered.map((n, i) => {
-        const decision = n.flag === 'needs_decision';
-        return (
-          <View key={i} style={s.note} wrap={false}>
-            <Text style={[s.noteTag, { color: decision ? C.danger : C.brandText }]}>{`${decision ? 'NEEDS DECISION' : 'INFO'} · ${n.category.toUpperCase()}`}</Text>
+    <View style={s.notes} wrap={false}>
+      <View style={s.notesHead}>
+        <Text style={s.notesTitle}>CFO Management Notes & Action Items</Text>
+      </View>
+      {ordered.length ? (
+        ordered.map((n, i) => (
+          <View key={i} style={s.noteBox}>
+            <Text style={[s.noteTag, { color: colour(n.flag, i) }]}>{tag(n)}</Text>
             <Text style={s.noteText}>{pdfText(n.text)}</Text>
           </View>
-        );
-      })}
+        ))
+      ) : (
+        <View style={s.noteBox}>
+          <Text style={s.noteText}>No CFO notes were accepted for this month.</Text>
+        </View>
+      )}
     </View>
   );
 }
 
-function MisPdf({ snap, views, versionSeq }: { snap: MisSnapshot; views: MisViews; versionSeq: number | null }) {
-  const title = pdfText(`${snap.orgName} · Monthly MIS · ${monthLong(snap.month)}`);
-  const ytd = snap.ytd ? `YTD ${monthLabel(snap.ytd.from)} to ${monthLabel(snap.ytd.to)}` : null;
-  const sub = [snap.periodText, ytd, versionSeq ? `Version v${versionSeq}` : null, 'All amounts are exact, in rupees', snap.ytd ? ytdNote(snap.ytd) : null].filter(Boolean).join(' · ');
+function MisPdf({ snap, views, charts, versionSeq }: { snap: MisSnapshot; views: MisViews; charts: Partial<MisCharts>; versionSeq: number | null }) {
+  const money: Money = (n) => exactIn(n, snap.currency);
+  const ytd = snap.ytd;
+  const currency = snap.currency === 'USD' ? 'USD ($)' : 'INR (₹)';
+  const missing = ytdNote(ytd);
+  const models = sectionViews(snap, views, charts);
+  const title = `${snap.orgName} · Monthly MIS · ${monthLong(snap.month)}`;
   return (
     <Document title={title} author="SBC · VCFO Suite" creator="VCFO Suite" producer="VCFO Suite">
       <Page size="A4" orientation="landscape" style={s.page}>
-        <View style={s.header} fixed>
-          <View>
-            <Text style={s.title}>{title}</Text>
-            <Text style={s.sub}>{pdfText(sub)}</Text>
+        <View style={s.head}>
+          <View style={s.logos}>
+            <Image src={logo('sbc')} style={{ height: 26 }} />
+            <View style={s.divider} />
+            <Image src={logo('vcfo')} style={{ height: 22 }} />
           </View>
-          <View style={s.headRight}>
-            <Text style={s.brandLine}>SBC · VCFO Suite</Text>
-            <Text style={s.pageNo} render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
+          <View style={s.titleBox}>
+            <Text style={s.title}>Monthly MIS Dashboard</Text>
+            <Text style={s.client}>{pdfText(snap.orgName)}</Text>
+          </View>
+          <View style={s.period}>
+            <View style={s.calIcon}>
+              <Svg width={12} height={12} viewBox="0 0 12 12">
+                <Rect x={0.5} y={1.5} width={11} height={10} rx={1.5} fill="none" stroke={C.white} strokeWidth={1.1} />
+                <Line x1={0.5} x2={11.5} y1={4.5} y2={4.5} stroke={C.white} strokeWidth={1.1} />
+                <Rect x={3} y={6.5} width={2} height={2} fill={C.white} />
+                <Rect x={7} y={6.5} width={2} height={2} fill={C.white} />
+              </Svg>
+            </View>
+            <View>
+              <Text style={s.month}>{monthLong(snap.month)}</Text>
+              <Text style={s.periodLine}>{`Period: ${periodRange(snap.month)}${versionSeq ? ` · Version v${versionSeq}` : ''}`}</Text>
+              <Text style={s.periodLine}>{`${ytd ? `YTD: ${periodRange(ytd.from, ytd.to)}  |  ` : ''}Currency: ${currency}`}</Text>
+              {snap.currency === 'USD' && snap.fx ? <Text style={s.periodLine}>{`1 USD = ₹${snap.fx.avg.toFixed(4)} (month average) · Cash at ₹${snap.fx.close.toFixed(4)} (month end)`}</Text> : null}
+              {missing && ytd ? <Text style={[s.periodLine, { color: C.danger }]}>{missing}</Text> : null}
+            </View>
           </View>
         </View>
-        <View style={s.tiles} wrap={false}>
-          {kpiTiles(snap).map((t) => (
+
+        <View style={s.tiles}>
+          {kpiTiles(snap, money).map((t) => (
             <View key={t.label} style={s.tile}>
-              <Text style={s.tileLabel}>{t.label}</Text>
-              <Text style={[s.tileValue, t.label === 'PAT' && snap.kpis.pat < 0 ? s.neg : {}]}>{t.value}</Text>
-              <Text style={[s.tileChange, { color: t.tone === 'up' ? C.positive : t.tone === 'down' ? C.danger : C.inkMuted }]}>{t.change}</Text>
+              <View style={s.tileIcon}>{t.icon}</View>
+              <View>
+                <Text style={s.tileLabel}>{t.label}</Text>
+                <Text style={[s.tileValue, t.negative ? s.neg : {}]}>{t.value}</Text>
+                <View style={s.tileChange}>
+                  {t.tone === 'flat' ? null : <Arrow up={t.tone === 'up'} colour={t.tone === 'up' ? C.positive : C.danger} />}
+                  <Text style={{ fontSize: 6.2, fontWeight: 500, color: t.tone === 'up' ? C.positive : t.tone === 'down' ? C.danger : C.muted }}>{t.change}</Text>
+                </View>
+              </View>
             </View>
           ))}
         </View>
-        {sectionViews(snap, views).map((m) => (
-          <Section key={m.section} m={m} />
-        ))}
+
+        <View style={s.cols}>
+          {models.map((m, i) => (
+            <Column key={m.section} m={m} width={COL_W[i]} money={money} />
+          ))}
+        </View>
+
         <Notes snap={snap} />
+
         <View style={s.footer} fixed>
-          <Text>Prepared with VCFO Suite from the published version; the Excel report carries the same figures.</Text>
+          <Text>Prepared with VCFO Suite by SBC from the published version. Every amount is exact; the Excel report carries the same figures and every view.</Text>
         </View>
       </Page>
     </Document>
   );
 }
 
-/** The PDF report of a published version, drawn the way the viewer's dashboard shows each section. */
+/** The PDF report of a version, drawn the way the viewer's dashboard shows each section. */
 export async function misReportPdf(snapshot: MisSnapshot, opts: PdfOptions = {}): Promise<Uint8Array> {
-  const buffer = await renderToBuffer(<MisPdf snap={snapshot} views={opts.views ?? DEFAULT_VIEWS} versionSeq={opts.versionSeq ?? null} />);
+  registerFonts();
+  const buffer = await renderToBuffer(<MisPdf snap={snapshot} views={opts.views ?? DEFAULT_VIEWS} charts={opts.charts ?? {}} versionSeq={opts.versionSeq ?? null} />);
   return new Uint8Array(buffer);
 }
 

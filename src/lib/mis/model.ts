@@ -230,6 +230,11 @@ export type MisSnapshot = {
    * published before it existed; the YTD columns then show a dash.
    */
   ytd?: MisYtd | null;
+  /**
+   * Set when the snapshot was turned into US dollars for a viewer (src/lib/mis/currency.ts): the
+   * INR-per-USD rates used, the month's average and its month-end rate. Never stored.
+   */
+  fx?: { avg: number; close: number } | null;
 };
 
 /** The organisation's P&L headlines (src/lib/mis/sections.ts, `orgPnl`). */

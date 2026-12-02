@@ -2,7 +2,7 @@
 
 import { CHART_DATA, DashDonutChart, DashProfitLine } from '@/components/charts';
 import type { ViewChart } from '@/lib/mis/section-views';
-import { VIEW_OPTIONS, type MisSectionKey, type MisViews } from '@/lib/mis/views';
+import { CHART_KIND_LABELS, VIEW_OPTIONS, type MisChartKind, type MisSectionKey, type MisViews } from '@/lib/mis/views';
 import { INPUT } from '../ui';
 import { exact, pct } from '../format';
 
@@ -16,26 +16,44 @@ import { exact, pct } from '../format';
  * `DashBarChart`: in a third of the screen its axis labels drop out and a figure is only readable
  * on hover, while the owner asked to see the exact number everywhere.
  */
-export function SectionChart({ chart, large = false }: { chart: ViewChart; large?: boolean }) {
-  if (chart.kind === 'line') return <DashProfitLine compact={!large} steps={chart.steps} valueFormatter={exact} />;
-  if (chart.kind === 'pair') return <PairBars chart={chart} />;
+/**
+ * The MIS chart palette in the seniors' reference order: green, blue, purple, pink, then amber and
+ * lime. A chart item's `tone` picks its slot; without one its position does.
+ */
+const MIS_SLOTS = [0, 2, 1, 3, 4, 5];
+const misColour = (tone: number) => CHART_DATA[MIS_SLOTS[tone % MIS_SLOTS.length]];
+
+export function SectionChart({ chart, large = false, money = exact }: { chart: ViewChart; large?: boolean; money?: (n: number) => string }) {
+  if (chart.kind === 'line') {
+    const fmt = chart.format === 'pct' ? (v: number) => pct(v, 2) : money;
+    return chart.plain ? (
+      <DashProfitLine compact={!large} header={false} legend="change" steps={chart.steps} valueFormatter={fmt} />
+    ) : (
+      <DashProfitLine compact={!large} steps={chart.steps} valueFormatter={fmt} />
+    );
+  }
+  if (chart.kind === 'pair') return <PairBars chart={chart} money={money} />;
   if (!chart.items.length) return <p className="py-8 text-center text-[13px] text-ink-muted">Nothing to draw this month.</p>;
   if (chart.kind === 'donut') {
     return (
       <DashDonutChart
-        items={chart.items.map((i) => ({ label: i.label, value: i.value }))}
-        valueFormatter={exact}
+        items={chart.items.map((i, n) => ({
+          label: i.label,
+          value: i.value,
+          color: misColour(i.tone ?? n),
+        }))}
+        valueFormatter={money}
         size={large ? 200 : 132}
         centre={
           <span className="flex flex-col items-center px-2 text-center">
             <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-ink-muted">{chart.centreLabel}</span>
-            <b className="text-[12px] font-semibold tabular-nums text-ink">{exact(chart.centre)}</b>
+            <b className="text-[12px] font-semibold tabular-nums text-ink">{money(chart.centre)}</b>
           </span>
         }
       />
     );
   }
-  const fmt = chart.format === 'pct' ? (v: number) => pct(v, 2) : exact;
+  const fmt = chart.format === 'pct' ? (v: number) => pct(v, 2) : money;
   const top = Math.max(...chart.items.map((i) => Math.abs(i.value)), chart.format === 'pct' ? 0.0001 : 1);
   return (
     <ul className="flex flex-col gap-2 py-1" aria-label="Bar graph">
@@ -47,7 +65,10 @@ export function SectionChart({ chart, large = false }: { chart: ViewChart; large
           <span className="flex min-w-0 items-center gap-2">
             <i
               className="block h-3.5 shrink-0 rounded-r-[3px]"
-              style={{ width: `${Math.max(2, (Math.abs(i.value) / top) * 62)}%`, backgroundColor: i.value < 0 ? 'oklch(var(--danger))' : CHART_DATA[n % CHART_DATA.length] }}
+              style={{
+                width: `${Math.max(2, (Math.abs(i.value) / top) * 62)}%`,
+                backgroundColor: i.value < 0 ? 'oklch(var(--danger))' : misColour(i.tone ?? n),
+              }}
               aria-hidden
             />
             <b className={`shrink-0 font-mono text-[12px] font-semibold tabular-nums ${i.value < 0 ? 'text-danger' : 'text-ink'}`}>{fmt(i.value)}</b>
@@ -59,12 +80,19 @@ export function SectionChart({ chart, large = false }: { chart: ViewChart; large
 }
 
 /** This month against the YTD monthly average, two bars per measure. */
-function PairBars({ chart }: { chart: Extract<ViewChart, { kind: 'pair' }> }) {
+function PairBars({ chart, money }: { chart: Extract<ViewChart, { kind: 'pair' }>; money: (n: number) => string }) {
   const top = Math.max(...chart.items.flatMap((i) => [Math.abs(i.a), Math.abs(i.b)]), 1);
   const bar = (v: number, colour: string) => (
     <span className="flex min-w-0 items-center gap-2">
-      <i className="block h-3 shrink-0 rounded-r-[3px]" style={{ width: `${Math.max(2, (Math.abs(v) / top) * 60)}%`, backgroundColor: v < 0 ? 'oklch(var(--danger))' : colour }} aria-hidden />
-      <b className={`shrink-0 font-mono text-[11.5px] font-semibold tabular-nums ${v < 0 ? 'text-danger' : 'text-ink'}`}>{exact(v)}</b>
+      <i
+        className="block h-3 shrink-0 rounded-r-[3px]"
+        style={{
+          width: `${Math.max(2, (Math.abs(v) / top) * 60)}%`,
+          backgroundColor: v < 0 ? 'oklch(var(--danger))' : colour,
+        }}
+        aria-hidden
+      />
+      <b className={`shrink-0 font-mono text-[11.5px] font-semibold tabular-nums ${v < 0 ? 'text-danger' : 'text-ink'}`}>{money(v)}</b>
     </span>
   );
   return (
@@ -74,7 +102,7 @@ function PairBars({ chart }: { chart: Extract<ViewChart, { kind: 'pair' }> }) {
           <li key={i.label} className="grid grid-cols-[minmax(0,5rem)_minmax(0,1fr)] items-center gap-x-3 text-[12.5px]">
             <span className="text-ink-2">{i.label}</span>
             <span className="flex flex-col gap-1">
-              {bar(i.a, CHART_DATA[2])}
+              {bar(i.a, misColour(1))}
               {bar(i.b, 'oklch(var(--ink-muted) / 0.45)')}
             </span>
           </li>
@@ -82,7 +110,7 @@ function PairBars({ chart }: { chart: Extract<ViewChart, { kind: 'pair' }> }) {
       </ul>
       <p className="flex flex-wrap items-center gap-3 text-[11.5px] text-ink-muted">
         <span className="flex items-center gap-1.5">
-          <i className="inline-block h-2 w-2 rounded-[2px]" style={{ backgroundColor: CHART_DATA[2] }} aria-hidden />
+          <i className="inline-block h-2 w-2 rounded-[2px]" style={{ backgroundColor: misColour(1) }} aria-hidden />
           {chart.aLabel}
         </span>
         <span className="flex items-center gap-1.5">
@@ -108,6 +136,29 @@ export function ViewSelect<K extends MisSectionKey>({ section, value, onChange, 
         {(VIEW_OPTIONS[section] as Array<{ key: MisViews[K]; label: string }>).map((o) => (
           <option key={o.key} value={o.key}>
             {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** The section's "Chart type" menu: the types that suit the current view (one type: shown, not a menu). */
+export function ChartTypeSelect({ kinds, value, onChange, label }: { kinds: MisChartKind[]; value: MisChartKind; onChange: (kind: MisChartKind) => void; label: string }) {
+  return (
+    <label className="flex items-center gap-2 text-[12.5px] font-medium text-ink-2">
+      Chart type
+      <select
+        aria-label={`Chart type for ${label}`}
+        className={INPUT.replace('w-full', 'w-24').replace('h-control-md', 'h-control-sm').replace('text-[14px]', 'text-[13px]')}
+        value={value}
+        disabled={kinds.length < 2}
+        title={kinds.length < 2 ? 'Only this chart type suits this view' : undefined}
+        onChange={(e) => onChange(e.target.value as MisChartKind)}
+      >
+        {kinds.map((k) => (
+          <option key={k} value={k}>
+            {CHART_KIND_LABELS[k]}
           </option>
         ))}
       </select>

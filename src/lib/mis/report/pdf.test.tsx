@@ -3,7 +3,8 @@ import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { MisSnapshot } from '../model';
 import type { MisViews } from '../views';
-import { misReportPdf, pdfText, reportPdfFileName } from './pdf';
+import { capRows, misReportPdf, pdfText, reportPdfFileName } from './pdf';
+import type { SectionModel } from '../section-views';
 
 /** The MIS PDF report: one A4 landscape page per the dashboard's three sections, in each chart kind. */
 
@@ -88,7 +89,18 @@ describe('PDF helpers', () => {
     expect(reportPdfFileName(snap())).toBe('MIS Report Acme Advisory Nov-26.pdf');
   });
 
-  it('prints rupees and minus signs the built-in font can draw', () => {
-    expect(pdfText('−₹3,728 and ₹ 45')).toBe('-Rs 3,728 and Rs 45');
+  it('keeps ₹ and the minus sign (Roboto is embedded) and plain-texts the arrows it lacks', () => {
+    expect(pdfText('−₹3,728 ▲ 5 → 6 ▸ x')).toBe('−₹3,728 + 5 -> 6 › x');
+  });
+
+  it('keeps a long table on the page by adding the rest up as Others, so the total still matches', () => {
+    const row = (name: string, v: number) => ({ cells: [{ value: name, format: 'text' as const }, { value: v, format: 'money' as const }] });
+    const m = { rows: [...Array.from({ length: 12 }, (_, i) => row(`Client ${i + 1}`, 100 + i)), { kind: 'total' as const, cells: [{ value: 'Total', format: 'text' as const }, { value: 1266, format: 'money' as const }] }] } as unknown as SectionModel;
+    const { rows, more } = capRows(m, 8);
+    expect(more).toBe(0);
+    expect(rows.map((r) => r.cells[0].value)).toEqual(['Client 1', 'Client 2', 'Client 3', 'Client 4', 'Client 5', 'Client 6', 'Client 7', 'Others (5)', 'Total']);
+    expect(rows[7].cells[1].value).toBe(107 + 108 + 109 + 110 + 111);
+    const pctRows = { rows: Array.from({ length: 12 }, (_, i) => ({ cells: [{ value: `L${i}`, format: 'text' }, { value: 0.5, format: 'pct' }] })) } as unknown as SectionModel;
+    expect(capRows(pctRows, 8)).toMatchObject({ more: 4 });
   });
 });

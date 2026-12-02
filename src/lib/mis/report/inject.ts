@@ -19,12 +19,19 @@ export type Anchor = { col: number; row: number; colOff?: number; rowOff?: numbe
 
 export type ChartPlacement = { sheet: string; xml: string; from: Anchor; to: Anchor; name?: string };
 
+/** A PNG placed at a cell with its own size in pixels (the report's logos). It shares the sheet's drawing with the charts. */
+export type ImagePlacement = { sheet: string; png: Uint8Array; from: Anchor; width: number; height: number; name?: string };
+
+
 const NS_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const NS_PKG_REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 export const CHART_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml';
 export const DRAWING_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.drawing+xml';
 const REL_DRAWING = `${NS_REL}/drawing`;
 const REL_CHART = `${NS_REL}/chart`;
+const REL_IMAGE = `${NS_REL}/image`;
+/** EMU per pixel at 96 dpi. */
+const EMU = 9525;
 
 /** Worksheet elements that must come after `<drawing>` (ECMA-376 CT_Worksheet order). */
 const AFTER_DRAWING = ['legacyDrawing', 'legacyDrawingHF', 'drawingHF', 'picture', 'oleObjects', 'controls', 'webPublishItems', 'tableParts', 'extLst'];
@@ -130,22 +137,38 @@ function anchorXml(p: ChartPlacement, rid: string, id: number): string {
   );
 }
 
+function pictureXml(p: ImagePlacement, rid: string, id: number): string {
+  const a = p.from;
+  return (
+    `<xdr:oneCellAnchor><xdr:from><xdr:col>${a.col}</xdr:col><xdr:colOff>${Math.round(a.colOff ?? 0)}</xdr:colOff><xdr:row>${a.row}</xdr:row><xdr:rowOff>${Math.round(a.rowOff ?? 0)}</xdr:rowOff></xdr:from>` +
+    `<xdr:ext cx="${Math.round(p.width * EMU)}" cy="${Math.round(p.height * EMU)}"/>` +
+    `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${id}" name="${escapeXml(p.name ?? `Picture ${id}`)}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>` +
+    `<xdr:blipFill><a:blip xmlns:r="${NS_REL}" r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>` +
+    '<xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>'
+  );
+}
+
 function addOverrides(types: string, parts: Array<{ part: string; type: string }>): string {
   const add = parts.map((p) => `<Override PartName="/${p.part}" ContentType="${p.type}"/>`).join('');
   return types.replace('</Types>', `${add}</Types>`);
 }
 
-/** Returns the .xlsx with the charts added. A sheet name that is not in the workbook throws. */
-export function addCharts(xlsx: Uint8Array, charts: ChartPlacement[]): Uint8Array {
-  if (!charts.length) return xlsx;
+/**
+ * Returns the .xlsx with the charts (and any pictures) added, one drawing per sheet. A sheet name
+ * that is not in the workbook throws.
+ */
+export function addCharts(xlsx: Uint8Array, charts: ChartPlacement[], images: ImagePlacement[] = []): Uint8Array {
+  if (!charts.length && !images.length) return xlsx;
   const files: Record<string, Uint8Array> = unzipSync(xlsx);
   const parts = sheetParts(files);
   const overrides: Array<{ part: string; type: string }> = [];
   let chartN = nextIndex(files, 'xl/charts/chart');
   let drawingN = nextIndex(files, 'xl/drawings/drawing');
 
+  let imageN = nextIndex(files, 'xl/media/image');
   const bySheet = new Map<string, ChartPlacement[]>();
   for (const c of charts) bySheet.set(c.sheet, [...(bySheet.get(c.sheet) ?? []), c]);
+  for (const im of images) if (!bySheet.has(im.sheet)) bySheet.set(im.sheet, []);
 
   for (const [sheet, list] of bySheet) {
     const sheetPart = parts.get(sheet);
@@ -162,6 +185,15 @@ export function addCharts(xlsx: Uint8Array, charts: ChartPlacement[]): Uint8Arra
       const rid = addRelationship(files, drawingRels, REL_CHART, `../charts/${chartPart.split('/').pop()}`);
       anchors.push(anchorXml(c, rid, i + 2));
     });
+    images
+      .filter((im) => im.sheet === sheet)
+      .forEach((im, i) => {
+        const media = `xl/media/image${imageN}.png`;
+        imageN += 1;
+        files[media] = im.png;
+        const rid = addRelationship(files, drawingRels, REL_IMAGE, `../media/${media.split('/').pop()}`);
+        anchors.push(pictureXml(im, rid, list.length + i + 2));
+      });
     files[drawingPart] = strToU8(
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
         `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${anchors.join('')}</xdr:wsDr>`,
@@ -171,7 +203,9 @@ export function addCharts(xlsx: Uint8Array, charts: ChartPlacement[]): Uint8Arra
     files[sheetPart] = strToU8(insertDrawingElement(strFromU8(files[sheetPart]), sheetRid));
   }
 
-  files['[Content_Types].xml'] = strToU8(addOverrides(strFromU8(files['[Content_Types].xml']), overrides));
+  let types = addOverrides(strFromU8(files['[Content_Types].xml']), overrides);
+  if (images.length && !/Extension="png"/i.test(types)) types = types.replace('</Types>', '<Default Extension="png" ContentType="image/png"/></Types>');
+  files['[Content_Types].xml'] = strToU8(types);
 
   // exceljs writes folder entries ("xl/"); a package needs only the parts.
   const out: Zippable = {};

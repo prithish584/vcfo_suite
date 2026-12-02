@@ -2,13 +2,15 @@
 
 import { usePathname } from 'next/navigation';
 import { StatCard } from '@/components/dash/StatCard';
-import { useDraftMonth } from '@/hooks/use-mis';
-import { useMisViews } from '@/hooks/use-mis-views';
+import { SbcLogo } from '@/components/brand/SbcLogo';
+import { useDraftMonth, useSnapshotInCurrency } from '@/hooks/use-mis';
+import { useMisViews, type MisCurrency } from '@/hooks/use-mis-views';
+import { rateNote } from '@/lib/mis/currency';
 import type { MisSnapshot } from '@/lib/mis/model';
-import { clientView, lineView, orgView, ytdNote } from '@/lib/mis/section-views';
+import { sectionModel, ytdNote } from '@/lib/mis/section-views';
 import type { MisSectionKey } from '@/lib/mis/views';
 import { cn } from '@/lib/utils';
-import { exact, monthLabel, pct } from '../format';
+import { exactIn, monthLabel, monthLong, pct } from '../format';
 import type { StagedUploadDto } from '@/lib/mis/wire';
 import { DataCards } from '../uploads/DataCards';
 import { CfoNotesCard } from './CfoNotesCard';
@@ -32,35 +34,104 @@ import { SectionPanel } from './SectionPanel';
  * Every amount is exact. The checks, OH allocation and CFO notes sit under the three sections.
  */
 
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "2026-11" → "1-Nov-2026 to 30-Nov-2026"; with `to`, from the first month's first day to the last month's last day. */
+function periodRange(from: string, to: string = from): string {
+  const [fy, fm] = from.split('-').map(Number);
+  const [ty, tm] = to.split('-').map(Number);
+  const last = new Date(Date.UTC(ty, tm, 0)).getUTCDate();
+  return `1-${MON[fm - 1]}-${fy} to ${last}-${MON[tm - 1]}-${ty}`;
+}
+
 function delta(now: number, before: number | undefined | null): { value: number; label: string } | undefined {
   if (before === undefined || before === null || before === 0) return undefined;
-  return { value: Math.round(((now - before) / Math.abs(before)) * 1000) / 10, label: '%' };
+  return {
+    value: Math.round(((now - before) / Math.abs(before)) * 1000) / 10,
+    label: '%',
+  };
 }
 
 function Tile({ label, value, change, danger }: { label: string; value: string; change?: { value: number; label: string }; danger?: boolean }) {
   return <StatCard className="px-3 py-2.5" label={label} value={<span className={cn('text-[17px]', danger && 'text-danger')}>{value}</span>} delta={change} />;
 }
 
+/** INR or USD for this viewer (owner, 2 Dec 2026); INR by default. */
+export function CurrencySwitch({ value, onChange }: { value: MisCurrency; onChange: (c: MisCurrency) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Currency" className="inline-flex rounded-md border-1.5 border-line-strong bg-surface-raised p-0.5 text-[12.5px] font-semibold">
+      {(['INR', 'USD'] as const).map((c) => (
+        <button
+          key={c}
+          type="button"
+          role="radio"
+          aria-checked={value === c}
+          onClick={() => onChange(c)}
+          className={cn('rounded-[5px] px-2.5 py-1', value === c ? 'bg-brand text-on-brand' : 'text-ink-2 hover:bg-surface-sunken')}
+        >
+          {c === 'INR' ? '₹ INR' : '$ USD'}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The top of the dashboard as the seniors' reference has it: the SBC and VCFO Suite logos, the
+ * title and the client, then the month, the YTD period and the currency (the INR/USD switch).
+ */
+export function MisHeader({ snapshot, currency, onCurrency, fxProblem }: { snapshot: MisSnapshot; currency: MisCurrency; onCurrency: (c: MisCurrency) => void; fxProblem?: string | null }) {
+  const ytd = snapshot.ytd;
+  const missing = ytdNote(ytd);
+  const rate = rateNote(snapshot, monthLabel(snapshot.month));
+  return (
+    <header className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-lg border border-line bg-surface-raised px-4 py-3">
+      <div className="flex items-center gap-3">
+        <SbcLogo variant="lockup" size={30} decorative={false} />
+        <span className="h-8 w-px bg-line" aria-hidden />
+        {/* eslint-disable-next-line @next/next/no-img-element -- a static brand lockup, as the sidebar shows it */}
+        <img src="/client-portal/vcfo-logo-on-white.webp" alt="VCFO Suite" className="h-7 w-auto dark:hidden" />
+        {/* eslint-disable-next-line @next/next/no-img-element -- the same lockup for the dark theme */}
+        <img src="/client-portal/vcfo-logo-on-black.webp" alt="VCFO Suite" className="hidden h-7 w-auto dark:block" />
+      </div>
+      <div className="min-w-0">
+        <h2 className="text-[19px] font-semibold leading-tight text-ink">Monthly MIS Dashboard</h2>
+        <p className="text-[13px] text-ink-2">{snapshot.orgName}</p>
+      </div>
+      <div className="ml-auto flex flex-wrap items-center gap-3">
+        <div className="text-right text-[12.5px] leading-snug text-ink-muted">
+          <p className="text-[14px] font-semibold text-ink">{monthLong(snapshot.month)}</p>
+          <p>
+            Period {periodRange(snapshot.month)}
+            {ytd ? ` · YTD ${periodRange(ytd.from, ytd.to)}` : ''} · {currency === 'USD' && snapshot.currency === 'USD' ? 'US$' : 'INR (₹)'}, exact
+          </p>
+          {rate ? <p>{rate}</p> : null}
+          {missing && ytd ? <p className="font-medium text-warning">{missing}</p> : null}
+          {fxProblem ? <p className="font-medium text-warning">{fxProblem}</p> : null}
+        </div>
+        <CurrencySwitch value={currency} onChange={onCurrency} />
+      </div>
+    </header>
+  );
+}
+
 function KpiStrip({ snapshot }: { snapshot: MisSnapshot }) {
   const k = snapshot.kpis;
   const prev = k.previous;
-  const marginDelta = prev && k.ebitdaPct !== null && prev.ebitdaPct !== null ? { value: Math.round((k.ebitdaPct - prev.ebitdaPct) * 10000) / 100, label: 'pts' } : undefined;
-  const ytd = snapshot.ytd;
-  const missing = ytdNote(ytd);
+  const money = (n: number) => exactIn(n, snapshot.currency);
+  const marginDelta =
+    prev && k.ebitdaPct !== null && prev.ebitdaPct !== null
+      ? {
+          value: Math.round((k.ebitdaPct - prev.ebitdaPct) * 10000) / 100,
+          label: 'pts',
+        }
+      : undefined;
   return (
-    <div className="flex flex-col gap-2">
-      <p className="text-[12.5px] text-ink-muted">
-        Period {monthLabel(snapshot.month)}
-        {ytd ? ` · YTD ${monthLabel(ytd.from)} to ${monthLabel(ytd.to)}` : ''} · Amounts in ₹, exact
-        {missing && ytd ? <span className="ml-2 font-medium text-warning">{missing}</span> : null}
-      </p>
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
-        <Tile label="REVENUE" value={exact(k.revenue)} change={delta(k.revenue, prev?.revenue)} />
-        <Tile label="EBITDA" value={exact(k.ebitda)} change={delta(k.ebitda, prev?.ebitda)} danger={k.ebitda < 0} />
-        <Tile label="EBITDA %" value={pct(k.ebitdaPct, 2)} change={marginDelta} />
-        <Tile label="PAT" value={exact(k.pat)} change={delta(k.pat, prev?.pat)} danger={k.pat < 0} />
-        <Tile label="CASH & BANK" value={exact(k.cashClosing)} change={delta(k.cashClosing, prev?.cashClosing)} />
-      </div>
+    <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
+      <Tile label="REVENUE" value={money(k.revenue)} change={delta(k.revenue, prev?.revenue)} />
+      <Tile label="EBITDA" value={money(k.ebitda)} change={delta(k.ebitda, prev?.ebitda)} danger={k.ebitda < 0} />
+      <Tile label="EBITDA %" value={pct(k.ebitdaPct, 2)} change={marginDelta} />
+      <Tile label="PAT" value={money(k.pat)} change={delta(k.pat, prev?.pat)} danger={k.pat < 0} />
+      <Tile label="CASH & BANK" value={money(k.cashClosing)} change={delta(k.cashClosing, prev?.cashClosing)} />
     </div>
   );
 }
@@ -69,15 +140,48 @@ function KpiStrip({ snapshot }: { snapshot: MisSnapshot }) {
  * The KPI tiles and the three sections of one snapshot. `expandHref` builds the Expand link of a
  * section in its current view; without it (a published version) there is no Expand.
  */
-export function DashboardView({ snapshot, expandHref }: { snapshot: MisSnapshot; expandHref?: (section: MisSectionKey, view: string) => string }) {
-  const { views, setView } = useMisViews();
+export function DashboardView({
+  snapshot: inr,
+  bookId = null,
+  expandHref,
+}: {
+  snapshot: MisSnapshot;
+  /** The book, for the US dollar rates; without it (a test) the currency switch stays on INR. */
+  bookId?: string | null;
+  expandHref?: (section: MisSectionKey, view: string) => string;
+}) {
+  const { views, charts, currency, setView, setChart, setCurrency } = useMisViews();
+  const shown = useSnapshotInCurrency(bookId, inr.month, inr, bookId ? currency : 'INR');
+  const snapshot = shown.snapshot ?? inr;
   return (
     <div className="flex flex-col gap-3">
+      <MisHeader snapshot={snapshot} currency={currency} onCurrency={setCurrency} fxProblem={shown.loading ? 'Loading the US dollar rates…' : shown.fxProblem} />
       <KpiStrip snapshot={snapshot} />
       <div className="grid items-stretch gap-3 xl:grid-cols-3">
-        <SectionPanel model={orgView(snapshot, views.org)} section="org" view={views.org} onView={(v) => setView('org', v)} expandHref={expandHref?.('org', views.org)} />
-        <SectionPanel model={clientView(snapshot, views.clients)} section="clients" view={views.clients} onView={(v) => setView('clients', v)} expandHref={expandHref?.('clients', views.clients)} />
-        <SectionPanel model={lineView(snapshot, views.lines)} section="lines" view={views.lines} onView={(v) => setView('lines', v)} expandHref={expandHref?.('lines', views.lines)} />
+        <SectionPanel
+          model={sectionModel(snapshot, 'org', views.org, charts.org)}
+          section="org"
+          view={views.org}
+          onView={(v) => setView('org', v)}
+          onChart={(k) => setChart('org', k)}
+          expandHref={expandHref?.('org', views.org)}
+        />
+        <SectionPanel
+          model={sectionModel(snapshot, 'clients', views.clients, charts.clients)}
+          section="clients"
+          view={views.clients}
+          onView={(v) => setView('clients', v)}
+          onChart={(k) => setChart('clients', k)}
+          expandHref={expandHref?.('clients', views.clients)}
+        />
+        <SectionPanel
+          model={sectionModel(snapshot, 'lines', views.lines, charts.lines)}
+          section="lines"
+          view={views.lines}
+          onView={(v) => setView('lines', v)}
+          onChart={(k) => setChart('lines', k)}
+          expandHref={expandHref?.('lines', views.lines)}
+        />
       </div>
     </div>
   );
@@ -100,13 +204,12 @@ export function DashboardTab({
   const draft = useDraftMonth(bookId, month);
   const pathname = usePathname();
   const snap = draft.data?.snapshot;
-  const expandHref = (section: MisSectionKey, view: string) =>
-    `${(pathname ?? '').replace(/\/$/, '')}/view?${new URLSearchParams({ book: bookId, month, section, view }).toString()}`;
+  const expandHref = (section: MisSectionKey, view: string) => `${(pathname ?? '').replace(/\/$/, '')}/view?${new URLSearchParams({ book: bookId, month, section, view }).toString()}`;
   return (
     <div className="flex flex-col gap-3">
       <DataCards bookId={bookId} month={month} staged={staged} onStagedChange={onStagedChange} onOpenMonth={onOpenMonth} />
       {snap && draft.data?.uploads.tb ? (
-        <DashboardView snapshot={snap} expandHref={expandHref} />
+        <DashboardView snapshot={snap} bookId={bookId} expandHref={expandHref} />
       ) : draft.isLoading ? null : (
         <p className="px-1 text-[13px] text-ink-muted">No trial balance applied for {monthLabel(month)} yet. Use Upload data at the top, then Upload Tally, to see the figures.</p>
       )}

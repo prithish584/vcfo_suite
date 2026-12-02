@@ -12,7 +12,11 @@ import { paise, type ClientRow, type HeadTotal, type LineRow, type OrgPnl, type 
  */
 
 /** One month's figures, as YTD adds them. */
-export type YtdPart = { month: string; statement: Statement; clients: ClientRow[] };
+export type YtdPart = {
+  month: string;
+  statement: Statement;
+  clients: ClientRow[];
+};
 
 export type MisYtd = {
   /** YYYY-MM of the first month of the financial year. */
@@ -35,6 +39,12 @@ export type MisYtd = {
   clients: ClientRow[];
   /** True when any month of the year had a sales file, so client revenue is known. */
   hasClientRevenue: boolean;
+  /**
+   * Each month that was added up, in INR as the books hold it, so YTD can be shown in US dollars
+   * with each month at its own rate (src/lib/mis/currency.ts). Absent on versions published before
+   * 2 Dec 2026, which therefore show no YTD in dollars.
+   */
+  parts?: YtdPart[];
 };
 
 /** "2026-11" → "2026-04"; "2027-02" → "2026-04". */
@@ -67,7 +77,16 @@ export function buildYtd(month: string, parts: YtdPart[]): MisYtd {
   const months = fyMonths(month);
   const byMonth = new Map(parts.filter((p) => months.includes(p.month)).map((p) => [p.month, p]));
   const used = months.filter((m) => byMonth.has(m));
-  const pnl: OrgPnl = { revenue: 0, direct: 0, overheads: 0, ebitda: 0, otherIncome: 0, depInt: 0, tax: 0, pat: 0 };
+  const pnl: OrgPnl = {
+    revenue: 0,
+    direct: 0,
+    overheads: 0,
+    ebitda: 0,
+    otherIncome: 0,
+    depInt: 0,
+    tax: 0,
+    pat: 0,
+  };
   let unallocated = 0;
   const heads = new Map<string, HeadTotal>();
   const lines = new Map<string, LineRow>();
@@ -143,5 +162,14 @@ export function buildYtd(month: string, parts: YtdPart[]): MisYtd {
       margin: r.revenue === null ? null : paise(r.revenue - (r.cost ?? 0)),
     })),
     hasClientRevenue,
+    // The ledgers no head took are only for the checks; they are not kept per month.
+    parts: used.map((m) => {
+      const p = byMonth.get(m)!;
+      return {
+        month: p.month,
+        statement: { ...p.statement, unmapped: [] },
+        clients: p.clients,
+      };
+    }),
   };
 }

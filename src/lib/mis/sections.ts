@@ -9,7 +9,12 @@ import type { ClientRow, MisSnapshot, OrgPnl, Statement } from './model';
  *  3. Service line revenue: revenue, cost and EBITDA per service line.
  */
 
-export type ChartItem = { label: string; value: number };
+/**
+ * One figure of a chart. `tone` is the slot of the MIS chart palette (0 green, 1 blue, 2 purple,
+ * 3 pink, 4 amber, 5 lime, as in the seniors' reference); without it the item's position is used,
+ * so a client keeps its colour across the views of a section.
+ */
+export type ChartItem = { label: string; value: number; tone?: number };
 /** One point of the crypto line: a `total` is a running figure (Revenue, EBITDA, PAT); a `delta` moves it. */
 export type ProfitStep = { label: string; value: number; kind: 'total' | 'delta' };
 

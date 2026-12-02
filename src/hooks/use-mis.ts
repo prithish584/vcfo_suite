@@ -8,6 +8,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TimesheetColumnKind } from '@/lib/mis/model';
 import type { MisSnapshot } from '@/lib/mis/model';
+import { snapshotInUsd, type UsdRates } from '@/lib/mis/currency';
+import { monthLabel } from '@/lib/mis/format';
 import type { EmailRecipient, NoteCategory, NoteFlag } from '@/lib/mis/model';
 import type { BookDto, DraftMonthDto, EmployeeDto, NoteDto, NotesJobDto, SendDto, SetupDto, StagedUploadDto, UploadDto, VersionSummaryDto } from '@/lib/mis/wire';
 
@@ -96,6 +98,7 @@ export const misKeys = {
   version: (id: string) => ['mis', 'version', id] as const,
   notes: (bookId: string, month: string) => ['mis', 'notes', bookId, month] as const,
   sends: (bookId: string) => ['mis', 'sends', bookId] as const,
+  fx: (bookId: string, month: string) => ['mis', 'fx', bookId, month] as const,
 };
 
 /** The Sent tab, and the recipients of the last successful send for "Same as last time". */
@@ -199,6 +202,31 @@ export function useDraftMonth(bookId: string | null, month: string) {
     enabled: Boolean(bookId),
     queryFn: () => misCall<DraftMonthDto>(`/api/mis/books/${bookId}?month=${month}`),
   });
+}
+
+/** The INR-per-USD rates of the year to `month`, fetched only when the viewer picked USD. */
+export function useUsdRates(bookId: string | null, month: string, enabled: boolean) {
+  return useQuery({
+    queryKey: misKeys.fx(bookId ?? '', month),
+    enabled: Boolean(bookId) && enabled,
+    staleTime: 10 * 60_000,
+    queryFn: () => misCall<{ rates: UsdRates }>(`/api/mis/books/${bookId}/fx?month=${month}`),
+  });
+}
+
+/**
+ * The snapshot in the viewer's currency (src/lib/mis/currency.ts). In INR it is the snapshot as it
+ * is. In USD it waits for the rates; `fxProblem` says why the figures stayed in INR, or which
+ * earlier months YTD and the "vs last month" changes leave out for want of a rate.
+ */
+export function useSnapshotInCurrency(bookId: string | null, month: string, snapshot: MisSnapshot | undefined, currency: 'INR' | 'USD'): { snapshot: MisSnapshot | undefined; fxProblem: string | null; loading: boolean } {
+  const rates = useUsdRates(bookId, month, currency === 'USD');
+  if (!snapshot || currency === 'INR') return { snapshot, fxProblem: null, loading: false };
+  if (rates.isLoading) return { snapshot: undefined, fxProblem: null, loading: true };
+  if (!rates.data) return { snapshot, fxProblem: 'The US dollar rates could not be loaded, so the figures are in INR.', loading: false };
+  const { snapshot: out, missing } = snapshotInUsd(snapshot, rates.data.rates);
+  if (out.currency !== 'USD') return { snapshot: out, fxProblem: `No INR to USD rate is stored for ${monthLabel(month)}, so the figures are in INR. Rates come from the firm's daily FX rates (Receivables › FX).`, loading: false };
+  return { snapshot: out, fxProblem: missing.length ? `No USD rate for ${missing.map(monthLabel).join(', ')}: left out of YTD and the change against last month.` : null, loading: false };
 }
 
 export function useMisSetup(bookId: string | null) {
