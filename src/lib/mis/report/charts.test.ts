@@ -16,7 +16,17 @@ describe('chart XML', () => {
       title: 'Revenue to profit',
       categories: ['Revenue', 'Direct', 'PAT'],
       categoriesRef: cats,
-      series: [{ name: 'Running', values: [45.3, 32.6, 19.5], valuesRef: vals, points: [{ idx: 1, line: 'D92D43' }, { idx: 2, marker: '625BFF', hollow: true }] }],
+      series: [
+        {
+          name: 'Running',
+          values: [45.3, 32.6, 19.5],
+          valuesRef: vals,
+          points: [
+            { idx: 1, line: 'D92D43' },
+            { idx: 2, marker: '625BFF', hollow: true },
+          ],
+        },
+      ],
       numFmt: '0.0',
       dataLabels: true,
     });
@@ -34,6 +44,12 @@ describe('chart XML', () => {
     const d = doughnutChart({ title: 'By line', categories: ['TA', 'BSS'], categoriesRef: cats, series: [{ name: 'Revenue', values: [1, 2], valuesRef: vals }] });
     expect(d).toContain('<c:showPercent val="1"/>');
     expect(d.match(/<c:dPt>/g)).toHaveLength(2);
+    expect(d).toContain('<c:legendPos val="b"/>');
+    expect(d).toContain('<a:ln w="9525">');
+    // On a card of its own the doughnut can keep its legend on the right and drop its outline.
+    const card = doughnutChart({ title: 'By line', categories: ['TA'], categoriesRef: cats, series: [{ name: 'Revenue', values: [1], valuesRef: vals }], legendPos: 'r', frameless: true });
+    expect(card).toContain('<c:legendPos val="r"/>');
+    expect(card).toContain('<c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr>');
     expect(barChart({ title: 'Top', dir: 'bar', categories: ['A'], categoriesRef: cats, series: [{ name: 'Cost', values: [3], valuesRef: vals }] })).toContain('<c:barDir val="bar"/>');
   });
 

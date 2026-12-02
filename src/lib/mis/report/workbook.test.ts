@@ -108,49 +108,71 @@ describe('misReportWorkbook', () => {
     const wb = await open(bytes);
     expect(wb.worksheets.map((w) => w.name)).toEqual(['MIS', 'Organisation', 'Clients', 'Service lines']);
     const ws = wb.getWorksheet('MIS')!;
-    expect(ws.getCell('D1').value).toBe('Monthly MIS Dashboard');
-    expect(ws.getCell('D2').value).toBe('Acme Advisory');
-    expect(ws.getCell('D3').value).toBe('Version 3 · published 1 Dec 2026');
-    expect(ws.getCell('S1').value).toBe('November 2026');
-    expect(ws.getCell('S3').value).toBe('Currency: INR (₹)');
-    expect(ws.getCell('A5').value).toBe('REVENUE');
-    expect(ws.getCell('A6').value).toBe('₹45,00,000');
-    expect(ws.getCell('A7').value).toBe('▲ +₹5,00,000 (+12.5%) vs Oct-26');
-    expect(ws.getCell('I7').value).toBe('▼ −7.20 pts vs Oct-26');
-    expect(ws.getCell('T5').value).toBe('1 decision needed');
-    // The three sections side by side under navy bands.
-    expect(['A9', 'I9', 'Q9'].map((c) => ws.getCell(c).value)).toEqual(['Profitability – Organisation Level', 'Profitability – Client Level', 'Profitability – Service line Level']);
+    expect(ws.getCell('F2').value).toBe('Monthly MIS Dashboard');
+    expect(ws.getCell('F3').value).toBe('Acme Advisory');
+    expect(ws.getCell('F4').value).toBe('Version 3 · published 1 Dec 2026');
+    // The month block on the right, behind its orange rule.
+    expect(ws.getCell('AH2').value).toBe('November 2026');
+    expect(ws.getCell('AH3').value).toBe('Period: 1-Nov-2026 to 30-Nov-2026');
+    expect(ws.getCell('AH4').value).toBe('Currency: INR (₹)');
+    expect(ws.getCell('AH2').border.left?.color?.argb).toBe('FFEC6A1F');
+    // Five KPI tiles, each with its orange icon cell, the label, the value and the change.
+    expect(['B8', 'H8', 'Q8', 'X8', 'AF8'].map((c) => ws.getCell(c).value)).toEqual(['₹', 'E', '%', 'P', 'B']);
+    expect((ws.getCell('B8').fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FFEC6A1F');
+    expect(['C7', 'I7', 'R7', 'Y7', 'AG7'].map((c) => ws.getCell(c).value)).toEqual(['Revenue', 'EBITDA', 'EBITDA %', 'PAT', 'Cash & Bank']);
+    expect(ws.getCell('C8').value).toBe('₹45,00,000');
+    expect(ws.getCell('C9').value).toBe('▲ +₹5,00,000 (+12.5%) vs Oct-26');
+    expect(ws.getCell('R9').value).toBe('▼ −7.20 pts vs Oct-26');
+    // The three sections side by side under navy bands, each with its orange icon cell.
+    expect(['C11', 'O11', 'AC11'].map((c) => ws.getCell(c).value)).toEqual(['Profitability – Organisation Level', 'Profitability – Client Level', 'Profitability – Service line Level']);
+    expect(['B11', 'N11', 'AB11'].map((c) => (ws.getCell(c).fill as ExcelJS.FillPattern).fgColor?.argb)).toEqual(['FFEC6A1F', 'FFEC6A1F', 'FFEC6A1F']);
+    // One A4 landscape page without gridlines.
+    expect(ws.pageSetup).toMatchObject({ orientation: 'landscape', paperSize: 9, fitToWidth: 1, fitToHeight: 1 });
+    expect(ws.views[0].showGridLines).toBe(false);
     // The logos sit in the same drawing as the charts.
     const files = unzipSync(bytes);
     expect(Object.keys(files).filter((f) => f.startsWith('xl/media/'))).toHaveLength(2);
     expect(strFromU8(files['xl/drawings/drawing1.xml']).match(/<xdr:pic>/g)).toHaveLength(2);
     expect(strFromU8(files['[Content_Types].xml'])).toContain('Extension="png"');
     // Decisions first in the notes strip.
-    const notes = rowShowing(ws, 'A', 'CFO Management Notes & Action Items');
-    expect(ws.getCell(notes, 4).value).toBe('Needs Decision');
-    expect(ws.getCell(notes + 1, 4).value).toBe('Reprice Advisory.');
+    const notes = rowShowing(ws, 'C', 'CFO Management Notes & Action Items');
+    expect(ws.getCell(`F${notes}`).value).toBe('Needs Decision');
+    expect(ws.getCell(`F${notes + 1}`).value).toBe('Reprice Advisory.');
+    expect(ws.getCell(`F${notes}`).font.color?.argb).toBe('FFC0182F');
   });
 
-  it('gives each section a Chart view dropdown whose pick switches the table and the chart through formulas', async () => {
+  it('makes each section’s view name its dropdown, whose pick switches the table and the chart through formulas', async () => {
     const ws = (await open(await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'composition', clients: 'ebitda', lines: 'revenue' } }))).getWorksheet('MIS')!;
-    expect(['B10', 'J10', 'R10'].map((c) => ws.getCell(c).value)).toEqual(['P&L Composition', 'EBITDA by Client', 'Revenue by Service Line']);
-    const dv = ws.getCell('J10').dataValidation;
+    // The view's name, right under the band, is the dropdown cell; there is no "Chart view:" label.
+    expect(['C12', 'O12', 'AC12'].map((c) => ws.getCell(c).value)).toEqual(['P&L Composition', 'EBITDA by Client', 'Revenue by Service Line']);
+    expect(ws.getCell('O12').numFmt).toBe('@" ▾"');
+    expect(ws.getCell('B12').value).toBeNull();
+    const dv = ws.getCell('O12').dataValidation;
     expect(dv.type).toBe('list');
     expect(dv.formulae[0]).toMatch(/^\$[A-Z]+\$2:\$[A-Z]+\$5$/);
     // The list holds the section's four views.
     const listCol = /^\$([A-Z]+)\$2/.exec(dv.formulae[0])![1];
     expect([2, 3, 4, 5].map((r) => ws.getCell(`${listCol}${r}`).value)).toEqual(['Cost by Client', 'Revenue by Client', 'EBITDA by Client', 'Client Profitability %']);
     // The table's title, head and rows are CHOOSE formulas, cached at the picked view.
-    const title = ws.getCell('I28').value as { formula: string; result: string };
+    // The MATCH that turns the pick into a number reads the dropdown cell.
+    const match = ws.getCell(`${listCol}1`).value as { formula: string; result: number };
+    expect(match.formula).toBe(`MATCH($O$12,$${listCol}$2:$${listCol}$5,0)`);
+    expect(match.result).toBe(3);
+    // The table's title, head and rows are CHOOSE formulas, cached at the picked view. A table
+    // narrower than seven columns keeps its first column on the left and the rest on the right.
+    const title = ws.getCell('O31').value as { formula: string; result: string };
     expect(title.formula).toMatch(/^CHOOSE\(\$[A-Z]+\$1,/);
     expect(title.result).toBe('Client EBITDA analysis');
-    expect(shown(ws, 'I29')).toBe('Client');
-    const total = rowShowing(ws, 'I', 'Total = firm EBITDA', 30);
-    expect(shown(ws, `L${total}`)).toBe('₹26,00,000');
-    expect(shown(ws, 'J30')).toBe('₹9,00,000.37');
+    expect(shown(ws, 'O32')).toBe('Client');
+    expect(shown(ws, 'T32')).toBe('Revenue');
+    expect((ws.getCell('O32').fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FF14305E');
+    const total = rowShowing(ws, 'O', 'Total = firm EBITDA', 33);
+    expect(shown(ws, `V${total}`)).toBe('₹26,00,000');
+    expect(shown(ws, 'T33')).toBe('₹9,00,000.37');
     // The figures behind the switch sit in hidden columns, outside the print area.
-    expect(ws.getColumn(26).hidden).toBe(true);
-    expect(ws.pageSetup.printArea).toMatch(/^A1:W\d+$/);
+    expect(ws.getColumn(listCol).hidden).toBe(true);
+    expect(ws.getColumn('AM').hidden).toBe(false);
+    expect(ws.pageSetup.printArea).toMatch(/^A1:AM\d+$/);
   });
 
   it('draws each chart in the type chosen in the app, or the view’s natural type', async () => {
@@ -174,9 +196,9 @@ describe('misReportWorkbook', () => {
     const exactSnap = snap({ statement: { ...s.statement, revenue: 4526384.37, ebitda: 2626384.37, pat: -12345.67 }, kpis: { ...s.kpis, revenue: 4526384.37 } });
     const wb = await open(await misReportWorkbook(exactSnap));
     const ws = wb.getWorksheet('MIS')!;
-    expect(ws.getCell('A6').value).toBe('₹45,26,384.37');
-    const pat = rowShowing(ws, 'A', 'PAT', 30);
-    expect(shown(ws, `B${pat}`)).toBe('−₹12,345.67');
+    expect(ws.getCell('C8').value).toBe('₹45,26,384.37');
+    const pat = rowShowing(ws, 'C', 'PAT', 33);
+    expect(shown(ws, `J${pat}`)).toBe('−₹12,345.67');
     const org = wb.getWorksheet('Organisation')!;
     const row = rowOf(org, 1, 'PAT');
     expect(org.getCell(row, 2).value).toBe(-12345.67);
@@ -230,7 +252,7 @@ describe('misReportWorkbook', () => {
   it('says what to upload instead of drawing a client view it has no figures for', async () => {
     const bytes = await misReportWorkbook(snap({ salary: null, clients: null }));
     const ws = (await open(bytes)).getWorksheet('MIS')!;
-    expect(String(shown(ws, 'I30'))).toMatch(/entomo timesheet/);
+    expect(String(shown(ws, 'O33'))).toMatch(/entomo timesheet/);
   });
 
   it('adds Salary detail only when given the split, and handles a quiet month', async () => {
@@ -243,8 +265,9 @@ describe('misReportWorkbook', () => {
     expect(wb.getWorksheet('Salary detail')!.getCell('A2').value).toBe('Person One');
     const quiet = await open(await misReportWorkbook(snap({ notes: [], salary: null, previousPnl: null, kpis: { ...snap().kpis, previous: null } } as Partial<MisSnapshot>)));
     const ws = quiet.getWorksheet('MIS')!;
-    expect(ws.getCell('T5').value).toBe('No decisions needed');
-    expect(ws.getCell('A7').value).toBe('No earlier month');
+    const notes = rowShowing(ws, 'C', 'CFO Management Notes & Action Items');
+    expect(ws.getCell(`F${notes}`).value).toBe('No CFO notes were accepted for this month.');
+    expect(ws.getCell('C9').value).toBe('No earlier month');
   });
 
   it('picks the Indian grouping by size, with a plain one-section format for negatives', () => {

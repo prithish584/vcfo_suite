@@ -205,7 +205,10 @@ export function lineChart(spec: LineSpec): string {
   const sers = spec.series
     .map((s, i) => {
       const c = colorAt(i, s.color);
-      const marker = spec.markers === false ? '<c:marker><c:symbol val="none"/></c:marker>' : `<c:marker><c:symbol val="circle"/><c:size val="7"/><c:spPr>${solid(c)}<a:ln w="9525">${solid('FFFFFF')}</a:ln></c:spPr></c:marker>`;
+      const marker =
+        spec.markers === false
+          ? '<c:marker><c:symbol val="none"/></c:marker>'
+          : `<c:marker><c:symbol val="circle"/><c:size val="7"/><c:spPr>${solid(c)}<a:ln w="9525">${solid('FFFFFF')}</a:ln></c:spPr></c:marker>`;
       const dpts = (s.points ?? [])
         .map((p) => {
           const m = p.marker ?? p.line ?? c;

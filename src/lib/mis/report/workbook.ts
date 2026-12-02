@@ -11,13 +11,14 @@ import { barChart, colLetter, doughnutChart, lineChart, type CellRange } from '.
 import { addCharts, type Anchor, type ChartPlacement, type ImagePlacement } from './inject';
 
 /**
- * MIS — the Excel report, laid out as the seniors' reference (owner, 2 Dec 2026). The first sheet,
- * "MIS", is one page: the SBC and VCFO Suite logos with the title, the client, the month, the
- * period and YTD; five KPI tiles with the change against last month; the three
- * sections side by side (Organisation, Client and Service line level), each under a navy band; and
- * the CFO notes along the bottom.
+ * MIS — the Excel report, laid out as the one-page PDF (owner, 2 Dec 2026). The first sheet, "MIS",
+ * is one A4 landscape page on a pale background: the SBC and VCFO Suite logos with the title and the
+ * client, and the month, period and YTD behind an orange rule; five KPI tiles, each with an orange
+ * icon cell and the change against last month; the three sections side by side (Organisation,
+ * Client and Service line level) as white cards under navy bands; and the CFO notes strip along the
+ * bottom.
  *
- * Each section has a **Chart view** dropdown cell. Picking another view switches the section's
+ * Under each band, the view's name is itself a dropdown cell. Picking another view switches the section's
  * table, its chart and the chart's title through `CHOOSE` formulas over the four views' figures,
  * kept in hidden columns of the same sheet, so the file needs no macros (owner's choice). The chart
  * opens in the type chosen in the app; Excel's own *Change Chart Type* turns it into a pie, bar or
@@ -390,7 +391,10 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   const sections = SECTION_KEYS.map((key: MisSectionKey) => {
     const options = VIEW_OPTIONS[key] as Array<{ key: string; label: string }>;
     const all = options.map((o) => sectionModel(s, key, o.key, chosen[key]));
-    const cur = Math.max(0, options.findIndex((o) => o.key === views[key]));
+    const cur = Math.max(
+      0,
+      options.findIndex((o) => o.key === views[key]),
+    );
     const maxRows = Math.max(1, ...all.map((m) => linesOf(m).length));
     const maxPts = Math.max(1, ...all.map((m) => chartPoints(m).length));
     return { key, options, all, cur, maxRows, maxPts };
@@ -436,8 +440,33 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
 
   // The pale page under the white cards.
   box(1, 1, FOOT, LAST, REPORT.page);
-  const heights: Record<number, number> = { 1: 8, [ROW.title]: 30, [ROW.client]: 18, [ROW.version]: 15, [ROW.missing]: 14, 6: 6, [ROW.tileLabel]: 17, [ROW.tileValue]: 26, [ROW.tileChange]: 17, 10: 8 };
-  Object.assign(heights, { [ROW.band]: 24, [ROW.view]: 21, [TABLE_TITLE]: 22, [HEAD_ROW]: 28, [cardEnd]: 8, [cardEnd + 1]: 8, [NOTES]: 6, [TAG]: 18, [TAG + 1]: 19, [TAG + 2]: 19, [NOTES + 4]: 6, [NOTES + 5]: 6, [FOOT]: 14 });
+  const heights: Record<number, number> = {
+    1: 8,
+    [ROW.title]: 30,
+    [ROW.client]: 18,
+    [ROW.version]: 15,
+    [ROW.missing]: 14,
+    6: 6,
+    [ROW.tileLabel]: 17,
+    [ROW.tileValue]: 26,
+    [ROW.tileChange]: 17,
+    10: 8,
+  };
+  Object.assign(heights, {
+    [ROW.band]: 24,
+    [ROW.view]: 21,
+    [TABLE_TITLE]: 22,
+    [HEAD_ROW]: 28,
+    [cardEnd]: 8,
+    [cardEnd + 1]: 8,
+    [NOTES]: 6,
+    [TAG]: 18,
+    [TAG + 1]: 19,
+    [TAG + 2]: 19,
+    [NOTES + 4]: 6,
+    [NOTES + 5]: 6,
+    [FOOT]: 14,
+  });
   for (const [r, h] of Object.entries(heights)) ws.getRow(Number(r)).height = h;
 
   // Rows 2–5: the logos (placed after the cells are written), the title, the client and the version on
@@ -573,7 +602,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         : kind === 'line'
           ? lineChart({ ...common, series: [{ ...series, color: REPORT.navyMid }], dataLabels: true, legend: false })
           : barChart({ ...common, dir: 'bar', topDown: true, series: [{ ...series, color: REPORT_SERIES[1], points: colours.map((fill, idx) => ({ idx, fill })) }], dataLabels: true, legend: false });
-    charts.push({ sheet: MIS, name: SECTION_TITLES[key], from: { col: t0 - 1, row: ROW.chart - 1 }, to: { col: t1, row: ROW.chart - 1 + CHART_ROWS } , xml });
+    charts.push({ sheet: MIS, name: SECTION_TITLES[key], from: { col: t0 - 1, row: ROW.chart - 1 }, to: { col: t1, row: ROW.chart - 1 + CHART_ROWS }, xml });
 
     // The table: its title (behind an orange bar), head and rows follow the dropdown. The spacer
     // columns inside the table take the table's fill and lines and stay empty.
