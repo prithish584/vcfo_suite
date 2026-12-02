@@ -194,6 +194,11 @@ export type MisUploadStats = {
   revenueSource?: 'tally' | 'zoho';
   parties?: Array<{ name: string; revenue: number }>;
   total?: number;
+  /** Timesheet from a pay register and a day-by-day timesheet: the two file names, and the hours counted from entries not yet approved. */
+  files?: string[];
+  draft?: { entries: number; hours: number };
+  /** Timesheet rows a person changed in the app after the upload. */
+  edited?: number;
 };
 
 export const misUploads = pgTable(

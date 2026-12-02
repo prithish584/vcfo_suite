@@ -131,8 +131,18 @@ export type Check = {
 
 export type TimesheetColumnKind = 'customer' | 'internal' | 'presales';
 
+/** How a person is paid: a salaried employee (shown as "FTE") or a consultant paid a fee. */
+export type StaffKind = 'fte' | 'consultant';
+export const STAFF_KIND_LABELS: Record<StaffKind, string> = { fte: 'FTE', consultant: 'Consultant' };
+
 /** One row of the entomo sheet, before it is matched to the employee master. */
 export type TimesheetRow = {
+  /** The stored row's id, once it is saved, so the row can be edited in the app. */
+  rowId?: string;
+  /** Left out by files that do not say; read as `fte`. */
+  kind?: StaffKind;
+  /** True once a person changed the row in the app after the upload. */
+  edited?: boolean;
   sourceRow: number;
   rawCode: string | null;
   rawName: string;
@@ -152,6 +162,11 @@ export type SalaryFlag =
 
 /** One employee's split for the month. Amounts are rupees, rounded to the paisa. */
 export type SalarySplit = {
+  /** The stored timesheet row this split came from, for editing it; null when it is not stored. */
+  rowId: string | null;
+  kind: StaffKind;
+  /** True once a person changed the row in the app after the upload. */
+  edited: boolean;
   employeeId: string | null;
   name: string;
   serviceLineId: string | null;
