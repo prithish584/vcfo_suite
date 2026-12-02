@@ -20,7 +20,7 @@ import type { TimesheetRow } from '../model';
  */
 
 export class TimesheetImportError extends Error {
-  constructor(readonly code: 'not_xlsx' | 'no_timesheet' | 'sheet_not_found') {
+  constructor(readonly code: 'not_xlsx' | 'no_timesheet' | 'sheet_not_found' | 'need_timesheet_file' | 'need_pay_register' | 'no_hours_in_month' | 'month_required') {
     super(code);
   }
 }

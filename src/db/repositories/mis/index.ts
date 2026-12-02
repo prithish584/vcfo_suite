@@ -7,6 +7,7 @@ export * from './books';
 export * from './setup';
 export * from './master';
 export * from './uploads';
+export * from './timesheet-edits';
 export * from './employees';
 export * from './dashboard';
 export * from './versions';

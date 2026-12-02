@@ -311,7 +311,7 @@ describe('misReportWorkbook', () => {
   it('adds Salary detail only when given the split, and handles a quiet month', async () => {
     expect((await open(await misReportWorkbook(snap()))).getWorksheet('Salary detail')).toBeUndefined();
     const splits: SalarySplit[] = [
-      { employeeId: 'e1', name: 'Person One', serviceLineId: 'ta', gross: 6000, timesheetHours: 10, bookedHours: 10, costPerHour: 600, cost: { 'Client One': 6000 }, unallocated: 0, flags: [] },
+      { rowId: null, kind: 'fte', edited: false, employeeId: 'e1', name: 'Person One', serviceLineId: 'ta', gross: 6000, timesheetHours: 10, bookedHours: 10, costPerHour: 600, cost: { 'Client One': 6000 }, unallocated: 0, flags: [] },
     ];
     const wb = await open(await misReportWorkbook(snap(), { splits, lineName: () => 'Talent Acquisition' }));
     expect(wb.worksheets.map((w) => w.name)).toEqual(['MIS', 'Organisation', 'Clients', 'Service lines', 'Salary detail']);

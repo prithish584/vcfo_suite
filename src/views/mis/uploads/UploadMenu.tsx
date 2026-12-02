@@ -5,7 +5,7 @@ import { ChevronDown, FileStack, Upload } from 'lucide-react';
 import { ActionMenu, type ActionItem } from '@/components/ui/action-menu';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
-import { useDraftMonth, useMisActions, useMisUploads } from '@/hooks/use-mis';
+import { misErrorText, misUploadErrorText, useDraftMonth, useMisActions, useMisUploads } from '@/hooks/use-mis';
 import type { StagedUploadDto, UploadDto } from '@/lib/mis/wire';
 import { toastError } from '@/lib/toast-errors';
 import { monthLabel } from '../format';
@@ -19,18 +19,23 @@ import { FilesThisMonth } from './FilesThisMonth';
  *    (`stageAccountsUpload`): a Tally Trial Balance becomes the month's trial balance; a Tally Sales
  *    Register or a Zoho Books Sales by Customer export becomes its client revenue. A Zoho Books
  *    trial balance is recognised and refused for now with a clear message.
- *  - **Import entomo Excel**: the Cost-Centre TimeSheet Allocation (salaries and hours per client).
+ *  - **Import entomo Excel**: salaries and hours per client. entomo gives them as two files, the pay
+ *    register and the day-by-day "Timesheet Comprehensive" export, so the file window takes both
+ *    together (owner, 3 Dec 2026) and they go up as `file` and `file2`. One file still works: the
+ *    older single Cost-Centre TimeSheet Allocation sheet. One zip holding the files is sent as `file`
+ *    alone and opened by the server. More than two files, or a zip beside other files, is refused
+ *    before sending.
  *  - Files this month opens the month's uploads, where a staged file can be applied.
  *
  * Each import names the month's applied files. What a file holds (Discard or Apply) is shown on the
  * Dashboard by `onStaged`.
  */
 
-type Pick = { key: string; kind: 'accounts' | 'timesheet'; accept: string; label: string };
+type Pick = { key: string; kind: 'accounts' | 'timesheet'; accept: string; label: string; multiple?: boolean };
 
 const PICKS: Pick[] = [
   { key: 'accounts', kind: 'accounts', accept: '.xlsx,.xls,.csv', label: 'Choose a Tally or Zoho Books Excel file' },
-  { key: 'entomo', kind: 'timesheet', accept: '.xlsx,.xls', label: 'Choose the entomo Excel file' },
+  { key: 'entomo', kind: 'timesheet', accept: '.xlsx,.xls,.zip', label: 'Choose the entomo pay register and timesheet files together, or one zip holding them', multiple: true },
 ];
 
 const applied = (u: UploadDto | null | undefined) => (u ? `✓ ${u.fileName}` : null);
@@ -45,18 +50,27 @@ export function UploadMenu({ bookId, month, onStaged }: { bookId: string; month:
   const u = draft.data?.uploads;
   const files = uploads.data ?? [];
 
-  const send = (p: Pick, file: File) =>
-    actions.upload.mutate({ kind: p.kind, file, month }, { onSuccess: onStaged, onError: (e) => toastError('The file could not be read', e.message) });
+  const send = (p: Pick, picked: File[]) => {
+    // One zip goes up alone and the server opens it; a zip beside other files, or a third Excel file, is refused here.
+    const zips = picked.filter((f) => /\.zip$/i.test(f.name)).length;
+    if (picked.length > 2 || (zips > 0 && picked.length > 1)) return toastError(zips ? 'A zip goes up on its own' : 'Too many files', misErrorText('too_many_files'));
+    actions.upload.mutate(
+      { kind: p.kind, files: picked, month },
+      { onSuccess: onStaged, onError: (e) => toastError(picked.length > 1 ? 'The files could not be read' : 'The file could not be read', misUploadErrorText(e, month)) },
+    );
+  };
   const pick = (key: string) => () => inputs.current[key]?.click();
   const apply = (id: string) => actions.applyUpload.mutate(id, { onSuccess: () => setFilesOpen(false), onError: (e) => toastError('Could not apply', e.message) });
+  // A month read from the two entomo files names both of them.
+  const timesheet = u?.timesheet ? `✓ ${u.timesheet.stats.files?.length ? u.timesheet.stats.files.join(' + ') : u.timesheet.fileName}` : null;
   const accounts = [applied(u?.tb) && `TB ${applied(u?.tb)}`, applied(u?.sales) && `Sales ${applied(u?.sales)}`].filter(Boolean).join(' · ');
 
   const items: ActionItem[] = [
     { heading: true, label: 'Accounts: trial balance and client sales', hint: accounts || 'Nothing yet' },
     { label: 'Import Tally / Zoho Books Excel', Icon: Upload, onSelect: pick('accounts') },
     'separator',
-    { heading: true, label: 'Salaries and hours', hint: applied(u?.timesheet) ?? 'Nothing yet' },
-    { label: 'Import entomo Excel', Icon: Upload, onSelect: pick('entomo') },
+    { heading: true, label: 'Salaries and hours', hint: timesheet ?? 'Nothing yet' },
+    { label: 'Import entomo Excel', Icon: Upload, hint: 'Both files, or one zip', onSelect: pick('entomo') },
     'separator',
     { label: 'Files this month', Icon: FileStack, hint: String(files.length), onSelect: () => setFilesOpen(true) },
   ];
@@ -71,11 +85,12 @@ export function UploadMenu({ bookId, month, onStaged }: { bookId: string; month:
           }}
           type="file"
           accept={p.accept}
+          multiple={p.multiple}
           className="hidden"
           aria-label={p.label}
           onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) send(p, f);
+            const picked = Array.from(e.target.files ?? []);
+            if (picked.length) send(p, p.multiple ? picked : picked.slice(0, 1));
             e.target.value = '';
           }}
         />

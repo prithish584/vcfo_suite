@@ -19,6 +19,11 @@ export type UploadDto = {
     parties?: Array<{ name: string; revenue: number }>;
     total?: number;
     warnings?: string[];
+    /** A timesheet from a pay register and a day-by-day timesheet: the two file names, and the hours counted from entries still in draft. */
+    files?: string[];
+    draft?: { entries: number; hours: number };
+    /** Timesheet rows a person changed in the app after the upload. */
+    edited?: number;
   };
   createdAt: string;
   appliedAt: string | null;

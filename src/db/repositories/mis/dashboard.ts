@@ -69,7 +69,18 @@ async function timesheetOf(upload: UploadRow | null): Promise<(DraftInput['times
   }
   const out: TimesheetRow[] = rows
     .sort((a, b) => a.sourceRow - b.sourceRow)
-    .map((r) => ({ sourceRow: r.sourceRow, rawCode: r.rawCode, rawName: r.rawName, gross: num(r.gross), timesheetHours: num(r.timesheetHours), hours: hoursByRow.get(r.id) ?? {} }));
+    .map((r) => ({
+      // The stored row's id, its kind and whether a person changed it, so the salary screen can edit the row in place.
+      rowId: r.id,
+      kind: r.staffKind === 'consultant' ? 'consultant' : 'fte',
+      edited: r.editedAt !== null,
+      sourceRow: r.sourceRow,
+      rawCode: r.rawCode,
+      rawName: r.rawName,
+      gross: num(r.gross),
+      timesheetHours: num(r.timesheetHours),
+      hours: hoursByRow.get(r.id) ?? {},
+    }));
   return { rows: out, columns, employeeIds: new Map(rows.map((r) => [r.sourceRow, r.employeeId])) };
 }
 
@@ -184,12 +195,7 @@ export async function getDraftMonth(ctx: AuthContext, bookId: string, month: str
 }
 
 /** Saves the month's Tally net profit (for the cross-check) and the notes that explain checks. */
-export async function updateMonthChecks(
-  ctx: AuthContext,
-  bookId: string,
-  month: string,
-  patch: { tallyNetProfit?: number | null; checkNotes?: Record<string, string> },
-): Promise<void> {
+export async function updateMonthChecks(ctx: AuthContext, bookId: string, month: string, patch: { tallyNetProfit?: number | null; checkNotes?: Record<string, string> }): Promise<void> {
   const { book } = await scopedBook(ctx, bookId);
   const m = await ensureMonth(book.id, month);
   const set: Partial<typeof misMonths.$inferInsert> = { updatedAt: new Date() };

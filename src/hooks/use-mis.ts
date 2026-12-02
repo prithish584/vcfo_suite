@@ -6,7 +6,8 @@
  * the checks and the salary grid always show the applied files.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { TimesheetColumnKind } from '@/lib/mis/model';
+import { monthLabel } from '@/lib/mis/format';
+import type { StaffKind, TimesheetColumnKind } from '@/lib/mis/model';
 import type { MisSnapshot } from '@/lib/mis/model';
 import type { EmailRecipient, NoteCategory, NoteFlag } from '@/lib/mis/model';
 import type { ShareLinkDto } from '@/lib/mis/wire';
@@ -29,9 +30,17 @@ const ERROR_TEXT: Record<string, string> = {
   not_xlsx: 'Export the file from Tally or entomo as Excel (.xlsx).',
   not_trial_balance: 'This is not a Tally trial balance. Export Trial Balance with the month as the period.',
   no_rows: 'The file has no rows to read.',
-  no_timesheet: 'This file has no timesheet sheet (Employees Name, Gross Earnings, Timesheet Hours).',
+  no_timesheet:
+    'MIS could not find a timesheet in this file. It reads two layouts: the entomo pay register picked together with the Timesheet Comprehensive export, or one Cost-Centre allocation sheet (Employees Name, Gross Earnings, Timesheet Hours, then a column per client).',
+  need_timesheet_file: 'This is the pay register. Pick the Timesheet Comprehensive file together with it (hold Ctrl and click both).',
+  need_pay_register: 'This is the Timesheet Comprehensive file. Pick the pay register together with it (hold Ctrl and click both).',
+  no_hours_in_month: 'Neither file has figures for the month on screen. Check the month at the top of the page, or export both files from entomo for that month.',
+  too_many_files: 'Pick one zip, or the Excel files themselves, up to two (the pay register and the Timesheet Comprehensive export).',
+  bad_zip: 'This zip could not be opened.',
+  empty_zip: 'This zip has no Excel files in it.',
+  zip_too_large: 'This zip is too large once opened. Upload the Excel files themselves.',
   sheet_not_found: 'That month is not in the file. Pick the sheet.',
-  month_required: 'The file has no period. Pick the month.',
+  month_required: 'The file does not say which month it is for. Open the month on the page first, then import it again.',
   discarded: 'This upload was set aside. Upload the file again.',
   no_mapping_sheet: 'This workbook has no "2. Mapping" sheet.',
   no_alloc_sheet: 'This workbook has no "Sevice Line Alloc" sheet (Employee ID, Employee Name, Department, Revised Category).',
@@ -73,6 +82,16 @@ export class MisApiError extends Error {
 
 export function misErrorText(code: string | undefined): string {
   return (code && ERROR_TEXT[code]) || code || 'Something went wrong. Try again.';
+}
+
+/**
+ * The message for a failed import. The ones about the month name the month on screen, which the
+ * fixed table above cannot know.
+ */
+export function misUploadErrorText(error: unknown, month: string): string {
+  const e = error as { code?: string; message?: string };
+  if (e.code === 'no_hours_in_month') return `Neither file has figures for ${monthLabel(month)}. Open the month the files are for, or export both from entomo for ${monthLabel(month)}.`;
+  return e.message || misErrorText(e.code);
 }
 
 export async function misCall<T>(url: string, init?: RequestInit): Promise<T> {
@@ -268,6 +287,16 @@ export type EmployeeChange =
   | { action: 'alias'; name: string }
   | { action: 'unalias'; aliasKey: string };
 
+/** One import. `files` carries the entomo pair (pay register and day-by-day timesheet); `file` is the single-file form. */
+export type MisUploadInput = { kind: 'accounts' | 'tb' | 'timesheet' | 'sales'; file?: File; files?: File[]; month?: string; sheet?: string };
+
+/**
+ * A change to one person's timesheet row, made in the app instead of uploading the files again.
+ * `hours` replaces the person's whole set of client hours (0 removes a client), and the server sets
+ * the total hours to their sum.
+ */
+export type TimesheetRowChange = { gross?: number | null; kind?: StaffKind; hours?: Record<string, number> };
+
 /** Every MIS write for one book and month. Each refetches what it changes. */
 export function useMisActions(bookId: string, month: string) {
   const qc = useQueryClient();
@@ -276,9 +305,14 @@ export function useMisActions(bookId: string, month: string) {
   const uploadsKey = misKeys.uploads(bookId, month);
 
   const upload = useMutation({
-    mutationFn: (input: { kind: 'accounts' | 'tb' | 'timesheet' | 'sales'; file: File; month?: string; sheet?: string }) => {
+    mutationFn: (input: MisUploadInput) => {
+      const files = input.files ?? (input.file ? [input.file] : []);
+      if (files.length === 0) throw new MisApiError(misErrorText('file_required'), 400, 'file_required');
+      if (files.length > 2) throw new MisApiError(misErrorText('too_many_files'), 400, 'too_many_files');
       const fd = new FormData();
-      fd.set('file', input.file);
+      fd.set('file', files[0]);
+      // Only the entomo import takes a second file: the pay register and the day-by-day timesheet.
+      if (files[1]) fd.set('file2', files[1]);
       fd.set('kind', input.kind);
       if (input.month) fd.set('month', input.month);
       if (input.sheet) fd.set('sheet', input.sheet);
@@ -294,6 +328,10 @@ export function useMisActions(bookId: string, month: string) {
     mutationFn: (uploadId: string) => misCall(`/api/mis/uploads/${uploadId}`, json('DELETE')),
     onSuccess: () => refresh(uploadsKey, monthKey),
   });
+  const editTimesheetRow = useMutation({
+    mutationFn: ({ rowId, change }: { rowId: string; change: TimesheetRowChange }) => misCall<{ ok: true }>(`/api/mis/timesheet-rows/${rowId}`, json('PATCH', change)),
+    onSuccess: () => refresh(monthKey, uploadsKey),
+  });
   const createEmployee = useMutation({
     mutationFn: (input: NewEmployeeInput) => misCall(`/api/mis/books/${bookId}/employees`, json('POST', input)),
     onSuccess: () => refresh(misKeys.employees(bookId), monthKey),
@@ -307,7 +345,10 @@ export function useMisActions(bookId: string, month: string) {
       const fd = new FormData();
       fd.set('file', input.file);
       fd.set('fromMonth', input.fromMonth);
-      return misCall<{ created: number; updated: number; left: number; leftNames: string[]; rejoined: number; unassignedCategories: string[] }>(`/api/mis/books/${bookId}/employees/import`, { method: 'POST', body: fd });
+      return misCall<{ created: number; updated: number; left: number; leftNames: string[]; rejoined: number; unassignedCategories: string[] }>(`/api/mis/books/${bookId}/employees/import`, {
+        method: 'POST',
+        body: fd,
+      });
     },
     onSuccess: () => refresh(misKeys.employees(bookId), monthKey),
   });
@@ -360,5 +401,23 @@ export function useMisActions(bookId: string, month: string) {
     onSettled: () => refresh(misKeys.sends(bookId)),
   });
 
-  return { upload, applyUpload, discardUpload, createEmployee, changeEmployee, importAlloc, mapColumn, mapLedgers, importLegacy, setMonthChecks, setAlloc, publish, generateNotes, addNote, changeNote, sendMis };
+  return {
+    upload,
+    applyUpload,
+    discardUpload,
+    editTimesheetRow,
+    createEmployee,
+    changeEmployee,
+    importAlloc,
+    mapColumn,
+    mapLedgers,
+    importLegacy,
+    setMonthChecks,
+    setAlloc,
+    publish,
+    generateNotes,
+    addNote,
+    changeNote,
+    sendMis,
+  };
 }

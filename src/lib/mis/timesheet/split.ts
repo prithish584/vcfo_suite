@@ -54,6 +54,9 @@ export function splitRow(row: TimesheetRow, employee: SplitEmployee | null, prev
   if (previous?.costPerHour && costPerHour && costPerHour > 2 * previous.costPerHour) flags.push('cost_spike');
 
   return {
+    rowId: row.rowId ?? null,
+    kind: row.kind ?? 'fte',
+    edited: row.edited ?? false,
     employeeId: employee?.id ?? null,
     name: employee?.name ?? row.rawName,
     serviceLineId: employee?.serviceLineId ?? null,

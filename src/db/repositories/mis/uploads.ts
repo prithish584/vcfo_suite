@@ -8,7 +8,9 @@ import { parseTallyTrialBalance, TbImportError } from '@/lib/mis/tb/parse-tally-
 import { matchTimesheet } from '@/lib/mis/timesheet/match';
 import { parseClientRevenue, SalesImportError } from '@/lib/mis/sales/parse-client-revenue';
 import { periodDates } from '@/lib/mis/tb/parse-tally-tb';
-import { parseEntomoTimesheet, TimesheetImportError } from '@/lib/mis/timesheet/parse-entomo';
+import { detectEntomoFile, parseEntomoPair } from '@/lib/mis/timesheet/entomo-pair';
+import { MAX_ZIP_FILES } from '@/lib/mis/uploads/unzip';
+import { parseEntomoTimesheet, TimesheetImportError, type EntomoTimesheet } from '@/lib/mis/timesheet/parse-entomo';
 import { putObject } from '@/storage/s3';
 import { columnsOf, masterOf } from './master';
 import { ledgerMapOf } from './setup';
@@ -93,17 +95,53 @@ export async function stageTbUpload(ctx: AuthContext, bookId: string, file: { fi
   return { upload, month, unmappedLedgers };
 }
 
-/** Reads one month of the entomo timesheet export and stages it. */
+/**
+ * One file is the allocation sheet. When it is not, the refusal says which half of the two-file
+ * month it is, so the screen can ask for the other one.
+ */
+async function parseOneTimesheetFile(bytes: Uint8Array, opts: { month?: string; sheet?: string }): Promise<EntomoTimesheet> {
+  try {
+    return await parseEntomoTimesheet(bytes, opts);
+  } catch (e) {
+    if (!(e instanceof TimesheetImportError) || e.code !== 'no_timesheet') throw e;
+    const kind = await detectEntomoFile(bytes);
+    if (kind === 'pay_register') throw new TimesheetImportError('need_timesheet_file');
+    if (kind === 'timesheet_log') throw new TimesheetImportError('need_pay_register');
+    throw e;
+  }
+}
+
+export type TimesheetUploadFile = { fileName: string; bytes: Uint8Array };
+
+/**
+ * Reads the month's entomo timesheet and stages it. The month comes as one file (the "Cost-Centre
+ * TimeSheet Allocation" sheet) or as two (owner, 3 Dec 2026): the pay register and the day-by-day
+ * timesheet, in either order, given in `files`. A pay register or a day-by-day timesheet on its own
+ * is refused with the code that names the missing half. Both files are kept in S3.
+ */
 export async function stageTimesheetUpload(
   ctx: AuthContext,
   bookId: string,
-  file: { fileName: string; bytes: Uint8Array; month?: string; sheet?: string; source?: 'upload' | 'zoho' },
+  file: { fileName?: string; bytes?: Uint8Array; files?: TimesheetUploadFile[]; month?: string; sheet?: string; source?: 'upload' | 'zoho' },
 ): Promise<StagedUpload> {
   const { book } = await scopedBook(ctx, bookId);
-  checkFile(file.bytes);
-  let t;
+  const files: TimesheetUploadFile[] = file.files?.length ? file.files : file.bytes ? [{ fileName: file.fileName ?? 'timesheet.xlsx', bytes: file.bytes }] : [];
+  if (files.length === 0) throw invalid('file_required');
+  if (files.length > MAX_ZIP_FILES) throw invalid('too_many_files');
+  for (const f of files) checkFile(f.bytes);
+  let t: EntomoTimesheet;
+  let draft: MisUploadStats['draft'];
   try {
-    t = await parseEntomoTimesheet(file.bytes, { month: file.sheet ? undefined : file.month, sheet: file.sheet });
+    if (files.length >= 2) {
+      const pair = await parseEntomoPair(
+        files.map((f) => ({ name: f.fileName, bytes: f.bytes })),
+        { month: file.month },
+      );
+      t = pair;
+      draft = pair.draft;
+    } else {
+      t = await parseOneTimesheetFile(files[0].bytes, { month: file.sheet ? undefined : file.month, sheet: file.sheet });
+    }
   } catch (e) {
     if (e instanceof TimesheetImportError) throw invalid(e.code);
     throw e;
@@ -117,11 +155,16 @@ export async function stageTimesheetUpload(
   const id = crypto.randomUUID();
   const gross = t.rows.reduce((s, r) => s + (r.gross ?? 0), 0);
   const hours = t.rows.reduce((s, r) => s + (r.timesheetHours ?? 0), 0);
+  const names = files.map((f) => f.fileName.slice(0, 200));
   const stats: MisUploadStats = { rows: t.rows.length, sheetName: t.sheetName, gross, hours, columns: t.columns.length, source: file.source ?? 'upload' };
+  if (files.length >= 2) stats.files = names;
+  if (draft) stats.draft = draft;
+  // The upload row names the first file and its key; the others sit beside it as `<uploadId>-2.xlsx`, `-3` and so on.
   const upload = await insertUpload(
-    { id, bookId: book.id, monthId: m.id, kind: 'timesheet', fileName: file.fileName.slice(0, 200), storageKey: storageKey(book.id, month, id), sheetName: t.sheetName, stats, uploadedBy: ctx.userId },
-    file.bytes,
+    { id, bookId: book.id, monthId: m.id, kind: 'timesheet', fileName: names[0], storageKey: storageKey(book.id, month, id), sheetName: t.sheetName, stats, uploadedBy: ctx.userId },
+    files[0].bytes,
   );
+  for (let i = 1; i < files.length; i++) await putObject(storageKey(book.id, month, `${id}-${i + 1}`), files[i].bytes, XLSX_TYPE);
   if (t.rows.length) {
     const rows = await db
       .insert(misTimesheetRows)
@@ -134,6 +177,7 @@ export async function stageTimesheetUpload(
           rawName: r.rawName,
           gross: r.gross === null ? null : String(r.gross),
           timesheetHours: r.timesheetHours === null ? null : String(r.timesheetHours),
+          staffKind: r.kind ?? null,
         })),
       )
       .returning({ id: misTimesheetRows.id, sourceRow: misTimesheetRows.sourceRow });
@@ -191,7 +235,8 @@ export async function stageSalesUpload(ctx: AuthContext, bookId: string, file: {
   return { upload, month };
 }
 
-async function scopedUpload(ctx: AuthContext, uploadId: string): Promise<UploadRow> {
+/** The upload, if and only if the caller may edit its book; anything else reads as not found. */
+export async function scopedUpload(ctx: AuthContext, uploadId: string): Promise<UploadRow> {
   if (!UUID.test(uploadId ?? '')) throw notFound();
   const [upload] = await db.select().from(misUploads).where(eq(misUploads.id, uploadId)).limit(1);
   if (!upload) throw notFound();
