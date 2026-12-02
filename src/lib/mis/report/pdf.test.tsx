@@ -3,10 +3,13 @@ import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { MisSnapshot } from '../model';
 import type { MisViews } from '../views';
-import { capRows, misReportPdf, pdfText, reportPdfFileName } from './pdf';
+import { capRows, misReportPdf, pdfText, reportPdfFileName, shortViewLabel } from './pdf';
 import type { SectionModel } from '../section-views';
 
-/** The MIS PDF report: one A4 landscape page per the dashboard's three sections, in each chart kind. */
+/**
+ * The MIS PDF report: a one-page A4 landscape summary of the dashboard's three sections, then one
+ * appendix page per section with all four of its views, linked both ways.
+ */
 
 const snap = (over: Partial<MisSnapshot> = {}) =>
   ({
@@ -40,6 +43,10 @@ const snap = (over: Partial<MisSnapshot> = {}) =>
   }) as unknown as MisSnapshot;
 
 const isPdf = (b: Uint8Array) => Buffer.from(b.subarray(0, 4)).toString() === '%PDF';
+/** pdfkit writes page and annotation dictionaries uncompressed, so they can be counted in the bytes. */
+const text = (b: Uint8Array) => Buffer.from(b).toString('latin1');
+const pageCount = (b: Uint8Array) => (text(b).match(/\/Type \/Page(?!s)/g) ?? []).length;
+const linkCount = (b: Uint8Array) => (text(b).match(/\/Subtype \/Link/g) ?? []).length;
 const out = process.env.MIS_PDF_OUT;
 
 describe('misReportPdf', () => {
@@ -55,6 +62,14 @@ describe('misReportPdf', () => {
       expect(isPdf(bytes)).toBe(true);
       expect(bytes.length).toBeGreaterThan(2000);
       if (out) writeFileSync(`${out}/mis-views-${i + 1}.pdf`, bytes);
+      // The summary stays one page; the appendix adds one page per section.
+      expect(pageCount(bytes)).toBe(4);
+      // Three links per section on page 1 (the drawn view is a pill, not a link) and one back link per appendix page.
+      expect(linkCount(bytes)).toBe(12);
+      const pdf = text(bytes);
+      expect(pdf).toContain('/Dests');
+      expect(pdf).toContain('(mis-summary)');
+      for (const id of ['mis-org-composition', 'mis-org-mvy', 'mis-clients-cost', 'mis-clients-pct', 'mis-lines-revenue', 'mis-lines-cost']) expect(pdf).toContain(`(${id})`);
     }, 30_000);
   });
 
@@ -69,6 +84,7 @@ describe('misReportPdf', () => {
     for (const views of ALL) {
       const bytes = await misReportPdf(loss, { views });
       expect(isPdf(bytes)).toBe(true);
+      expect(pageCount(bytes)).toBe(4);
       if (out && views.org === 'contribution') writeFileSync(`${out}/mis-loss.pdf`, bytes);
     }
   }, 30_000);
@@ -81,12 +97,17 @@ describe('misReportPdf', () => {
       } as Partial<MisSnapshot>),
     );
     expect(isPdf(bytes)).toBe(true);
+    expect(pageCount(bytes)).toBe(4);
   }, 30_000);
 });
 
 describe('PDF helpers', () => {
   it('names the file like the Excel report, with .pdf', () => {
     expect(reportPdfFileName(snap())).toBe('MIS Report Acme Advisory Nov-26.pdf');
+  });
+
+  it("shortens a view's name for page 1's link row without the section's noun", () => {
+    expect(['Cost by Client', 'Client Profitability %', 'Revenue by Service Line', 'P&L Composition'].map(shortViewLabel)).toEqual(['Cost', 'Profitability %', 'Revenue', 'P&L Composition']);
   });
 
   it('keeps ₹ and the minus sign (Roboto is embedded) and plain-texts the arrows it lacks', () => {
