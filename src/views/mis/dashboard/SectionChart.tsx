@@ -23,7 +23,8 @@ import { exact, pct } from '../format';
 const MIS_SLOTS = [0, 2, 1, 3, 4, 5];
 const misColour = (tone: number) => CHART_DATA[MIS_SLOTS[tone % MIS_SLOTS.length]];
 
-export function SectionChart({ chart, large = false, money = exact }: { chart: ViewChart; large?: boolean; money?: (n: number) => string }) {
+/** `compact` (the dashboard): the donut legend shows label and share only, so names are not cut short; the table has the amounts. */
+export function SectionChart({ chart, large = false, compact = false, money = exact }: { chart: ViewChart; large?: boolean; compact?: boolean; money?: (n: number) => string }) {
   if (chart.kind === 'line') {
     const fmt = chart.format === 'pct' ? (v: number) => pct(v, 2) : money;
     return chart.plain ? (
@@ -43,6 +44,7 @@ export function SectionChart({ chart, large = false, money = exact }: { chart: V
           color: misColour(i.tone ?? n),
         }))}
         valueFormatter={money}
+        hideValues={compact}
         size={large ? 200 : 132}
         centre={
           <span className="flex flex-col items-center px-2 text-center">

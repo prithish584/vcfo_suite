@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const guard = vi.fn();
 vi.mock('@/auth/guards', () => ({ requireAnyRole: () => guard() }));
-const repo = { getVersion: vi.fn(), getDraftMonth: vi.fn(), systemUsdRates: vi.fn(), ratesNeededFor: vi.fn(() => ['2026-10', '2026-11']) };
+const repo = { getVersion: vi.fn(), getDraftMonth: vi.fn() };
 vi.mock('@/db/repositories/mis', async () => {
   const { MisError } = await vi.importActual<typeof import('@/db/repositories/mis/shared')>('@/db/repositories/mis/shared');
   return { ...repo, MisError };
@@ -29,24 +29,9 @@ beforeEach(() => {
 });
 
 describe('GET /api/mis/books/:id/export', () => {
-  it('passes the chart types and, with currency=USD, a snapshot in dollars at the month’s rates', async () => {
-    const usdBase = {
-      ...snapshot,
-      currency: 'INR',
-      statement: { revenue: 840000, direct: 0, grossContribution: 0, directOverheads: 0, corporateOverheads: 0, unallocatedOverheads: 0, ebitda: 420000, ebitdaPct: 0.5, otherIncome: 0, depreciation: 0, interest: 0, pbt: 420000, tax: 0, pat: 420000, cashClosing: 850000, heads: [], lines: [], unmapped: [] },
-      kpis: { revenue: 840000, ebitda: 420000, ebitdaPct: 0.5, pat: 420000, cashClosing: 850000, previous: null },
-      salary: null,
-      notes: [],
-      checks: [],
-    };
-    repo.getVersion.mockResolvedValue({ id: 'v1', bookId: 'b1', seq: 3, snapshot: usdBase });
-    repo.systemUsdRates.mockResolvedValue({ '2026-11': { avg: 84, close: 85 } });
-    await route.GET(new Request('http://x/api/mis/books/b1/export?kind=pdf&version=v1&views=org:cost&charts=org:bar,lines:line&currency=USD'), params);
-    const [sent, opts] = pdf.mock.calls[0] as unknown as [{ currency: string; statement: { revenue: number; cashClosing: number } }, { charts: unknown }];
-    expect(opts.charts).toEqual({ org: 'bar', lines: 'line' });
-    expect(sent.currency).toBe('USD');
-    expect(sent.statement.revenue).toBe(10000);
-    expect(sent.statement.cashClosing).toBe(10000);
+  it('passes each section chart type to the files', async () => {
+    await route.GET(new Request('http://x/api/mis/books/b1/export?kind=pdf&version=v1&views=org:cost&charts=org:bar,lines:line'), params);
+    expect(pdf).toHaveBeenCalledWith(snapshot, { views: { org: 'cost', clients: 'cost', lines: 'revenue' }, charts: { org: 'bar', lines: 'line' }, versionSeq: 3 });
   });
 
   it('kind=pdf answers a PDF attachment drawn with the views, without reading the draft', async () => {

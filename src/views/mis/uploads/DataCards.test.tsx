@@ -89,67 +89,53 @@ afterEach(() => {
 });
 
 describe('Upload data and the cards it raises', () => {
-  it('one menu holds every upload, grouped by kind, each group naming the applied file', async () => {
+  it('the menu has two imports, one per platform, each naming the applied files', async () => {
     stub({
       uploads: {
-        tb: null,
+        tb: { id: 'b1', kind: 'tb', fileName: 'TB Apr.xlsx', sheetName: null, status: 'applied', stats: { rows: 2 }, createdAt: '', appliedAt: '' },
         timesheet: { id: 't1', kind: 'timesheet', fileName: 'entomo Apr.xlsx', sheetName: 'APR', status: 'applied', stats: { rows: 2 }, createdAt: '', appliedAt: '' },
         sales: null,
       },
     });
     renderStrip();
     await openMenu();
-    for (const name of ['Upload entomo', 'Upload Zoho export', 'Sync from Zoho', 'Upload Tally$', 'Upload Tally sales register', 'Upload Zoho sales export', 'Files this month'])
-      expect(await screen.findByRole('menuitem', { name: new RegExp(`^${name}`) })).toBeTruthy();
-    expect(await screen.findByText('✓ entomo Apr.xlsx')).toBeTruthy();
-    expect(screen.getAllByText('Nothing yet')).toHaveLength(2);
-    expect(screen.queryByText(/Data for/)).toBeNull();
+    for (const name of ['Import Tally / Zoho Books Excel', 'Import entomo Excel', 'Files this month']) expect(await screen.findByRole('menuitem', { name: new RegExp(`^${name}`) })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: /Sync from Zoho|Upload Zoho export/ })).toBeNull();
+    expect(await screen.findByText('TB ✓ TB Apr.xlsx')).toBeTruthy();
+    expect(screen.getByText('✓ entomo Apr.xlsx')).toBeTruthy();
   });
 
-  it('Client revenue takes a Tally sales register or a Zoho export for the page month', async () => {
+  it('Import Tally / Zoho Books Excel sends the file as accounts for the page month, CSV allowed', async () => {
     stub();
     renderStrip();
-    const zoho = (await screen.findByLabelText('Choose Zoho Books sales export')) as HTMLInputElement;
-    expect(zoho.accept).toBe('.xlsx,.xls,.csv');
-    fireEvent.change(zoho, { target: { files: [new File(['x'], 'sales.csv')] } });
-    await waitFor(() => expect(posted()?.get('kind')).toBe('sales'));
-    expect(posted()!.get('month')).toBe('2026-04');
-    expect(posted()!.get('source')).toBeNull();
-  });
-
-  it('uploads a trial balance from Upload Tally, shows what it found, and applies it', async () => {
-    stub();
-    renderStrip();
-    fireEvent.change(await screen.findByLabelText('Choose Tally trial balance'), { target: { files: [new File(['x'], 'tb.xlsx')] } });
+    const input = (await screen.findByLabelText('Choose a Tally or Zoho Books Excel file')) as HTMLInputElement;
+    expect(input.accept).toBe('.xlsx,.xls,.csv');
+    fireEvent.change(input, { target: { files: [new File(['x'], 'tb.xlsx')] } });
     expect(await screen.findByText('188 ledgers · 1-Apr-26 to 30-Apr-26')).toBeTruthy();
-    expect(screen.getByText('Debit equals credit')).toBeTruthy();
-    expect(posted()!.get('kind')).toBe('tb');
-    expect(posted()!.get('source')).toBeNull();
+    expect([posted()!.get('kind'), posted()!.get('month'), posted()!.get('source')]).toEqual(['accounts', '2026-04', null]);
     fireEvent.click(screen.getByRole('button', { name: 'Apply to Apr-26' }));
     await waitFor(() => expect(calls.some((c) => c.url === '/api/mis/uploads/up1/apply')).toBe(true));
-    await waitFor(() => expect(screen.queryByText('188 ledgers · 1-Apr-26 to 30-Apr-26')).toBeNull());
   });
 
-  it('Upload entomo sends a timesheet for the page month as an upload', async () => {
-    stub();
+  it('a Zoho Books trial balance is refused with a plain message', async () => {
+    stub({}, (url, init) => (url.endsWith('/uploads') && init?.method === 'POST' ? new Response(JSON.stringify({ error: 'zoho_tb_not_supported' }), { status: 400 }) : undefined));
     renderStrip();
-    fireEvent.change(await screen.findByLabelText('Choose entomo report'), { target: { files: [new File(['x'], 'ts.xlsx')] } });
-    await waitFor(() => expect(posted()).toBeTruthy());
-    expect([posted()!.get('kind'), posted()!.get('month'), posted()!.get('source')]).toEqual(['timesheet', '2026-04', 'upload']);
+    fireEvent.change(await screen.findByLabelText('Choose a Tally or Zoho Books Excel file'), { target: { files: [new File(['x'], 'zoho tb.xlsx')] } });
+    await waitFor(() => expect(toast.toastError).toHaveBeenCalledWith('The file could not be read', expect.stringMatching(/Zoho Books trial balance/)));
   });
 
-  it('Upload Zoho export sends the same sheet with source=zoho', async () => {
+  it('Import entomo Excel sends a timesheet for the page month', async () => {
     stub();
     renderStrip();
-    fireEvent.change(await screen.findByLabelText('Choose Zoho export'), { target: { files: [new File(['x'], 'zoho.xlsx')] } });
+    fireEvent.change(await screen.findByLabelText('Choose the entomo Excel file'), { target: { files: [new File(['x'], 'ts.xlsx')] } });
     await waitFor(() => expect(posted()).toBeTruthy());
-    expect([posted()!.get('kind'), posted()!.get('month'), posted()!.get('source')]).toEqual(['timesheet', '2026-04', 'zoho']);
+    expect([posted()!.get('kind'), posted()!.get('month')]).toEqual(['timesheet', '2026-04']);
   });
 
   it('a file for another month offers to open that month', async () => {
     stub({}, (url, init) => (url.endsWith('/uploads') && init?.method === 'POST' ? new Response(JSON.stringify({ ...TB_STAGED, month: '2026-05' }), { status: 201 }) : undefined));
     renderStrip();
-    fireEvent.change(await screen.findByLabelText('Choose Tally trial balance'), { target: { files: [new File(['x'], 'tb.xlsx')] } });
+    fireEvent.change(await screen.findByLabelText('Choose a Tally or Zoho Books Excel file'), { target: { files: [new File(['x'], 'tb.xlsx')] } });
     fireEvent.click(await screen.findByRole('button', { name: 'Open May-26' }));
     expect(onOpenMonth).toHaveBeenCalledWith('2026-05');
   });
@@ -177,20 +163,13 @@ describe('Upload data and the cards it raises', () => {
     expect(await screen.findByText("Set up from the client's existing MIS workbook")).toBeTruthy();
   });
 
-  it('Sync from Zoho says when Zoho is not set up; Files this month lists the files and marks Zoho ones', async () => {
-    stub({}, (url) => {
-      if (url.includes('/zoho-sync')) return new Response(JSON.stringify({ error: 'zoho_not_set_up' }), { status: 409 });
-      if (url.includes('/uploads?'))
-        return new Response(
-          JSON.stringify({ uploads: [{ id: 'z1', kind: 'timesheet', fileName: 'Cost centre.xlsx', sheetName: null, status: 'applied', stats: { rows: 2, source: 'zoho' }, createdAt: '2026-12-01T02:00:00Z', appliedAt: null }] }),
-        );
-      return undefined;
-    });
+  it('Files this month lists the files, marking ones that came from Zoho', async () => {
+    stub({}, (url) =>
+      url.includes('/uploads?')
+        ? new Response(JSON.stringify({ uploads: [{ id: 'z1', kind: 'timesheet', fileName: 'Cost centre.xlsx', sheetName: null, status: 'applied', stats: { rows: 2, source: 'zoho' }, createdAt: '2026-12-01T02:00:00Z', appliedAt: null }] }))
+        : undefined,
+    );
     renderStrip();
-    await openMenu();
-    fireEvent.click(await screen.findByRole('menuitem', { name: /Sync from Zoho/ }));
-    await waitFor(() => expect(toast.toastError).toHaveBeenCalledWith('Zoho sync is not ready', expect.stringMatching(/Zoho is not set up for this client yet/)));
-    expect(calls.find((c) => c.url.includes('/zoho-sync'))).toMatchObject({ url: '/api/mis/books/b1/months/2026-04/zoho-sync', method: 'POST' });
     await openMenu();
     fireEvent.click(await screen.findByRole('menuitem', { name: /Files this month/ }));
     expect(await screen.findByText('Files for Apr-26')).toBeTruthy();

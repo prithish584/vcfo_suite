@@ -12,11 +12,12 @@ import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { useCreateBook, useDraftMonth, useMisBooks } from '@/hooks/use-mis';
 import { toastError } from '@/lib/toast-errors';
 import { DashboardTab } from './dashboard/DashboardTab';
-import { closingMonth, monthLabel } from './format';
+import { closingMonth } from './format';
 import { MIS_TABS, type MisTab } from './tabs';
 import { EmployeesTab } from './employees/EmployeesTab';
 import { SalariesTab } from './salaries/SalariesTab';
 import type { StagedUploadDto } from '@/lib/mis/wire';
+import { MisHeader } from './MisHeader';
 import { PublishBar } from './PublishBar';
 import { UploadMenu } from './uploads/UploadMenu';
 import { TeamDialog } from './team/TeamDialog';
@@ -89,13 +90,12 @@ export function MisManager({ shellBase }: { shellBase: string }) {
   const status = draft.data?.publishedVersionId ? <Chip tone="ok">Published</Chip> : <Chip tone="idle">Draft</Chip>;
 
   return (
-    <div className="flex flex-col gap-4 p-4 md:p-6">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-col gap-3 p-4 md:px-6 md:py-4">
+      {/* The logos, title and period on top, as the reference; the page's controls inside the same card. */}
+      <MisHeader orgName={list.find((b) => b.id === bookId)?.orgName ?? list[0].orgName} month={month} ytd={draft.data?.snapshot.ytd}>
         {list.length > 1 ? (
           <FilterSelect aria-label="Client" value={bookId ?? ''} onChange={(e) => go({ book: e.target.value })} options={list.map((b) => ({ value: b.id, label: b.orgName }))} />
-        ) : (
-          <span className="text-[15px] font-semibold text-ink">{list[0].orgName}</span>
-        )}
+        ) : null}
         <input
           type="month"
           aria-label="Month"
@@ -103,7 +103,6 @@ export function MisManager({ shellBase }: { shellBase: string }) {
           onChange={(e) => MONTH_RE.test(e.target.value) && go({ month: e.target.value })}
           className="h-control-sm rounded-md border-1.5 border-line-strong bg-surface-raised px-2 text-[13px] font-medium text-ink"
         />
-        <span className="text-[13px] text-ink-muted">{monthLabel(month)}</span>
         {bookId ? <UploadMenu bookId={bookId} month={month} onStaged={onStaged} /> : null}
         {bookId ? <PublishBar bookId={bookId} month={month} /> : status}
         {books.data?.managesTeam ? (
@@ -121,7 +120,7 @@ export function MisManager({ shellBase }: { shellBase: string }) {
             <Plus className="h-4 w-4" /> New MIS
           </Button>
         ) : null}
-      </div>
+      </MisHeader>
 
       <SpectrumTabs label="MIS" variant="underline" items={MIS_TABS} value={tab} onChange={(k) => go({ tab: k })} />
 

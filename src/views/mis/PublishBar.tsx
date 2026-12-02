@@ -1,31 +1,26 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
-import { ActionMenu } from '@/components/ui/action-menu';
 import { Button } from '@/components/ui/button';
-import { Modal } from '@/components/ui/modal';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { useDraftMonth, useMisActions, useMisVersions } from '@/hooks/use-mis';
 import { fileNameFrom, saveBlob } from '@/lib/document-downloads/client';
 import { useMisViews } from '@/hooks/use-mis-views';
-import { exportQuery } from '@/lib/mis/views';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
+import { ExportDialog, type ExportFormat } from './ExportDialog';
 import { monthLabel } from './format';
 import { SendDialog } from './send/SendDialog';
 
 /**
- * The page header's status and Export menu (wireframe 1): Draft or Published vN, and "Export ▾"
- * (owner, 1 Dec 2026: "in export option there should be 2 options, 1 is pdf and another is excel").
- * The menu offers the PDF, the Excel report or both. Each opens one dialog: "Download vN" downloads
- * the latest version as it is, for anyone who can read the book, and "Save as vN+1 and download"
- * (the book's manager or an admin, only when no check fails) freezes the month as its next version
- * first. Both files draw each section the way this viewer's dashboard does (`useMisViews`).
+ * The page header's status and Export button (wireframe 1): Draft or Published vN, and "Export".
+ * Export opens the Export panel (`ExportDialog`, owner, 2 Dec 2026): the user picks each section's
+ * chart view and chart type, starting from what the dashboard shows, and the format (the PDF, the
+ * Excel report or both). "Download vN" downloads the latest version as it is, for anyone who can
+ * read the book, and "Save as vN+1 and download" (the book's manager or an admin, only when no
+ * check fails) freezes the month as its next version first. Both files draw each section the way
+ * the panel says.
  */
 
-export type ExportFormat = 'pdf' | 'excel' | 'both';
-
-const FORMAT_NAME: Record<ExportFormat, string> = { pdf: 'PDF', excel: 'Excel', both: 'PDF and Excel' };
 const DOWNLOADING: Record<ExportFormat, string> = {
   pdf: 'The PDF is downloading.',
   excel: 'The Excel report is downloading.',
@@ -58,10 +53,8 @@ export function PublishBar({ bookId, month }: { bookId: string; month: string })
   const draft = useDraftMonth(bookId, month);
   const versions = useMisVersions(bookId, month);
   const actions = useMisActions(bookId, month);
-  const { views, charts, currency } = useMisViews();
-  const query = exportQuery(views, charts, currency);
-  const [format, setFormat] = useState<ExportFormat | null>(null);
-  const [note, setNote] = useState('');
+  const { views, charts } = useMisViews();
+  const [exporting, setExporting] = useState(false);
   const [sending, setSending] = useState(false);
   const latest = versions.data?.[0];
   const d = draft.data;
@@ -70,56 +63,30 @@ export function PublishBar({ bookId, month }: { bookId: string; month: string })
   const why = !d.manages ? "Only the MIS's manager exports" : !d.publishable ? 'Fix or explain the failing checks first' : null;
   const canPublish = !why;
   const next = latest ? latest.seq + 1 : 1;
-  const close = () => {
-    setFormat(null);
-    setNote('');
-  };
-  const downloadLatest = () => {
-    if (!latest || !format) return;
+  const downloadLatest = (format: ExportFormat, query: string) => {
+    if (!latest) return;
     downloadVersion(bookId, latest.id, format, query).catch((e: Error) => toastError('Download failed', e.message));
     toastSuccess(`Downloading ${monthLabel(month)} v${latest.seq}`, DOWNLOADING[format]);
-    close();
+    setExporting(false);
   };
-  const saveAndDownload = () => {
-    if (!format) return;
-    const chosen = format;
+  const saveAndDownload = (format: ExportFormat, query: string, note: string) => {
     actions.publish.mutate(note, {
       onSuccess: (v) => {
-        close();
-        toastSuccess(`Exported ${monthLabel(month)} v${v.seq}`, DOWNLOADING[chosen]);
-        downloadVersion(bookId, v.id, chosen, query).catch((e: Error) => toastError('Download failed', e.message));
+        setExporting(false);
+        toastSuccess(`Exported ${monthLabel(month)} v${v.seq}`, DOWNLOADING[format]);
+        downloadVersion(bookId, v.id, format, query).catch((e: Error) => toastError('Download failed', e.message));
       },
       onError: (e) => toastError('Could not export', e.message),
     });
   };
-  const choose = (f: ExportFormat) => () => setFormat(f);
   const nothingToExport = !latest && !canPublish;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       {latest ? <Chip tone="ok">{`Published v${latest.seq}`}</Chip> : <Chip tone="idle">Draft</Chip>}
-      {nothingToExport ? (
-        <Button size="sm" disabled title={why ?? undefined}>
-          Export
-          <ChevronDown size={14} strokeWidth={1.6} aria-hidden />
-        </Button>
-      ) : (
-        <ActionMenu
-          label="Export"
-          align="end"
-          trigger={
-            <Button size="sm" title={why ?? undefined}>
-              Export
-              <ChevronDown size={14} strokeWidth={1.6} aria-hidden />
-            </Button>
-          }
-          items={[
-            { label: 'Export as PDF', onSelect: choose('pdf') },
-            { label: 'Export as Excel', onSelect: choose('excel') },
-            { label: 'Export both (PDF + Excel)', onSelect: choose('both') },
-          ]}
-        />
-      )}
+      <Button size="sm" disabled={nothingToExport} title={why ?? undefined} onClick={() => setExporting(true)}>
+        Export
+      </Button>
       {latest && d.manages ? (
         <Button size="sm" variant="secondary" onClick={() => setSending(true)}>
           Send email
@@ -127,41 +94,20 @@ export function PublishBar({ bookId, month }: { bookId: string; month: string })
       ) : null}
       {why && d.manages ? <span className="text-[12.5px] text-ink-muted">{why}</span> : null}
       {latest ? <SendDialog bookId={bookId} month={month} versionId={latest.id} seq={latest.seq} open={sending} onOpenChange={setSending} /> : null}
-      <Modal
-        open={format !== null}
-        onOpenChange={(o) => (o ? null : close())}
-        title={`Export ${monthLabel(month)} as ${format ? FORMAT_NAME[format] : ''}`}
-        sub={
-          canPublish
-            ? `Save as v${next} freezes this month and downloads it.${latest ? ` Download v${latest.seq} gives the latest version as it is.` : ''}`
-            : latest
-              ? `Downloads v${latest.seq}, the latest published version.`
-              : undefined
-        }
-        footer={
-          <>
-            {latest ? (
-              <Button variant={canPublish ? 'secondary' : 'default'} onClick={downloadLatest} disabled={actions.publish.isPending}>
-                {`Download v${latest.seq}`}
-              </Button>
-            ) : null}
-            {canPublish ? (
-              <Button onClick={saveAndDownload} disabled={actions.publish.isPending}>
-                {actions.publish.isPending ? 'Saving…' : `Save as v${next} and download`}
-              </Button>
-            ) : null}
-          </>
-        }
-      >
-        {canPublish ? (
-          <label className="flex flex-col gap-1 text-[13px] font-medium text-ink">
-            What changed (optional)
-            <input value={note} onChange={(e) => setNote(e.target.value)} className="h-control-md rounded-md border-1.5 border-line-strong bg-surface-raised px-2.5 text-[14px]" />
-          </label>
-        ) : (
-          <p className="text-[13px] text-ink-muted">{`${why}, so a new version cannot be saved here.`}</p>
-        )}
-      </Modal>
+      {exporting ? (
+        <ExportDialog
+          onOpenChange={(o) => setExporting(o)}
+          monthName={monthLabel(month)}
+          initialViews={views}
+          initialCharts={charts}
+          latestSeq={latest?.seq}
+          next={next}
+          why={why}
+          saving={actions.publish.isPending}
+          onDownload={downloadLatest}
+          onSave={saveAndDownload}
+        />
+      ) : null}
     </div>
   );
 }

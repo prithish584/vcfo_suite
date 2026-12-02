@@ -27,6 +27,14 @@ describe('DashDonutChart', () => {
     expect(screen.getByText('75%')).toBeTruthy();
     expect(screen.getByText('₹100')).toBeTruthy();
   });
+
+  it('with hideValues lists each part with its share only, so long labels have room', () => {
+    render(<DashDonutChart items={[{ label: 'Salaries - Consultants', value: 300 }, { label: 'TA', value: 100 }]} valueFormatter={(v) => `₹${v}`} hideValues />);
+    expect(screen.getByText('Salaries - Consultants').getAttribute('title')).toBe('Salaries - Consultants');
+    expect(screen.getByText('75%')).toBeTruthy();
+    expect(screen.queryByText('₹300')).toBeNull();
+    expect(screen.getByText('₹400')).toBeTruthy();
+  });
 });
 
 describe('profitLine', () => {

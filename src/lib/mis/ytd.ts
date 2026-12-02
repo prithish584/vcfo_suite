@@ -39,12 +39,6 @@ export type MisYtd = {
   clients: ClientRow[];
   /** True when any month of the year had a sales file, so client revenue is known. */
   hasClientRevenue: boolean;
-  /**
-   * Each month that was added up, in INR as the books hold it, so YTD can be shown in US dollars
-   * with each month at its own rate (src/lib/mis/currency.ts). Absent on versions published before
-   * 2 Dec 2026, which therefore show no YTD in dollars.
-   */
-  parts?: YtdPart[];
 };
 
 /** "2026-11" → "2026-04"; "2027-02" → "2026-04". */
@@ -162,14 +156,5 @@ export function buildYtd(month: string, parts: YtdPart[]): MisYtd {
       margin: r.revenue === null ? null : paise(r.revenue - (r.cost ?? 0)),
     })),
     hasClientRevenue,
-    // The ledgers no head took are only for the checks; they are not kept per month.
-    parts: used.map((m) => {
-      const p = byMonth.get(m)!;
-      return {
-        month: p.month,
-        statement: { ...p.statement, unmapped: [] },
-        clients: p.clients,
-      };
-    }),
   };
 }

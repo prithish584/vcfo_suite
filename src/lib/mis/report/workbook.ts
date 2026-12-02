@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import ExcelJS from 'exceljs';
-import { exactIn, hours, monthLabel, monthLong, pct } from '../format';
+import { exact, hours, monthLabel, monthLong, pct } from '../format';
 import { paise, type MisSnapshot, type SalarySplit } from '../model';
 import { sectionModel, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
 import { chartKindFor, DEFAULT_VIEWS, SECTION_KEYS, SECTION_TITLES, VIEW_OPTIONS, type MisCharts, type MisSectionKey, type MisViews } from '../views';
@@ -13,7 +13,7 @@ import { addCharts, type ChartPlacement, type ImagePlacement } from './inject';
 /**
  * MIS — the Excel report, laid out as the seniors' reference (owner, 2 Dec 2026). The first sheet,
  * "MIS", is one page: the SBC and VCFO Suite logos with the title, the client, the month, the
- * period, YTD and the currency; five KPI tiles with the change against last month; the three
+ * period and YTD; five KPI tiles with the change against last month; the three
  * sections side by side (Organisation, Client and Service line level), each under a navy band; and
  * the CFO notes along the bottom.
  *
@@ -23,7 +23,7 @@ import { addCharts, type ChartPlacement, type ImagePlacement } from './inject';
  * opens in the type chosen in the app; Excel's own *Change Chart Type* turns it into a pie, bar or
  * line. The tables on this sheet show the amounts exactly as the app does (₹ with Indian grouping,
  * or $), as text; the "Organisation", "Clients" and "Service lines" sheets hold every view's table
- * as numbers, for anyone who wants to calculate. A manager's download adds "Salary detail" (one row
+ * as numbers, for anyone who wants to calculate, each with its chart beside it. A manager's download adds "Salary detail" (one row
  * per person); nobody else ever gets per-person pay.
  *
  * Every figure comes from `../section-views.ts`, so the page, the PDF and this file agree.
@@ -97,13 +97,13 @@ function periodRange(from: string, to: string = from): string {
 }
 
 /** A table cell as the app shows it, so the MIS sheet reads like the dashboard. */
-function cellText(c: TableCell, currency: string): string {
+function cellText(c: TableCell): string {
   if (c.format === 'text') return String(c.value ?? '');
   if (c.value === null) return '–';
   if (typeof c.value === 'string') return c.value;
   if (c.format === 'pct') return pct(c.value, 2);
   if (c.format === 'hours') return hours(c.value);
-  return exactIn(c.value, currency);
+  return exact(c.value);
 }
 
 /** The figures a view's chart plots: one label and one value per point (percentages as 67.97). */
@@ -118,12 +118,23 @@ function chartPoints(m: SectionModel): Array<{ label: string; value: number; ton
       return { label: st.label, value: c.format === 'pct' ? level * 100 : level, tone: i };
     });
   }
-  if (c.kind === 'pair') return c.items.flatMap((i) => [{ label: `${i.label} · ${c.aLabel}`, value: i.a, tone: 1 }, { label: `${i.label} · YTD avg`, value: i.b, tone: 2 }]);
+  if (c.kind === 'pair')
+    return c.items.flatMap((i) => [
+      { label: `${i.label} · ${c.aLabel}`, value: i.a, tone: 1 },
+      { label: `${i.label} · YTD avg`, value: i.b, tone: 2 },
+    ]);
   const items = c.kind === 'donut' ? c.items.filter((i) => i.value > 0.5) : c.items;
   return items.map((i, n) => ({ label: i.label, value: c.kind === 'bar' && c.format === 'pct' ? i.value * 100 : i.value, tone: i.tone ?? n }));
 }
 
-const chartTitleOf = (m: SectionModel) => (m.empty ? `${m.viewLabel}: nothing to chart this month` : m.chart.kind === 'bar' && m.chart.format === 'pct' ? `${m.chartTitle} (%)` : m.chart.kind === 'line' && m.chart.format === 'pct' ? `${m.chartTitle} (%)` : m.chartTitle);
+const chartTitleOf = (m: SectionModel) =>
+  m.empty
+    ? `${m.viewLabel}: nothing to chart this month`
+    : m.chart.kind === 'bar' && m.chart.format === 'pct'
+      ? `${m.chartTitle} (%)`
+      : m.chart.kind === 'line' && m.chart.format === 'pct'
+        ? `${m.chartTitle} (%)`
+        : m.chartTitle;
 
 /**
  * Writes one view's table at (`row`, `col`) as numbers with their formats: the heading row, the
@@ -174,6 +185,66 @@ function writeTable(ws: ExcelJS.Worksheet, row: number, col: number, m: SectionM
   return r;
 }
 
+/** On a section sheet: the chart's first column (I), how many columns and rows it takes, and the first hidden data column (R). */
+const SHEET_CHART_COL = 9;
+const SHEET_CHART_COLS = 8;
+const SHEET_CHART_ROWS = 15;
+const SHEET_DATA = 18;
+
+/**
+ * Writes a view's chart figures into three hidden columns of its section sheet, starting at `col`
+ * (row 2 the names, then one row per point), and returns the chart that plots them. The chart is
+ * in the model's type (the type chosen in the app when it suits the view, else the view's natural
+ * type); the paired Monthly vs YTD view is drawn as two bars per item.
+ */
+function sectionSheetChart(sh: ExcelJS.Worksheet, sheet: string, m: SectionModel, col: number): string | null {
+  const c = m.chart;
+  const title = chartTitleOf(m);
+  const numFmt = moneyFormat(0);
+  const range = (k: number, n: number): CellRange => ({ sheet, col: col + k, firstRow: 3, lastRow: 2 + Math.max(n, 1) });
+  if (c.kind === 'pair') {
+    if (!c.items.length) return null;
+    sh.getCell(2, col).value = m.viewLabel;
+    sh.getCell(2, col + 1).value = c.aLabel;
+    sh.getCell(2, col + 2).value = 'YTD avg';
+    c.items.forEach((it, i) => {
+      sh.getCell(3 + i, col).value = it.label;
+      sh.getCell(3 + i, col + 1).value = paise(it.a);
+      sh.getCell(3 + i, col + 2).value = paise(it.b);
+    });
+    const n = c.items.length;
+    return barChart({
+      title,
+      categories: c.items.map((i) => i.label),
+      categoriesRef: range(0, n),
+      numFmt,
+      dir: 'bar',
+      topDown: true,
+      dataLabels: true,
+      legend: true,
+      series: [
+        { name: c.aLabel, nameCell: { sheet, col: col + 1, row: 2 }, values: c.items.map((i) => paise(i.a)), valuesRef: range(1, n), color: REPORT_SERIES[1] },
+        { name: 'YTD avg', nameCell: { sheet, col: col + 2, row: 2 }, values: c.items.map((i) => paise(i.b)), valuesRef: range(2, n), color: REPORT_SERIES[2] },
+      ],
+    });
+  }
+  const pts = chartPoints(m);
+  if (!pts.length) return null;
+  sh.getCell(2, col).value = m.viewLabel;
+  sh.getCell(2, col + 1).value = title;
+  pts.forEach((p, i) => {
+    sh.getCell(3 + i, col).value = p.label;
+    sh.getCell(3 + i, col + 1).value = paise(p.value);
+  });
+  const common = { title, categories: pts.map((p) => p.label), categoriesRef: range(0, pts.length), numFmt };
+  const series = { name: m.viewLabel, values: pts.map((p) => paise(p.value)), valuesRef: range(1, pts.length) };
+  const colours = pts.map((p) => seriesColour(p.tone));
+  const kind = c.kind;
+  if (kind === 'donut') return doughnutChart({ ...common, series: [series], colors: colours, valueLabels: false, percentLabels: true });
+  if (kind === 'line') return lineChart({ ...common, series: [{ ...series, color: REPORT.navyMid }], dataLabels: true, legend: false });
+  return barChart({ ...common, dir: 'bar', topDown: true, series: [{ ...series, color: REPORT_SERIES[1], points: colours.map((fill, idx) => ({ idx, fill })) }], dataLabels: true, legend: false });
+}
+
 /** Reads a logo for the header; a missing file leaves the logo out rather than failing the export. */
 function logoPng(...parts: string[]): Uint8Array | null {
   try {
@@ -187,8 +258,7 @@ function logoPng(...parts: string[]): Uint8Array | null {
 export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Promise<{ bytes: Uint8Array; charts: ChartPlacement[]; images: ImagePlacement[] }> {
   const views: MisViews = { ...DEFAULT_VIEWS, ...(opts.views ?? {}) };
   const chosen = opts.charts ?? {};
-  const currency = s.currency === 'USD' ? 'USD' : 'INR';
-  const money = (n: number | null | undefined) => exactIn(n, currency);
+  const money = exact;
   const wb = new ExcelJS.Workbook();
   wb.creator = 'VCFO Suite';
   wb.calcProperties = { fullCalcOnLoad: true };
@@ -202,7 +272,13 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     ws.getColumn(c).width = inBlock === BLOCK ? 2 : inBlock === 0 ? 24 : 14.5;
   }
 
-  const put = (r: number, c1: number, c2: number, value: ExcelJS.CellValue, o: { bold?: boolean; right?: boolean; center?: boolean; color?: string; size?: number; fill?: string; wrap?: boolean } = {}) => {
+  const put = (
+    r: number,
+    c1: number,
+    c2: number,
+    value: ExcelJS.CellValue,
+    o: { bold?: boolean; right?: boolean; center?: boolean; color?: string; size?: number; fill?: string; wrap?: boolean } = {},
+  ) => {
     if (c2 > c1) ws.mergeCells(r, c1, r, c2);
     const cell = ws.getCell(r, c1);
     cell.value = value;
@@ -226,9 +302,9 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   const ytd = s.ytd;
   put(1, blockStart(2) + 2, LAST, monthLong(s.month), { size: 14, bold: true, color: REPORT.navy });
   put(2, blockStart(2) + 2, LAST, `Period: ${periodRange(s.month)}`, { size: 9 });
-  put(3, blockStart(2) + 2, LAST, `${ytd ? `YTD: ${periodRange(ytd.from, ytd.to)}  |  ` : ''}Currency: ${currency === 'USD' ? 'USD ($)' : 'INR (₹)'}`, { size: 9 });
-  const fxLine = currency === 'USD' && s.fx ? `1 USD = ₹${s.fx.avg.toFixed(4)} (month average) · Cash & Bank at ₹${s.fx.close.toFixed(4)} (month end)` : ytd ? ytdNote(ytd) : null;
-  if (fxLine) put(4, blockStart(2) + 2, LAST, fxLine, { size: 8.5, color: currency === 'USD' ? REPORT.muted : REPORT.danger });
+  put(3, blockStart(2) + 2, LAST, `${ytd ? `YTD: ${periodRange(ytd.from, ytd.to)}  |  ` : ''}Currency: INR (₹)`, { size: 9 });
+  const missing = ytd ? ytdNote(ytd) : null;
+  if (missing) put(4, blockStart(2) + 2, LAST, missing, { size: 8.5, color: REPORT.danger });
   for (let r = 1; r <= 3; r++) ws.getCell(r, blockStart(2) + 1).border = { left: { style: 'medium', color: { argb: argbOf(REPORT.orange) } } };
 
   // Rows 5–7: the KPI tiles with the change against last month, and the decisions box.
@@ -267,7 +343,10 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   }
   ws.getRow(6).height = 26;
   const decisions = s.notes.filter((n) => n.flag === 'needs_decision');
-  put(5, 20, LAST, decisions.length ? `${decisions.length} decision${decisions.length === 1 ? '' : 's'} needed` : 'No decisions needed', { bold: true, color: decisions.length ? REPORT.danger : REPORT.positive });
+  put(5, 20, LAST, decisions.length ? `${decisions.length} decision${decisions.length === 1 ? '' : 's'} needed` : 'No decisions needed', {
+    bold: true,
+    color: decisions.length ? REPORT.danger : REPORT.positive,
+  });
   ws.mergeCells(6, 20, 7, LAST);
   const dBody = ws.getCell(6, 20);
   dBody.value = decisions.length ? decisions[0].text : 'Nothing in the CFO notes needs a decision this month.';
@@ -301,7 +380,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
      * the section sheets, where each table has the full width.
      */
     const linesOf = (m: SectionModel): Array<{ cells: string[]; kind: string }> =>
-      m.empty ? [{ cells: [m.empty], kind: 'note' }] : m.rows.map((tr) => ({ cells: tr.cells.map((c) => cellText(c, currency)), kind: tr.kind ?? '' }));
+      m.empty ? [{ cells: [m.empty], kind: 'note' }] : m.rows.map((tr) => ({ cells: tr.cells.map((c) => cellText(c)), kind: tr.kind ?? '' }));
     const maxRows = Math.max(1, ...all.map((m) => linesOf(m).length));
     const maxPts = Math.max(1, ...all.map((m) => chartPoints(m).length));
 
@@ -345,11 +424,16 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
 
     // The band, the Chart view dropdown and the hint.
     put(BAND, c0, c1, `Profitability – ${SECTION_TITLES[key].replace(' level', ' Level')}`, { size: 12, bold: true, color: 'FFFFFF', fill: REPORT.navy });
-    for (let c = c0; c <= c1; c++) ws.getCell(BAND, c).border = { ...(c === c0 ? { left: { style: 'thick' as const, color: { argb: argbOf(REPORT.orange) } } } : {}), bottom: { style: 'medium', color: { argb: argbOf(REPORT.orange) } } };
+    for (let c = c0; c <= c1; c++)
+      ws.getCell(BAND, c).border = {
+        ...(c === c0 ? { left: { style: 'thick' as const, color: { argb: argbOf(REPORT.orange) } } } : {}),
+        bottom: { style: 'medium', color: { argb: argbOf(REPORT.orange) } },
+      };
     ws.getRow(BAND).height = 24;
     put(VIEW_ROW, c0, c0, 'Chart view:', { bold: true, right: true, size: 10 });
     const dd = put(VIEW_ROW, c0 + 1, c0 + 3, options[cur].label, { bold: true, color: REPORT.navy });
-    for (let c = c0 + 1; c <= c0 + 3; c++) ws.getCell(VIEW_ROW, c).border = { top: thin(REPORT.info), bottom: thin(REPORT.info), left: c === c0 + 1 ? thin(REPORT.info) : undefined, right: c === c0 + 3 ? thin(REPORT.info) : undefined };
+    for (let c = c0 + 1; c <= c0 + 3; c++)
+      ws.getCell(VIEW_ROW, c).border = { top: thin(REPORT.info), bottom: thin(REPORT.info), left: c === c0 + 1 ? thin(REPORT.info) : undefined, right: c === c0 + 3 ? thin(REPORT.info) : undefined };
     dd.dataValidation = { type: 'list', allowBlank: false, formulae: [`${ref(2, sw + 3)}:${ref(5, sw + 3)}`], showErrorMessage: true, errorTitle: 'Chart view', error: 'Pick one of the four views.' };
     put(VIEW_ROW, c0 + 4, c1, '▼ pick a view', { size: 8.5, color: REPORT.muted });
     put(HINT_ROW, c0, c1, 'Right-click the chart › Change Chart Type for a pie, bar or line.', { size: 8, color: REPORT.muted });
@@ -411,8 +495,22 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     ws.addConditionalFormatting({
       ref: range,
       rules: [
-        { type: 'expression', priority: 1, formulae: [`${kindRef}="total"`], style: { font: { bold: true, color: { argb: argbOf(REPORT.ink) } }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: argbOf(REPORT.orangeSoft) } }, border: { top: { style: 'thin', color: { argb: argbOf(REPORT.orange) } } } } },
-        { type: 'expression', priority: 2, formulae: [`${kindRef}="subtotal"`], style: { font: { bold: true }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: argbOf(REPORT.orangeSoft) } } } },
+        {
+          type: 'expression',
+          priority: 1,
+          formulae: [`${kindRef}="total"`],
+          style: {
+            font: { bold: true, color: { argb: argbOf(REPORT.ink) } },
+            fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: argbOf(REPORT.orangeSoft) } },
+            border: { top: { style: 'thin', color: { argb: argbOf(REPORT.orange) } } },
+          },
+        },
+        {
+          type: 'expression',
+          priority: 2,
+          formulae: [`${kindRef}="subtotal"`],
+          style: { font: { bold: true }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: argbOf(REPORT.orangeSoft) } } },
+        },
         { type: 'expression', priority: 3, formulae: [`${kindRef}="note"`], style: { font: { italic: true, color: { argb: argbOf(REPORT.muted) } } } },
         { type: 'expression', priority: 4, formulae: [`LEFT(${colLetter(c0)}${first},1)="−"`], style: { font: { color: { argb: argbOf(REPORT.danger) } } } },
         { type: 'expression', priority: 5, formulae: [`${kindRef}="rest"`], style: { font: { color: { argb: argbOf(REPORT.muted) } } } },
@@ -450,20 +548,27 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   });
   ws.getRow(nr + 1).height = 22;
   ws.getRow(nr + 2).height = 22;
-  put(nr + 4, 1, LAST, `Prepared with VCFO Suite by SBC from the published version · ${s.periodText ?? monthLabel(s.month)} · every amount exact · each section's dropdown switches its view`, { size: 8, color: REPORT.muted });
+  put(nr + 4, 1, LAST, `Prepared with VCFO Suite by SBC from the published version · ${s.periodText ?? monthLabel(s.month)} · every amount exact · each section's dropdown switches its view`, {
+    size: 8,
+    color: REPORT.muted,
+  });
   ws.pageSetup.printArea = `A1:${colLetter(LAST)}${nr + 4}`;
 
-  // One sheet per section with the tables of all four views as numbers, for anyone who calculates.
+  // One sheet per section with the tables of all four views as numbers, for anyone who calculates,
+  // and each view's chart to the right of its table (owner, 2 Dec 2026: "visual views for all the sub
+  // sections too"). The chart's figures sit in hidden columns of the same sheet, from column R.
   const sheetNames: Record<MisSectionKey, string> = { org: 'Organisation', clients: 'Clients', lines: 'Service lines' };
   for (const key of SECTION_KEYS) {
-    const sh = wb.addWorksheet(sheetNames[key], { views: [{ showGridLines: false }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } });
-    sh.columns = [{ width: 34 }, ...Array.from({ length: 6 }, () => ({ width: 19 }))];
+    const name = sheetNames[key];
+    const sh = wb.addWorksheet(name, { views: [{ showGridLines: false }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } });
+    sh.columns = [{ width: 34 }, ...Array.from({ length: 6 }, () => ({ width: 19 })), { width: 3 }, ...Array.from({ length: SHEET_CHART_COLS }, () => ({ width: 12 }))];
     const t = sh.getCell(1, 1);
-    t.value = `${s.orgName} · ${SECTION_TITLES[key]} · ${monthLong(s.month)} · ${currency === 'USD' ? 'USD' : 'INR'}`;
+    t.value = `${s.orgName} · ${SECTION_TITLES[key]} · ${monthLong(s.month)} · INR`;
     t.font = font(14, REPORT.navy, true);
     let row = 3;
-    for (const o of VIEW_OPTIONS[key] as Array<{ key: string; label: string }>) {
-      const m = sectionModel(s, key, o.key);
+    (VIEW_OPTIONS[key] as Array<{ key: string; label: string }>).forEach((o, v) => {
+      const m = sectionModel(s, key, o.key, chosen[key]);
+      const top = row;
       const h = sh.getCell(row, 1);
       h.value = `${o.label} · ${m.tableTitle}`;
       h.font = font(11.5, REPORT.orange, true);
@@ -472,10 +577,17 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         sh.getCell(row, 1).value = m.empty;
         sh.getCell(row, 1).font = font(10, REPORT.muted);
         row += 2;
-        continue;
+        return;
       }
-      row = writeTable(sh, row, 1, m) + 2;
-    }
+      const end = writeTable(sh, row, 1, m);
+      // The chart spans the view's heading and table, and at least `SHEET_CHART_ROWS` rows.
+      const span = Math.max(end - top, SHEET_CHART_ROWS);
+      const xml = sectionSheetChart(sh, name, m, SHEET_DATA + v * 3);
+      if (xml)
+        charts.push({ sheet: name, name: `${name} · ${o.label}`, from: { col: SHEET_CHART_COL - 1, row: top - 1 }, to: { col: SHEET_CHART_COL - 1 + SHEET_CHART_COLS, row: top - 1 + span }, xml });
+      row = top + span + 2;
+    });
+    for (let c = SHEET_DATA; c < SHEET_DATA + 12; c++) sh.getColumn(c).hidden = true;
   }
 
   // Salary detail: the manager's download only.

@@ -145,11 +145,10 @@ export function chartsParam(c: Partial<MisCharts>): string {
     .join(',');
 }
 
-/** The query string the export route reads: each section's view and chart type, and the currency. */
-export function exportQuery(views: MisViews, charts: Partial<MisCharts>, currency: 'INR' | 'USD' = 'INR'): string {
+/** The query string the export route reads: each section's view and chart type. */
+export function exportQuery(views: MisViews, charts: Partial<MisCharts>): string {
   const q = new URLSearchParams({ views: viewsParam(views) });
   const c = chartsParam(charts);
   if (c) q.set('charts', c);
-  if (currency === 'USD') q.set('currency', 'USD');
   return q.toString();
 }
