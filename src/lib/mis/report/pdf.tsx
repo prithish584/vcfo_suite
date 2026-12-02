@@ -171,6 +171,7 @@ const s = StyleSheet.create({
   total: { backgroundColor: C.orangeSoft, fontWeight: 700, borderTop: `0.8pt solid ${C.orange}` },
   rest: { color: C.muted },
   name: { flex: 1.5, paddingLeft: 3 },
+  oneLine: { maxLines: 1, textOverflow: 'ellipsis' },
   num: { flex: 1, textAlign: 'right', paddingRight: 3 },
   neg: { color: C.danger },
   note: { fontSize: 5.4, color: C.muted, marginTop: 2 },
@@ -393,8 +394,13 @@ export function capRows(m: SectionModel, max = MAX_ROWS): { rows: TableRow[]; mo
   return { rows: [...keep, others, ...foot], more: 0 };
 }
 
-function Table({ m, money, max = MAX_ROWS }: { m: SectionModel; money: Money; max?: number }) {
+/**
+ * A view's table. On page 1 (`oneLine`) a long name keeps to one line and ends in "…", so a column
+ * of long client names cannot push the notes strip onto a second page; the appendix prints it whole.
+ */
+function Table({ m, money, max = MAX_ROWS, oneLine = false }: { m: SectionModel; money: Money; max?: number; oneLine?: boolean }) {
   const { rows, more } = capRows(m, max);
+  const name = oneLine ? [s.name, s.oneLine] : s.name;
   return (
     <View>
       <View style={[s.tr, s.th]}>
@@ -407,7 +413,7 @@ function Table({ m, money, max = MAX_ROWS }: { m: SectionModel; money: Money; ma
       {rows.map((r, n) => (
         <View key={n} style={[s.tr, r.kind === 'total' ? s.total : r.kind === 'subtotal' ? s.sub : r.kind === 'rest' ? s.rest : n % 2 ? { backgroundColor: C.rowAlt } : {}]} wrap={false}>
           {r.cells.map((c, i) => (
-            <Text key={i} style={[i ? (c.format === 'text' ? [s.num, { textAlign: 'left' as const }] : s.num) : s.name, typeof c.value === 'number' && c.value < -0.005 && c.format !== 'text' ? s.neg : {}]}>
+            <Text key={i} style={[i ? (c.format === 'text' ? [s.num, { textAlign: 'left' as const }] : s.num) : name, typeof c.value === 'number' && c.value < -0.005 && c.format !== 'text' ? s.neg : {}]}>
               {cellText(c, money)}
             </Text>
           ))}
@@ -490,7 +496,7 @@ function Column({ m, width, money }: { m: SectionModel; width: number; money: Mo
               <View style={s.tableTitleBar} />
               <Text style={s.tableTitleText}>{pdfText(m.tableTitle)}</Text>
             </View>
-            <Table m={m} money={money} />
+            <Table m={m} money={money} oneLine />
           </>
         )}
       </View>
