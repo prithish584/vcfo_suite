@@ -2,29 +2,34 @@ import 'server-only';
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { ComponentType, ReactNode } from 'react';
-import { Circle, Document, Font, G, Image, Line, Page, Path, Polygon, Rect, StyleSheet, Svg, Text, View, renderToBuffer } from '@react-pdf/renderer';
+import { Fragment, type ComponentType, type ReactNode } from 'react';
+import { Circle, Document, Font, G, Image, Line, Link, Page, Path, Polygon, Rect, StyleSheet, Svg, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { niceTicks, profitLine } from '@/components/charts/chart-math';
 import { exact, hours, monthLabel, monthLong, pct } from '../format';
 import type { MisSnapshot } from '../model';
-import { sectionViews, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
+import { sectionModel, sectionViews, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
 import type { ChartItem } from '../sections';
-import { DEFAULT_VIEWS, type MisCharts, type MisViews } from '../views';
+import { DEFAULT_VIEWS, SECTION_KEYS, VIEW_OPTIONS, type MisCharts, type MisSectionKey, type MisViews } from '../views';
 import { hexOf, REPORT, seriesColour } from './brand';
 import { reportFileName } from './workbook';
 
 /**
- * MIS — the PDF report, one A4 landscape page laid out as the seniors' reference (owner, 2 Dec
- * 2026: "the pdf should now come like this"): the SBC and VCFO Suite logos with the title, the
- * client, the month, the period and YTD; five KPI tiles with the change against last
+ * MIS — the PDF report. Page 1 is one A4 landscape dashboard laid out as the seniors' reference
+ * (owner, 2 Dec 2026: "the pdf should now come like this"): the SBC and VCFO Suite logos with the
+ * title, the client, the month, the period and YTD; five KPI tiles with the change against last
  * month; the three sections side by side (Organisation, Client and Service line level), each with a
- * navy band, its chart view, the chart in the chosen type and the view's table with this month and
+ * navy band, a row naming the section's four views (the one drawn is a navy pill, the other three
+ * link to the appendix), the chart in the chosen type and the view's table with this month and
  * YTD; and the CFO notes strip along the bottom.
+ *
+ * Pages 2 to 4 are the appendix, one page per section, with all four of its views in a 2 × 2 grid.
+ * Each view block is a named destination, so a link on page 1 lands on it, and each appendix page
+ * links back to the summary.
  *
  * Every figure comes from `src/lib/mis/section-views.ts`, the model the dashboard and the Excel
  * read, and every amount is exact. Roboto is embedded (public/fonts) so ₹ and the true minus sign
- * print. A
- * long table keeps its first rows and adds the rest up as "Others", so the page stays one page.
+ * print. A long table keeps its first rows and adds the rest up as "Others", so each page stays one
+ * page.
  */
 
 export type PdfOptions = {
@@ -73,6 +78,19 @@ const COL_W = [Math.floor((INNER - GAP * 2) * 0.31), Math.floor((INNER - GAP * 2
 const CHART_H = 138;
 /** Rows a table keeps before the rest are added up as "Others". */
 const MAX_ROWS = 8;
+/** The appendix: two view blocks side by side, each with a shorter chart and table. */
+const CELL_W = Math.floor((INNER - GAP) / 2);
+const APPX_CHART_H = 112;
+const APPX_ROWS = 6;
+
+/** The named destination of a view block on the appendix pages, and of page 1's header. */
+const anchorOf = (section: MisSectionKey, view: string) => `mis-${section}-${view}`;
+const SUMMARY_ANCHOR = 'mis-summary';
+
+/** A view's name for page 1's link row, without the section's own noun ("Cost by Client" → "Cost"). */
+export function shortViewLabel(label: string): string {
+  return label.replace(/ by (Client|Service Line)$/, '').replace(/^Client Profitability %$/, 'Profitability %');
+}
 
 const C = {
   navy: hexOf(REPORT.navy),
@@ -139,9 +157,10 @@ const s = StyleSheet.create({
   bandIcon: { backgroundColor: C.orange, width: 22, height: 20, alignItems: 'center', justifyContent: 'center' },
   bandTitle: { fontSize: 8.6, fontWeight: 700, color: C.white, paddingHorizontal: 7 },
   body: { padding: 6 },
-  viewRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 3 },
-  viewLabel: { fontSize: 6.4, fontWeight: 700, color: C.ink, marginRight: 4 },
-  viewPill: { fontSize: 6.4, fontWeight: 500, color: C.navy, border: `0.8pt solid ${C.info}`, borderRadius: 7, paddingVertical: 1.5, paddingHorizontal: 7 },
+  viewRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', marginBottom: 3 },
+  viewPill: { fontSize: 6.2, fontWeight: 700, color: C.white, backgroundColor: C.navy, borderRadius: 7, paddingVertical: 1.5, paddingHorizontal: 6 },
+  viewLink: { fontSize: 6.2, fontWeight: 500, color: C.info, textDecoration: 'underline' },
+  viewSep: { fontSize: 6.2, color: C.muted, marginHorizontal: 3 },
   chart: { height: CHART_H, justifyContent: 'center' },
   tableTitle: { flexDirection: 'row', alignItems: 'center', marginTop: 4, marginBottom: 3 },
   tableTitleBar: { width: 3, height: 9, backgroundColor: C.orange, marginRight: 4 },
@@ -165,7 +184,15 @@ const s = StyleSheet.create({
   noteBox: { flex: 1, borderLeft: `0.6pt solid ${C.line}`, paddingLeft: 8 },
   noteTag: { fontSize: 7.4, fontWeight: 700, marginBottom: 2 },
   noteText: { fontSize: 6.6, color: C.ink, lineHeight: 1.3 },
-  footer: { position: 'absolute', bottom: 7, left: PAD_X, right: PAD_X, fontSize: 5.6, color: C.muted, flexDirection: 'row' },
+  footer: { position: 'absolute', bottom: 7, left: PAD_X, right: PAD_X, fontSize: 5.6, color: C.muted, flexDirection: 'row', justifyContent: 'space-between' },
+  appxHead: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.navy, borderBottom: `2pt solid ${C.orange}`, borderRadius: 4, marginBottom: 8 },
+  appxSub: { fontSize: 7, color: C.white, marginLeft: 'auto', paddingRight: 8 },
+  back: { fontSize: 6.8, fontWeight: 700, color: C.white, textDecoration: 'underline', paddingRight: 8 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
+  cell: { width: CELL_W, backgroundColor: C.white, border: `0.8pt solid ${C.line}`, borderRadius: 5, padding: 6 },
+  cellHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 2 },
+  cellTitle: { fontSize: 8.2, fontWeight: 700, color: C.navy },
+  cellKind: { fontSize: 6, color: C.muted, marginLeft: 'auto' },
 });
 
 /* ------------------------------------------------------------------------------------------ */
@@ -178,7 +205,7 @@ function Empty({ text }: { text: string }) {
   return <Text style={s.empty}>{pdfText(text)}</Text>;
 }
 
-function BarChart({ items, width, format, money }: { items: ChartItem[]; width: number; format: 'money' | 'pct'; money: Money }) {
+function BarChart({ items, width, format, money, h: chartH = CHART_H }: { items: ChartItem[]; width: number; format: 'money' | 'pct'; money: Money; h?: number }) {
   if (!items.length) return <Empty text="Nothing to draw this month." />;
   const w = width;
   const labelW = 64;
@@ -188,11 +215,11 @@ function BarChart({ items, width, format, money }: { items: ChartItem[]; width: 
   const hi = Math.max(0, ...items.map((i) => i.value));
   const span = hi - lo || 1;
   const zeroX = labelW + ((0 - lo) / span) * area;
-  const rowH = Math.min(15, CHART_H / items.length);
+  const rowH = Math.min(15, chartH / items.length);
   const barH = Math.max(4, rowH * 0.62);
   const h = rowH * items.length;
   return (
-    <View style={s.chart}>
+    <View style={[s.chart, { height: chartH }]}>
       <Svg width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
         {items.map((it, i) => {
           const bw = (Math.abs(it.value) / span) * area;
@@ -224,17 +251,17 @@ function slicePath(cx: number, cy: number, R: number, r: number, a0: number, a1:
 }
 
 /** The reference's donut: a thick ring, the total in the middle, the legend with each share. */
-function DonutChart({ items, centreLabel, centre, money }: { items: ChartItem[]; centreLabel: string; centre: number; money: Money }) {
+function DonutChart({ items, centreLabel, centre, money, h = CHART_H }: { items: ChartItem[]; centreLabel: string; centre: number; money: Money; h?: number }) {
   const all = items.map((it, i) => ({ ...it, colour: tone(it.tone ?? i) }));
   const shown = all.filter((i) => i.value > 0.5);
   if (!shown.length) return <Empty text="Nothing above zero to draw this month." />;
   const total = shown.reduce((t, i) => t + i.value, 0);
-  const D = 118;
+  const D = Math.min(118, h - 8);
   const R = D / 2 - 1;
   const r = R * 0.66;
   let a = 0;
   return (
-    <View style={[s.chart, { flexDirection: 'row', alignItems: 'center' }]}>
+    <View style={[s.chart, { height: h, flexDirection: 'row', alignItems: 'center' }]}>
       <Svg width={D} height={D} viewBox={`0 0 ${D} ${D}`}>
         {shown.map((it, i) => {
           const a0 = a;
@@ -265,10 +292,10 @@ function DonutChart({ items, centreLabel, centre, money }: { items: ChartItem[];
 type LinePoint = { label: string; value: number; delta: number; kind: 'total' | 'delta' };
 
 /** The line: green where it rises, red where it falls; running totals are hollow points. */
-function LineChart({ points, width, format, money }: { points: LinePoint[]; width: number; format: 'money' | 'pct'; money: Money }) {
+function LineChart({ points, width, format, money, h: chartH = CHART_H }: { points: LinePoint[]; width: number; format: 'money' | 'pct'; money: Money; h?: number }) {
   if (!points.length) return <Empty text="Nothing to draw this month." />;
   const w = width;
-  const h = CHART_H - 4;
+  const h = chartH - 4;
   const pad = { l: 6, r: 52, t: 8, b: 14 };
   const fmt = (v: number) => (format === 'pct' ? pct(v, 1) : money(v));
   const ticks = niceTicks(Math.min(...points.map((p) => p.value)), Math.max(...points.map((p) => p.value)), 4);
@@ -283,7 +310,7 @@ function LineChart({ points, width, format, money }: { points: LinePoint[]; widt
   const colour = (d: number) => (Math.abs(d) < 0.000001 ? C.muted : d > 0 ? C.positive : C.danger);
   const chars = Math.max(4, Math.floor(step / 2.8));
   return (
-    <View style={s.chart}>
+    <View style={[s.chart, { height: chartH }]}>
       <Svg width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
         {ticks.map((t) => (
           <G key={`t${t}`}>
@@ -313,21 +340,21 @@ function LineChart({ points, width, format, money }: { points: LinePoint[]; widt
   );
 }
 
-function ViewChart({ m, width, money }: { m: SectionModel; width: number; money: Money }) {
+function ViewChart({ m, width, money, h = CHART_H }: { m: SectionModel; width: number; money: Money; h?: number }) {
   const c = m.chart;
-  if (c.kind === 'donut') return <DonutChart items={c.items} centreLabel={c.centreLabel} centre={c.centre} money={money} />;
-  if (c.kind === 'bar') return <BarChart items={c.items} width={width} format={c.format} money={money} />;
+  if (c.kind === 'donut') return <DonutChart items={c.items} centreLabel={c.centreLabel} centre={c.centre} money={money} h={h} />;
+  if (c.kind === 'bar') return <BarChart items={c.items} width={width} format={c.format} money={money} h={h} />;
   if (c.kind === 'pair') {
     const items = c.items.flatMap((i) => [
       { label: `${i.label} · ${c.aLabel}`, value: i.a, tone: 1 },
       { label: `${i.label} · avg`, value: i.b, tone: 2 },
     ]);
-    return <BarChart items={items} width={width} format="money" money={money} />;
+    return <BarChart items={items} width={width} format="money" money={money} h={h} />;
   }
   const points = c.plain
     ? c.steps.map((st, i) => ({ label: st.label, value: st.value, delta: i ? st.value - c.steps[i - 1].value : 0, kind: 'delta' as const }))
     : profitLine(c.steps).points;
-  return <LineChart points={points} width={width} format={c.format ?? 'money'} money={money} />;
+  return <LineChart points={points} width={width} format={c.format ?? 'money'} money={money} h={h} />;
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -366,8 +393,8 @@ export function capRows(m: SectionModel, max = MAX_ROWS): { rows: TableRow[]; mo
   return { rows: [...keep, others, ...foot], more: 0 };
 }
 
-function Table({ m, money }: { m: SectionModel; money: Money }) {
-  const { rows, more } = capRows(m);
+function Table({ m, money, max = MAX_ROWS }: { m: SectionModel; money: Money; max?: number }) {
+  const { rows, more } = capRows(m, max);
   return (
     <View>
       <View style={[s.tr, s.th]}>
@@ -396,38 +423,64 @@ function Table({ m, money }: { m: SectionModel; money: Money }) {
 /* Page parts                                                                                  */
 /* ------------------------------------------------------------------------------------------ */
 
+function BandIcon({ section }: { section: MisSectionKey }) {
+  return (
+    <View style={s.bandIcon}>
+      <Svg width={10} height={10} viewBox="0 0 10 10">
+        {section === 'org' ? (
+          <G>
+            <Rect x={0} y={6} width={2.4} height={4} fill={C.white} />
+            <Rect x={3.8} y={3} width={2.4} height={7} fill={C.white} />
+            <Rect x={7.6} y={0} width={2.4} height={10} fill={C.white} />
+          </G>
+        ) : section === 'clients' ? (
+          <G>
+            <Circle cx={5} cy={3} r={2.4} fill={C.white} />
+            <Path d="M0.5,10 C0.5,6 9.5,6 9.5,10 Z" fill={C.white} />
+          </G>
+        ) : (
+          <G>
+            <Polygon points="5,0 10,2.6 5,5.2 0,2.6" fill={C.white} />
+            <Polygon points="0,5 5,7.6 10,5 10,7 5,9.6 0,7" fill={C.white} />
+          </G>
+        )}
+      </Svg>
+    </View>
+  );
+}
+
+const bandTitle = (title: string) => `Profitability – ${title.replace(' level', ' Level')}`;
+
+/** The section's four views: the one drawn is a navy pill, each other one links to its block in the appendix. */
+function ViewLinks({ m }: { m: SectionModel }) {
+  const options = VIEW_OPTIONS[m.section] as Array<{ key: string; label: string }>;
+  return (
+    <View style={s.viewRow}>
+      {options.map((o, i) => (
+        <Fragment key={o.key}>
+          {i ? <Text style={s.viewSep}>·</Text> : null}
+          {o.key === m.view ? (
+            <Text style={s.viewPill}>{pdfText(shortViewLabel(o.label))}</Text>
+          ) : (
+            <Link src={`#${anchorOf(m.section, o.key)}`} style={s.viewLink}>
+              <Text>{pdfText(shortViewLabel(o.label))}</Text>
+            </Link>
+          )}
+        </Fragment>
+      ))}
+    </View>
+  );
+}
+
 function Column({ m, width, money }: { m: SectionModel; width: number; money: Money }) {
   return (
     <View style={[s.col, { width }]}>
       <View style={s.band}>
-        <View style={s.bandIcon}>
-          <Svg width={10} height={10} viewBox="0 0 10 10">
-            {m.section === 'org' ? (
-              <G>
-                <Rect x={0} y={6} width={2.4} height={4} fill={C.white} />
-                <Rect x={3.8} y={3} width={2.4} height={7} fill={C.white} />
-                <Rect x={7.6} y={0} width={2.4} height={10} fill={C.white} />
-              </G>
-            ) : m.section === 'clients' ? (
-              <G>
-                <Circle cx={5} cy={3} r={2.4} fill={C.white} />
-                <Path d="M0.5,10 C0.5,6 9.5,6 9.5,10 Z" fill={C.white} />
-              </G>
-            ) : (
-              <G>
-                <Polygon points="5,0 10,2.6 5,5.2 0,2.6" fill={C.white} />
-                <Polygon points="0,5 5,7.6 10,5 10,7 5,9.6 0,7" fill={C.white} />
-              </G>
-            )}
-          </Svg>
-        </View>
-        <Text style={s.bandTitle}>{`Profitability – ${m.title.replace(' level', ' Level')}`}</Text>
+        <BandIcon section={m.section} />
+        <Text style={s.bandTitle}>{bandTitle(m.title)}</Text>
       </View>
       <View style={s.body}>
-        <View style={s.viewRow}>
-          <Text style={s.viewLabel}>Chart View:</Text>
-          <Text style={s.viewPill}>{pdfText(m.viewLabel)}</Text>
-        </View>
+        <ViewLinks m={m} />
         {m.empty ? (
           <Empty text={m.empty} />
         ) : (
@@ -521,6 +574,59 @@ function Notes({ snap }: { snap: MisSnapshot }) {
   );
 }
 
+function Footer() {
+  return (
+    <View style={s.footer} fixed>
+      <Text>Prepared with VCFO Suite by SBC from the published version. Every amount is exact; the Excel report carries the same figures and every view.</Text>
+      <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
+    </View>
+  );
+}
+
+/** One view block of the appendix: its title, its chart and its table, the target of a page-1 link. */
+function ViewBlock({ m, money }: { m: SectionModel; money: Money }) {
+  return (
+    <View id={anchorOf(m.section, m.view)} style={s.cell} wrap={false}>
+      <View style={s.cellHead}>
+        <View style={s.tableTitleBar} />
+        <Text style={s.cellTitle}>{pdfText(m.viewLabel)}</Text>
+        {m.empty ? null : <Text style={s.cellKind}>{pdfText(m.chartTitle)}</Text>}
+      </View>
+      {m.empty ? (
+        <Empty text={m.empty} />
+      ) : (
+        <>
+          <ViewChart m={m} width={CELL_W - 12} money={money} h={APPX_CHART_H} />
+          <Table m={m} money={money} max={APPX_ROWS} />
+        </>
+      )}
+    </View>
+  );
+}
+
+/** An appendix page: every view of one section, in a 2 × 2 grid, with a link back to the summary. */
+function AppendixPage({ snap, section, charts, money }: { snap: MisSnapshot; section: MisSectionKey; charts: Partial<MisCharts>; money: Money }) {
+  const models = (VIEW_OPTIONS[section] as Array<{ key: string }>).map((o) => sectionModel(snap, section, o.key, charts[section]));
+  return (
+    <Page size="A4" orientation="landscape" style={s.page}>
+      <View style={s.appxHead}>
+        <BandIcon section={section} />
+        <Text style={s.bandTitle}>{`${bandTitle(models[0].title)} · every view`}</Text>
+        <Text style={s.appxSub}>{`${pdfText(snap.orgName)} · ${monthLong(snap.month)}`}</Text>
+        <Link src={`#${SUMMARY_ANCHOR}`} style={s.back}>
+          <Text>‹ Back to summary</Text>
+        </Link>
+      </View>
+      <View style={s.grid}>
+        {models.map((m) => (
+          <ViewBlock key={m.view} m={m} money={money} />
+        ))}
+      </View>
+      <Footer />
+    </Page>
+  );
+}
+
 function MisPdf({ snap, views, charts, versionSeq }: { snap: MisSnapshot; views: MisViews; charts: Partial<MisCharts>; versionSeq: number | null }) {
   const money: Money = exact;
   const ytd = snap.ytd;
@@ -530,7 +636,7 @@ function MisPdf({ snap, views, charts, versionSeq }: { snap: MisSnapshot; views:
   return (
     <Document title={title} author="SBC · VCFO Suite" creator="VCFO Suite" producer="VCFO Suite">
       <Page size="A4" orientation="landscape" style={s.page}>
-        <View style={s.head}>
+        <View id={SUMMARY_ANCHOR} style={s.head}>
           <View style={s.logos}>
             <Image src={logo('sbc')} style={{ height: 26 }} />
             <View style={s.divider} />
@@ -582,10 +688,11 @@ function MisPdf({ snap, views, charts, versionSeq }: { snap: MisSnapshot; views:
 
         <Notes snap={snap} />
 
-        <View style={s.footer} fixed>
-          <Text>Prepared with VCFO Suite by SBC from the published version. Every amount is exact; the Excel report carries the same figures and every view.</Text>
-        </View>
+        <Footer />
       </Page>
+      {SECTION_KEYS.map((key) => (
+        <AppendixPage key={key} snap={snap} section={key} charts={charts} money={money} />
+      ))}
     </Document>
   );
 }
