@@ -146,3 +146,26 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
   through the tunnel, then run `npm run db:migrate-demo:prod` for the demo database.
 - Sending uses the sender's own Outlook connection (`assertOutlookReady`), so each manager connects
   Outlook once before the first send.
+
+## The monthly email (dashboard snapshot, owner 2 Dec 2026)
+
+- The email is built in `src/lib/mis/email.ts` (`buildMisEmail`): both logos, the month and client, the
+  greeting and the sender's message, one headline sentence (`misHeadline`), a picture of the one-page
+  dashboard, three buttons, the "Needs your decision" block, the other CFO notes and the signature.
+  Everything but the picture is live text. It uses the report colours (`report/brand.ts`), not the
+  Spectrum letterhead, and it is light only.
+- The picture is page 1 of the PDF (`misReportPdf`) drawn to a PNG by `src/lib/mis/report/page-image.ts`
+  (`unpdf` on `@napi-rs/canvas`, the same pair Ask uses for scanned pages) and cut where the dashboard
+  ends. It fails soft: null means the email goes without the picture. `@napi-rs/canvas` is a direct
+  dependency and is in `serverExternalPackages`.
+- In a sent email the picture is an inline Graph attachment (`contentId: 'mis-dashboard'`, which sets
+  `isInline`) named by `cid:mis-dashboard`. The preview (`POST /api/mis/books/:id/send/preview`) puts the
+  same picture in the HTML as a data URI and keeps the last few pictures in memory per version and views.
+- The buttons need the month's share link. The send route reuses the live one or makes one
+  (`getShareLink`, `createShareLink`); the preview never makes one. Links are built on `siteUrl()`
+  (`SITE_URL`), and the PDF and Excel buttons point at the public export of that link.
+- The logos are read from the app's public address (`/sbc-logo-light.png`,
+  `/client-portal/vcfo-logo-on-white.png`), so a mail app that blocks pictures shows their alt text.
+- The send takes `views`, `charts`, `attachPdf` and `attachExcel`; the old `parts` and `attachPack`
+  are gone. All the slow work (PDF, picture, Excel, Graph) runs after the 202.
+
