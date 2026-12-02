@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 /** The MIS page shell: client picker, month, status, tabs and the empty state. `fetch` is stubbed. */
@@ -27,15 +27,24 @@ function draft(publishedVersionId: string | null) {
 /** The header's Upload data menu and the Dashboard's cards read the month's files and the set-up; more specific keys come first. */
 const STRIP = { '/api/mis/books/b1/uploads': { uploads: [] }, '/api/mis/books/b1/setup': { serviceLines: [], reportHeads: [{ id: 'h1' }], ledgerMap: {}, columns: [] } };
 
-function stub(routes: Record<string, unknown>) {
+/** `writes` answers a call that is not a GET (an import, an Apply), by method and address; a GET is answered from `routes`. */
+function stub(routes: Record<string, unknown>, writes: Record<string, unknown> = {}) {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (url: string) => {
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const write = init?.method && init.method !== 'GET' ? writes[`${init.method} ${url}`] : undefined;
+      if (write !== undefined) return new Response(JSON.stringify(write), { status: 200 });
       const key = Object.keys(routes).find((k) => url.startsWith(k));
       return new Response(JSON.stringify(key ? routes[key] : {}), { status: 200 });
     }),
   );
 }
+
+/** An upload the server has read and staged, as the import answers it. */
+const stagedUpload = (id: string, kind: 'tb' | 'sales', fileName: string) => ({
+  upload: { id, kind, fileName, sheetName: null, status: 'staged', stats: { rows: 2, debit: 10, credit: 10, parties: [], total: 0 }, createdAt: '', appliedAt: null },
+  month: '2026-04',
+});
 
 function renderPage(shellBase = '/app/manager') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -47,7 +56,7 @@ function renderPage(shellBase = '/app/manager') {
 }
 
 beforeEach(() => {
-  replace.mockClear();
+  replace.mockReset();
   search = new URLSearchParams('');
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -95,11 +104,36 @@ describe('MisManager', () => {
     expect(screen.queryByText(/Data for/)).toBeNull();
   });
 
+  it('an import that reads two files opens the Dashboard with a card for each, and applying one leaves the other', async () => {
+    search = new URLSearchParams('month=2026-04&tab=versions');
+    // The address is the page's state, so the mocked router has to move it for the tab to change.
+    replace.mockImplementation((url: string) => {
+      search = new URLSearchParams(url.split('?')[1]);
+    });
+    stub(
+      { '/api/mis/books/b1/versions': { versions: [] }, ...STRIP, '/api/mis/books/b1': draft(null), '/api/mis/books': { books: [{ id: 'b1', orgName: 'Acme Services' }] } },
+      {
+        'POST /api/mis/books/b1/uploads': { ...stagedUpload('up1', 'tb', 'tb.xlsx'), others: [stagedUpload('up2', 'sales', 'sales.xlsx')] },
+        'POST /api/mis/uploads/up2/apply': { upload: { id: 'up2', status: 'applied' } },
+      },
+    );
+    renderPage();
+    fireEvent.change(await screen.findByLabelText('Choose the Tally or Zoho Books files, or one zip holding them'), { target: { files: [new File(['x'], 'april.zip')] } });
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/app/manager/mis?month=2026-04&tab=dashboard'));
+    expect(await screen.findByRole('region', { name: 'Trial balance' })).toBeTruthy();
+    expect(screen.getByText('2 files read')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('region', { name: 'Client sales' })).getByRole('button', { name: 'Apply to Apr-26' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Client sales' })).toBeNull());
+    expect(screen.getByRole('region', { name: 'Trial balance' })).toBeTruthy();
+    expect(screen.queryByText(/files read/)).toBeNull();
+  });
+
   it('a published month says so', async () => {
     search = new URLSearchParams('month=2026-04');
     stub({
       '/api/mis/books/b1/versions': { versions: [{ id: 'v1', monthId: 'm1', seq: 1, note: '', publishedAt: '2026-05-05T10:00:00Z', publishedByName: 'X' }] },
-      ...STRIP, '/api/mis/books/b1': draft('v1'),
+      ...STRIP,
+      '/api/mis/books/b1': draft('v1'),
       '/api/mis/books': { books: [{ id: 'b1', orgName: 'Acme' }] },
     });
     renderPage();

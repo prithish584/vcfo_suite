@@ -6,7 +6,7 @@ import { ActionMenu, type ActionItem } from '@/components/ui/action-menu';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { misErrorText, misUploadErrorText, useDraftMonth, useMisActions, useMisUploads } from '@/hooks/use-mis';
-import type { StagedUploadDto, UploadDto } from '@/lib/mis/wire';
+import type { SkippedFileDto, StagedUploadDto, UploadDto } from '@/lib/mis/wire';
 import { toastError, toastInfo } from '@/lib/toast-errors';
 import { monthLabel } from '../format';
 import { FilesThisMonth } from './FilesThisMonth';
@@ -34,7 +34,8 @@ import { FilesThisMonth } from './FilesThisMonth';
  * Each import names the month's applied files. One import can stage several uploads, each for its
  * own month: the answer carries the first at the top and the rest in `others`, and `onStaged` gets
  * them as one list for the Dashboard to show with Discard and Apply. Files in a zip that could not
- * be used come back in `skipped` and are named in one toast.
+ * be used come back in `skipped`; they are named in one toast and handed on with the staged uploads, so the
+ * Dashboard can keep them on screen.
  */
 
 type Pick = { key: string; kind: 'accounts' | 'timesheet'; accept: string; label: string };
@@ -46,7 +47,7 @@ const PICKS: Pick[] = [
 
 const applied = (u: UploadDto | null | undefined) => (u ? `✓ ${u.fileName}` : null);
 
-export function UploadMenu({ bookId, month, onStaged }: { bookId: string; month: string; onStaged: (staged: StagedUploadDto[]) => void }) {
+export function UploadMenu({ bookId, month, onStaged }: { bookId: string; month: string; onStaged: (staged: StagedUploadDto[], skipped: SkippedFileDto[]) => void }) {
   const draft = useDraftMonth(bookId, month);
   const uploads = useMisUploads(bookId, month);
   const actions = useMisActions(bookId, month);
@@ -68,7 +69,7 @@ export function UploadMenu({ bookId, month, onStaged }: { bookId: string; month:
             const left = `${skipped.length} ${skipped.length === 1 ? 'file' : 'files'}${zips ? ' in the zip' : ''} ${skipped.length === 1 ? 'was' : 'were'} left out`;
             toastInfo(left, skipped.map((f) => `${f.fileName}: ${misErrorText(f.error)}`).join(' '));
           }
-          onStaged([first, ...others]);
+          onStaged([first, ...others], skipped);
         },
         onError: (e) => toastError(picked.length > 1 ? 'The files could not be read' : 'The file could not be read', misUploadErrorText(e, month)),
       },

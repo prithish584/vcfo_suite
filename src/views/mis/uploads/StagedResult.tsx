@@ -1,20 +1,21 @@
 'use client';
 
+import { FileText } from 'lucide-react';
 import { DashSection } from '@/components/dash/DashSection';
 import { Button } from '@/components/ui/button';
 import type { StagedUploadDto } from '@/lib/mis/wire';
 import { exact, monthLabel, rupees } from '../format';
 import { draftHoursWarning } from '../salaries/flags';
 
+/** What an upload is, in words: the card's title. */
+const KIND_TITLE: Record<StagedUploadDto['upload']['kind'], string> = { tb: 'Trial balance', sales: 'Client sales', timesheet: 'Salaries and hours' };
+
 /**
  * What the app found in one upload just read (docs/specs/mis/WIREFRAMES.md, section 2): the counts
  * and totals, anything new, and Discard or Apply. The card is titled with what the upload is, so
- * several from one import can be told apart. A file for another month says so and offers to open
- * that month.
+ * several from one import can be told apart; the head tile stays the file tile for all of them.
+ * A file for another month says so and offers to open that month.
  */
-
-const KIND_TITLE: Record<StagedUploadDto['upload']['kind'], string> = { tb: 'Trial balance', sales: 'Client sales', timesheet: 'Salaries and hours' };
-
 export function StagedResult({
   staged,
   month,
@@ -62,6 +63,7 @@ export function StagedResult({
   return (
     <DashSection
       title={KIND_TITLE[u.kind]}
+      headIcon={{ icon: FileText, tone: 'amber' }}
       meta={u.fileName}
       right={
         <>

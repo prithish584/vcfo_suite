@@ -13,7 +13,15 @@ export type UploadDto = {
   fileName: string;
   sheetName: string | null;
   status: 'staged' | 'applied' | 'discarded';
-  stats: { rows: number; periodText?: string | null; sheetName?: string | null; debit?: number; credit?: number; gross?: number; hours?: number; columns?: number;
+  stats: {
+    rows: number;
+    periodText?: string | null;
+    sheetName?: string | null;
+    debit?: number;
+    credit?: number;
+    gross?: number;
+    hours?: number;
+    columns?: number;
     source?: 'upload' | 'zoho';
     revenueSource?: 'tally' | 'zoho';
     parties?: Array<{ name: string; revenue: number }>;
@@ -41,6 +49,9 @@ export type DraftMonthDto = {
   publishedVersionId: string | null;
 };
 
+/** A file of an import that could not be used, with the refusal's code (`misErrorText` gives the words). */
+export type SkippedFileDto = { fileName: string; error: string };
+
 export type StagedUploadDto = {
   upload: UploadDto;
   month: string;
@@ -55,7 +66,7 @@ export type StagedUploadDto = {
    */
   others?: StagedUploadDto[];
   /** Files in a zip the server could not use, each with the error code that says why. */
-  skipped?: Array<{ fileName: string; error: string }>;
+  skipped?: SkippedFileDto[];
 };
 
 export type EmployeeDto = {
@@ -90,7 +101,17 @@ export type NoteDto = {
 
 export type NotesJobDto = { status: 'queued' | 'running' | 'done' | 'failed'; startedAt: string; error?: string };
 
-export type SendDto = { id: string; versionId: string | null; toList: EmailRecipient[]; ccList: EmailRecipient[]; bccList: EmailRecipient[]; subject: string; status: 'sending' | 'sent' | 'failed'; error: string | null; sentAt: string };
+export type SendDto = {
+  id: string;
+  versionId: string | null;
+  toList: EmailRecipient[];
+  ccList: EmailRecipient[];
+  bccList: EmailRecipient[];
+  subject: string;
+  status: 'sending' | 'sent' | 'failed';
+  error: string | null;
+  sentAt: string;
+};
 
 export type { Check, HeadType, ServiceLineKind };
 

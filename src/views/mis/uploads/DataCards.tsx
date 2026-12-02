@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { useDraftMonth, useMisActions, useMisSetup } from '@/hooks/use-mis';
-import type { StagedUploadDto } from '@/lib/mis/wire';
+import { misErrorText, useDraftMonth, useMisActions, useMisSetup } from '@/hooks/use-mis';
+import type { SkippedFileDto, StagedUploadDto } from '@/lib/mis/wire';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import { monthLabel } from '../format';
 import { LegacyImport } from './LegacyImport';
@@ -25,6 +25,8 @@ import { StagedResult } from './StagedResult';
  *    the master, a client column not set up), filled in once and remembered for every later month.
  *
  * A card that is applied or discarded is taken off the list with `onStagedRemove`; the others stay.
+ * Files of the import that could not be used are named in a note above the cards until dismissed, so
+ * a file that went missing is not only a toast that has already gone.
  */
 
 /** The months a set of uploads is for, each named once: "Apr-26" or "Apr-26, May-26". */
@@ -35,12 +37,17 @@ export function DataCards({
   month,
   staged,
   onStagedRemove,
+  skipped = [],
+  onSkippedDismiss = () => undefined,
   onOpenMonth,
 }: {
   bookId: string;
   month: string;
   staged: StagedUploadDto[];
   onStagedRemove: (uploadId: string) => void;
+  /** Files of the last import the app could not use; they stay named here until dismissed. */
+  skipped?: SkippedFileDto[];
+  onSkippedDismiss?: () => void;
   onOpenMonth: (month: string) => void;
 }) {
   const draft = useDraftMonth(bookId, month);
@@ -95,6 +102,25 @@ export function DataCards({
 
   return (
     <>
+      {skipped.length ? (
+        <div role="status" aria-label="Files left out" className="surface flex flex-wrap items-start gap-2 px-4 py-2 md:px-5">
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-medium text-warning">
+              {skipped.length} {skipped.length === 1 ? 'file was' : 'files were'} left out
+            </p>
+            <ul className="mt-0.5 flex flex-col gap-0.5 text-[13px] text-ink">
+              {skipped.map((f) => (
+                <li key={f.fileName}>
+                  <b className="font-medium">{f.fileName}</b>: {misErrorText(f.error)}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <Button size="sm" variant="secondary" onClick={onSkippedDismiss}>
+            Dismiss
+          </Button>
+        </div>
+      ) : null}
       {staged.length > 1 ? (
         <div role="group" aria-label="Files read" className="surface flex flex-wrap items-center gap-2 px-4 py-2 md:px-5">
           <p className="text-[13px] font-medium text-ink">{staged.length} files read</p>
