@@ -259,8 +259,9 @@ describe('YTD and views', () => {
 
   it('offers only the chart types that suit a view, and falls back to its natural one', () => {
     expect(chartKindsFor('org', 'mvy')).toEqual(['bar']);
-    expect(chartKindsFor('clients', 'pct')).toEqual(['bar', 'line']);
-    expect(chartKindFor('lines', 'pct', 'donut')).toBe('bar');
+    expect(chartKindsFor('clients', 'pct')).toEqual(['bar', 'donut', 'line']);
+    expect(chartKindFor('lines', 'pct', 'donut')).toBe('donut');
+    expect(chartKindFor('org', 'mvy', 'donut')).toBe('bar');
     expect(chartKindFor('clients', 'cost', 'line')).toBe('line');
     expect(sectionModel(snap, 'org', 'mvy', 'donut').chart.kind).toBe('pair');
     expect(sectionViews(snap, DEFAULT_VIEWS, { clients: 'bar' }).map((m) => m.chartKind)).toEqual(['donut', 'bar', 'donut']);

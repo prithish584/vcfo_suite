@@ -80,6 +80,17 @@ describe('SharedMisView', () => {
     expect(screen.queryByText(/Upload data|Send email|Delete MIS|Full table/)).toBeNull();
   });
 
+  it('always draws in the light report colours, with three equal columns whose cards share the row lines', () => {
+    const { container } = render(<SharedMisView shared={shared} token="tok123" />);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.getAttribute('data-theme')).toBe('light');
+    expect(root.style.colorScheme).toBe('light');
+    const cards = screen.getAllByRole('region').filter((r) => r.tagName === 'SECTION' && /level$/.test(r.getAttribute('aria-label') ?? ''));
+    expect(cards).toHaveLength(3);
+    expect((cards[0].parentElement as HTMLElement).style.gridTemplateColumns).toBe('repeat(3, minmax(0, 1fr))');
+    for (const card of cards) expect(card.style.gridTemplateRows).toBe('subgrid');
+  });
+
   it('shows the full table of the chosen view, with every row and the total', () => {
     render(<SharedMisView shared={shared} token="tok123" />);
     expect(screen.getByText('Organisation P&L summary')).toBeTruthy();

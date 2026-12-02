@@ -99,8 +99,9 @@ export const CHART_KIND_LABELS: Record<MisChartKind, string> = {
 };
 
 /**
- * The chart types that suit each view, its natural type first. A donut needs parts of one whole,
- * so percentages and the profit walk have none; the paired Monthly vs YTD bars have only bars.
+ * The chart types that suit each view, its natural type first. The profit walk has no donut, and
+ * the paired Monthly vs YTD bars have only bars. The margin views offer a donut too (owner, 2 Dec
+ * 2026): its slices compare the margins and its labels show each margin, not a share of a whole.
  */
 const KINDS: Record<string, MisChartKind[]> = {
   'org:composition': ['donut', 'bar', 'line'],
@@ -110,10 +111,10 @@ const KINDS: Record<string, MisChartKind[]> = {
   'clients:cost': ['donut', 'bar', 'line'],
   'clients:revenue': ['donut', 'bar', 'line'],
   'clients:ebitda': ['bar', 'donut', 'line'],
-  'clients:pct': ['bar', 'line'],
+  'clients:pct': ['bar', 'donut', 'line'],
   'lines:revenue': ['donut', 'bar', 'line'],
   'lines:ebitda': ['bar', 'donut', 'line'],
-  'lines:pct': ['bar', 'line'],
+  'lines:pct': ['bar', 'donut', 'line'],
   'lines:cost': ['donut', 'bar', 'line'],
 };
 

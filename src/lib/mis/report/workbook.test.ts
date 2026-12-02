@@ -182,8 +182,14 @@ describe('misReportWorkbook', () => {
   it('draws each chart in the type chosen in the app, or the view’s natural type', async () => {
     expect(chartKinds(await misReportWorkbook(snap({ clients: withSales }))).slice(0, 3)).toEqual(['doughnutChart', 'doughnutChart', 'doughnutChart']);
     const chosen = await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'contribution', clients: 'revenue', lines: 'pct' }, charts: { clients: 'bar', lines: 'donut' } });
-    // A donut does not suit percentages, so the service line chart stays a bar.
-    expect(chartKinds(chosen).slice(0, 3)).toEqual(['lineChart', 'barChart', 'barChart']);
+    // The profit walk has no donut, so it stays a line; a margin view may be a donut.
+    const contribution = await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'contribution', clients: 'revenue', lines: 'revenue' }, charts: { org: 'donut' } });
+    expect(chartKinds(contribution)[0]).toBe('lineChart');
+    expect(chartKinds(chosen).slice(0, 3)).toEqual(['lineChart', 'barChart', 'doughnutChart']);
+    // A margin donut is labelled with each margin (as 60.00%), not with its share of the ring.
+    const marginDonut = strFromU8(unzipSync(chosen)['xl/charts/chart3.xml']);
+    expect(marginDonut).toContain('0.00&quot;%&quot;');
+    expect(marginDonut).toContain('<c:showVal val="1"/>');
     const files = unzipSync(chosen);
     // Each chart plots its section's switched cells, and takes its title from a cell.
     for (const n of [1, 2, 3]) {

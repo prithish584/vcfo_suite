@@ -100,6 +100,15 @@ describe('misReportPdf', () => {
     }, 30_000);
   });
 
+  it('draws the margin views as donuts: each slice is a margin and the centre is the firm margin', async () => {
+    for (const views of [ALL[2], ALL[3]]) {
+      const bytes = await misReportPdf(snap(), { views, charts: { clients: 'donut', lines: 'donut' } });
+      expect(isPdf(bytes)).toBe(true);
+      expect(pageCount(bytes)).toBe(4);
+      if (out) writeFileSync(`${out}/mis-margin-donut-${views.lines}.pdf`, bytes);
+    }
+  }, 30_000);
+
   it('renders a month with no clients, no notes and a loss', async () => {
     const loss = snap({
       clients: null,

@@ -245,10 +245,30 @@ function slicePath(cx: number, cy: number, R: number, r: number, a0: number, a1:
   return `M${p(R, a0)} A${R},${R} 0 ${large} 1 ${p(R, end)} L${p(r, end)} A${r},${r} 0 ${large} 0 ${p(r, a0)} Z`;
 }
 
-/** The reference's donut: a thick ring, the total in the middle, the legend with each share. */
-function DonutChart({ items, centreLabel, centre, money, h = CHART_H }: { items: ChartItem[]; centreLabel: string; centre: number; money: Money; h?: number }) {
+/**
+ * The reference's donut: a thick ring, the total in the middle, the legend with each share. A margin
+ * donut (`format: 'pct'`) sizes its slices by margin but shows each item's own margin in the legend
+ * and the firm's margin in the middle, since a share of the margins' total means nothing.
+ */
+function DonutChart({
+  items,
+  centreLabel,
+  centre,
+  money,
+  format = 'money',
+  h = CHART_H,
+}: {
+  items: ChartItem[];
+  centreLabel: string;
+  centre: number;
+  money: Money;
+  format?: 'money' | 'pct';
+  h?: number;
+}) {
+  const margins = format === 'pct';
   const all = items.map((it, i) => ({ ...it, colour: tone(it.tone ?? i) }));
-  const shown = all.filter((i) => i.value > 0.5);
+  // Margins are fractions, so the half-rupee floor that hides money dust would hide every slice.
+  const shown = all.filter((i) => i.value > (margins ? 0 : 0.5));
   if (!shown.length) return <Empty text="Nothing above zero to draw this month." />;
   const total = shown.reduce((t, i) => t + i.value, 0);
   const D = Math.min(118, h - 8);
@@ -267,7 +287,7 @@ function DonutChart({ items, centreLabel, centre, money, h = CHART_H }: { items:
           {clip(centreLabel, 18)}
         </SvgText>
         <SvgText x={D / 2} y={D / 2 + 6} fontSize={6.8} fontWeight={700} fill={C.navy} textAnchor="middle">
-          {money(centre)}
+          {margins ? pct(centre, 2) : money(centre)}
         </SvgText>
       </Svg>
       <View style={s.legend}>
@@ -275,10 +295,10 @@ function DonutChart({ items, centreLabel, centre, money, h = CHART_H }: { items:
           <View key={`${it.label}-${i}`} style={s.legendRow}>
             <View style={[s.swatch, { backgroundColor: it.colour }]} />
             <Text style={{ flex: 1 }}>{clip(it.label, 30)}</Text>
-            <Text style={{ width: 26, textAlign: 'right', fontWeight: 700 }}>{pct(it.value / total, 1)}</Text>
+            <Text style={{ width: margins ? 30 : 26, textAlign: 'right', fontWeight: 700 }}>{margins ? pct(it.value, 2) : pct(it.value / total, 1)}</Text>
           </View>
         ))}
-        {all.some((i) => i.value <= 0.5) ? <Text style={{ fontSize: 5.2, color: C.muted, marginTop: 2 }}>A figure at or below zero is not a slice; see the table.</Text> : null}
+        {all.some((i) => !shown.includes(i)) ? <Text style={{ fontSize: 5.2, color: C.muted, marginTop: 2 }}>A figure at or below zero is not a slice; see the table.</Text> : null}
       </View>
     </View>
   );
@@ -344,7 +364,7 @@ function LineChart({ points, width, format, money, h: chartH = CHART_H }: { poin
 
 function ViewChart({ m, width, money, h = CHART_H }: { m: SectionModel; width: number; money: Money; h?: number }) {
   const c = m.chart;
-  if (c.kind === 'donut') return <DonutChart items={c.items} centreLabel={c.centreLabel} centre={c.centre} money={money} h={h} />;
+  if (c.kind === 'donut') return <DonutChart items={c.items} centreLabel={c.centreLabel} centre={c.centre} money={money} format={c.format ?? 'money'} h={h} />;
   if (c.kind === 'bar') return <BarChart items={c.items} width={width} format={c.format} money={money} h={h} />;
   if (c.kind === 'pair') {
     const items = c.items.flatMap((i) => [

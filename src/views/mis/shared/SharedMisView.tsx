@@ -41,8 +41,46 @@ const C = {
   down: hexOf(REPORT.danger),
   info: hexOf(REPORT.info),
 };
-/** The three columns share the width as in the PDF: the service line table has the most columns. */
-const COLS = '31fr 31fr 38fr';
+/**
+ * The three section columns are equal (owner, 2 Dec 2026: "every chart should be placed side by
+ * side with the same size, and the same for the tables"). Each section card spans the six row
+ * tracks below and takes them as a subgrid, so the band, the menus, the chart title, the chart,
+ * the table title and the table start on the same line in all three cards, and the cards end
+ * together however many rows each table has.
+ */
+const COLS = 'repeat(3, minmax(0, 1fr))';
+/**
+ * The chart track is at least CHART_H tall, room for the donut with its legend, an eight-bar chart
+ * and the step charts. A taller chart grows the track, and the subgrid grows it for all three, so
+ * the three chart boxes always keep one top and one height; each chart is centred in its box.
+ */
+const CHART_H = 272;
+const ROWS = `auto auto auto minmax(${CHART_H}px, auto) auto 1fr`;
+
+/**
+ * This page always looks like the light PDF, whatever the viewer's theme. The light tokens are
+ * set on the page root by `data-theme="light"` (globals.css defines them for that attribute too,
+ * and the nearest element's own declaration wins over the `.dark` values inherited from <html>);
+ * `color-scheme: light` keeps native controls and their popups light. The menus are drawn here
+ * in the report's colours, white with navy text and a ▾, so no browser paints them dark.
+ */
+const PAGE_CSS = `
+.mis-share { color-scheme: light; }
+.mis-share select {
+  -webkit-appearance: none; appearance: none;
+  height: 28px; padding: 0 24px 0 9px; border-radius: 6px;
+  border: 1px solid ${hexOf(REPORT.line)}; background-color: #fff; color: ${hexOf(REPORT.navy)};
+  font-size: 12.5px; font-weight: 500;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23${hexOf(REPORT.navy).slice(1)}'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 8px center; background-size: 9px 6px;
+}
+.mis-share select[aria-label^='Chart view'] { width: 172px; }
+.mis-share select[aria-label^='Chart type'] { width: 88px; }
+.mis-share select:focus-visible { outline: 2px solid ${hexOf(REPORT.orange)}; outline-offset: 1px; }
+.mis-share select:disabled { opacity: 1; color: ${hexOf(REPORT.muted)}; background-color: #fff; cursor: default; }
+.mis-share select option { background: #fff; color: ${hexOf(REPORT.navy)}; }
+.mis-share label { color: ${hexOf(REPORT.ink)}; }
+`;
 
 function cellText(c: TableCell): string {
   if (c.format === 'text') return String(c.value ?? '');
@@ -84,13 +122,14 @@ function tiles(snap: MisSnapshot): Tile[] {
   ];
 }
 
+/** The three tables share one look: a header three short lines tall and one row height. */
 function Table({ m }: { m: SectionModel }) {
   return (
-    <table className="w-full border-collapse text-[11.5px] tabular-nums">
+    <table className="w-full border-collapse text-[10.5px] leading-[1.2] tabular-nums">
       <thead>
         <tr style={{ background: C.navy, color: '#fff' }}>
           {m.head.map((h, i) => (
-            <th key={`${h}-${i}`} className={`px-1.5 py-1.5 font-semibold ${i ? 'text-right' : 'text-left'}`}>
+            <th key={`${h}-${i}`} className={`h-10 px-[3px] py-0.5 align-middle text-[10px] font-semibold ${i ? 'text-right' : 'min-w-[88px] text-left'}`}>
               {h}
             </th>
           ))}
@@ -102,6 +141,7 @@ function Table({ m }: { m: SectionModel }) {
           return (
             <tr
               key={n}
+              className="h-6"
               style={{
                 background: strong ? C.soft : n % 2 ? C.alt : undefined,
                 color: r.kind === 'rest' ? C.muted : C.ink,
@@ -113,7 +153,7 @@ function Table({ m }: { m: SectionModel }) {
               {r.cells.map((c, i) => (
                 <td
                   key={i}
-                  className={`px-1.5 py-1 ${i && c.format !== 'text' ? 'whitespace-nowrap text-right' : 'text-left'}`}
+                  className={`px-[3px] py-0.5 ${i && c.format !== 'text' ? 'whitespace-nowrap text-right' : 'text-left'}`}
                   style={typeof c.value === 'number' && c.value < -0.005 && c.format !== 'text' ? { color: C.down } : undefined}
                 >
                   {cellText(c)}
@@ -145,7 +185,7 @@ function Section<K extends MisSectionKey>({
   const m = sectionModel(snap, section, view, kind);
   const kinds = chartKindsFor(section, view);
   return (
-    <section className="flex min-w-0 flex-col overflow-hidden rounded-md bg-white" style={{ border: `1px solid ${C.line}` }} aria-label={m.title}>
+    <section className="grid min-w-0 overflow-hidden rounded-md bg-white" style={{ border: `1px solid ${C.line}`, gridRow: 'span 6', gridTemplateRows: 'subgrid', rowGap: 0 }} aria-label={m.title}>
       <h2 className="flex items-center text-[13.5px] font-bold text-white" style={{ background: C.navy, borderBottom: `3px solid ${C.orange}` }}>
         <span className="mr-2 px-2.5 py-2" style={{ background: C.orange }} aria-hidden>
           {section === 'org' ? '▮' : section === 'clients' ? '●' : '◆'}
@@ -157,21 +197,24 @@ function Section<K extends MisSectionKey>({
         <ChartTypeSelect kinds={kinds} value={m.chartKind ?? kinds[0]} onChange={onChart} label={m.title} />
       </div>
       {m.empty ? (
-        <p className="px-3 py-8 text-center text-[13px]" style={{ color: C.muted }}>
+        <p className="px-3 py-8 text-center text-[13px]" style={{ color: C.muted, gridRow: 'span 4' }}>
           {m.empty}
         </p>
       ) : (
         <>
-          <div className="px-3 py-2">
-            <h3 className="mb-1 text-[12px] font-bold" style={{ color: C.navy }}>
-              {m.chartTitle}
-            </h3>
-            <SectionChart chart={m.chart} compact />
+          <h3 className="px-3 pb-1 pt-2 text-[12px] font-bold" style={{ color: C.navy }}>
+            {m.chartTitle}
+          </h3>
+          {/* Every section's chart sits in a box of the same height, centred, so the three line up. */}
+          <div className="flex items-center justify-center px-3">
+            <div className="w-full">
+              <SectionChart chart={m.chart} compact />
+            </div>
           </div>
-          <h3 className="mx-3 mb-1 mt-1 border-l-4 pl-1.5 text-[12.5px] font-bold" style={{ color: C.navy, borderColor: C.orange }}>
+          <h3 className="mx-2 mb-1 mt-2 self-end border-l-4 pl-1.5 text-[12.5px] font-bold" style={{ color: C.navy, borderColor: C.orange }}>
             {m.tableTitle}
           </h3>
-          <div className="overflow-x-auto px-3 pb-2">
+          <div className="overflow-x-auto px-2 pb-2">
             <Table m={m} />
             {m.note ? (
               <p className="mt-1 text-[10.5px]" style={{ color: C.muted }}>
@@ -219,9 +262,10 @@ export function SharedMisView({ shared, token }: { shared: SharedMisProps; token
   const href = (kind: 'pdf' | 'report') => `/api/public/mis/${encodeURIComponent(token)}/export?kind=${kind}&${exportQuery(views, charts)}`;
   const button = 'inline-flex h-9 items-center rounded-md px-3.5 text-[13px] font-semibold';
   return (
-    <div className="min-h-screen overflow-x-auto" style={{ background: C.page, color: C.ink }}>
+    <div data-theme="light" className="mis-share min-h-screen overflow-x-auto" style={{ background: C.page, color: C.ink, colorScheme: 'light' }}>
+      <style>{PAGE_CSS}</style>
       {/* Never narrower than the PDF's shape: a small screen scrolls sideways instead of stacking. */}
-      <div className="mx-auto flex min-w-[1180px] max-w-[1640px] flex-col gap-3 p-4">
+      <div className="mx-auto flex min-w-[1320px] max-w-[1640px] flex-col gap-3 p-4">
         <header className="flex items-center gap-4">
           <SbcLogo variant="lockup" surface="light" size={34} decorative={false} />
           <span className="h-9 w-px" style={{ background: C.line }} aria-hidden />
@@ -281,7 +325,7 @@ export function SharedMisView({ shared, token }: { shared: SharedMisProps; token
           ))}
         </div>
 
-        <div className="grid items-start gap-3" style={{ gridTemplateColumns: COLS }}>
+        <div className="grid gap-x-3" style={{ gridTemplateColumns: COLS, gridTemplateRows: ROWS }}>
           {SECTION_KEYS.map((key) => (
             <Section key={key} snap={snap} section={key} view={views[key]} kind={charts[key]} onView={(v) => setView(key, v as never)} onChart={(k) => setChart(key, k)} />
           ))}
