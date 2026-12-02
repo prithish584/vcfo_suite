@@ -346,6 +346,11 @@ export const misTimesheetRows = pgTable(
     rawName: text('raw_name').notNull(),
     gross: money('gross'),
     timesheetHours: hours('timesheet_hours'),
+    /** fte | consultant, from the pay register. Null (every upload before 3 Dec 2026, and files that do not say) reads as fte. */
+    staffKind: text('staff_kind'),
+    /** Set when a person changes the row in the app after the upload, with who did it. */
+    editedAt: timestamp('edited_at', { withTimezone: true }),
+    editedBy: uuid('edited_by').references(() => base.profiles.id, { onDelete: 'set null' }),
   },
   (t) => ({
     uploadIdx: index('mis_timesheet_rows_upload_idx').on(t.uploadId),
