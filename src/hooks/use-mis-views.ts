@@ -1,16 +1,17 @@
 'use client';
 
 import { useCallback, useSyncExternalStore } from 'react';
-import { DEFAULT_VIEWS, parseViews, viewsParam, type MisChartKind, type MisSectionKey, type MisViews } from '@/lib/mis/views';
+import { DEFAULT_VIEWS, parseViews, viewsParam, type MisSectionKey, type MisViews } from '@/lib/mis/views';
 
 /**
- * MIS — the viewer's "View as" choice for each dashboard section (src/lib/mis/views.ts). A per-viewer
+ * MIS — the viewer's "Chart view" choice for each dashboard section (src/lib/mis/views.ts). A per-viewer
  * convenience kept in localStorage, so it survives a reload; the dashboard and the Export menu read
  * the same store, so an export draws its charts the way the screen shows them. Storage can be
  * missing or blocked (a private window): the defaults are used and nothing breaks.
  */
 
-const KEY = 'vcfo.mis.views';
+// v2 since 2 Dec 2026: the views are named ("P&L Composition"), not chart kinds; old values are ignored.
+const KEY = 'vcfo.mis.views.v2';
 const listeners = new Set<() => void>();
 let cache: { raw: string | null; views: MisViews } = { raw: null, views: DEFAULT_VIEWS };
 
@@ -37,10 +38,10 @@ function subscribe(fn: () => void) {
   };
 }
 
-export function useMisViews(): { views: MisViews; setView: (section: MisSectionKey, kind: MisChartKind) => void } {
+export function useMisViews(): { views: MisViews; setView: <K extends MisSectionKey>(section: K, view: MisViews[K]) => void } {
   const views = useSyncExternalStore(subscribe, read, () => DEFAULT_VIEWS);
-  const setView = useCallback((section: MisSectionKey, kind: MisChartKind) => {
-    const next = viewsParam({ ...read(), [section]: kind });
+  const setView = useCallback(<K extends MisSectionKey>(section: K, view: MisViews[K]) => {
+    const next = viewsParam({ ...read(), [section]: view });
     try {
       window.localStorage.setItem(KEY, next);
     } catch {

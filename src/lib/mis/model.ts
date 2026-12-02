@@ -9,6 +9,8 @@
  * `timesheet/` and `notes/`; the database tables are in `src/db/schema-mis.ts`.
  */
 
+import type { MisYtd } from './ytd';
+
 /** The kind of a report head. The names follow the pilot client's MIS workbook's "Type" column. */
 export const HEAD_TYPES = [
   'revenue',
@@ -223,6 +225,11 @@ export type MisSnapshot = {
   clients?: ClientRevenue | null;
   /** Last month's P&L headlines, for the "vs last month" column; absent on older versions and in a book's first month. */
   previousPnl?: OrgPnl | null;
+  /**
+   * The financial year so far, April to this month (owner, 2 Dec 2026). Absent on versions
+   * published before it existed; the YTD columns then show a dash.
+   */
+  ytd?: MisYtd | null;
 };
 
 /** The organisation's P&L headlines (src/lib/mis/sections.ts, `orgPnl`). */

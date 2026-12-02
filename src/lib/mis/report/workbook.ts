@@ -1,34 +1,29 @@
 import ExcelJS from 'exceljs';
 import { exact, monthLabel, monthLong } from '../format';
 import { paise, type MisSnapshot, type SalarySplit } from '../model';
-import { clientItems, clientRows, hasClientRevenue, lineItems, lineSplit, orgBars, orgLevels, orgSlices, orgStatementRows, orgSteps, type ChartItem } from '../sections';
-import { chartKindLabel, DEFAULT_VIEWS, type MisChartKind, type MisViews } from '../views';
+import { clientView, lineView, orgView, sectionViews, type SectionModel, type TableRow } from '../section-views';
+import { DEFAULT_VIEWS, SECTION_KEYS, SECTION_TITLES, VIEW_OPTIONS, type MisSectionKey, type MisViews } from '../views';
 import { salariesTable } from '../xlsx';
-import { barChart, doughnutChart, lineChart, type CellRange, type ChartSeries } from './charts';
+import { barChart, CHART_COLORS, doughnutChart, lineChart, type CellRange, type ChartSeries } from './charts';
 import { addCharts, type ChartPlacement } from './inject';
 import { argb, hex, type ReportColor } from './palette';
 
 /**
- * MIS — the Excel report for senior people. It follows the dashboard's three sections (owner,
- * 1 Dec 2026): one sheet, "MIS", reads top to bottom as the title band, five KPI tiles with the
- * change against last month and a box for decisions, then
+ * MIS — the Excel report for senior people, laid out as the dashboard (owner, 2 Dec 2026). The
+ * first sheet, "MIS", reads top to bottom as the title band, five KPI tiles with the change against
+ * last month and a box for decisions, then the three sections (Organisation, Client and Service
+ * line level), each in the view chosen on screen: a native Excel chart beside that view's table
+ * with this month and YTD. Then the CFO notes.
  *
- *  1. Organisation level: a chart beside the P&L (this month, last month, change);
- *  2. Client level revenue (client level cost when the month has no sales file): a chart beside
- *     every client's revenue, hours, staff cost and margin;
- *  3. Service line revenue: a chart beside each line's revenue, cost and EBITDA;
- *
- * and the CFO notes. Each section is drawn in the chart kind the viewer chose on screen
- * (`MisViews`: a bar graph, a donut chart or the crypto line), as a native Excel chart.
+ * Three more sheets, "Organisation", "Clients" and "Service lines", hold the tables of all four
+ * views of each section, so a reader can see every view without the app. A manager's download adds
+ * "Salary detail" (one row per person); nobody else ever gets per-person pay.
  *
  * Every amount is the exact figure in rupees and paise, never rounded to lakhs (owner: "I want to
  * show the exact number everywhere"), with Indian digit grouping from `moneyFormat`. The figures
- * come from `../sections.ts`, so the page, the PDF and this file show the same numbers.
+ * come from `../section-views.ts`, so the page, the PDF and this file show the same numbers.
  *
- * The numbers the charts point at sit in hidden columns (O to T) of the same sheet, outside the
- * print area, so every viewer shows one sheet (a hidden second sheet showed up as its own page in
- * some viewers). A manager's download adds "Salary detail" (one row per person); nobody else ever
- * gets per-person pay.
+ * The numbers the charts point at sit in hidden columns of the MIS sheet, outside the print area.
  *
  * Built from a published version's snapshot, so the file matches what was published and sent.
  */
@@ -37,7 +32,7 @@ export type ReportOptions = {
   /** Per-person salary split, only for the book's manager or an admin. */
   splits?: SalarySplit[] | null;
   lineName?: (id: string | null) => string;
-  /** The chart kind for each section, as chosen on screen; defaults to `DEFAULT_VIEWS`. */
+  /** The view of each section, as chosen on screen; defaults to `DEFAULT_VIEWS`. */
   views?: MisViews;
   /** A line about the version, such as "Version 3 · published 1 Dec 2026", shown in the title band. */
   version?: string | null;
@@ -45,10 +40,10 @@ export type ReportOptions = {
 
 const FONT = 'Roboto';
 const MIS = 'MIS';
-/** The last visible column (M). */
-const LAST = 13;
-/** First hidden column for the chart numbers (O). */
-const DATA_COL = 15;
+/** The last visible column (O): tables run from I to O, up to seven columns. */
+const LAST = 15;
+/** First hidden column for the chart numbers (Q); three columns per section. */
+const DATA_COL = 17;
 /** How many rows a section's chart takes. */
 const CHART_ROWS = 16;
 /** Where the right-hand tables start (column I). */
@@ -73,12 +68,9 @@ export function moneyFormat(v: number, prefix = ''): string {
   return `${p}#,##0.00`;
 }
 
-/** A change in rupees: a plus sign before a rise, the minus sign before a fall. */
-const changeFormat = (v: number) => (paise(v) > 0 ? moneyFormat(v, '+') : moneyFormat(v));
 /** The value axis of a chart: whole rupees in Indian grouping, or plain grouping when the axis goes below zero. */
 const axisFormat = (values: number[]) => (values.some((v) => v < 0) ? '#,##0' : '[>=10000000]##\\,##\\,##\\,##0;[>=100000]##\\,##\\,##0;#,##0');
 const PCT = '0.00%';
-const PCT_CHANGE = '+0.00%;-0.00%;0.00%';
 const HOURS = '#,##0.00';
 
 type Fill = ExcelJS.Fill;
@@ -107,22 +99,6 @@ function previousMonth(month: string): string {
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
 }
 
-/** What one section's chart draws. */
-type SectionChart = {
-  title: string;
-  seriesName: string;
-  items: ChartItem[];
-  cats: CellRange;
-  vals: CellRange;
-  /** `col` for upright columns, `bar` for horizontal bars (long client names read better). */
-  barDir: 'col' | 'bar';
-  barColor: string;
-  /** One colour per bar, when the bars mean different things (the organisation's P&L). */
-  barFills?: string[];
-  /** Which points of the crypto line are running totals (Revenue, EBITDA, PAT), drawn as hollow markers. */
-  totals?: boolean[];
-};
-
 /**
  * The crypto line's look: each segment green where the line rises, red where it falls and grey
  * where it stays level; running totals get a hollow brand marker.
@@ -135,41 +111,121 @@ function cryptoPoints(values: number[], totals: boolean[] = []): NonNullable<Cha
   });
 }
 
-/** The chart XML for one section in the chosen kind. Labels show the exact amounts. */
-function chartXml(kind: MisChartKind, c: SectionChart): string {
-  const values = c.items.map((i) => i.value);
-  const categories = c.items.map((i) => i.label);
-  const numFmt = moneyFormat(0);
-  const axisNumFmt = axisFormat(values);
-  const labelNumFmts = values.flatMap((v, idx) => (v < 0 ? [{ idx, fmt: moneyFormat(v) }] : []));
-  const base = { name: c.seriesName, values, valuesRef: c.vals, labelNumFmts };
-  if (kind === 'donut') {
-    return doughnutChart({ title: c.title, categories, categoriesRef: c.cats, series: [base], numFmt, valueLabels: true });
+/** The figures one section's chart plots: label, first value, and a second for paired bars. */
+type ChartData = { labels: string[]; a: number[]; b?: number[] };
+
+function chartData(m: SectionModel): ChartData {
+  const c = m.chart;
+  if (c.kind === 'line') {
+    let level = 0;
+    const a = c.steps.map((st) => (level = st.kind === 'total' ? st.value : level + st.value));
+    return { labels: c.steps.map((st) => st.label), a };
   }
-  if (kind === 'bar') {
-    return barChart({
-      title: c.title,
-      dir: c.barDir,
-      topDown: c.barDir === 'bar',
-      categories,
-      categoriesRef: c.cats,
-      series: [{ ...base, color: c.barColor, points: c.barFills?.map((f, idx) => ({ idx, fill: f })) }],
+  if (c.kind === 'pair') return { labels: c.items.map((i) => i.label), a: c.items.map((i) => i.a), b: c.items.map((i) => i.b) };
+  const items = c.kind === 'donut' ? c.items.filter((i) => i.value > 0.5) : c.items;
+  return { labels: items.map((i) => i.label), a: items.map((i) => i.value) };
+}
+
+/** The chart XML for one section's view. Labels show the exact amounts (or percentages). */
+function chartXml(m: SectionModel, d: ChartData, cats: CellRange, vals: CellRange, vals2: CellRange): string {
+  const c = m.chart;
+  const pctChart = c.kind === 'bar' && c.format === 'pct';
+  const numFmt = pctChart ? '0.00%' : moneyFormat(0);
+  const axisNumFmt = pctChart ? '0%' : axisFormat([...d.a, ...(d.b ?? [])]);
+  const labelNumFmts = pctChart ? [] : d.a.flatMap((v, idx) => (v < 0 ? [{ idx, fmt: moneyFormat(v) }] : []));
+  const base = { name: m.chartTitle, values: d.a, valuesRef: vals, labelNumFmts };
+  if (c.kind === 'donut') return doughnutChart({ title: m.chartTitle, categories: d.labels, categoriesRef: cats, series: [base], numFmt, valueLabels: true });
+  if (c.kind === 'line') {
+    return lineChart({
+      title: m.chartTitle,
+      categories: d.labels,
+      categoriesRef: cats,
+      series: [{ ...base, color: hex('ink-muted'), points: cryptoPoints(d.a, c.steps.map((st) => st.kind === 'total')) }],
       numFmt,
       axisNumFmt,
       dataLabels: true,
       legend: false,
     });
   }
-  return lineChart({
-    title: c.title,
-    categories,
-    categoriesRef: c.cats,
-    series: [{ ...base, color: hex('ink-muted'), points: cryptoPoints(values, c.totals) }],
+  if (c.kind === 'pair') {
+    return barChart({
+      title: m.chartTitle,
+      dir: 'col',
+      categories: d.labels,
+      categoriesRef: cats,
+      series: [
+        { ...base, name: c.aLabel, color: hex('data-3') },
+        { name: c.bLabel, values: d.b ?? [], valuesRef: vals2, color: hex('ink-muted'), labelNumFmts: (d.b ?? []).flatMap((v, idx) => (v < 0 ? [{ idx, fmt: moneyFormat(v) }] : [])) },
+      ],
+      numFmt,
+      axisNumFmt,
+      dataLabels: true,
+      legend: true,
+    });
+  }
+  return barChart({
+    title: m.chartTitle,
+    dir: 'bar',
+    topDown: true,
+    categories: d.labels,
+    categoriesRef: cats,
+    series: [{ ...base, color: hex('data-1'), points: d.a.map((v, idx) => ({ idx, fill: v < 0 ? hex('danger-mid') : CHART_COLORS[idx % CHART_COLORS.length] })) }],
     numFmt,
     axisNumFmt,
     dataLabels: true,
     legend: false,
   });
+}
+
+/**
+ * Writes one view's table at (`row`, `col`): the heading row, the rows, and the note under it.
+ * Returns the next free row. Used on the MIS sheet (beside the chart) and on the section sheets.
+ */
+function writeTable(ws: ExcelJS.Worksheet, row: number, col: number, m: SectionModel): number {
+  const cell = (r: number, c: number) => ws.getCell(r, c);
+  m.head.forEach((h, i) => {
+    const x = cell(row, col + i);
+    x.value = h;
+    x.font = font(9.5, 'ink-2', true);
+    x.fill = fill('surface-sunken');
+    x.border = { top: thin('line'), bottom: thin('line-strong') };
+    x.alignment = { vertical: 'middle', horizontal: i ? 'right' : 'left', indent: 1, wrapText: true };
+  });
+  ws.getRow(row).height = 28;
+  let r = row + 1;
+  const write = (tr: TableRow) => {
+    const bold = tr.kind === 'total' || tr.kind === 'subtotal';
+    tr.cells.forEach((c, i) => {
+      const x = cell(r, col + i);
+      const colour: ReportColor = tr.kind === 'rest' ? 'ink-2' : 'ink';
+      if (c.format === 'text' || c.value === null || typeof c.value === 'string') {
+        x.value = c.format === 'text' ? String(c.value ?? '') : '–';
+        x.font = font(10, c.format === 'text' ? colour : 'ink-muted', bold);
+        x.alignment = { vertical: 'middle', horizontal: c.format === 'text' ? 'left' : 'right', indent: 1, wrapText: i === 0 };
+      } else {
+        const v = c.format === 'money' ? paise(c.value) : c.value;
+        x.value = v;
+        x.numFmt = c.format === 'pct' ? PCT : c.format === 'hours' ? HOURS : moneyFormat(v);
+        x.font = font(10, v < 0 && c.format === 'money' ? 'danger' : colour, bold);
+        x.alignment = { vertical: 'middle', horizontal: 'right', indent: 1 };
+      }
+      if (tr.kind === 'total') x.fill = fill('highlight-soft');
+      if (tr.kind === 'subtotal') x.fill = fill('surface-sunken');
+      x.border = tr.kind === 'total' ? { top: { style: 'thin', color: { argb: argb('highlight') } }, bottom: thin('line') } : { bottom: thin('line') };
+    });
+    r++;
+  };
+  for (const tr of m.rows) write(tr);
+  if (m.note) {
+    ws.mergeCells(r, col, r, col + Math.max(m.head.length, 1) - 1);
+    const x = cell(r, col);
+    x.value = m.note;
+    x.font = font(8.5, 'ink-muted');
+    x.alignment = { wrapText: true, vertical: 'top', indent: 1 };
+    ws.getRow(r).height = Math.max(18, Math.ceil(m.note.length / 110) * 13);
+    r++;
+  }
+  return r;
 }
 
 /** The workbook as cells (exceljs), plus where each chart goes; charts are added afterwards. */
@@ -184,7 +240,6 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   });
   // A to H hold the charts, I the table's names and J to M its amounts (wide enough for crores).
   ws.columns = Array.from({ length: LAST }, (_, i) => ({ width: i < 8 ? 12 : i === 8 ? 30 : 17 }));
-  const st = s.statement;
   const k = s.kpis;
   const prevLabel = monthLabel(previousMonth(s.month));
 
@@ -198,27 +253,6 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     cell.alignment = { vertical: 'middle', horizontal: o.right ? 'right' : 'left', indent: 1 };
     return cell;
   };
-  /** An amount cell: the exact value, or a dash when it is not known. */
-  const money = (r: number, c: number, v: number | null | undefined, o: { bold?: boolean; signed?: boolean } = {}) => {
-    if (v === null || v === undefined || !Number.isFinite(v)) return put(r, c, c, '–', { right: true, bold: o.bold, color: 'ink-muted' });
-    const value = paise(v);
-    return put(r, c, c, value, { numFmt: o.signed ? changeFormat(value) : moneyFormat(value), right: true, bold: o.bold });
-  };
-  const ratio = (r: number, c: number, v: number | null | undefined, o: { bold?: boolean; signed?: boolean } = {}) => {
-    if (v === null || v === undefined || !Number.isFinite(v)) return put(r, c, c, '–', { right: true, bold: o.bold, color: 'ink-muted' });
-    return put(r, c, c, v, { numFmt: o.signed ? PCT_CHANGE : PCT, right: true, bold: o.bold });
-  };
-  const tableHead = (r: number, cols: string[]) => {
-    cols.forEach((text, i) => {
-      const cell = put(r, T + i, T + i, text, { bold: true, color: 'ink-2', size: 9.5, right: i > 0 });
-      cell.fill = fill('surface-sunken');
-      cell.border = { top: thin('line'), bottom: thin('line-strong') };
-    });
-  };
-  const rowLine = (r: number, n: number, total = false) => {
-    for (let c = T; c < T + n; c++) ws.getCell(r, c).border = total ? { top: { style: 'thin', color: { argb: argb('ink') } }, bottom: thin('line') } : { bottom: thin('line') };
-  };
-
   // Rows 1–2: the title band, on the brand wash the app's home card uses.
   put(1, 1, 8, s.orgName, { size: 16, bold: true });
   put(2, 1, 8, `MIS · ${monthLong(s.month)}`, { size: 11, bold: true, color: 'brand-text' });
@@ -265,164 +299,59 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   dBody.alignment = { wrapText: true, vertical: 'top', indent: 1 };
   for (let r = 4; r <= 6; r++) for (let c = 10; c <= LAST; c++) ws.getCell(r, c).fill = fill(decisions.length ? 'danger-soft' : 'positive-soft');
 
-  // The chart numbers, in hidden columns O–T of this sheet (the charts plot hidden cells).
-  for (let c = DATA_COL; c < DATA_COL + 6; c++) ws.getColumn(c).hidden = true;
-  const writeData = (slot: number, head: string, items: ChartItem[]): { cats: CellRange; vals: CellRange } => {
-    const lc = DATA_COL + slot * 2;
+  // The chart numbers, in hidden columns of this sheet (the charts plot hidden cells).
+  for (let c = DATA_COL; c < DATA_COL + 9; c++) ws.getColumn(c).hidden = true;
+  const writeData = (slot: number, head: string, d: ChartData): { cats: CellRange; vals: CellRange; vals2: CellRange } => {
+    const lc = DATA_COL + slot * 3;
     ws.getCell(1, lc).value = head;
-    ws.getCell(1, lc + 1).value = 'Amount (₹)';
-    items.forEach((it, i) => {
-      ws.getCell(i + 2, lc).value = it.label;
-      const v = ws.getCell(i + 2, lc + 1);
-      v.value = paise(it.value);
-      v.numFmt = moneyFormat(it.value);
+    ws.getCell(1, lc + 1).value = 'Value';
+    ws.getCell(1, lc + 2).value = 'Second value';
+    d.labels.forEach((label, i) => {
+      ws.getCell(i + 2, lc).value = label;
+      ws.getCell(i + 2, lc + 1).value = paise(d.a[i]);
+      if (d.b) ws.getCell(i + 2, lc + 2).value = paise(d.b[i]);
     });
-    const last = Math.max(items.length + 1, 2);
-    return { cats: { sheet: MIS, col: lc, firstRow: 2, lastRow: last }, vals: { sheet: MIS, col: lc + 1, firstRow: 2, lastRow: last } };
+    const last = Math.max(d.labels.length + 1, 2);
+    return {
+      cats: { sheet: MIS, col: lc, firstRow: 2, lastRow: last },
+      vals: { sheet: MIS, col: lc + 1, firstRow: 2, lastRow: last },
+      vals2: { sheet: MIS, col: lc + 2, firstRow: 2, lastRow: last },
+    };
   };
 
   const charts: ChartPlacement[] = [];
   /**
-   * A section's heading row: the name on the left, the chart kind on the right. With `newPage` a
+   * A section's heading row: the name on the left, the view on the right. With `newPage` a
    * printout starts the section on a new page, so a chart is never cut in two.
    */
-  const sectionHead = (r: number, title: string, kind?: MisChartKind, newPage = false) => {
+  const sectionHead = (r: number, title: string, view?: string, newPage = false) => {
     if (newPage) ws.getRow(r - 1).addPageBreak();
     put(r, 1, 8, title, { size: 12, bold: true });
-    if (kind) put(r, 9, LAST, `Chart: ${chartKindLabel(kind)}`, { size: 9, bold: true, color: 'brand-text', right: true });
+    if (view) put(r, 9, LAST, `Chart view: ${view}`, { size: 9, bold: true, color: 'brand-text', right: true });
     for (let c = 1; c <= LAST; c++) ws.getCell(r, c).border = { bottom: { style: 'medium', color: { argb: argb('brand') } } };
     ws.getRow(r).height = 22;
   };
-  /** Places a section's chart in A–H from `body`, or a short line when there is nothing to draw. */
-  const placeChart = (body: number, kind: MisChartKind, name: string, spec: SectionChart) => {
-    if (!spec.items.length) {
-      put(body, 1, 8, 'Nothing to chart this month.', { color: 'ink-muted' });
+
+  // The three sections, each in the view chosen on screen.
+  let r = 8;
+  sectionViews(s, views).forEach((m, slot) => {
+    sectionHead(r, m.title, m.viewLabel, slot > 0);
+    const body = r + 2;
+    if (m.empty) {
+      put(body, 1, LAST, m.empty, { color: 'ink-muted' });
+      r = body + 3;
       return;
     }
-    // Column H is 12 characters (about 850,000 EMU) wide; the chart stops just short of column I.
-    charts.push({ sheet: MIS, name, from: { col: 0, row: body - 1 }, to: { col: 7, colOff: 760000, row: body - 1 + CHART_ROWS }, xml: chartXml(kind, spec) });
-  };
-  const positive = (items: ChartItem[]) => items.filter((i) => i.value > 0.5);
-
-  // Section 1: organisation level.
-  let r = 8;
-  sectionHead(r, 'Organisation level', views.org);
-  let body = r + 2;
-  {
-    const kind = views.org;
-    const items = kind === 'line' ? orgLevels(st) : kind === 'bar' ? orgBars(st) : orgSlices(st);
-    const ref = writeData(0, 'Organisation', items);
-    const fills = items.map((i) => hex(i.label === 'Revenue' ? 'brand' : i.label === 'EBITDA' || i.label === 'PAT' ? (i.value >= 0 ? 'positive-mid' : 'danger-mid') : 'upcoming-mid'));
-    const titles: Record<MisChartKind, string> = { line: 'Revenue to profit (₹)', bar: 'Revenue, costs and profit (₹)', donut: 'Where the income went (₹)' };
-    placeChart(body, kind, 'Organisation level', {
-      title: titles[kind],
-      seriesName: 'Amount (₹)',
-      items,
-      ...ref,
-      barDir: 'col',
-      barColor: hex('brand'),
-      barFills: fills,
-      totals: orgSteps(st).map((x) => x.kind === 'total'),
-    });
-    tableHead(body, ['Statement', monthLabel(s.month), prevLabel, 'Change', 'Change %']);
-    let tr = body + 1;
-    for (const row of orgStatementRows(s)) {
-      put(tr, T, T, row.label, { bold: row.total });
-      money(tr, T + 1, row.now, { bold: row.total });
-      money(tr, T + 2, row.before, { bold: row.total });
-      money(tr, T + 3, row.before === null ? null : row.now - row.before, { bold: row.total, signed: true });
-      ratio(tr, T + 4, row.before ? (row.now - row.before) / Math.abs(row.before) : null, { bold: row.total, signed: true });
-      rowLine(tr, 5, row.total);
-      tr++;
-    }
-    r = Math.max(body + CHART_ROWS, tr) + 2;
-  }
-
-  // Section 2: client level revenue (staff cost when the month has no sales file).
-  {
-    const kind = views.clients;
-    const revenue = hasClientRevenue(s);
-    const rows = clientRows(s);
-    sectionHead(r, revenue ? 'Client level revenue' : 'Client level cost', rows.length ? kind : undefined, true);
-    body = r + 2;
-    if (!rows.length) {
-      put(body, 1, LAST, 'No client figures this month', { color: 'ink-muted' });
-      r = body + 2;
-    } else {
-      const raw = clientItems(s);
-      const items = kind === 'donut' ? positive(raw) : raw;
-      const ref = writeData(1, 'Client', items);
-      const what = revenue ? 'Revenue' : 'Staff cost';
-      const titles: Record<MisChartKind, string> = { line: `${what} by client (₹)`, bar: `${what} by client (₹)`, donut: `Share of ${what.toLowerCase()} by client (₹)` };
-      placeChart(body, kind, 'Client level', { title: titles[kind], seriesName: `${what} (₹)`, items, ...ref, barDir: 'bar', barColor: hex('brand') });
-      const cols = revenue ? ['Client', 'Revenue', 'Hours', 'Staff cost', 'Margin'] : ['Client', 'Hours', 'Staff cost'];
-      tableHead(body, cols);
-      let tr = body + 1;
-      const sum = (pick: (x: (typeof rows)[number]) => number | null) => {
-        const vals = rows.map(pick).filter((v): v is number => v !== null && Number.isFinite(v));
-        return vals.length ? vals.reduce((t, v) => t + v, 0) : null;
-      };
-      const hoursCell = (row: number, c: number, v: number | null, bold = false) =>
-        v === null ? put(row, c, c, '–', { right: true, color: 'ink-muted', bold }) : put(row, c, c, v, { numFmt: HOURS, right: true, bold });
-      const write = (row: number, label: string, x: { revenue: number | null; hours: number | null; cost: number | null; margin: number | null }, bold = false) => {
-        put(row, T, T, label, { bold });
-        let c = T + 1;
-        if (revenue) money(row, c++, x.revenue, { bold });
-        hoursCell(row, c++, x.hours, bold);
-        money(row, c, x.cost, { bold });
-        if (revenue) money(row, c + 1, x.margin, { bold });
-        rowLine(row, cols.length, bold);
-      };
-      for (const row of rows) write(tr++, row.customer, row);
-      write(tr++, 'Total', { revenue: sum((x) => x.revenue), hours: sum((x) => x.hours), cost: sum((x) => x.cost), margin: sum((x) => x.margin) }, true);
-      r = Math.max(body + CHART_ROWS, tr) + 2;
-    }
-  }
-
-  // Section 3: service line revenue.
-  {
-    const kind = views.lines;
-    sectionHead(r, 'Service line revenue', kind, true);
-    body = r + 2;
-    const raw = lineItems(s);
-    const items = kind === 'donut' ? positive(raw) : raw;
-    const ref = writeData(2, 'Service line', items);
-    const titles: Record<MisChartKind, string> = { line: 'Revenue by service line (₹)', bar: 'Revenue by service line (₹)', donut: 'Share of revenue by service line (₹)' };
-    placeChart(body, kind, 'Service line', { title: titles[kind], seriesName: 'Revenue (₹)', items, ...ref, barDir: 'bar', barColor: hex('data-1') });
-    tableHead(body, ['Service line', 'Revenue', 'Cost', 'EBITDA', 'EBITDA %']);
-    let tr = body + 1;
-    const lines = lineSplit(s);
-    for (const l of lines) {
-      put(tr, T, T, l.label);
-      money(tr, T + 1, l.revenue);
-      money(tr, T + 2, l.cost);
-      money(tr, T + 3, l.ebitda);
-      ratio(tr, T + 4, l.ebitdaPct);
-      rowLine(tr, 5);
-      tr++;
-    }
-    // Revenue or overheads that no line carries, so the rows add up to the total exactly.
-    const totalCost = st.revenue - st.ebitda;
-    const restRevenue = paise(st.revenue - lines.reduce((t, l) => t + l.revenue, 0));
-    const restCost = paise(totalCost - lines.reduce((t, l) => t + l.cost, 0));
-    if (Math.abs(restRevenue) >= 0.01 || Math.abs(restCost) >= 0.01) {
-      put(tr, T, T, 'Not on a service line', { color: 'ink-2' });
-      money(tr, T + 1, restRevenue);
-      money(tr, T + 2, restCost);
-      money(tr, T + 3, restRevenue - restCost);
-      ratio(tr, T + 4, null);
-      rowLine(tr, 5);
-      tr++;
-    }
-    put(tr, T, T, 'Total', { bold: true });
-    money(tr, T + 1, st.revenue, { bold: true });
-    money(tr, T + 2, totalCost, { bold: true });
-    money(tr, T + 3, st.ebitda, { bold: true });
-    ratio(tr, T + 4, st.ebitdaPct, { bold: true });
-    rowLine(tr, 5, true);
-    tr++;
-    r = Math.max(body + CHART_ROWS, tr) + 2;
-  }
+    const d = chartData(m);
+    if (d.labels.length) {
+      const ref = writeData(slot, m.title, d);
+      // Column H is 12 characters (about 850,000 EMU) wide; the chart stops just short of column I.
+      charts.push({ sheet: MIS, name: m.title, from: { col: 0, row: body - 1 }, to: { col: 7, colOff: 760000, row: body - 1 + CHART_ROWS }, xml: chartXml(m, d, ref.cats, ref.vals, ref.vals2) });
+    } else put(body, 1, 8, 'Nothing to chart this month.', { color: 'ink-muted' });
+    put(body - 1, T, LAST, m.tableTitle, { size: 10, bold: true });
+    const end = writeTable(ws, body, T, m);
+    r = Math.max(body + CHART_ROWS, end) + 2;
+  });
 
   // The CFO notes: decisions first, at most five.
   const notes = [...decisions, ...s.notes.filter((n) => n.flag !== 'needs_decision')].slice(0, 5);
@@ -446,7 +375,33 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     nr++;
   }
   put(nr + 1, 1, LAST, `From the published MIS in VCFO Suite · ${s.periodText ?? monthLabel(s.month)}`, { size: 8.5, color: 'ink-muted' });
-  ws.pageSetup.printArea = `A1:M${nr + 1}`;
+  ws.pageSetup.printArea = `A1:O${nr + 1}`;
+
+  // One sheet per section with the tables of all four views, so every view can be read in Excel.
+  const sheetNames: Record<MisSectionKey, string> = { org: 'Organisation', clients: 'Clients', lines: 'Service lines' };
+  const build = { org: orgView, clients: clientView, lines: lineView } as const;
+  for (const key of SECTION_KEYS) {
+    const sh = wb.addWorksheet(sheetNames[key], { views: [{ showGridLines: false }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } });
+    sh.columns = [{ width: 34 }, ...Array.from({ length: 6 }, () => ({ width: 19 }))];
+    const t = sh.getCell(1, 1);
+    t.value = `${s.orgName} · ${SECTION_TITLES[key]} · ${monthLong(s.month)}`;
+    t.font = font(14, 'ink', true);
+    let row = 3;
+    for (const o of VIEW_OPTIONS[key] as Array<{ key: string; label: string }>) {
+      const m = (build[key] as (snap: MisSnapshot, v: string) => SectionModel)(s, o.key);
+      const h = sh.getCell(row, 1);
+      h.value = `${o.label} · ${m.tableTitle}`;
+      h.font = font(11.5, 'brand-text', true);
+      row++;
+      if (m.empty) {
+        sh.getCell(row, 1).value = m.empty;
+        sh.getCell(row, 1).font = font(10, 'ink-muted');
+        row += 2;
+        continue;
+      }
+      row = writeTable(sh, row, 1, m) + 2;
+    }
+  }
 
   // Salary detail: the manager's download only.
   if (opts.splits && opts.splits.length) {

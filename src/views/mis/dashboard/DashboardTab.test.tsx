@@ -55,8 +55,6 @@ const snapshot = {
   notes: [],
 } as unknown as MisSnapshot;
 
-const lineName = (id: string) => ({ ta: 'TA', ws: 'Workspace', unassigned: 'No line yet' })[id] ?? id;
-
 describe('DashboardView', () => {
   afterEach(() => {
     try {
@@ -66,18 +64,21 @@ describe('DashboardView', () => {
     }
   });
 
-  it('splits the month into three sections, each with its own View as menu', () => {
-    render(<DashboardView snapshot={snapshot} lineName={lineName} />);
-    expect(screen.getByText('1 · Organisation level')).toBeTruthy();
-    expect(screen.getByText('2 · Client level cost')).toBeTruthy();
-    expect(screen.getByText('3 · Service line revenue')).toBeTruthy();
-    expect((screen.getByLabelText('View organisation level as') as HTMLSelectElement).value).toBe('line');
-    expect((screen.getByLabelText('View client level as') as HTMLSelectElement).value).toBe('bar');
-    expect((screen.getByLabelText('View service line as') as HTMLSelectElement).value).toBe('donut');
+  it('splits the month into three sections, each with its own Chart view menu and an Expand link', () => {
+    render(<DashboardView snapshot={snapshot} expandHref={(section, view) => `/x/view?section=${section}&view=${view}`} />);
+    expect(screen.getByText('Organisation level')).toBeTruthy();
+    expect(screen.getByText('Client level')).toBeTruthy();
+    expect(screen.getByText('Service line level')).toBeTruthy();
+    expect((screen.getByLabelText('Chart view for Organisation level') as HTMLSelectElement).value).toBe('composition');
+    expect((screen.getByLabelText('Chart view for Client level') as HTMLSelectElement).value).toBe('cost');
+    expect((screen.getByLabelText('Chart view for Service line level') as HTMLSelectElement).value).toBe('revenue');
+    const expand = screen.getAllByRole('link', { name: /Expand/ });
+    expect(expand.map((a) => a.getAttribute('href'))).toEqual(['/x/view?section=org&view=composition', '/x/view?section=clients&view=cost', '/x/view?section=lines&view=revenue']);
+    expect(expand[0].getAttribute('target')).toBe('_blank');
   });
 
   it('shows exact amounts in the KPI tiles with the change against last month', () => {
-    render(<DashboardView snapshot={snapshot} lineName={lineName} />);
+    render(<DashboardView snapshot={snapshot} />);
     expect(screen.getAllByText('₹10,00,000').length).toBeGreaterThan(0);
     expect(screen.getAllByText('₹50,00,000').length).toBeGreaterThan(0);
     expect(screen.getAllByText('25.00%').length).toBeGreaterThan(0);
@@ -85,32 +86,33 @@ describe('DashboardView', () => {
     expect(screen.queryByText('₹10.0 L')).toBeNull();
   });
 
-  it('switching a section view redraws that section only and is remembered', () => {
-    render(<DashboardView snapshot={snapshot} lineName={lineName} />);
-    fireEvent.change(screen.getByLabelText('View organisation level as'), { target: { value: 'donut' } });
-    expect((screen.getByLabelText('View organisation level as') as HTMLSelectElement).value).toBe('donut');
-    expect((screen.getByLabelText('View service line as') as HTMLSelectElement).value).toBe('donut');
-    expect(screen.getAllByText('Profit (PAT)').length).toBeGreaterThan(0);
-    expect(window.localStorage.getItem('vcfo.mis.views')).toBe('org:donut,clients:bar,lines:donut');
+  it('switching a view changes that section’s chart and table and is remembered', () => {
+    render(<DashboardView snapshot={snapshot} />);
+    expect(screen.getByText('Organisation P&L summary')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Chart view for Organisation level'), { target: { value: 'contribution' } });
+    expect(screen.getByText('Profit contribution')).toBeTruthy();
+    expect(screen.queryByText('Organisation P&L summary')).toBeNull();
+    expect((screen.getByLabelText('Chart view for Service line level') as HTMLSelectElement).value).toBe('revenue');
+    expect(window.localStorage.getItem('vcfo.mis.views.v2')).toBe('org:contribution,clients:cost,lines:revenue');
   });
 
-  it('lists each service line, the unallocated corporate OH and the total, with EBITDA % to two places', () => {
-    render(<DashboardView snapshot={snapshot} lineName={lineName} />);
-    expect(screen.getAllByText('Unallocated corporate OH').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Total').length).toBeGreaterThan(0);
+  it('lists each service line, the overhead no line took and the total, with margins to two places', () => {
+    render(<DashboardView snapshot={snapshot} />);
+    expect(screen.getAllByText('Unallocated corporate OH / not on a line').length).toBeGreaterThan(0);
     expect(screen.getAllByText('₹3,50,000').length).toBeGreaterThan(0);
     expect(screen.getAllByText('43.75%').length).toBeGreaterThan(0);
-    expect(screen.getByText('No line yet')).toBeTruthy();
   });
 
   it('without a sales file the client section shows hours and staff cost, not internal time', () => {
-    render(<DashboardView snapshot={snapshot} lineName={lineName} />);
+    render(<DashboardView snapshot={snapshot} />);
     expect(screen.getAllByText('Client A').length).toBeGreaterThan(0);
     expect(screen.queryByText('Acme-Internal')).toBeNull();
     expect(screen.getAllByText('200 h').length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText('Chart view for Client level'), { target: { value: 'ebitda' } });
+    expect(screen.getByText(/Upload the month’s sales file/)).toBeTruthy();
   });
 
-  it('with a sales file the client section shows revenue, staff cost and margin', () => {
+  it('with a sales file EBITDA by Client is revenue less staff cost', () => {
     const withSales = {
       ...snapshot,
       clients: {
@@ -122,16 +124,16 @@ describe('DashboardView', () => {
         ],
       },
     } as MisSnapshot;
-    render(<DashboardView snapshot={withSales} lineName={lineName} />);
-    expect(screen.getByText('2 · Client level revenue')).toBeTruthy();
-    expect(screen.getByText('Revenue from Zoho Books, staff cost from entomo')).toBeTruthy();
+    render(<DashboardView snapshot={withSales} />);
+    fireEvent.change(screen.getByLabelText('Chart view for Client level'), { target: { value: 'ebitda' } });
     expect(screen.getAllByText('₹4,00,000.50').length).toBeGreaterThan(0);
     expect(screen.getAllByText('₹2,00,000.50').length).toBeGreaterThan(0);
+    expect(screen.getByText('Total = firm EBITDA')).toBeTruthy();
   });
 
-  it('says there are no client figures when no timesheet is applied', () => {
-    render(<DashboardView snapshot={{ ...snapshot, salary: null }} lineName={lineName} />);
-    expect(screen.getByText(/No client figures this month/)).toBeTruthy();
+  it('says what to upload when no timesheet is applied', () => {
+    render(<DashboardView snapshot={{ ...snapshot, salary: null }} />);
+    expect(screen.getByText(/Upload the entomo timesheet/)).toBeTruthy();
   });
 });
 

@@ -50,7 +50,7 @@ beforeEach(() => {
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
   if (!URL.createObjectURL) Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined });
   try {
-    window.localStorage.setItem('vcfo.mis.views', 'org:bar,clients:donut,lines:line');
+    window.localStorage.setItem('vcfo.mis.views.v2', 'org:mvy,clients:ebitda,lines:pct');
   } catch {
     // Storage missing: the defaults are used.
   }
@@ -82,7 +82,7 @@ describe('PublishBar', () => {
     expect(screen.getByText("Only the MIS's manager exports, so a new version cannot be saved here.")).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Download v1' }));
     await waitFor(() => expect(clicked.length).toBe(1));
-    expect(clicked).toEqual([`/api/mis/books/b1/export?kind=report&version=v1&views=${encodeURIComponent('org:bar,clients:donut,lines:line')}`]);
+    expect(clicked).toEqual([`/api/mis/books/b1/export?kind=report&version=v1&views=${encodeURIComponent('org:mvy,clients:ebitda,lines:pct')}`]);
     expect(calls.some((c) => c.url.includes('/publish'))).toBe(false);
     expect(toast.toastSuccess).toHaveBeenCalledWith('Downloading Apr-26 v1', 'The Excel report is downloading.');
   });
@@ -99,7 +99,7 @@ describe('PublishBar', () => {
     await waitFor(() => expect(clicked.length).toBe(2), { timeout: 2000 });
     expect(clicked[0]).toMatch(/^\/api\/mis\/books\/b1\/export\?kind=pdf&version=v2&views=/);
     expect(clicked[1]).toMatch(/^\/api\/mis\/books\/b1\/export\?kind=report&version=v2&views=/);
-    expect(decodeURIComponent(clicked[0])).toContain('views=org:bar,clients:donut,lines:line');
+    expect(decodeURIComponent(clicked[0])).toContain('views=org:mvy,clients:ebitda,lines:pct');
     expect(toast.toastSuccess).toHaveBeenCalledWith('Exported Apr-26 v2', 'The PDF and the Excel report are downloading.');
   });
 
