@@ -11,6 +11,11 @@ import { denied, guardMis, MAX_FILE_BYTES, misError, month, type RouteContext } 
  *      month's file. A `sales` file is a Tally sales register or a Zoho Books sales export; which one
  *      is read from its header row, so it takes no `source`. `accounts` is the menu's "Import Tally /
  *      Zoho Books Excel": the file is staged as a trial balance or a sales file, whichever it is.
+ *      A `timesheet` may bring a second file in `file2` (same 10 MB limit): the entomo pay register and
+ *      the day-by-day timesheet, in either order, which are read together as one month. One of those
+ *      two on its own is 400 `need_timesheet_file` (a pay register came alone) or `need_pay_register`
+ *      (a day-by-day timesheet came alone). The pair is also refused with 400 `month_required` (no
+ *      month given and none readable) and `no_hours_in_month` (no timesheet entry in that month).
  */
 export async function GET(request: Request, context: RouteContext) {
   const guard = await guardMis();
@@ -33,8 +38,13 @@ export async function POST(request: Request, context: RouteContext) {
   const kind = String(form?.get('kind') ?? '');
   if (!(file instanceof File)) return NextResponse.json({ error: 'file_required' }, { status: 400 });
   if (file.size > MAX_FILE_BYTES) return NextResponse.json({ error: 'too_large' }, { status: 400 });
+  // A file input left empty still posts a nameless, zero-byte part; that is no second file.
+  const second = form?.get('file2');
+  const file2 = second instanceof File && second.size > 0 ? second : null;
+  if (file2 && file2.size > MAX_FILE_BYTES) return NextResponse.json({ error: 'too_large' }, { status: 400 });
   if (kind !== 'accounts' && kind !== 'tb' && kind !== 'timesheet' && kind !== 'sales') return NextResponse.json({ error: 'bad_kind' }, { status: 400 });
   const source = String(form?.get('source') ?? '').trim() || undefined;
+  if (file2 && kind !== 'timesheet') return NextResponse.json({ error: 'one_file_only' }, { status: 400 });
   if (source !== undefined && source !== 'upload' && !(source === 'zoho' && kind === 'timesheet')) return NextResponse.json({ error: 'bad_source' }, { status: 400 });
   const monthField = String(form?.get('month') ?? '').trim();
   const sheet = String(form?.get('sheet') ?? '').trim() || undefined;
@@ -48,7 +58,14 @@ export async function POST(request: Request, context: RouteContext) {
         ? await stageTbUpload(guard.ctx, id, { fileName: file.name, bytes, month: m })
         : kind === 'sales'
           ? await stageSalesUpload(guard.ctx, id, { fileName: file.name, bytes, month: m })
-          : await stageTimesheetUpload(guard.ctx, id, { fileName: file.name, bytes, month: m, sheet, source: source as 'upload' | 'zoho' | undefined });
+          : await stageTimesheetUpload(guard.ctx, id, {
+              fileName: file.name,
+              bytes,
+              files: file2 ? [{ fileName: file.name, bytes }, { fileName: file2.name, bytes: new Uint8Array(await file2.arrayBuffer()) }] : undefined,
+              month: m,
+              sheet,
+              source: source as 'upload' | 'zoho' | undefined,
+            });
     return NextResponse.json(staged, { status: 201 });
   } catch (e) {
     return misError(e);

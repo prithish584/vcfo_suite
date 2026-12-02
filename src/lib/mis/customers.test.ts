@@ -3,6 +3,9 @@ import { NO_LINE, summariseSalaries, type ColumnSetup } from './customers';
 import type { SalarySplit } from './model';
 
 const split = (over: Partial<SalarySplit>): SalarySplit => ({
+  rowId: null,
+  kind: 'fte',
+  edited: false,
   employeeId: 'e',
   name: 'X',
   serviceLineId: 'ta',

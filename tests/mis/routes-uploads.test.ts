@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const guard = vi.fn();
 vi.mock('@/auth/guards', () => ({ requireAnyRole: () => guard() }));
-const repo = { listUploads: vi.fn(), stageTbUpload: vi.fn(), stageTimesheetUpload: vi.fn(), applyUpload: vi.fn(), discardUpload: vi.fn() };
+const repo = { listUploads: vi.fn(), stageTbUpload: vi.fn(), stageTimesheetUpload: vi.fn(), applyUpload: vi.fn(), discardUpload: vi.fn(), updateTimesheetRow: vi.fn() };
 vi.mock('@/db/repositories/mis', async () => {
   const { MisError } = await vi.importActual<typeof import('@/db/repositories/mis/shared')>('@/db/repositories/mis/shared');
   return { ...repo, MisError };
@@ -11,6 +11,7 @@ vi.mock('@/db/repositories/mis', async () => {
 vi.mock('server-only', () => ({}));
 
 const uploads = await import('../../app/api/mis/books/[id]/uploads/route');
+const rows = await import('../../app/api/mis/timesheet-rows/[id]/route');
 const apply = await import('../../app/api/mis/uploads/[id]/apply/route');
 const { MisError } = await import('@/db/repositories/mis/shared');
 
@@ -77,6 +78,94 @@ describe('POST /api/mis/books/:id/uploads', () => {
     repo.stageTbUpload.mockRejectedValue(new MisError(400, 'not_trial_balance'));
     const res = await uploads.POST(form({ file: xlsx(), kind: 'tb' }), params('b1'));
     expect(await res.json()).toEqual({ error: 'not_trial_balance' });
+  });
+});
+
+describe('POST /api/mis/books/:id/uploads with two timesheet files', () => {
+  const named = (name: string, bytes: number[]) => new File([new Uint8Array(bytes)], name);
+
+  it('passes the second file through beside the first', async () => {
+    repo.stageTimesheetUpload.mockResolvedValue({ month: '2026-04' });
+    const res = await uploads.POST(form({ file: named('pay.xlsx', [1, 2]), file2: named('log.xlsx', [3]), kind: 'timesheet', month: '2026-04' }), params('b1'));
+    expect(res.status).toBe(201);
+    expect(repo.stageTimesheetUpload).toHaveBeenCalledWith(ctx, 'b1', {
+      fileName: 'pay.xlsx',
+      bytes: new Uint8Array([1, 2]),
+      files: [
+        { fileName: 'pay.xlsx', bytes: new Uint8Array([1, 2]) },
+        { fileName: 'log.xlsx', bytes: new Uint8Array([3]) },
+      ],
+      month: '2026-04',
+      sheet: undefined,
+      source: undefined,
+    });
+  });
+
+  it('one file, or an empty second part, is a single-file upload', async () => {
+    repo.stageTimesheetUpload.mockResolvedValue({ month: '2026-04' });
+    await uploads.POST(form({ file: xlsx(), kind: 'timesheet' }), params('b1'));
+    expect(repo.stageTimesheetUpload).toHaveBeenLastCalledWith(ctx, 'b1', expect.objectContaining({ fileName: 'tb.xlsx', files: undefined }));
+    await uploads.POST(form({ file: xlsx(), file2: new File([], ''), kind: 'timesheet' }), params('b1'));
+    expect(repo.stageTimesheetUpload).toHaveBeenLastCalledWith(ctx, 'b1', expect.objectContaining({ files: undefined }));
+  });
+
+  it('refuses an oversized second file, and a second file on any other kind', async () => {
+    const big = await uploads.POST(form({ file: xlsx(), file2: xlsx(10 * 1024 * 1024 + 1), kind: 'timesheet' }), params('b1'));
+    expect([big.status, (await big.json()).error]).toEqual([400, 'too_large']);
+    const tb = await uploads.POST(form({ file: xlsx(), file2: xlsx(), kind: 'tb' }), params('b1'));
+    expect([tb.status, (await tb.json()).error]).toEqual([400, 'one_file_only']);
+    expect(repo.stageTimesheetUpload).not.toHaveBeenCalled();
+    expect(repo.stageTbUpload).not.toHaveBeenCalled();
+  });
+
+  it('answers 400 with the code when half of the pair is missing or the month has no hours', async () => {
+    for (const code of ['need_timesheet_file', 'need_pay_register', 'no_hours_in_month', 'month_required']) {
+      repo.stageTimesheetUpload.mockRejectedValue(new MisError(400, code));
+      const res = await uploads.POST(form({ file: xlsx(), kind: 'timesheet' }), params('b1'));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: code });
+    }
+  });
+});
+
+describe('PATCH /api/mis/timesheet-rows/:id', () => {
+  const patch = (b: unknown) => new Request('http://x/api/mis/timesheet-rows/r1', { method: 'PATCH', body: typeof b === 'string' ? b : JSON.stringify(b) });
+
+  it('saves the change and answers ok', async () => {
+    const res = await rows.PATCH(patch({ gross: 1200.5, kind: 'consultant', timesheetHours: null, hours: { ' Client A ': 6, 'Client B': 0 } }), params('r1'));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect(repo.updateTimesheetRow).toHaveBeenCalledWith(ctx, 'r1', { gross: 1200.5, kind: 'consultant', timesheetHours: null, hours: { ' Client A ': 6, 'Client B': 0 } });
+  });
+
+  it('refuses a bad body with 400 and the code, before the repository', async () => {
+    const cases: Array<[unknown, string]> = [
+      [{}, 'nothing_to_change'],
+      ['not json', 'nothing_to_change'],
+      [{ gross: -5 }, 'bad_gross'],
+      [{ gross: '100' }, 'bad_gross'],
+      [{ kind: 'intern' }, 'bad_kind'],
+      [{ timesheetHours: -1 }, 'bad_hours'],
+      [{ hours: { 'Client A': -1 } }, 'bad_hours'],
+      [{ hours: { 'Client A': 'six' } }, 'bad_hours'],
+      [{ hours: [1, 2] }, 'bad_hours'],
+      [{ hours: { '   ': 2 } }, 'bad_column'],
+      [{ hours: Object.fromEntries(Array.from({ length: 201 }, (_, i) => [`Client ${i}`, 1])) }, 'too_many_columns'],
+    ];
+    for (const [b, code] of cases) {
+      const res = await rows.PATCH(patch(b), params('r1'));
+      expect([res.status, (await res.json()).error]).toEqual([400, code]);
+    }
+    expect(repo.updateTimesheetRow).not.toHaveBeenCalled();
+  });
+
+  it("passes the repository's refusals through, and keeps other roles out", async () => {
+    repo.updateTimesheetRow.mockRejectedValueOnce(new MisError(404, 'not_found'));
+    expect((await rows.PATCH(patch({ gross: 1 }), params('r1'))).status).toBe(404);
+    repo.updateTimesheetRow.mockRejectedValueOnce(new MisError(400, 'discarded'));
+    expect(await (await rows.PATCH(patch({ gross: 1 }), params('r1'))).json()).toEqual({ error: 'discarded' });
+    guard.mockResolvedValue({ ok: false, status: 403, error: 'forbidden' });
+    expect((await rows.PATCH(patch({ gross: 1 }), params('r1'))).status).toBe(403);
   });
 });
 

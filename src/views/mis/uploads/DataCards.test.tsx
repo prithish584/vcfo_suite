@@ -20,7 +20,16 @@ const HEAD = { id: 'h1', name: 'Legal & Professional', type: 'overhead', service
 const calls: Array<{ url: string; method: string; body: unknown }> = [];
 
 const TB_STAGED = {
-  upload: { id: 'up1', kind: 'tb', fileName: 'tb.xlsx', sheetName: 'TB', status: 'staged', stats: { rows: 188, periodText: '1-Apr-26 to 30-Apr-26', debit: 10, credit: 10 }, createdAt: '', appliedAt: null },
+  upload: {
+    id: 'up1',
+    kind: 'tb',
+    fileName: 'tb.xlsx',
+    sheetName: 'TB',
+    status: 'staged',
+    stats: { rows: 188, periodText: '1-Apr-26 to 30-Apr-26', debit: 10, credit: 10 },
+    createdAt: '',
+    appliedAt: null,
+  },
   month: '2026-04',
   unmappedLedgers: ['Stray'],
 };
@@ -56,6 +65,7 @@ function stub(draftOver: object = {}, extra?: (url: string, init?: RequestInit) 
 }
 
 const onOpenMonth = vi.fn();
+const ENTOMO = 'Choose the entomo pay register and timesheet files together';
 
 function Harness() {
   const [staged, setStaged] = useState<StagedUploadDto | null>(null);
@@ -86,6 +96,7 @@ const posted = () => calls.find((c) => c.method === 'POST' && c.url.endsWith('/u
 afterEach(() => {
   vi.unstubAllGlobals();
   onOpenMonth.mockReset();
+  toast.toastError.mockReset();
 });
 
 describe('Upload data and the cards it raises', () => {
@@ -124,12 +135,68 @@ describe('Upload data and the cards it raises', () => {
     await waitFor(() => expect(toast.toastError).toHaveBeenCalledWith('The file could not be read', expect.stringMatching(/Zoho Books trial balance/)));
   });
 
-  it('Import entomo Excel sends a timesheet for the page month', async () => {
+  it('Import entomo Excel sends one file as a timesheet for the page month', async () => {
     stub();
     renderStrip();
-    fireEvent.change(await screen.findByLabelText('Choose the entomo Excel file'), { target: { files: [new File(['x'], 'ts.xlsx')] } });
+    const input = (await screen.findByLabelText(ENTOMO)) as HTMLInputElement;
+    expect(input.multiple).toBe(true);
+    fireEvent.change(input, { target: { files: [new File(['x'], 'ts.xlsx')] } });
     await waitFor(() => expect(posted()).toBeTruthy());
-    expect([posted()!.get('kind'), posted()!.get('month')]).toEqual(['timesheet', '2026-04']);
+    expect([posted()!.get('kind'), posted()!.get('month'), posted()!.get('file2')]).toEqual(['timesheet', '2026-04', null]);
+  });
+
+  it('the pay register and the timesheet picked together go up as file and file2', async () => {
+    stub();
+    renderStrip();
+    fireEvent.change(await screen.findByLabelText(ENTOMO), { target: { files: [new File(['x'], 'pay register.xlsx'), new File(['y'], 'timesheet comprehensive.xlsx')] } });
+    await waitFor(() => expect(posted()).toBeTruthy());
+    expect([(posted()!.get('file') as File).name, (posted()!.get('file2') as File).name, posted()!.get('kind'), posted()!.get('month')]).toEqual([
+      'pay register.xlsx',
+      'timesheet comprehensive.xlsx',
+      'timesheet',
+      '2026-04',
+    ]);
+  });
+
+  it('three files are refused with a message and nothing is sent', async () => {
+    stub();
+    renderStrip();
+    fireEvent.change(await screen.findByLabelText(ENTOMO), { target: { files: ['a', 'b', 'c'].map((n) => new File(['x'], `${n}.xlsx`)) } });
+    expect(toast.toastError).toHaveBeenCalledWith('Too many files', expect.stringMatching(/two files at most/));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(posted()).toBeUndefined();
+  });
+
+  it('the pay register alone asks for the timesheet, and a wrong month names the month on screen', async () => {
+    let error = 'need_timesheet_file';
+    stub({}, (url, init) => (url.endsWith('/uploads') && init?.method === 'POST' ? new Response(JSON.stringify({ error }), { status: 400 }) : undefined));
+    renderStrip();
+    fireEvent.change(await screen.findByLabelText(ENTOMO), { target: { files: [new File(['x'], 'pay.xlsx')] } });
+    await waitFor(() => expect(toast.toastError).toHaveBeenCalledWith('The file could not be read', expect.stringMatching(/Pick the Timesheet Comprehensive file together with it/)));
+    error = 'no_hours_in_month';
+    fireEvent.change(screen.getByLabelText(ENTOMO), { target: { files: [new File(['x'], 'pay.xlsx'), new File(['y'], 'ts.xlsx')] } });
+    await waitFor(() => expect(toast.toastError).toHaveBeenCalledWith('The files could not be read', expect.stringMatching(/Neither file has figures for Apr-26/)));
+  });
+
+  it('the staged timesheet warns when hours still in draft in entomo were counted', async () => {
+    const staged = {
+      upload: {
+        id: 'up2',
+        kind: 'timesheet',
+        fileName: 'pay register.xlsx',
+        sheetName: null,
+        status: 'staged',
+        stats: { rows: 63, columns: 9, gross: 100, hours: 9000, files: ['pay register.xlsx', 'timesheet.xlsx'], draft: { entries: 14, hours: 112 } },
+        createdAt: '',
+        appliedAt: null,
+      },
+      month: '2026-04',
+    };
+    stub({}, (url, init) => (url.endsWith('/uploads') && init?.method === 'POST' ? new Response(JSON.stringify(staged), { status: 201 }) : undefined));
+    renderStrip();
+    fireEvent.change(await screen.findByLabelText(ENTOMO), { target: { files: [new File(['x'], 'pay register.xlsx'), new File(['y'], 'timesheet.xlsx')] } });
+    expect(await screen.findByText('14 timesheet entries (112 hours) were still in draft in entomo and were counted.')).toBeTruthy();
+    expect(screen.getByText('63 employees · 9 client columns · pay register.xlsx + timesheet.xlsx')).toBeTruthy();
   });
 
   it('a file for another month offers to open that month', async () => {
@@ -166,7 +233,22 @@ describe('Upload data and the cards it raises', () => {
   it('Files this month lists the files, marking ones that came from Zoho', async () => {
     stub({}, (url) =>
       url.includes('/uploads?')
-        ? new Response(JSON.stringify({ uploads: [{ id: 'z1', kind: 'timesheet', fileName: 'Cost centre.xlsx', sheetName: null, status: 'applied', stats: { rows: 2, source: 'zoho' }, createdAt: '2026-12-01T02:00:00Z', appliedAt: null }] }))
+        ? new Response(
+            JSON.stringify({
+              uploads: [
+                {
+                  id: 'z1',
+                  kind: 'timesheet',
+                  fileName: 'Cost centre.xlsx',
+                  sheetName: null,
+                  status: 'applied',
+                  stats: { rows: 2, source: 'zoho' },
+                  createdAt: '2026-12-01T02:00:00Z',
+                  appliedAt: null,
+                },
+              ],
+            }),
+          )
         : undefined,
     );
     renderStrip();

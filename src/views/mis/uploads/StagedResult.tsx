@@ -4,6 +4,7 @@ import { DashSection } from '@/components/dash/DashSection';
 import { Button } from '@/components/ui/button';
 import type { StagedUploadDto } from '@/lib/mis/wire';
 import { exact, monthLabel, rupees } from '../format';
+import { draftHoursWarning } from '../salaries/flags';
 
 /**
  * What the app found in the file just uploaded (docs/specs/mis/WIREFRAMES.md, section 2): the
@@ -34,17 +35,26 @@ export function StagedResult({
     if (staged.unmappedLedgers?.length) lines.push(`${staged.unmappedLedgers.length} new ledgers to map after Apply`);
   } else if (u.kind === 'sales') {
     const parties = u.stats.parties ?? [];
-    lines.push(`${u.stats.revenueSource === 'zoho' ? 'Zoho Books sales export' : 'Tally sales register'} · ${parties.length} clients · ${u.stats.rows} rows${u.stats.periodText ? ` · ${u.stats.periodText}` : ''}`);
+    lines.push(
+      `${u.stats.revenueSource === 'zoho' ? 'Zoho Books sales export' : 'Tally sales register'} · ${parties.length} clients · ${u.stats.rows} rows${u.stats.periodText ? ` · ${u.stats.periodText}` : ''}`,
+    );
     lines.push(`${exact(u.stats.total)} revenue before GST`);
-    if (parties.length) lines.push(`Largest: ${parties.slice(0, 3).map((p) => `${p.name} ${exact(p.revenue)}`).join(' · ')}`);
+    if (parties.length)
+      lines.push(
+        `Largest: ${parties
+          .slice(0, 3)
+          .map((p) => `${p.name} ${exact(p.revenue)}`)
+          .join(' · ')}`,
+      );
     for (const w of u.stats.warnings ?? []) lines.push(w);
   } else {
-    lines.push(`${u.stats.rows} employees · ${u.stats.columns ?? 0} client columns · sheet ${u.sheetName ?? ''}`);
+    lines.push(`${u.stats.rows} employees · ${u.stats.columns ?? 0} client columns · ${u.stats.files?.length ? u.stats.files.join(' + ') : `sheet ${u.sheetName ?? ''}`}`);
     lines.push(`${rupees(u.stats.gross)} gross · ${u.stats.hours ?? 0} hours`);
     if (staged.newEmployees?.length) lines.push(`${staged.newEmployees.length} new: ${staged.newEmployees.map((e) => e.rawName).join(', ')}`);
     if (staged.ambiguous?.length) lines.push(`${staged.ambiguous.length} names fit two people: ${staged.ambiguous.map((e) => e.rawName).join(', ')}`);
     if (staged.newColumns?.length) lines.push(`${staged.newColumns.length} new client columns: ${staged.newColumns.join(', ')}`);
   }
+  const draftWarning = u.kind === 'timesheet' ? draftHoursWarning(u.stats) : null;
   return (
     <DashSection
       title="Last upload"
@@ -65,6 +75,11 @@ export function StagedResult({
           <li key={l}>{l}</li>
         ))}
       </ul>
+      {draftWarning ? (
+        <p role="status" className="mt-2 text-[13px] text-warning">
+          {draftWarning}
+        </p>
+      ) : null}
       {other ? (
         <p className="mt-2 text-[13px] text-warning">
           This file is for {monthLabel(staged.month)}.{' '}

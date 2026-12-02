@@ -7,6 +7,12 @@ vi.mock('@/db/client', async () => (await import('./test-db')).dbModule);
 const putObject = vi.fn(async () => undefined);
 vi.mock('@/storage/s3', () => ({ putObject: (...a: unknown[]) => putObject(...(a as [])) }));
 
+const pair = { parseEntomoPair: vi.fn(), detectEntomoFile: vi.fn() };
+vi.mock('@/lib/mis/timesheet/entomo-pair', () => ({
+  parseEntomoPair: (...a: unknown[]) => pair.parseEntomoPair(...a),
+  detectEntomoFile: (...a: unknown[]) => pair.detectEntomoFile(...a),
+}));
+
 const repo = await import('./index');
 const { calls, resetDb, state, ops } = await import('./test-db');
 
@@ -47,6 +53,8 @@ async function timesheetFile() {
 beforeEach(() => {
   resetDb();
   putObject.mockClear();
+  pair.parseEntomoPair.mockReset();
+  pair.detectEntomoFile.mockReset();
 });
 
 describe('stageTbUpload', () => {
@@ -112,6 +120,118 @@ describe('stageTimesheetUpload', () => {
       { rowId: 'r1', columnName: 'Client B', hours: '4' },
       { rowId: 'r2', columnName: 'Client A', hours: '10' },
     ]);
+  });
+});
+
+describe('stageTimesheetUpload with the pay register and the day-by-day timesheet', () => {
+  const notTimesheet = async () => {
+    const wb = new ExcelJS.Workbook();
+    wb.addWorksheet('Sheet1').addRow(['Something', 'Else']);
+    return new Uint8Array(await wb.xlsx.writeBuffer());
+  };
+
+  it('reads two files as one month and stores each kind, both files and the draft hours', async () => {
+    const pay = new Uint8Array([1, 2, 3]);
+    const log = new Uint8Array([4, 5]);
+    pair.parseEntomoPair.mockResolvedValue({
+      sheetName: 'Timesheet',
+      month: '2026-04',
+      sheets: [],
+      columns: ['Client A'],
+      rows: [
+        { sourceRow: 1, rawCode: 'E01', rawName: 'Asha Example', gross: 900, timesheetHours: 8, hours: { 'Client A': 8 }, kind: 'fte' },
+        { sourceRow: 2, rawCode: 'C07', rawName: 'Ravi Sample', gross: 400, timesheetHours: 5, hours: { 'Client A': 5 }, kind: 'consultant' },
+      ],
+      files: { payRegister: 'pay.xlsx', timesheet: 'log.xlsx' },
+      draft: { entries: 3, hours: 4.5 },
+      outsideMonth: 0,
+    });
+    state.results = [
+      [book('user-manager')],
+      [month],
+      [],
+      [],
+      [],
+      [{ id: UPLOAD, storageKey: `mis/${BOOK}/2026-04/${UPLOAD}.xlsx` }],
+      [
+        { id: 'r1', sourceRow: 1 },
+        { id: 'r2', sourceRow: 2 },
+      ],
+      [],
+    ];
+    const out = await repo.stageTimesheetUpload(ctx('manager'), BOOK, {
+      files: [
+        { fileName: 'pay.xlsx', bytes: pay },
+        { fileName: 'log.xlsx', bytes: log },
+      ],
+      month: '2026-04',
+    });
+    expect(out.month).toBe('2026-04');
+    expect(pair.parseEntomoPair).toHaveBeenCalledWith(
+      [
+        { name: 'pay.xlsx', bytes: pay },
+        { name: 'log.xlsx', bytes: log },
+      ],
+      { month: '2026-04' },
+    );
+    const inserts = calls.filter((c) => c.op === 'insert');
+    const upload = inserts[0].values as { id: string; fileName: string; storageKey: string; stats: Record<string, unknown> };
+    expect(upload.fileName).toBe('pay.xlsx');
+    expect(upload.stats).toMatchObject({ rows: 2, gross: 1300, hours: 13, files: ['pay.xlsx', 'log.xlsx'], draft: { entries: 3, hours: 4.5 } });
+    expect((inserts[1].values as Array<{ staffKind: string | null }>).map((r) => r.staffKind)).toEqual(['fte', 'consultant']);
+    // Both files are kept: the first under the upload's key, the second beside it.
+    expect(putObject).toHaveBeenCalledTimes(2);
+    expect(putObject).toHaveBeenNthCalledWith(1, `mis/${BOOK}/2026-04/${UPLOAD}.xlsx`, pay, expect.any(String));
+    expect(putObject).toHaveBeenNthCalledWith(2, `mis/${BOOK}/2026-04/${upload.id}-2.xlsx`, log, expect.any(String));
+    expect(upload.storageKey).toBe(`mis/${BOOK}/2026-04/${upload.id}.xlsx`);
+  });
+
+  it('a single allocation file stores no kind, file list or draft hours', async () => {
+    state.results = [[book('user-manager')], [month], [], [], [], [{ id: UPLOAD, storageKey: 'k' }], [{ id: 'r1', sourceRow: 2 }, { id: 'r2', sourceRow: 3 }], []];
+    await repo.stageTimesheetUpload(ctx('manager'), BOOK, { fileName: 'ts.xlsx', bytes: await timesheetFile() });
+    const inserts = calls.filter((c) => c.op === 'insert');
+    const stats = (inserts[0].values as { stats: Record<string, unknown> }).stats;
+    expect(stats.files).toBeUndefined();
+    expect(stats.draft).toBeUndefined();
+    expect((inserts[1].values as Array<{ staffKind: string | null }>).map((r) => r.staffKind)).toEqual([null, null]);
+    expect(pair.detectEntomoFile).not.toHaveBeenCalled();
+    expect(putObject).toHaveBeenCalledTimes(1);
+  });
+
+  it('a pay register on its own asks for the timesheet, and a timesheet on its own for the pay register', async () => {
+    const bytes = await notTimesheet();
+    for (const [kind, code] of [
+      ['pay_register', 'need_timesheet_file'],
+      ['timesheet_log', 'need_pay_register'],
+      [null, 'no_timesheet'],
+      ['allocation', 'no_timesheet'],
+    ] as const) {
+      state.results = [[book('user-manager')]];
+      pair.detectEntomoFile.mockResolvedValue(kind);
+      await expect(repo.stageTimesheetUpload(ctx('manager'), BOOK, { fileName: 'one.xlsx', bytes })).rejects.toMatchObject({ status: 400, code });
+    }
+    expect(putObject).not.toHaveBeenCalled();
+    expect(calls.some((c) => c.op === 'insert')).toBe(false);
+  });
+
+  it("passes the pair reader's refusals through as 400, and refuses a third file or an oversized second one", async () => {
+    const { TimesheetImportError } = await import('@/lib/mis/timesheet/parse-entomo');
+    const two = [
+      { fileName: 'a.xlsx', bytes: new Uint8Array([1]) },
+      { fileName: 'b.xlsx', bytes: new Uint8Array([2]) },
+    ];
+    for (const code of ['no_hours_in_month', 'month_required', 'need_pay_register', 'need_timesheet_file'] as const) {
+      state.results = [[book('user-manager')]];
+      pair.parseEntomoPair.mockRejectedValue(new TimesheetImportError(code));
+      await expect(repo.stageTimesheetUpload(ctx('manager'), BOOK, { files: two })).rejects.toMatchObject({ status: 400, code });
+    }
+    state.results = [[book('user-manager')]];
+    await expect(repo.stageTimesheetUpload(ctx('manager'), BOOK, { files: [...two, two[0]] })).rejects.toMatchObject({ status: 400, code: 'too_many_files' });
+    state.results = [[book('user-manager')]];
+    await expect(repo.stageTimesheetUpload(ctx('manager'), BOOK, { files: [two[0], { fileName: 'big.xlsx', bytes: new Uint8Array(10 * 1024 * 1024 + 1) }] })).rejects.toMatchObject({ code: 'too_large' });
+    state.results = [[book('user-manager')]];
+    await expect(repo.stageTimesheetUpload(ctx('manager'), BOOK, {})).rejects.toMatchObject({ code: 'file_required' });
+    expect(putObject).not.toHaveBeenCalled();
   });
 });
 
