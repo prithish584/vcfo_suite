@@ -30,18 +30,18 @@ beforeEach(() => {
 
 describe('GET /api/mis/books/:id/export', () => {
   it('kind=pdf answers a PDF attachment drawn with the views, without reading the draft', async () => {
-    const res = await route.GET(new Request('http://x/api/mis/books/b1/export?kind=pdf&version=v1&views=org:bar,clients:donut,lines:line'), params);
+    const res = await route.GET(new Request('http://x/api/mis/books/b1/export?kind=pdf&version=v1&views=org:mvy,clients:ebitda,lines:pct'), params);
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Type')).toBe('application/pdf');
     expect(res.headers.get('Content-Disposition')).toContain('MIS Report Acme Nov-26.pdf');
-    expect(pdf).toHaveBeenCalledWith(snapshot, { views: { org: 'bar', clients: 'donut', lines: 'line' }, versionSeq: 3 });
+    expect(pdf).toHaveBeenCalledWith(snapshot, { views: { org: 'mvy', clients: 'ebitda', lines: 'pct' }, versionSeq: 3 });
     expect(repo.getDraftMonth).not.toHaveBeenCalled();
   });
 
   it('kind=report passes the views to the Excel report', async () => {
-    const res = await route.GET(new Request('http://x/api/mis/books/b1/export?kind=report&version=v1&views=org:donut'), params);
+    const res = await route.GET(new Request('http://x/api/mis/books/b1/export?kind=report&version=v1&views=org:cost'), params);
     expect(res.headers.get('Content-Type')).toContain('spreadsheetml');
-    expect(workbook).toHaveBeenCalledWith(snapshot, expect.objectContaining({ splits: null, views: { org: 'donut', clients: 'bar', lines: 'donut' } }));
+    expect(workbook).toHaveBeenCalledWith(snapshot, expect.objectContaining({ splits: null, views: { org: 'cost', clients: 'cost', lines: 'revenue' } }));
   });
 
   it('a version of another book is 404', async () => {

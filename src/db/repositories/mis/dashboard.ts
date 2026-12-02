@@ -1,10 +1,12 @@
 import 'server-only';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, gte, inArray, lt } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { misCfoNotes, misMonths, misTbLines, misTimesheetHours, misTimesheetRows, misVersions } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
 import type { NoteCategory, NoteFlag, Statement, TbLine, TimesheetRow } from '@/lib/mis/model';
+import { clientRows } from '@/lib/mis/sections';
 import { assembleDraft, type Draft, type DraftInput } from '@/lib/mis/snapshot';
+import { fyStart, type YtdPart } from '@/lib/mis/ytd';
 import { splitRow, type PreviousMonth } from '@/lib/mis/timesheet/split';
 import { columnsOf, masterOf } from './master';
 import { ledgerMapOf, ohAllocationOf, reportHeadsOf, serviceLinesOf } from './setup';
@@ -71,8 +73,38 @@ async function timesheetOf(upload: UploadRow | null): Promise<(DraftInput['times
   return { rows: out, columns, employeeIds: new Map(rows.map((r) => [r.sourceRow, r.employeeId])) };
 }
 
-/** Everything `assembleDraft` needs for one month. Internal: the caller has scoped the book. */
-export async function loadDraftInput(book: BookRow, m: MonthRow): Promise<DraftInput> {
+/**
+ * The earlier months of the financial year, for YTD (src/lib/mis/ytd.ts): each month's published
+ * version when it has one, else its draft when a trial balance is applied. Months with neither are
+ * left out, and the YTD names them as missing.
+ */
+async function priorMonthsOf(book: BookRow, month: string): Promise<YtdPart[]> {
+  const rows = await db
+    .select()
+    .from(misMonths)
+    .where(and(eq(misMonths.bookId, book.id), gte(misMonths.month, `${fyStart(month)}-01`), lt(misMonths.month, `${month}-01`)));
+  const parts: YtdPart[] = [];
+  for (const pm of rows) {
+    const key = pm.month.slice(0, 7);
+    if (pm.publishedVersionId) {
+      const [v] = await db.select({ snapshot: misVersions.snapshot }).from(misVersions).where(eq(misVersions.id, pm.publishedVersionId)).limit(1);
+      if (v) {
+        parts.push({ month: key, statement: v.snapshot.statement, clients: clientRows(v.snapshot) });
+        continue;
+      }
+    }
+    if (!(await appliedUpload(pm.id, 'tb'))) continue;
+    const draft = assembleDraft(await loadDraftInput(book, pm, { ytd: false }));
+    parts.push({ month: key, statement: draft.snapshot.statement, clients: clientRows(draft.snapshot) });
+  }
+  return parts;
+}
+
+/**
+ * Everything `assembleDraft` needs for one month. Internal: the caller has scoped the book.
+ * `ytd: false` skips the earlier months, for a draft built only to feed another month's YTD.
+ */
+export async function loadDraftInput(book: BookRow, m: MonthRow, opts: { ytd?: boolean } = {}): Promise<DraftInput> {
   const month = m.month.slice(0, 7);
   const serviceLines = await serviceLinesOf(book.id);
   const heads = await reportHeadsOf(book.id);
@@ -128,6 +160,7 @@ export async function loadDraftInput(book: BookRow, m: MonthRow): Promise<DraftI
     columnSetup,
     previousSalary,
     previousStatement,
+    priorMonths: opts.ytd === false ? undefined : await priorMonthsOf(book, month),
     tallyNetProfit: num(m.tallyNetProfit),
     checkNotes: m.checkNotes ?? {},
     acceptedNotes: notes.sort((a, b) => a.sort - b.sort).map((n) => ({ category: n.category as NoteCategory, flag: n.flag as NoteFlag, text: n.text })),

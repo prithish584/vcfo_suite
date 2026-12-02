@@ -63,11 +63,16 @@ function chartKinds(bytes: Uint8Array): string[] {
 }
 
 describe('misReportWorkbook', () => {
-  it('is one MIS sheet: title band, KPI tiles against last month, the decision box, three sections and the notes', async () => {
-    const wb = await open(await misReportWorkbook(snap(), { version: 'Version 3 · published 1 Dec 2026' }));
-    expect(wb.worksheets.map((w) => [w.name, w.state])).toEqual([['MIS', 'visible']]);
+  it('is the MIS sheet (title band, KPI tiles, decision box, three sections, notes) and one sheet per section', async () => {
+    const wb = await open(await misReportWorkbook(snap({ clients: withSales }), { version: 'Version 3 · published 1 Dec 2026' }));
+    expect(wb.worksheets.map((w) => [w.name, w.state])).toEqual([
+      ['MIS', 'visible'],
+      ['Organisation', 'visible'],
+      ['Clients', 'visible'],
+      ['Service lines', 'visible'],
+    ]);
     const ws = wb.getWorksheet('MIS')!;
-    for (let c = 15; c <= 20; c++) expect(ws.getColumn(c).hidden).toBe(true);
+    for (let c = 17; c <= 25; c++) expect(ws.getColumn(c).hidden).toBe(true);
     expect(ws.getCell('A1').value).toBe('Acme Advisory');
     expect(ws.getCell('A2').value).toBe('MIS · November 2026');
     expect(ws.getCell('I1').value).toBe('Version 3 · published 1 Dec 2026');
@@ -76,59 +81,67 @@ describe('misReportWorkbook', () => {
     expect(ws.getCell('A6').value).toBe('▲ ₹5,00,000 (12.50%) vs Oct-26');
     expect(ws.getCell('C6').value).toBe('Same as last month');
     expect(ws.getCell('E5').value).toBe(0.578);
-    expect(ws.getCell('E5').numFmt).toBe('0.00%');
     expect(ws.getCell('E6').value).toBe('▼ 7.20 pts vs Oct-26');
     expect(ws.getCell('J4').value).toBe('1 decision needed');
     expect(ws.getCell('J5').value).toBe('Reprice Advisory.');
 
-    // The three sections, in order, each naming its chart.
+    // The three sections, in order, each naming its view.
     const org = rowOf(ws, 1, 'Organisation level');
-    const clients = rowOf(ws, 1, 'Client level cost');
-    const lines = rowOf(ws, 1, 'Service line revenue');
+    const clients = rowOf(ws, 1, 'Client level');
+    const lines = rowOf(ws, 1, 'Service line level');
     expect(org).toBeLessThan(clients);
     expect(clients).toBeLessThan(lines);
-    expect(ws.getCell(org, 9).value).toBe('Chart: Crypto line');
-    expect(ws.getCell(clients, 9).value).toBe('Chart: Bar graph');
-    expect(ws.getCell(lines, 9).value).toBe('Chart: Donut chart');
+    expect(ws.getCell(org, 9).value).toBe('Chart view: P&L Composition');
+    expect(ws.getCell(clients, 9).value).toBe('Chart view: Cost by Client');
+    expect(ws.getCell(lines, 9).value).toBe('Chart view: Revenue by Service Line');
 
-    // Organisation P&L: this month, last month, the change and its share.
-    const head = rowOf(ws, 9, 'Statement');
-    expect([10, 11, 12, 13].map((c) => ws.getCell(head, c).value)).toEqual(['Nov-26', 'Oct-26', 'Change', 'Change %']);
-    const rev = rowOf(ws, 9, 'Revenue');
-    expect([10, 11, 12].map((c) => ws.getCell(rev, c).value)).toEqual([4500000, 4000000, 500000]);
-    expect(ws.getCell(rev, 13).value).toBe(0.125);
+    // Organisation P&L: this month and YTD (a dash: this snapshot has no YTD).
+    const head = rowOf(ws, 9, 'Particulars');
+    expect([10, 11].map((c) => ws.getCell(head, c).value)).toEqual(['Nov-26', 'YTD']);
     const pat = rowOf(ws, 9, 'PAT');
-    expect(ws.getCell(pat, 12).value).toBe(270000);
+    expect(ws.getCell(pat, 10).value).toBe(1930000);
+    expect(ws.getCell(pat, 11).value).toBe('–');
 
     // Service lines, with the statement's total.
     const ta = rowOf(ws, 9, 'Talent Acquisition');
-    expect([10, 11, 12, 13].map((c) => ws.getCell(ta, c).value)).toEqual([2500000, 1000000, 1500000, 0.6]);
+    expect([10, 11, 12].map((c) => ws.getCell(ta, c).value)).toEqual([2500000, 1500000, 0.6]);
     expect(ws.getCell(ta + 2, 9).value).toBe('Total');
     expect(ws.getCell(ta + 2, 10).value).toBe(4500000);
+
+    // Each section sheet holds the tables of all four views.
+    const sheet = wb.getWorksheet('Clients')!;
+    for (const t of ['Cost by Client · Client cost analysis', 'Revenue by Client · Client revenue analysis', 'EBITDA by Client · Client EBITDA analysis', 'Client Profitability % · Client profitability']) {
+      expect(rowOf(sheet, 1, t)).toBeGreaterThan(1);
+    }
+    expect(rowOf(wb.getWorksheet('Organisation')!, 1, 'Monthly vs YTD · Monthly vs YTD')).toBeGreaterThan(1);
 
     // Decisions first in the notes.
     const notes = rowOf(ws, 1, 'CFO notes');
     expect([notes + 1, notes + 2].map((r) => ws.getCell(r, 3).value)).toEqual(['Reprice Advisory.', 'Cash is steady.']);
   });
 
-  it('draws each section in the chart kind chosen on screen, in section order', async () => {
+  it('draws each section in the view chosen on screen, in section order', async () => {
     const cases: Array<[MisViews, string[]]> = [
-      [{ org: 'line', clients: 'bar', lines: 'donut' }, ['lineChart', 'barChart', 'doughnutChart']],
-      [{ org: 'bar', clients: 'donut', lines: 'line' }, ['barChart', 'doughnutChart', 'lineChart']],
-      [{ org: 'donut', clients: 'line', lines: 'bar' }, ['doughnutChart', 'lineChart', 'barChart']],
+      [{ org: 'composition', clients: 'cost', lines: 'revenue' }, ['doughnutChart', 'doughnutChart', 'doughnutChart']],
+      [{ org: 'contribution', clients: 'ebitda', lines: 'pct' }, ['lineChart', 'barChart', 'barChart']],
+      [{ org: 'mvy', clients: 'revenue', lines: 'ebitda' }, ['barChart', 'doughnutChart', 'barChart']],
     ];
     for (const [views, kinds] of cases) {
       const bytes = await misReportWorkbook(snap({ clients: withSales }), { views });
       expect(chartKinds(bytes)).toEqual(kinds);
       const files = unzipSync(bytes);
-      // Each chart plots its own hidden columns: P, R and T.
-      expect(strFromU8(files['xl/charts/chart1.xml'])).toContain('&apos;MIS&apos;!$P$2:');
-      expect(strFromU8(files['xl/charts/chart2.xml'])).toContain('&apos;MIS&apos;!$R$2:');
-      expect(strFromU8(files['xl/charts/chart3.xml'])).toContain('&apos;MIS&apos;!$T$2:');
+      // Each chart plots its own hidden columns: R, U and X.
+      expect(strFromU8(files['xl/charts/chart1.xml'])).toContain('&apos;MIS&apos;!$R$2:');
+      expect(strFromU8(files['xl/charts/chart2.xml'])).toContain('&apos;MIS&apos;!$U$2:');
+      expect(strFromU8(files['xl/charts/chart3.xml'])).toContain('&apos;MIS&apos;!$X$2:');
       expect(strFromU8(files['xl/charts/chart1.xml'])).toContain('<c:plotVisOnly val="0"/>');
     }
+    // Monthly vs YTD plots two series, the second from its own column.
+    const mvy = strFromU8(unzipSync(await misReportWorkbook(snap(), { views: { org: 'mvy', clients: 'cost', lines: 'revenue' } }))['xl/charts/chart1.xml']);
+    expect(mvy).toContain('&apos;MIS&apos;!$S$2:');
+    expect(mvy.match(/<c:ser>/g)).toHaveLength(2);
     // Without a choice the dashboard's defaults apply.
-    expect(chartKinds(await misReportWorkbook(snap()))).toEqual(['lineChart', 'barChart', 'doughnutChart']);
+    expect(chartKinds(await misReportWorkbook(snap()))).toEqual(['doughnutChart', 'doughnutChart', 'doughnutChart']);
   });
 
   it('keeps every amount exact, in rupees and paise with Indian grouping, in cells and chart labels', async () => {
@@ -137,7 +150,7 @@ describe('misReportWorkbook', () => {
       statement: { ...s.statement, revenue: 4526384.37, ebitda: 2626384.37, pat: -12345.67 },
       kpis: { ...s.kpis, revenue: 4526384.37 },
     });
-    const bytes = await misReportWorkbook(exactSnap, { views: { org: 'bar', clients: 'bar', lines: 'bar' } });
+    const bytes = await misReportWorkbook(exactSnap, { views: { org: 'contribution', clients: 'cost', lines: 'ebitda' } });
     const ws = (await open(bytes)).getWorksheet('MIS')!;
     expect(ws.getCell('A5').value).toBe(4526384.37);
     const rev = rowOf(ws, 9, 'Revenue');
@@ -148,14 +161,14 @@ describe('misReportWorkbook', () => {
     const pat = rowOf(ws, 9, 'PAT');
     expect(ws.getCell(pat, 10).value).toBe(-12345.67);
     expect(ws.getCell(pat, 10).numFmt).toBe('#,##0.00');
-    // The lines now fall short of the statement's revenue, so a row makes up the difference.
-    const rest = rowOf(ws, 9, 'Not on a service line');
+    // The lines now fall short of the statement's EBITDA, so a row makes up the difference.
+    const rest = rowOf(ws, 9, 'Unallocated corporate OH / not on a line');
     expect(ws.getCell(rest, 10).value).toBe(26384.37);
     const chart = strFromU8(unzipSync(bytes)['xl/charts/chart1.xml']);
     expect(chart).toContain('<c:v>4526384.37</c:v>');
     expect(chart).toContain('formatCode="[&gt;=10000000]##\\,##\\,##\\,##0.00;[&gt;=100000]##\\,##\\,##0.00;#,##0.00"');
-    // The negative PAT bar gets its own label format, so its minus sign shows.
-    expect(chart).toMatch(/<c:dLbl><c:idx val="5"\/><c:numFmt formatCode="#,##0.00"/);
+    // The negative PAT point gets its own label format, so its minus sign shows.
+    expect(chart).toMatch(/<c:dLbl><c:idx val="7"\/><c:numFmt formatCode="#,##0.00"/);
     expect(chart).not.toContain('0.0"');
   });
 
@@ -167,44 +180,35 @@ describe('misReportWorkbook', () => {
     expect(moneyFormat(-99.5)).toBe('#,##0.00');
   });
 
-  it('shows client revenue with every client and a total, or client cost without a sales file', async () => {
-    const ws = (await open(await misReportWorkbook(snap({ clients: withSales })))).getWorksheet('MIS')!;
-    const sec = rowOf(ws, 1, 'Client level revenue');
+  it('shows client EBITDA with every client, the costs no client carries and the firm total', async () => {
+    const ws = (await open(await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'composition', clients: 'ebitda', lines: 'revenue' } }))).getWorksheet('MIS')!;
     const head = rowOf(ws, 9, 'Client');
-    expect(head).toBeGreaterThan(sec);
-    expect([9, 10, 11, 12, 13].map((c) => ws.getCell(head, c).value)).toEqual(['Client', 'Revenue', 'Hours', 'Staff cost', 'Margin']);
+    expect([9, 10, 11, 12, 13].map((c) => ws.getCell(head, c).value)).toEqual(['Client', 'Revenue', 'Staff cost', 'EBITDA Nov-26', 'EBITDA YTD']);
     expect(ws.getCell(head + 1, 10).value).toBe(900000.37);
     expect(ws.getCell(head + 7, 9).value).toBe('Client 7');
-    expect(ws.getCell(head + 8, 9).value).toBe('Total');
-    expect(ws.getCell(head + 8, 11).value).toBe(584.5);
-
-    const cost = (await open(await misReportWorkbook(snap({ clients: { ...withSales, source: null, rows: withSales.rows.map((r) => ({ ...r, revenue: null, margin: null })) } })))).getWorksheet('MIS')!;
-    const h = rowOf(cost, 9, 'Client');
-    expect(rowOf(cost, 1, 'Client level cost')).toBeLessThan(h);
-    expect([9, 10, 11, 12, 13].map((c) => cost.getCell(h, c).value)).toEqual(['Client', 'Hours', 'Staff cost', null, null]);
-    expect(cost.getCell(h + 1, 11).value).toBe(300000);
+    const total = rowOf(ws, 9, 'Total = firm EBITDA');
+    expect(ws.getCell(total, 12).value).toBe(2600000);
   });
 
-  it('writes a line instead of a chart when there are no client figures', async () => {
+  it('says what to upload instead of drawing a client view it has no figures for', async () => {
     const bytes = await misReportWorkbook(snap({ salary: null, clients: null }));
     const ws = (await open(bytes)).getWorksheet('MIS')!;
-    const sec = rowOf(ws, 1, 'Client level cost');
-    expect(ws.getCell(sec + 2, 1).value).toBe('No client figures this month');
-    expect(ws.getCell(sec, 9).value).toBeNull();
-    expect(chartKinds(bytes)).toEqual(['lineChart', 'doughnutChart']);
+    const sec = rowOf(ws, 1, 'Client level');
+    expect(String(ws.getCell(sec + 2, 1).value)).toMatch(/entomo timesheet/);
+    expect(chartKinds(bytes)).toEqual(['doughnutChart', 'doughnutChart']);
   });
 
   it('adds Salary detail only when given the split, and handles a quiet month', async () => {
     expect((await open(await misReportWorkbook(snap()))).getWorksheet('Salary detail')).toBeUndefined();
     const splits: SalarySplit[] = [{ employeeId: 'e1', name: 'Person One', serviceLineId: 'ta', gross: 6000, timesheetHours: 10, bookedHours: 10, costPerHour: 600, cost: { 'Client One': 6000 }, unallocated: 0, flags: [] }];
     const wb = await open(await misReportWorkbook(snap(), { splits, lineName: () => 'Talent Acquisition' }));
-    expect(wb.worksheets.map((w) => w.name)).toEqual(['MIS', 'Salary detail']);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['MIS', 'Organisation', 'Clients', 'Service lines', 'Salary detail']);
     expect(wb.getWorksheet('Salary detail')!.getCell('A2').value).toBe('Person One');
     const quiet = await open(await misReportWorkbook(snap({ notes: [], salary: null, previousPnl: null, kpis: { ...snap().kpis, previous: null } } as Partial<MisSnapshot>)));
     const ws = quiet.getWorksheet('MIS')!;
     expect(ws.getCell('J4').value).toBe('No decisions needed');
     expect(ws.getCell('A6').value).toBe('No earlier month');
-    expect(ws.getCell(rowOf(ws, 9, 'Revenue'), 11).value).toBe('–');
+    expect(ws.getCell(rowOf(ws, 9, 'Revenue'), 11).value).toBe('–'); // No YTD on this snapshot.
   });
 
   it('names the file after the firm and month', () => {

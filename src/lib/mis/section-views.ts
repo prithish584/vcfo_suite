@@ -1,0 +1,444 @@
+import { partyKey } from './clients';
+import { monthLabel } from './format';
+import type { ClientRow, MisSnapshot, OrgPnl } from './model';
+import { clientRows, hasClientRevenue, orgPnl, orgSteps, type ChartItem, type ProfitStep } from './sections';
+import { SECTION_TITLES, viewLabel, type ClientView, type LineView, type MisSectionKey, type MisViews, type OrgView } from './views';
+import type { MisYtd } from './ytd';
+
+/**
+ * MIS — what each of the twelve section views draws (owner, 2 Dec 2026, the seniors' reference):
+ * one chart and the table under it, with this month and the year to date. The dashboard, the
+ * Expand page, the Excel report and the PDF all render this one model, so they always agree. Pure.
+ *
+ * A view changes the chart and the table, never the figures: every number comes from the snapshot,
+ * and every table's rows add up to its total exactly. Where part of a total belongs to no client or
+ * no service line, the table says so in its own row rather than leaving a gap.
+ *
+ * Client EBITDA is the client's revenue less its staff cost from the entomo split (owner's option B,
+ * 2 Dec 2026). Other direct costs and overheads are not spread over clients; they sit in one
+ * "Costs and overheads not charged to clients" row, so the column adds up to the firm's EBITDA.
+ * The owner may change this rule later; it lives in `clientEbitdaTable` alone.
+ */
+
+export type CellFormat = 'money' | 'pct' | 'hours' | 'text';
+export type TableCell = { value: number | string | null; format: CellFormat };
+export type TableRow = { cells: TableCell[]; kind?: 'total' | 'subtotal' | 'rest' };
+
+export type ViewChart =
+  | { kind: 'donut'; items: ChartItem[]; centreLabel: string; centre: number }
+  | { kind: 'bar'; items: ChartItem[]; format: 'money' | 'pct' }
+  | { kind: 'line'; steps: ProfitStep[] }
+  | { kind: 'pair'; items: Array<{ label: string; a: number; b: number }>; aLabel: string; bLabel: string };
+
+export type SectionModel = {
+  section: MisSectionKey;
+  view: string;
+  title: string;
+  viewLabel: string;
+  /** The chart's heading, e.g. "Staff cost by client". */
+  chartTitle: string;
+  chart: ViewChart;
+  /** The table's heading, e.g. "Client cost analysis". */
+  tableTitle: string;
+  head: string[];
+  rows: TableRow[];
+  /** A line under the table: how a figure is worked out, or what YTD leaves out. */
+  note: string | null;
+  /** Set when the view cannot be drawn this month, with what to upload. The chart and rows are then empty. */
+  empty: string | null;
+};
+
+const money = (value: number | null | undefined): TableCell => ({ value: value ?? null, format: 'money' });
+const ratio = (value: number | null | undefined): TableCell => ({ value: value ?? null, format: 'pct' });
+const text = (value: string): TableCell => ({ value, format: 'text' });
+const hrs = (value: number | null | undefined): TableCell => ({ value: value ?? null, format: 'hours' });
+const div = (a: number | null | undefined, b: number | null | undefined): number | null => (a === null || a === undefined || !b ? null : a / b);
+const isSome = (v: number): boolean => Math.abs(v) >= 0.5;
+
+/** The column headings for this month and YTD: "Nov-26" and "YTD Apr–Nov". */
+export function periodLabels(snap: MisSnapshot): { month: string; ytd: string } {
+  const from = snap.ytd?.from ?? null;
+  return { month: monthLabel(snap.month), ytd: from ? `YTD ${monthLabel(from).slice(0, 3)}–${monthLabel(snap.month).slice(0, 3)}` : 'YTD' };
+}
+
+/** "YTD adds Apr-26 to Nov-26; Jun-26 has no figures yet." — null when every month is in. */
+export function ytdNote(ytd: MisYtd | null | undefined): string | null {
+  if (!ytd) return 'YTD is not available for this version.';
+  if (!ytd.missing.length) return null;
+  return `YTD excludes ${ytd.missing.map(monthLabel).join(', ')}: no figures uploaded yet.`;
+}
+
+/** At most `top` chart items; the rest are added up as "Others". Order is kept, so colours match the table. */
+function capItems(items: ChartItem[], top: number): ChartItem[] {
+  if (items.length <= top) return items;
+  const rest = items.slice(top - 1).reduce((t, i) => t + i.value, 0);
+  return [...items.slice(0, top - 1), { label: `Others (${items.length - top + 1})`, value: rest }];
+}
+
+function base(snap: MisSnapshot, section: MisSectionKey, view: string): Pick<SectionModel, 'section' | 'view' | 'title' | 'viewLabel' | 'note' | 'empty'> {
+  return { section, view, title: SECTION_TITLES[section], viewLabel: viewLabel(section, view), note: ytdNote(snap.ytd), empty: null };
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* 1. Organisation level                                                                       */
+/* ------------------------------------------------------------------------------------------ */
+
+const PNL: Array<{ key: keyof OrgPnl; label: string; kind?: TableRow['kind'] }> = [
+  { key: 'revenue', label: 'Revenue' },
+  { key: 'direct', label: 'Direct costs' },
+  { key: 'overheads', label: 'Overheads' },
+  { key: 'ebitda', label: 'EBITDA', kind: 'subtotal' },
+  { key: 'otherIncome', label: 'Other income' },
+  { key: 'depInt', label: 'Depreciation + Interest' },
+  { key: 'tax', label: 'Tax' },
+  { key: 'pat', label: 'PAT', kind: 'total' },
+];
+
+export function orgView(snap: MisSnapshot, view: OrgView): SectionModel {
+  const p = periodLabels(snap);
+  const s = snap.statement;
+  const now = orgPnl(s);
+  const ytd = snap.ytd ?? null;
+  const b = base(snap, 'org', view);
+
+  if (view === 'cost') {
+    const own = s.heads.filter((h) => (h.type === 'direct' || h.type === 'overhead') && isSome(h.amount)).sort((x, y) => y.amount - x.amount);
+    const ytdHeads = new Map((ytd?.heads ?? []).map((h) => [h.headId, h.amount]));
+    // Heads with a YTD figure but nothing this month still belong in the table.
+    const extra = (ytd?.heads ?? []).filter((h) => !own.some((o) => o.headId === h.headId) && isSome(h.amount));
+    const total = now.direct + now.overheads;
+    const rows: TableRow[] = [...own, ...extra.map((h) => ({ ...h, amount: 0 }))].map((h) => ({
+      cells: [text(h.name), text(h.type === 'direct' ? 'Direct' : 'Overhead'), money(h.amount), ratio(div(h.amount, s.revenue)), money(ytd ? (ytdHeads.get(h.headId) ?? 0) : null)],
+    }));
+    // Costs booked straight to a line with no head of their own (rare) keep the total exact.
+    const rest = total - own.reduce((t, h) => t + h.amount, 0);
+    const restYtd = ytd ? ytd.pnl.direct + ytd.pnl.overheads - (ytd.heads ?? []).reduce((t, h) => t + h.amount, 0) : null;
+    if (isSome(rest) || (restYtd !== null && isSome(restYtd))) rows.push({ kind: 'rest', cells: [text('Other costs'), text(''), money(rest), ratio(div(rest, s.revenue)), money(restYtd)] });
+    rows.push({ kind: 'total', cells: [text('Total costs'), text(''), money(total), ratio(div(total, s.revenue)), money(ytd ? ytd.pnl.direct + ytd.pnl.overheads : null)] });
+    return {
+      ...b,
+      chartTitle: 'Where the costs went',
+      chart: { kind: 'donut', items: capItems(own.map((h) => ({ label: h.name, value: h.amount })), 7), centreLabel: 'Total costs', centre: total },
+      tableTitle: 'Cost structure',
+      head: ['Cost head', 'Type', p.month, '% of revenue', p.ytd],
+      rows,
+    };
+  }
+
+  if (view === 'contribution') {
+    const steps = orgSteps(s);
+    const ytdSteps: number[] | null = ytd
+      ? [ytd.pnl.revenue, -ytd.pnl.direct, -ytd.pnl.overheads, ytd.pnl.ebitda, ytd.pnl.otherIncome, -ytd.pnl.depInt, -ytd.pnl.tax, ytd.pnl.pat]
+      : null;
+    return {
+      ...b,
+      chartTitle: 'Revenue to profit',
+      chart: { kind: 'line', steps },
+      tableTitle: 'Profit contribution',
+      head: ['Step', p.month, p.ytd],
+      rows: steps.map((st, i) => ({
+        kind: st.label === 'PAT' ? 'total' : st.kind === 'total' && i > 0 ? 'subtotal' : undefined,
+        cells: [text(st.label), money(st.value), money(ytdSteps ? ytdSteps[i] : null)],
+      })),
+    };
+  }
+
+  if (view === 'mvy') {
+    const n = ytd?.months.length ?? 0;
+    const avg = (v: number | undefined) => (ytd && n ? v! / n : null);
+    const measures: Array<{ label: string; key: 'revenue' | 'ebitda' | 'pat' }> = [
+      { label: 'Revenue', key: 'revenue' },
+      { label: 'EBITDA', key: 'ebitda' },
+      { label: 'PAT', key: 'pat' },
+    ];
+    const rows: TableRow[] = measures.map((m) => ({ cells: [text(m.label), money(now[m.key]), money(avg(ytd?.pnl[m.key])), money(ytd ? ytd.pnl[m.key] : null)] }));
+    rows.push({ cells: [text('EBITDA %'), ratio(s.ebitdaPct), ratio(ytd?.ebitdaPct ?? null), ratio(ytd?.ebitdaPct ?? null)] });
+    return {
+      ...b,
+      chartTitle: n ? `${p.month} against the average month of the year (${n} month${n === 1 ? '' : 's'})` : `${p.month} against the year`,
+      chart: { kind: 'pair', aLabel: p.month, bLabel: 'YTD monthly average', items: measures.map((m) => ({ label: m.label, a: now[m.key], b: avg(ytd?.pnl[m.key]) ?? 0 })) },
+      tableTitle: 'Monthly vs YTD',
+      head: ['Measure', p.month, 'YTD avg / month', p.ytd],
+      rows,
+    };
+  }
+
+  // P&L composition: where each rupee of revenue went.
+  return {
+    ...b,
+    chartTitle: 'Where the revenue went',
+    chart: {
+      kind: 'donut',
+      items: [
+        { label: 'Direct costs', value: now.direct },
+        { label: 'Overheads', value: now.overheads },
+        { label: 'EBITDA', value: now.ebitda },
+      ],
+      centreLabel: 'Total revenue',
+      centre: now.revenue,
+    },
+    tableTitle: 'Organisation P&L summary',
+    head: ['Particulars', p.month, p.ytd],
+    rows: PNL.map((r) => ({ kind: r.kind, cells: [text(r.label), money(now[r.key]), money(ytd ? ytd.pnl[r.key] : null)] })),
+  };
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* 2. Client level                                                                             */
+/* ------------------------------------------------------------------------------------------ */
+
+type ClientPair = { name: string; now: ClientRow | null; ytd: ClientRow | null };
+
+/**
+ * This month's clients in the order the client section uses everywhere (highest revenue first, or
+ * highest staff cost without a sales file), then clients seen only earlier in the year. The order
+ * is the same in every view, so a client keeps its colour.
+ */
+function clientPairs(snap: MisSnapshot): ClientPair[] {
+  const rows = clientRows(snap);
+  const key = (name: string) => partyKey(name) || name.trim().toLowerCase();
+  const ytdRows = snap.ytd?.clients ?? [];
+  const ytdBy = new Map(ytdRows.map((r) => [key(r.customer), r]));
+  const out: ClientPair[] = rows.map((r) => ({ name: r.customer, now: r, ytd: ytdBy.get(key(r.customer)) ?? null }));
+  const seen = new Set(rows.map((r) => key(r.customer)));
+  for (const r of ytdRows) if (!seen.has(key(r.customer))) out.push({ name: r.customer, now: null, ytd: r });
+  return out;
+}
+
+const NEEDS_SALES = 'Upload the month’s sales file (Upload data ▸ Client revenue) to see revenue by client.';
+const NEEDS_TIMESHEET = 'Upload the entomo timesheet (Upload data ▸ Timesheet) to see staff cost by client.';
+
+export function clientView(snap: MisSnapshot, view: ClientView): SectionModel {
+  const p = periodLabels(snap);
+  const b = base(snap, 'clients', view);
+  const pairs = clientPairs(snap);
+  const ytdOn = Boolean(snap.ytd);
+  const revenueNow = hasClientRevenue(snap);
+  const sum = (f: (x: ClientPair) => number | null | undefined) => pairs.reduce((t, x) => t + (f(x) ?? 0), 0);
+  const blank = (title: string, why: string): SectionModel => ({
+    ...b,
+    chartTitle: title,
+    chart: { kind: 'bar', items: [], format: 'money' },
+    tableTitle: title,
+    head: [],
+    rows: [],
+    empty: why,
+  });
+
+  if (view === 'cost') {
+    const withCost = pairs.filter((x) => (x.now?.cost ?? null) !== null || (x.ytd?.cost ?? null) !== null);
+    if (!withCost.length) return blank('Client cost analysis', NEEDS_TIMESHEET);
+    const items = withCost.filter((x) => (x.now?.cost ?? 0) > 0.5).map((x) => ({ label: x.name, value: x.now!.cost! }));
+    const ordered = [...items].sort((a, c) => c.value - a.value);
+    return {
+      ...b,
+      chartTitle: 'Staff cost by client',
+      chart: { kind: 'donut', items: capItems(ordered, 8), centreLabel: 'Total staff cost', centre: sum((x) => x.now?.cost) },
+      tableTitle: 'Client cost analysis',
+      head: ['Client', 'Hours', `Staff cost ${p.month}`, `Staff cost ${p.ytd}`],
+      rows: [
+        ...[...withCost]
+          .sort((a, c) => (c.now?.cost ?? 0) - (a.now?.cost ?? 0))
+          .map((x) => ({ cells: [text(x.name), hrs(x.now?.hours ?? null), money(x.now?.cost ?? null), money(ytdOn ? (x.ytd?.cost ?? 0) : null)] })),
+        {
+          kind: 'total',
+          cells: [text('Total'), hrs(Math.round(sum((x) => x.now?.hours) * 100) / 100), money(sum((x) => x.now?.cost)), money(ytdOn ? sum((x) => x.ytd?.cost) : null)],
+        },
+      ],
+      note: [ytdNote(snap.ytd), 'Staff cost is each person’s salary split by their timesheet hours on the client. Internal and pre-sales time is not a client.'].filter(Boolean).join(' '),
+    };
+  }
+
+  if (!revenueNow) return blank(view === 'revenue' ? 'Revenue by client' : view === 'ebitda' ? 'EBITDA by client' : 'Client profitability', NEEDS_SALES);
+  const firmRevenue = snap.statement.revenue;
+  const firmYtd = snap.ytd?.pnl ?? null;
+  const withRevenue = pairs.filter((x) => (x.now?.revenue ?? null) !== null || (x.ytd?.revenue ?? null) !== null || (x.now?.cost ?? 0) > 0);
+
+  if (view === 'revenue') {
+    const ordered = withRevenue.filter((x) => (x.now?.revenue ?? null) !== null || (x.ytd?.revenue ?? null) !== null);
+    const clientsNow = sum((x) => x.now?.revenue);
+    const clientsYtd = sum((x) => x.ytd?.revenue);
+    const rows: TableRow[] = ordered.map((x) => ({ cells: [text(x.name), money(x.now?.revenue ?? 0), ratio(div(x.now?.revenue ?? 0, firmRevenue)), money(ytdOn ? (x.ytd?.revenue ?? 0) : null)] }));
+    const restNow = firmRevenue - clientsNow;
+    const restYtd = firmYtd ? firmYtd.revenue - clientsYtd : null;
+    if (isSome(restNow) || (restYtd !== null && isSome(restYtd))) rows.push({ kind: 'rest', cells: [text('Revenue not in the sales file'), money(restNow), ratio(div(restNow, firmRevenue)), money(restYtd)] });
+    rows.push({ kind: 'total', cells: [text('Total revenue'), money(firmRevenue), ratio(firmRevenue ? 1 : null), money(firmYtd?.revenue ?? null)] });
+    return {
+      ...b,
+      chartTitle: 'Revenue by client',
+      chart: { kind: 'donut', items: capItems(ordered.filter((x) => (x.now?.revenue ?? 0) > 0.5).map((x) => ({ label: x.name, value: x.now!.revenue! })), 8), centreLabel: 'Total revenue', centre: clientsNow },
+      tableTitle: 'Client revenue analysis',
+      head: ['Client', `Revenue ${p.month}`, 'Share', `Revenue ${p.ytd}`],
+      rows,
+    };
+  }
+
+  const ebitdaOf = (r: ClientRow | null) => (r ? (r.revenue ?? 0) - (r.cost ?? 0) : 0);
+  if (view === 'ebitda') return clientEbitdaTable(snap, b, withRevenue, ebitdaOf, p);
+
+  // Profitability %: client EBITDA ÷ client revenue.
+  const rows: TableRow[] = withRevenue.map((x) => ({ cells: [text(x.name), ratio(div(ebitdaOf(x.now), x.now?.revenue)), ratio(ytdOn ? div(ebitdaOf(x.ytd), x.ytd?.revenue) : null)] }));
+  rows.push({ kind: 'total', cells: [text('Firm (after all costs)'), ratio(snap.statement.ebitdaPct), ratio(snap.ytd?.ebitdaPct ?? null)] });
+  return {
+    ...b,
+    chartTitle: 'EBITDA margin by client',
+    chart: {
+      kind: 'bar',
+      format: 'pct',
+      items: withRevenue.filter((x) => (x.now?.revenue ?? 0) > 0.5).map((x) => ({ label: x.name, value: ebitdaOf(x.now) / x.now!.revenue! })),
+    },
+    tableTitle: 'Client profitability',
+    head: ['Client', `Margin ${p.month}`, `Margin ${p.ytd}`],
+    rows,
+    note: [ytdNote(snap.ytd), 'Client margin = (revenue − staff cost) ÷ revenue, before other costs and overheads; the firm row is after them.'].filter(Boolean).join(' '),
+  };
+}
+
+/** EBITDA by client: revenue − staff cost, with the costs no client carries in their own row (option B). */
+function clientEbitdaTable(
+  snap: MisSnapshot,
+  b: ReturnType<typeof base>,
+  pairs: ClientPair[],
+  ebitdaOf: (r: ClientRow | null) => number,
+  p: { month: string; ytd: string },
+): SectionModel {
+  const s = snap.statement;
+  const ytd = snap.ytd ?? null;
+  const sum = (f: (x: ClientPair) => number | null | undefined) => pairs.reduce((t, x) => t + (f(x) ?? 0), 0);
+  const rows: TableRow[] = pairs.map((x) => ({
+    cells: [text(x.name), money(x.now?.revenue ?? 0), money(x.now?.cost ?? 0), money(ebitdaOf(x.now)), money(ytd ? ebitdaOf(x.ytd) : null)],
+  }));
+  // Revenue in the trial balance that the sales file did not name, and every cost no client carries.
+  const revRest = s.revenue - sum((x) => x.now?.revenue);
+  const revRestYtd = ytd ? ytd.pnl.revenue - sum((x) => x.ytd?.revenue) : null;
+  if (isSome(revRest) || (revRestYtd !== null && isSome(revRestYtd))) rows.push({ kind: 'rest', cells: [text('Revenue not in the sales file'), money(revRest), money(0), money(revRest), money(revRestYtd)] });
+  const costRest = s.direct + s.directOverheads + s.corporateOverheads - sum((x) => x.now?.cost);
+  const costRestYtd = ytd ? ytd.pnl.direct + ytd.pnl.overheads - sum((x) => x.ytd?.cost) : null;
+  rows.push({ kind: 'rest', cells: [text('Costs and overheads not charged to clients'), money(0), money(costRest), money(-costRest), money(costRestYtd === null ? null : -costRestYtd)] });
+  rows.push({ kind: 'total', cells: [text('Total = firm EBITDA'), money(s.revenue), money(s.revenue - s.ebitda), money(s.ebitda), money(ytd?.pnl.ebitda ?? null)] });
+  const items = pairs.filter((x) => x.now && (x.now.revenue !== null || (x.now.cost ?? 0) > 0)).map((x) => ({ label: x.name, value: ebitdaOf(x.now) }));
+  return {
+    ...b,
+    chartTitle: 'EBITDA by client',
+    chart: { kind: 'bar', format: 'money', items: [...capItems(items, 10), { label: 'Not charged to clients', value: -costRest }] },
+    tableTitle: 'Client EBITDA analysis',
+    head: ['Client', 'Revenue', 'Staff cost', `EBITDA ${p.month}`, `EBITDA ${p.ytd}`],
+    rows,
+    note: [
+      ytdNote(snap.ytd),
+      'Client EBITDA = client revenue − staff cost from the entomo split. Other direct costs and overheads are not spread over clients; they sit in their own row, so the column adds up to the firm’s EBITDA.',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  };
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* 3. Service line level                                                                       */
+/* ------------------------------------------------------------------------------------------ */
+
+type LinePair = { id: string; name: string; revenue: number; cost: number; ebitda: number; yRevenue: number | null; yCost: number | null; yEbitda: number | null };
+
+function linePairs(snap: MisSnapshot): LinePair[] {
+  const ytd = snap.ytd ?? null;
+  const ytdBy = new Map((ytd?.lines ?? []).map((l) => [l.serviceLineId, l]));
+  const order = new Map(snap.serviceLines.map((l) => [l.id, l.sort]));
+  const cost = (l: { direct: number; directOverheads: number; allocatedOverheads: number }) => l.direct + l.directOverheads + l.allocatedOverheads;
+  const ids = [...new Set([...snap.statement.lines.map((l) => l.serviceLineId), ...(ytd?.lines ?? []).map((l) => l.serviceLineId)])];
+  return ids
+    .map((id) => {
+      const n = snap.statement.lines.find((l) => l.serviceLineId === id);
+      const y = ytdBy.get(id);
+      return {
+        id,
+        name: n?.name ?? y?.name ?? id,
+        revenue: n?.revenue ?? 0,
+        cost: n ? cost(n) : 0,
+        ebitda: n?.ebitda ?? 0,
+        yRevenue: ytd ? (y?.revenue ?? 0) : null,
+        yCost: ytd ? (y ? cost(y) : 0) : null,
+        yEbitda: ytd ? (y?.ebitda ?? 0) : null,
+      };
+    })
+    .sort((a, b) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999));
+}
+
+export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
+  const p = periodLabels(snap);
+  const s = snap.statement;
+  const ytd = snap.ytd ?? null;
+  const b = base(snap, 'lines', view);
+  const lines = linePairs(snap);
+  const sum = (f: (l: LinePair) => number | null) => lines.reduce((t, l) => t + (f(l) ?? 0), 0);
+  const firm = { revenue: s.revenue, cost: s.revenue - s.ebitda, ebitda: s.ebitda };
+  const firmY = ytd ? { revenue: ytd.pnl.revenue, cost: ytd.pnl.revenue - ytd.pnl.ebitda, ebitda: ytd.pnl.ebitda } : null;
+  // Revenue or cost no line carries (corporate OH not yet allocated, ledgers mapped to no line).
+  const rest = { revenue: firm.revenue - sum((l) => l.revenue), cost: firm.cost - sum((l) => l.cost) };
+  const restY = firmY ? { revenue: firmY.revenue - sum((l) => l.yRevenue), cost: firmY.cost - sum((l) => l.yCost) } : null;
+  const hasRest = isSome(rest.revenue) || isSome(rest.cost) || Boolean(restY && (isSome(restY.revenue) || isSome(restY.cost)));
+  const restName = 'Unallocated corporate OH / not on a line';
+
+  if (view === 'ebitda') {
+    const rows: TableRow[] = lines.map((l) => ({ cells: [text(l.name), money(l.ebitda), ratio(div(l.ebitda, firm.ebitda)), money(l.yEbitda)] }));
+    if (hasRest) rows.push({ kind: 'rest', cells: [text(restName), money(rest.revenue - rest.cost), ratio(div(rest.revenue - rest.cost, firm.ebitda)), money(restY ? restY.revenue - restY.cost : null)] });
+    rows.push({ kind: 'total', cells: [text('Total'), money(firm.ebitda), ratio(firm.ebitda ? 1 : null), money(firmY?.ebitda ?? null)] });
+    const items = lines.map((l) => ({ label: l.name, value: l.ebitda }));
+    if (hasRest && isSome(rest.revenue - rest.cost)) items.push({ label: 'Unallocated', value: rest.revenue - rest.cost });
+    return { ...b, chartTitle: 'EBITDA by service line', chart: { kind: 'bar', format: 'money', items }, tableTitle: 'Service line EBITDA', head: ['Service line', `EBITDA ${p.month}`, 'Share', `EBITDA ${p.ytd}`], rows };
+  }
+
+  if (view === 'pct') {
+    const rows: TableRow[] = lines.map((l) => ({ cells: [text(l.name), ratio(div(l.ebitda, l.revenue)), ratio(div(l.yEbitda, l.yRevenue))] }));
+    rows.push({ kind: 'total', cells: [text('Firm (after all costs)'), ratio(s.ebitdaPct), ratio(ytd?.ebitdaPct ?? null)] });
+    return {
+      ...b,
+      chartTitle: 'EBITDA margin by service line',
+      chart: { kind: 'bar', format: 'pct', items: lines.filter((l) => isSome(l.revenue)).map((l) => ({ label: l.name, value: l.ebitda / l.revenue })) },
+      tableTitle: 'Service line profitability',
+      head: ['Service line', `Margin ${p.month}`, `Margin ${p.ytd}`],
+      rows,
+      note: [ytdNote(snap.ytd), hasRest ? 'Line margins are before the unallocated corporate overhead; the firm row is after it.' : null].filter(Boolean).join(' ') || null,
+    };
+  }
+
+  if (view === 'cost') {
+    const rows: TableRow[] = lines.map((l) => ({ cells: [text(l.name), money(l.cost), ratio(div(l.cost, firm.cost)), money(l.yCost)] }));
+    if (hasRest) rows.push({ kind: 'rest', cells: [text(restName), money(rest.cost), ratio(div(rest.cost, firm.cost)), money(restY?.cost ?? null)] });
+    rows.push({ kind: 'total', cells: [text('Total costs'), money(firm.cost), ratio(firm.cost ? 1 : null), money(firmY?.cost ?? null)] });
+    const items = lines.map((l) => ({ label: l.name, value: l.cost }));
+    if (isSome(rest.cost)) items.push({ label: 'Unallocated', value: rest.cost });
+    return { ...b, chartTitle: 'Cost by service line', chart: { kind: 'donut', items, centreLabel: 'Total costs', centre: firm.cost }, tableTitle: 'Service line cost', head: ['Service line', `Cost ${p.month}`, 'Share', `Cost ${p.ytd}`], rows };
+  }
+
+  // Revenue by service line, with EBITDA and margin beside it for the month and the year.
+  const rows: TableRow[] = lines.map((l) => ({
+    cells: [text(l.name), money(l.revenue), money(l.ebitda), ratio(div(l.ebitda, l.revenue)), money(l.yRevenue), money(l.yEbitda), ratio(div(l.yEbitda, l.yRevenue))],
+  }));
+  if (hasRest)
+    rows.push({
+      kind: 'rest',
+      cells: [text(restName), money(rest.revenue), money(rest.revenue - rest.cost), ratio(null), money(restY?.revenue ?? null), money(restY ? restY.revenue - restY.cost : null), ratio(null)],
+    });
+  rows.push({ kind: 'total', cells: [text('Total'), money(firm.revenue), money(firm.ebitda), ratio(s.ebitdaPct), money(firmY?.revenue ?? null), money(firmY?.ebitda ?? null), ratio(ytd?.ebitdaPct ?? null)] });
+  return {
+    ...b,
+    chartTitle: 'Revenue by service line',
+    chart: { kind: 'donut', items: lines.map((l) => ({ label: l.name, value: l.revenue })), centreLabel: 'Total revenue', centre: firm.revenue },
+    tableTitle: 'Service line financial analysis',
+    head: ['Service line', 'Revenue', 'EBITDA', 'Margin', `Revenue ${p.ytd}`, `EBITDA ${p.ytd}`, `Margin ${p.ytd}`],
+    rows,
+  };
+}
+
+/* ------------------------------------------------------------------------------------------ */
+
+export function sectionView(snap: MisSnapshot, section: MisSectionKey, view: string): SectionModel {
+  if (section === 'org') return orgView(snap, view as OrgView);
+  if (section === 'clients') return clientView(snap, view as ClientView);
+  return lineView(snap, view as LineView);
+}
+
+/** The three sections in the views chosen. */
+export function sectionViews(snap: MisSnapshot, views: MisViews): SectionModel[] {
+  return [orgView(snap, views.org), clientView(snap, views.clients), lineView(snap, views.lines)];
+}

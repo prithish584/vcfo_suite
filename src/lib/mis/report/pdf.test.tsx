@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { MisSnapshot } from '../model';
-import type { MisChartKind } from '../views';
+import type { MisViews } from '../views';
 import { misReportPdf, pdfText, reportPdfFileName } from './pdf';
 
 /** The MIS PDF report: one A4 landscape page per the dashboard's three sections, in each chart kind. */
@@ -42,14 +42,20 @@ const isPdf = (b: Uint8Array) => Buffer.from(b.subarray(0, 4)).toString() === '%
 const out = process.env.MIS_PDF_OUT;
 
 describe('misReportPdf', () => {
-  for (const kind of ['bar', 'donut', 'line'] as MisChartKind[]) {
-    it(`draws every section as a ${kind}`, async () => {
-      const bytes = await misReportPdf(snap(), { views: { org: kind, clients: kind, lines: kind }, versionSeq: 2 });
+  const ALL: MisViews[] = [
+    { org: 'composition', clients: 'cost', lines: 'revenue' },
+    { org: 'cost', clients: 'revenue', lines: 'ebitda' },
+    { org: 'contribution', clients: 'ebitda', lines: 'pct' },
+    { org: 'mvy', clients: 'pct', lines: 'cost' },
+  ];
+  ALL.forEach((views, i) => {
+    it(`draws every section in view set ${i + 1} (${views.org}, ${views.clients}, ${views.lines})`, async () => {
+      const bytes = await misReportPdf(snap(), { views, versionSeq: 2 });
       expect(isPdf(bytes)).toBe(true);
       expect(bytes.length).toBeGreaterThan(2000);
-      if (out) writeFileSync(`${out}/mis-${kind}.pdf`, bytes);
+      if (out) writeFileSync(`${out}/mis-views-${i + 1}.pdf`, bytes);
     }, 30_000);
-  }
+  });
 
   it('renders a month with no clients, no notes and a loss', async () => {
     const loss = snap({
@@ -59,10 +65,10 @@ describe('misReportPdf', () => {
       kpis: { revenue: 100000, ebitda: -50000, ebitdaPct: -0.5, pat: -80000, cashClosing: 5000, previous: null },
     });
     loss.statement = { ...loss.statement, revenue: 100000, ebitda: -50000, ebitdaPct: -0.5, pat: -80000, tax: -10000, unallocatedOverheads: 25000 };
-    for (const kind of ['bar', 'donut', 'line'] as MisChartKind[]) {
-      const bytes = await misReportPdf(loss, { views: { org: kind, clients: kind, lines: kind } });
+    for (const views of ALL) {
+      const bytes = await misReportPdf(loss, { views });
       expect(isPdf(bytes)).toBe(true);
-      if (out && kind === 'line') writeFileSync(`${out}/mis-loss.pdf`, bytes);
+      if (out && views.org === 'contribution') writeFileSync(`${out}/mis-loss.pdf`, bytes);
     }
   }, 30_000);
 

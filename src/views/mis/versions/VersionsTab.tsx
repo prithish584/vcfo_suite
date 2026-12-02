@@ -57,7 +57,7 @@ function VersionDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const snap = v.data?.snapshot;
   return (
     <Modal open onOpenChange={(o) => !o && onClose()} title={v.data ? `v${v.data.seq} as published` : 'Loading'} size="xl">
-      {snap ? <DashboardView snapshot={snap} lineName={(lid) => snap.serviceLines.find((l) => l.id === lid)?.name ?? lid} /> : null}
+      {snap ? <DashboardView snapshot={snap} /> : null}
     </Modal>
   );
 }

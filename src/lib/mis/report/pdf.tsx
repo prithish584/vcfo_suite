@@ -1,26 +1,28 @@
 import 'server-only';
 
-import type { ComponentType, ReactNode } from 'react';
+import type { ComponentType } from 'react';
 import { Circle, Document, G, Line, Page, Path, Rect, StyleSheet, Svg, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { niceTicks, profitLine } from '@/components/charts/chart-math';
 import { PDF_COLORS, PDF_FONTS } from '@/lib/doc-style/spectrum-pdf';
 import { SPECTRUM_HEX } from '@/lib/doc-style/spectrum-tokens';
 import { exact, exactChange, hours, monthLabel, monthLong, pct } from '../format';
 import type { MisSnapshot } from '../model';
-import { clientItems, clientRows, hasClientRevenue, lineItems, orgBars, orgSlices, orgStatementRows, orgSteps, type ChartItem } from '../sections';
-import { DEFAULT_VIEWS, chartKindLabel, type MisChartKind, type MisViews } from '../views';
+import { sectionViews, ytdNote, type SectionModel, type TableCell } from '../section-views';
+import type { ChartItem } from '../sections';
+import { DEFAULT_VIEWS, type MisViews } from '../views';
 import { reportFileName } from './workbook';
 
 /**
  * MIS — the PDF report (owner, 1 Dec 2026: "in export option there should be 2 options, 1 is pdf
- * and another is excel"). One A4 landscape page carries the header band, the five KPI tiles with
- * the change against last month, and the dashboard's three sections side by side as three columns:
- * Organisation level, Client level revenue and Service line revenue. Each column is drawn in the
- * chart the viewer picked on screen (a bar graph, a donut chart or the crypto line) with its table
- * under it. The CFO notes follow and may flow onto a second page.
+ * and another is excel"). A4 landscape: the header band, the five KPI tiles with the change against
+ * last month, then the dashboard's three sections (owner, 2 Dec 2026: Organisation, Client and
+ * Service line level), each in the view the viewer picked on screen. Each section is one
+ * full-width band, the chart on the left and the view's table (this month and YTD) on the right:
+ * exact amounts for the month and the year do not fit in a third of the page. The CFO notes follow.
+ * Sections never split across a page.
  *
- * Every figure comes from `src/lib/mis/sections.ts`, the same functions the dashboard and the Excel
- * report read, and every amount is the exact figure (`exact()`), never rounded to lakhs or crores.
+ * Every figure comes from `src/lib/mis/section-views.ts`, the same model the dashboard and the
+ * Excel report read, and every amount is the exact figure (`exact()`), never rounded to lakhs.
  * The PDF holds no per-person pay: the client section shows only each client's total staff cost.
  *
  * The built-in Helvetica cannot draw "₹" or the true minus sign (the repo ships no TTF of the
@@ -41,8 +43,8 @@ export type PdfOptions = {
 const PAGE_W = 841.89;
 const PAD_X = 24;
 const GAP = 12;
-/** The width of each of the three section columns. */
-const COL_W = Math.floor((PAGE_W - PAD_X * 2 - GAP * 2) / 3);
+/** The width of a section's chart, on the left of its band. */
+const CHART_W = 300;
 const CHART_H = 150;
 
 const DATA = [SPECTRUM_HEX['data-1'], SPECTRUM_HEX['data-2'], SPECTRUM_HEX['data-3'], SPECTRUM_HEX['data-4'], SPECTRUM_HEX['data-5'], SPECTRUM_HEX['data-6']];
@@ -107,7 +109,15 @@ const s = StyleSheet.create({
   tileValue: { fontSize: 11.5, fontFamily: PDF_FONTS.uiBold, marginTop: 2 },
   tileChange: { fontSize: 7, marginTop: 2 },
   cols: { flexDirection: 'row', gap: GAP },
-  col: { width: COL_W, border: `1pt solid ${C.line}`, borderRadius: 3, padding: 7 },
+  col: { width: PAGE_W - PAD_X * 2, border: `1pt solid ${C.line}`, borderRadius: 3, padding: 7, marginBottom: GAP },
+  band: { flexDirection: 'row', gap: GAP },
+  bandChart: { width: CHART_W },
+  bandTable: { flex: 1 },
+  tableTitle: { fontSize: 8, fontFamily: PDF_FONTS.uiBold, marginBottom: 3 },
+  cell: { flex: 1, textAlign: 'right', paddingRight: 2 },
+  rest: { color: C.ink2 },
+  sub2: { backgroundColor: C.headFill, fontFamily: PDF_FONTS.uiBold },
+  noteLine: { fontSize: 6, color: C.inkMuted, marginTop: 3 },
   colHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
   colTitle: { fontSize: 10, fontFamily: PDF_FONTS.uiBold },
   colKind: { marginLeft: 'auto', fontSize: 6.5, color: C.brandText, backgroundColor: C.brandSoft, paddingVertical: 1.5, paddingHorizontal: 4, borderRadius: 2 },
@@ -144,9 +154,9 @@ function Empty({ text }: { text: string }) {
 }
 
 /** Horizontal bars, one per item, with the label at the left and the exact amount at the right. */
-function BarChart({ items }: { items: ChartItem[] }) {
+function BarChart({ items, format = 'money' }: { items: ChartItem[]; format?: 'money' | 'pct' }) {
   if (!items.length) return <Empty text="Nothing to draw this month." />;
-  const w = COL_W - 16;
+  const w = CHART_W - 16;
   const labelW = 62;
   const valueW = 64;
   const area = w - labelW - valueW - 6;
@@ -173,7 +183,7 @@ function BarChart({ items }: { items: ChartItem[] }) {
               </SvgText>
               <Rect x={x} y={y} width={Math.max(width, 0.6)} height={barH} rx={1.2} fill={fill} />
               <SvgText x={w} y={mid} fontSize={6.2} fill={it.value < 0 ? C.danger : C.ink} textAnchor="end">
-                {amt(it.value)}
+                {format === 'pct' ? pct(it.value, 2) : amt(it.value)}
               </SvgText>
             </G>
           );
@@ -221,7 +231,7 @@ function DonutChart({ items, leftOutNote }: { items: ChartItem[]; leftOutNote?: 
           <View key={`${it.label}-${i}`} style={s.legendRow}>
             <View style={[s.swatch, { backgroundColor: DATA[i % DATA.length] }]} />
             <Text style={{ flex: 1 }} hyphenationCallback={noBreak}>
-              {clip(it.label, 14)}
+              {clip(it.label, 26)}
             </Text>
             <Text style={{ width: 56, textAlign: 'right' }}>{amt(it.value)}</Text>
             <Text style={{ width: 20, textAlign: 'right', color: C.inkMuted }}>{pct(it.value / total, 1)}</Text>
@@ -235,11 +245,6 @@ function DonutChart({ items, leftOutNote }: { items: ChartItem[]; leftOutNote?: 
 
 type LinePoint = { label: string; value: number; delta: number; kind: 'total' | 'delta' };
 
-/** The plain items as crypto line points: each point's move is the change from the one before. */
-function itemPoints(items: ChartItem[]): LinePoint[] {
-  return items.map((it, i) => ({ label: it.label, value: it.value, delta: i === 0 ? 0 : it.value - items[i - 1].value, kind: 'delta' }));
-}
-
 /**
  * The crypto line: green where it rises, red where it falls, grey where it stays level, with a
  * running figure (Revenue, EBITDA, PAT) as a hollow point in the brand colour. The axis on the
@@ -247,7 +252,7 @@ function itemPoints(items: ChartItem[]): LinePoint[] {
  */
 function CryptoLine({ points }: { points: LinePoint[] }) {
   if (!points.length) return <Empty text="Nothing to draw this month." />;
-  const w = COL_W - 16;
+  const w = CHART_W - 16;
   const h = CHART_H - 14;
   const pad = { l: 8, r: 50, t: 8, b: 16 };
   const ticks = niceTicks(Math.min(...points.map((p) => p.value)), Math.max(...points.map((p) => p.value)), 4);
@@ -314,117 +319,71 @@ function Key({ colour, text, hollow }: { colour: string; text: string; hollow?: 
 /* Tables                                                                                      */
 /* ------------------------------------------------------------------------------------------ */
 
-type Cell = { text: string; narrow?: boolean; neg?: boolean };
-
-function TableRow({ name, cells, head, total }: { name: string; cells: Cell[]; head?: boolean; total?: boolean }) {
-  return (
-    <View style={[s.row, head ? s.th : {}, total ? s.total : {}]} wrap={false}>
-      <Text style={s.name} hyphenationCallback={noBreak}>
-        {pdfText(name)}
-      </Text>
-      {cells.map((c, i) => (
-        <Text key={i} style={[c.narrow ? s.numNarrow : s.num, c.neg ? s.neg : {}]}>
-          {c.text}
-        </Text>
-      ))}
-    </View>
-  );
-}
-
-const money = (n: number | null | undefined): Cell => ({ text: amt(n), neg: typeof n === 'number' && n < -0.005 });
-
 /* ------------------------------------------------------------------------------------------ */
 /* The three sections                                                                          */
 /* ------------------------------------------------------------------------------------------ */
 
-function Column({ title, kind, children }: { title: string; kind: MisChartKind; children: ReactNode }) {
+function cellText(c: TableCell): string {
+  if (c.format === 'text') return pdfText(String(c.value ?? ''));
+  if (c.value === null) return '–';
+  if (typeof c.value === 'string') return pdfText(c.value);
+  if (c.format === 'pct') return pct(c.value, 2);
+  if (c.format === 'hours') return hours(c.value);
+  return amt(c.value);
+}
+
+/** One section's chart as the view draws it. */
+function ViewChart({ m }: { m: SectionModel }) {
+  const c = m.chart;
+  if (c.kind === 'line') return <CryptoLine points={profitLine(c.steps).points} />;
+  if (c.kind === 'donut') return <DonutChart items={c.items} leftOutNote={c.items.some((i) => i.value <= 0.5) ? 'A figure at or below zero is not a slice; see the table.' : undefined} />;
+  if (c.kind === 'pair') return <BarChart items={c.items.flatMap((i) => [{ label: `${i.label} · ${c.aLabel}`, value: i.a }, { label: `${i.label} · avg`, value: i.b }])} />;
+  return <BarChart items={c.items} format={c.format} />;
+}
+
+/** One section as a band: the chart on the left, the table for the same view on the right. */
+function Section({ m }: { m: SectionModel }) {
   return (
-    <View style={s.col}>
+    <View style={s.col} wrap={false}>
       <View style={s.colHead}>
-        <Text style={s.colTitle}>{title}</Text>
-        <Text style={s.colKind}>{chartKindLabel(kind)}</Text>
+        <Text style={s.colTitle}>{m.title}</Text>
+        <Text style={s.colKind}>{pdfText(m.viewLabel)}</Text>
       </View>
-      {children}
+      {m.empty ? (
+        <Text style={s.empty}>{pdfText(m.empty)}</Text>
+      ) : (
+        <View style={s.band}>
+          <View style={s.bandChart}>
+            <Text style={s.tableTitle}>{pdfText(m.chartTitle)}</Text>
+            <ViewChart m={m} />
+          </View>
+          <View style={s.bandTable}>
+            <Text style={s.tableTitle}>{pdfText(m.tableTitle)}</Text>
+            <View style={[s.row, s.th]}>
+              {m.head.map((h, i) => (
+                <Text key={h} style={i ? s.cell : [s.name, { flex: 1.7 }]} hyphenationCallback={noBreak}>
+                  {pdfText(h)}
+                </Text>
+              ))}
+            </View>
+            {m.rows.map((r, n) => (
+              <View key={n} style={[s.row, r.kind === 'total' ? s.total : {}, r.kind === 'subtotal' ? s.sub2 : {}, r.kind === 'rest' ? s.rest : {}]} wrap={false}>
+                {r.cells.map((c, i) => (
+                  <Text
+                    key={i}
+                    style={[i ? (c.format === 'text' ? [s.cell, { textAlign: 'left' as const }] : s.cell) : [s.name, { flex: 1.7 }], typeof c.value === 'number' && c.value < -0.005 && c.format !== 'text' ? s.neg : {}]}
+                    hyphenationCallback={noBreak}
+                  >
+                    {cellText(c)}
+                  </Text>
+                ))}
+              </View>
+            ))}
+            {m.note ? <Text style={s.noteLine}>{pdfText(m.note)}</Text> : null}
+          </View>
+        </View>
+      )}
     </View>
-  );
-}
-
-function OrgSection({ snap, kind }: { snap: MisSnapshot; kind: MisChartKind }) {
-  const st = snap.statement;
-  const rows = orgStatementRows(snap);
-  const hasBefore = rows.some((r) => r.before !== null);
-  const dropped = st.pat <= 0.5 ? 'A loss is not a slice; see PAT in the table.' : undefined;
-  return (
-    <Column title="Organisation level" kind={kind}>
-      {kind === 'bar' ? <BarChart items={orgBars(st)} /> : kind === 'donut' ? <DonutChart items={orgSlices(st)} leftOutNote={dropped} /> : <CryptoLine points={profitLine(orgSteps(st)).points} />}
-      <TableRow head name="P&L" cells={hasBefore ? [{ text: 'This month' }, { text: 'Last month' }] : [{ text: 'This month' }]} />
-      {rows.map((r) => (
-        <TableRow key={r.label} name={r.label} total={r.total} cells={hasBefore ? [money(r.now), money(r.before)] : [money(r.now)]} />
-      ))}
-    </Column>
-  );
-}
-
-const TOP_CLIENTS = 8;
-
-function ClientSection({ snap, kind }: { snap: MisSnapshot; kind: MisChartKind }) {
-  const revenue = hasClientRevenue(snap);
-  const all = clientRows(snap);
-  const top = all.slice(0, TOP_CLIENTS);
-  const rest = all.slice(TOP_CLIENTS);
-  const sum = (rows: typeof all, f: (r: (typeof all)[number]) => number | null) => rows.reduce((t, r) => t + (f(r) ?? 0), 0);
-  const items = clientItems(snap);
-  const chart = kind === 'bar' || (kind === 'line' && items.length < 2) ? <BarChart items={items} /> : kind === 'donut' ? <DonutChart items={items} /> : <CryptoLine points={itemPoints(items)} />;
-  if (!all.length) {
-    return (
-      <Column title="Client level revenue" kind={kind}>
-        <Empty text="No sales file or timesheet for this month, so there are no client figures." />
-      </Column>
-    );
-  }
-  if (!revenue) {
-    return (
-      <Column title="Client level cost" kind={kind}>
-        {chart}
-        <TableRow head name="Client" cells={[{ text: 'Hours' }, { text: 'Staff cost' }]} />
-        {top.map((r, i) => (
-          <TableRow key={`${r.customer}-${i}`} name={clip(r.customer, 30)} cells={[{ text: hours(r.hours) }, money(r.cost)]} />
-        ))}
-        {rest.length ? <TableRow name={`Others (${rest.length})`} cells={[{ text: hours(sum(rest, (r) => r.hours)) }, money(sum(rest, (r) => r.cost))]} /> : null}
-        <TableRow total name="Total" cells={[{ text: hours(sum(all, (r) => r.hours)) }, money(sum(all, (r) => r.cost))]} />
-        <Text style={{ fontSize: 6, color: C.inkMuted, marginTop: 3 }}>No sales file this month, so clients are shown by staff cost.</Text>
-      </Column>
-    );
-  }
-  const row = (rs: typeof all): Cell[] => [money(sum(rs, (r) => r.revenue)), money(sum(rs, (r) => r.cost)), money(sum(rs, (r) => r.margin))];
-  return (
-    <Column title="Client level revenue" kind={kind}>
-      {chart}
-      <TableRow head name="Client" cells={[{ text: 'Revenue' }, { text: 'Staff cost' }, { text: 'Margin' }]} />
-      {top.map((r, i) => (
-        <TableRow key={`${r.customer}-${i}`} name={clip(r.customer, 15)} cells={[money(r.revenue), money(r.cost), money(r.margin)]} />
-      ))}
-      {rest.length ? <TableRow name={`Others (${rest.length})`} cells={row(rest)} /> : null}
-      <TableRow total name="Total" cells={row(all)} />
-    </Column>
-  );
-}
-
-function LineSection({ snap, kind }: { snap: MisSnapshot; kind: MisChartKind }) {
-  const st = snap.statement;
-  const items = lineItems(snap);
-  const unallocated = st.unallocatedOverheads > 0.5 ? st.unallocatedOverheads : 0;
-  return (
-    <Column title="Service line revenue" kind={kind}>
-      {/* A crypto line needs two figures or more; with one it is drawn as a bar, as on the page. */}
-      {kind === 'bar' || (kind === 'line' && items.length < 2) ? <BarChart items={items} /> : kind === 'donut' ? <DonutChart items={items} /> : <CryptoLine points={itemPoints(items)} />}
-      <TableRow head name="Line" cells={[{ text: 'Revenue' }, { text: 'EBITDA' }, { text: '%', narrow: true }]} />
-      {st.lines.map((l) => (
-        <TableRow key={l.serviceLineId} name={clip(l.name, 24)} cells={[money(l.revenue), money(l.ebitda), { text: pct(l.ebitdaPct, 2), narrow: true }]} />
-      ))}
-      {unallocated ? <TableRow name="Unallocated overheads" cells={[{ text: '' }, money(-unallocated), { text: '', narrow: true }]} /> : null}
-      <TableRow total name="Total" cells={[money(st.revenue), money(st.ebitda), { text: pct(st.ebitdaPct, 2), narrow: true }]} />
-    </Column>
   );
 }
 
@@ -480,7 +439,8 @@ function Notes({ snap }: { snap: MisSnapshot }) {
 
 function MisPdf({ snap, views, versionSeq }: { snap: MisSnapshot; views: MisViews; versionSeq: number | null }) {
   const title = pdfText(`${snap.orgName} · Monthly MIS · ${monthLong(snap.month)}`);
-  const sub = [snap.periodText, versionSeq ? `Version v${versionSeq}` : null, 'All amounts are exact, in rupees'].filter(Boolean).join(' · ');
+  const ytd = snap.ytd ? `YTD ${monthLabel(snap.ytd.from)} to ${monthLabel(snap.ytd.to)}` : null;
+  const sub = [snap.periodText, ytd, versionSeq ? `Version v${versionSeq}` : null, 'All amounts are exact, in rupees', snap.ytd ? ytdNote(snap.ytd) : null].filter(Boolean).join(' · ');
   return (
     <Document title={title} author="SBC · VCFO Suite" creator="VCFO Suite" producer="VCFO Suite">
       <Page size="A4" orientation="landscape" style={s.page}>
@@ -503,11 +463,9 @@ function MisPdf({ snap, views, versionSeq }: { snap: MisSnapshot; views: MisView
             </View>
           ))}
         </View>
-        <View style={s.cols} wrap={false}>
-          <OrgSection snap={snap} kind={views.org} />
-          <ClientSection snap={snap} kind={views.clients} />
-          <LineSection snap={snap} kind={views.lines} />
-        </View>
+        {sectionViews(snap, views).map((m) => (
+          <Section key={m.section} m={m} />
+        ))}
         <Notes snap={snap} />
         <View style={s.footer} fixed>
           <Text>Prepared with VCFO Suite from the published version; the Excel report carries the same figures.</Text>

@@ -1,7 +1,8 @@
 import { mergeClients, type SalesInput } from "./clients";
 import { summariseSalaries, type ColumnSetup } from "./customers";
 import { computeKpis } from "./kpis";
-import { orgPnl } from "./sections";
+import { clientRows, orgPnl } from "./sections";
+import { buildYtd, type YtdPart } from "./ytd";
 import type {
   Check,
   LedgerMap,
@@ -49,6 +50,11 @@ export type DraftInput = {
   columnSetup: ColumnSetup[];
   /** Employee id → last month's hours and cost per hour, for the copied-timesheet and spike flags. */
   previousSalary?: Map<string, PreviousMonth>;
+  /**
+   * The earlier months of the financial year that have figures (published version, else draft), for
+   * YTD. Without it (a draft built only to feed another month's YTD) the snapshot has no YTD.
+   */
+  priorMonths?: YtdPart[];
   /** Last month's published statement, for the KPI deltas. */
   previousStatement: Statement | null;
   tallyNetProfit: number | null;
@@ -184,5 +190,9 @@ export function assembleDraft(input: DraftInput): Draft {
     clients: mergeClients(input.sales ?? null, salary),
     previousPnl: input.previousStatement ? orgPnl(input.previousStatement) : null,
   };
+  if (input.priorMonths) {
+    const own: YtdPart[] = statement ? [{ month: input.month, statement: s, clients: clientRows(snapshot) }] : [];
+    snapshot.ytd = buildYtd(input.month, [...input.priorMonths, ...own]);
+  }
   return { snapshot, publishable, splits, unmatched, newColumns };
 }
