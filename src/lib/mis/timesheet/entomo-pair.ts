@@ -100,7 +100,10 @@ export async function parseEntomoPair(files: EntomoFile[], opts: { month?: strin
   if (!log) throw new TimesheetImportError('need_timesheet_file');
   if (!pay) throw new TimesheetImportError('need_pay_register');
 
-  const month = opts.month ?? pay.data.month ?? busiestMonth(log.data);
+  // The pay register's own month wins over the month on screen (owner, 2 Dec 2026: October files
+  // uploaded while November was open went in as November and lost every timesheet hour). The month
+  // on screen is used only for a register that does not say its month, then the busiest month.
+  const month = pay.data.month ?? opts.month ?? busiestMonth(log.data);
   if (!month) throw new TimesheetImportError('month_required');
 
   // Pay register people first, in sheet order (employees, then consultants).

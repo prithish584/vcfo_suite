@@ -251,7 +251,7 @@ describe('stageTimesheetUpload with the pay register and the day-by-day timeshee
       await expect(repo.stageTimesheetUpload(ctx('manager'), BOOK, { files: two })).rejects.toMatchObject({ status: 400, code });
     }
     state.results = [[book('user-manager')]];
-    await expect(repo.stageTimesheetUpload(ctx('manager'), BOOK, { files: Array.from({ length: 13 }, () => two[0]) })).rejects.toMatchObject({ status: 400, code: 'too_many_files' });
+    await expect(repo.stageTimesheetUpload(ctx('manager'), BOOK, { files: Array.from({ length: 81 }, () => two[0]) })).rejects.toMatchObject({ status: 400, code: 'zip_too_many_files' });
     state.results = [[book('user-manager')]];
     await expect(repo.stageTimesheetUpload(ctx('manager'), BOOK, { files: [two[0], { fileName: 'big.xlsx', bytes: new Uint8Array(10 * 1024 * 1024 + 1) }] })).rejects.toMatchObject({ code: 'too_large' });
     state.results = [[book('user-manager')]];
@@ -277,6 +277,55 @@ describe('stageSalesUpload', () => {
     state.results = [[book('user-manager')]];
     await expect(repo.stageSalesUpload(ctx('manager'), BOOK, { fileName: 'x.csv', bytes: new TextEncoder().encode('a,b\n1,2\n'), month: '2026-04' })).rejects.toMatchObject({ status: 400, code: 'not_sales_file' });
     expect(putObject).not.toHaveBeenCalled();
+  });
+});
+
+/** A Zoho Books Profit and Loss run for one cost centre (sample names and figures). */
+async function costCentrePl(centre: string, income: number, cost: number) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Profit and Loss');
+  ws.addRow([`Demo Firm Private Limited\nProfit and Loss\nBasis: Accrual\nFrom 01/10/2026 To 31/10/2026\n\nCost Centre: ${centre}`]);
+  ws.addRow(['Account ', 'Account Code ', 'Total ']);
+  ws.addRow(['Operating Income', '', '']);
+  if (income) ws.addRow(['          Management Fee', '', income]);
+  ws.addRow(['Total for Operating Income', '', 0]);
+  ws.addRow(['Operating Expense', '', '']);
+  ws.addRow(['          Salaries', 'T0036', cost]);
+  ws.addRow(['Total for Operating Expense', '', 0]);
+  return new Uint8Array(await wb.xlsx.writeBuffer());
+}
+
+describe('stageMonthFiles with Zoho cost-centre Profit and Loss files', () => {
+  it('stages a zip of them as ONE client revenue upload for the month the files say, kept as one zip', async () => {
+    const oct = { id: 'm-oct', bookId: BOOK, month: '2026-10-01' };
+    state.results = [[book('user-manager')], [book('user-manager')], [oct], [{ id: UPLOAD, storageKey: 'k' }]];
+    const files = [
+      { fileName: 'Profit and Loss - Client One - Oct 2026.xlsx', bytes: await costCentrePl('Client One', 100000.5, 20000) },
+      { fileName: 'Profit and Loss - Client Two - Oct 2026.xlsx', bytes: await costCentrePl('Client Two', 250000, 50000) },
+      { fileName: 'Profit and Loss - Firm General - Oct 2026.xlsx', bytes: await costCentrePl('Firm General', 0, 90000) },
+    ];
+    // The month on screen is November; the files are October's.
+    const out = await repo.stageMonthFiles(ctx('manager'), BOOK, { files, month: '2026-11' });
+    expect(out.staged).toHaveLength(1);
+    expect(out.staged[0].month).toBe('2026-10');
+    const insert = calls.find((c) => c.op === 'insert')!.values as { kind: string; fileName: string; storageKey: string; stats: Record<string, unknown> };
+    expect(insert).toMatchObject({ kind: 'sales', fileName: 'Zoho Books P&L by cost centre (3 files)' });
+    expect(insert.storageKey).toMatch(/\.zip$/);
+    expect(insert.stats).toMatchObject({
+      revenueSource: 'zoho',
+      total: 350000.5,
+      parties: [
+        { name: 'Client Two', revenue: 250000 },
+        { name: 'Client One', revenue: 100000.5 },
+      ],
+      partyCosts: [
+        { name: 'Client One', cost: 20000 },
+        { name: 'Client Two', cost: 50000 },
+        { name: 'Firm General', cost: 90000 },
+      ],
+      warnings: ['No income in 1 cost centre (costs only): Firm General.'],
+    });
+    expect(putObject).toHaveBeenCalledTimes(1);
   });
 });
 

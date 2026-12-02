@@ -24,6 +24,8 @@ export type UploadDto = {
     columns?: number;
     source?: 'upload' | 'zoho';
     revenueSource?: 'tally' | 'zoho';
+    /** Zoho Books P&L by cost centre: each cost centre's own costs. */
+    partyCosts?: Array<{ name: string; cost: number }>;
     parties?: Array<{ name: string; revenue: number }>;
     total?: number;
     warnings?: string[];

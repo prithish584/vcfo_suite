@@ -177,3 +177,10 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
 - The send takes `views`, `charts`, `attachPdf` and `attachExcel`; the old `parts` and `attachPack`
   are gone. All the slow work (PDF, picture, Excel, Graph) runs after the 202.
 
+## Zoho Books P&L by cost centre (client revenue)
+
+- Zoho Books exports "Profit and Loss" one file per cost centre (one per client), usually zipped: "Profit and Loss - <client> - Oct 2026.xlsx". `readCostCentrePl` (`src/lib/mis/sales/parse-cost-centre-pl.ts`) reads the cost centre from the title cell ("Cost Centre: <name>"), the month from "From dd/MM/yyyy To dd/MM/yyyy", and adds up the account rows per section. **The "Total for …" rows come out of the export as 0**, so they are never read.
+- `stageCostCentreSales` stages a month's files as ONE `sales` upload: parties are cost centres with Operating Income, `partyCosts` keeps each centre's own costs (for client EBITDA later), a centre with costs only (the firm-wide one) is named in a warning, and the files are stored together as one zip. It runs from both imports, for one file or a zip.
+- A zip may hold up to 80 Excel files (`MAX_ZIP_FILES`); more is `zip_too_many_files`. The old limit of 12 refused a 29-file month with the misleading "Pick one zip, or the files themselves, up to two".
+- **The file's own month wins over the month on screen**: the pay register's month (dates above the heading, then the file name), a sales file's period, a cost-centre P&L's period. The month on screen is only a fallback. Before 2 Dec 2026 October files uploaded under November went in as November and lost every timesheet hour.
+- Cost-centre names and entomo client columns are spelt differently for some clients (one entomo client may be two Zoho cost centres). `mergeClients` joins exact and unambiguous prefix matches only; the rest show as revenue-only or cost-only rows until a mapping exists.
