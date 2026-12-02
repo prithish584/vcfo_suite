@@ -8,7 +8,7 @@ import { chartKindFor, DEFAULT_VIEWS, SECTION_KEYS, SECTION_TITLES, VIEW_OPTIONS
 import { salariesTable } from '../xlsx';
 import { REPORT, REPORT_SERIES, seriesColour } from './brand';
 import { barChart, colLetter, doughnutChart, lineChart, type CellRange } from './charts';
-import { addCharts, type ChartPlacement, type ImagePlacement } from './inject';
+import { addCharts, type Anchor, type ChartPlacement, type ImagePlacement } from './inject';
 
 /**
  * MIS — the Excel report, laid out as the seniors' reference (owner, 2 Dec 2026). The first sheet,
@@ -43,19 +43,109 @@ export type ReportOptions = {
 
 const FONT = 'Roboto';
 const MIS = 'MIS';
-/** Each section is seven columns wide, with a narrow gap column between sections. */
+/** Each section's table is seven columns wide. */
 const BLOCK = 7;
-const blockStart = (b: number) => 1 + b * (BLOCK + 1);
-/** The last visible column (W). */
-const LAST = blockStart(2) + BLOCK - 1;
+
+/**
+ * The MIS sheet's column grid, as 1-based column numbers. Each section is a white card: a narrow
+ * pad column (which holds the band's orange icon), seven table columns and a narrow right pad, with a
+ * page-coloured gap between the cards. Each KPI tile needs a narrow orange icon cell at its own left
+ * edge, and five tiles do not line up with three sections, so a few table columns are preceded by a
+ * spacer pair (a gap column and an icon column). Inside a table the spacers carry the table's own
+ * fill and lines, so they only read as a little extra room between two columns.
+ */
+type Grid = {
+  widths: number[];
+  /** Per section: its pad column (the band icon), its seven table columns and its right pad. */
+  blocks: Array<{ pad: number; table: number[]; end: number }>;
+  /** Per KPI tile: its icon column and its last column. */
+  tiles: Array<{ icon: number; end: number }>;
+  /** The right margin, the last column the page prints. */
+  last: number;
+};
+
+/** Where tiles two to five start: before this table column of this section. */
+const TILE_STARTS: Array<[number, number]> = [
+  [0, 4],
+  [1, 1],
+  [1, 6],
+  [2, 2],
+];
+
+function misGrid(): Grid {
+  const widths: number[] = [];
+  const add = (w: number) => widths.push(w);
+  add(1.5);
+  const blocks: Grid['blocks'] = [];
+  const icons: number[] = [];
+  const gaps: number[] = [];
+  for (let b = 0; b < 3; b++) {
+    const pad = add(3.6);
+    if (b === 0) icons.push(pad);
+    const table: number[] = [];
+    for (let i = 0; i < BLOCK; i++) {
+      if (TILE_STARTS.some(([sb, si]) => sb === b && si === i)) {
+        gaps.push(add(1.6));
+        icons.push(add(3.6));
+      }
+      // The middle section has one spacer pair more, so its columns are a little narrower.
+      table.push(add(i === 0 ? 20 : b === 1 ? 10.7 : 11.5));
+    }
+    blocks.push({ pad, table, end: add(1.2) });
+    if (b < 2) add(1.6);
+  }
+  const last = add(1.5);
+  const tiles = icons.map((icon, i) => ({ icon, end: i < gaps.length ? gaps[i] - 1 : blocks[2].end }));
+  return { widths, blocks, tiles, last };
+}
+
+const GRID = misGrid();
+/** The last visible column. */
+const LAST = GRID.last;
 /** First hidden column of the views' figures. Each section has `SEC_W` columns of them. */
 const DATA = LAST + 3;
 const SEC_W = 50;
 /** Within a section's data: four views of `VIEW_W` columns, then the switched chart data. */
 const VIEW_W = 11;
 const SWITCH = 4 * VIEW_W;
+
+/** The MIS sheet's rows, top to bottom; the tables, the notes and the footer follow the longest table. */
+const ROW = { title: 2, client: 3, version: 4, missing: 5, tileLabel: 7, tileValue: 8, tileChange: 9, band: 11, view: 12, chart: 13 };
 /** How many rows a section's chart takes. */
-const CHART_ROWS = 16;
+const CHART_ROWS = 18;
+const TABLE_TITLE = ROW.chart + CHART_ROWS;
+const HEAD_ROW = TABLE_TITLE + 1;
+
+/** A column's width in pixels, as Excel draws it at 100%, so a logo can be placed by pixels. */
+const colPx = (w: number) => Math.round(w * 7 + 5);
+function anchorAt(px: number, row: number, rowOffPx: number): Anchor {
+  let col = 0;
+  let x = px;
+  while (col < GRID.widths.length - 1 && x >= colPx(GRID.widths[col])) {
+    x -= colPx(GRID.widths[col]);
+    col++;
+  }
+  return { col, row, colOff: x * 9525, rowOff: rowOffPx * 9525 };
+}
+
+/** Splits the columns `from`..`to` into `n` runs of about equal width. */
+function splitCols(from: number, to: number, n: number): Array<[number, number]> {
+  const w = (c: number) => GRID.widths[c - 1];
+  let total = 0;
+  for (let c = from; c <= to; c++) total += w(c);
+  const out: Array<[number, number]> = [];
+  let start = from;
+  let sum = 0;
+  for (let c = from; c <= to; c++) {
+    sum += w(c);
+    if (out.length < n - 1 && sum >= (total * (out.length + 1)) / n) {
+      out.push([start, c]);
+      start = c + 1;
+    }
+  }
+  out.push([start, to]);
+  return out;
+}
 
 /**
  * Indian grouping as a number format, exact to the paisa: 45,26,384.37 and 5,24,16,884.00.
@@ -254,6 +344,18 @@ function logoPng(...parts: string[]): Uint8Array | null {
   }
 }
 
+/**
+ * A view's table as the MIS sheet shows it: the rows as text, or what to upload. The notes under a
+ * table are long and a row is shared by the three sections side by side, so they are left to the
+ * section sheets, where each table has the full width.
+ */
+function linesOf(m: SectionModel): Array<{ cells: string[]; kind: string }> {
+  return m.empty ? [{ cells: [m.empty], kind: 'note' }] : m.rows.map((tr) => ({ cells: tr.cells.map((c) => cellText(c)), kind: tr.kind ?? '' }));
+}
+
+/** The small white glyph on each band's orange icon cell, standing in for the PDF's icons. */
+const BAND_GLYPH: Record<MisSectionKey, string> = { org: '▮▮▮', clients: '●', lines: '◆' };
+
 /** The workbook as cells (exceljs), plus where each chart and logo goes; they are added afterwards. */
 export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Promise<{ bytes: Uint8Array; charts: ChartPlacement[]; images: ImagePlacement[] }> {
   const views: MisViews = { ...DEFAULT_VIEWS, ...(opts.views ?? {}) };
@@ -264,50 +366,90 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   wb.calcProperties = { fullCalcOnLoad: true };
   const ws = wb.addWorksheet(MIS, {
     views: [{ showGridLines: false }],
-    pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1, paperSize: 9, margins: { left: 0.3, right: 0.3, top: 0.35, bottom: 0.35, header: 0.2, footer: 0.2 } },
+    pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1, paperSize: 9, margins: { left: 0.25, right: 0.25, top: 0.3, bottom: 0.3, header: 0.15, footer: 0.15 } },
     properties: { defaultRowHeight: 16 },
   });
-  for (let c = 1; c <= LAST; c++) {
-    const inBlock = (c - 1) % (BLOCK + 1);
-    ws.getColumn(c).width = inBlock === BLOCK ? 2 : inBlock === 0 ? 24 : 14.5;
-  }
+  GRID.widths.forEach((w, i) => (ws.getColumn(i + 1).width = w));
+  const { blocks, tiles } = GRID;
+  const left = blocks[0].pad;
+  const right = blocks[2].end;
 
+  // Every section's four views first, so the three cards can share the longest table's height.
+  const sections = SECTION_KEYS.map((key: MisSectionKey) => {
+    const options = VIEW_OPTIONS[key] as Array<{ key: string; label: string }>;
+    const all = options.map((o) => sectionModel(s, key, o.key, chosen[key]));
+    const cur = Math.max(0, options.findIndex((o) => o.key === views[key]));
+    const maxRows = Math.max(1, ...all.map((m) => linesOf(m).length));
+    const maxPts = Math.max(1, ...all.map((m) => chartPoints(m).length));
+    return { key, options, all, cur, maxRows, maxPts };
+  });
+  const cardEnd = HEAD_ROW + Math.max(...sections.map((x) => x.maxRows)) + 1;
+  const NOTES = cardEnd + 2;
+  const TAG = NOTES + 1;
+  const FOOT = NOTES + 6;
+
+  const box = (r1: number, c1: number, r2: number, c2: number, hex: string) => {
+    for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) ws.getCell(r, c).fill = solid(hex);
+  };
+  /** A thin outline around a card, added to whatever borders its edge cells already have. */
+  const outline = (r1: number, c1: number, r2: number, c2: number) => {
+    for (let r = r1; r <= r2; r++)
+      for (let c = c1; c <= c2; c++) {
+        if (r !== r1 && r !== r2 && c !== c1 && c !== c2) continue;
+        const cell = ws.getCell(r, c);
+        cell.border = {
+          ...cell.border,
+          ...(r === r1 ? { top: thin(REPORT.line) } : {}),
+          ...(r === r2 ? { bottom: thin(REPORT.line) } : {}),
+          ...(c === c1 ? { left: thin(REPORT.line) } : {}),
+          ...(c === c2 ? { right: thin(REPORT.line) } : {}),
+        };
+      }
+  };
   const put = (
     r: number,
     c1: number,
     c2: number,
     value: ExcelJS.CellValue,
-    o: { bold?: boolean; right?: boolean; center?: boolean; color?: string; size?: number; fill?: string; wrap?: boolean } = {},
+    o: { bold?: boolean; right?: boolean; center?: boolean; color?: string; size?: number; fill?: string; wrap?: boolean; top?: boolean } = {},
   ) => {
     if (c2 > c1) ws.mergeCells(r, c1, r, c2);
     const cell = ws.getCell(r, c1);
     cell.value = value;
     cell.font = font(o.size ?? 10, o.color ?? REPORT.ink, o.bold);
-    cell.alignment = { vertical: 'middle', horizontal: o.center ? 'center' : o.right ? 'right' : 'left', indent: o.center ? 0 : 1, wrapText: o.wrap };
+    cell.alignment = { vertical: o.top ? 'top' : 'middle', horizontal: o.center ? 'center' : o.right ? 'right' : 'left', indent: o.center ? 0 : 1, wrapText: o.wrap };
     if (o.fill) for (let c = c1; c <= c2; c++) ws.getCell(r, c).fill = solid(o.fill);
     return cell;
   };
 
-  // Rows 1–3: the logos (placed after the cells are written), the title and the period.
+  // The pale page under the white cards.
+  box(1, 1, FOOT, LAST, REPORT.page);
+  const heights: Record<number, number> = { 1: 8, [ROW.title]: 30, [ROW.client]: 18, [ROW.version]: 15, [ROW.missing]: 14, 6: 6, [ROW.tileLabel]: 17, [ROW.tileValue]: 26, [ROW.tileChange]: 17, 10: 8 };
+  Object.assign(heights, { [ROW.band]: 24, [ROW.view]: 21, [TABLE_TITLE]: 22, [HEAD_ROW]: 28, [cardEnd]: 8, [cardEnd + 1]: 8, [NOTES]: 6, [TAG]: 18, [TAG + 1]: 16, [TAG + 2]: 16, [NOTES + 4]: 6, [NOTES + 5]: 6, [FOOT]: 14 });
+  for (const [r, h] of Object.entries(heights)) ws.getRow(Number(r)).height = h;
+
+  // Rows 2–5: the logos (placed after the cells are written), the title, the client and the version on
+  // the left; on the right, behind an orange rule, the month, the period, the YTD and what YTD misses.
   const images: ImagePlacement[] = [];
   const sbc = logoPng('sbc-logo-light.png');
   const vcfo = logoPng('client-portal', 'vcfo-logo-on-white.png');
-  if (sbc) images.push({ sheet: MIS, png: sbc, from: { col: 0, row: 0, colOff: 80000, rowOff: 60000 }, width: 132, height: 39, name: 'SBC' });
-  if (vcfo) images.push({ sheet: MIS, png: vcfo, from: { col: 1, row: 0, colOff: 200000, rowOff: 80000 }, width: 160, height: 35, name: 'VCFO Suite' });
-  put(1, 4, 12, 'Monthly MIS Dashboard', { size: 20, bold: true, color: REPORT.navy });
-  put(2, 4, 12, s.orgName, { size: 12, bold: true, color: REPORT.navyMid });
-  if (opts.version) put(3, 4, 12, opts.version, { size: 9, color: REPORT.muted });
-  ws.getRow(1).height = 28;
-  ws.getRow(2).height = 20;
+  if (sbc) images.push({ sheet: MIS, png: sbc, from: anchorAt(22, 1, 4), width: 132, height: 39, name: 'SBC' });
+  if (vcfo) images.push({ sheet: MIS, png: vcfo, from: anchorAt(22 + 132 + 26, 1, 8), width: 160, height: 35, name: 'VCFO Suite' });
+  const titleCol = blocks[0].table[3];
+  const titleEnd = blocks[1].table[4];
+  put(ROW.title, titleCol, titleEnd, 'Monthly MIS Dashboard', { size: 20, bold: true, color: REPORT.navy });
+  put(ROW.client, titleCol, titleEnd, s.orgName, { size: 12, bold: true, color: REPORT.navyMid });
+  if (opts.version) put(ROW.version, titleCol, titleEnd, opts.version, { size: 8.5, color: REPORT.muted });
   const ytd = s.ytd;
-  put(1, blockStart(2) + 2, LAST, monthLong(s.month), { size: 14, bold: true, color: REPORT.navy });
-  put(2, blockStart(2) + 2, LAST, `Period: ${periodRange(s.month)}`, { size: 9 });
-  put(3, blockStart(2) + 2, LAST, `${ytd ? `YTD: ${periodRange(ytd.from, ytd.to)}  |  ` : ''}Currency: INR (₹)`, { size: 9 });
+  const infoCol = blocks[2].table[3];
+  put(ROW.title, infoCol, right, monthLong(s.month), { size: 14, bold: true, color: REPORT.navy });
+  put(ROW.client, infoCol, right, `Period: ${periodRange(s.month)}`, { size: 9 });
+  put(ROW.version, infoCol, right, `${ytd ? `YTD: ${periodRange(ytd.from, ytd.to)}  |  ` : ''}Currency: INR (₹)`, { size: 9 });
   const missing = ytd ? ytdNote(ytd) : null;
-  if (missing) put(4, blockStart(2) + 2, LAST, missing, { size: 8.5, color: REPORT.danger });
-  for (let r = 1; r <= 3; r++) ws.getCell(r, blockStart(2) + 1).border = { left: { style: 'medium', color: { argb: argbOf(REPORT.orange) } } };
+  if (missing) put(ROW.missing, infoCol, right, missing, { size: 8, color: REPORT.danger });
+  for (let r = ROW.title; r <= (missing ? ROW.missing : ROW.version); r++) ws.getCell(r, infoCol).border = { left: { style: 'medium', color: { argb: argbOf(REPORT.orange) } } };
 
-  // Rows 5–7: the KPI tiles with the change against last month, and the decisions box.
+  // Rows 7–9: the five KPI tiles, each with its orange icon cell and the change against last month.
   const k = s.kpis;
   const p = k.previous;
   const vs = `vs ${monthLabel(previousMonth(s.month))}`;
@@ -322,67 +464,34 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     const d = (k.ebitdaPct - p.ebitdaPct) * 100;
     marginChange = { text: `${d >= 0 ? '▲ +' : '▼ −'}${Math.abs(d).toFixed(2)} pts ${vs}`, tone: Math.abs(d) < 0.005 ? REPORT.muted : d > 0 ? REPORT.positive : REPORT.danger };
   }
-  const tiles: Array<{ label: string; value: string; ch: { text: string; tone: string }; span: [number, number]; negative?: boolean }> = [
-    { label: 'REVENUE', value: money(k.revenue), ch: amountChange(k.revenue, p?.revenue), span: [1, 3] },
-    { label: 'EBITDA', value: money(k.ebitda), ch: amountChange(k.ebitda, p?.ebitda), span: [4, 7], negative: k.ebitda < 0 },
-    { label: 'EBITDA %', value: pct(k.ebitdaPct, 2), ch: marginChange, span: [9, 11] },
-    { label: 'PAT', value: money(k.pat), ch: amountChange(k.pat, p?.pat), span: [12, 15], negative: k.pat < 0 },
-    { label: 'CASH & BANK', value: money(k.cashClosing), ch: amountChange(k.cashClosing, p?.cashClosing), span: [17, 19] },
+  const tileList: Array<{ label: string; icon: string; value: string; ch: { text: string; tone: string }; negative?: boolean }> = [
+    { label: 'Revenue', icon: '₹', value: money(k.revenue), ch: amountChange(k.revenue, p?.revenue) },
+    { label: 'EBITDA', icon: 'E', value: money(k.ebitda), ch: amountChange(k.ebitda, p?.ebitda), negative: k.ebitda < 0 },
+    { label: 'EBITDA %', icon: '%', value: pct(k.ebitdaPct, 2), ch: marginChange },
+    { label: 'PAT', icon: 'P', value: money(k.pat), ch: amountChange(k.pat, p?.pat), negative: k.pat < 0 },
+    { label: 'Cash & Bank', icon: 'B', value: money(k.cashClosing), ch: amountChange(k.cashClosing, p?.cashClosing) },
   ];
-  for (const t of tiles) {
-    const [c1, c2] = t.span;
-    put(5, c1, c2, t.label, { size: 9, bold: true, color: REPORT.navy });
-    put(6, c1, c2, t.value, { size: 16, bold: true, color: t.negative ? REPORT.danger : REPORT.navy });
-    put(7, c1, c2, t.ch.text, { size: 8.5, bold: true, color: t.ch.tone });
-    for (let c = c1; c <= c2; c++) {
-      const side = { left: c === c1 ? { style: 'medium' as const, color: { argb: argbOf(REPORT.orange) } } : undefined, right: c === c2 ? thin(REPORT.line) : undefined };
-      ws.getCell(5, c).border = { top: thin(REPORT.line), ...side };
-      ws.getCell(6, c).border = side;
-      ws.getCell(7, c).border = { bottom: thin(REPORT.line), ...side };
-    }
-  }
-  ws.getRow(6).height = 26;
-  const decisions = s.notes.filter((n) => n.flag === 'needs_decision');
-  put(5, 20, LAST, decisions.length ? `${decisions.length} decision${decisions.length === 1 ? '' : 's'} needed` : 'No decisions needed', {
-    bold: true,
-    color: decisions.length ? REPORT.danger : REPORT.positive,
+  tileList.forEach((t, i) => {
+    const { icon, end } = tiles[i];
+    box(ROW.tileLabel, icon, ROW.tileChange, end, REPORT.card);
+    put(ROW.tileLabel, icon + 1, end, t.label, { size: 9, bold: true, color: REPORT.navy });
+    put(ROW.tileValue, icon + 1, end, t.value, { size: 15, bold: true, color: t.negative ? REPORT.danger : REPORT.navy });
+    put(ROW.tileChange, icon + 1, end, t.ch.text, { size: 8.5, bold: true, color: t.ch.tone });
+    put(ROW.tileValue, icon, icon, t.icon, { size: 12, bold: true, color: 'FFFFFF', fill: REPORT.orange, center: true });
+    outline(ROW.tileLabel, icon, ROW.tileChange, end);
   });
-  ws.mergeCells(6, 20, 7, LAST);
-  const dBody = ws.getCell(6, 20);
-  dBody.value = decisions.length ? decisions[0].text : 'Nothing in the CFO notes needs a decision this month.';
-  dBody.font = font(8.5, REPORT.ink);
-  dBody.alignment = { wrapText: true, vertical: 'top', indent: 1 };
-  for (let r = 5; r <= 7; r++) for (let c = 20; c <= LAST; c++) ws.getCell(r, c).fill = solid(decisions.length ? 'FDECEE' : 'E8F6EE');
 
-  // The three sections, side by side.
+  // The three sections, side by side, each a white card under its navy band.
   const charts: ChartPlacement[] = [];
-  const BAND = 9;
-  const VIEW_ROW = 10;
-  const HINT_ROW = 11;
-  const CHART_TOP = 12;
-  const TABLE_TITLE = CHART_TOP + CHART_ROWS;
-  const HEAD_ROW = TABLE_TITLE + 1;
-  let lowest = HEAD_ROW;
   const ref = (r: number, c: number) => `$${colLetter(c)}$${r}`;
   const sheetRef = (r: number, c: number) => `'${MIS}'!${ref(r, c)}`;
 
-  SECTION_KEYS.forEach((key: MisSectionKey, b) => {
-    const c0 = blockStart(b);
-    const c1 = c0 + BLOCK - 1;
+  sections.forEach(({ key, options, all, cur, maxRows, maxPts }, b) => {
+    const { pad, table, end } = blocks[b];
+    const t0 = table[0];
+    const t1 = table[BLOCK - 1];
     const base = DATA + b * SEC_W;
-    const options = VIEW_OPTIONS[key] as Array<{ key: string; label: string }>;
-    const all = options.map((o) => sectionModel(s, key, o.key, chosen[key]));
-    const current = options.findIndex((o) => o.key === views[key]);
-    const cur = Math.max(0, current);
-    /**
-     * A view's table as the MIS sheet shows it: the rows as text, or what to upload. The notes under
-     * a table are long and a row is shared by the three sections side by side, so they are left to
-     * the section sheets, where each table has the full width.
-     */
-    const linesOf = (m: SectionModel): Array<{ cells: string[]; kind: string }> =>
-      m.empty ? [{ cells: [m.empty], kind: 'note' }] : m.rows.map((tr) => ({ cells: tr.cells.map((c) => cellText(c)), kind: tr.kind ?? '' }));
-    const maxRows = Math.max(1, ...all.map((m) => linesOf(m).length));
-    const maxPts = Math.max(1, ...all.map((m) => chartPoints(m).length));
+    box(ROW.view, pad, cardEnd, end, REPORT.card);
 
     // The figures of all four views, in hidden columns: row 1 the titles, row 2 the head, then rows.
     all.forEach((m, v) => {
@@ -405,7 +514,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     // The view's labels for the dropdown, and which one is picked.
     const sw = base + SWITCH;
     options.forEach((o, v) => (ws.getCell(2 + v, sw + 3).value = o.label));
-    const dropdown = ref(VIEW_ROW, c0 + 1);
+    const dropdown = ref(ROW.view, t0);
     const idxCell = ws.getCell(1, sw + 3);
     idxCell.value = { formula: `MATCH(${dropdown},${ref(2, sw + 3)}:${ref(5, sw + 3)},0)`, result: cur + 1 };
     const idx = ref(1, sw + 3);
@@ -422,21 +531,19 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       ws.getCell(3 + i, sw + 1).value = pick(3 + i, 9, curPts[i] ? paise(curPts[i].value) : { error: '#N/A' }, false);
     }
 
-    // The band, the Chart view dropdown and the hint.
-    put(BAND, c0, c1, `Profitability – ${SECTION_TITLES[key].replace(' level', ' Level')}`, { size: 12, bold: true, color: 'FFFFFF', fill: REPORT.navy });
-    for (let c = c0; c <= c1; c++)
-      ws.getCell(BAND, c).border = {
-        ...(c === c0 ? { left: { style: 'thick' as const, color: { argb: argbOf(REPORT.orange) } } } : {}),
-        bottom: { style: 'medium', color: { argb: argbOf(REPORT.orange) } },
-      };
-    ws.getRow(BAND).height = 24;
-    put(VIEW_ROW, c0, c0, 'Chart view:', { bold: true, right: true, size: 10 });
-    const dd = put(VIEW_ROW, c0 + 1, c0 + 3, options[cur].label, { bold: true, color: REPORT.navy });
-    for (let c = c0 + 1; c <= c0 + 3; c++)
-      ws.getCell(VIEW_ROW, c).border = { top: thin(REPORT.info), bottom: thin(REPORT.info), left: c === c0 + 1 ? thin(REPORT.info) : undefined, right: c === c0 + 3 ? thin(REPORT.info) : undefined };
+    // The band: an orange icon cell, then the section's name in white on navy over an orange rule.
+    put(ROW.band, pad, pad, BAND_GLYPH[key], { size: 9, bold: true, color: 'FFFFFF', fill: REPORT.orange, center: true });
+    put(ROW.band, pad + 1, end, `Profitability – ${SECTION_TITLES[key].replace(' level', ' Level')}`, { size: 12, bold: true, color: 'FFFFFF', fill: REPORT.navy });
+    for (let c = pad; c <= end; c++) ws.getCell(ROW.band, c).border = { bottom: { style: 'medium', color: { argb: argbOf(REPORT.orange) } } };
+
+    // Under the band, the view's name is itself the dropdown: a pale pill with a ▾ after the name
+    // (added by the number format, so the cell's value stays the view's label for MATCH).
+    const dd = put(ROW.view, t0, table[1], options[cur].label, { bold: true, color: REPORT.navy, fill: REPORT.page });
+    dd.numFmt = '@" ▾"';
+    for (let c = t0; c <= table[1]; c++)
+      ws.getCell(ROW.view, c).border = { top: thin(REPORT.info), bottom: thin(REPORT.info), left: c === t0 ? thin(REPORT.info) : undefined, right: c === table[1] ? thin(REPORT.info) : undefined };
     dd.dataValidation = { type: 'list', allowBlank: false, formulae: [`${ref(2, sw + 3)}:${ref(5, sw + 3)}`], showErrorMessage: true, errorTitle: 'Chart view', error: 'Pick one of the four views.' };
-    put(VIEW_ROW, c0 + 4, c1, '▼ pick a view', { size: 8.5, color: REPORT.muted });
-    put(HINT_ROW, c0, c1, 'Right-click the chart › Change Chart Type for a pie, bar or line.', { size: 8, color: REPORT.muted });
+    put(ROW.view, table[3], t1, 'Right-click the chart › Change Chart Type', { size: 7.5, color: REPORT.muted, right: true });
 
     // The chart, in the type chosen in the app.
     const cats: CellRange = { sheet: MIS, col: sw, firstRow: 3, lastRow: 2 + maxPts };
@@ -446,41 +553,43 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     const values = Array.from({ length: maxPts }, (_, i) => (curPts[i] ? paise(curPts[i].value) : null));
     const colours = Array.from({ length: maxPts }, (_, i) => seriesColour(curPts[i]?.tone ?? i));
     const numFmt = moneyFormat(0);
-    const common = { title: chartTitleOf(all[cur]), titleRef: sheetRef(1, sw), categories: labels, categoriesRef: cats, numFmt };
+    const common = { title: chartTitleOf(all[cur]), titleRef: sheetRef(1, sw), categories: labels, categoriesRef: cats, numFmt, frameless: true };
     const series = { name: all[cur].viewLabel, values, valuesRef: vals };
     const xml =
       kind === 'donut'
-        ? doughnutChart({ ...common, series: [series], colors: colours, valueLabels: false, percentLabels: true })
+        ? doughnutChart({ ...common, series: [series], colors: colours, valueLabels: false, percentLabels: true, legendPos: 'r' })
         : kind === 'line'
           ? lineChart({ ...common, series: [{ ...series, color: REPORT.navyMid }], dataLabels: true, legend: false })
           : barChart({ ...common, dir: 'bar', topDown: true, series: [{ ...series, color: REPORT_SERIES[1], points: colours.map((fill, idx) => ({ idx, fill })) }], dataLabels: true, legend: false });
-    charts.push({ sheet: MIS, name: SECTION_TITLES[key], from: { col: c0 - 1, row: CHART_TOP - 1 }, to: { col: c1, row: CHART_TOP - 1 + CHART_ROWS }, xml });
+    charts.push({ sheet: MIS, name: SECTION_TITLES[key], from: { col: t0 - 1, row: ROW.chart - 1 }, to: { col: t1, row: ROW.chart - 1 + CHART_ROWS } , xml });
 
-    // The table: its title, head and rows follow the dropdown.
-    const tt = ws.getCell(TABLE_TITLE, c0);
-    ws.mergeCells(TABLE_TITLE, c0, TABLE_TITLE, c1);
+    // The table: its title (behind an orange bar), head and rows follow the dropdown. The spacer
+    // columns inside the table take the table's fill and lines and stay empty.
+    const tt = ws.getCell(TABLE_TITLE, t0);
+    ws.mergeCells(TABLE_TITLE, t0, TABLE_TITLE, t1);
     tt.value = pick(1, 0, all[cur].tableTitle);
     tt.font = font(11, REPORT.navy, true);
     tt.border = { left: { style: 'thick', color: { argb: argbOf(REPORT.orange) } } };
     tt.alignment = { vertical: 'middle', indent: 1 };
-    ws.getRow(TABLE_TITLE).height = 20;
     const curHead = all[cur].empty ? [] : all[cur].head;
-    for (let i = 0; i < BLOCK; i++) {
-      const x = ws.getCell(HEAD_ROW, c0 + i);
-      x.value = pick(2, i, curHead[i] ?? '');
+    for (let c = t0; c <= t1; c++) {
+      const i = table.indexOf(c);
+      const x = ws.getCell(HEAD_ROW, c);
+      if (i >= 0) x.value = pick(2, i, curHead[i] ?? '');
       x.font = font(8.5, 'FFFFFF', true);
       x.fill = solid(REPORT.navy);
       x.alignment = { vertical: 'middle', horizontal: i ? 'right' : 'left', indent: 1, wrapText: true };
     }
-    ws.getRow(HEAD_ROW).height = 30;
     const curLines = linesOf(all[cur]);
     const kindCol = base + SWITCH + 5;
     for (let r = 0; r < maxRows; r++) {
       const row = HEAD_ROW + 1 + r;
+      ws.getRow(row).height = 19;
       ws.getCell(row, kindCol).value = pick(3 + r, 7, curLines[r]?.kind ?? '');
-      for (let i = 0; i < BLOCK; i++) {
-        const x = ws.getCell(row, c0 + i);
-        x.value = pick(3 + r, i, curLines[r]?.cells[i] ?? '');
+      for (let c = t0; c <= t1; c++) {
+        const i = table.indexOf(c);
+        const x = ws.getCell(row, c);
+        if (i >= 0) x.value = pick(3 + r, i, curLines[r]?.cells[i] ?? '');
         x.font = font(9, REPORT.ink);
         x.alignment = { vertical: 'middle', horizontal: i ? 'right' : 'left', indent: 1, wrapText: i === 0 };
         x.border = { bottom: thin(REPORT.line) };
@@ -490,7 +599,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     // client or line carries in grey, negative amounts in red, the note in small grey.
     const first = HEAD_ROW + 1;
     const last = HEAD_ROW + maxRows;
-    const range = `${colLetter(c0)}${first}:${colLetter(c1)}${last}`;
+    const range = `${colLetter(t0)}${first}:${colLetter(t1)}${last}`;
     const kindRef = `$${colLetter(kindCol)}${first}`;
     ws.addConditionalFormatting({
       ref: range,
@@ -512,47 +621,45 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
           style: { font: { bold: true }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: argbOf(REPORT.orangeSoft) } } },
         },
         { type: 'expression', priority: 3, formulae: [`${kindRef}="note"`], style: { font: { italic: true, color: { argb: argbOf(REPORT.muted) } } } },
-        { type: 'expression', priority: 4, formulae: [`LEFT(${colLetter(c0)}${first},1)="−"`], style: { font: { color: { argb: argbOf(REPORT.danger) } } } },
+        { type: 'expression', priority: 4, formulae: [`LEFT(${colLetter(t0)}${first},1)="−"`], style: { font: { color: { argb: argbOf(REPORT.danger) } } } },
         { type: 'expression', priority: 5, formulae: [`${kindRef}="rest"`], style: { font: { color: { argb: argbOf(REPORT.muted) } } } },
       ],
     });
-    lowest = Math.max(lowest, last);
+    outline(ROW.band, pad, cardEnd, end);
   });
   for (let c = DATA; c < DATA + 3 * SEC_W; c++) ws.getColumn(c).hidden = true;
 
-  // The CFO notes along the bottom: decisions first, at most three, as the reference shows them.
-  const nr = lowest + 2;
+  // The CFO notes strip along the bottom: the navy heading box, then at most three notes, decisions
+  // first, each under a coloured tag, as the PDF shows them.
+  const decisions = s.notes.filter((n) => n.flag === 'needs_decision');
   const notes = [...decisions, ...s.notes.filter((n) => n.flag !== 'needs_decision')].slice(0, 3);
-  ws.mergeCells(nr, 1, nr + 2, 2);
-  const head = ws.getCell(nr, 1);
+  box(NOTES, left, NOTES + 4, right, REPORT.card);
+  const headCol = blocks[0].table[0];
+  ws.mergeCells(TAG, headCol, TAG + 2, blocks[0].table[2]);
+  const head = ws.getCell(TAG, headCol);
   head.value = 'CFO Management Notes & Action Items';
   head.font = font(12, 'FFFFFF', true);
-  head.fill = solid(REPORT.navy);
   head.alignment = { wrapText: true, vertical: 'middle', indent: 1 };
-  const spans: Array<[number, number]> = [
-    [4, 9],
-    [10, 16],
-    [17, LAST],
-  ];
+  box(TAG, headCol, TAG + 2, blocks[0].table[2], REPORT.navy);
+  const spans = splitCols(blocks[0].table[3], right - 1, 3);
   const tagColour = (flag: string, i: number) => (flag === 'needs_decision' ? REPORT.danger : [REPORT.info, REPORT.positive, REPORT.orange][i % 3]);
-  if (!notes.length) put(nr, 4, LAST, 'No CFO notes were accepted for this month.', { color: REPORT.muted });
+  if (!notes.length) put(TAG, spans[0][0], right - 1, 'No CFO notes were accepted for this month.', { color: REPORT.muted });
   notes.forEach((n, i) => {
     const [a, z] = spans[i];
-    put(nr, a, z, n.flag === 'needs_decision' ? 'Needs Decision' : n.category.charAt(0).toUpperCase() + n.category.slice(1), { bold: true, color: tagColour(n.flag, i), size: 11 });
-    ws.mergeCells(nr + 1, a, nr + 2, z);
-    const t = ws.getCell(nr + 1, a);
+    put(TAG, a, z, n.flag === 'needs_decision' ? 'Needs Decision' : n.category.charAt(0).toUpperCase() + n.category.slice(1), { bold: true, color: tagColour(n.flag, i), size: 11 });
+    ws.mergeCells(TAG + 1, a, TAG + 2, z);
+    const t = ws.getCell(TAG + 1, a);
     t.value = n.text;
     t.font = font(9, REPORT.ink);
     t.alignment = { wrapText: true, vertical: 'top', indent: 1 };
-    ws.getCell(nr, a).border = { left: thin(REPORT.line) };
+    if (i > 0) for (let r = TAG; r <= TAG + 2; r++) ws.getCell(r, a).border = { left: thin(REPORT.line) };
   });
-  ws.getRow(nr + 1).height = 22;
-  ws.getRow(nr + 2).height = 22;
-  put(nr + 4, 1, LAST, `Prepared with VCFO Suite by SBC from the published version · ${s.periodText ?? monthLabel(s.month)} · every amount exact · each section's dropdown switches its view`, {
+  outline(NOTES, left, NOTES + 4, right);
+  put(FOOT, left, right, `Prepared with VCFO Suite by SBC from the published version · ${s.periodText ?? monthLabel(s.month)} · every amount exact · pick a view in each section's dropdown`, {
     size: 8,
     color: REPORT.muted,
   });
-  ws.pageSetup.printArea = `A1:${colLetter(LAST)}${nr + 4}`;
+  ws.pageSetup.printArea = `A1:${colLetter(LAST)}${FOOT}`;
 
   // One sheet per section with the tables of all four views as numbers, for anyone who calculates,
   // and each view's chart to the right of its table (owner, 2 Dec 2026: "visual views for all the sub

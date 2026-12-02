@@ -49,6 +49,10 @@ type Common = {
   axisNumFmt?: string;
   /** Show the legend (default true for several series, false for one). */
   legend?: boolean;
+  /** Where the legend sits: below the plot (the default) or to its right. */
+  legendPos?: 'b' | 'r';
+  /** Leave out the chart's outline, for a chart that sits on a card of its own. */
+  frameless?: boolean;
   /** A cell that holds the title (`'MIS'!$AA$5`), so a formula can change it; `title` is its cached text. */
   titleRef?: string;
 };
@@ -142,8 +146,8 @@ function title(text: string): string {
   return `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1200" b="1">${solid(INK)}<a:latin typeface="${FONT}"/></a:defRPr></a:pPr><a:r><a:rPr lang="en-IN" sz="1200" b="1">${solid(INK)}<a:latin typeface="${FONT}"/></a:rPr><a:t>${escapeXml(text)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>`;
 }
 
-function legend(show: boolean): string {
-  return show ? `<c:legend><c:legendPos val="b"/><c:overlay val="0"/>${textProps(900, MUTED)}</c:legend>` : '';
+function legend(show: boolean, pos: 'b' | 'r' = 'b'): string {
+  return show ? `<c:legend><c:legendPos val="${pos}"/><c:overlay val="0"/>${textProps(900, MUTED)}</c:legend>` : '';
 }
 
 /** The body shared by a series' labels and a single point's label: format, look, position and what to show. */
@@ -178,13 +182,14 @@ function axes(opts: { horizontal: boolean; fmt: string; topDown?: boolean }): st
 }
 
 /** `plotVisOnly` is off so a chart still draws numbers kept in hidden columns. */
-function chartSpace(titleText: string, plot: string, showLegend: boolean, titleRef?: string): string {
+function chartSpace(titleText: string, plot: string, showLegend: boolean, spec: Pick<Common, 'titleRef' | 'legendPos' | 'frameless'>): string {
+  const { titleRef, legendPos, frameless } = spec;
   return (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
     '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
     '<c:lang val="en-IN"/><c:roundedCorners val="0"/>' +
-    `<c:chart>${titleRef ? titleFromCell(titleRef, titleText) : title(titleText)}<c:plotArea><c:layout/>${plot}</c:plotArea>${legend(showLegend)}<c:plotVisOnly val="0"/><c:dispBlanksAs val="gap"/></c:chart>` +
-    `<c:spPr>${solid('FFFFFF')}<a:ln w="9525">${solid(GRID)}</a:ln></c:spPr>` +
+    `<c:chart>${titleRef ? titleFromCell(titleRef, titleText) : title(titleText)}<c:plotArea><c:layout/>${plot}</c:plotArea>${legend(showLegend, legendPos)}<c:plotVisOnly val="0"/><c:dispBlanksAs val="gap"/></c:chart>` +
+    `<c:spPr>${solid('FFFFFF')}${frameless ? '<a:ln><a:noFill/></a:ln>' : `<a:ln w="9525">${solid(GRID)}</a:ln>`}</c:spPr>` +
     textProps(900, INK) +
     '</c:chartSpace>'
   );
@@ -218,7 +223,7 @@ export function lineChart(spec: LineSpec): string {
     })
     .join('');
   const plot = `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${sers}<c:marker val="1"/><c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:lineChart>${axes({ horizontal: false, fmt: spec.axisNumFmt ?? fmt })}`;
-  return chartSpace(spec.title, plot, showLegendFor(spec), spec.titleRef);
+  return chartSpace(spec.title, plot, showLegendFor(spec), spec);
 }
 
 /** A clustered column (`dir: 'col'`) or bar (`dir: 'bar'`) chart. */
@@ -242,7 +247,7 @@ export function barChart(spec: BarSpec): string {
     `<c:barChart><c:barDir val="${spec.dir}"/><c:grouping val="clustered"/><c:varyColors val="0"/>${sers}` +
     `<c:gapWidth val="60"/><c:overlap val="-10"/><c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:barChart>` +
     axes({ horizontal: spec.dir === 'bar', fmt: spec.axisNumFmt ?? fmt, topDown: spec.dir === 'bar' && spec.topDown });
-  return chartSpace(spec.title, plot, showLegendFor(spec), spec.titleRef);
+  return chartSpace(spec.title, plot, showLegendFor(spec), spec);
 }
 
 /** A doughnut of one series, a slice per category, labelled with each slice's share (or, with `valueLabels`, its amount). */
@@ -263,5 +268,5 @@ export function doughnutChart(spec: DoughnutSpec): string {
     `<c:ser><c:idx val="0"/><c:order val="0"/>${seriesName(s)}${points}${labels}` +
     `<c:cat>${strRef(rangeRef(spec.categoriesRef), spec.categories)}</c:cat><c:val>${numRef(rangeRef(s.valuesRef), s.values, fmt)}</c:val></c:ser>`;
   const plot = `<c:doughnutChart><c:varyColors val="1"/>${ser}<c:firstSliceAng val="0"/><c:holeSize val="58"/></c:doughnutChart>`;
-  return chartSpace(spec.title, plot, spec.legend ?? true, spec.titleRef);
+  return chartSpace(spec.title, plot, spec.legend ?? true, spec);
 }
