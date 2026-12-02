@@ -22,7 +22,6 @@ export type ChartPlacement = { sheet: string; xml: string; from: Anchor; to: Anc
 /** A PNG placed at a cell with its own size in pixels (the report's logos). It shares the sheet's drawing with the charts. */
 export type ImagePlacement = { sheet: string; png: Uint8Array; from: Anchor; width: number; height: number; name?: string };
 
-
 const NS_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const NS_PKG_REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 export const CHART_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml';
@@ -37,7 +36,12 @@ const EMU = 9525;
 const AFTER_DRAWING = ['legacyDrawing', 'legacyDrawingHF', 'drawingHF', 'picture', 'oleObjects', 'controls', 'webPublishItems', 'tableParts', 'extLst'];
 
 const unescapeXml = (s: string) =>
-  s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+  s
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&');
 
 function attr(tag: string, name: string): string | null {
   const m = new RegExp(`\\s${name.replace(':', '\\:')}="([^"]*)"`).exec(tag);
@@ -92,9 +96,30 @@ function addRelationship(files: Record<string, Uint8Array>, relsPath: string, ty
 
 /** Worksheet elements that come before `<drawing>` (ECMA-376 CT_Worksheet order). */
 const BEFORE_DRAWING = [
-  'sheetData', 'sheetCalcPr', 'sheetProtection', 'protectedRanges', 'scenarios', 'autoFilter', 'sortState', 'dataConsolidate',
-  'customSheetViews', 'mergeCells', 'phoneticPr', 'conditionalFormatting', 'dataValidations', 'hyperlinks', 'printOptions',
-  'pageMargins', 'pageSetup', 'headerFooter', 'rowBreaks', 'colBreaks', 'customProperties', 'cellWatches', 'ignoredErrors', 'smartTags',
+  'sheetData',
+  'sheetCalcPr',
+  'sheetProtection',
+  'protectedRanges',
+  'scenarios',
+  'autoFilter',
+  'sortState',
+  'dataConsolidate',
+  'customSheetViews',
+  'mergeCells',
+  'phoneticPr',
+  'conditionalFormatting',
+  'dataValidations',
+  'hyperlinks',
+  'printOptions',
+  'pageMargins',
+  'pageSetup',
+  'headerFooter',
+  'rowBreaks',
+  'colBreaks',
+  'customProperties',
+  'cellWatches',
+  'ignoredErrors',
+  'smartTags',
 ];
 
 /** Where the last of the elements that precede `<drawing>` ends, so nested `extLst`s inside them are skipped. */
@@ -127,7 +152,8 @@ export function insertDrawingElement(sheetXml: string, rid: string): string {
 }
 
 function anchorXml(p: ChartPlacement, rid: string, id: number): string {
-  const corner = (tag: string, a: Anchor) => `<xdr:${tag}><xdr:col>${a.col}</xdr:col><xdr:colOff>${Math.round(a.colOff ?? 0)}</xdr:colOff><xdr:row>${a.row}</xdr:row><xdr:rowOff>${Math.round(a.rowOff ?? 0)}</xdr:rowOff></xdr:${tag}>`;
+  const corner = (tag: string, a: Anchor) =>
+    `<xdr:${tag}><xdr:col>${a.col}</xdr:col><xdr:colOff>${Math.round(a.colOff ?? 0)}</xdr:colOff><xdr:row>${a.row}</xdr:row><xdr:rowOff>${Math.round(a.rowOff ?? 0)}</xdr:rowOff></xdr:${tag}>`;
   return (
     `<xdr:twoCellAnchor editAs="oneCell">${corner('from', p.from)}${corner('to', p.to)}` +
     `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${id}" name="${escapeXml(p.name ?? `Chart ${id - 1}`)}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>` +
@@ -257,7 +283,10 @@ function sizeAllNotes(files: Record<string, Uint8Array>): void {
       if (!t) return null;
       if (t.startsWith('/')) return t.slice(1);
       const parts = sheetPart.split('/').slice(0, -1);
-      for (const seg of t.split('/')) seg === '..' ? parts.pop() : parts.push(seg);
+      for (const seg of t.split('/')) {
+        if (seg === '..') parts.pop();
+        else parts.push(seg);
+      }
       return parts.join('/');
     };
     const vml = target('vmlDrawing');

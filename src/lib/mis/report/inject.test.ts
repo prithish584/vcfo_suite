@@ -24,9 +24,17 @@ describe('addCharts', () => {
   it('adds the chart, drawing, relationships and content types, and the file still opens', async () => {
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Data');
-    ws.addRows([['A', 1], ['B', 2]]);
+    ws.addRows([
+      ['A', 1],
+      ['B', 2],
+    ]);
     const bytes = new Uint8Array(await wb.xlsx.writeBuffer());
-    const xml = lineChart({ title: 'T', categories: ['A', 'B'], categoriesRef: { sheet: 'Data', col: 1, firstRow: 1, lastRow: 2 }, series: [{ name: 'S', values: [1, 2], valuesRef: { sheet: 'Data', col: 2, firstRow: 1, lastRow: 2 } }] });
+    const xml = lineChart({
+      title: 'T',
+      categories: ['A', 'B'],
+      categoriesRef: { sheet: 'Data', col: 1, firstRow: 1, lastRow: 2 },
+      series: [{ name: 'S', values: [1, 2], valuesRef: { sheet: 'Data', col: 2, firstRow: 1, lastRow: 2 } }],
+    });
     const out = addCharts(bytes, [{ sheet: 'Data', xml, from: { col: 3, row: 1 }, to: { col: 9, row: 15 } }]);
     const files = unzipSync(out);
     expect(Object.keys(files)).toEqual(expect.arrayContaining(['xl/charts/chart1.xml', 'xl/drawings/drawing1.xml', 'xl/drawings/_rels/drawing1.xml.rels', 'xl/worksheets/_rels/sheet1.xml.rels']));
@@ -88,7 +96,10 @@ describe('addCharts on a workbook with cell notes', () => {
   const withNote = async () => {
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Data');
-    ws.addRows([['A', 1], ['B', 2]]);
+    ws.addRows([
+      ['A', 1],
+      ['B', 2],
+    ]);
     ws.getCell('B2').note = NOTE;
     return new Uint8Array(await wb.xlsx.writeBuffer());
   };
@@ -98,7 +109,11 @@ describe('addCharts on a workbook with cell notes', () => {
     return strFromU8(files[part!]);
   };
   const expectGrown = (before: string, after: string) => {
-    const nums = (vml: string) => /<x:Anchor>([^<]*)<\/x:Anchor>/.exec(vml)![1].split(',').map((v) => Number(v.trim()));
+    const nums = (vml: string) =>
+      /<x:Anchor>([^<]*)<\/x:Anchor>/
+        .exec(vml)![1]
+        .split(',')
+        .map((v) => Number(v.trim()));
     const [l, lf, t, tf] = nums(before);
     // The note's top-left corner stays; on default 64-px columns, 250 px reaches about four columns on.
     expect(nums(after).slice(0, 4)).toEqual([l, lf, t, tf]);
@@ -109,7 +124,12 @@ describe('addCharts on a workbook with cell notes', () => {
 
   it('puts the drawing before the legacy drawing, enlarges the note, and the note reads back', async () => {
     const bytes = await withNote();
-    const xml = lineChart({ title: 'T', categories: ['A', 'B'], categoriesRef: { sheet: 'Data', col: 1, firstRow: 1, lastRow: 2 }, series: [{ name: 'S', values: [1, 2], valuesRef: { sheet: 'Data', col: 2, firstRow: 1, lastRow: 2 } }] });
+    const xml = lineChart({
+      title: 'T',
+      categories: ['A', 'B'],
+      categoriesRef: { sheet: 'Data', col: 1, firstRow: 1, lastRow: 2 },
+      series: [{ name: 'S', values: [1, 2], valuesRef: { sheet: 'Data', col: 2, firstRow: 1, lastRow: 2 } }],
+    });
     const out = addCharts(bytes, [{ sheet: 'Data', xml, from: { col: 3, row: 1 }, to: { col: 9, row: 15 } }]);
     const files = unzipSync(out);
     const sheet = strFromU8(files['xl/worksheets/sheet1.xml']);
