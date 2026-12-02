@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MisSnapshot, Statement } from './model';
-import { clientView, lineView, orgView, sectionViews, ytdNote, type SectionModel } from './section-views';
-import { DEFAULT_VIEWS, parseViews, viewsParam } from './views';
+import { clientView, lineView, orgView, sectionModel, sectionViews, withChartKind, ytdNote, type SectionModel } from './section-views';
+import { chartKindFor, chartKindsFor, DEFAULT_VIEWS, exportQuery, parseCharts, parseViews, viewsParam } from './views';
 import type { MisYtd } from './ytd';
 
 /**
@@ -244,5 +244,30 @@ describe('YTD and views', () => {
     expect(parseViews('org:line,clients:bar,lines:donut')).toEqual(DEFAULT_VIEWS);
     expect(parseViews('org:mvy,clients:pct,lines:cost')).toEqual({ org: 'mvy', clients: 'pct', lines: 'cost' });
     expect(parseViews(viewsParam({ org: 'contribution', clients: 'revenue', lines: 'ebitda' }))).toEqual({ org: 'contribution', clients: 'revenue', lines: 'ebitda' });
+  });
+
+  it('draws a view as another chart type without touching its table, keeping colours by tone', () => {
+    const m = orgView(snap, 'composition');
+    const bar = withChartKind(m, 'bar');
+    expect(bar.chart).toMatchObject({ kind: 'bar', format: 'money' });
+    expect((bar.chart as { items: Array<{ tone?: number }> }).items.map((i) => i.tone)).toEqual([3, 1, 0]);
+    expect(bar.rows).toBe(m.rows);
+    expect(withChartKind(m, 'line').chart).toMatchObject({ kind: 'line', plain: true });
+    expect(withChartKind(lineView(snap, 'pct'), 'line').chart).toMatchObject({ kind: 'line', format: 'pct' });
+  });
+
+  it('offers only the chart types that suit a view, and falls back to its natural one', () => {
+    expect(chartKindsFor('org', 'mvy')).toEqual(['bar']);
+    expect(chartKindsFor('clients', 'pct')).toEqual(['bar', 'line']);
+    expect(chartKindFor('lines', 'pct', 'donut')).toBe('bar');
+    expect(chartKindFor('clients', 'cost', 'line')).toBe('line');
+    expect(sectionModel(snap, 'org', 'mvy', 'donut').chart.kind).toBe('pair');
+    expect(sectionViews(snap, DEFAULT_VIEWS, { clients: 'bar' }).map((m) => m.chartKind)).toEqual(['donut', 'bar', 'donut']);
+  });
+
+  it('carries the views, chart types and currency to the export route', () => {
+    expect(parseCharts('org:bar,clients:pie,lines:line')).toEqual({ org: 'bar', lines: 'line' });
+    expect(exportQuery(DEFAULT_VIEWS, { org: 'bar' }, 'USD')).toBe('views=org%3Acomposition%2Cclients%3Acost%2Clines%3Arevenue&charts=org%3Abar&currency=USD');
+    expect(exportQuery(DEFAULT_VIEWS, {})).toBe('views=org%3Acomposition%2Cclients%3Acost%2Clines%3Arevenue');
   });
 });

@@ -55,6 +55,9 @@ const snapshot = {
   notes: [],
 } as unknown as MisSnapshot;
 
+/** The view needs a query client for the US dollar rates (fetched only in USD). */
+const wrap = (ui: React.ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
+
 describe('DashboardView', () => {
   afterEach(() => {
     try {
@@ -65,7 +68,7 @@ describe('DashboardView', () => {
   });
 
   it('splits the month into three sections, each with its own Chart view menu and an Expand link', () => {
-    render(<DashboardView snapshot={snapshot} expandHref={(section, view) => `/x/view?section=${section}&view=${view}`} />);
+    wrap(<DashboardView snapshot={snapshot} expandHref={(section, view) => `/x/view?section=${section}&view=${view}`} />);
     expect(screen.getByText('Organisation level')).toBeTruthy();
     expect(screen.getByText('Client level')).toBeTruthy();
     expect(screen.getByText('Service line level')).toBeTruthy();
@@ -77,8 +80,28 @@ describe('DashboardView', () => {
     expect(expand[0].getAttribute('target')).toBe('_blank');
   });
 
+  it('heads the dashboard with the SBC and VCFO Suite logos, the title, the period and the currency switch', () => {
+    wrap(<DashboardView snapshot={snapshot} />);
+    expect(screen.getByText('Monthly MIS Dashboard')).toBeTruthy();
+    expect(screen.getAllByAltText('VCFO Suite').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Period 1-Apr-2026 to 30-Apr-2026/)).toBeTruthy();
+    expect(screen.getByRole('radio', { name: '₹ INR' }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('each section has a Chart type menu with the types that suit its view, and the choice is remembered', () => {
+    wrap(<DashboardView snapshot={snapshot} />);
+    const org = screen.getByLabelText('Chart type for Organisation level') as HTMLSelectElement;
+    expect([...org.options].map((o) => o.value)).toEqual(['donut', 'bar', 'line']);
+    fireEvent.change(org, { target: { value: 'bar' } });
+    expect((screen.getByLabelText('Chart type for Organisation level') as HTMLSelectElement).value).toBe('bar');
+    expect(screen.getAllByLabelText('Bar graph').length).toBeGreaterThan(0);
+    expect(window.localStorage.getItem('vcfo.mis.charts')).toBe('org:bar');
+    fireEvent.change(screen.getByLabelText('Chart view for Organisation level'), { target: { value: 'mvy' } });
+    expect((screen.getByLabelText('Chart type for Organisation level') as HTMLSelectElement).disabled).toBe(true);
+  });
+
   it('shows exact amounts in the KPI tiles with the change against last month', () => {
-    render(<DashboardView snapshot={snapshot} />);
+    wrap(<DashboardView snapshot={snapshot} />);
     expect(screen.getAllByText('₹10,00,000').length).toBeGreaterThan(0);
     expect(screen.getAllByText('₹50,00,000').length).toBeGreaterThan(0);
     expect(screen.getAllByText('25.00%').length).toBeGreaterThan(0);
@@ -87,7 +110,7 @@ describe('DashboardView', () => {
   });
 
   it('switching a view changes that section’s chart and table and is remembered', () => {
-    render(<DashboardView snapshot={snapshot} />);
+    wrap(<DashboardView snapshot={snapshot} />);
     expect(screen.getByText('Organisation P&L summary')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Chart view for Organisation level'), { target: { value: 'contribution' } });
     expect(screen.getByText('Profit contribution')).toBeTruthy();
@@ -97,14 +120,14 @@ describe('DashboardView', () => {
   });
 
   it('lists each service line, the overhead no line took and the total, with margins to two places', () => {
-    render(<DashboardView snapshot={snapshot} />);
+    wrap(<DashboardView snapshot={snapshot} />);
     expect(screen.getAllByText('Unallocated corporate OH / not on a line').length).toBeGreaterThan(0);
     expect(screen.getAllByText('₹3,50,000').length).toBeGreaterThan(0);
     expect(screen.getAllByText('43.75%').length).toBeGreaterThan(0);
   });
 
   it('without a sales file the client section shows hours and staff cost, not internal time', () => {
-    render(<DashboardView snapshot={snapshot} />);
+    wrap(<DashboardView snapshot={snapshot} />);
     expect(screen.getAllByText('Client A').length).toBeGreaterThan(0);
     expect(screen.queryByText('Acme-Internal')).toBeNull();
     expect(screen.getAllByText('200 h').length).toBeGreaterThan(0);
@@ -124,7 +147,7 @@ describe('DashboardView', () => {
         ],
       },
     } as MisSnapshot;
-    render(<DashboardView snapshot={withSales} />);
+    wrap(<DashboardView snapshot={withSales} />);
     fireEvent.change(screen.getByLabelText('Chart view for Client level'), { target: { value: 'ebitda' } });
     expect(screen.getAllByText('₹4,00,000.50').length).toBeGreaterThan(0);
     expect(screen.getAllByText('₹2,00,000.50').length).toBeGreaterThan(0);
@@ -132,7 +155,7 @@ describe('DashboardView', () => {
   });
 
   it('says what to upload when no timesheet is applied', () => {
-    render(<DashboardView snapshot={{ ...snapshot, salary: null }} />);
+    wrap(<DashboardView snapshot={{ ...snapshot, salary: null }} />);
     expect(screen.getByText(/Upload the entomo timesheet/)).toBeTruthy();
   });
 });

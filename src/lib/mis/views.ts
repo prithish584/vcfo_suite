@@ -25,7 +25,9 @@ export const SECTION_TITLES: Record<MisSectionKey, string> = {
 };
 
 /** The menu of each section, in the order the reference shows them. */
-export const VIEW_OPTIONS: { [K in MisSectionKey]: Array<{ key: MisViews[K]; label: string }> } = {
+export const VIEW_OPTIONS: {
+  [K in MisSectionKey]: Array<{ key: MisViews[K]; label: string }>;
+} = {
   org: [
     { key: 'composition', label: 'P&L Composition' },
     { key: 'cost', label: 'Cost Structure' },
@@ -46,7 +48,11 @@ export const VIEW_OPTIONS: { [K in MisSectionKey]: Array<{ key: MisViews[K]; lab
   ],
 };
 
-export const DEFAULT_VIEWS: MisViews = { org: 'composition', clients: 'cost', lines: 'revenue' };
+export const DEFAULT_VIEWS: MisViews = {
+  org: 'composition',
+  clients: 'cost',
+  lines: 'revenue',
+};
 
 export function isSectionKey(v: string | null | undefined): v is MisSectionKey {
   return v === 'org' || v === 'clients' || v === 'lines';
@@ -76,4 +82,74 @@ export function viewsParam(v: MisViews): string {
 
 export function viewLabel(section: MisSectionKey, view: string): string {
   return (VIEW_OPTIONS[section] as Array<{ key: string; label: string }>).find((o) => o.key === view)?.label ?? view;
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Chart type: how a view is drawn (owner, 2 Dec 2026: "there should be a drop down option of  */
+/* choosing different visual forms"). Chart view picks what is measured; chart type how.       */
+/* ------------------------------------------------------------------------------------------ */
+
+export type MisChartKind = 'donut' | 'bar' | 'line';
+export type MisCharts = Record<MisSectionKey, MisChartKind>;
+
+export const CHART_KIND_LABELS: Record<MisChartKind, string> = {
+  donut: 'Donut',
+  bar: 'Bar',
+  line: 'Line',
+};
+
+/**
+ * The chart types that suit each view, its natural type first. A donut needs parts of one whole,
+ * so percentages and the profit walk have none; the paired Monthly vs YTD bars have only bars.
+ */
+const KINDS: Record<string, MisChartKind[]> = {
+  'org:composition': ['donut', 'bar', 'line'],
+  'org:cost': ['donut', 'bar', 'line'],
+  'org:contribution': ['line', 'bar'],
+  'org:mvy': ['bar'],
+  'clients:cost': ['donut', 'bar', 'line'],
+  'clients:revenue': ['donut', 'bar', 'line'],
+  'clients:ebitda': ['bar', 'donut', 'line'],
+  'clients:pct': ['bar', 'line'],
+  'lines:revenue': ['donut', 'bar', 'line'],
+  'lines:ebitda': ['bar', 'donut', 'line'],
+  'lines:pct': ['bar', 'line'],
+  'lines:cost': ['donut', 'bar', 'line'],
+};
+
+export function chartKindsFor(section: MisSectionKey, view: string): MisChartKind[] {
+  return KINDS[`${section}:${view}`] ?? ['bar'];
+}
+
+/** The chart type to draw: the chosen one when it suits the view, else the view's natural type. */
+export function chartKindFor(section: MisSectionKey, view: string, chosen: MisChartKind | null | undefined): MisChartKind {
+  const kinds = chartKindsFor(section, view);
+  return chosen && kinds.includes(chosen) ? chosen : kinds[0];
+}
+
+const isKind = (v: string | undefined): v is MisChartKind => v === 'donut' || v === 'bar' || v === 'line';
+
+/** "org:bar,clients:donut" → the chosen chart type per section; a section left out has none (natural type). */
+export function parseCharts(param: string | null | undefined): Partial<MisCharts> {
+  const out: Partial<MisCharts> = {};
+  for (const part of (param ?? '').split(',')) {
+    const [key, kind] = part.split(':').map((s) => s.trim());
+    if (isSectionKey(key) && isKind(kind)) out[key] = kind;
+  }
+  return out;
+}
+
+export function chartsParam(c: Partial<MisCharts>): string {
+  return SECTION_KEYS.filter((k) => c[k])
+    .map((k) => `${k}:${c[k]}`)
+    .join(',');
+}
+
+/** The query string the export route reads: each section's view and chart type, and the currency. */
+export function exportQuery(views: MisViews, charts: Partial<MisCharts>, currency: 'INR' | 'USD' = 'INR'): string {
+  const q = new URLSearchParams({ views: viewsParam(views) });
+  const c = chartsParam(charts);
+  if (c) q.set('charts', c);
+  if (currency === 'USD') q.set('currency', 'USD');
+  return q.toString();
 }

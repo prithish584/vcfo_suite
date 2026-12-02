@@ -9,7 +9,7 @@ import { Chip } from '@/components/ui/spectrum-chip';
 import { useDraftMonth, useMisActions, useMisVersions } from '@/hooks/use-mis';
 import { fileNameFrom, saveBlob } from '@/lib/document-downloads/client';
 import { useMisViews } from '@/hooks/use-mis-views';
-import { viewsParam, type MisViews } from '@/lib/mis/views';
+import { exportQuery } from '@/lib/mis/views';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import { monthLabel } from './format';
 import { SendDialog } from './send/SendDialog';
@@ -33,8 +33,8 @@ const DOWNLOADING: Record<ExportFormat, string> = {
 };
 
 /** The export route's address for one file of a version. */
-function exportHref(bookId: string, versionId: string, kind: 'pdf' | 'report', views: MisViews): string {
-  return `/api/mis/books/${bookId}/export?kind=${kind}&version=${versionId}&views=${encodeURIComponent(viewsParam(views))}`;
+function exportHref(bookId: string, versionId: string, kind: 'pdf' | 'report', query: string): string {
+  return `/api/mis/books/${bookId}/export?kind=${kind}&version=${versionId}&${query}`;
 }
 
 /**
@@ -42,10 +42,10 @@ function exportHref(bookId: string, versionId: string, kind: 'pdf' | 'report', v
  * Plain link clicks would navigate the page, and a second click within a moment cancels the first,
  * so "both" lost the PDF; fetching also lets a failure show as a message, not as a page of JSON.
  */
-async function downloadVersion(bookId: string, versionId: string, format: ExportFormat, views: MisViews): Promise<void> {
+async function downloadVersion(bookId: string, versionId: string, format: ExportFormat, query: string): Promise<void> {
   const kinds: Array<'pdf' | 'report'> = format === 'both' ? ['pdf', 'report'] : [format === 'pdf' ? 'pdf' : 'report'];
   for (const kind of kinds) {
-    const res = await fetch(exportHref(bookId, versionId, kind, views));
+    const res = await fetch(exportHref(bookId, versionId, kind, query));
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       throw new Error(`The ${kind === 'pdf' ? 'PDF' : 'Excel report'} could not be made (${body.error ?? res.status}).`);
@@ -58,7 +58,8 @@ export function PublishBar({ bookId, month }: { bookId: string; month: string })
   const draft = useDraftMonth(bookId, month);
   const versions = useMisVersions(bookId, month);
   const actions = useMisActions(bookId, month);
-  const { views } = useMisViews();
+  const { views, charts, currency } = useMisViews();
+  const query = exportQuery(views, charts, currency);
   const [format, setFormat] = useState<ExportFormat | null>(null);
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
@@ -75,7 +76,7 @@ export function PublishBar({ bookId, month }: { bookId: string; month: string })
   };
   const downloadLatest = () => {
     if (!latest || !format) return;
-    downloadVersion(bookId, latest.id, format, views).catch((e: Error) => toastError('Download failed', e.message));
+    downloadVersion(bookId, latest.id, format, query).catch((e: Error) => toastError('Download failed', e.message));
     toastSuccess(`Downloading ${monthLabel(month)} v${latest.seq}`, DOWNLOADING[format]);
     close();
   };
@@ -86,7 +87,7 @@ export function PublishBar({ bookId, month }: { bookId: string; month: string })
       onSuccess: (v) => {
         close();
         toastSuccess(`Exported ${monthLabel(month)} v${v.seq}`, DOWNLOADING[chosen]);
-        downloadVersion(bookId, v.id, chosen, views).catch((e: Error) => toastError('Download failed', e.message));
+        downloadVersion(bookId, v.id, chosen, query).catch((e: Error) => toastError('Download failed', e.message));
       },
       onError: (e) => toastError('Could not export', e.message),
     });

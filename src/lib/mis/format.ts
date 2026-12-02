@@ -3,7 +3,10 @@
  */
 
 const INR = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
-const INR2 = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2, minimumFractionDigits: 0 });
+const INR2 = new Intl.NumberFormat('en-IN', {
+  maximumFractionDigits: 2,
+  minimumFractionDigits: 0,
+});
 
 /** ₹ with Indian grouping: 5,24,16,884. */
 export function rupees(n: number | null | undefined, decimals = false): string {
@@ -11,7 +14,10 @@ export function rupees(n: number | null | undefined, decimals = false): string {
   return `₹${(decimals ? INR2 : INR).format(n)}`;
 }
 
-const EXACT = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const EXACT = new Intl.NumberFormat('en-IN', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 
 /**
  * The exact amount (owner, 1 Dec 2026: "show the exact number everywhere"): ₹ with Indian grouping
@@ -23,6 +29,24 @@ export function exact(n: number | null | undefined): string {
   const a = Math.round(Math.abs(n) * 100) / 100;
   const sign = n < 0 && a > 0 ? '−' : '';
   return `${sign}₹${Number.isInteger(a) ? INR.format(a) : EXACT.format(a)}`;
+}
+
+const USD = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const USD2 = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/**
+ * The exact amount in the currency the viewer chose (owner, 2 Dec 2026: INR by default, or US
+ * dollars): ₹ with Indian grouping (`exact`), or $ with western grouping, $1,234,567.89.
+ */
+export function exactIn(n: number | null | undefined, currency: string | null | undefined): string {
+  if (currency !== 'USD') return exact(n);
+  if (n === null || n === undefined || !Number.isFinite(n)) return '–';
+  const a = Math.round(Math.abs(n) * 100) / 100;
+  const sign = n < 0 && a > 0 ? '−' : '';
+  return `${sign}$${Number.isInteger(a) ? USD.format(a) : USD2.format(a)}`;
 }
 
 /** The change from one exact amount to another, signed: +₹22,334 or −₹3,728. */

@@ -1,35 +1,83 @@
 'use client';
 
 import { useCallback, useSyncExternalStore } from 'react';
-import { DEFAULT_VIEWS, parseViews, viewsParam, type MisSectionKey, type MisViews } from '@/lib/mis/views';
+import { chartsParam, DEFAULT_VIEWS, parseCharts, parseViews, viewsParam, type MisChartKind, type MisCharts, type MisSectionKey, type MisViews } from '@/lib/mis/views';
 
 /**
- * MIS — the viewer's "Chart view" choice for each dashboard section (src/lib/mis/views.ts). A per-viewer
- * convenience kept in localStorage, so it survives a reload; the dashboard and the Export menu read
- * the same store, so an export draws its charts the way the screen shows them. Storage can be
- * missing or blocked (a private window): the defaults are used and nothing breaks.
+ * MIS — the viewer's choices for the dashboard (src/lib/mis/views.ts): the "Chart view" of each
+ * section (what is measured), its "Chart type" (donut, bar or line) and the currency (INR or USD).
+ * Per-viewer conveniences kept in localStorage, so they survive a reload; the dashboard, the Expand
+ * page and the Export menu read the same store, so an export draws what the screen shows. Storage
+ * can be missing or blocked (a private window): the defaults are used and nothing breaks.
  */
 
-// v2 since 2 Dec 2026: the views are named ("P&L Composition"), not chart kinds; old values are ignored.
-const KEY = 'vcfo.mis.views.v2';
-const listeners = new Set<() => void>();
-let cache: { raw: string | null; views: MisViews } = { raw: null, views: DEFAULT_VIEWS };
+export type MisCurrency = 'INR' | 'USD';
 
-function read(): MisViews {
-  let raw: string | null;
+// v2 since 2 Dec 2026: the views are named ("P&L Composition"), not chart kinds; old values are ignored.
+const VIEWS_KEY = 'vcfo.mis.views.v2';
+const CHARTS_KEY = 'vcfo.mis.charts';
+const CURRENCY_KEY = 'vcfo.mis.currency';
+
+type State = {
+  views: MisViews;
+  charts: Partial<MisCharts>;
+  currency: MisCurrency;
+};
+const DEFAULT_STATE: State = {
+  views: DEFAULT_VIEWS,
+  charts: {},
+  currency: 'INR',
+};
+const listeners = new Set<() => void>();
+let cache: { raw: string; state: State } = { raw: '', state: DEFAULT_STATE };
+
+function get(key: string): string | null {
   try {
-    raw = window.localStorage.getItem(KEY);
+    return window.localStorage.getItem(key);
   } catch {
-    return cache.views;
+    return null;
   }
-  if (raw !== cache.raw) cache = { raw, views: parseViews(raw) };
-  return cache.views;
+}
+
+function set(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Storage blocked: the choice lasts for this page only (the cache below keeps it).
+  }
+}
+
+function storageWorks(): boolean {
+  try {
+    return typeof window !== 'undefined' && Boolean(window.localStorage);
+  } catch {
+    return false;
+  }
+}
+
+function read(): State {
+  const v = get(VIEWS_KEY);
+  const c = get(CHARTS_KEY);
+  const cur = get(CURRENCY_KEY);
+  const raw = `${v}|${c}|${cur}`;
+  // Storage blocked (every read null) keeps this page's own choices; otherwise storage decides.
+  if (raw !== cache.raw && (v !== null || c !== null || cur !== null || storageWorks())) {
+    cache = {
+      raw,
+      state: {
+        views: parseViews(v),
+        charts: parseCharts(c),
+        currency: cur === 'USD' ? 'USD' : 'INR',
+      },
+    };
+  }
+  return cache.state;
 }
 
 function subscribe(fn: () => void) {
   listeners.add(fn);
   const onStorage = (e: StorageEvent) => {
-    if (e.key === KEY) fn();
+    if (e.key === VIEWS_KEY || e.key === CHARTS_KEY || e.key === CURRENCY_KEY) fn();
   };
   window.addEventListener('storage', onStorage);
   return () => {
@@ -38,17 +86,34 @@ function subscribe(fn: () => void) {
   };
 }
 
-export function useMisViews(): { views: MisViews; setView: <K extends MisSectionKey>(section: K, view: MisViews[K]) => void } {
-  const views = useSyncExternalStore(subscribe, read, () => DEFAULT_VIEWS);
+function write(next: State) {
+  set(VIEWS_KEY, viewsParam(next.views));
+  set(CHARTS_KEY, chartsParam(next.charts));
+  set(CURRENCY_KEY, next.currency);
+  cache = {
+    raw: `${viewsParam(next.views)}|${chartsParam(next.charts)}|${next.currency}`,
+    state: next,
+  };
+  listeners.forEach((l) => l());
+}
+
+export function useMisViews(): {
+  views: MisViews;
+  charts: Partial<MisCharts>;
+  currency: MisCurrency;
+  setView: <K extends MisSectionKey>(section: K, view: MisViews[K]) => void;
+  setChart: (section: MisSectionKey, kind: MisChartKind) => void;
+  setCurrency: (currency: MisCurrency) => void;
+} {
+  const state = useSyncExternalStore(subscribe, read, () => DEFAULT_STATE);
   const setView = useCallback(<K extends MisSectionKey>(section: K, view: MisViews[K]) => {
-    const next = viewsParam({ ...read(), [section]: view });
-    try {
-      window.localStorage.setItem(KEY, next);
-    } catch {
-      // Storage blocked: keep the choice for this page only.
-    }
-    cache = { raw: next, views: parseViews(next) };
-    listeners.forEach((l) => l());
+    const s = read();
+    write({ ...s, views: { ...s.views, [section]: view } });
   }, []);
-  return { views, setView };
+  const setChart = useCallback((section: MisSectionKey, kind: MisChartKind) => {
+    const s = read();
+    write({ ...s, charts: { ...s.charts, [section]: kind } });
+  }, []);
+  const setCurrency = useCallback((currency: MisCurrency) => write({ ...read(), currency }), []);
+  return { ...state, setView, setChart, setCurrency };
 }
