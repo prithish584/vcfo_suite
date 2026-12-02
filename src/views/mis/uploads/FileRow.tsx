@@ -1,6 +1,8 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { Upload } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/spectrum-chip';
 import type { FileDef, FileState } from './upload-files';
 
@@ -45,5 +47,36 @@ export function FileRow({ def, state, actions, extra }: { def: FileDef; state: F
       </div>
       <div className="col-start-2 flex flex-wrap items-center gap-2 sm:col-start-auto sm:justify-end">{actions}</div>
     </li>
+  );
+}
+
+/**
+ * A row's own file button: Upload while the file is needed (the main button), Replace once it is
+ * in, Change while it waits for its pair. The hidden input carries the file's name for screen
+ * readers. `multiple` lets the accounts and entomo rows take two files, or one zip, at once.
+ */
+export function FilePick({ def, state, disabled, multiple, onFiles }: { def: FileDef; state: FileState; disabled?: boolean; multiple?: boolean; onFiles: (files: File[]) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const verb = state.status === 'done' ? 'Replace' : state.status === 'waiting' ? 'Change' : 'Upload';
+  return (
+    <>
+      <Button size="sm" variant={verb === 'Upload' ? 'default' : 'secondary'} disabled={disabled} aria-label={`${verb}: ${def.title}`} onClick={() => input.current?.click()}>
+        {verb === 'Upload' ? <Upload size={14} strokeWidth={1.8} aria-hidden /> : null}
+        {verb}
+      </Button>
+      <input
+        ref={input}
+        type="file"
+        accept={def.accept}
+        multiple={multiple}
+        className="hidden"
+        aria-label={def.inputLabel}
+        onChange={(e) => {
+          const picked = Array.from(e.target.files ?? []);
+          e.target.value = '';
+          if (picked.length) onFiles(picked);
+        }}
+      />
+    </>
   );
 }

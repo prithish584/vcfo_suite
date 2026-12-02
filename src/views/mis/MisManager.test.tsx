@@ -24,8 +24,12 @@ function draft(publishedVersionId: string | null) {
   };
 }
 
-/** The header's Upload data menu and the Dashboard's cards read the month's files and the set-up; more specific keys come first. */
-const STRIP = { '/api/mis/books/b1/uploads': { uploads: [] }, '/api/mis/books/b1/setup': { serviceLines: [], reportHeads: [{ id: 'h1' }], ledgerMap: {}, columns: [] } };
+/** The header's Upload data panel and the Dashboard's cards read the month's files, the set-up and the Zoho state; more specific keys come first. */
+const STRIP = {
+  '/api/mis/books/b1/uploads': { uploads: [] },
+  '/api/mis/books/b1/setup': { serviceLines: [], reportHeads: [{ id: 'h1' }], ledgerMap: {}, columns: [] },
+  '/api/mis/books/b1/zoho': { configured: false, connected: false, orgId: null, orgName: null, orgs: [], canChoose: false },
+};
 
 /** `writes` answers a call that is not a GET (an import, an Apply), by method and address; a GET is answered from `routes`. */
 function stub(routes: Record<string, unknown>, writes: Record<string, unknown> = {}) {
@@ -118,7 +122,8 @@ describe('MisManager', () => {
       },
     );
     renderPage();
-    fireEvent.change(await screen.findByLabelText('Choose the Tally or Zoho Books files, or one zip holding them'), { target: { files: [new File(['x'], 'april.zip')] } });
+    fireEvent.click(await screen.findByRole('button', { name: /^Upload data · \d of 5 in$/ }));
+    fireEvent.change(await screen.findByLabelText('Trial balance file'), { target: { files: [new File(['x'], 'april.zip')] } });
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/app/manager/mis?month=2026-04&tab=dashboard'));
     expect(await screen.findByRole('region', { name: 'Trial balance' })).toBeTruthy();
     expect(screen.getByText('2 files read')).toBeTruthy();

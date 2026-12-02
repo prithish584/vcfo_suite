@@ -114,7 +114,8 @@ export function fileStates(draft: DraftMonthDto | undefined, setup: SetupDto | u
 
   const heads = setup?.reportHeads.length ?? 0;
   const ledgers = setup ? Object.keys(setup.ledgerMap ?? {}).length : 0;
-  const setupState: FileState = !setup ? loading : heads > 0 ? { status: 'done', name: `${heads} report heads · ${ledgers} ledgers mapped` } : { status: 'needed', name: null };
+  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const setupState: FileState = !setup ? loading : heads > 0 ? { status: 'done', name: `${count(heads, 'report head')} · ${count(ledgers, 'ledger')} mapped` } : { status: 'needed', name: null };
 
   // The two entomo files of the applied month: the one named like a pay register is shown on row 4.
   const ts = u?.timesheet;
