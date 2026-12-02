@@ -49,6 +49,13 @@ export type StagedUploadDto = {
   ambiguous?: Array<{ sourceRow: number; rawName: string }>;
   newColumns?: string[];
   sheets?: Array<{ name: string; month: string | null }>;
+  /**
+   * One import that staged more than one upload (a zip, or the trial balance and the sales file
+   * picked together): the rest, in order, each without its own `others`. Each has its own month.
+   */
+  others?: StagedUploadDto[];
+  /** Files in a zip the server could not use, each with the error code that says why. */
+  skipped?: Array<{ fileName: string; error: string }>;
 };
 
 export type EmployeeDto = {

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { listUploads, stageAccountsUpload, stageSalesUpload, stageTbUpload, stageTimesheetUpload } from '@/db/repositories/mis';
+import { listUploads, stageAccountsUpload, stageMonthFiles, stageSalesUpload, stageTbUpload, stageTimesheetUpload } from '@/db/repositories/mis';
 import { denied, guardMis, MAX_FILE_BYTES, misError, month, type RouteContext } from '../../../_respond';
 import { excelFilesInZip, isPlainZip, ZipImportError } from '@/lib/mis/uploads/unzip';
 
@@ -17,6 +17,12 @@ import { excelFilesInZip, isPlainZip, ZipImportError } from '@/lib/mis/uploads/u
  *      two on its own is 400 `need_timesheet_file` (a pay register came alone) or `need_pay_register`
  *      (a day-by-day timesheet came alone). The pair is also refused with 400 `month_required` (no
  *      month given and none readable) and `no_hours_in_month` (no timesheet entry in that month).
+ *      One zip may be sent as `file` in place of the files themselves (at most 40 MB, 12 Excel or CSV
+ *      files inside), from the `accounts` or the `timesheet` import alike: each file inside is staged as
+ *      what it is (trial balance, client sales, or the entomo salaries and hours), and the answer is
+ *      the first staged upload with the others in `others` and the files left out in `skipped`. Two
+ *      `accounts` files sent as `file` and `file2` are sorted the same way. A zip is refused with 400
+ *      `bad_zip`, `empty_zip`, `zip_too_large` or `too_many_files`.
  */
 /** The largest zip accepted; its Excel files are still limited one by one, and in total once opened. */
 const MAX_ZIP_BYTES = 40 * 1024 * 1024;
@@ -50,7 +56,7 @@ export async function POST(request: Request, context: RouteContext) {
   if (file2 && file2.size > MAX_FILE_BYTES) return NextResponse.json({ error: 'too_large' }, { status: 400 });
   if (kind !== 'accounts' && kind !== 'tb' && kind !== 'timesheet' && kind !== 'sales') return NextResponse.json({ error: 'bad_kind' }, { status: 400 });
   const source = String(form?.get('source') ?? '').trim() || undefined;
-  if (file2 && kind !== 'timesheet') return NextResponse.json({ error: 'one_file_only' }, { status: 400 });
+  if (file2 && kind !== 'timesheet' && kind !== 'accounts') return NextResponse.json({ error: 'one_file_only' }, { status: 400 });
   if (source !== undefined && source !== 'upload' && !(source === 'zoho' && kind === 'timesheet')) return NextResponse.json({ error: 'bad_source' }, { status: 400 });
   const monthField = String(form?.get('month') ?? '').trim();
   const sheet = String(form?.get('sheet') ?? '').trim() || undefined;
@@ -70,12 +76,20 @@ export async function POST(request: Request, context: RouteContext) {
         throw e;
       }
       if (unzipped.some((f) => f.bytes.length > MAX_FILE_BYTES)) return NextResponse.json({ error: 'too_large' }, { status: 400 });
-      if (unzipped.length > 1 && kind !== 'timesheet') return NextResponse.json({ error: 'one_file_only' }, { status: 400 });
+      if (unzipped.length > 1 && kind !== 'timesheet' && kind !== 'accounts') return NextResponse.json({ error: 'one_file_only' }, { status: 400 });
       bytes = unzipped[0].bytes;
       fileName = unzipped[0].fileName;
     }
     const second = file2 ? { fileName: file2.name, bytes: new Uint8Array(await file2.arrayBuffer()) } : null;
     const files = unzipped && unzipped.length > 1 ? unzipped : second ? [{ fileName, bytes }, second] : undefined;
+    // A zip from either menu import, or two accounts files picked together, is sorted file by file:
+    // each is staged as what it is. The first staged upload answers as a single upload does, and the
+    // rest ride along in `others`; files that could not be used are named in `skipped`.
+    if ((unzipped && (kind === 'accounts' || kind === 'timesheet')) || (kind === 'accounts' && second)) {
+      const batch = await stageMonthFiles(guard.ctx, id, { files: files ?? [{ fileName, bytes }], month: m });
+      const [first, ...others] = batch.staged;
+      return NextResponse.json({ ...first, ...(others.length ? { others } : {}), ...(batch.skipped.length ? { skipped: batch.skipped } : {}) }, { status: 201 });
+    }
     const staged =
       kind === 'accounts'
         ? await stageAccountsUpload(guard.ctx, id, { fileName, bytes, month: m })

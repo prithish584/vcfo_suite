@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const guard = vi.fn();
 vi.mock('@/auth/guards', () => ({ requireAnyRole: () => guard() }));
-const repo = { listUploads: vi.fn(), stageTbUpload: vi.fn(), stageTimesheetUpload: vi.fn(), applyUpload: vi.fn(), discardUpload: vi.fn(), updateTimesheetRow: vi.fn() };
+const repo = { listUploads: vi.fn(), stageTbUpload: vi.fn(), stageTimesheetUpload: vi.fn(), stageMonthFiles: vi.fn(), applyUpload: vi.fn(), discardUpload: vi.fn(), updateTimesheetRow: vi.fn() };
 vi.mock('@/db/repositories/mis', async () => {
   const { MisError } = await vi.importActual<typeof import('@/db/repositories/mis/shared')>('@/db/repositories/mis/shared');
   return { ...repo, MisError };
@@ -182,30 +182,68 @@ describe('POST /api/mis/books/:id/uploads with a zip', () => {
     const { zipSync } = await import('fflate');
     return new File([zipSync(Object.fromEntries(Object.entries(entries).map(([k, v]) => [k, new Uint8Array(v)])))], 'October.zip');
   };
+  const tb = { upload: { id: 'u-tb', kind: 'tb' }, month: '2026-10' };
+  const sales = { upload: { id: 'u-sales', kind: 'sales' }, month: '2026-10' };
+  const hours = { upload: { id: 'u-ts', kind: 'timesheet' }, month: '2026-10' };
+  type Sent = { files: Array<{ fileName: string; bytes: Uint8Array }>; month?: string };
+  const sentFiles = () => (repo.stageMonthFiles.mock.calls[0][2] as Sent).files.map((f) => [f.fileName, [...f.bytes]]);
 
-  it('opens the zip and stages its Excel files together as the month’s timesheet', async () => {
-    repo.stageTimesheetUpload.mockResolvedValue({ month: '2026-10' });
+  it('opens a zip from the entomo import and hands every Excel file inside to be sorted', async () => {
+    repo.stageMonthFiles.mockResolvedValue({ staged: [hours], skipped: [] });
     const file = await zipOf({ 'October/timesheet.xlsx': [3], 'October/Pay Register.xlsx': [1, 2], 'October/readme.txt': [9] });
     const res = await uploads.POST(form({ file, kind: 'timesheet', month: '2026-10' }), params('b1'));
     expect(res.status).toBe(201);
-    const sent = repo.stageTimesheetUpload.mock.calls[0][2];
-    expect(sent.fileName).toBe('Pay Register.xlsx');
-    expect(sent.files.map((f: { fileName: string; bytes: Uint8Array }) => [f.fileName, [...f.bytes]])).toEqual([
+    // One staged upload answers exactly as a single upload does.
+    expect(await res.json()).toEqual(hours);
+    expect(sentFiles()).toEqual([
       ['Pay Register.xlsx', [1, 2]],
       ['timesheet.xlsx', [3]],
     ]);
+    expect((repo.stageMonthFiles.mock.calls[0][2] as Sent).month).toBe('2026-10');
+    expect(repo.stageTimesheetUpload).not.toHaveBeenCalled();
   });
 
-  it('takes a zip of one file for any import, and refuses an empty zip, a zip beside a second file, or several files for a trial balance', async () => {
-    repo.stageTbUpload.mockResolvedValue({ month: '2026-10' });
-    const one = await uploads.POST(form({ file: await zipOf({ 'tb.xlsx': [7] }), kind: 'tb' }), params('b1'));
-    expect(one.status).toBe(201);
-    expect(repo.stageTbUpload).toHaveBeenCalledWith(ctx, 'b1', { fileName: 'tb.xlsx', bytes: new Uint8Array([7]), month: undefined });
+  it('takes the same zip from the Tally / Zoho Books import, and answers with every staged upload and the files left out', async () => {
+    repo.stageMonthFiles.mockResolvedValue({ staged: [tb, sales, hours], skipped: [{ fileName: 'notes.xlsx', error: 'not_accounts_file' }] });
+    const file = await zipOf({ 'tb.xlsx': [1], 'sales.csv': [2], 'pay.xlsx': [3], 'timesheet.xlsx': [4], 'notes.xlsx': [5] });
+    const res = await uploads.POST(form({ file, kind: 'accounts' }), params('b1'));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ ...tb, others: [sales, hours], skipped: [{ fileName: 'notes.xlsx', error: 'not_accounts_file' }] });
+    expect(sentFiles().map((f) => f[0])).toEqual(['notes.xlsx', 'pay.xlsx', 'sales.csv', 'tb.xlsx', 'timesheet.xlsx']);
+  });
+
+  it('sorts two accounts files picked together the same way, and a zip of one file too', async () => {
+    repo.stageMonthFiles.mockResolvedValue({ staged: [tb, sales], skipped: [] });
+    const two = await uploads.POST(form({ file: new File([new Uint8Array([1])], 'tb.xlsx'), file2: new File([new Uint8Array([2])], 'sales.xlsx'), kind: 'accounts' }), params('b1'));
+    expect(await two.json()).toEqual({ ...tb, others: [sales] });
+    expect(sentFiles()).toEqual([
+      ['tb.xlsx', [1]],
+      ['sales.xlsx', [2]],
+    ]);
+    repo.stageMonthFiles.mockClear();
+    repo.stageMonthFiles.mockResolvedValue({ staged: [tb], skipped: [] });
+    const one = await uploads.POST(form({ file: await zipOf({ 'tb.xlsx': [7] }), kind: 'accounts' }), params('b1'));
+    expect(await one.json()).toEqual(tb);
+    expect(sentFiles()).toEqual([['tb.xlsx', [7]]]);
+  });
+
+  it('passes a refusal from the sorter through, and refuses an empty zip or a zip beside a second file', async () => {
+    repo.stageMonthFiles.mockRejectedValue(new MisError(400, 'need_pay_register'));
+    const alone = await uploads.POST(form({ file: await zipOf({ 'timesheet.xlsx': [1] }), kind: 'accounts' }), params('b1'));
+    expect([alone.status, (await alone.json()).error]).toEqual([400, 'need_pay_register']);
     const empty = await uploads.POST(form({ file: await zipOf({ 'readme.txt': [1] }), kind: 'timesheet' }), params('b1'));
     expect([empty.status, (await empty.json()).error]).toEqual([400, 'empty_zip']);
     const beside = await uploads.POST(form({ file: await zipOf({ 'a.xlsx': [1] }), file2: xlsx(), kind: 'timesheet' }), params('b1'));
     expect([beside.status, (await beside.json()).error]).toEqual([400, 'one_file_only']);
+  });
+
+  it('keeps the older single-kind imports to one file: a zip of one is opened, a zip of several is refused', async () => {
+    repo.stageTbUpload.mockResolvedValue({ month: '2026-10' });
+    const one = await uploads.POST(form({ file: await zipOf({ 'tb.xlsx': [7] }), kind: 'tb' }), params('b1'));
+    expect(one.status).toBe(201);
+    expect(repo.stageTbUpload).toHaveBeenCalledWith(ctx, 'b1', { fileName: 'tb.xlsx', bytes: new Uint8Array([7]), month: undefined });
     const many = await uploads.POST(form({ file: await zipOf({ 'a.xlsx': [1], 'b.xlsx': [2] }), kind: 'tb' }), params('b1'));
     expect([many.status, (await many.json()).error]).toEqual([400, 'one_file_only']);
+    expect(repo.stageMonthFiles).not.toHaveBeenCalled();
   });
 });
