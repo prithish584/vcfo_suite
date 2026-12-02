@@ -7,10 +7,14 @@ import { exact, monthLabel, rupees } from '../format';
 import { draftHoursWarning } from '../salaries/flags';
 
 /**
- * What the app found in the file just uploaded (docs/specs/mis/WIREFRAMES.md, section 2): the
- * counts and totals, anything new, and Discard or Apply. A file for another month says so and
- * offers to open that month.
+ * What the app found in one upload just read (docs/specs/mis/WIREFRAMES.md, section 2): the counts
+ * and totals, anything new, and Discard or Apply. The card is titled with what the upload is, so
+ * several from one import can be told apart. A file for another month says so and offers to open
+ * that month.
  */
+
+const KIND_TITLE: Record<StagedUploadDto['upload']['kind'], string> = { tb: 'Trial balance', sales: 'Client sales', timesheet: 'Salaries and hours' };
+
 export function StagedResult({
   staged,
   month,
@@ -57,11 +61,11 @@ export function StagedResult({
   const draftWarning = u.kind === 'timesheet' ? draftHoursWarning(u.stats) : null;
   return (
     <DashSection
-      title="Last upload"
+      title={KIND_TITLE[u.kind]}
       meta={u.fileName}
       right={
         <>
-          <Button size="sm" variant="secondary" onClick={() => onDiscard(u.id)}>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => onDiscard(u.id)}>
             Discard
           </Button>
           <Button size="sm" disabled={busy} onClick={() => onApply(u.id)}>
