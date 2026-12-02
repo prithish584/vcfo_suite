@@ -143,11 +143,15 @@ describe('misReportWorkbook', () => {
 
   it('makes each section’s view name its dropdown, whose pick switches the table and the chart through formulas', async () => {
     const ws = (await open(await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'composition', clients: 'ebitda', lines: 'revenue' } }))).getWorksheet('MIS')!;
-    // The view's name, right under the band, is the dropdown cell; there is no "Chart view:" label.
-    expect(['C12', 'O12', 'AC12'].map((c) => ws.getCell(c).value)).toEqual(['P&L Composition', 'EBITDA by Client', 'Revenue by Service Line']);
-    expect(ws.getCell('O12').numFmt).toBe('@" ▾"');
+    // Under the band, as in the app: the words "Chart view", then the box that holds the view's name and is the dropdown.
+    expect(['C12', 'O12', 'AC12'].map((c) => ws.getCell(c).value)).toEqual(['Chart view', 'Chart view', 'Chart view']);
+    expect(['D12', 'R12', 'AD12'].map((c) => ws.getCell(c).value)).toEqual(['P&L Composition', 'EBITDA by Client', 'Revenue by Service Line']);
+    // The ▾ after the name comes from the number format, so the value stays the label.
+    expect(ws.getCell('R12').numFmt).toBe('@"   ▾"');
+    expect((ws.getCell('R12').fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FFFFFFFF');
     expect(ws.getCell('B12').value).toBeNull();
-    const dv = ws.getCell('O12').dataValidation;
+    const dv = ws.getCell('R12').dataValidation;
+    expect(dv.prompt).toMatch(/pick another view/);
     expect(dv.type).toBe('list');
     expect(dv.formulae[0]).toMatch(/^\$[A-Z]+\$2:\$[A-Z]+\$5$/);
     // The list holds the section's four views.
@@ -156,7 +160,7 @@ describe('misReportWorkbook', () => {
     // The table's title, head and rows are CHOOSE formulas, cached at the picked view.
     // The MATCH that turns the pick into a number reads the dropdown cell.
     const match = ws.getCell(`${listCol}1`).value as { formula: string; result: number };
-    expect(match.formula).toBe(`MATCH($O$12,$${listCol}$2:$${listCol}$5,0)`);
+    expect(match.formula).toBe(`MATCH($R$12,$${listCol}$2:$${listCol}$5,0)`);
     expect(match.result).toBe(3);
     // The table's title, head and rows are CHOOSE formulas, cached at the picked view. A table
     // narrower than seven columns keeps its first column on the left and the rest on the right.
@@ -238,15 +242,58 @@ describe('misReportWorkbook', () => {
       for (let c = 18; c < 30; c++) expect(sh.getColumn(c).hidden).toBe(true);
       expect(sh.getColumn(1).hidden).toBe(false);
     }
-    // The profit walk (the third view, in columns X and Y) ends at PAT in its hidden figures.
+    // The profit walk (the Organisation sheet's fourth table, in columns AA and AB) ends at PAT in its hidden figures.
     const org = wb.getWorksheet('Organisation')!;
     expect(chartsOf('Organisation').some((x) => x.includes('<c:lineChart>'))).toBe(true);
     expect(
       [3, 4, 5, 6, 7, 8, 9, 10]
-        .map((r) => org.getCell(r, 25).value)
+        .map((r) => org.getCell(r, 28).value)
         .filter((v) => v !== null)
         .pop(),
     ).toBe(1930000);
+  });
+
+  it('puts each chart right after its own table, and Monthly vs YTD first on the Organisation sheet', async () => {
+    const bytes = await misReportWorkbook(snap({ clients: withSales }));
+    const wb = await open(bytes);
+    const org = wb.getWorksheet('Organisation')!;
+    expect(org.getCell('A4').value).toBe('Monthly vs YTD');
+    expect(rowOf(org, 1, 'P&L Composition · Organisation P&L summary')).toBeGreaterThan(4);
+    // The Monthly vs YTD table has four columns, so its chart starts in the fifth (index 4), a little way in.
+    const files = unzipSync(bytes);
+    const drawings = Object.keys(files)
+      .filter((k) => /^xl\/drawings\/drawing\d+\.xml$/.test(k))
+      .map((k) => strFromU8(files[k]));
+    const orgDrawing = drawings.find((x) => x.includes('name="Organisation · Monthly vs YTD"'))!;
+    const first = /<xdr:from><xdr:col>(\d+)<\/xdr:col><xdr:colOff>(\d+)<\/xdr:colOff><xdr:row>(\d+)<\/xdr:row>/.exec(orgDrawing)!;
+    expect([Number(first[1]), Number(first[3])]).toEqual([4, 3]);
+    expect(Number(first[2])).toBeGreaterThan(0);
+    // The P&L summary has three columns: its chart starts in the fourth.
+    expect(orgDrawing).toMatch(/<xdr:from><xdr:col>3<\/xdr:col>/);
+  });
+
+  it('holds a formula in every figure that follows from its table, and says how each figure is worked out', async () => {
+    const wb = await open(await misReportWorkbook(snap({ clients: withSales })));
+    const org = wb.getWorksheet('Organisation')!;
+    const top = rowOf(org, 1, 'P&L Composition · Organisation P&L summary');
+    const at = (label: string) => {
+      for (let r = top; r <= top + 12; r++) if (org.getCell(r, 1).value === label) return r;
+      throw new Error(label);
+    };
+    const [rev, direct, oh, ebitda, other, dep, tax, pat] = ['Revenue', 'Direct costs', 'Overheads', 'EBITDA', 'Other income', 'Depreciation + Interest', 'Tax', 'PAT'].map(at);
+    expect(org.getCell(ebitda, 2).value).toEqual({ formula: `B${rev}-B${direct}-B${oh}`, result: 2600000 });
+    expect(org.getCell(pat, 2).value).toEqual({ formula: `B${ebitda}+B${other}-B${dep}-B${tax}`, result: 1930000 });
+    expect(org.getCell(ebitda, 2).note).toBe('EBITDA = Revenue − Direct costs − Overheads.');
+    expect(org.getCell(rev, 2).value).toBe(4500000);
+    expect(org.getCell(rev, 2).note).toMatch(/trial balance/);
+    expect(org.getCell('A2').value).toMatch(/Rest the pointer on a figure/);
+    // Client EBITDA is revenue less staff cost, cell by cell, and the total adds the clients up.
+    const cl = wb.getWorksheet('Clients')!;
+    const totalRow = rowOf(cl, 1, 'Total = firm EBITDA');
+    expect(cl.getCell(totalRow, 4).value).toEqual({ formula: `B${totalRow}-C${totalRow}`, result: 2600000 });
+    expect(String(cl.getCell(totalRow - 1, 4).note)).toMatch(/no client carries/);
+    // A KPI tile on the MIS sheet says how its figure is worked out too.
+    expect(wb.getWorksheet('MIS')!.getCell('C8').note).toBe('Revenue: income from operations for the month, from the trial balance.');
   });
 
   it('says what to upload instead of drawing a client view it has no figures for', async () => {

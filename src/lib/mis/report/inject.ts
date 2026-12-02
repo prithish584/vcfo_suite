@@ -153,13 +153,47 @@ function addOverrides(types: string, parts: Array<{ part: string; type: string }
   return types.replace('</Types>', `${add}</Types>`);
 }
 
+/** The note box that replaces the small one exceljs writes: how many columns and rows it spans, and its size in points. */
+const NOTE_COLS = 3;
+const NOTE_ROWS = 7;
+const NOTE_WIDTH = '210pt';
+const NOTE_HEIGHT = '96pt';
+const VML_DRAWING = /^xl\/drawings\/vmlDrawing\d+\.vml$/;
+
 /**
- * Returns the .xlsx with the charts (and any pictures) added, one drawing per sheet. A sheet name
- * that is not in the workbook throws.
+ * Enlarges every cell note in a VML drawing part. exceljs gives each note a fixed box two columns wide
+ * and four rows tall, which cuts off a note of a couple of hundred characters. The anchor is
+ * "left, offset, top, offset, right, offset, bottom, offset"; the right and bottom cells move out and
+ * the offsets stay. The shape's width and height change to match, and the rest of its style (margins,
+ * z-index, visibility) is left alone. An anchor that is not eight whole numbers is not touched.
+ */
+export function growNotes(vml: string): string {
+  return vml
+    .replace(/(<x:Anchor\b[^>]*>)([^<]*)(<\/x:Anchor>)/g, (all, open: string, text: string, close: string) => {
+      const n = text.split(',').map((v) => v.trim());
+      if (n.length !== 8 || n.some((v) => !/^-?\d+$/.test(v))) return all;
+      n[4] = String(Number(n[0]) + NOTE_COLS);
+      n[6] = String(Number(n[2]) + NOTE_ROWS);
+      return `${open}${n.join(', ')}${close}`;
+    })
+    .replace(/<v:shape\b[^>]*>/g, (tag) =>
+      tag.replace(/(\sstyle=)(["'])(.*?)\2/, (_all, lead: string, quote: string, style: string) => {
+        const grown = style.replace(/(^|;)(\s*)width\s*:[^;]*/i, `$1$2width:${NOTE_WIDTH}`).replace(/(^|;)(\s*)height\s*:[^;]*/i, `$1$2height:${NOTE_HEIGHT}`);
+        return `${lead}${quote}${grown}${quote}`;
+      }),
+    );
+}
+
+/**
+ * Returns the .xlsx with the charts (and any pictures) added, one drawing per sheet, and with every
+ * cell note enlarged (see `growNotes`). A sheet name that is not in the workbook throws. A workbook
+ * with no charts, no pictures and no notes is returned as it came.
  */
 export function addCharts(xlsx: Uint8Array, charts: ChartPlacement[], images: ImagePlacement[] = []): Uint8Array {
-  if (!charts.length && !images.length) return xlsx;
   const files: Record<string, Uint8Array> = unzipSync(xlsx);
+  const noteParts = Object.keys(files).filter((k) => VML_DRAWING.test(k));
+  if (!charts.length && !images.length && !noteParts.length) return xlsx;
+  for (const part of noteParts) files[part] = strToU8(growNotes(strFromU8(files[part])));
   const parts = sheetParts(files);
   const overrides: Array<{ part: string; type: string }> = [];
   let chartN = nextIndex(files, 'xl/charts/chart');
@@ -203,9 +237,11 @@ export function addCharts(xlsx: Uint8Array, charts: ChartPlacement[], images: Im
     files[sheetPart] = strToU8(insertDrawingElement(strFromU8(files[sheetPart]), sheetRid));
   }
 
-  let types = addOverrides(strFromU8(files['[Content_Types].xml']), overrides);
-  if (images.length && !/Extension="png"/i.test(types)) types = types.replace('</Types>', '<Default Extension="png" ContentType="image/png"/></Types>');
-  files['[Content_Types].xml'] = strToU8(types);
+  if (overrides.length || images.length) {
+    let types = addOverrides(strFromU8(files['[Content_Types].xml']), overrides);
+    if (images.length && !/Extension="png"/i.test(types)) types = types.replace('</Types>', '<Default Extension="png" ContentType="image/png"/></Types>');
+    files['[Content_Types].xml'] = strToU8(types);
+  }
 
   // exceljs writes folder entries ("xl/"); a package needs only the parts.
   const out: Zippable = {};

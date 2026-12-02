@@ -7,6 +7,7 @@ import { sectionModel, ytdNote, type SectionModel, type TableCell, type TableRow
 import { chartKindFor, DEFAULT_VIEWS, SECTION_KEYS, SECTION_TITLES, VIEW_OPTIONS, type MisCharts, type MisSectionKey, type MisViews } from '../views';
 import { salariesTable } from '../xlsx';
 import { REPORT, REPORT_SERIES, seriesColour } from './brand';
+import { resolveCalc } from './calc';
 import { barChart, colLetter, doughnutChart, lineChart, type CellRange } from './charts';
 import { addCharts, type Anchor, type ChartPlacement, type ImagePlacement } from './inject';
 
@@ -18,13 +19,17 @@ import { addCharts, type Anchor, type ChartPlacement, type ImagePlacement } from
  * Client and Service line level) as white cards under navy bands; and the CFO notes strip along the
  * bottom.
  *
- * Under each band, the view's name is itself a dropdown cell. Picking another view switches the section's
+ * Under each band sit the words "Chart view" and a white box with the view's name, which is a
+ * dropdown cell, drawn as the app draws its menu. Picking another view switches the section's
  * table, its chart and the chart's title through `CHOOSE` formulas over the four views' figures,
  * kept in hidden columns of the same sheet, so the file needs no macros (owner's choice). The chart
  * opens in the type chosen in the app; Excel's own *Change Chart Type* turns it into a pie, bar or
  * line. The tables on this sheet show the amounts exactly as the app does (₹ with Indian grouping,
  * or $), as text; the "Organisation", "Clients" and "Service lines" sheets hold every view's table
- * as numbers, for anyone who wants to calculate, each with its chart beside it. A manager's download adds "Salary detail" (one row
+ * as numbers, each with its chart right after its last column. There a figure that follows from its
+ * table is a formula (`./calc.ts`), and every figure carries a note that says in words how it is
+ * worked out, shown when the pointer rests on the cell. The Organisation sheet opens with Monthly vs
+ * YTD. A manager's download adds "Salary detail" (one row
  * per person); nobody else ever gets per-person pay.
  *
  * Every figure comes from `../section-views.ts`, so the page, the PDF and this file agree.
@@ -242,7 +247,11 @@ function writeTable(ws: ExcelJS.Worksheet, row: number, col: number, m: SectionM
   });
   ws.getRow(row).height = 28;
   let r = row + 1;
-  const write = (tr: TableRow) => {
+  // The figure each cell holds as written (money to the paisa), which a formula of another cell reads.
+  const written = (c: TableCell | undefined): number | null => (!c || c.format === 'text' || typeof c.value !== 'number' ? null : c.format === 'money' ? paise(c.value) : c.value);
+  const kinds = m.rows.map((tr) => tr.kind);
+  const a1 = (i: number, c: number) => `${colLetter(col + c)}${row + 1 + i}`;
+  const write = (tr: TableRow, at: number) => {
     const bold = tr.kind === 'total' || tr.kind === 'subtotal';
     tr.cells.forEach((c, i) => {
       const x = cell(r, col + i);
@@ -253,17 +262,21 @@ function writeTable(ws: ExcelJS.Worksheet, row: number, col: number, m: SectionM
         x.alignment = { vertical: 'middle', horizontal: c.format === 'text' ? 'left' : 'right', indent: 1, wrapText: i === 0 };
       } else {
         const v = c.format === 'money' ? paise(c.value) : c.value;
-        x.value = v;
+        // The cell holds its formula when the formula gives the figure the app shows; else the figure.
+        const f = c.calc ? resolveCalc(c.calc, { row: at, col: i, kinds, ref: a1, val: (ri, ci) => written(m.rows[ri]?.cells[ci]) }) : null;
+        const same = f !== null && Math.abs(f.value - v) < (c.format === 'pct' ? 0.00005 : 0.005);
+        x.value = same ? { formula: f.formula, result: v } : v;
         x.numFmt = c.format === 'pct' ? PCT : c.format === 'hours' ? HOURS : moneyFormat(v);
         x.font = font(10, v < 0 && c.format === 'money' ? REPORT.danger : colour, bold);
         x.alignment = { vertical: 'middle', horizontal: 'right', indent: 1 };
       }
+      if (c.how && c.format !== 'text' && c.value !== null) x.note = c.how;
       if (tr.kind === 'total' || tr.kind === 'subtotal') x.fill = solid(REPORT.orangeSoft);
       x.border = tr.kind === 'total' ? { top: { style: 'thin', color: { argb: argbOf(REPORT.orange) } }, bottom: thin(REPORT.line) } : { bottom: thin(REPORT.line) };
     });
     r++;
   };
-  for (const tr of m.rows) write(tr);
+  m.rows.forEach(write);
   if (m.note) {
     ws.mergeCells(r, col, r, col + Math.max(m.head.length, 1) - 1);
     const x = cell(r, col);
@@ -276,11 +289,17 @@ function writeTable(ws: ExcelJS.Worksheet, row: number, col: number, m: SectionM
   return r;
 }
 
-/** On a section sheet: the chart's first column (I), how many columns and rows it takes, and the first hidden data column (R). */
-const SHEET_CHART_COL = 9;
-const SHEET_CHART_COLS = 8;
+/**
+ * On a section sheet each chart starts right after its own table's last column (owner, 2 Dec 2026:
+ * "place them closer"), a little way in, and is five columns wide. The chart's figures sit in hidden
+ * columns from R.
+ */
+const SHEET_CHART_COLS = 5;
+const SHEET_CHART_GAP_PX = 18;
 const SHEET_CHART_ROWS = 15;
 const SHEET_DATA = 18;
+/** The Organisation sheet opens with Monthly vs YTD (owner, 2 Dec 2026); the other sheets keep the menu's order. */
+const SHEET_ORDER: Partial<Record<MisSectionKey, string[]>> = { org: ['mvy', 'composition', 'cost', 'contribution'] };
 
 /**
  * Writes a view's chart figures into three hidden columns of its section sheet, starting at `col`
@@ -454,7 +473,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   };
   Object.assign(heights, {
     [ROW.band]: 24,
-    [ROW.view]: 21,
+    [ROW.view]: 24,
     [TABLE_TITLE]: 22,
     [HEAD_ROW]: 28,
     [cardEnd]: 8,
@@ -505,18 +524,18 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     const d = (k.ebitdaPct - p.ebitdaPct) * 100;
     marginChange = { text: `${d >= 0 ? '▲ +' : '▼ −'}${Math.abs(d).toFixed(2)} pts ${vs}`, tone: Math.abs(d) < 0.005 ? REPORT.muted : d > 0 ? REPORT.positive : REPORT.danger };
   }
-  const tileList: Array<{ label: string; icon: string; value: string; ch: { text: string; tone: string }; negative?: boolean }> = [
-    { label: 'Revenue', icon: '₹', value: money(k.revenue), ch: amountChange(k.revenue, p?.revenue) },
-    { label: 'EBITDA', icon: 'E', value: money(k.ebitda), ch: amountChange(k.ebitda, p?.ebitda), negative: k.ebitda < 0 },
-    { label: 'EBITDA %', icon: '%', value: pct(k.ebitdaPct, 2), ch: marginChange },
-    { label: 'PAT', icon: 'P', value: money(k.pat), ch: amountChange(k.pat, p?.pat), negative: k.pat < 0 },
-    { label: 'Cash & Bank', icon: 'B', value: money(k.cashClosing), ch: amountChange(k.cashClosing, p?.cashClosing) },
+  const tileList: Array<{ label: string; icon: string; value: string; ch: { text: string; tone: string }; negative?: boolean; how: string }> = [
+    { label: 'Revenue', icon: '₹', value: money(k.revenue), ch: amountChange(k.revenue, p?.revenue), how: 'Revenue: income from operations for the month, from the trial balance.' },
+    { label: 'EBITDA', icon: 'E', value: money(k.ebitda), ch: amountChange(k.ebitda, p?.ebitda), negative: k.ebitda < 0, how: 'EBITDA = Revenue − Direct costs − Overheads.' },
+    { label: 'EBITDA %', icon: '%', value: pct(k.ebitdaPct, 2), ch: marginChange, how: 'EBITDA % = EBITDA ÷ Revenue. The change is in percentage points against last month.' },
+    { label: 'PAT', icon: 'P', value: money(k.pat), ch: amountChange(k.pat, p?.pat), negative: k.pat < 0, how: 'PAT = EBITDA + Other income − Depreciation − Interest − Tax.' },
+    { label: 'Cash & Bank', icon: 'B', value: money(k.cashClosing), ch: amountChange(k.cashClosing, p?.cashClosing), how: 'Cash & Bank: the closing balance of the cash and bank ledgers at the month end.' },
   ];
   tileList.forEach((t, i) => {
     const { icon, end } = tiles[i];
     box(ROW.tileLabel, icon, ROW.tileChange, end, REPORT.card);
     put(ROW.tileLabel, icon + 1, end, t.label, { size: 9, bold: true, color: REPORT.navy });
-    put(ROW.tileValue, icon + 1, end, t.value, { size: 15, bold: true, color: t.negative ? REPORT.danger : REPORT.navy });
+    put(ROW.tileValue, icon + 1, end, t.value, { size: 15, bold: true, color: t.negative ? REPORT.danger : REPORT.navy }).note = t.how;
     put(ROW.tileChange, icon + 1, end, t.ch.text, { size: 8.5, bold: true, color: t.ch.tone });
     put(ROW.tileValue, icon, icon, t.icon, { size: 12, bold: true, color: 'FFFFFF', fill: REPORT.orange, center: true });
     outline(ROW.tileLabel, icon, ROW.tileChange, end);
@@ -555,7 +574,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     // The view's labels for the dropdown, and which one is picked.
     const sw = base + SWITCH;
     options.forEach((o, v) => (ws.getCell(2 + v, sw + 3).value = o.label));
-    const dropdown = ref(ROW.view, t0);
+    const dropdown = ref(ROW.view, table[1]);
     const idxCell = ws.getCell(1, sw + 3);
     idxCell.value = { formula: `MATCH(${dropdown},${ref(2, sw + 3)}:${ref(5, sw + 3)},0)`, result: cur + 1 };
     const idx = ref(1, sw + 3);
@@ -579,12 +598,27 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
 
     // Under the band, the view's name is itself the dropdown: a pale pill with a ▾ after the name
     // (added by the number format, so the cell's value stays the view's label for MATCH).
-    const dd = put(ROW.view, t0, table[1], options[cur].label, { bold: true, color: REPORT.navy, fill: REPORT.page });
-    dd.numFmt = '@" ▾"';
-    // Every cell of the merged pill gets the whole outline: the programs draw only its outer edges.
-    for (let c = t0; c <= table[1]; c++) ws.getCell(ROW.view, c).border = { top: thin(REPORT.info), bottom: thin(REPORT.info), left: thin(REPORT.info), right: thin(REPORT.info) };
-    dd.dataValidation = { type: 'list', allowBlank: false, formulae: [`${ref(2, sw + 3)}:${ref(5, sw + 3)}`], showErrorMessage: true, errorTitle: 'Chart view', error: 'Pick one of the four views.' };
-    put(ROW.view, table[3], t1, 'Right-click the chart › Change Chart Type', { size: 7.5, color: REPORT.muted, right: true });
+    // It is drawn as the app draws its menu (owner, 2 Dec 2026): the words "Chart view", then a white
+    // box with a grey outline holding the view's name and a ▾ after it. The ▾ comes from the number
+    // format, so the cell's value stays the label for MATCH.
+    put(ROW.view, t0, t0, 'Chart view', { size: 9, bold: true, color: REPORT.muted });
+    const ddEnd = table[3];
+    const dd = put(ROW.view, table[1], ddEnd, options[cur].label, { size: 10, bold: true, color: REPORT.navy, fill: 'FFFFFF' });
+    dd.numFmt = '@"   ▾"';
+    // Every cell of the merged box gets the whole outline: the programs draw only its outer edges.
+    for (let c = table[1]; c <= ddEnd; c++) ws.getCell(ROW.view, c).border = { top: thin(REPORT.muted), bottom: thin(REPORT.muted), left: thin(REPORT.muted), right: thin(REPORT.muted) };
+    dd.dataValidation = {
+      type: 'list',
+      allowBlank: false,
+      formulae: [`${ref(2, sw + 3)}:${ref(5, sw + 3)}`],
+      showErrorMessage: true,
+      errorTitle: 'Chart view',
+      error: 'Pick one of the four views.',
+      showInputMessage: true,
+      promptTitle: 'Chart view',
+      prompt: 'Click the arrow to pick another view. The chart and the table below follow it.',
+    };
+    put(ROW.view, table[4], t1, 'Chart type: right-click the chart', { size: 7.5, color: REPORT.muted, right: true });
 
     // The chart, in the type chosen in the app.
     const cats: CellRange = { sheet: MIS, col: sw, firstRow: 3, lastRow: 2 + maxPts };
@@ -696,7 +730,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     if (i > 0) for (let r = TAG; r <= TAG + 2; r++) ws.getCell(r, a).border = { left: thin(REPORT.line) };
   });
   outline(NOTES, left, NOTES + 4, right);
-  put(FOOT, left, right, `Prepared with VCFO Suite by SBC from the published version · ${s.periodText ?? monthLabel(s.month)} · every amount exact · pick a view in each section's dropdown`, {
+  put(FOOT, left, right, `Prepared with VCFO Suite by SBC from the published version · ${s.periodText ?? monthLabel(s.month)} · every amount exact · pick a view in each section's Chart view box · the next sheets hold every figure's formula`, {
     size: 8,
     color: REPORT.muted,
   });
@@ -709,16 +743,22 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   for (const key of SECTION_KEYS) {
     const name = sheetNames[key];
     const sh = wb.addWorksheet(name, { views: [{ showGridLines: false }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } });
-    sh.columns = [{ width: 34 }, ...Array.from({ length: 6 }, () => ({ width: 19 })), { width: 3 }, ...Array.from({ length: SHEET_CHART_COLS }, () => ({ width: 12 }))];
+    sh.columns = [{ width: 34 }, ...Array.from({ length: SHEET_DATA - 2 }, () => ({ width: 19 }))];
     const t = sh.getCell(1, 1);
     t.value = `${s.orgName} · ${SECTION_TITLES[key]} · ${monthLong(s.month)} · INR`;
     t.font = font(14, REPORT.navy, true);
-    let row = 3;
-    (VIEW_OPTIONS[key] as Array<{ key: string; label: string }>).forEach((o, v) => {
+    const hint = sh.getCell(2, 1);
+    hint.value = 'Click a figure to see its formula. Rest the pointer on a figure for how it is worked out, in words.';
+    hint.font = font(9, REPORT.muted);
+    let row = 4;
+    const menu = VIEW_OPTIONS[key] as Array<{ key: string; label: string }>;
+    const order = SHEET_ORDER[key];
+    const ordered = order ? [...menu].sort((a, z) => order.indexOf(a.key) - order.indexOf(z.key)) : menu;
+    ordered.forEach((o, v) => {
       const m = sectionModel(s, key, o.key, chosen[key]);
       const top = row;
       const h = sh.getCell(row, 1);
-      h.value = `${o.label} · ${m.tableTitle}`;
+      h.value = o.label === m.tableTitle ? o.label : `${o.label} · ${m.tableTitle}`;
       h.font = font(11.5, REPORT.orange, true);
       row++;
       if (m.empty) {
@@ -732,7 +772,13 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       const span = Math.max(end - top, SHEET_CHART_ROWS);
       const xml = sectionSheetChart(sh, name, m, SHEET_DATA + v * 3);
       if (xml)
-        charts.push({ sheet: name, name: `${name} · ${o.label}`, from: { col: SHEET_CHART_COL - 1, row: top - 1 }, to: { col: SHEET_CHART_COL - 1 + SHEET_CHART_COLS, row: top - 1 + span }, xml });
+        charts.push({
+          sheet: name,
+          name: `${name} · ${o.label}`,
+          from: { col: m.head.length, row: top - 1, colOff: SHEET_CHART_GAP_PX * 9525 },
+          to: { col: m.head.length + SHEET_CHART_COLS, row: top - 1 + span, colOff: SHEET_CHART_GAP_PX * 9525 },
+          xml,
+        });
       row = top + span + 2;
     });
     for (let c = SHEET_DATA; c < SHEET_DATA + 12; c++) sh.getColumn(c).hidden = true;

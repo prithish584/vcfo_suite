@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MisSnapshot, Statement } from './model';
+import { resolveCalc, type CalcContext } from './report/calc';
 import { clientView, compactTable, lineView, orgView, sectionModel, sectionViews, withChartKind, ytdNote, type SectionModel } from './section-views';
 import { chartKindFor, chartKindsFor, DEFAULT_VIEWS, exportQuery, parseCharts, parseViews, viewsParam } from './views';
 import type { MisYtd } from './ytd';
@@ -292,5 +293,111 @@ describe('the dashboard table (compactTable)', () => {
     const pct = compactTable(lineView(snap, 'pct'));
     expect(pct.head).toEqual(['Service line', 'Margin Nov-26', 'Margin YTD Apr–Nov']);
     expect(pct.cut).toBe(false);
+  });
+});
+
+/**
+ * A harder month on the same fixture, so every "rest" row is drawn: the sales file misses part of
+ * the revenue for the month and for the year, one client was billed earlier in the year only, and a
+ * corporate overhead no service line took sits in the month and in the year to date.
+ */
+const real = {
+  ...snap,
+  statement: {
+    ...statement,
+    corporateOverheads: 100000,
+    unallocatedOverheads: 100000,
+    ebitda: statement.ebitda - 100000,
+    ebitdaPct: (statement.ebitda - 100000) / statement.revenue,
+    pbt: statement.pbt - 100000,
+    pat: statement.pat - 100000,
+  },
+  clients: { source: 'tally', revenue: 5000000, rows: clients.map((c, i) => (i === 0 ? { ...c, revenue: c.revenue - 288344, margin: c.margin - 288344, hours: 576.25 } : c)) },
+  ytd: {
+    ...ytd,
+    pnl: { ...ytd.pnl, overheads: ytd.pnl.overheads + 300000, ebitda: ytd.pnl.ebitda - 300000, pat: ytd.pnl.pat - 300000 },
+    ebitdaPct: (ytd.pnl.ebitda - 300000) / ytd.pnl.revenue,
+    unallocatedOverheads: 300000,
+    clients: [
+      ...ytdClients.map((c, i) => (i === 1 ? { ...c, revenue: c.revenue - 1500000, margin: c.margin - 1500000 } : c)),
+      { customer: 'Wayne Infra', revenue: 500000, hours: 120.5, cost: 86411.37, margin: 500000 - 86411.37 },
+    ],
+  },
+} as MisSnapshot;
+
+const VIEWS: Array<[string, (s: MisSnapshot) => SectionModel]> = [
+  ...(['composition', 'cost', 'contribution', 'mvy'] as const).map((v): [string, (s: MisSnapshot) => SectionModel] => [`org ${v}`, (s) => orgView(s, v)]),
+  ...(['cost', 'revenue', 'ebitda', 'pct'] as const).map((v): [string, (s: MisSnapshot) => SectionModel] => [`clients ${v}`, (s) => clientView(s, v)]),
+  ...(['revenue', 'ebitda', 'pct', 'cost'] as const).map((v): [string, (s: MisSnapshot) => SectionModel] => [`lines ${v}`, (s) => lineView(s, v)]),
+];
+const SNAPS: Array<[string, MisSnapshot]> = [
+  ['the reference month', snap],
+  ['a month with every remainder row', real],
+  ['a version without YTD', { ...real, ytd: undefined } as MisSnapshot],
+];
+
+/** The number the Excel report writes in a cell: money and hours to two decimals, a ratio as it is. */
+function written(m: SectionModel, row: number, col: number): number | null {
+  const c = m.rows[row]?.cells[col];
+  if (!c || c.format === 'text' || typeof c.value !== 'number') return null;
+  return c.format === 'pct' ? c.value : Math.round(c.value * 100) / 100;
+}
+
+/** Every `calc` of a table worked out over the table's own cells, with the cells it gets wrong. */
+function calcDefects(m: SectionModel): { checked: number; defects: string[] } {
+  const kinds = m.rows.map((r) => r.kind);
+  const defects: string[] = [];
+  let checked = 0;
+  m.rows.forEach((r, row) =>
+    r.cells.forEach((c, col) => {
+      if (!c.calc) return;
+      checked++;
+      const where = `row ${row} "${m.rows[row].cells[0].value}", column ${col} "${m.head[col]}", calc ${c.calc}`;
+      if (typeof c.value !== 'number') return void defects.push(`${where}: a calc on a cell with no figure`);
+      const ctx: CalcContext = { row, col, kinds, ref: (rr, cc) => `${String.fromCharCode(65 + cc)}${rr + 1}`, val: (rr, cc) => written(m, rr, cc) };
+      const got = resolveCalc(c.calc, ctx);
+      if (!got) return void defects.push(`${where}: expected ${c.value}, got null`);
+      if (!(Math.abs(got.value - c.value) <= (c.format === 'pct' ? 0.0001 : 0.011))) defects.push(`${where}: expected ${c.value}, got ${got.value} (${got.formula})`);
+    }),
+  );
+  return { checked, defects };
+}
+
+describe('how each figure is worked out (calc and how)', () => {
+  it('the harder month draws every remainder row', () => {
+    const rest = (m: SectionModel) => m.rows.filter((r) => r.kind === 'rest').map((r) => r.cells[0].value);
+    expect(rest(orgView(real, 'cost'))).toEqual(['Other costs']);
+    expect(rest(clientView(real, 'revenue'))).toEqual(['Revenue not in the sales file']);
+    expect(rest(clientView(real, 'ebitda'))).toEqual(['Revenue not in the sales file', 'Costs and overheads not charged to clients']);
+    for (const v of ['revenue', 'ebitda', 'cost'] as const) expect(rest(lineView(real, v))).toEqual(['Unallocated corporate OH / not on a line']);
+    expect(clientView(real, 'cost').rows.map((r) => r.cells[0].value)).toContain('Wayne Infra');
+    for (const [, draw] of VIEWS) expect(draw(real).empty).toBeNull();
+  });
+
+  describe.each(SNAPS)('%s', (_name, s) => {
+    it.each(VIEWS)('%s: every calc gives the figure the table shows', (_view, draw) => {
+      const m = draw(s);
+      expect(m.rows.length).toBeGreaterThan(0);
+      expect(calcDefects(m).defects).toEqual([]);
+    });
+
+    it.each(VIEWS)('%s: every figure says how it is worked out', (_view, draw) => {
+      const m = draw(s);
+      const missing: string[] = [];
+      m.rows.forEach((r, row) =>
+        r.cells.forEach((c, col) => {
+          if (c.format !== 'text' && typeof c.value === 'number' && !c.how?.trim()) missing.push(`row ${row} "${r.cells[0].value}", column ${col} "${m.head[col]}"`);
+        }),
+      );
+      expect(missing).toEqual([]);
+    });
+  });
+
+  it('every view carries at least one calc when YTD is present', () => {
+    for (const [name, draw] of VIEWS) expect(calcDefects(draw(real)).checked, name).toBeGreaterThan(0);
+  });
+
+  it('a cell with no figure carries no calc', () => {
+    for (const [, s] of SNAPS) for (const [, draw] of VIEWS) for (const r of draw(s).rows) for (const c of r.cells) if (typeof c.value !== 'number') expect(c.calc).toBeUndefined();
   });
 });
