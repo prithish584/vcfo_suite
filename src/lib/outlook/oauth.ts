@@ -250,8 +250,12 @@ export async function graphGetPhoto(
   return { bytes, contentType };
 }
 
-/** A file sent inline with the message (Graph `fileAttachment`, under 3 MB each). */
-export type GraphFileAttachment = { name: string; contentType: string; contentBase64: string };
+/**
+ * A file sent with the message (Graph `fileAttachment`, under 3 MB each). With `contentId` the file
+ * is a picture drawn inside the body, which names it as `<img src="cid:<contentId>">`, and mail apps
+ * do not list it as an attachment.
+ */
+export type GraphFileAttachment = { name: string; contentType: string; contentBase64: string; contentId?: string };
 
 export async function graphSendMail(
   accessToken: string,
@@ -300,6 +304,7 @@ export async function graphSendMail(
                 name: a.name,
                 contentType: a.contentType,
                 contentBytes: a.contentBase64,
+                ...(a.contentId ? { contentId: a.contentId, isInline: true } : {}),
               })),
             }
           : {}),
