@@ -8,7 +8,8 @@ import { parseTallyTrialBalance, TbImportError } from '@/lib/mis/tb/parse-tally-
 import { matchTimesheet } from '@/lib/mis/timesheet/match';
 import { parseClientRevenue, SalesImportError } from '@/lib/mis/sales/parse-client-revenue';
 import { periodDates } from '@/lib/mis/tb/parse-tally-tb';
-import { detectEntomoFile, parseEntomoPair } from '@/lib/mis/timesheet/entomo-pair';
+import { detectEntomoFile, parseEntomoPair, type EntomoPair } from '@/lib/mis/timesheet/entomo-pair';
+import { stageSortedFiles, type SkippedFile } from '@/lib/mis/uploads/sort-files';
 import { MAX_ZIP_FILES } from '@/lib/mis/uploads/unzip';
 import { parseEntomoTimesheet, TimesheetImportError, type EntomoTimesheet } from '@/lib/mis/timesheet/parse-entomo';
 import { putObject } from '@/storage/s3';
@@ -114,6 +115,22 @@ async function parseOneTimesheetFile(bytes: Uint8Array, opts: { month?: string; 
 export type TimesheetUploadFile = { fileName: string; bytes: Uint8Array };
 
 /**
+ * Reads the pay register and the day-by-day timesheet for the month the files themselves are for
+ * (the pay register's dates, else the month with the most timesheet entries), so a person looking at
+ * November who uploads October's files gets October. Only files that name no month are read for the
+ * month on screen.
+ */
+async function readPair(files: TimesheetUploadFile[], screenMonth: string | undefined): Promise<EntomoPair> {
+  const list = files.map((f) => ({ name: f.fileName, bytes: f.bytes }));
+  try {
+    return await parseEntomoPair(list, {});
+  } catch (e) {
+    if (!(e instanceof TimesheetImportError) || e.code !== 'month_required' || !screenMonth) throw e;
+    return parseEntomoPair(list, { month: screenMonth });
+  }
+}
+
+/**
  * Reads the month's entomo timesheet and stages it. The month comes as one file (the "Cost-Centre
  * TimeSheet Allocation" sheet) or as two (owner, 3 Dec 2026): the pay register and the day-by-day
  * timesheet, in either order, given in `files`. A pay register or a day-by-day timesheet on its own
@@ -131,14 +148,13 @@ export async function stageTimesheetUpload(
   for (const f of files) checkFile(f.bytes);
   let t: EntomoTimesheet;
   let draft: MisUploadStats['draft'];
+  let pairMonth: string | null = null;
   try {
     if (files.length >= 2) {
-      const pair = await parseEntomoPair(
-        files.map((f) => ({ name: f.fileName, bytes: f.bytes })),
-        { month: file.month },
-      );
+      const pair = await readPair(files, file.month);
       t = pair;
       draft = pair.draft;
+      pairMonth = pair.month;
     } else {
       t = await parseOneTimesheetFile(files[0].bytes, { month: file.sheet ? undefined : file.month, sheet: file.sheet });
     }
@@ -146,7 +162,8 @@ export async function stageTimesheetUpload(
     if (e instanceof TimesheetImportError) throw invalid(e.code);
     throw e;
   }
-  const month = file.month ?? t.month;
+  // The two-file month is filed under the month its files are for, like a trial balance; the single sheet under the month asked for.
+  const month = pairMonth ?? file.month ?? t.month;
   if (!month || !MONTH.test(month)) throw invalid('month_required');
   const m = await ensureMonth(book.id, month);
   const [master, columns] = await Promise.all([masterOf(book.id), columnsOf(book.id)]);
@@ -302,4 +319,28 @@ export async function stageAccountsUpload(ctx: AuthContext, bookId: string, file
     if (!notThis(e, ['not_sales_file', 'not_xlsx', 'no_rows'])) throw e;
   }
   throw invalid((await looksLikeZohoTrialBalance(file.bytes)) ? 'zoho_tb_not_supported' : 'not_accounts_file');
+}
+
+export type StagedBatch = { staged: StagedUpload[]; skipped: SkippedFile[] };
+
+/**
+ * Stages a set of the month's files at once: the Excel files of one zip, or two files picked together
+ * (owner, 3 Dec 2026: "the zip file can be uploaded from both the tally/zoho or entomo"). Each file
+ * is filed by what it is, whichever import it came from; the rules are in
+ * `src/lib/mis/uploads/sort-files.ts`. Nothing is applied: each staged upload still waits for Apply.
+ * When no file could be staged, the first refusal is thrown as it would be for that file alone.
+ */
+export async function stageMonthFiles(ctx: AuthContext, bookId: string, input: { files: TimesheetUploadFile[]; month?: string }): Promise<StagedBatch> {
+  await scopedBook(ctx, bookId);
+  if (input.files.length === 0) throw invalid('file_required');
+  if (input.files.length > MAX_ZIP_FILES) throw invalid('too_many_files');
+  const out = await stageSortedFiles<StagedUpload>(input.files, {
+    isEntomo: async (f) => (await detectEntomoFile(f.bytes)) !== null,
+    stageAccounts: (f) => stageAccountsUpload(ctx, bookId, { fileName: f.fileName, bytes: f.bytes, month: input.month }),
+    stageTimesheet: (files) => stageTimesheetUpload(ctx, bookId, { files, month: input.month }),
+    refusalCode: (e) => (e instanceof MisError && e.status === 400 ? e.code : null),
+    kindOf: (staged) => staged.upload.kind,
+  });
+  if (out.staged.length === 0) throw invalid(out.firstRefusal ?? 'not_accounts_file');
+  return { staged: out.staged, skipped: out.skipped };
 }

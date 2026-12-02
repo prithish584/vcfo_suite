@@ -9,7 +9,7 @@ import { sectionModel } from '@/lib/mis/section-views';
 import type { MisSectionKey } from '@/lib/mis/views';
 import { cn } from '@/lib/utils';
 import { exact, monthLabel, pct } from '../format';
-import type { StagedUploadDto } from '@/lib/mis/wire';
+import type { SkippedFileDto, StagedUploadDto } from '@/lib/mis/wire';
 import { DataCards } from '../uploads/DataCards';
 import { CfoNotesCard } from './CfoNotesCard';
 import { ChecksPanel } from './ChecksPanel';
@@ -109,15 +109,20 @@ export function DashboardTab({
   bookId,
   month,
   onOpenMonth,
-  staged = null,
-  onStagedChange = () => undefined,
+  staged = [],
+  onStagedRemove = () => undefined,
+  skipped = [],
+  onSkippedDismiss = () => undefined,
 }: {
   bookId: string;
   month: string;
   onOpenMonth: (month: string) => void;
-  /** The file just uploaded from the header's Upload data menu, with Discard or Apply. */
-  staged?: StagedUploadDto | null;
-  onStagedChange?: (staged: StagedUploadDto | null) => void;
+  /** The uploads just read from the header's Upload data menu, each with Discard or Apply; one that is applied or discarded is removed. */
+  staged?: StagedUploadDto[];
+  onStagedRemove?: (uploadId: string) => void;
+  /** The files of that import the app could not use, named until dismissed. */
+  skipped?: SkippedFileDto[];
+  onSkippedDismiss?: () => void;
 }) {
   const draft = useDraftMonth(bookId, month);
   const pathname = usePathname();
@@ -125,7 +130,7 @@ export function DashboardTab({
   const expandHref = (section: MisSectionKey, view: string) => `${(pathname ?? '').replace(/\/$/, '')}/view?${new URLSearchParams({ book: bookId, month, section, view }).toString()}`;
   return (
     <div className="flex flex-col gap-3">
-      <DataCards bookId={bookId} month={month} staged={staged} onStagedChange={onStagedChange} onOpenMonth={onOpenMonth} />
+      <DataCards bookId={bookId} month={month} staged={staged} onStagedRemove={onStagedRemove} skipped={skipped} onSkippedDismiss={onSkippedDismiss} onOpenMonth={onOpenMonth} />
       {snap && draft.data?.uploads.tb ? (
         <DashboardView snapshot={snap} expandHref={expandHref} />
       ) : draft.isLoading ? null : (

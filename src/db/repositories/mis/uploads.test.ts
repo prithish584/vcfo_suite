@@ -172,7 +172,7 @@ describe('stageTimesheetUpload with the pay register and the day-by-day timeshee
         { name: 'pay.xlsx', bytes: pay },
         { name: 'log.xlsx', bytes: log },
       ],
-      { month: '2026-04' },
+      {},
     );
     const inserts = calls.filter((c) => c.op === 'insert');
     const upload = inserts[0].values as { id: string; fileName: string; storageKey: string; stats: Record<string, unknown> };
@@ -184,6 +184,31 @@ describe('stageTimesheetUpload with the pay register and the day-by-day timeshee
     expect(putObject).toHaveBeenNthCalledWith(1, `mis/${BOOK}/2026-04/${UPLOAD}.xlsx`, pay, expect.any(String));
     expect(putObject).toHaveBeenNthCalledWith(2, `mis/${BOOK}/2026-04/${upload.id}-2.xlsx`, log, expect.any(String));
     expect(upload.storageKey).toBe(`mis/${BOOK}/2026-04/${upload.id}.xlsx`);
+  });
+
+  it('files the two-file month under the month the files are for, not the month on screen', async () => {
+    const two = [
+      { fileName: 'pay.xlsx', bytes: new Uint8Array([1]) },
+      { fileName: 'log.xlsx', bytes: new Uint8Array([2]) },
+    ];
+    const read = { sheetName: 'Timesheet', month: '2026-04', sheets: [], columns: [], rows: [], files: { payRegister: 'pay.xlsx', timesheet: 'log.xlsx' }, draft: { entries: 0, hours: 0 }, outsideMonth: 0 };
+    pair.parseEntomoPair.mockResolvedValue(read);
+    state.results = [[book('user-manager')], [month], [], [], [], [{ id: UPLOAD, storageKey: 'k' }]];
+    const out = await repo.stageTimesheetUpload(ctx('manager'), BOOK, { files: two, month: '2026-05' });
+    // The person was looking at May; the files are April's, so April is where they are staged.
+    expect(out.month).toBe('2026-04');
+    expect(pair.parseEntomoPair).toHaveBeenCalledTimes(1);
+    expect(pair.parseEntomoPair.mock.calls[0][1]).toEqual({});
+    expect((calls.filter((c) => c.op === 'insert')[0].values as { storageKey: string }).storageKey).toContain(`mis/${BOOK}/2026-04/`);
+
+    // Files that name no month are read for the month on screen.
+    const { TimesheetImportError } = await import('@/lib/mis/timesheet/parse-entomo');
+    pair.parseEntomoPair.mockReset();
+    pair.parseEntomoPair.mockRejectedValueOnce(new TimesheetImportError('month_required')).mockResolvedValueOnce({ ...read, month: '2026-05' });
+    state.results = [[book('user-manager')], [{ ...month, id: 'm-may', month: '2026-05-01' }], [], [], [], [{ id: UPLOAD, storageKey: 'k' }]];
+    const may = await repo.stageTimesheetUpload(ctx('manager'), BOOK, { files: two, month: '2026-05' });
+    expect(may.month).toBe('2026-05');
+    expect(pair.parseEntomoPair.mock.calls.map((c) => c[1])).toEqual([{}, { month: '2026-05' }]);
   });
 
   it('a single allocation file stores no kind, file list or draft hours', async () => {

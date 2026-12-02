@@ -35,7 +35,8 @@ const ERROR_TEXT: Record<string, string> = {
   need_timesheet_file: 'This is the pay register. Pick the Timesheet Comprehensive file together with it (hold Ctrl and click both).',
   need_pay_register: 'This is the Timesheet Comprehensive file. Pick the pay register together with it (hold Ctrl and click both).',
   no_hours_in_month: 'Neither file has figures for the month on screen. Check the month at the top of the page, or export both files from entomo for that month.',
-  too_many_files: 'Pick one zip, or the Excel files themselves, up to two (the pay register and the Timesheet Comprehensive export).',
+  too_many_files: 'Pick one zip, or the files themselves, up to two.',
+  one_file_only: 'Pick one file for this import.',
   bad_zip: 'This zip could not be opened.',
   empty_zip: 'This zip has no Excel files in it.',
   zip_too_large: 'This zip is too large once opened. Upload the Excel files themselves.',
@@ -113,6 +114,9 @@ export const misKeys = {
   setup: (bookId: string) => ['mis', 'setup', bookId] as const,
   employees: (bookId: string) => ['mis', 'employees', bookId] as const,
   uploads: (bookId: string, month: string) => ['mis', 'uploads', bookId, month] as const,
+  /** Every month of one book, and every month's uploads: the start of the two keys above. */
+  bookMonths: (bookId: string) => ['mis', 'month', bookId] as const,
+  bookUploads: (bookId: string) => ['mis', 'uploads', bookId] as const,
   versions: (bookId: string, month: string) => ['mis', 'versions', bookId, month] as const,
   version: (id: string) => ['mis', 'version', id] as const,
   notes: (bookId: string, month: string) => ['mis', 'notes', bookId, month] as const,
@@ -287,7 +291,11 @@ export type EmployeeChange =
   | { action: 'alias'; name: string }
   | { action: 'unalias'; aliasKey: string };
 
-/** One import. `files` carries the entomo pair (pay register and day-by-day timesheet); `file` is the single-file form. */
+/**
+ * One import. `files` carries what the file window gave: one file, one zip, or two files (the entomo
+ * pay register and day-by-day timesheet, or the trial balance and the sales file). `file` is the
+ * single-file form.
+ */
 export type MisUploadInput = { kind: 'accounts' | 'tb' | 'timesheet' | 'sales'; file?: File; files?: File[]; month?: string; sheet?: string };
 
 /**
@@ -303,6 +311,11 @@ export function useMisActions(bookId: string, month: string) {
   const refresh = (...keys: Array<readonly unknown[]>) => Promise.all(keys.map((queryKey) => qc.invalidateQueries({ queryKey })));
   const monthKey = misKeys.month(bookId, month);
   const uploadsKey = misKeys.uploads(bookId, month);
+  // A file may be for a month other than the one on screen (a zip can hold several months), so
+  // staging, applying or discarding one marks every month of the book as out of date. Only the
+  // month on screen is fetched again straight away.
+  const bookMonths = misKeys.bookMonths(bookId);
+  const bookUploads = misKeys.bookUploads(bookId);
 
   const upload = useMutation({
     mutationFn: (input: MisUploadInput) => {
@@ -311,22 +324,22 @@ export function useMisActions(bookId: string, month: string) {
       if (files.length > 2) throw new MisApiError(misErrorText('too_many_files'), 400, 'too_many_files');
       const fd = new FormData();
       fd.set('file', files[0]);
-      // Only the entomo import takes a second file: the pay register and the day-by-day timesheet.
+      // Either import may bring a second file: the pay register with the day-by-day timesheet, or the trial balance with the sales file.
       if (files[1]) fd.set('file2', files[1]);
       fd.set('kind', input.kind);
       if (input.month) fd.set('month', input.month);
       if (input.sheet) fd.set('sheet', input.sheet);
       return misCall<StagedUploadDto>(`/api/mis/books/${bookId}/uploads`, { method: 'POST', body: fd });
     },
-    onSuccess: () => refresh(uploadsKey),
+    onSuccess: () => refresh(bookUploads),
   });
   const applyUpload = useMutation({
     mutationFn: (uploadId: string) => misCall<{ upload: UploadDto }>(`/api/mis/uploads/${uploadId}/apply`, json('POST')),
-    onSuccess: () => refresh(uploadsKey, monthKey),
+    onSuccess: () => refresh(bookUploads, bookMonths),
   });
   const discardUpload = useMutation({
     mutationFn: (uploadId: string) => misCall(`/api/mis/uploads/${uploadId}`, json('DELETE')),
-    onSuccess: () => refresh(uploadsKey, monthKey),
+    onSuccess: () => refresh(bookUploads, bookMonths),
   });
   const editTimesheetRow = useMutation({
     mutationFn: ({ rowId, change }: { rowId: string; change: TimesheetRowChange }) => misCall<{ ok: true }>(`/api/mis/timesheet-rows/${rowId}`, json('PATCH', change)),

@@ -6,7 +6,8 @@ import { unzipSync } from 'fflate';
  * files inside out.
  *
  * An .xlsx is itself a zip, so the two are told apart by what is inside: a workbook holds
- * `[Content_Types].xml`, a plain zip of files does not. Only Excel files are taken out; folders,
+ * `[Content_Types].xml`, a plain zip of files does not. Only Excel files (and CSV files, which a sales
+ * export may be) are taken out; folders,
  * the hidden files a Mac adds, and anything else in the zip are ignored. A zip inside the zip is not
  * opened. The limits stop a small upload from unpacking into something huge.
  */
@@ -24,7 +25,7 @@ export const MAX_ZIP_FILES = 12;
 export const MAX_UNZIPPED_BYTES = 80 * 1024 * 1024;
 
 const isZipBytes = (b: Uint8Array) => b.length > 3 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04;
-const isExcelName = (name: string) => /\.(xlsx|xls)$/i.test(name);
+const isExcelName = (name: string) => /\.(xlsx|xls|csv)$/i.test(name);
 const isHidden = (path: string) => path.split('/').some((part) => part.startsWith('.') || part === '__MACOSX' || part.startsWith('~$'));
 
 /** True when the bytes are a plain zip of files and not a workbook. A file that is not a zip at all is false. */
