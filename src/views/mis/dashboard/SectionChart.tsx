@@ -36,6 +36,10 @@ export function SectionChart({ chart, large = false, compact = false, money = ex
   if (chart.kind === 'pair') return <PairBars chart={chart} money={money} />;
   if (!chart.items.length) return <p className="py-8 text-center text-[13px] text-ink-muted">Nothing to draw this month.</p>;
   if (chart.kind === 'donut') {
+    // A margin donut (`format: 'pct'`): the slices are sized by margin, but the legend shows each
+    // item's own margin and the centre the firm's, since a share of the margins' total means nothing.
+    const margins = chart.format === 'pct';
+    const fmt = margins ? (v: number) => pct(v, 2) : money;
     return (
       <DashDonutChart
         items={chart.items.map((i, n) => ({
@@ -43,13 +47,14 @@ export function SectionChart({ chart, large = false, compact = false, money = ex
           value: i.value,
           color: misColour(i.tone ?? n),
         }))}
-        valueFormatter={money}
-        hideValues={compact}
+        valueFormatter={fmt}
+        hideValues={compact || margins}
+        legendValue={margins ? (v) => pct(v, 2) : undefined}
         size={large ? 200 : 132}
         centre={
           <span className="flex flex-col items-center px-2 text-center">
             <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-ink-muted">{chart.centreLabel}</span>
-            <b className="text-[12px] font-semibold tabular-nums text-ink">{money(chart.centre)}</b>
+            <b className="text-[12px] font-semibold tabular-nums text-ink">{fmt(chart.centre)}</b>
           </span>
         }
       />

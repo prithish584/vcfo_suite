@@ -33,7 +33,7 @@ const options = (label: string) => Array.from(select(label).options).map((o) => 
 
 describe('fullCharts', () => {
   it('fills each section with the chosen type when it suits the view, else the natural one', () => {
-    expect(fullCharts({ org: 'mvy', clients: 'pct', lines: 'cost' }, { org: 'donut', clients: 'donut', lines: 'line' })).toEqual({ org: 'bar', clients: 'bar', lines: 'line' });
+    expect(fullCharts({ org: 'mvy', clients: 'pct', lines: 'cost' }, { org: 'donut', clients: 'donut', lines: 'line' })).toEqual({ org: 'bar', clients: 'donut', lines: 'line' });
   });
 });
 
@@ -54,14 +54,14 @@ describe('ExportDialog', () => {
     expect(select('Chart type for Organisation level').value).toBe('bar');
     expect(select('Chart type for Organisation level').disabled).toBe(true);
 
-    // A percentage view has no donut, so the client section's line choice stays and Donut is not offered.
+    // A margin view offers a donut of margins too; the client section's line choice still suits it and stays.
     fireEvent.change(select('Chart view for Client level'), { target: { value: 'pct' } });
-    expect(options('Chart type for Client level')).toEqual(['Bar', 'Line']);
+    expect(options('Chart type for Client level')).toEqual(['Bar', 'Donut', 'Line']);
     expect(select('Chart type for Client level').value).toBe('line');
 
-    // The service line section was a donut; Profitability % has none, so it falls back to bars.
+    // The service line section was a donut; Profitability % offers a donut of margins, so it stays one.
     fireEvent.change(select('Chart view for Service line level'), { target: { value: 'pct' } });
-    expect(select('Chart type for Service line level').value).toBe('bar');
+    expect(select('Chart type for Service line level').value).toBe('donut');
   });
 
   it('downloads the latest version in the chosen format, drawn the way the panel says', () => {

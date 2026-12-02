@@ -173,6 +173,8 @@ export function moneyFormat(v: number, prefix = ''): string {
 }
 
 const PCT = '0.00%';
+/** A margin as the charts plot it (67.97), shown with its sign. */
+const MARGIN_FMT = '0.00"%"';
 const HOURS = '#,##0.00';
 
 const argbOf = (hex: string) => `FF${hex}`;
@@ -220,7 +222,8 @@ function chartPoints(m: SectionModel): Array<{ label: string; value: number; ton
       { label: `${i.label} · YTD avg`, value: i.b, tone: 2 },
     ]);
   const items = c.kind === 'donut' ? c.items.filter((i) => i.value > 0.5) : c.items;
-  return items.map((i, n) => ({ label: i.label, value: c.kind === 'bar' && c.format === 'pct' ? i.value * 100 : i.value, tone: i.tone ?? n }));
+  // Margins are plotted as 67.97, not 0.6797, so they keep their decimals in the chart's figures.
+  return items.map((i, n) => ({ label: i.label, value: c.format === 'pct' ? i.value * 100 : i.value, tone: i.tone ?? n }));
 }
 
 const chartTitleOf = (m: SectionModel) =>
@@ -350,7 +353,8 @@ function sectionSheetChart(sh: ExcelJS.Worksheet, sheet: string, m: SectionModel
   const series = { name: m.viewLabel, values: pts.map((p) => paise(p.value)), valuesRef: range(1, pts.length) };
   const colours = pts.map((p) => seriesColour(p.tone));
   const kind = c.kind;
-  if (kind === 'donut') return doughnutChart({ ...common, series: [series], colors: colours, valueLabels: false, percentLabels: true });
+  // A margin donut is labelled with each margin; any other donut with each slice's share.
+  if (kind === 'donut') return c.kind === 'donut' && c.format === 'pct' ? doughnutChart({ ...common, numFmt: MARGIN_FMT, series: [series], colors: colours, valueLabels: true }) : doughnutChart({ ...common, series: [series], colors: colours, valueLabels: false, percentLabels: true });
   if (kind === 'line') return lineChart({ ...common, series: [{ ...series, color: REPORT.navyMid }], dataLabels: true, legend: false });
   return barChart({ ...common, dir: 'bar', topDown: true, series: [{ ...series, color: REPORT_SERIES[1], points: colours.map((fill, idx) => ({ idx, fill })) }], dataLabels: true, legend: false });
 }
@@ -624,6 +628,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     const cats: CellRange = { sheet: MIS, col: sw, firstRow: 3, lastRow: 2 + maxPts };
     const vals: CellRange = { sheet: MIS, col: sw + 1, firstRow: 3, lastRow: 2 + maxPts };
     const kind = chartKindFor(key, views[key], chosen[key]);
+    const curChart = all[cur].chart;
     const labels = Array.from({ length: maxPts }, (_, i) => curPts[i]?.label ?? '');
     const values = Array.from({ length: maxPts }, (_, i) => (curPts[i] ? paise(curPts[i].value) : null));
     const colours = Array.from({ length: maxPts }, (_, i) => seriesColour(curPts[i]?.tone ?? i));
@@ -632,7 +637,9 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     const series = { name: all[cur].viewLabel, values, valuesRef: vals };
     const xml =
       kind === 'donut'
-        ? doughnutChart({ ...common, series: [series], colors: colours, valueLabels: false, percentLabels: true, legendPos: 'r' })
+        ? curChart.kind === 'donut' && curChart.format === 'pct'
+          ? doughnutChart({ ...common, numFmt: MARGIN_FMT, series: [series], colors: colours, valueLabels: true, legendPos: 'r' })
+          : doughnutChart({ ...common, series: [series], colors: colours, valueLabels: false, percentLabels: true, legendPos: 'r' })
         : kind === 'line'
           ? lineChart({ ...common, series: [{ ...series, color: REPORT.navyMid }], dataLabels: true, legend: false })
           : barChart({ ...common, dir: 'bar', topDown: true, series: [{ ...series, color: REPORT_SERIES[1], points: colours.map((fill, idx) => ({ idx, fill })) }], dataLabels: true, legend: false });

@@ -11,7 +11,9 @@ import { cn } from '@/lib/utils';
  * legend. Parts at or below zero are left out of the ring and listed under it, so a loss-making
  * line never bends the picture. `hideValues` leaves the amounts out of the legend (label and share
  * only) where a table beside the chart already carries them, so long labels are not cut short. Parts
- * left out of the ring keep their amount, since they have no share to show.
+ * left out of the ring keep their amount, since they have no share to show. `legendValue` replaces the
+ * share column with another figure, such as each part's own margin on a donut of margins, where a
+ * share of the slices' total would mean nothing.
  */
 
 export function DashDonutChart({
@@ -20,6 +22,7 @@ export function DashDonutChart({
   centre,
   size = 120,
   hideValues = false,
+  legendValue = (_value, share) => `${Math.round(share * 100)}%`,
   className,
 }: {
   items: DonutItem[];
@@ -27,6 +30,8 @@ export function DashDonutChart({
   centre?: ReactNode;
   size?: number;
   hideValues?: boolean;
+  /** The legend's figure beside each label; by default the part's share of the ring, rounded to a whole per cent. */
+  legendValue?: (value: number, share: number) => string;
   className?: string;
 }) {
   const { parts, left, total } = donutParts(items);
@@ -42,7 +47,7 @@ export function DashDonutChart({
             <span className="min-w-0 truncate" title={p.label}>
               {p.label}
             </span>
-            <span className="ml-auto pl-3 tabular-nums text-ink-muted">{Math.round(p.share * 100)}%</span>
+            <span className="ml-auto pl-3 tabular-nums text-ink-muted">{legendValue(p.value, p.share)}</span>
             {hideValues ? null : <b className="w-24 text-right font-medium tabular-nums text-ink">{valueFormatter(p.value)}</b>}
           </li>
         ))}

@@ -43,7 +43,8 @@ export type TableRow = {
 };
 
 export type ViewChart =
-  | { kind: 'donut'; items: ChartItem[]; centreLabel: string; centre: number }
+  /** `format: 'pct'`: the items are margins; each slice is labelled with its own margin and the centre is the firm's. */
+  | { kind: 'donut'; items: ChartItem[]; centreLabel: string; centre: number; format?: 'money' | 'pct' }
   | { kind: 'bar'; items: ChartItem[]; format: 'money' | 'pct' }
   /** `plain`: the items drawn as a line of their own values (not the revenue-to-profit walk). */
   | {
@@ -301,8 +302,11 @@ export function orgView(snap: MisSnapshot, view: OrgView): SectionModel {
       { label: 'EBITDA', key: 'ebitda' },
       { label: 'PAT', key: 'pat' },
     ];
+    // EBITDA and PAT written as the sum of their parts, which this table does not show, so the formula carries the figures.
+    const partsOf = (key: 'revenue' | 'ebitda' | 'pat', v: OrgPnl): string | null =>
+      key === 'ebitda' ? `${num(v.revenue)}-${num(v.direct)}-${num(v.overheads)}` : key === 'pat' ? `${num(v.ebitda)}+${num(v.otherIncome)}-${num(v.depInt)}-${num(v.tax)}` : null;
     const rows: TableRow[] = measures.map((m) => ({
-      cells: explain([text(m.label), money(now[m.key]), calc(money(avg(ytd?.pnl[m.key])), n ? `{c:3}/${n}` : null, `YTD average per month = the year to date ÷ ${n} month${n === 1 ? '' : 's'} with figures.`), money(ytd ? ytd.pnl[m.key] : null)], HOW[m.key]),
+      cells: explain([text(m.label), calc(money(now[m.key]), partsOf(m.key, now)), calc(money(avg(ytd?.pnl[m.key])), n ? `{c:3}/${n}` : null, `YTD average per month = the year to date ÷ ${n} month${n === 1 ? '' : 's'} with figures.`), calc(money(ytd ? ytd.pnl[m.key] : null), ytd ? partsOf(m.key, ytd.pnl) : null)], HOW[m.key]),
     }));
     rows.push({
       cells: [text('EBITDA %'), ...[s.ebitdaPct, ytd?.ebitdaPct ?? null, ytd?.ebitdaPct ?? null].map((v) => calc(ratio(v), '{i:1}/{i:0}', `${HOW.ebitdaPct} Each column divides its own EBITDA by its own revenue.`))],
@@ -455,7 +459,7 @@ export function clientView(snap: MisSnapshot, view: ClientView): SectionModel {
       });
     rows.push({
       kind: 'total',
-      cells: explain([text('Total revenue'), money(firmRevenue), calc(ratio(firmRevenue ? 1 : null), null, 'The whole of the firm’s revenue: 100%.'), money(firmYtd?.revenue ?? null)], 'The firm’s total revenue, from the trial balance.'),
+      cells: explain([text('Total revenue'), calc(money(firmRevenue), '{sum}'), calc(ratio(firmRevenue ? 1 : null), null, 'The whole of the firm’s revenue: 100%.'), calc(money(firmYtd?.revenue ?? null), '{sum}')], 'The firm’s total revenue = the clients above plus revenue the sales file does not name.'),
     });
     return {
       ...b,
@@ -517,7 +521,7 @@ function clientEbitdaTable(snap: MisSnapshot, b: ReturnType<typeof base>, pairs:
   const HOW_NOT_CHARGED = 'Direct costs and overheads no client carries = the firm’s total cost − the staff cost charged to clients.';
   const HOW_UNNAMED = 'Revenue in the trial balance that the sales file does not name = total revenue − the clients above.';
   const rows: TableRow[] = pairs.map((x) => ({
-    cells: [text(x.name), calc(money(x.now?.revenue ?? 0), null, 'Revenue invoiced to this client, from the sales file.'), calc(money(x.now?.cost ?? 0), null, HOW.staffCost), calc(money(ebitdaOf(x.now)), DIFF, HOW.clientEbitda), calc(money(ytd ? ebitdaOf(x.ytd) : null), null, `${HOW.clientEbitda} Added up from April to this month.`)],
+    cells: [text(x.name), calc(money(x.now?.revenue ?? 0), null, 'Revenue invoiced to this client, from the sales file.'), calc(money(x.now?.cost ?? 0), null, HOW.staffCost), calc(money(ebitdaOf(x.now)), DIFF, HOW.clientEbitda), calc(money(ytd ? ebitdaOf(x.ytd) : null), ytd ? `${num(x.ytd?.revenue ?? 0)}-${num(x.ytd?.cost ?? 0)}` : null, `${HOW.clientEbitda} April to this month.`)],
   }));
   // Revenue in the trial balance that the sales file did not name, and every cost no client carries.
   const revRest = s.revenue - sum((x) => x.now?.revenue);
@@ -525,20 +529,20 @@ function clientEbitdaTable(snap: MisSnapshot, b: ReturnType<typeof base>, pairs:
   if (isSome(revRest) || (revRestYtd !== null && isSome(revRestYtd)))
     rows.push({
       kind: 'rest',
-      cells: explain([text('Revenue not in the sales file'), calc(money(revRest), '{i:-1}-{plain}'), money(0), calc(money(revRest), DIFF), money(revRestYtd)], HOW_UNNAMED),
+      cells: explain([text('Revenue not in the sales file'), calc(money(revRest), '{i:-1}-{plain}'), money(0), calc(money(revRest), DIFF), calc(money(revRestYtd), ytd ? `${num(ytd.pnl.revenue)}-${num(sum((x) => x.ytd?.revenue))}` : null)], HOW_UNNAMED),
     });
   const costRest = s.direct + s.directOverheads + s.corporateOverheads - sum((x) => x.now?.cost);
   const costRestYtd = ytd ? ytd.pnl.direct + ytd.pnl.overheads - sum((x) => x.ytd?.cost) : null;
   rows.push({
     kind: 'rest',
-    cells: explain([text('Costs and overheads not charged to clients'), money(0), calc(money(costRest), '{i:-1}-{plain}'), calc(money(-costRest), DIFF), money(costRestYtd === null ? null : -costRestYtd)], HOW_NOT_CHARGED),
+    cells: explain([text('Costs and overheads not charged to clients'), money(0), calc(money(costRest), '{i:-1}-{plain}'), calc(money(-costRest), DIFF), calc(money(costRestYtd === null ? null : -costRestYtd), ytd ? `${num(sum((x) => x.ytd?.cost))}-${num(ytd.pnl.direct + ytd.pnl.overheads)}` : null)], HOW_NOT_CHARGED),
   });
   rows.push({
     kind: 'total',
     cells: [
       text('Total = firm EBITDA'),
-      calc(money(s.revenue), null, 'The firm’s total revenue, from the trial balance.'),
-      calc(money(s.revenue - s.ebitda), null, 'The firm’s total cost = direct costs + overheads.'),
+      calc(money(s.revenue), '{sum}', 'The firm’s total revenue = the rows above added up.'),
+      calc(money(s.revenue - s.ebitda), '{sum}', 'The firm’s total cost = the rows above added up (direct costs + overheads).'),
       calc(money(s.ebitda), DIFF, 'Firm EBITDA = total revenue − total cost. The column above adds up to it.'),
       calc(money(ytd?.pnl.ebitda ?? null), '{sum}', 'Firm EBITDA for the year to date. The column above adds up to it.'),
     ],
@@ -578,6 +582,9 @@ type LinePair = {
   yRevenue: number | null;
   yCost: number | null;
   yEbitda: number | null;
+  /** The cost as "direct + own overheads + share of corporate overheads", for a formula; null when there is none. */
+  costParts: string | null;
+  yCostParts: string | null;
 };
 
 function linePairs(snap: MisSnapshot): LinePair[] {
@@ -585,6 +592,7 @@ function linePairs(snap: MisSnapshot): LinePair[] {
   const ytdBy = new Map((ytd?.lines ?? []).map((l) => [l.serviceLineId, l]));
   const order = new Map(snap.serviceLines.map((l) => [l.id, l.sort]));
   const cost = (l: { direct: number; directOverheads: number; allocatedOverheads: number }) => l.direct + l.directOverheads + l.allocatedOverheads;
+  const parts = (l: { direct: number; directOverheads: number; allocatedOverheads: number } | undefined) => (l ? `${num(l.direct)}+${num(l.directOverheads)}+${num(l.allocatedOverheads)}` : null);
   const ids = [...new Set([...snap.statement.lines.map((l) => l.serviceLineId), ...(ytd?.lines ?? []).map((l) => l.serviceLineId)])];
   return ids
     .map((id) => {
@@ -599,6 +607,8 @@ function linePairs(snap: MisSnapshot): LinePair[] {
         yRevenue: ytd ? (y?.revenue ?? 0) : null,
         yCost: ytd ? (y ? cost(y) : 0) : null,
         yEbitda: ytd ? (y?.ebitda ?? 0) : null,
+        costParts: parts(n),
+        yCostParts: ytd ? parts(y) : null,
       };
     })
     .sort((a, b) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999));
@@ -636,7 +646,7 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
 
   if (view === 'ebitda') {
     const rows: TableRow[] = lines.map((l) => ({
-      cells: explain([text(l.name), money(l.ebitda), calc(ratio(div(l.ebitda, firm.ebitda)), SHARE, 'Share = this EBITDA ÷ the firm’s EBITDA.'), money(l.yEbitda)], HOW.lineEbitda),
+      cells: explain([text(l.name), calc(money(l.ebitda), `${num(l.revenue)}-${num(l.cost)}`), calc(ratio(div(l.ebitda, firm.ebitda)), SHARE, 'Share = this EBITDA ÷ the firm’s EBITDA.'), calc(money(l.yEbitda), l.yRevenue === null ? null : `${num(l.yRevenue)}-${num(l.yCost ?? 0)}`)], HOW.lineEbitda),
     }));
     if (hasRest)
       rows.push({
@@ -645,7 +655,7 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
       });
     rows.push({
       kind: 'total',
-      cells: explain([text('Total'), money(firm.ebitda), calc(ratio(firm.ebitda ? 1 : null), null, 'The whole of the firm’s EBITDA: 100%.'), money(firmY?.ebitda ?? null)], 'The firm’s EBITDA, as in the P&L summary.'),
+      cells: explain([text('Total'), calc(money(firm.ebitda), '{sum}'), calc(ratio(firm.ebitda ? 1 : null), null, 'The whole of the firm’s EBITDA: 100%.'), calc(money(firmY?.ebitda ?? null), '{sum}')], 'The firm’s EBITDA = the rows above added up, as in the P&L summary.'),
     });
     const items = lines.map((l) => ({ label: l.name, value: l.ebitda }));
     if (hasRest && isSome(rest.revenue - rest.cost)) items.push({ label: 'Unallocated', value: rest.revenue - rest.cost });
@@ -684,7 +694,7 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
 
   if (view === 'cost') {
     const rows: TableRow[] = lines.map((l) => ({
-      cells: explain([text(l.name), money(l.cost), calc(ratio(div(l.cost, firm.cost)), SHARE, 'Share = this cost ÷ the firm’s total cost.'), money(l.yCost)], HOW.lineCost),
+      cells: explain([text(l.name), calc(money(l.cost), l.costParts), calc(ratio(div(l.cost, firm.cost)), SHARE, 'Share = this cost ÷ the firm’s total cost.'), calc(money(l.yCost), l.yCostParts)], HOW.lineCost),
     }));
     if (hasRest)
       rows.push({
@@ -693,7 +703,7 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
       });
     rows.push({
       kind: 'total',
-      cells: explain([text('Total costs'), money(firm.cost), calc(ratio(firm.cost ? 1 : null), null, 'The whole of the firm’s cost: 100%.'), money(firmY?.cost ?? null)], 'The firm’s total cost = direct costs + overheads.'),
+      cells: explain([text('Total costs'), calc(money(firm.cost), '{sum}'), calc(ratio(firm.cost ? 1 : null), null, 'The whole of the firm’s cost: 100%.'), calc(money(firmY?.cost ?? null), '{sum}')], 'The firm’s total cost = the rows above added up (direct costs + overheads).'),
     });
     const items = lines.map((l) => ({ label: l.name, value: l.cost }));
     if (isSome(rest.cost)) items.push({ label: 'Unallocated', value: rest.cost });
@@ -717,10 +727,10 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
     cells: [
       text(l.name),
       calc(money(l.revenue), null, 'Revenue booked to this service line.'),
-      calc(money(l.ebitda), null, HOW.lineEbitda),
+      calc(money(l.ebitda), `{c:1}-${num(l.cost)}`, HOW.lineEbitda),
       calc(ratio(div(l.ebitda, l.revenue)), '{c:2}/{c:1}', HOW.lineMargin),
       calc(money(l.yRevenue), null, 'Revenue booked to this service line, April to this month.'),
-      calc(money(l.yEbitda), null, `${HOW.lineEbitda} April to this month.`),
+      calc(money(l.yEbitda), l.yRevenue === null ? null : `{c:4}-${num(l.yCost ?? 0)}`, `${HOW.lineEbitda} April to this month.`),
       calc(ratio(div(l.yEbitda, l.yRevenue)), '{c:5}/{c:4}', HOW.lineMargin),
     ],
   }));
@@ -733,11 +743,11 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
     kind: 'total',
     cells: [
       text('Total'),
-      calc(money(firm.revenue), null, 'The firm’s total revenue, from the trial balance.'),
-      calc(money(firm.ebitda), null, 'The firm’s EBITDA, as in the P&L summary.'),
+      calc(money(firm.revenue), '{sum}', 'The firm’s total revenue = the rows above added up.'),
+      calc(money(firm.ebitda), '{sum}', 'The firm’s EBITDA = the rows above added up.'),
       calc(ratio(s.ebitdaPct), '{c:2}/{c:1}', HOW.firmMargin),
-      calc(money(firmY?.revenue ?? null), null, 'The firm’s total revenue, April to this month.'),
-      calc(money(firmY?.ebitda ?? null), null, 'The firm’s EBITDA, April to this month.'),
+      calc(money(firmY?.revenue ?? null), '{sum}', 'The firm’s total revenue, April to this month = the rows above added up.'),
+      calc(money(firmY?.ebitda ?? null), '{sum}', 'The firm’s EBITDA, April to this month = the rows above added up.'),
       calc(ratio(ytd?.ebitdaPct ?? null), '{c:5}/{c:4}', HOW.firmMargin),
     ],
   });
@@ -789,6 +799,14 @@ export function withChartKind(m: SectionModel, kind: MisChartKind): SectionModel
         })),
       },
     };
+  if (format === 'pct') {
+    // A margin donut: slices for the margins above zero; the centre is the firm's margin from the total row.
+    const firm = m.rows.find((r) => r.kind === 'total')?.cells[1]?.value;
+    return {
+      ...m,
+      chart: { kind: 'donut', format: 'pct', items: items.filter((i) => i.value > 0), centreLabel: 'Firm margin', centre: typeof firm === 'number' ? firm : 0 },
+    };
+  }
   const centre = items.reduce((t, i) => t + Math.max(0, i.value), 0);
   return {
     ...m,

@@ -153,47 +153,131 @@ function addOverrides(types: string, parts: Array<{ part: string; type: string }
   return types.replace('</Types>', `${add}</Types>`);
 }
 
-/** The note box that replaces the small one exceljs writes: how many columns and rows it spans, and its size in points. */
-const NOTE_COLS = 3;
-const NOTE_ROWS = 7;
-const NOTE_WIDTH = '210pt';
-const NOTE_HEIGHT = '96pt';
+/** A note's box: about this wide, as tall as its text needs. Pixels at 100% zoom. */
+const NOTE_W = 250;
+const NOTE_LINE = 15;
+const NOTE_PAD = 8;
+/** Characters of the note's font (Tahoma 9) that fit on one line of the box. */
+const NOTE_CHARS = 38;
+/** The row height the box's height is counted in; the sheets mostly keep the default 15 points. */
+const ROW_PX = 20;
 const VML_DRAWING = /^xl\/drawings\/vmlDrawing\d+\.vml$/;
 
+/** How many lines `text` takes in the box, wrapping at spaces. */
+export function noteLines(text: string): number {
+  let lines = 0;
+  for (const para of text.split('\n')) {
+    let len = 0;
+    lines++;
+    for (const word of para.split(' ')) {
+      const add = len ? word.length + 1 : word.length;
+      if (len && len + add > NOTE_CHARS) {
+        lines++;
+        len = word.length;
+      } else len += add;
+    }
+  }
+  return Math.max(1, lines);
+}
+
 /**
- * Enlarges every cell note in a VML drawing part. exceljs gives each note a fixed box two columns wide
- * and four rows tall, which cuts off a note of a couple of hundred characters. The anchor is
- * "left, offset, top, offset, right, offset, bottom, offset"; the right and bottom cells move out and
- * the offsets stay. The shape's width and height change to match, and the rest of its style (margins,
- * z-index, visibility) is left alone. An anchor that is not eight whole numbers is not touched.
+ * Sizes every cell note of a VML drawing part to its text (owner, 2 Dec 2026: "just a small pop-up").
+ * exceljs gives each note a fixed box two columns wide and four rows tall, which cuts off a long note
+ * and leaves a short one in a big empty box, and its width in columns depends on the sheet's column
+ * widths. Here each box is about `NOTE_W` pixels wide, whatever the columns, and as tall as its text.
+ * `texts[i]` is the i-th note's text (the notes come in the same order as the sheet's comments);
+ * `colPx(c)` is the width of 0-based column `c` in pixels. The anchor is "left, offset, top, offset,
+ * right, offset, bottom, offset" in cells and pixels; its top-left corner stays. The shape's width
+ * and height change to match. An anchor that is not eight whole numbers is not touched.
  */
-export function growNotes(vml: string): string {
-  return vml
-    .replace(/(<x:Anchor\b[^>]*>)([^<]*)(<\/x:Anchor>)/g, (all, open: string, text: string, close: string) => {
-      const n = text.split(',').map((v) => v.trim());
-      if (n.length !== 8 || n.some((v) => !/^-?\d+$/.test(v))) return all;
-      n[4] = String(Number(n[0]) + NOTE_COLS);
-      n[6] = String(Number(n[2]) + NOTE_ROWS);
+export function sizeNotes(vml: string, texts: string[], colPx: (c: number) => number): string {
+  let i = -1;
+  return vml.replace(/<v:shape\b[^>]*>[\s\S]*?<\/v:shape>/g, (shape) => {
+    i++;
+    const h = noteLines(texts[i] ?? '') * NOTE_LINE + NOTE_PAD;
+    let ok = false;
+    const sized = shape.replace(/(<x:Anchor\b[^>]*>)([^<]*)(<\/x:Anchor>)/, (all, open: string, text: string, close: string) => {
+      const n = text.split(',').map((v) => Number(v.trim()));
+      if (n.length !== 8 || n.some((v) => !Number.isInteger(v))) return all;
+      ok = true;
+      let col = n[0];
+      let x = n[1] + NOTE_W;
+      while (x > colPx(col) && col < n[0] + 40) {
+        x -= colPx(col);
+        col++;
+      }
+      const y = n[3] + h;
+      n[4] = col;
+      n[5] = Math.round(x);
+      n[6] = n[2] + Math.floor(y / ROW_PX);
+      n[7] = y % ROW_PX;
       return `${open}${n.join(', ')}${close}`;
-    })
-    .replace(/<v:shape\b[^>]*>/g, (tag) =>
+    });
+    if (!ok) return shape;
+    return sized.replace(/^<v:shape\b[^>]*>/, (tag) =>
       tag.replace(/(\sstyle=)(["'])(.*?)\2/, (_all, lead: string, quote: string, style: string) => {
-        const grown = style.replace(/(^|;)(\s*)width\s*:[^;]*/i, `$1$2width:${NOTE_WIDTH}`).replace(/(^|;)(\s*)height\s*:[^;]*/i, `$1$2height:${NOTE_HEIGHT}`);
-        return `${lead}${quote}${grown}${quote}`;
+        const pt = (px: number) => `${Math.round(px * 0.75 * 10) / 10}pt`;
+        const out = style.replace(/(^|;)(\s*)width\s*:[^;]*/i, `$1$2width:${pt(NOTE_W)}`).replace(/(^|;)(\s*)height\s*:[^;]*/i, `$1$2height:${pt(h)}`);
+        return `${lead}${quote}${out}${quote}`;
       }),
     );
+  });
+}
+
+/** The text of each note in a comments part, in order. */
+function commentTexts(xml: string): string[] {
+  return [...xml.matchAll(/<comment\b[\s\S]*?<\/comment>/g)].map((m) => [...m[0].matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map((t) => unescapeXml(t[1])).join(''));
+}
+
+/** A sheet's column widths in pixels, from its `<cols>`; columns not listed have the default width. */
+function columnPixels(sheetXml: string): (c: number) => number {
+  const def = /<sheetFormatPr\b[^>]*\sdefaultColWidth="([\d.]+)"/.exec(sheetXml);
+  const px = (w: number) => Math.round(w * 7 + 5);
+  const fallback = def ? px(Number(def[1])) : 64;
+  const widths = new Map<number, number>();
+  for (const tag of sheetXml.match(/<col\b[^>]*\/?>/g) ?? []) {
+    const min = Number(attr(tag, 'min'));
+    const max = Number(attr(tag, 'max'));
+    const w = Number(attr(tag, 'width'));
+    const hidden = attr(tag, 'hidden') === '1';
+    for (let c = min; c <= max && c - min < 500; c++) widths.set(c - 1, hidden ? 0 : px(w));
+  }
+  return (c) => widths.get(c) ?? fallback;
+}
+
+/** Sizes the notes of every sheet that has any (see `sizeNotes`). */
+function sizeAllNotes(files: Record<string, Uint8Array>): void {
+  for (const sheetPart of sheetParts(files).values()) {
+    const rels = files[relsPathOf(sheetPart)];
+    if (!rels) continue;
+    const relXml = strFromU8(rels);
+    const target = (kind: string) => {
+      const tag = (relXml.match(/<Relationship\b[^>]*>/g) ?? []).find((t) => (attr(t, 'Type') ?? '').endsWith(`/${kind}`));
+      const t = tag ? attr(tag, 'Target') : null;
+      if (!t) return null;
+      if (t.startsWith('/')) return t.slice(1);
+      const parts = sheetPart.split('/').slice(0, -1);
+      for (const seg of t.split('/')) seg === '..' ? parts.pop() : parts.push(seg);
+      return parts.join('/');
+    };
+    const vml = target('vmlDrawing');
+    const comments = target('comments');
+    if (!vml || !files[vml] || !VML_DRAWING.test(vml)) continue;
+    const texts = comments && files[comments] ? commentTexts(strFromU8(files[comments])) : [];
+    files[vml] = strToU8(sizeNotes(strFromU8(files[vml]), texts, columnPixels(strFromU8(files[sheetPart]))));
+  }
 }
 
 /**
  * Returns the .xlsx with the charts (and any pictures) added, one drawing per sheet, and with every
- * cell note enlarged (see `growNotes`). A sheet name that is not in the workbook throws. A workbook
+ * cell note sized to its text (see `sizeNotes`). A sheet name that is not in the workbook throws. A workbook
  * with no charts, no pictures and no notes is returned as it came.
  */
 export function addCharts(xlsx: Uint8Array, charts: ChartPlacement[], images: ImagePlacement[] = []): Uint8Array {
   const files: Record<string, Uint8Array> = unzipSync(xlsx);
   const noteParts = Object.keys(files).filter((k) => VML_DRAWING.test(k));
   if (!charts.length && !images.length && !noteParts.length) return xlsx;
-  for (const part of noteParts) files[part] = strToU8(growNotes(strFromU8(files[part])));
+  if (noteParts.length) sizeAllNotes(files);
   const parts = sheetParts(files);
   const overrides: Array<{ part: string; type: string }> = [];
   let chartN = nextIndex(files, 'xl/charts/chart');

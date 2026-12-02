@@ -22,18 +22,51 @@ describe('donutParts', () => {
 
 describe('DashDonutChart', () => {
   it('shows each part with its share and formatted value, and the total in the centre', () => {
-    render(<DashDonutChart items={[{ label: 'BSS', value: 300 }, { label: 'TA', value: 100 }]} valueFormatter={(v) => `₹${v}`} />);
+    render(
+      <DashDonutChart
+        items={[
+          { label: 'BSS', value: 300 },
+          { label: 'TA', value: 100 },
+        ]}
+        valueFormatter={(v) => `₹${v}`}
+      />,
+    );
     expect(screen.getByText('₹400')).toBeTruthy();
     expect(screen.getByText('75%')).toBeTruthy();
     expect(screen.getByText('₹100')).toBeTruthy();
   });
 
   it('with hideValues lists each part with its share only, so long labels have room', () => {
-    render(<DashDonutChart items={[{ label: 'Salaries - Consultants', value: 300 }, { label: 'TA', value: 100 }]} valueFormatter={(v) => `₹${v}`} hideValues />);
+    render(
+      <DashDonutChart
+        items={[
+          { label: 'Salaries - Consultants', value: 300 },
+          { label: 'TA', value: 100 },
+        ]}
+        valueFormatter={(v) => `₹${v}`}
+        hideValues
+      />,
+    );
     expect(screen.getByText('Salaries - Consultants').getAttribute('title')).toBe('Salaries - Consultants');
     expect(screen.getByText('75%')).toBeTruthy();
     expect(screen.queryByText('₹300')).toBeNull();
     expect(screen.getByText('₹400')).toBeTruthy();
+  });
+
+  it('with legendValue shows that figure in place of the share, while the slices stay proportional', () => {
+    render(
+      <DashDonutChart
+        items={[
+          { label: 'BSS', value: 0.6 },
+          { label: 'TA', value: 0.2 },
+        ]}
+        legendValue={(v) => `${v * 100}% margin`}
+        hideValues
+      />,
+    );
+    expect(screen.getByText('60% margin')).toBeTruthy();
+    expect(screen.getByText('20% margin')).toBeTruthy();
+    expect(screen.queryByText('75%')).toBeNull();
   });
 });
 

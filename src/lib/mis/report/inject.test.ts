@@ -2,7 +2,7 @@ import ExcelJS from 'exceljs';
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { lineChart } from './charts';
-import { addCharts, growNotes, insertDrawingElement } from './inject';
+import { addCharts, insertDrawingElement, noteLines, sizeNotes } from './inject';
 
 describe('insertDrawingElement', () => {
   it('goes after the page set-up, not inside a data bar rule’s own extLst', () => {
@@ -49,28 +49,37 @@ describe('addCharts', () => {
 
 const NOTE_STYLE = 'position:absolute; margin-left:105.3pt;margin-top:10.5pt;width:97.8pt;height:59.1pt;z-index:1;visibility:hidden';
 
-describe('growNotes', () => {
+describe('sizeNotes', () => {
   const shape = (id: number, anchor: string) =>
     `<v:shape id="_x0000_s${id}" type="#_x0000_t202" style="${NOTE_STYLE}" fillcolor="infoBackground [80]"><v:textbox style="mso-direction-alt:auto"/>` +
     `<x:ClientData ObjectType="Note"><x:MoveWithCells/><x:Anchor>${anchor}</x:Anchor><x:Row>4</x:Row><x:Column>2</x:Column></x:ClientData></v:shape>`;
+  const px = () => 100;
 
-  it('widens the anchor to three columns and seven rows and keeps the offsets', () => {
-    const out = growNotes(`<xml>${shape(1025, '2, 6, 2, 14, 4, 2, 6, 16')}${shape(1026, '0, 6, 0, 14, 2, 2, 4, 16')}</xml>`);
-    expect(out).toContain('<x:Anchor>2, 6, 2, 14, 5, 2, 9, 16</x:Anchor>');
-    expect(out).toContain('<x:Anchor>0, 6, 0, 14, 3, 2, 7, 16</x:Anchor>');
+  it('counts the lines a note wraps to', () => {
+    expect(noteLines('Short.')).toBe(1);
+    expect(noteLines('PAT = EBITDA + Other income − Depreciation and interest − Tax.')).toBe(2);
+  });
+
+  it('makes each box about 250 pixels wide and as tall as its own text, keeping the top-left corner', () => {
+    const long = 'Staff cost = each person’s gross pay ÷ their hours in the month × their hours on this client, added up over everyone who worked on it.';
+    const out = sizeNotes(`<xml>${shape(1025, '2, 6, 2, 14, 4, 2, 6, 16')}${shape(1026, '0, 6, 0, 14, 2, 2, 4, 16')}</xml>`, ['Short.', long], px);
+    // 6 + 250 = 256 px: two whole 100-px columns and 56 px into the third. One line: 14 + 23 = 37 px → one row and 17 px.
+    expect(out).toContain('<x:Anchor>2, 6, 2, 14, 4, 56, 3, 17</x:Anchor>');
+    // Four lines: 14 + 68 = 82 px → four rows and 2 px.
+    expect(out).toContain('<x:Anchor>0, 6, 0, 14, 2, 56, 4, 2</x:Anchor>');
+    expect(out).toContain('width:187.5pt;height:17.3pt;');
   });
 
   it('reads an anchor whatever its spacing, and leaves one it does not understand', () => {
-    expect(growNotes(shape(1025, '\n  10,6 ,  20,14,12,  2,24,16\n'))).toContain('<x:Anchor>10, 6, 20, 14, 13, 2, 27, 16</x:Anchor>');
-    expect(growNotes(shape(1025, '1, 2, 3'))).toContain('<x:Anchor>1, 2, 3</x:Anchor>');
+    expect(sizeNotes(shape(1025, '\n  10,6 ,  20,14,12,  2,24,16\n'), ['Short.'], px)).toContain('<x:Anchor>10, 6, 20, 14, 12, 56, 21, 17</x:Anchor>');
+    expect(sizeNotes(shape(1025, '1, 2, 3'), ['Short.'], px)).toContain('<x:Anchor>1, 2, 3</x:Anchor>');
   });
 
-  it('sets the shape’s width and height and changes nothing else', () => {
-    const out = growNotes(shape(1025, '2, 6, 2, 14, 4, 2, 6, 16'));
-    expect(out).toContain('style="position:absolute; margin-left:105.3pt;margin-top:10.5pt;width:210pt;height:96pt;z-index:1;visibility:hidden"');
+  it('changes nothing else in the shape', () => {
+    const out = sizeNotes(shape(1025, '2, 6, 2, 14, 4, 2, 6, 16'), ['Short.'], px);
+    expect(out).toContain('style="position:absolute; margin-left:105.3pt;margin-top:10.5pt;width:187.5pt;height:17.3pt;z-index:1;visibility:hidden"');
     expect(out).toContain('<v:textbox style="mso-direction-alt:auto"/>');
     expect(out).toContain('<x:Row>4</x:Row><x:Column>2</x:Column>');
-    expect(growNotes(out)).toBe(out);
   });
 });
 
@@ -90,10 +99,12 @@ describe('addCharts on a workbook with cell notes', () => {
   };
   const expectGrown = (before: string, after: string) => {
     const nums = (vml: string) => /<x:Anchor>([^<]*)<\/x:Anchor>/.exec(vml)![1].split(',').map((v) => Number(v.trim()));
-    const [l, lf, t, tf, , rf, , bf] = nums(before);
-    expect(nums(after)).toEqual([l, lf, t, tf, l + 3, rf, t + 7, bf]);
+    const [l, lf, t, tf] = nums(before);
+    // The note's top-left corner stays; on default 64-px columns, 250 px reaches about four columns on.
+    expect(nums(after).slice(0, 4)).toEqual([l, lf, t, tf]);
+    expect(nums(after)[4]).toBe(l + 3);
     expect(before).toContain('width:97.8pt;height:59.1pt;');
-    expect(after).toContain('width:210pt;height:96pt;z-index:1;visibility:hidden');
+    expect(after).toContain('width:187.5pt;height:28.5pt;z-index:1;visibility:hidden');
   };
 
   it('puts the drawing before the legacy drawing, enlarges the note, and the note reads back', async () => {
