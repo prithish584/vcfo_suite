@@ -15,3 +15,4 @@ export * from './notes';
 export * from './emails';
 export * from './team';
 export * from './share';
+export * from './zoho';

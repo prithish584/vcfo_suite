@@ -39,6 +39,13 @@ export interface BooksInvoice {
   status: string;
   total: number;
   balance: number;
+  /**
+   * The amount before tax, and the base-currency (`bcy_`) amounts. Zoho's invoice detail carries
+   * `sub_total`; its list example does not show it, so every reader must treat these as optional.
+   */
+  sub_total?: number;
+  bcy_sub_total?: number;
+  bcy_total?: number;
   currency_code?: string;
   exchange_rate?: number;
   gst_no?: string;

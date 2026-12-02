@@ -28,7 +28,8 @@ export const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export class MisError extends Error {
   constructor(
-    readonly status: 400 | 403 | 404 | 409,
+    /** 502 is only for a read from another system (Zoho) that failed. */
+    readonly status: 400 | 403 | 404 | 409 | 502,
     readonly code: string,
   ) {
     super(code);
