@@ -9,6 +9,7 @@ import { matchTimesheet } from '@/lib/mis/timesheet/match';
 import { parseClientRevenue, SalesImportError } from '@/lib/mis/sales/parse-client-revenue';
 import { periodDates } from '@/lib/mis/tb/parse-tally-tb';
 import { detectEntomoFile, parseEntomoPair } from '@/lib/mis/timesheet/entomo-pair';
+import { MAX_ZIP_FILES } from '@/lib/mis/uploads/unzip';
 import { parseEntomoTimesheet, TimesheetImportError, type EntomoTimesheet } from '@/lib/mis/timesheet/parse-entomo';
 import { putObject } from '@/storage/s3';
 import { columnsOf, masterOf } from './master';
@@ -126,12 +127,12 @@ export async function stageTimesheetUpload(
   const { book } = await scopedBook(ctx, bookId);
   const files: TimesheetUploadFile[] = file.files?.length ? file.files : file.bytes ? [{ fileName: file.fileName ?? 'timesheet.xlsx', bytes: file.bytes }] : [];
   if (files.length === 0) throw invalid('file_required');
-  if (files.length > 2) throw invalid('too_many_files');
+  if (files.length > MAX_ZIP_FILES) throw invalid('too_many_files');
   for (const f of files) checkFile(f.bytes);
   let t: EntomoTimesheet;
   let draft: MisUploadStats['draft'];
   try {
-    if (files.length === 2) {
+    if (files.length >= 2) {
       const pair = await parseEntomoPair(
         files.map((f) => ({ name: f.fileName, bytes: f.bytes })),
         { month: file.month },
@@ -156,14 +157,14 @@ export async function stageTimesheetUpload(
   const hours = t.rows.reduce((s, r) => s + (r.timesheetHours ?? 0), 0);
   const names = files.map((f) => f.fileName.slice(0, 200));
   const stats: MisUploadStats = { rows: t.rows.length, sheetName: t.sheetName, gross, hours, columns: t.columns.length, source: file.source ?? 'upload' };
-  if (files.length === 2) stats.files = names;
+  if (files.length >= 2) stats.files = names;
   if (draft) stats.draft = draft;
-  // The upload row names the first file and its key; a second file sits beside it as `<uploadId>-2.xlsx`.
+  // The upload row names the first file and its key; the others sit beside it as `<uploadId>-2.xlsx`, `-3` and so on.
   const upload = await insertUpload(
     { id, bookId: book.id, monthId: m.id, kind: 'timesheet', fileName: names[0], storageKey: storageKey(book.id, month, id), sheetName: t.sheetName, stats, uploadedBy: ctx.userId },
     files[0].bytes,
   );
-  if (files[1]) await putObject(storageKey(book.id, month, `${id}-2`), files[1].bytes, XLSX_TYPE);
+  for (let i = 1; i < files.length; i++) await putObject(storageKey(book.id, month, `${id}-${i + 1}`), files[i].bytes, XLSX_TYPE);
   if (t.rows.length) {
     const rows = await db
       .insert(misTimesheetRows)

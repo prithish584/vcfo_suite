@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { listUploads, stageAccountsUpload, stageSalesUpload, stageTbUpload, stageTimesheetUpload } from '@/db/repositories/mis';
 import { denied, guardMis, MAX_FILE_BYTES, misError, month, type RouteContext } from '../../../_respond';
+import { excelFilesInZip, isPlainZip, ZipImportError } from '@/lib/mis/uploads/unzip';
 
 /**
  * GET  /api/mis/books/:id/uploads?month=YYYY-MM — the month's uploads, newest first.
@@ -17,6 +18,9 @@ import { denied, guardMis, MAX_FILE_BYTES, misError, month, type RouteContext } 
  *      (a day-by-day timesheet came alone). The pair is also refused with 400 `month_required` (no
  *      month given and none readable) and `no_hours_in_month` (no timesheet entry in that month).
  */
+/** The largest zip accepted; its Excel files are still limited one by one, and in total once opened. */
+const MAX_ZIP_BYTES = 40 * 1024 * 1024;
+
 export async function GET(request: Request, context: RouteContext) {
   const guard = await guardMis();
   if (guard.ok === false) return denied(guard);
@@ -37,7 +41,9 @@ export async function POST(request: Request, context: RouteContext) {
   const file = form?.get('file');
   const kind = String(form?.get('kind') ?? '');
   if (!(file instanceof File)) return NextResponse.json({ error: 'file_required' }, { status: 400 });
-  if (file.size > MAX_FILE_BYTES) return NextResponse.json({ error: 'too_large' }, { status: 400 });
+  // A zip of the month's Excel files may be larger than one workbook; what it unpacks to is limited when it is opened.
+  const zipped = /\.zip$/i.test(file.name);
+  if (file.size > (zipped ? MAX_ZIP_BYTES : MAX_FILE_BYTES)) return NextResponse.json({ error: 'too_large' }, { status: 400 });
   // A file input left empty still posts a nameless, zero-byte part; that is no second file.
   const second = form?.get('file2');
   const file2 = second instanceof File && second.size > 0 ? second : null;
@@ -50,18 +56,37 @@ export async function POST(request: Request, context: RouteContext) {
   const sheet = String(form?.get('sheet') ?? '').trim() || undefined;
   try {
     const m = monthField ? month.parse(monthField) : undefined;
-    const bytes = new Uint8Array(await file.arrayBuffer());
+    let bytes: Uint8Array = new Uint8Array(await file.arrayBuffer());
+    let fileName = file.name;
+    // A zip holding the Excel files (owner, 3 Dec 2026): the timesheet import reads all of them
+    // together; every other import takes a zip of exactly one file.
+    let unzipped: Array<{ fileName: string; bytes: Uint8Array }> | null = null;
+    if (zipped || isPlainZip(bytes)) {
+      if (file2) return NextResponse.json({ error: 'one_file_only' }, { status: 400 });
+      try {
+        unzipped = excelFilesInZip(bytes);
+      } catch (e) {
+        if (e instanceof ZipImportError) return NextResponse.json({ error: e.code }, { status: 400 });
+        throw e;
+      }
+      if (unzipped.some((f) => f.bytes.length > MAX_FILE_BYTES)) return NextResponse.json({ error: 'too_large' }, { status: 400 });
+      if (unzipped.length > 1 && kind !== 'timesheet') return NextResponse.json({ error: 'one_file_only' }, { status: 400 });
+      bytes = unzipped[0].bytes;
+      fileName = unzipped[0].fileName;
+    }
+    const second = file2 ? { fileName: file2.name, bytes: new Uint8Array(await file2.arrayBuffer()) } : null;
+    const files = unzipped && unzipped.length > 1 ? unzipped : second ? [{ fileName, bytes }, second] : undefined;
     const staged =
       kind === 'accounts'
-        ? await stageAccountsUpload(guard.ctx, id, { fileName: file.name, bytes, month: m })
+        ? await stageAccountsUpload(guard.ctx, id, { fileName, bytes, month: m })
         : kind === 'tb'
-        ? await stageTbUpload(guard.ctx, id, { fileName: file.name, bytes, month: m })
+        ? await stageTbUpload(guard.ctx, id, { fileName, bytes, month: m })
         : kind === 'sales'
-          ? await stageSalesUpload(guard.ctx, id, { fileName: file.name, bytes, month: m })
+          ? await stageSalesUpload(guard.ctx, id, { fileName, bytes, month: m })
           : await stageTimesheetUpload(guard.ctx, id, {
-              fileName: file.name,
+              fileName,
               bytes,
-              files: file2 ? [{ fileName: file.name, bytes }, { fileName: file2.name, bytes: new Uint8Array(await file2.arrayBuffer()) }] : undefined,
+              files,
               month: m,
               sheet,
               source: source as 'upload' | 'zoho' | undefined,

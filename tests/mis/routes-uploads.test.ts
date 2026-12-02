@@ -176,3 +176,36 @@ describe('POST /api/mis/uploads/:id/apply', () => {
     expect(await res.json()).toEqual({ upload: { id: 'up1', status: 'applied' } });
   });
 });
+
+describe('POST /api/mis/books/:id/uploads with a zip', () => {
+  const zipOf = async (entries: Record<string, number[]>) => {
+    const { zipSync } = await import('fflate');
+    return new File([zipSync(Object.fromEntries(Object.entries(entries).map(([k, v]) => [k, new Uint8Array(v)])))], 'October.zip');
+  };
+
+  it('opens the zip and stages its Excel files together as the month’s timesheet', async () => {
+    repo.stageTimesheetUpload.mockResolvedValue({ month: '2026-10' });
+    const file = await zipOf({ 'October/timesheet.xlsx': [3], 'October/Pay Register.xlsx': [1, 2], 'October/readme.txt': [9] });
+    const res = await uploads.POST(form({ file, kind: 'timesheet', month: '2026-10' }), params('b1'));
+    expect(res.status).toBe(201);
+    const sent = repo.stageTimesheetUpload.mock.calls[0][2];
+    expect(sent.fileName).toBe('Pay Register.xlsx');
+    expect(sent.files.map((f: { fileName: string; bytes: Uint8Array }) => [f.fileName, [...f.bytes]])).toEqual([
+      ['Pay Register.xlsx', [1, 2]],
+      ['timesheet.xlsx', [3]],
+    ]);
+  });
+
+  it('takes a zip of one file for any import, and refuses an empty zip, a zip beside a second file, or several files for a trial balance', async () => {
+    repo.stageTbUpload.mockResolvedValue({ month: '2026-10' });
+    const one = await uploads.POST(form({ file: await zipOf({ 'tb.xlsx': [7] }), kind: 'tb' }), params('b1'));
+    expect(one.status).toBe(201);
+    expect(repo.stageTbUpload).toHaveBeenCalledWith(ctx, 'b1', { fileName: 'tb.xlsx', bytes: new Uint8Array([7]), month: undefined });
+    const empty = await uploads.POST(form({ file: await zipOf({ 'readme.txt': [1] }), kind: 'timesheet' }), params('b1'));
+    expect([empty.status, (await empty.json()).error]).toEqual([400, 'empty_zip']);
+    const beside = await uploads.POST(form({ file: await zipOf({ 'a.xlsx': [1] }), file2: xlsx(), kind: 'timesheet' }), params('b1'));
+    expect([beside.status, (await beside.json()).error]).toEqual([400, 'one_file_only']);
+    const many = await uploads.POST(form({ file: await zipOf({ 'a.xlsx': [1], 'b.xlsx': [2] }), kind: 'tb' }), params('b1'));
+    expect([many.status, (await many.json()).error]).toEqual([400, 'one_file_only']);
+  });
+});

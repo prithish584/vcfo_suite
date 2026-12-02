@@ -93,7 +93,8 @@ export async function parseEntomoPair(files: EntomoFile[], opts: { month?: strin
   for (const f of files) {
     const opened = await open(f.bytes, f.name);
     if (opened.kind === 'pay_register' && !pay) pay = { name: f.name, data: opened.pay };
-    if (opened.kind === 'timesheet_log' && !log) log = { name: f.name, data: opened.log };
+    // A month's timesheet may come as several exports (a zip of weekly files): their entries are read as one.
+    if (opened.kind === 'timesheet_log') log = log ? { name: `${log.name} + ${f.name}`, data: [...log.data, ...opened.log] } : { name: f.name, data: opened.log };
   }
   if (!pay && !log) throw new TimesheetImportError('no_timesheet');
   if (!log) throw new TimesheetImportError('need_timesheet_file');

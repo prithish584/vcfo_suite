@@ -65,7 +65,7 @@ function stub(draftOver: object = {}, extra?: (url: string, init?: RequestInit) 
 }
 
 const onOpenMonth = vi.fn();
-const ENTOMO = 'Choose the entomo pay register and timesheet files together';
+const ENTOMO = 'Choose the entomo pay register and timesheet files together, or one zip holding them';
 
 function Harness() {
   const [staged, setStaged] = useState<StagedUploadDto | null>(null);
@@ -162,9 +162,23 @@ describe('Upload data and the cards it raises', () => {
     stub();
     renderStrip();
     fireEvent.change(await screen.findByLabelText(ENTOMO), { target: { files: ['a', 'b', 'c'].map((n) => new File(['x'], `${n}.xlsx`)) } });
-    expect(toast.toastError).toHaveBeenCalledWith('Too many files', expect.stringMatching(/two files at most/));
+    expect(toast.toastError).toHaveBeenCalledWith('Too many files', expect.stringMatching(/Pick one zip, or the Excel files themselves, up to two/));
     await new Promise((r) => setTimeout(r, 20));
     expect(posted()).toBeUndefined();
+  });
+
+  it('one zip holding the files goes up alone as file, and a zip beside other files is refused', async () => {
+    stub();
+    renderStrip();
+    const input = (await screen.findByLabelText(ENTOMO)) as HTMLInputElement;
+    expect(input.accept).toBe('.xlsx,.xls,.zip');
+    fireEvent.change(input, { target: { files: [new File(['x'], 'entomo.zip'), new File(['y'], 'pay register.xlsx')] } });
+    expect(toast.toastError).toHaveBeenCalledWith('A zip goes up on its own', expect.stringMatching(/Pick one zip, or the Excel files themselves, up to two/));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(posted()).toBeUndefined();
+    fireEvent.change(input, { target: { files: [new File(['x'], 'entomo.ZIP')] } });
+    await waitFor(() => expect(posted()).toBeTruthy());
+    expect([(posted()!.get('file') as File).name, posted()!.get('file2'), posted()!.get('kind'), posted()!.get('month')]).toEqual(['entomo.ZIP', null, 'timesheet', '2026-04']);
   });
 
   it('the pay register alone asks for the timesheet, and a wrong month names the month on screen', async () => {

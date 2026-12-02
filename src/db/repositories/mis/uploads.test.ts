@@ -214,7 +214,7 @@ describe('stageTimesheetUpload with the pay register and the day-by-day timeshee
     expect(calls.some((c) => c.op === 'insert')).toBe(false);
   });
 
-  it("passes the pair reader's refusals through as 400, and refuses a third file or an oversized second one", async () => {
+  it("passes the pair reader's refusals through as 400, and refuses more than twelve files or an oversized second one", async () => {
     const { TimesheetImportError } = await import('@/lib/mis/timesheet/parse-entomo');
     const two = [
       { fileName: 'a.xlsx', bytes: new Uint8Array([1]) },
@@ -226,7 +226,7 @@ describe('stageTimesheetUpload with the pay register and the day-by-day timeshee
       await expect(repo.stageTimesheetUpload(ctx('manager'), BOOK, { files: two })).rejects.toMatchObject({ status: 400, code });
     }
     state.results = [[book('user-manager')]];
-    await expect(repo.stageTimesheetUpload(ctx('manager'), BOOK, { files: [...two, two[0]] })).rejects.toMatchObject({ status: 400, code: 'too_many_files' });
+    await expect(repo.stageTimesheetUpload(ctx('manager'), BOOK, { files: Array.from({ length: 13 }, () => two[0]) })).rejects.toMatchObject({ status: 400, code: 'too_many_files' });
     state.results = [[book('user-manager')]];
     await expect(repo.stageTimesheetUpload(ctx('manager'), BOOK, { files: [two[0], { fileName: 'big.xlsx', bytes: new Uint8Array(10 * 1024 * 1024 + 1) }] })).rejects.toMatchObject({ code: 'too_large' });
     state.results = [[book('user-manager')]];

@@ -6,6 +6,7 @@ import { Modal } from '@/components/ui/modal';
 import { useMisActions, type TimesheetRowChange } from '@/hooks/use-mis';
 import { STAFF_KIND_LABELS, type SalarySplit, type StaffKind } from '@/lib/mis/model';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
+import { cn } from '@/lib/utils';
 import { monthLabel } from '../format';
 import { INPUT, LABEL } from '../ui';
 
@@ -96,7 +97,7 @@ export function EditSalaryRowDialog({ bookId, month, rowId, split, columns, onCl
           </label>
           <label className={LABEL}>
             Gross pay (₹)
-            <input className={`${INPUT} text-right font-mono`} type="number" min={0} step="any" inputMode="decimal" value={gross} placeholder="0" onChange={(e) => setGross(e.target.value)} />
+            <input className={cn(INPUT, 'text-right font-mono')} type="number" min={0} step="any" inputMode="decimal" value={gross} placeholder="0" onChange={(e) => setGross(e.target.value)} />
           </label>
         </div>
 
@@ -116,7 +117,7 @@ export function EditSalaryRowDialog({ bookId, month, rowId, split, columns, onCl
                     {c}
                   </span>
                   <input
-                    className={`${INPUT} h-control-sm w-28 flex-none text-right font-mono`}
+                    className={cn(INPUT, 'w-28 flex-none text-right font-mono')}
                     type="number"
                     min={0}
                     step="any"
