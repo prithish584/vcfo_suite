@@ -41,7 +41,7 @@ export function StagedResult({
   } else if (u.kind === 'sales') {
     const parties = u.stats.parties ?? [];
     lines.push(
-      `${u.stats.partyCosts ? `Zoho Books P&L by cost centre · ${parties.length} clients · ${u.stats.rows} files` : `${u.stats.revenueSource === 'zoho' ? 'Zoho Books sales export' : 'Tally sales register'} · ${parties.length} clients · ${u.stats.rows} rows`}${u.stats.periodText ? ` · ${u.stats.periodText}` : ''}`,
+      `${u.stats.partyCosts ? `Zoho Books P&L by cost centre · ${parties.length} clients · ${u.stats.rows} files` : `${u.fileName.startsWith('Zoho Books invoices') ? `Zoho Books invoices (synced) · ${parties.length} clients · ${u.stats.rows} invoices` : `${u.stats.revenueSource === 'zoho' ? 'Zoho Books sales export' : 'Tally sales register'} · ${parties.length} clients · ${u.stats.rows} rows`}`}${u.stats.periodText ? ` · ${u.stats.periodText}` : ''}`,
     );
     lines.push(`${exact(u.stats.total)} revenue before GST`);
     if (parties.length)

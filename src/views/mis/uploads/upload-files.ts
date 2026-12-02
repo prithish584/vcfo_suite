@@ -97,8 +97,14 @@ export type FileState = {
   note?: string;
 };
 
-const OTHER: Record<EntomoKey, EntomoKey> = { pay: 'timesheet', timesheet: 'pay' };
-const WORD: Record<EntomoKey, string> = { pay: 'pay register', timesheet: 'timesheet' };
+const OTHER: Record<EntomoKey, EntomoKey> = {
+  pay: 'timesheet',
+  timesheet: 'pay',
+};
+const WORD: Record<EntomoKey, string> = {
+  pay: 'pay register',
+  timesheet: 'timesheet',
+};
 
 /**
  * Each file's state for the month. The set-up is in once the book has report heads; the trial
@@ -115,21 +121,51 @@ export function fileStates(draft: DraftMonthDto | undefined, setup: SetupDto | u
   const heads = setup?.reportHeads.length ?? 0;
   const ledgers = setup ? Object.keys(setup.ledgerMap ?? {}).length : 0;
   const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  const setupState: FileState = !setup ? loading : heads > 0 ? { status: 'done', name: `${count(heads, 'report head')} · ${count(ledgers, 'ledger')} mapped` } : { status: 'needed', name: null };
+  const setupState: FileState = !setup
+    ? loading
+    : heads > 0
+      ? {
+          status: 'done',
+          name: `${count(heads, 'report head')} · ${count(ledgers, 'ledger')} mapped`,
+        }
+      : { status: 'needed', name: null };
 
   // The two entomo files of the applied month: the one named like a pay register is shown on row 4.
   const ts = u?.timesheet;
   const names = ts?.stats.files?.length ? ts.stats.files : ts ? [ts.fileName] : [];
   const payName = names.find((n) => /pay/i.test(n)) ?? names[0];
   const tsName = names.length > 1 ? (names.find((n) => n !== payName) ?? names[1]) : names[0];
-  const entomo: Record<EntomoKey, FileState> = { pay: of(payName), timesheet: of(tsName) };
+  const entomo: Record<EntomoKey, FileState> = {
+    pay: of(payName),
+    timesheet: of(tsName),
+  };
   if (held) {
-    entomo[held.key] = { status: 'waiting', name: held.file.name, note: `Chosen · waiting for the ${WORD[OTHER[held.key]]}` };
-    entomo[OTHER[held.key]] = { status: 'needed', name: null, note: `Now upload the ${WORD[OTHER[held.key]]}` };
+    entomo[held.key] = {
+      status: 'waiting',
+      name: held.file.name,
+      note: `Chosen · waiting for the ${WORD[OTHER[held.key]]}`,
+    };
+    entomo[OTHER[held.key]] = {
+      status: 'needed',
+      name: null,
+      note: `Now upload the ${WORD[OTHER[held.key]]}`,
+    };
   }
 
-  if (!draft) return { setup: setupState, tb: loading, sales: loading, pay: loading, timesheet: loading };
-  return { setup: setupState, tb: of(u?.tb?.fileName), sales: of(u?.sales?.fileName), ...entomo };
+  if (!draft)
+    return {
+      setup: setupState,
+      tb: loading,
+      sales: loading,
+      pay: loading,
+      timesheet: loading,
+    };
+  return {
+    setup: setupState,
+    tb: of(u?.tb?.fileName),
+    sales: of(u?.sales?.fileName),
+    ...entomo,
+  };
 }
 
 /** How many of the five files are in. */

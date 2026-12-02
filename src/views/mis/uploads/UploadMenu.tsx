@@ -105,7 +105,11 @@ export function UploadMenu({ bookId, month, onStaged }: { bookId: string; month:
     onStaged([staged], []);
   };
 
-  const apply = (id: string) => actions.applyUpload.mutate(id, { onSuccess: () => setFilesOpen(false), onError: (e) => toastError('Could not apply', e.message) });
+  const apply = (id: string) =>
+    actions.applyUpload.mutate(id, {
+      onSuccess: () => setFilesOpen(false),
+      onError: (e) => toastError('Could not apply', e.message),
+    });
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -119,14 +123,7 @@ export function UploadMenu({ bookId, month, onStaged }: { bookId: string; month:
     const state = states[def.key];
     switch (def.key) {
       case 'setup':
-        return (
-          <FileRow
-            key={def.key}
-            def={def}
-            state={state}
-            actions={draft.data?.manages ? <FilePick def={def} state={state} disabled={busy} onFiles={(f) => legacy.run(f[0])} /> : null}
-          />
-        );
+        return <FileRow key={def.key} def={def} state={state} actions={draft.data?.manages ? <FilePick def={def} state={state} disabled={busy} onFiles={(f) => legacy.run(f[0])} /> : null} />;
       case 'tb':
         return <ZohoTbRow key={def.key} def={def} state={state} upload={pick(def)} />;
       case 'sales':
@@ -142,7 +139,14 @@ export function UploadMenu({ bookId, month, onStaged }: { bookId: string; month:
             extra={
               waiting ? (
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 text-[12.5px]">
-                  <Button variant="link" size="sm" className="text-[12.5px]" title="For the older single Cost-Centre TimeSheet Allocation sheet, which holds both" disabled={busy} onClick={() => send('timesheet', [heldNow.file])}>
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="text-[12.5px]"
+                    title="For the older single Cost-Centre TimeSheet Allocation sheet, which holds both"
+                    disabled={busy}
+                    onClick={() => send('timesheet', [heldNow.file])}
+                  >
                     Read it on its own
                   </Button>
                   <Button variant="link" size="sm" className="text-[12.5px]" onClick={() => setHeld(null)}>
@@ -195,8 +199,9 @@ export function UploadMenu({ bookId, month, onStaged }: { bookId: string; month:
         }
       >
         <div
+          role="group"
           aria-label="Files for the month"
-          className={cn('min-h-full outline-dashed outline-2 -outline-offset-4 outline-transparent transition-[outline-color]', dragging && 'outline-brand')}
+          className={cn('min-h-full outline outline-2 -outline-offset-4 outline-transparent transition-[outline-color]', dragging && 'outline-brand')}
           onDragOver={(e) => {
             e.preventDefault();
             setDragging(true);

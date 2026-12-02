@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FilterSelect } from '@/components/ui/native-select';
@@ -45,6 +45,7 @@ export function ZohoSalesRow({
   const sync = useMisZohoSync(bookId, month);
   const [notice, setNotice] = useState(false);
   const [changing, setChanging] = useState(false);
+  const selectId = useId();
   const z = zoho.data;
   const ready = Boolean(z?.configured && z.connected);
   const chosen = ready && Boolean(z?.orgId);
@@ -67,37 +68,39 @@ export function ZohoSalesRow({
 
   const select =
     z && z.canChoose ? (
-      <label className="mt-1.5 flex flex-wrap items-center gap-2 text-[12.5px] text-ink-2">
-        Zoho Books organisation
+      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12.5px] text-ink-2">
+        <label htmlFor={selectId}>Zoho Books organisation</label>
         <FilterSelect
-          aria-label="Zoho Books organisation"
+          id={selectId}
           value={z.orgId ?? ''}
           disabled={zoho.setOrg.isPending}
           onChange={(e) => choose(e.target.value)}
           options={[{ value: '', label: 'Choose…' }, ...z.orgs.map((o) => ({ value: o.id, label: o.name }))]}
         />
-      </label>
+      </div>
     ) : (
       <p className="mt-1 text-[12.5px] text-ink-muted">The MIS manager chooses the Zoho Books organisation first.</p>
     );
 
-  let extra: ReactNode = null;
-  if (!ready) extra = notice ? <p className="mt-1 text-[12.5px] text-ink-2" role="status">{NOT_CONNECTED}</p> : null;
-  else if (!chosen || changing) extra = select;
-  else
-    extra = (
-      <p className="mt-1 text-[12.5px] text-ink-muted">
-        Zoho: <span className="text-ink-2">{z?.orgName ?? z?.orgId}</span>
-        {z?.canChoose ? (
-          <>
-            {' · '}
-            <Button variant="link" size="sm" className="text-[12.5px]" onClick={() => setChanging(true)}>
-              Change
-            </Button>
-          </>
-        ) : null}
-      </p>
-    );
+  const orgLine = (
+    <p className="mt-1 text-[12.5px] text-ink-muted">
+      Zoho: <span className="text-ink-2">{z?.orgName ?? z?.orgId}</span>
+      {z?.canChoose ? (
+        <>
+          {' · '}
+          <Button variant="link" size="sm" className="text-[12.5px]" onClick={() => setChanging(true)}>
+            Change
+          </Button>
+        </>
+      ) : null}
+    </p>
+  );
+  const notConnected = notice ? (
+    <p className="mt-1 text-[12.5px] text-ink-2" role="status">
+      {NOT_CONNECTED}
+    </p>
+  ) : null;
+  const extra = !ready ? notConnected : !chosen || changing ? select : orgLine;
 
   return (
     <FileRow
@@ -124,7 +127,13 @@ export function ZohoTbRow({ def, state, upload }: { def: FileDef; state: FileSta
     <FileRow
       def={def}
       state={state}
-      extra={notice ? <p className="mt-1 text-[12.5px] text-ink-2" role="status">{misErrorText('zoho_tb_not_available')}</p> : null}
+      extra={
+        notice ? (
+          <p className="mt-1 text-[12.5px] text-ink-2" role="status">
+            {misErrorText('zoho_tb_not_available')}
+          </p>
+        ) : null
+      }
       actions={
         <>
           {upload}

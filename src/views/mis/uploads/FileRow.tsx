@@ -21,7 +21,10 @@ const CHIP: Record<FileState['status'], { tone: 'ok' | 'bad' | 'warn' | 'idle'; 
 export function FileRow({ def, state, actions, extra }: { def: FileDef; state: FileState; actions: ReactNode; extra?: ReactNode }) {
   const chip = CHIP[state.status];
   return (
-    <li aria-label={def.title} className="grid grid-cols-[28px_minmax(0,1fr)] items-center gap-x-3.5 gap-y-2 border-b border-line-soft px-4 py-3 last:border-b-0 sm:grid-cols-[28px_minmax(0,1fr)_104px_auto] md:px-5">
+    <li
+      aria-label={def.title}
+      className="grid grid-cols-[28px_minmax(0,1fr)] items-center gap-x-3.5 gap-y-2 border-b border-line-soft px-4 py-3 last:border-b-0 sm:grid-cols-[28px_minmax(0,1fr)_104px_auto] md:px-5"
+    >
       <span className="grid h-7 w-7 place-items-center self-start rounded-full bg-brand-soft text-[13px] font-medium text-brand-text sm:self-center" aria-hidden>
         {def.n}
       </span>
