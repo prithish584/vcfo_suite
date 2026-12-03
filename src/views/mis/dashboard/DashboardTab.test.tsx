@@ -59,6 +59,10 @@ const snapshot = {
 /** The view needs a query client for the US dollar rates (fetched only in USD). */
 const wrap = (ui: React.ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 
+/** The viewer's stored Chart view choice (src/hooks/use-mis-views.ts), for tests of views other than the default cost views. */
+const VIEWS_KEY = 'vcfo.mis.views.v3';
+const storeViews = (param: string) => window.localStorage.setItem(VIEWS_KEY, param);
+
 describe('DashboardView', () => {
   afterEach(() => {
     try {
@@ -73,15 +77,17 @@ describe('DashboardView', () => {
     expect(screen.getByText('Organisation level')).toBeTruthy();
     expect(screen.getByText('Client level')).toBeTruthy();
     expect(screen.getByText('Service line level')).toBeTruthy();
-    expect((screen.getByLabelText('Chart view for Organisation level') as HTMLSelectElement).value).toBe('composition');
+    // The three cost views open by default.
+    expect((screen.getByLabelText('Chart view for Organisation level') as HTMLSelectElement).value).toBe('cost');
     expect((screen.getByLabelText('Chart view for Client level') as HTMLSelectElement).value).toBe('cost');
-    expect((screen.getByLabelText('Chart view for Service line level') as HTMLSelectElement).value).toBe('revenue');
+    expect((screen.getByLabelText('Chart view for Service line level') as HTMLSelectElement).value).toBe('cost');
     const expand = screen.getAllByRole('link', { name: /Expand/ });
-    expect(expand.map((a) => a.getAttribute('href'))).toEqual(['/x/view?section=org&view=composition', '/x/view?section=clients&view=cost', '/x/view?section=lines&view=revenue']);
+    expect(expand.map((a) => a.getAttribute('href'))).toEqual(['/x/view?section=org&view=cost', '/x/view?section=clients&view=cost', '/x/view?section=lines&view=cost']);
     expect(expand[0].getAttribute('target')).toBe('_blank');
   });
 
   it('each section has a Chart type menu with the types that suit its view, and the choice is remembered', () => {
+    storeViews('org:composition');
     wrap(<DashboardView snapshot={snapshot} />);
     const org = screen.getByLabelText('Chart type for Organisation level') as HTMLSelectElement;
     expect([...org.options].map((o) => o.value)).toEqual(['donut', 'bar', 'line']);
@@ -103,16 +109,18 @@ describe('DashboardView', () => {
   });
 
   it('switching a view changes that section’s chart and table and is remembered', () => {
+    storeViews('org:composition,clients:cost,lines:revenue');
     wrap(<DashboardView snapshot={snapshot} />);
     expect(screen.getByText('Organisation P&L summary')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Chart view for Organisation level'), { target: { value: 'contribution' } });
     expect(screen.getByText('Profit contribution')).toBeTruthy();
     expect(screen.queryByText('Organisation P&L summary')).toBeNull();
     expect((screen.getByLabelText('Chart view for Service line level') as HTMLSelectElement).value).toBe('revenue');
-    expect(window.localStorage.getItem('vcfo.mis.views.v2')).toBe('org:contribution,clients:cost,lines:revenue');
+    expect(window.localStorage.getItem(VIEWS_KEY)).toBe('org:contribution,clients:cost,lines:revenue');
   });
 
   it('keeps the dashboard table short: main lines, this month’s columns and the total, with a link to the full table', () => {
+    storeViews('lines:revenue');
     wrap(<DashboardView snapshot={snapshot} expandHref={(section, view) => `/x/view?section=${section}&view=${view}`} />);
     // Revenue by Service Line: name, revenue, EBITDA and margin this month; the YTD columns and the
     // unallocated row are on the Expand page only.
@@ -126,6 +134,7 @@ describe('DashboardView', () => {
   });
 
   it('keeps the P&L rows in their own order on the dashboard (EBITDA between Overheads and Other income)', () => {
+    storeViews('org:composition');
     wrap(<DashboardView snapshot={snapshot} />);
     const table = screen.getByText('Organisation P&L summary').parentElement!.querySelector('table')!;
     const labels = [...table.querySelectorAll('tbody tr:not([data-pad])')].map((tr) => tr.querySelector('td')!.textContent);
@@ -167,6 +176,8 @@ describe('DashboardView', () => {
   });
 
   it('pads the three tables to one row count with their totals on the last row, like the Excel MIS sheet', () => {
+    // P&L Composition (seven rows), Cost by Client (three) and Revenue by Service Line (three).
+    storeViews('org:composition,clients:cost,lines:revenue');
     wrap(<DashboardView snapshot={snapshot} />);
     const tables = ['Organisation level', 'Client level', 'Service line level'].map((name) => screen.getByRole('region', { name }).querySelector('table')!);
     const rows = tables.map((t) => [...t.querySelectorAll('tbody tr')]);

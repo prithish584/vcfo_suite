@@ -93,6 +93,8 @@ describe('SharedMisView', () => {
 
   it('shows the full table of the chosen view, with every row and the total', () => {
     render(<SharedMisView shared={shared} token="tok123" />);
+    // The page opens on the three cost views; the visitor picks P&L Composition for the organisation.
+    fireEvent.change(screen.getByLabelText('Chart view for Organisation level'), { target: { value: 'composition' } });
     expect(screen.getByText('Organisation P&L summary')).toBeTruthy();
     expect(screen.getAllByText('₹10,00,000').length).toBeGreaterThan(0);
     // The row the app's short dashboard table leaves out is here, as in the PDF.
@@ -105,7 +107,8 @@ describe('SharedMisView', () => {
     expect(screen.getByText('Monthly vs YTD', { selector: 'h3' })).toBeTruthy();
     const pdf = screen.getByRole('link', { name: 'Download PDF' }).getAttribute('href')!;
     expect(pdf.startsWith('/api/public/mis/tok123/export?kind=pdf&')).toBe(true);
-    expect(decodeURIComponent(pdf)).toContain('views=org:mvy,clients:cost,lines:revenue');
+    // The sections the visitor left alone stay on the default cost views.
+    expect(decodeURIComponent(pdf)).toContain('views=org:mvy,clients:cost,lines:cost');
     expect(screen.getByRole('link', { name: 'Download Excel' }).getAttribute('href')).toContain('kind=report');
   });
 });

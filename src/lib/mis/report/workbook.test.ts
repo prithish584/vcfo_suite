@@ -146,7 +146,7 @@ describe('misReportWorkbook', () => {
     const bytes = await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'cost', clients: 'revenue', lines: 'revenue' } });
     const ws = (await open(bytes)).getWorksheet('MIS')!;
     const rowOfText = (col: string, text: string) => rowShowing(ws, col, text, 33);
-    const org = rowOfText('C', 'Total costs');
+    const org = rowOfText('C', 'Total cost');
     expect(rowOfText('O', 'Total revenue')).toBe(org);
     expect(rowOfText('AC', 'Total')).toBe(org);
     // The short Organisation table keeps empty rows, ruled like the rest, above its total.
