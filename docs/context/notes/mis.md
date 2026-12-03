@@ -163,27 +163,37 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
 - Sending uses the sender's own Outlook connection (`assertOutlookReady`), so each manager connects
   Outlook once before the first send.
 
-## The monthly email (dashboard snapshot, owner 2 Dec 2026)
+## The monthly email (design A "Headline card", owner 3 Dec 2026)
 
-- The email is built in `src/lib/mis/email.ts` (`buildMisEmail`): both logos, the month and client, the
-  greeting and the sender's message, one headline sentence (`misHeadline`), a picture of the one-page
-  dashboard, three buttons, the "Needs your decision" block, the other CFO notes and the signature.
-  Everything but the picture is live text. It uses the report colours (`report/brand.ts`), not the
-  Spectrum letterhead, and it is light only.
-- The picture is page 1 of the PDF (`misReportPdf`) drawn to a PNG by `src/lib/mis/report/page-image.ts`
-  (`unpdf` on `@napi-rs/canvas`, the same pair Ask uses for scanned pages) and cut where the dashboard
-  ends. It fails soft: null means the email goes without the picture. `@napi-rs/canvas` is a direct
-  dependency and is in `serverExternalPackages`.
-- In a sent email the picture is an inline Graph attachment (`contentId: 'mis-dashboard'`, which sets
-  `isInline`) named by `cid:mis-dashboard`. The preview (`POST /api/mis/books/:id/send/preview`) puts the
-  same picture in the HTML as a data URI and keeps the last few pictures in memory per version and views.
+- The email is built in `src/lib/mis/email.ts` (`buildMisEmail`) inside the app's shared email shell
+  (`renderEmailDocument` with the SBC letterhead, `src/lib/email/email-layout.ts`), so it has the Spectrum
+  colours, the light and dark logo and the dark-mode rules of every other app email. From the top: the SBC
+  logo, the title "<Month Year> MIS · <client>" (`misEmailTitle`), one muted headline sentence
+  (`misHeadline`), the sender's message when they typed one, three tiles (Revenue, EBITDA, PAT from
+  `snapshot.kpis`, exact with `exact()`, negatives in the danger red), "Needs your decision" with at most
+  two notes flagged `needs_decision` (`MIS_EMAIL_MAX_DECISIONS`; any more are counted in one muted line
+  and left to the full MIS), the buttons "Open the full MIS" (the share page), "PDF" and "Excel" (the public
+  exports), and the footer "Sent by the MIS team via VCFO Suite. Figures are exact and match the attached
+  files." (it says "the PDF and Excel downloads" when neither file is ticked). There is no greeting and no
+  sign-off; the subject is unchanged (`misEmailSubject`).
+- The decision blocks have a red left edge. The Spectrum rule R-02 says no coloured left border; the owner
+  chose this design over it for the MIS email only.
+- The tiles sit in one table row and stand one under the other below 520px. The shell takes that rule
+  through its optional `headCss`; Outlook on Windows keeps the row.
+- The other CFO notes are not in the email any more; they are in the full MIS and the PDF.
+- The plain-text part has the same order and figures: title, headline, message, "Revenue: …", "EBITDA: …",
+  "PAT: …", the decisions, the three links, the footer.
+- There is no picture in the body (until 3 Dec 2026 page 1 of the PDF went inline as `cid:mis-dashboard`).
+  `src/lib/mis/report/page-image.ts` is gone with it. `@napi-rs/canvas` and `unpdf` stay: Ask's PDF readers use them.
+- The preview (`POST /api/mis/books/:id/send/preview { versionId, message?, views?, charts?, attached? }`)
+  answers `{ subject, html }` and draws nothing, so it is quick; `attached` is whether a file is ticked.
 - The buttons need the month's share link. The send route reuses the live one or makes one
   (`getShareLink`, `createShareLink`); the preview never makes one. Links are built on `siteUrl()`
-  (`SITE_URL`), and the PDF and Excel buttons point at the public export of that link.
-- The logos are read from the app's public address (`/sbc-logo-light.png`,
-  `/client-portal/vcfo-logo-on-white.png`), so a mail app that blocks pictures shows their alt text.
-- The send takes `views`, `charts`, `attachPdf` and `attachExcel`; the old `parts` and `attachPack`
-  are gone. All the slow work (PDF, picture, Excel, Graph) runs after the 202.
+  (`SITE_URL`), and the PDF and Excel buttons point at the public export of that link in the sender's views.
+- The logo is read from the app's public address (`/sbc-logo-light.png`, `/sbc-logo-dark.png`), so a mail
+  app that blocks pictures shows "SBC".
+- The send takes `views`, `charts`, `attachPdf` and `attachExcel`. The PDF is drawn only when it is
+  attached; a PDF that cannot be drawn fails the send. All the slow work (PDF, Excel, Graph) runs after the 202.
 
 ## Zoho Books P&L by cost centre (client revenue)
 

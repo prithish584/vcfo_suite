@@ -65,7 +65,8 @@ export function misHeadline(s: MisSnapshot): string {
     const previousMonth = MONTH_NAMES[(Number(s.month.split('-')[1]) + 10) % 12];
     change = Math.abs(share) < 0.05 ? `, level with ${previousMonth}` : `, ${share > 0 ? 'up' : 'down'} ${Math.abs(share).toFixed(1)}% on ${previousMonth}`;
   }
-  const margin = k.ebitdaPct === null || k.ebitdaPct === undefined ? '' : ` at a ${pct(k.ebitdaPct, 2)} margin`;
+  // A negative margin takes the same minus sign as the amounts (`exact`), not a hyphen.
+  const margin = k.ebitdaPct === null || k.ebitdaPct === undefined ? '' : ` at a ${pct(k.ebitdaPct, 2).replace(/^-/, '−')} margin`;
   return `EBITDA ${exact(k.ebitda)}${margin}${change}; cash and bank closed at ${exact(k.cashClosing)}.`;
 }
 

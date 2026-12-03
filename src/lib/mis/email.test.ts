@@ -50,6 +50,7 @@ describe('misHeadline', () => {
     expect(misHeadline(fall)).toContain(', down 10.0% on December;');
     expect(misHeadline({ ...snap, kpis: { ...snap.kpis, previous: null } })).toBe('EBITDA ₹31,49,807 at a 59.56% margin; cash and bank closed at ₹2,18,38,225.');
     expect(misHeadline({ ...snap, kpis: { ...snap.kpis, previous: { ...snap.kpis.previous!, ebitda: 0 } } })).not.toContain(' on October');
+    expect(misHeadline({ ...snap, kpis: { ...snap.kpis, ebitda: -1000, ebitdaPct: -0.2984, previous: null } })).toBe('EBITDA −₹1,000 at a −29.84% margin; cash and bank closed at ₹2,18,38,225.');
   });
 });
 
