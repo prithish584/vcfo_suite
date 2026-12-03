@@ -524,9 +524,17 @@ function sectionSheetChart(
       const r = first + 2 + 2 * i;
       const label = absRef(3 + i, col);
       const drawn = sw.chosen === 'Pie' ? a[i] > 0 : sw.chosen === 'Donut' ? a[i] > 0 || b[i] > 0 : false;
-      legendCell(r, false, { formula: `IF(OR(AND(${t}="Pie",${aCell(i)}>0),AND(${t}="Donut",OR(${aCell(i)}>0,${bCell(i)}>0))),"● "&${label},"")`, result: drawn ? `● ${labels[i]}` : '' }, pointColors[i], { bold: true });
+      legendCell(
+        r,
+        false,
+        { formula: `IF(OR(AND(${t}="Pie",${aCell(i)}>0),AND(${t}="Donut",OR(${aCell(i)}>0,${bCell(i)}>0))),"● "&${label},"")`, result: drawn ? `● ${labels[i]}` : '' },
+        pointColors[i],
+        { bold: true },
+      );
       legendCell(r, true, { formula: `IF(AND(${roundWhen},${aCell(i)}>0),${aCell(i)},"")`, result: (roundPicked && a[i] > 0 ? a[i] : '') as never }, REPORT_SERIES[1], { fmt: moneyFormat(a[i]) });
-      legendCell(r + 1, true, { formula: `IF(AND(${t}="Donut",${bCell(i)}>0),${bCell(i)},"")`, result: (sw.chosen === 'Donut' && b[i] > 0 ? b[i] : '') as never }, REPORT_SERIES[2], { fmt: moneyFormat(b[i]) });
+      legendCell(r + 1, true, { formula: `IF(AND(${t}="Donut",${bCell(i)}>0),${bCell(i)},"")`, result: (sw.chosen === 'Donut' && b[i] > 0 ? b[i] : '') as never }, REPORT_SERIES[2], {
+        fmt: moneyFormat(b[i]),
+      });
     }
   } else {
     // One row per slice, the rows centred beside the chart. A slice not above zero is not drawn, so
@@ -628,7 +636,8 @@ function cardPlot(s: MisSnapshot, key: MisSectionKey, view: string, m: SectionMo
   const pts = chartPoints(steps ? line : src);
   const last = steps?.[steps.length - 1];
   const named = (label: string) => USE_NAMES[label] ?? label;
-  const uses = steps && last ? [...steps.filter((st) => st.kind !== 'total' && st.value < 0).map((st) => ({ label: named(st.label), value: -st.value })), { label: last.label, value: last.value }] : null;
+  const uses =
+    steps && last ? [...steps.filter((st) => st.kind !== 'total' && st.value < 0).map((st) => ({ label: named(st.label), value: -st.value })), { label: last.label, value: last.value }] : null;
   return {
     labels: pts.map((p) => p.label),
     a: pts.map((p) => paise(p.value)),
