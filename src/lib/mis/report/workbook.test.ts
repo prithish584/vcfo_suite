@@ -141,6 +141,42 @@ describe('misReportWorkbook', () => {
     expect(ws.getCell(`F${notes}`).font.color?.argb).toBe('FFC0182F');
   });
 
+  it('ends the three tables side by side on one row: the totals line up, blank ruled rows above a short one, nothing after', async () => {
+    const bytes = await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'cost', clients: 'revenue', lines: 'revenue' } });
+    const ws = (await open(bytes)).getWorksheet('MIS')!;
+    const rowOfText = (col: string, text: string) => rowShowing(ws, col, text, 33);
+    const org = rowOfText('C', 'Total costs');
+    expect(rowOfText('O', 'Total revenue')).toBe(org);
+    expect(rowOfText('AC', 'Total')).toBe(org);
+    // The short Organisation table keeps empty rows, ruled like the rest, above its total.
+    expect(shown(ws, `C${org - 1}`) ?? '').toBe('');
+    expect((ws.getCell(`C${org - 1}`).border?.bottom?.style)).toBe('thin');
+    // No table row follows the totals: the next row is the card's thin bottom edge.
+    expect(shown(ws, `C${org + 1}`) ?? '').toBe('');
+    expect(ws.getRow(org + 1).height).toBe(8);
+    // Every table cell shrinks its text to fit, so a long amount is never cut off.
+    expect(ws.getCell(`J${org}`).alignment?.shrinkToFit).toBe(true);
+  });
+
+  it('draws the donut’s legend in cells beside it, with no blank entries, following the dropdown', async () => {
+    const bytes = await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'composition', clients: 'revenue', lines: 'revenue' }, charts: { org: 'donut' } });
+    const ws = (await open(bytes)).getWorksheet('MIS')!;
+    const legend: string[] = [];
+    // The legend sits in the card's fifth table column (I), beside the chart (rows 13 to 30).
+    for (let r = 13; r <= 30; r++) {
+      const v = ws.getCell(`I${r}`).value as { formula?: string; result?: string } | null;
+      if (v && typeof v === 'object' && v.formula) legend.push(String(v.result ?? ''));
+    }
+    // The P&L composition has three slices; the other views' longer lists leave no blank entries.
+    expect(legend.filter(Boolean)).toEqual(['● Direct costs', '● Overheads', '● EBITDA']);
+    expect(legend.length).toBeGreaterThan(3);
+    expect(legend.slice(3).every((t) => t === '')).toBe(true);
+    const files = unzipSync(bytes);
+    const chart = strFromU8(files['xl/charts/chart1.xml']);
+    expect(chart).toContain('<c:doughnutChart>');
+    expect(chart).not.toContain('<c:legend>');
+  });
+
   it('makes each section’s view name its dropdown, whose pick switches the table and the chart through formulas', async () => {
     const ws = (await open(await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'composition', clients: 'ebitda', lines: 'revenue' } }))).getWorksheet('MIS')!;
     // Under the band, as in the app: the words "Chart view", then the box that holds the view's name and is the dropdown.

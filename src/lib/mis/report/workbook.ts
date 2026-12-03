@@ -299,7 +299,8 @@ function writeTable(ws: ExcelJS.Worksheet, row: number, col: number, m: SectionM
  */
 const SHEET_CHART_COLS = 5;
 const SHEET_CHART_GAP_PX = 18;
-const SHEET_CHART_ROWS = 15;
+/** The shortest a chart on a section sheet may be; a longer table makes its chart as tall as itself (owner, 3 Dec 2026: no big gaps between tables). */
+const SHEET_CHART_ROWS = 10;
 const SHEET_DATA = 18;
 /** The Organisation sheet opens with Monthly vs YTD (owner, 2 Dec 2026); the other sheets keep the menu's order. */
 const SHEET_ORDER: Partial<Record<MisSectionKey, string[]>> = { org: ['mvy', 'composition', 'cost', 'contribution'] };
@@ -389,6 +390,22 @@ function spread(cells: string[]): string[] {
   return [cells[0], ...Array<string>(BLOCK - cells.length).fill(''), ...cells.slice(1)];
 }
 
+/**
+ * A view's rows stretched to `length` rows with its total on the last one (owner, 3 Dec 2026: the
+ * totals of the three tables side by side sit on one line, and a shorter table keeps its ruled rows
+ * empty above its total instead of ending early). The trailing total rows move to the end; blank
+ * rows fill the gap between the body and them. A view with no total simply ends in blank rows.
+ */
+function paddedLines(m: SectionModel, length: number): Array<{ cells: string[]; kind: string }> {
+  const lines = linesOf(m);
+  let cut = lines.length;
+  while (cut > 0 && lines[cut - 1].kind === 'total') cut--;
+  const body = lines.slice(0, cut);
+  const tail = lines.slice(cut);
+  const blank = Array.from({ length: Math.max(0, length - body.length - tail.length) }, () => ({ cells: [] as string[], kind: '' }));
+  return [...body, ...blank, ...tail];
+}
+
 /** A view's head on the MIS sheet, spread like its rows. */
 const headOf = (m: SectionModel): string[] => (m.empty ? [] : spread(m.head));
 
@@ -421,11 +438,12 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       0,
       options.findIndex((o) => o.key === views[key]),
     );
-    const maxRows = Math.max(1, ...all.map((m) => linesOf(m).length));
     const maxPts = Math.max(1, ...all.map((m) => chartPoints(m).length));
-    return { key, options, all, cur, maxRows, maxPts };
+    return { key, options, all, cur, maxPts };
   });
-  const cardEnd = HEAD_ROW + Math.max(...sections.map((x) => x.maxRows)) + 1;
+  // One table length for all three sections and all their views, so every total sits on the same row.
+  const maxRows = Math.max(1, ...sections.flatMap((x) => x.all.map((m) => linesOf(m).length)));
+  const cardEnd = HEAD_ROW + maxRows + 1;
   const NOTES = cardEnd + 2;
   const TAG = NOTES + 1;
   const FOOT = NOTES + 6;
@@ -559,7 +577,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   const ref = (r: number, c: number) => `$${colLetter(c)}$${r}`;
   const sheetRef = (r: number, c: number) => `'${MIS}'!${ref(r, c)}`;
 
-  sections.forEach(({ key, options, all, cur, maxRows, maxPts }, b) => {
+  sections.forEach(({ key, options, all, cur, maxPts }, b) => {
     const { pad, table, end } = blocks[b];
     const t0 = table[0];
     const t1 = table[BLOCK - 1];
@@ -573,7 +591,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       ws.getCell(1, vc + 8).value = chartTitleOf(m);
       const head = headOf(m);
       for (let i = 0; i < BLOCK; i++) ws.getCell(2, vc + i).value = head[i] ?? '';
-      const lines = linesOf(m);
+      const lines = paddedLines(m, maxRows);
       for (let r = 0; r < maxRows; r++) {
         for (let i = 0; i < BLOCK; i++) ws.getCell(3 + r, vc + i).value = lines[r]?.cells[i] ?? '';
         ws.getCell(3 + r, vc + 7).value = lines[r]?.kind ?? '';
@@ -644,15 +662,35 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     const numFmt = moneyFormat(0);
     const common = { title: chartTitleOf(all[cur]), titleRef: sheetRef(1, sw), categories: labels, categoriesRef: cats, numFmt, frameless: true };
     const series = { name: all[cur].viewLabel, values, valuesRef: vals };
+    const marginDonut = curChart.kind === 'donut' && curChart.format === 'pct';
     const xml =
       kind === 'donut'
-        ? curChart.kind === 'donut' && curChart.format === 'pct'
-          ? doughnutChart({ ...common, numFmt: MARGIN_FMT, series: [series], colors: colours, valueLabels: true, legendPos: 'r' })
-          : doughnutChart({ ...common, series: [series], colors: colours, valueLabels: false, percentLabels: true, legendPos: 'r' })
+        ? marginDonut
+          ? doughnutChart({ ...common, numFmt: MARGIN_FMT, series: [series], colors: colours, valueLabels: true, legend: false })
+          : doughnutChart({ ...common, series: [series], colors: colours, valueLabels: false, percentLabels: true, legend: false })
         : kind === 'line'
           ? lineChart({ ...common, series: [{ ...series, color: REPORT.navyMid }], dataLabels: true, legend: false })
           : barChart({ ...common, dir: 'bar', topDown: true, series: [{ ...series, color: REPORT_SERIES[1], points: colours.map((fill, idx) => ({ idx, fill })) }], dataLabels: true, legend: false });
-    charts.push({ sheet: MIS, name: SECTION_TITLES[key], from: { col: t0 - 1, row: ROW.chart - 1 }, to: { col: t1, row: ROW.chart - 1 + CHART_ROWS }, xml });
+    // A donut takes the left part of the card and its legend sits in the cells to its right (owner,
+    // 3 Dec 2026: a chart's own legend lists every slot of the longest view, so a view with fewer
+    // slices showed blank entries). Each legend row is a formula over the switched labels and values,
+    // so it follows the dropdown; its colour is the slice's, which stays with its position.
+    const legendAt = table[4];
+    charts.push({ sheet: MIS, name: SECTION_TITLES[key], from: { col: t0 - 1, row: ROW.chart - 1 }, to: { col: kind === 'donut' ? legendAt - 1 : t1, row: ROW.chart - 1 + CHART_ROWS }, xml });
+    if (kind === 'donut') {
+      const rows = Math.min(maxPts, CHART_ROWS - 4);
+      const top = ROW.chart + Math.max(2, Math.floor((CHART_ROWS - rows) / 2));
+      const valuesRange = `${ref(3, sw + 1)}:${ref(2 + maxPts, sw + 1)}`;
+      for (let i = 0; i < rows; i++) {
+        const label = ref(3 + i, sw);
+        const value = ref(3 + i, sw + 1);
+        const name = put(top + i, legendAt, table[5], { formula: `IF(${label}="","","● "&${label})`, result: curPts[i] ? `● ${curPts[i].label}` : '' }, { size: 8, bold: true, color: colours[i] });
+        name.alignment = { vertical: 'middle', horizontal: 'left', shrinkToFit: true };
+        const shareResult = curPts[i] ? (marginDonut ? curPts[i].value / 100 : curPts[i].value / curPts.reduce((t, p) => t + p.value, 0)) : '';
+        const share = put(top + i, t1, t1, { formula: marginDonut ? `IF(ISNUMBER(${value}),${value}/100,"")` : `IF(ISNUMBER(${value}),${value}/SUM(${valuesRange}),"")`, result: shareResult as never }, { size: 8, color: REPORT.muted, right: true });
+        share.numFmt = '0.00%';
+      }
+    }
 
     // The table: its title (behind an orange bar), head and rows follow the dropdown. The spacer
     // columns inside the table take the table's fill and lines and stay empty.
@@ -671,7 +709,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       x.fill = solid(REPORT.navy);
       x.alignment = { vertical: 'middle', horizontal: i ? 'right' : 'left', indent: 1, wrapText: true };
     }
-    const curLines = linesOf(all[cur]);
+    const curLines = paddedLines(all[cur], maxRows);
     const kindCol = base + SWITCH + 5;
     for (let r = 0; r < maxRows; r++) {
       const row = HEAD_ROW + 1 + r;
@@ -682,7 +720,8 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         const x = ws.getCell(row, c);
         if (i >= 0) x.value = pick(3 + r, i, curLines[r]?.cells[i] ?? '');
         x.font = font(8.5, REPORT.ink);
-        x.alignment = { vertical: 'middle', horizontal: i ? 'right' : 'left', indent: 1, shrinkToFit: i === 0 };
+        // Every cell shrinks its text to fit, so a long amount such as −₹1,94,87,709.23 is never cut off.
+        x.alignment = { vertical: 'middle', horizontal: i ? 'right' : 'left', indent: i ? 0 : 1, shrinkToFit: true };
         x.border = { bottom: thin(REPORT.line) };
       }
     }
@@ -790,7 +829,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         return;
       }
       const end = writeTable(sh, row, 1, m);
-      // The chart spans the view's heading and table, and at least `SHEET_CHART_ROWS` rows.
+      // The chart spans the view's heading and table, and at least `SHEET_CHART_ROWS` rows; one empty row follows before the next table.
       const span = Math.max(end - top, SHEET_CHART_ROWS);
       const xml = sectionSheetChart(sh, name, m, SHEET_DATA + v * 3);
       if (xml)
@@ -801,7 +840,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
           to: { col: m.head.length + SHEET_CHART_COLS, row: top - 1 + span, colOff: SHEET_CHART_GAP_PX * 9525 },
           xml,
         });
-      row = top + span + 2;
+      row = top + span + 1;
     });
     for (let c = SHEET_DATA; c < SHEET_DATA + 12; c++) sh.getColumn(c).hidden = true;
   }
