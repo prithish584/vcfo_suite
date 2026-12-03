@@ -81,8 +81,7 @@ const loss = () => {
   return snap({ statement: { ...s.statement, revenue: 1000000, direct: 1300000, corporateOverheads: 600000, ebitda: -900000, ebitdaPct: -0.9, pbt: -920000, tax: 0, pat: -920000 } });
 };
 
-type FormulaValue = { formula: string; result?: unknown };
-const isFormula = (v: ExcelJS.CellValue): v is FormulaValue => !!v && typeof v === 'object' && 'formula' in v;
+const isFormula = (v: ExcelJS.CellValue): v is ExcelJS.CellFormulaValue => !!v && typeof v === 'object' && 'formula' in v;
 const shown = (v: ExcelJS.CellValue) => (isFormula(v) ? v.result : v);
 
 type View = { heading: number; text: string; formula: string; dropdown: ExcelJS.Cell };
