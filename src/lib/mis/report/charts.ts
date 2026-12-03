@@ -2,7 +2,12 @@ import { hex } from './palette';
 
 /**
  * MIS report — native Excel chart parts (DrawingML `c:chartSpace`), written as plain XML strings: a line
- * chart, a clustered bar or column chart, and a doughnut.
+ * chart, a clustered bar or column chart, an area chart, a doughnut (one ring or several) and a pie.
+ *
+ * A chart can also be drawn as a `layer`: one of several charts stacked exactly on top of each other,
+ * of which a "Chart type" dropdown cell shows one (see `workbook.ts`). A layer has no fill, no border,
+ * no title, no legend, no value axis and no gridlines, and it treats #N/A as an empty cell, so a layer
+ * whose cells all hold #N/A draws nothing and the layer under it shows through.
  *
  * exceljs cannot write charts, so the report workbook is written by exceljs first and these parts
  * are added to the .xlsx afterwards (`inject.ts`). Each chart points at real cell ranges, such as
@@ -25,6 +30,10 @@ export type ChartSeries = {
   valuesRef: CellRange;
   /** Hex colour without the hash, such as "635BFF". */
   color?: string;
+  /** How opaque an area series' fill is, from 0 to 100 (default 100), so an area behind it shows through. */
+  alpha?: number;
+  /** One colour per slice of this ring of a doughnut, overriding the chart's `colors`. */
+  colors?: string[];
   /**
    * Per-point look on a line chart: `line` colours the segment that ends at this point (so a fall
    * can be red and a rise green), `hollow` draws a white marker ringed in `marker`. On a bar chart
@@ -55,6 +64,11 @@ type Common = {
   frameless?: boolean;
   /** A cell that holds the title (`'MIS'!$AA$5`), so a formula can change it; `title` is its cached text. */
   titleRef?: string;
+  /**
+   * One layer of a stack of charts: no fill, no border, no title, no legend, no value axis, no
+   * gridlines and no category axis line, with #N/A shown as an empty cell (see the file's header).
+   */
+  layer?: boolean;
 };
 
 export type LineSpec = Common & { markers?: boolean; dataLabels?: boolean };
@@ -64,7 +78,12 @@ export type BarSpec = Common & {
   dataLabels?: boolean;
   /** Draw the first category at the top of a horizontal bar chart, as the table reads. */
   topDown?: boolean;
+  /** How far the series of one category overlap, -100 to 100 (default -10); 100 puts them in one slot. */
+  overlap?: number;
+  /** The gap between categories as a percentage of a bar's width (default 60). */
+  gapWidth?: number;
 };
+export type AreaSpec = Common & { dataLabels?: boolean };
 export type DoughnutSpec = Common & {
   /** One colour per slice; the palette repeats when there are more slices. */
   colors?: string[];
@@ -73,6 +92,8 @@ export type DoughnutSpec = Common & {
   /** Label each slice with its amount in `numFmt` instead of its share. */
   valueLabels?: boolean;
 };
+/** A pie: one series, a slice per category, labelled like a doughnut. */
+export type PieSpec = DoughnutSpec;
 
 /** The report's chart palette: the app's data-1..6 colours (`docs/design/design-tokens.json`), then the brand. */
 export const CHART_COLORS = [hex('data-1'), hex('data-2'), hex('data-3'), hex('data-4'), hex('data-5'), hex('data-6'), hex('brand')];
@@ -132,7 +153,16 @@ function seriesName(s: ChartSeries): string {
   return `<c:tx><c:v>${escapeXml(s.name)}</c:v></c:tx>`;
 }
 
-const solid = (hex: string) => `<a:solidFill><a:srgbClr val="${hex}"/></a:solidFill>`;
+const solid = (hex: string, alpha = 100) =>
+  alpha >= 100 ? `<a:solidFill><a:srgbClr val="${hex}"/></a:solidFill>` : `<a:solidFill><a:srgbClr val="${hex}"><a:alpha val="${Math.round(alpha * 1000)}"/></a:srgbClr></a:solidFill>`;
+const NO_FILL = '<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>';
+/**
+ * Excel 365's "Show #N/A as an empty cell" (Select Data › Hidden and Empty Cells). Older Excel ignores
+ * the extension and already draws nothing for a series of #N/A only.
+ */
+const NA_AS_BLANK =
+  '<c:extLst><c:ext uri="{56B9EC1D-385E-4148-901F-78D8002777C0}" xmlns:c16r3="http://schemas.microsoft.com/office/drawing/2017/03/chart">' +
+  '<c16r3:dataDisplayOptions16><c16r3:dispNaAsBlank val="1"/></c16r3:dataDisplayOptions16></c:ext></c:extLst>';
 
 function textProps(size: number, color: string, bold = false): string {
   return `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${size}" b="${bold ? 1 : 0}">${solid(color)}<a:latin typeface="${FONT}"/><a:cs typeface="${FONT}"/></a:defRPr></a:pPr><a:endParaRPr lang="en-IN"/></a:p></c:txPr>`;
@@ -164,17 +194,18 @@ function valueLabels(fmt: string, pos?: string, pointFmts: Array<{ idx: number; 
 const CAT_AX = 500000001;
 const VAL_AX = 500000002;
 
-function axes(opts: { horizontal: boolean; fmt: string; topDown?: boolean }): string {
+/** A layer keeps its category names (blank unless the layer is the one chosen) but no axis line, no value axis and no gridlines. */
+function axes(opts: { horizontal: boolean; fmt: string; topDown?: boolean; layer?: boolean }): string {
   const catPos = opts.horizontal ? 'l' : 'b';
   const valPos = opts.horizontal ? 'b' : 'l';
   const catOrient = opts.topDown ? 'maxMin' : 'minMax';
-  const line = `<c:spPr><a:ln w="9525">${solid(GRID)}</a:ln></c:spPr>`;
+  const line = opts.layer ? '<c:spPr><a:ln><a:noFill/></a:ln></c:spPr>' : `<c:spPr><a:ln w="9525">${solid(GRID)}</a:ln></c:spPr>`;
   return (
     `<c:catAx><c:axId val="${CAT_AX}"/><c:scaling><c:orientation val="${catOrient}"/></c:scaling><c:delete val="0"/><c:axPos val="${catPos}"/>` +
     `<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>${line}${textProps(900, MUTED)}` +
     `<c:crossAx val="${VAL_AX}"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>` +
-    `<c:valAx><c:axId val="${VAL_AX}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${valPos}"/>` +
-    `<c:majorGridlines><c:spPr><a:ln w="6350">${solid(GRID)}</a:ln></c:spPr></c:majorGridlines>` +
+    `<c:valAx><c:axId val="${VAL_AX}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="${opts.layer ? 1 : 0}"/><c:axPos val="${valPos}"/>` +
+    (opts.layer ? '' : `<c:majorGridlines><c:spPr><a:ln w="6350">${solid(GRID)}</a:ln></c:spPr></c:majorGridlines>`) +
     `<c:numFmt formatCode="${escapeXml(opts.fmt)}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>` +
     `<c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${textProps(900, MUTED)}` +
     `<c:crossAx val="${CAT_AX}"/><c:crosses val="${opts.topDown ? 'max' : 'autoZero'}"/><c:crossBetween val="between"/></c:valAx>`
@@ -182,14 +213,17 @@ function axes(opts: { horizontal: boolean; fmt: string; topDown?: boolean }): st
 }
 
 /** `plotVisOnly` is off so a chart still draws numbers kept in hidden columns. */
-function chartSpace(titleText: string, plot: string, showLegend: boolean, spec: Pick<Common, 'titleRef' | 'legendPos' | 'frameless'>): string {
-  const { titleRef, legendPos, frameless } = spec;
+function chartSpace(titleText: string, plot: string, showLegend: boolean, spec: Pick<Common, 'titleRef' | 'legendPos' | 'frameless' | 'layer'>): string {
+  const { titleRef, legendPos, frameless, layer } = spec;
+  const head = layer ? '<c:autoTitleDeleted val="1"/>' : titleRef ? titleFromCell(titleRef, titleText) : title(titleText);
   return (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
     '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
     '<c:lang val="en-IN"/><c:roundedCorners val="0"/>' +
-    `<c:chart>${titleRef ? titleFromCell(titleRef, titleText) : title(titleText)}<c:plotArea><c:layout/>${plot}</c:plotArea>${legend(showLegend, legendPos)}<c:plotVisOnly val="0"/><c:dispBlanksAs val="gap"/></c:chart>` +
-    `<c:spPr>${solid('FFFFFF')}${frameless ? '<a:ln><a:noFill/></a:ln>' : `<a:ln w="9525">${solid(GRID)}</a:ln>`}</c:spPr>` +
+    `<c:chart>${head}<c:plotArea><c:layout/>${plot}${layer ? NO_FILL : ''}</c:plotArea>${layer ? '' : legend(showLegend, legendPos)}<c:plotVisOnly val="0"/><c:dispBlanksAs val="gap"/>${layer ? NA_AS_BLANK : ''}</c:chart>` +
+    (layer
+      ? NO_FILL
+      : `<c:spPr>${solid('FFFFFF')}${frameless ? '<a:ln><a:noFill/></a:ln>' : `<a:ln w="9525">${solid(GRID)}</a:ln>`}</c:spPr>`) +
     textProps(900, INK) +
     '</c:chartSpace>'
   );
@@ -225,7 +259,7 @@ export function lineChart(spec: LineSpec): string {
       );
     })
     .join('');
-  const plot = `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${sers}<c:marker val="1"/><c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:lineChart>${axes({ horizontal: false, fmt: spec.axisNumFmt ?? fmt })}`;
+  const plot = `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${sers}<c:marker val="1"/><c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:lineChart>${axes({ horizontal: false, fmt: spec.axisNumFmt ?? fmt, layer: spec.layer })}`;
   return chartSpace(spec.title, plot, showLegendFor(spec), spec);
 }
 
@@ -248,81 +282,67 @@ export function barChart(spec: BarSpec): string {
     .join('');
   const plot =
     `<c:barChart><c:barDir val="${spec.dir}"/><c:grouping val="clustered"/><c:varyColors val="0"/>${sers}` +
-    `<c:gapWidth val="60"/><c:overlap val="-10"/><c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:barChart>` +
-    axes({ horizontal: spec.dir === 'bar', fmt: spec.axisNumFmt ?? fmt, topDown: spec.dir === 'bar' && spec.topDown });
+    `<c:gapWidth val="${spec.gapWidth ?? 60}"/><c:overlap val="${spec.overlap ?? -10}"/><c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:barChart>` +
+    axes({ horizontal: spec.dir === 'bar', fmt: spec.axisNumFmt ?? fmt, topDown: spec.dir === 'bar' && spec.topDown, layer: spec.layer });
   return chartSpace(spec.title, plot, showLegendFor(spec), spec);
 }
 
-/** A doughnut of one series, a slice per category, labelled with each slice's share (or, with `valueLabels`, its amount). */
-export function doughnutChart(spec: DoughnutSpec): string {
+/** An area chart with one filled area per series; a series' `alpha` lets the one behind it show through. */
+export function areaChart(spec: AreaSpec): string {
   const fmt = spec.numFmt ?? '#,##0';
-  const s = spec.series[0];
-  if (!s) throw new Error('A doughnut needs one series.');
-  const palette = spec.colors ?? CHART_COLORS;
-  const points = spec.categories
-    .map((_, i) => `<c:dPt><c:idx val="${i}"/><c:bubble3D val="0"/><c:spPr>${solid(palette[i % palette.length])}<a:ln w="12700">${solid('FFFFFF')}</a:ln></c:spPr></c:dPt>`)
+  const cat = rangeRef(spec.categoriesRef);
+  const sers = spec.series
+    .map(
+      (s, i) =>
+        `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${seriesName(s)}<c:spPr>${solid(colorAt(i, s.color), s.alpha ?? 100)}<a:ln><a:noFill/></a:ln></c:spPr>` +
+        (spec.dataLabels ? valueLabels(fmt, undefined, s.labelNumFmts) : '') +
+        `<c:cat>${strRef(cat, spec.categories)}</c:cat><c:val>${numRef(rangeRef(s.valuesRef), s.values, fmt)}</c:val></c:ser>`,
+    )
     .join('');
-  const labels = spec.valueLabels
-    ? `<c:dLbls>${labelBody(fmt)}<c:showLeaderLines val="1"/></c:dLbls>`
-    : spec.percentLabels === false
-      ? ''
-      : `<c:dLbls><c:numFmt formatCode="0%" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${textProps(900, INK, true)}<c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="1"/><c:showBubbleSize val="0"/><c:showLeaderLines val="0"/></c:dLbls>`;
-  const ser =
-    `<c:ser><c:idx val="0"/><c:order val="0"/>${seriesName(s)}${points}${labels}` +
-    `<c:cat>${strRef(rangeRef(spec.categoriesRef), spec.categories)}</c:cat><c:val>${numRef(rangeRef(s.valuesRef), s.values, fmt)}</c:val></c:ser>`;
-  const plot = `<c:doughnutChart><c:varyColors val="1"/>${ser}<c:firstSliceAng val="0"/><c:holeSize val="58"/></c:doughnutChart>`;
-  return chartSpace(spec.title, plot, spec.legend ?? true, spec);
+  const plot = `<c:areaChart><c:grouping val="standard"/><c:varyColors val="0"/>${sers}<c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:areaChart>${axes({ horizontal: false, fmt: spec.axisNumFmt ?? fmt, layer: spec.layer })}`;
+  return chartSpace(spec.title, plot, showLegendFor(spec), spec);
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* Switchable charts (owner, 3 Dec 2026)                                                       */
-/* ------------------------------------------------------------------------------------------ */
-
 /**
- * The six types a switchable chart offers in its "Chart type" dropdown, in the list's order. Every
- * chart offers all six (owner, 3 Dec 2026). A chart is several charts of the same size stacked on
- * one another with no fill, each fed by helper cells that hold figures only when its type is picked
- * (`src/lib/mis/report/switch.ts`), so the dropdown redraws the chart without macros.
+ * A doughnut, a slice per category: one ring per series, the first series innermost. Each slice is
+ * labelled with its share of its ring, or (with `valueLabels`) with its own figure in `numFmt` or the
+ * series' per-point formats.
  */
-export type SwitchType = 'Donut' | 'Pie' | 'Bar' | 'Column' | 'Line' | 'Area';
-export const SWITCH_TYPES: SwitchType[] = ['Donut', 'Pie', 'Bar', 'Column', 'Line', 'Area'];
+export function doughnutChart(spec: DoughnutSpec): string {
+  return roundChart(spec, 'doughnut');
+}
 
-export type SwitchSeries = {
-  /** The series name as cached (for a legend or a ring label), and the cell holding it, if any. */
-  name: string;
-  nameCell?: { sheet: string; col: number; row: number };
-  color?: string;
-  /** Per type, the helper range holding this series' values for that type (#N/A unless that type is picked). */
-  valuesRef: Record<SwitchType, CellRange>;
-};
+/** A pie of the first series, labelled as a doughnut is. */
+export function pieChart(spec: PieSpec): string {
+  return roundChart(spec, 'pie');
+}
 
-export type SwitchSpec = {
-  /** The type picked when the file was written; only its layer caches figures, the others cache #N/A. */
-  chosen: SwitchType;
-  /** Per type, the helper range of category labels (blank unless that type is picked). */
-  categoriesRef: Record<SwitchType, CellRange>;
-  /** The cached labels, and per series the cached values, for the picked type (null is #N/A). */
-  categories: string[];
-  values: Array<Array<number | null>>;
-  series: SwitchSeries[];
-  /** One colour per point, for slices and for a single series' bars or columns. */
-  pointColors?: string[];
-  /** The data labels' number format: an Indian money format, or a margin format such as `0.00"%"`. */
-  numFmt: string;
-  /** Label slices with their own value (margins) instead of their share of the whole. */
-  valueLabelsOnSlices?: boolean;
-  /** Draw horizontal bars top-down, the first category at the top, as the table reads. */
-  topDown?: boolean;
-};
-
-/**
- * One chart part per layer. Every layer is anchored at the same box, except that a layer with
- * `round: true` (Donut, Pie) may be given a narrower box when its legend is drawn in cells beside it.
- */
-export type SwitchLayer = { types: SwitchType[]; round: boolean; xml: string };
-
-/** The stacked layers of one switchable chart. Not written yet: see the brief in the commit that fills it in. */
-export function switchCharts(spec: SwitchSpec): SwitchLayer[] {
-  void spec;
-  throw new Error('switchCharts is not written yet.');
+function roundChart(spec: DoughnutSpec, kind: 'doughnut' | 'pie'): string {
+  const fmt = spec.numFmt ?? '#,##0';
+  if (!spec.series[0]) throw new Error(`A ${kind === 'pie' ? 'pie' : 'doughnut'} needs one series.`);
+  const rings = kind === 'pie' ? spec.series.slice(0, 1) : spec.series;
+  // A pie's labels may sit where they fit best; a doughnut's have no position of their own.
+  const pos = kind === 'pie' ? 'bestFit' : undefined;
+  const sers = rings
+    .map((s, n) => {
+      const palette = s.colors ?? spec.colors ?? CHART_COLORS;
+      const points = spec.categories
+        .map((_, i) => `<c:dPt><c:idx val="${i}"/><c:bubble3D val="0"/><c:spPr>${solid(palette[i % palette.length])}<a:ln w="12700">${solid('FFFFFF')}</a:ln></c:spPr></c:dPt>`)
+        .join('');
+      const labels = spec.valueLabels
+        ? valueLabels(fmt, pos, s.labelNumFmts)
+        : spec.percentLabels === false
+          ? ''
+          : `<c:dLbls><c:numFmt formatCode="0%" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${textProps(900, INK, true)}${pos ? `<c:dLblPos val="${pos}"/>` : ''}<c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="1"/><c:showBubbleSize val="0"/><c:showLeaderLines val="0"/></c:dLbls>`;
+      return (
+        `<c:ser><c:idx val="${n}"/><c:order val="${n}"/>${seriesName(s)}${points}${labels}` +
+        `<c:cat>${strRef(rangeRef(spec.categoriesRef), spec.categories)}</c:cat><c:val>${numRef(rangeRef(s.valuesRef), s.values, fmt)}</c:val></c:ser>`
+      );
+    })
+    .join('');
+  const plot =
+    kind === 'pie'
+      ? `<c:pieChart><c:varyColors val="1"/>${sers}<c:firstSliceAng val="0"/></c:pieChart>`
+      : `<c:doughnutChart><c:varyColors val="1"/>${sers}<c:firstSliceAng val="0"/><c:holeSize val="${rings.length > 1 ? 40 : 58}"/></c:doughnutChart>`;
+  return chartSpace(spec.title, plot, spec.legend ?? true, spec);
 }
