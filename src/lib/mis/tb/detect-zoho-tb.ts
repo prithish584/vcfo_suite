@@ -1,9 +1,9 @@
 import ExcelJS from 'exceljs';
 
 /**
- * MIS — tells a Zoho Books trial balance apart from other files, so "Import Tally / Zoho Books
- * Excel" can say plainly that this one is not read yet (owner, 2 Dec 2026: the firm is moving from
- * Tally to Zoho Books; a sample Zoho trial balance is needed before its reader is written).
+ * MIS — tells a Zoho Books trial balance apart from other files. Since 3 Dec 2026 such a file is read
+ * by `parse-zoho-tb.ts`; this check only names the file when that reader could not read it, so the
+ * message says what to export instead of a general "not an accounts file".
  *
  * Zoho Books' Trial Balance report heads its columns "Account" with "Net Debit" and "Net Credit"
  * (or "Debit" and "Credit" under a "Trial Balance" title and an "Account Code" column), where
@@ -18,7 +18,7 @@ export async function looksLikeZohoTrialBalance(input: Uint8Array): Promise<bool
   } else {
     try {
       const wb = new ExcelJS.Workbook();
-      await wb.xlsx.load(input as unknown as ArrayBuffer);
+      await wb.xlsx.load(Buffer.from(input) as unknown as ArrayBuffer);
       const ws = wb.worksheets[0];
       if (!ws) return false;
       for (let r = 1; r <= Math.min(ws.rowCount, 15); r++) {

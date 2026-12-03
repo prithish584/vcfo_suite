@@ -160,8 +160,11 @@ describe('organisation level', () => {
 describe('client level', () => {
   it('cost by client matches the reference table and its corrected YTD total', () => {
     const m = clientView(snap, 'cost');
-    expect(m.rows.at(-1)!.cells.map((c) => c.value)).toEqual(['Total', 1578, 994658.05, 7952935.95]);
-    expectAddsUp(m);
+    // The clients' staff cost, then other overheads, then the firm's total cost: the same total as the other sections.
+    expect(m.rows.find((r) => r.kind === 'subtotal')!.cells.map((c) => c.value)).toEqual(['Staff cost charged to clients', 1578, 994658.05, 7952935.95]);
+    expect(m.rows.at(-1)!.cells.map((c) => c.value)).toEqual(['Total cost', 1578, 2138537, 11862773 + 5097642]);
+    expect(m.rows.at(-1)!.cells[2].value).toBe(orgView(snap, 'cost').rows.at(-1)!.cells[2].value);
+    expect(m.rows.find((r) => r.kind === 'rest')!.cells[0].value).toBe('Other overheads (not related to any specific client)');
   });
 
   it('revenue by client adds up to the firm’s revenue', () => {
@@ -171,12 +174,25 @@ describe('client level', () => {
     expect(m.rows.some((r) => r.cells[0].value === 'Revenue not in the sales file')).toBe(false);
   });
 
-  it('EBITDA by client is revenue less staff cost, and the column adds up to the firm’s EBITDA (option B)', () => {
+  it('EBITDA by client is revenue less staff cost less its share of other overheads, allocated by revenue', () => {
     const m = clientView(snap, 'ebitda');
-    expect(num(m, 'Acme Retail', 3)).toBeCloseTo(1263521.16, 2);
-    expect(num(m, 'Costs and overheads not charged to clients', 3)).toBeCloseTo(-1143878.95, 2);
-    expect(num(m, 'Total = firm EBITDA', 3)).toBe(3149807);
-    expect(num(m, 'Total = firm EBITDA', 4)).toBe(24416506);
+    expect(m.head[3]).toBe('Other overheads (allocated by revenue)');
+    // Other overheads: everything that is not staff cost charged to a client, here 11,43,878.95.
+    const pool = num(m, 'Total = firm EBITDA', 3)!;
+    expect(pool).toBeCloseTo(1143878.95, 2);
+    // Acme Retail's share follows its share of client revenue (15,86,503 of 52,88,344).
+    const share = (pool * 1586503) / 5288344;
+    expect(num(m, 'Acme Retail', 3)).toBeCloseTo(share, 2);
+    expect(num(m, 'Acme Retail', 4)).toBeCloseTo(322981.84 + share, 2);
+    expect(num(m, 'Acme Retail', 5)).toBeCloseTo(1263521.16 - share, 2);
+    // Total cost is the firm's total cost, the same as the Organisation and Service line sections.
+    expect(num(m, 'Total = firm EBITDA', 4)).toBe(2138537);
+    expect(num(m, 'Total = firm EBITDA', 5)).toBe(3149807);
+    expect(num(m, 'Total = firm EBITDA', 6)).toBe(24416506);
+    // No separate "not charged" row any more; the note says how other overheads are spread.
+    expect(m.rows.some((r) => r.kind === 'rest' && /not charged/i.test(String(r.cells[0].value)))).toBe(false);
+    expect(m.note).toMatch(/Other overheads are costs not related to any specific client/);
+    expect(m.note).toMatch(/in proportion to each client’s revenue/);
     expectAddsUp(m);
   });
 
@@ -190,7 +206,9 @@ describe('client level', () => {
 
   it('client profitability is client EBITDA over client revenue; the firm row is after all costs', () => {
     const m = clientView(snap, 'pct');
-    expect(num(m, 'Acme Retail', 1)).toBeCloseTo((1586503 - 322981.84) / 1586503, 10);
+    const share = (num(clientView(snap, 'ebitda'), 'Total = firm EBITDA', 3)! * 1586503) / 5288344;
+    expect(num(m, 'Acme Retail', 1)).toBeCloseTo((1586503 - 322981.84 - share) / 1586503, 10);
+    expect(m.note).toMatch(/allocated over the clients in proportion/);
     expect(num(m, 'Firm (after all costs)', 2)).toBeCloseTo(24416506 / 41376921, 10);
   });
 
@@ -290,7 +308,7 @@ describe('the dashboard table (compactTable)', () => {
     expect(cost.rows.at(-1)!.cells.map((c) => c.value)).toEqual(['Total costs', 2138537, 11862773 + 5097642]);
     expect(cost.cut).toBe(true);
     expect(compactTable(lineView(snap, 'revenue')).head).toEqual(['Service line', 'Revenue', 'EBITDA', 'Margin']);
-    expect(compactTable(clientView(snap, 'ebitda')).head).toEqual(['Client', 'EBITDA Nov-26', 'EBITDA YTD Apr–Nov']);
+    expect(compactTable(clientView(snap, 'ebitda')).head).toEqual(['Client', 'Total cost', 'EBITDA Nov-26', 'EBITDA YTD Apr–Nov']);
     const pct = compactTable(lineView(snap, 'pct'));
     expect(pct.head).toEqual(['Service line', 'Margin Nov-26', 'Margin YTD Apr–Nov']);
     expect(pct.cut).toBe(false);
@@ -369,7 +387,7 @@ describe('how each figure is worked out (calc and how)', () => {
     const rest = (m: SectionModel) => m.rows.filter((r) => r.kind === 'rest').map((r) => r.cells[0].value);
     expect(rest(orgView(real, 'cost'))).toEqual(['Other costs']);
     expect(rest(clientView(real, 'revenue'))).toEqual(['Revenue not in the sales file']);
-    expect(rest(clientView(real, 'ebitda'))).toEqual(['Revenue not in the sales file', 'Costs and overheads not charged to clients']);
+    expect(rest(clientView(real, 'ebitda'))).toEqual(['Revenue not in the sales file']);
     for (const v of ['revenue', 'ebitda', 'cost'] as const) expect(rest(lineView(real, v))).toEqual(['Unallocated corporate OH / not on a line']);
     expect(clientView(real, 'cost').rows.map((r) => r.cells[0].value)).toContain('Wayne Infra');
     for (const [, draw] of VIEWS) expect(draw(real).empty).toBeNull();

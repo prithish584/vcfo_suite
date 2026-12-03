@@ -199,6 +199,8 @@ export type MisUploadStats = {
   /** Timesheet from a pay register and a day-by-day timesheet: the two file names, and the hours counted from entries not yet approved. */
   files?: string[];
   draft?: { entries: number; hours: number };
+  /** The pay register's EOR staff per client (gross earnings added up by cost center), charged in full to that client. */
+  eor?: Array<{ client: string; people: number; gross: number }>;
   /** Timesheet rows a person changed in the app after the upload. */
   edited?: number;
 };

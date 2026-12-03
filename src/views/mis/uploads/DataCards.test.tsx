@@ -708,7 +708,7 @@ describe('the cards an import raises', () => {
     expect(toast.toastInfo).not.toHaveBeenCalled();
     skipped = [{ fileName: 'zoho tb.xlsx', error: 'zoho_tb_not_supported' }];
     await pick(PAY, [file('april.zip')]);
-    await waitFor(() => expect(toast.toastInfo).toHaveBeenCalledWith('1 file in the zip was left out', expect.stringMatching(/^zoho tb\.xlsx: This is a Zoho Books trial balance\./)));
+    await waitFor(() => expect(toast.toastInfo).toHaveBeenCalledWith('1 file in the zip was left out', expect.stringMatching(/^zoho tb\.xlsx: This looks like a Zoho Books trial balance/)));
   });
 
   it('Apply all applies every staged upload in order and clears the list', async () => {

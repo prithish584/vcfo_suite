@@ -25,7 +25,7 @@ const ERROR_TEXT: Record<string, string> = {
   too_large: 'The file is over 10 MB.',
   bad_kind: 'Choose a trial balance, a timesheet or a sales file.',
   not_accounts_file: 'This is not a Tally or Zoho Books file MIS can read. Import the Tally Trial Balance or Sales Register, the Zoho Books Sales by Customer report, or the Zoho Books Profit and Loss run per cost centre (one file per client, or one zip of them), exported as Excel.',
-  zoho_tb_not_supported: 'This is a Zoho Books trial balance. MIS cannot read it yet; send a sample to the VCFO team, and import the Tally trial balance for now.',
+  zoho_tb_not_supported: 'This looks like a Zoho Books trial balance, but MIS could not read its columns. Export Reports › Trial Balance from Zoho Books as Excel (XLSX) with the Account, Net Debit and Net Credit columns, and try again.',
   zoho_not_connected: 'Zoho is not connected yet. A firm admin connects it once in Firm settings > Integrations.',
   zoho_org_not_chosen: "Choose this client's Zoho Books organisation first.",
   zoho_tb_not_available: 'Zoho Books does not give the trial balance to apps yet. Export it from Zoho Books (Reports > Trial Balance > Export as XLSX) and upload it here.',

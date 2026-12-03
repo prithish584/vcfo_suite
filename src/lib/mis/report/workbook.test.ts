@@ -209,11 +209,14 @@ describe('misReportWorkbook', () => {
     expect(title.formula).toMatch(/^CHOOSE\(\$[A-Z]+\$1,/);
     expect(title.result).toBe('Client EBITDA analysis');
     expect(shown(ws, 'O32')).toBe('Client');
-    expect(shown(ws, 'T32')).toBe('Revenue');
+    expect(shown(ws, 'R32')).toBe('Revenue');
+    expect(shown(ws, 'T32')).toBe('Other overheads (allocated by revenue)');
+    expect(shown(ws, 'U32')).toBe('Total cost');
     expect((ws.getCell('O32').fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FF14305E');
     const total = rowShowing(ws, 'O', 'Total = firm EBITDA', 33);
     expect(shown(ws, `V${total}`)).toBe('₹26,00,000');
-    expect(shown(ws, 'T33')).toBe('₹9,00,000.37');
+    expect(shown(ws, 'R33')).toBe('₹9,00,000.37');
+    expect(shown(ws, `U${total}`)).toBe('₹19,00,000');
     // The figures behind the switch sit in hidden columns, outside the print area.
     expect(ws.getColumn(listCol).hidden).toBe(true);
     expect(ws.getColumn('AM').hidden).toBe(false);
@@ -340,11 +343,13 @@ describe('misReportWorkbook', () => {
     expect(org.getCell(rev, 2).value).toBe(4500000);
     expect(org.getCell(rev, 2).note).toMatch(/trial balance/);
     expect(org.getCell('A2').value).toMatch(/Rest the pointer on a figure/);
-    // Client EBITDA is revenue less staff cost, cell by cell, and the total adds the clients up.
+    // Client EBITDA is revenue less staff cost less its share of other overheads, cell by cell, and the total adds the clients up.
     const cl = wb.getWorksheet('Clients')!;
     const totalRow = rowOf(cl, 1, 'Total = firm EBITDA');
-    expect(cl.getCell(totalRow, 4).value).toEqual({ formula: `B${totalRow}-C${totalRow}`, result: 2600000 });
-    expect(String(cl.getCell(totalRow - 1, 4).note)).toMatch(/no client carries/);
+    expect(cl.getCell(totalRow, 5).value).toEqual({ formula: `C${totalRow}+D${totalRow}`, result: 1900000 });
+    expect(cl.getCell(totalRow, 6).value).toEqual({ formula: `B${totalRow}-E${totalRow}`, result: 2600000 });
+    const notes = Array.from({ length: totalRow - 1 }, (_, i) => String(cl.getCell(i + 1, 4).note ?? ''));
+    expect(notes.some((n) => /not related to any specific client/.test(n))).toBe(true);
     // A KPI tile on the MIS sheet says how its figure is worked out too.
     expect(wb.getWorksheet('MIS')!.getCell('C8').note).toBe('Revenue: income from operations for the month, from the trial balance.');
   });

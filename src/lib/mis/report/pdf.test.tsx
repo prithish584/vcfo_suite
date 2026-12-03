@@ -89,8 +89,9 @@ describe('misReportPdf', () => {
       expect(isPdf(bytes)).toBe(true);
       expect(bytes.length).toBeGreaterThan(2000);
       if (out) writeFileSync(`${out}/mis-views-${i + 1}.pdf`, bytes);
-      // The summary stays one page; the appendix adds one page per section.
-      expect(pageCount(bytes)).toBe(4);
+      // The summary stays one page; the appendix adds one page per section, and two for the client
+      // section, whose every-view page holds staff cost, other overheads and total cost (3 Dec 2026).
+      expect(pageCount(bytes)).toBe(5);
       // Three links per section on page 1 (the drawn view is a pill, not a link) and one back link per appendix page.
       expect(linkCount(bytes)).toBe(12);
       const pdf = text(bytes);
@@ -104,7 +105,7 @@ describe('misReportPdf', () => {
     for (const views of [ALL[2], ALL[3]]) {
       const bytes = await misReportPdf(snap(), { views, charts: { clients: 'donut', lines: 'donut' } });
       expect(isPdf(bytes)).toBe(true);
-      expect(pageCount(bytes)).toBe(4);
+      expect(pageCount(bytes)).toBe(5);
       if (out) writeFileSync(`${out}/mis-margin-donut-${views.lines}.pdf`, bytes);
     }
   }, 30_000);

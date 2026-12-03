@@ -81,7 +81,7 @@ async function timesheetOf(upload: UploadRow | null): Promise<(DraftInput['times
       timesheetHours: num(r.timesheetHours),
       hours: hoursByRow.get(r.id) ?? {},
     }));
-  return { rows: out, columns, employeeIds: new Map(rows.map((r) => [r.sourceRow, r.employeeId])) };
+  return { rows: out, columns, eor: upload.stats?.eor ?? [], employeeIds: new Map(rows.map((r) => [r.sourceRow, r.employeeId])) };
 }
 
 /**
@@ -165,7 +165,7 @@ export async function loadDraftInput(book: BookRow, m: MonthRow, opts: { ytd?: b
     ledgerMap,
     ohAllocation,
     tb,
-    timesheet: ts ? { rows: ts.rows, columns: ts.columns } : null,
+    timesheet: ts ? { rows: ts.rows, columns: ts.columns, eor: ts.eor } : null,
     sales,
     master,
     columnSetup,

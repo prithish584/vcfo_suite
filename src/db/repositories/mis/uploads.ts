@@ -5,6 +5,7 @@ import { misMonths, misTbLines, misTimesheetHours, misTimesheetRows, misUploads,
 import type { AuthContext } from '@/auth/guards';
 import { ledgerKey } from '@/lib/mis/model';
 import { parseTallyTrialBalance, TbImportError } from '@/lib/mis/tb/parse-tally-tb';
+import { parseZohoTrialBalance } from '@/lib/mis/tb/parse-zoho-tb';
 import { matchTimesheet } from '@/lib/mis/timesheet/match';
 import { zipSync } from 'fflate';
 import { parseClientRevenue, SalesImportError } from '@/lib/mis/sales/parse-client-revenue';
@@ -65,18 +66,26 @@ async function insertUpload(values: typeof misUploads.$inferInsert, bytes: Uint8
 export async function stageTbUpload(ctx: AuthContext, bookId: string, file: { fileName: string; bytes: Uint8Array; month?: string }): Promise<StagedUpload> {
   const { book } = await scopedBook(ctx, bookId);
   checkFile(file.bytes);
+  // A Tally trial balance first; a file that is not one is tried as a Zoho Books trial balance (owner, 3 Dec 2026).
   let tb;
+  let warnings: string[] = [];
+  let source: MisUploadStats['source'] = 'upload';
   try {
     tb = await parseTallyTrialBalance(file.bytes);
   } catch (e) {
-    if (e instanceof TbImportError) throw invalid(e.code);
-    throw e;
+    if (!(e instanceof TbImportError)) throw e;
+    const zoho = e.code === 'not_trial_balance' ? await parseZohoTrialBalance(file.bytes) : null;
+    if (!zoho) throw invalid(e.code);
+    tb = zoho;
+    warnings = zoho.warnings;
+    source = 'zoho';
   }
   const month = file.month ?? tb.month;
   if (!month || !MONTH.test(month)) throw invalid('month_required');
   const m = await ensureMonth(book.id, month);
   const id = crypto.randomUUID();
-  const stats: MisUploadStats = { rows: tb.lines.length, periodText: tb.periodText, sheetName: tb.sheetName, debit: tb.totals.debit, credit: tb.totals.credit };
+  const stats: MisUploadStats = { rows: tb.lines.length, periodText: tb.periodText, sheetName: tb.sheetName, debit: tb.totals.debit, credit: tb.totals.credit, source };
+  if (warnings.length) stats.warnings = warnings;
   const upload = await insertUpload(
     { id, bookId: book.id, monthId: m.id, kind: 'tb', fileName: file.fileName.slice(0, 200), storageKey: storageKey(book.id, month, id), sheetName: tb.sheetName, stats, uploadedBy: ctx.userId },
     file.bytes,
@@ -150,12 +159,14 @@ export async function stageTimesheetUpload(
   for (const f of files) checkFile(f.bytes);
   let t: EntomoTimesheet;
   let draft: MisUploadStats['draft'];
+  let eor: MisUploadStats['eor'];
   let pairMonth: string | null = null;
   try {
     if (files.length >= 2) {
       const pair = await readPair(files, file.month);
       t = pair;
       draft = pair.draft;
+      eor = pair.eor;
       pairMonth = pair.month;
     } else {
       t = await parseOneTimesheetFile(files[0].bytes, { month: file.sheet ? undefined : file.month, sheet: file.sheet });
@@ -178,6 +189,7 @@ export async function stageTimesheetUpload(
   const stats: MisUploadStats = { rows: t.rows.length, sheetName: t.sheetName, gross, hours, columns: t.columns.length, source: file.source ?? 'upload' };
   if (files.length >= 2) stats.files = names;
   if (draft) stats.draft = draft;
+  if (eor?.length) stats.eor = eor;
   // The upload row names the first file and its key; the others sit beside it as `<uploadId>-2.xlsx`, `-3` and so on.
   const upload = await insertUpload(
     { id, bookId: book.id, monthId: m.id, kind: 'timesheet', fileName: names[0], storageKey: storageKey(book.id, month, id), sheetName: t.sheetName, stats, uploadedBy: ctx.userId },
@@ -393,8 +405,8 @@ export async function appliedUpload(monthId: string, kind: UploadKind): Promise<
  * "Import Tally / Zoho Books Excel" (owner, 2 Dec 2026): one import for the accounts files, which
  * works out what the file is. A Tally trial balance is staged as the month's trial balance; a Tally
  * Sales Register or a Zoho Books Sales by Customer export as its client revenue. A Zoho Books trial
- * balance is recognised but not read yet (400 `zoho_tb_not_supported`); anything else is 400
- * `not_accounts_file`. `month` is only used for a sales file (a trial balance carries its period).
+ * balance is read by `stageTbUpload` (owner, 3 Dec 2026); one that looks like Zoho's but could not be
+ * read is 400 `zoho_tb_not_supported`; anything else is 400 `not_accounts_file`. `month` is only used for a sales file (a trial balance carries its period).
  */
 export async function stageAccountsUpload(ctx: AuthContext, bookId: string, file: { fileName: string; bytes: Uint8Array; month?: string }): Promise<StagedUpload> {
   const notThis = (e: unknown, codes: string[]) => e instanceof MisError && e.status === 400 && codes.includes(e.code);

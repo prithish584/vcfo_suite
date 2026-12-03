@@ -196,8 +196,10 @@ describe('parseEntomoPair', () => {
     // A number stored as text is read, and an error cell reads as empty.
     expect(out.rows[1].gross).toBe(55000);
     expect(out.rows[2].gross).toBeNull();
-    // Neither the EOR tab nor the leave-encashment tab nor the totals row is read.
+    // Neither the EOR tab nor the leave-encashment tab nor the totals row is read as people.
     expect(out.rows.some((r) => /eor|leave|total|nobody/i.test(r.rawName))).toBe(false);
+    // The EOR tab is added up per cost center instead, to be charged to that client in full.
+    expect(out.eor).toEqual([{ client: 'CC1', people: 1, gross: 77777 }]);
   });
 
   it('reads consultants with Taxable Value, falling back to Fee', async () => {

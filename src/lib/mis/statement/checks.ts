@@ -19,8 +19,14 @@ export type ChecksInput = {
   ohAllocation: OhAllocation;
   /** Net profit typed in from Tally for this month, if any. */
   tallyNetProfit?: number | null;
-  /** Gross pay from the entomo sheet and salary ledgers from the TB, when salaries were uploaded. */
-  salary?: { entomoGross: number; ledgerSalary: number | null; unmatchedEmployees: number } | null;
+  /**
+   * Gross pay from the entomo sheet and salary ledgers from the TB, when salaries were uploaded.
+   * `consultantGross` is the part of the gross paid to consultants. Firms often book consultants
+   * outside the salary ledgers (for example in Consultancy Charges), so the ledgers may hold either
+   * all pay or the FTEs' pay alone; both count as a match. `entomoGross` includes the EOR tab's pay
+   * (`eorGross`), because the salary ledgers pay the EOR staff too.
+   */
+  salary?: { entomoGross: number; consultantGross?: number; eorGross?: number; ledgerSalary: number | null; unmatchedEmployees: number } | null;
   /** Check code → the note someone wrote to explain it. */
   notes?: Record<string, string>;
 };
@@ -102,7 +108,7 @@ export function buildChecks(input: ChecksInput): { checks: Check[]; publishable:
   }
 
   if (input.salary) {
-    const { entomoGross, ledgerSalary, unmatchedEmployees } = input.salary;
+    const { entomoGross, consultantGross = 0, eorGross = 0, ledgerSalary, unmatchedEmployees } = input.salary;
     add({
       code: 'employees_matched',
       label: 'entomo employees matched',
@@ -111,11 +117,19 @@ export function buildChecks(input: ChecksInput): { checks: Check[]; publishable:
     });
     if (ledgerSalary != null) {
       const diff = entomoGross - ledgerSalary;
+      const fteGross = entomoGross - consultantGross;
+      const fteDiff = fteGross - ledgerSalary;
+      // The ledgers hold the FTEs' pay alone when consultants are booked outside the salary ledgers.
+      const fteOnly = consultantGross > 0 && Math.abs(diff) >= 1 && Math.abs(fteDiff) < 1;
+      const extra = consultantGross > 0 ? `; without consultants ${fmt(fteGross)}, difference ${fmt(fteDiff)}` : '';
+      const incl = eorGross > 0 ? ` (incl. EOR ${fmt(eorGross)})` : '';
       add({
         code: 'salary_reconcile',
         label: 'entomo gross vs salary ledgers',
-        status: Math.abs(diff) < 1 ? 'ok' : 'fail',
-        detail: `entomo ${fmt(entomoGross)} vs ledgers ${fmt(ledgerSalary)}${Math.abs(diff) < 1 ? '' : ` (difference ${fmt(diff)})`}`,
+        status: Math.abs(diff) < 1 || fteOnly ? 'ok' : 'fail',
+        detail: fteOnly
+          ? `entomo without consultants ${fmt(fteGross)}${incl} vs ledgers ${fmt(ledgerSalary)}; consultants' ${fmt(consultantGross)} is booked outside the salary ledgers`
+          : `entomo ${fmt(entomoGross)}${incl} vs ledgers ${fmt(ledgerSalary)}${Math.abs(diff) < 1 ? '' : ` (difference ${fmt(diff)}${extra})`}`,
       });
     }
   }

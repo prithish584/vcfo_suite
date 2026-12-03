@@ -116,6 +116,26 @@ describe('buildChecks', () => {
     expect(fixed.publishable).toBe(true);
   });
 
+  it('matches the salary ledgers against all pay, or against the FTEs alone when consultants are booked elsewhere', () => {
+    const run = (ledgerSalary: number) =>
+      byCode(
+        buildChecks({
+          tb,
+          statement: statement(),
+          serviceLines,
+          ohAllocation: {},
+          salary: { entomoGross: 1000, consultantGross: 150, ledgerSalary, unmatchedEmployees: 0 },
+        }).checks,
+      ).salary_reconcile;
+    expect(run(1000).status).toBe('ok');
+    const fte = run(850);
+    expect(fte.status).toBe('ok');
+    expect(fte.detail).toContain('booked outside the salary ledgers');
+    const off = run(900);
+    expect(off.status).toBe('fail');
+    expect(off.detail).toContain('without consultants 850, difference -50');
+  });
+
   it('warns when revenue or direct cost sits on an overhead pool', () => {
     const out = buildChecks({
       tb,
