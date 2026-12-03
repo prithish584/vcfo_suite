@@ -17,6 +17,28 @@ export const NO_LINE = 'unassigned';
 
 const colKey = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
+/**
+ * Adds the pay register's EOR staff to the month's summary (owner, 3 Dec 2026). Each EOR person works
+ * for one client, named in the EOR tab's Cost Center, so their whole gross pay is that client's staff
+ * cost, with no hours. It joins a customer row of the same name, or becomes its own customer row.
+ * `gross` and `employees` stay the Employees and Consultants tabs' figures; `eor` carries the EOR total.
+ */
+export function addEorCosts(summary: SalarySummary, eor: Array<{ client: string; people: number; gross: number }> | undefined): SalarySummary {
+  if (!eor?.length) return summary;
+  const customers = summary.customers.map((c) => ({ ...c, byLine: { ...c.byLine } }));
+  for (const e of eor) {
+    const row = customers.find((c) => c.kind === 'customer' && colKey(c.customer) === colKey(e.client));
+    if (row) row.cost = paise(row.cost + e.gross);
+    else customers.push({ customer: e.client, kind: 'customer', hours: 0, cost: paise(e.gross), byLine: {} });
+  }
+  customers.sort((a, b) => (a.kind === b.kind ? b.cost - a.cost : a.kind === 'customer' ? -1 : b.kind === 'customer' ? 1 : a.kind < b.kind ? -1 : 1));
+  return {
+    ...summary,
+    customers,
+    eor: { people: eor.reduce((t, e) => t + e.people, 0), gross: paise(eor.reduce((t, e) => t + e.gross, 0)) },
+  };
+}
+
 export function summariseSalaries(splits: SalarySplit[], columns: ColumnSetup[]): SalarySummary {
   const setup = new Map(columns.map((c) => [colKey(c.name), c]));
   const customers = new Map<string, CustomerCost>();

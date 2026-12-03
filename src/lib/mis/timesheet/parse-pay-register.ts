@@ -5,13 +5,17 @@ import type { StaffKind } from '../model';
 
 /**
  * MIS — reads the entomo pay register workbook: the "Employees" tab (gross earned this month, kind
- * `fte`) and the "Consultants" tab (taxable value, kind `consultant`). The "EOR" tab is left out on
- * the owner's decision, and the other tabs (Summary, Leave Encashment, F&F and so on) are never read.
+ * `fte`) and the "Consultants" tab (taxable value, kind `consultant`). The "EOR" tab (staff Summit
+ * employs on a client's behalf) is not read person by person; its gross earnings are added up per
+ * client from its "Cost Center" column (owner, 3 Dec 2026), because each EOR person works for that one
+ * client. The other tabs (Summary, Leave Encashment, F&F and so on) are never read.
  * Pure: an opened workbook in, people out. The cell helpers here are shared with the timesheet log reader.
  */
 
 export type PayPerson = { kind: StaffKind; rawCode: string | null; rawName: string; gross: number | null };
-export type PayRegister = { month: string | null; people: PayPerson[] };
+/** One client's EOR staff for the month: how many people and their gross earnings added up. */
+export type EorClient = { client: string; people: number; gross: number };
+export type PayRegister = { month: string | null; people: PayPerson[]; eor: EorClient[] };
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 /** Some tabs claim sixteen thousand columns, so a row is never scanned past this many. */
@@ -168,9 +172,40 @@ function readConsultants(wb: ExcelJS.Workbook): PayPerson[] {
   return [];
 }
 
+/**
+ * The "EOR" tab, when there is one: each row's Gross Earnings added up by its Cost Center (the client).
+ * A row with no cost center counts under "EOR (no cost center)", so no pay is dropped. Largest first.
+ */
+function readEor(wb: ExcelJS.Workbook): EorClient[] {
+  const ws = wb.worksheets.find((s) => s.name.trim().toLowerCase() === 'eor');
+  if (!ws) return [];
+  for (let r = 1; r <= Math.min(ws.rowCount, 30); r++) {
+    const h = headingsOf(ws.getRow(r));
+    const name = h.get('employeename');
+    const gross = h.get('grossearnings');
+    const centre = h.get('costcenter') ?? h.get('costcentre') ?? h.get('client');
+    if (!name || !gross || !centre) continue;
+    const by = new Map<string, EorClient>();
+    for (let i = r + 1; i <= ws.rowCount; i++) {
+      const row = ws.getRow(i);
+      const rawName = cellText(row.getCell(name).value);
+      const pay = cellNumber(row.getCell(gross).value);
+      if (!rawName || isTotal(rawName) || !pay) continue;
+      const client = cellText(row.getCell(centre).value) || 'EOR (no cost center)';
+      const key = client.toLowerCase();
+      const cur = by.get(key) ?? { client, people: 0, gross: 0 };
+      cur.people++;
+      cur.gross = Math.round((cur.gross + pay) * 100) / 100;
+      by.set(key, cur);
+    }
+    return [...by.values()].sort((a, b) => b.gross - a.gross);
+  }
+  return [];
+}
+
 /** Reads the pay register, or returns null when the workbook has no employees tab. */
 export function readPayRegister(wb: ExcelJS.Workbook, fileName = ''): PayRegister | null {
   const layout = findEmployees(wb);
   if (!layout) return null;
-  return { month: monthAbove(layout) ?? monthOfFileName(fileName), people: [...readEmployees(layout), ...readConsultants(wb)] };
+  return { month: monthAbove(layout) ?? monthOfFileName(fileName), people: [...readEmployees(layout), ...readConsultants(wb)], eor: readEor(wb) };
 }

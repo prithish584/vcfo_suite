@@ -146,9 +146,11 @@ const HOW = {
   tax: 'Tax: the tax charge for the period.',
   pat: 'PAT = EBITDA + Other income − Depreciation and interest − Tax.',
   ebitdaPct: 'EBITDA % = EBITDA ÷ Revenue.',
-  staffCost: 'Staff cost = each person’s gross pay ÷ their hours in the month × their hours on this client, added up over everyone who worked on it.',
-  clientEbitda: 'Client EBITDA = client revenue − staff cost on the client. Other costs and overheads are not spread over clients.',
-  clientMargin: 'Client margin = (client revenue − staff cost) ÷ client revenue.',
+  staffCost: 'Staff cost = each person’s gross pay ÷ their hours in the month × their hours on this client, added up over everyone who worked on it, plus the pay of EOR staff whose cost center is this client.',
+  clientEbitda: 'Client EBITDA = client revenue − staff cost on the client − its share of other overheads (allocated by revenue).',
+  clientMargin: 'Client margin = (client revenue − staff cost − its share of other overheads) ÷ client revenue.',
+  otherOverheads:
+    'Other overheads are costs not related to any specific client (such as rent, corporate salaries, software and travel). This client’s share = total other overheads × its revenue ÷ total client revenue.',
   firmMargin: 'Firm EBITDA % = the firm’s EBITDA ÷ its revenue, after all costs.',
   lineEbitda: 'Line EBITDA = line revenue − its direct costs − its own overheads − its share of corporate overheads.',
   lineCost: 'Line cost = its direct costs + its own overheads + its share of corporate overheads.',
@@ -435,6 +437,9 @@ export function clientView(snap: MisSnapshot, view: ClientView): SectionModel {
   if (view === 'cost') {
     const withCost = pairs.filter((x) => (x.now?.cost ?? null) !== null || (x.ytd?.cost ?? null) !== null);
     if (!withCost.length) return blank('Client cost analysis', NEEDS_TIMESHEET);
+    const oh = otherOverheads(snap, withCost);
+    const firmCost = snap.statement.direct + snap.statement.directOverheads + snap.statement.corporateOverheads;
+    const firmCostYtd = snap.ytd ? snap.ytd.pnl.direct + snap.ytd.pnl.overheads : null;
     const items = withCost.filter((x) => (x.now?.cost ?? 0) > 0.5).map((x) => ({ label: x.name, value: x.now!.cost! }));
     const ordered = [...items].sort((a, c) => c.value - a.value);
     return {
@@ -447,7 +452,7 @@ export function clientView(snap: MisSnapshot, view: ClientView): SectionModel {
         centre: sum((x) => x.now?.cost),
       },
       tableTitle: 'Client cost analysis',
-      head: ['Client', 'Hours', `Staff cost ${p.month}`, `Staff cost ${p.ytd}`],
+      head: ['Client', 'Hours', `Cost ${p.month}`, `Cost ${p.ytd}`],
       compactCols: [0, 2, 3],
       rows: [
         ...[...withCost]
@@ -463,20 +468,47 @@ export function clientView(snap: MisSnapshot, view: ClientView): SectionModel {
               HOW.staffCost,
             ),
           })),
+        // The clients' staff cost, then the costs no client carries, then the firm's total cost, which
+        // is the same total as the Organisation and Service line sections (owner, 3 Dec 2026).
+        {
+          kind: 'subtotal',
+          cells: explain(
+            [
+              text('Staff cost charged to clients'),
+              calc(hrs(Math.round(sum((x) => x.now?.hours) * 100) / 100), '{plain}'),
+              calc(money(sum((x) => x.now?.cost)), '{plain}'),
+              calc(money(ytdOn ? sum((x) => x.ytd?.cost) : null), '{plain}'),
+            ],
+            'Staff cost charged to clients = the clients above added up.',
+          ),
+        },
+        {
+          kind: 'rest',
+          cells: explain(
+            [text('Other overheads (not related to any specific client)'), hrs(null), money(oh.pool), money(oh.poolYtd)],
+            'Other overheads = the firm’s total cost − the staff cost charged to clients: costs not related to any specific client, such as rent, corporate salaries, software and travel.',
+          ),
+        },
         {
           kind: 'total',
           cells: explain(
             [
-              text('Total'),
-              calc(hrs(Math.round(sum((x) => x.now?.hours) * 100) / 100), '{sum}'),
-              calc(money(sum((x) => x.now?.cost)), '{sum}'),
-              calc(money(ytdOn ? sum((x) => x.ytd?.cost) : null), '{sum}'),
+              text('Total cost'),
+              calc(hrs(Math.round(sum((x) => x.now?.hours) * 100) / 100), '{i:-3}'),
+              calc(money(firmCost), '{i:-3}+{i:-2}'),
+              calc(money(firmCostYtd), ytdOn ? '{i:-3}+{i:-2}' : null),
             ],
-            'Total = the clients above added up.',
+            'Total cost = staff cost charged to clients + other overheads. It is the firm’s total cost, the same as in the Organisation and Service line sections.',
           ),
         },
       ],
-      note: [ytdNote(snap.ytd), 'Staff cost is each person’s salary split by their timesheet hours on the client. Internal and pre-sales time is not a client.'].filter(Boolean).join(' '),
+      note: [
+        ytdNote(snap.ytd),
+        'Staff cost is each person’s salary split by their timesheet hours on the client; EOR staff are charged in full to the client in their cost center. Internal and pre-sales time is not a client.',
+        'Other overheads are costs not related to any specific client; this table shows them in one row, and EBITDA by Client allocates them over the clients in proportion to revenue.',
+      ]
+        .filter(Boolean)
+        .join(' '),
     };
   }
 
@@ -535,17 +567,20 @@ export function clientView(snap: MisSnapshot, view: ClientView): SectionModel {
     };
   }
 
-  const ebitdaOf = (r: ClientRow | null) => (r ? (r.revenue ?? 0) - (r.cost ?? 0) : 0);
-  if (view === 'ebitda') return clientEbitdaTable(snap, b, withRevenue, ebitdaOf, p);
+  const oh = otherOverheads(snap, withRevenue);
+  // Client EBITDA after its share of other overheads (owner, 3 Dec 2026).
+  const ebitdaNow = (x: ClientPair) => (x.now ? (x.now.revenue ?? 0) - (x.now.cost ?? 0) - oh.now(x) : 0);
+  const ebitdaYtd = (x: ClientPair) => (x.ytd ? (x.ytd.revenue ?? 0) - (x.ytd.cost ?? 0) - oh.ytd(x) : 0);
+  if (view === 'ebitda') return clientEbitdaTable(snap, b, withRevenue, oh, ebitdaNow, ebitdaYtd, p);
 
-  // Profitability %: client EBITDA ÷ client revenue. The revenue and the cost are not in this table, so the formula carries them.
-  const marginOf = (r: ClientRow | null) => (r?.revenue ? `(${num(r.revenue)}-${num(r.cost ?? 0)})/${num(r.revenue)}` : null);
+  // Profitability %: client EBITDA ÷ client revenue. The revenue, the costs and the share are not in this table, so the formula carries them.
+  const marginOf = (r: ClientRow | null, share: number) => (r?.revenue ? `(${num(r.revenue)}-${num(r.cost ?? 0)}-${num(share)})/${num(r.revenue)}` : null);
   const firmMargin = (p: { ebitda: number; revenue: number } | null | undefined) => (p?.revenue ? `${num(p.ebitda)}/${num(p.revenue)}` : null);
   const rows: TableRow[] = withRevenue.map((x) => ({
     cells: [
       text(x.name),
-      calc(ratio(div(ebitdaOf(x.now), x.now?.revenue)), marginOf(x.now), HOW.clientMargin),
-      calc(ratio(ytdOn ? div(ebitdaOf(x.ytd), x.ytd?.revenue) : null), marginOf(x.ytd), HOW.clientMargin),
+      calc(ratio(div(ebitdaNow(x), x.now?.revenue)), marginOf(x.now, oh.now(x)), HOW.clientMargin),
+      calc(ratio(ytdOn ? div(ebitdaYtd(x), x.ytd?.revenue) : null), marginOf(x.ytd, oh.ytd(x)), HOW.clientMargin),
     ],
   }));
   rows.push({
@@ -566,34 +601,89 @@ export function clientView(snap: MisSnapshot, view: ClientView): SectionModel {
         .filter((x) => (x.now?.revenue ?? 0) > 0.5)
         .map((x) => ({
           label: x.name,
-          value: ebitdaOf(x.now) / x.now!.revenue!,
+          value: ebitdaNow(x) / x.now!.revenue!,
         })),
     },
     tableTitle: 'Client profitability',
     head: ['Client', `Margin ${p.month}`, `Margin ${p.ytd}`],
     rows,
-    note: [ytdNote(snap.ytd), 'Client margin = (revenue − staff cost) ÷ revenue, before other costs and overheads; the firm row is after them.'].filter(Boolean).join(' '),
+    note: [ytdNote(snap.ytd), 'Client margin = (revenue − staff cost − its share of other overheads) ÷ revenue.', OTHER_OH_NOTE].filter(Boolean).join(' '),
   };
 }
 
-/** EBITDA by client: revenue − staff cost, with the costs no client carries in their own row (option B). */
-function clientEbitdaTable(snap: MisSnapshot, b: ReturnType<typeof base>, pairs: ClientPair[], ebitdaOf: (r: ClientRow | null) => number, p: { month: string; ytd: string }): SectionModel {
+/** The note every client view with other overheads carries, so the allocation is never hidden. */
+const OTHER_OH_NOTE =
+  'Note: Other overheads are costs not related to any specific client (such as rent, corporate salaries, software and travel). They are allocated over the clients in proportion to each client’s revenue: a client’s share = total other overheads × its revenue ÷ total client revenue.';
+
+type OtherOverheads = {
+  /** This month: the costs no client carries, and the client revenue they are spread over. */
+  pool: number;
+  base: number;
+  poolYtd: number | null;
+  baseYtd: number | null;
+  /** A client's share this month and for the year to date. */
+  now: (x: ClientPair) => number;
+  ytd: (x: ClientPair) => number;
+};
+
+/**
+ * Other overheads (owner, 3 Dec 2026): every direct cost and overhead that is not a client's own
+ * staff cost, spread over the clients by their share of revenue. A client with no revenue takes no
+ * share. When no client has revenue the pool cannot be spread and stays in its own row.
+ */
+function otherOverheads(snap: MisSnapshot, pairs: ClientPair[]): OtherOverheads {
   const s = snap.statement;
   const ytd = snap.ytd ?? null;
   const sum = (f: (x: ClientPair) => number | null | undefined) => pairs.reduce((t, x) => t + (f(x) ?? 0), 0);
-  const DIFF = '{c:1}-{c:2}';
-  const HOW_NOT_CHARGED = 'Direct costs and overheads no client carries = the firm’s total cost − the staff cost charged to clients.';
+  const pos = (n: number | null | undefined) => Math.max(0, n ?? 0);
+  const pool = s.direct + s.directOverheads + s.corporateOverheads - sum((x) => x.now?.cost);
+  const base = sum((x) => pos(x.now?.revenue));
+  const poolYtd = ytd ? ytd.pnl.direct + ytd.pnl.overheads - sum((x) => x.ytd?.cost) : null;
+  const baseYtd = ytd ? sum((x) => pos(x.ytd?.revenue)) : null;
+  return {
+    pool,
+    base,
+    poolYtd,
+    baseYtd,
+    now: (x) => (base > 0 ? (pool * pos(x.now?.revenue)) / base : 0),
+    ytd: (x) => (poolYtd !== null && baseYtd ? (poolYtd * pos(x.ytd?.revenue)) / baseYtd : 0),
+  };
+}
+
+/** EBITDA by client: revenue − staff cost − its share of other overheads, allocated by revenue. */
+function clientEbitdaTable(
+  snap: MisSnapshot,
+  b: ReturnType<typeof base>,
+  pairs: ClientPair[],
+  oh: OtherOverheads,
+  ebitdaNow: (x: ClientPair) => number,
+  ebitdaYtd: (x: ClientPair) => number,
+  p: { month: string; ytd: string },
+): SectionModel {
+  const s = snap.statement;
+  const ytd = snap.ytd ?? null;
+  const sum = (f: (x: ClientPair) => number | null | undefined) => pairs.reduce((t, x) => t + (f(x) ?? 0), 0);
+  const TOTAL_COST = '{c:2}+{c:3}';
+  const EBITDA = '{c:1}-{c:4}';
+  const HOW_TOTAL_COST = 'Total cost = staff cost + its share of other overheads.';
   const HOW_UNNAMED = 'Revenue in the trial balance that the sales file does not name = total revenue − the clients above.';
+  const share = oh.base > 0 ? `{c:1}*${num(oh.pool)}/${num(oh.base)}` : null;
   const rows: TableRow[] = pairs.map((x) => ({
     cells: [
       text(x.name),
       calc(money(x.now?.revenue ?? 0), null, 'Revenue invoiced to this client, from the sales file.'),
       calc(money(x.now?.cost ?? 0), null, HOW.staffCost),
-      calc(money(ebitdaOf(x.now)), DIFF, HOW.clientEbitda),
-      calc(money(ytd ? ebitdaOf(x.ytd) : null), ytd ? `${num(x.ytd?.revenue ?? 0)}-${num(x.ytd?.cost ?? 0)}` : null, `${HOW.clientEbitda} April to this month.`),
+      calc(money(oh.now(x)), share, HOW.otherOverheads),
+      calc(money((x.now?.cost ?? 0) + oh.now(x)), TOTAL_COST, HOW_TOTAL_COST),
+      calc(money(ebitdaNow(x)), EBITDA, HOW.clientEbitda),
+      calc(
+        money(ytd ? ebitdaYtd(x) : null),
+        ytd ? `${num(x.ytd?.revenue ?? 0)}-${num(x.ytd?.cost ?? 0)}-${num(oh.ytd(x))}` : null,
+        `${HOW.clientEbitda} April to this month.`,
+      ),
     ],
   }));
-  // Revenue in the trial balance that the sales file did not name, and every cost no client carries.
+  // Revenue in the trial balance that the sales file did not name: no staff cost and no share of other overheads.
   const revRest = s.revenue - sum((x) => x.now?.revenue);
   const revRestYtd = ytd ? ytd.pnl.revenue - sum((x) => x.ytd?.revenue) : null;
   if (isSome(revRest) || (revRestYtd !== null && isSome(revRestYtd)))
@@ -604,56 +694,49 @@ function clientEbitdaTable(snap: MisSnapshot, b: ReturnType<typeof base>, pairs:
           text('Revenue not in the sales file'),
           calc(money(revRest), '{i:-1}-{plain}'),
           money(0),
-          calc(money(revRest), DIFF),
+          money(0),
+          calc(money(0), TOTAL_COST),
+          calc(money(revRest), EBITDA),
           calc(money(revRestYtd), ytd ? `${num(ytd.pnl.revenue)}-${num(sum((x) => x.ytd?.revenue))}` : null),
         ],
         HOW_UNNAMED,
       ),
     });
-  const costRest = s.direct + s.directOverheads + s.corporateOverheads - sum((x) => x.now?.cost);
-  const costRestYtd = ytd ? ytd.pnl.direct + ytd.pnl.overheads - sum((x) => x.ytd?.cost) : null;
-  rows.push({
-    kind: 'rest',
-    cells: explain(
-      [
-        text('Costs and overheads not charged to clients'),
-        money(0),
-        calc(money(costRest), '{i:-1}-{plain}'),
-        calc(money(-costRest), DIFF),
-        calc(money(costRestYtd === null ? null : -costRestYtd), ytd ? `${num(sum((x) => x.ytd?.cost))}-${num(ytd.pnl.direct + ytd.pnl.overheads)}` : null),
-      ],
-      HOW_NOT_CHARGED,
-    ),
-  });
+  // With no client revenue to spread them by, other overheads keep their own row so the total still adds up.
+  const keepNow = oh.base > 0 ? 0 : oh.pool;
+  const keepYtd = oh.poolYtd === null ? null : oh.baseYtd ? 0 : oh.poolYtd;
+  if (isSome(keepNow) || (keepYtd !== null && isSome(keepYtd)))
+    rows.push({
+      kind: 'rest',
+      cells: explain(
+        [text('Other overheads (not related to any specific client)'), money(0), money(0), calc(money(keepNow), '{i:-1}-{plain}'), calc(money(keepNow), TOTAL_COST), calc(money(-keepNow), EBITDA), money(keepYtd === null ? null : -keepYtd)],
+        'Other overheads that could not be allocated, because no client has revenue in the period.',
+      ),
+    });
+  const staffTotal = sum((x) => x.now?.cost);
   rows.push({
     kind: 'total',
     cells: [
       text('Total = firm EBITDA'),
       calc(money(s.revenue), '{sum}', 'The firm’s total revenue = the rows above added up.'),
-      calc(money(s.revenue - s.ebitda), '{sum}', 'The firm’s total cost = the rows above added up (direct costs + overheads).'),
-      calc(money(s.ebitda), DIFF, 'Firm EBITDA = total revenue − total cost. The column above adds up to it.'),
+      calc(money(staffTotal), '{sum}', 'Staff cost charged to clients = the rows above added up.'),
+      calc(money(s.revenue - s.ebitda - staffTotal), '{sum}', 'Total other overheads = the firm’s total cost − the staff cost charged to clients. The rows above add up to it.'),
+      calc(money(s.revenue - s.ebitda), TOTAL_COST, 'Total cost = staff cost + other overheads: the firm’s total cost, the same as in the Organisation and Service line sections.'),
+      calc(money(s.ebitda), EBITDA, 'Firm EBITDA = total revenue − staff cost − other overheads. The column above adds up to it.'),
       calc(money(ytd?.pnl.ebitda ?? null), '{sum}', 'Firm EBITDA for the year to date. The column above adds up to it.'),
     ],
   });
-  const items = pairs.filter((x) => x.now && (x.now.revenue !== null || (x.now.cost ?? 0) > 0)).map((x) => ({ label: x.name, value: ebitdaOf(x.now) }));
+  const items = pairs.filter((x) => x.now && (x.now.revenue !== null || (x.now.cost ?? 0) > 0)).map((x) => ({ label: x.name, value: ebitdaNow(x) }));
+  if (isSome(keepNow)) items.push({ label: 'Other overheads', value: -keepNow });
   return {
     ...b,
-    chartTitle: 'EBITDA by client',
-    chart: {
-      kind: 'bar',
-      format: 'money',
-      items: [...capItems(items, 10), { label: 'Not charged to clients', value: -costRest }],
-    },
+    chartTitle: 'EBITDA by client (after other overheads)',
+    chart: { kind: 'bar', format: 'money', items: capItems(items, 10) },
     tableTitle: 'Client EBITDA analysis',
-    head: ['Client', 'Revenue', 'Staff cost', `EBITDA ${p.month}`, `EBITDA ${p.ytd}`],
+    head: ['Client', 'Revenue', 'Staff cost', 'Other overheads (allocated by revenue)', 'Total cost', `EBITDA ${p.month}`, `EBITDA ${p.ytd}`],
     rows,
-    compactCols: [0, 3, 4],
-    note: [
-      ytdNote(snap.ytd),
-      'Client EBITDA = client revenue − staff cost from the entomo split. Other direct costs and overheads are not spread over clients; they sit in their own row, so the column adds up to the firm’s EBITDA.',
-    ]
-      .filter(Boolean)
-      .join(' '),
+    compactCols: [0, 4, 5, 6],
+    note: [ytdNote(snap.ytd), 'Client EBITDA = client revenue − staff cost − its share of other overheads, so the column adds up to the firm’s EBITDA.', OTHER_OH_NOTE].filter(Boolean).join(' '),
   };
 }
 

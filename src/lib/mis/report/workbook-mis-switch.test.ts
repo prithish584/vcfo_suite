@@ -260,7 +260,7 @@ describe('MIS sheet: switchable charts', () => {
     expect(org.result).toMatch(/^Nov-26 against/);
     // The client card opens as a donut of client EBITDA, one of which is below zero.
     const client = formulaOf(ws, 'O13');
-    expect(client.result).toBe('EBITDA by client · positive items only');
+    expect(client.result).toBe('EBITDA by client (after other overheads) · positive items only');
     // Per view, whether Donut and Pie leave an item out: EBITDA by client and the margins (third and fourth views) do.
     expect(client.formula).toContain('AND($V$12="Donut",CHOOSE(');
     expect(client.formula).toMatch(/CHOOSE\(\$[A-Z]+\$1,FALSE,FALSE,TRUE,TRUE\)/);

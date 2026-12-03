@@ -1,5 +1,5 @@
 import { mergeClients, type SalesInput } from "./clients";
-import { summariseSalaries, type ColumnSetup } from "./customers";
+import { addEorCosts, summariseSalaries, type ColumnSetup } from "./customers";
 import { computeKpis } from "./kpis";
 import { clientRows, orgPnl } from "./sections";
 import { buildYtd, type YtdPart } from "./ytd";
@@ -21,6 +21,7 @@ import { buildChecks } from "./statement/checks";
 import { computeStatement } from "./statement/compute";
 import { matchTimesheet, type MasterEmployee } from "./timesheet/match";
 import { splitSalaries, type PreviousMonth } from "./timesheet/split";
+import type { EorClient } from "./timesheet/parse-pay-register";
 
 /**
  * MIS — puts one month together from what the book holds: the applied trial balance and timesheet,
@@ -43,7 +44,8 @@ export type DraftInput = {
     debit: number;
     credit: number;
   } | null;
-  timesheet: { rows: TimesheetRow[]; columns: string[] } | null;
+  /** `eor`: the pay register's EOR staff per client, charged in full to that client. */
+  timesheet: { rows: TimesheetRow[]; columns: string[]; eor?: EorClient[] } | null;
   /** The month's applied sales file (Tally sales register or Zoho sales export), for client revenue. */
   sales?: SalesInput | null;
   master: Array<MasterEmployee & { serviceLineId: string | null }>;
@@ -122,7 +124,7 @@ export function assembleDraft(input: DraftInput): Draft {
       },
       (id) => input.previousSalary?.get(id),
     );
-    salary = summariseSalaries(splits, input.columnSetup);
+    salary = addEorCosts(summariseSalaries(splits, input.columnSetup), input.timesheet.eor);
   }
 
   const ledgerSalary =
@@ -147,7 +149,11 @@ export function assembleDraft(input: DraftInput): Draft {
     tallyNetProfit: input.tallyNetProfit,
     salary: salary
       ? {
-          entomoGross: salary.gross,
+          entomoGross: salary.gross + (salary.eor?.gross ?? 0),
+          eorGross: salary.eor?.gross ?? 0,
+          consultantGross: splits
+            .filter((s) => s.kind === "consultant")
+            .reduce((t, s) => t + s.gross, 0),
           ledgerSalary,
           unmatchedEmployees: unmatched.length,
         }

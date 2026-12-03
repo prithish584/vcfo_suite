@@ -155,10 +155,10 @@ describe('DashboardView', () => {
     } as MisSnapshot;
     wrap(<DashboardView snapshot={withSales} />);
     fireEvent.change(screen.getByLabelText('Chart view for Client level'), { target: { value: 'ebitda' } });
-    // The dashboard keeps EBITDA this month and YTD; revenue and staff cost are on the Expand page.
-    expect(screen.getAllByText('₹2,00,000.50').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('₹50,000').length).toBeGreaterThan(0);
+    // The dashboard keeps EBITDA this month and YTD, after each client's share of other overheads,
+    // and says clearly that other overheads are spread over the clients by revenue.
     expect(screen.getByText('Total = firm EBITDA')).toBeTruthy();
+    expect(screen.getAllByText(/Other overheads are costs not related to any specific client/).length).toBeGreaterThan(0);
   });
 
   it('says what to upload when no timesheet is applied', () => {

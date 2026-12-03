@@ -3,7 +3,7 @@ import type { WorkbookInput } from '@/lib/receivables/import-workbook';
 import { isZip } from '@/lib/receivables/tally-sales-register';
 import type { TimesheetRow } from '../model';
 import { parseEntomoTimesheet, TimesheetImportError, type EntomoTimesheet } from './parse-entomo';
-import { readPayRegister, type PayRegister } from './parse-pay-register';
+import { readPayRegister, type EorClient, type PayRegister } from './parse-pay-register';
 import { readTimesheetLog, type LogEntry } from './parse-timesheet-log';
 
 /**
@@ -23,6 +23,8 @@ export type EntomoPair = EntomoTimesheet & {
   draft: { entries: number; hours: number };
   /** Timesheet entries dated outside the month, which were left out. */
   outsideMonth: number;
+  /** The pay register's EOR staff, added up per client (each is charged in full to that client). */
+  eor: EorClient[];
 };
 
 export const PAIR_SHEET_NAME = 'Pay register + timesheet';
@@ -167,5 +169,6 @@ export async function parseEntomoPair(files: EntomoFile[], opts: { month?: strin
     files: { payRegister: pay.name, timesheet: log.name },
     draft: { entries: draft.entries, hours: round2(draft.hours) },
     outsideMonth,
+    eor: pay.data.eor ?? [],
   };
 }

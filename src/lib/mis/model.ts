@@ -199,6 +199,11 @@ export type SalarySummary = {
   customers: CustomerCost[];
   /** Service line id → gross. */
   byLine: Record<string, number>;
+  /**
+   * The pay register's EOR staff (owner, 3 Dec 2026): people and gross pay, already added to their
+   * clients in `customers`. Not in `gross`, `employees` or the per-person split. Absent without an EOR tab.
+   */
+  eor?: { people: number; gross: number };
 };
 
 /* ------------------------------------------------------------------------------------------ */
