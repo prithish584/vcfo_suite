@@ -134,7 +134,7 @@ describe('chart XML', () => {
       }
     });
 
-    it('draws a ring per series on the Donut and only the first series on the Pie, labelled with name and share', () => {
+    it('draws a ring per series on the Donut (no labels on two rings) and only the first series on the Pie, labelled with its share', () => {
       const two = spec({
         chosen: 'Donut',
         values: [
@@ -153,17 +153,51 @@ describe('chart XML', () => {
       expect(donut.xml).toContain('<a:srgbClr val="18A57F"/>');
       expect(donut.xml).toContain(`<a:srgbClr val="${tint('18A57F', 0.45)}"/>`);
       expect(tint('18A57F', 0.45)).toBe('80CEB9');
+      // Two rings of labels cannot be read: the legend beside the chart says which ring is which.
+      expect(donut.xml).not.toContain('<c:dLbls>');
       expect(pie.xml).toContain('<c:pieChart>');
       expect(pie.xml.match(/<c:ser>/g)).toHaveLength(1);
-      for (const x of [donut.xml, pie.xml]) {
-        expect(x).toContain('<c:showCatName val="1"/>');
-        expect(x).toContain('<c:showPercent val="1"/>');
-        expect(x).toContain('<c:numFmt formatCode="0.0%" sourceLinked="0"/>');
-        expect(x).toContain('<c:separator>\n</c:separator>');
-      }
-      // A doughnut's labels have no position of their own; a pie's sit where they fit best.
-      expect(donut.xml).not.toContain('<c:dLblPos');
+      // A slice shows only its share; the names are in the legend beside the chart.
+      expect(pie.xml).toContain('<c:showCatName val="0"/>');
+      expect(pie.xml).toContain('<c:showPercent val="1"/>');
+      expect(pie.xml).toContain('<c:numFmt formatCode="0.0%" sourceLinked="0"/>');
+      expect(pie.xml).not.toContain('<c:separator>');
       expect(pie.xml).toContain('<c:dLblPos val="bestFit"/>');
+      // A single ring is labelled like the pie, with no position of its own.
+      const [ring] = switchCharts(spec({ chosen: 'Donut' }));
+      expect(ring.xml).toContain('<c:showPercent val="1"/>');
+      expect(ring.xml).not.toContain('<c:dLblPos');
+    });
+
+    it('never wraps a label, sits a negative bar’s label at its base, and labels a second series under its points', () => {
+      const layers = switchCharts(spec({ labelsFromCells: true, negativePoints: [[2]] }));
+      for (const { xml } of layers) {
+        const labels = [...xml.matchAll(/<c:dLbls>[\s\S]*?<\/c:dLbls>/g)].map((m) => m[0]);
+        for (const l of labels) expect(l).toContain('<a:bodyPr wrap="none"/>');
+      }
+      const [, , bar, column] = layers;
+      for (const x of [bar.xml, column.xml]) {
+        expect(x).toContain('<c:dLbl><c:idx val="2"/><c:numFmt formatCode="#,##0.00" sourceLinked="1"/>');
+        expect(x).toMatch(/<c:dLbl><c:idx val="2"\/>.*?<c:dLblPos val="inBase"\/>.*?<\/c:dLbl>/);
+        expect(x).toContain('<c:dLblPos val="outEnd"/>');
+      }
+      const pair = switchCharts(spec({ series: [{ name: 'Nov-26', valuesRef: perType(1) }, { name: 'YTD avg', valuesRef: perType(2) }] }));
+      for (const { xml } of [pair[4], pair[5]]) {
+        const pos = [...xml.matchAll(/<c:ser>[\s\S]*?<\/c:ser>/g)].map((m) => /<c:dLblPos val="(\w+)"\/>/.exec(m[0])?.[1]).filter(Boolean);
+        expect(pos.slice(-2)).toEqual(['t', 'b']);
+      }
+    });
+
+    it('gives Donut and Pie their own labels and colours when they read points of their own', () => {
+      const own = spec({ chosen: 'Pie', roundCategories: ['Direct costs', 'Overheads', 'Tax', 'PAT'], roundPointColors: ['111111', '222222', '333333', '444444'], values: [[1, 2, 3, 4]] });
+      const [donut, pie, bar] = switchCharts(own);
+      expect(pie.xml).toContain('<c:v>PAT</c:v>');
+      expect(pie.xml).toContain('<c:ptCount val="4"/>');
+      expect(pie.xml).toContain('<a:srgbClr val="444444"/>');
+      expect(donut.xml).toContain('<c:ptCount val="4"/>');
+      // The other layers keep the chart's own three points.
+      expect(bar.xml).toContain('<c:ptCount val="3"/>');
+      expect(bar.xml).not.toContain('444444');
     });
 
     it('labels margin slices with their own value, and lays the Area’s labels on an invisible line', () => {

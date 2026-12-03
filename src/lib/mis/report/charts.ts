@@ -440,6 +440,18 @@ export type SwitchSpec = {
    * plain one-section format (the only kind both programs print with its minus sign) for a negative.
    */
   labelsFromCells?: boolean;
+  /**
+   * Optional: per series, the points whose Bar and Column figure is below zero. Their labels sit
+   * inside the bar at its base: outside its end, a long negative bar's label would run into the
+   * category names at the low end of the axis.
+   */
+  negativePoints?: number[][];
+  /**
+   * Optional: the labels Donut and Pie plot when they read points of their own (`switch.ts`,
+   * `roundSource`), with a colour per slice; their length sets those two layers' points.
+   */
+  roundCategories?: string[];
+  roundPointColors?: string[];
   /** Label slices with their own value (margins) instead of their share of the whole. */
   valueLabelsOnSlices?: boolean;
   /** Draw horizontal bars top-down, the first category at the top, as the table reads. */
@@ -470,43 +482,54 @@ export function tint(hex: string, share: number): string {
  * layer draws anything (`switch.ts` writes the helper cells that make the others #N/A).
  *
  * - Donut draws every series as a ring (the first innermost; the outer rings in lighter tints of the
- *   same colours). Pie draws the first series only. Their slices are labelled with the category's
- *   name and its share of the whole, or, with `valueLabelsOnSlices`, its own value in `numFmt`.
+ *   same colours). Pie draws the first series only. A single ring's or the pie's slices are labelled
+ *   with their share of the whole, or, with `valueLabelsOnSlices`, their own value in `numFmt`; the
+ *   names belong in a legend beside the chart. Two rings carry no labels.
  * - Bar (horizontal, top-down with `topDown`), Column, Line and Area label each point in `numFmt`.
- *   A single series takes `pointColors` per bar or column.
+ *   A single series takes `pointColors` per bar or column. A second series is labelled under its
+ *   points on Line and Area, so the two series' labels do not pile up.
+ * - No label text wraps.
  * - Area's labels ride on an invisible line over each area: LibreOffice draws an area of #N/A as
  *   zero, and labels on the area itself would show a row of zeros under the picked layer.
  */
 export function switchCharts(spec: SwitchSpec): SwitchLayer[] {
-  const n = spec.categories.length;
   const single = spec.series.length === 1;
   return SWITCH_TYPES.map((type) => {
     const picked = type === spec.chosen;
+    const round = type === 'Donut' || type === 'Pie';
+    const cats = round && spec.roundCategories ? spec.roundCategories : spec.categories;
+    const n = cats.length;
     const series: ChartSeries[] = spec.series.map((s, i) => ({
       name: s.name,
       nameCell: s.nameCell,
       color: s.color,
       values: picked ? Array.from({ length: n }, (_, k) => spec.values[i]?.[k] ?? null) : Array<number | null>(n).fill(null),
       valuesRef: s.valuesRef[type],
+      // A second series (the YTD average) is labelled under its points, the first above them.
+      labelPos: i > 0 ? 'b' : undefined,
     }));
     const common = {
       title: '',
       layer: true,
       legend: false,
-      categories: picked ? spec.categories : spec.categories.map(() => ''),
+      categories: picked ? cats : cats.map(() => ''),
       categoriesRef: spec.categoriesRef[type],
       numFmt: spec.numFmt,
       labelsFromCells: spec.labelsFromCells,
     };
     const colors = spec.pointColors;
-    const round = type === 'Donut' || type === 'Pie';
     let xml: string;
     if (round) {
-      const rings = series.map((s, i) => (i && colors ? { ...s, colors: colors.map((c) => tint(c, 0.45)) } : s));
-      const shape = { ...common, colors, nameLabels: true, valueLabels: !!spec.valueLabelsOnSlices, percentLabels: !spec.valueLabelsOnSlices, percentFmt: '0.0%' };
+      // Slices show only their share, or their own value (margins); the names are in a legend beside
+      // the chart. Rings show no labels at all: two rings of labels cannot be read.
+      const sliceColors = spec.roundCategories ? (spec.roundPointColors ?? colors) : colors;
+      const rings = series.map((s, i) => (i && sliceColors ? { ...s, colors: sliceColors.map((c) => tint(c, 0.45)) } : s));
+      const labelled = type === 'Pie' || rings.length === 1;
+      const shape = { ...common, colors: sliceColors, valueLabels: labelled && !!spec.valueLabelsOnSlices, percentLabels: labelled && !spec.valueLabelsOnSlices, percentFmt: '0.0%' };
       xml = type === 'Donut' ? doughnutChart({ ...shape, series: rings }) : pieChart({ ...shape, series: rings.slice(0, 1) });
     } else if (type === 'Bar' || type === 'Column') {
-      const bars = single && colors ? [{ ...series[0], points: colors.map((fill, idx) => ({ idx, fill })) }] : series;
+      const inside = (i: number) => (spec.negativePoints?.[i] ?? []).map((idx) => ({ idx, fmt: spec.numFmt, pos: 'inBase', linked: !!spec.labelsFromCells }));
+      const bars = series.map((s, i) => ({ ...s, labelNumFmts: inside(i), ...(single && colors ? { points: colors.map((fill, idx) => ({ idx, fill })) } : {}) }));
       xml = barChart({ ...common, dir: type === 'Bar' ? 'bar' : 'col', topDown: type === 'Bar' && spec.topDown, dataLabels: true, series: bars });
     } else if (type === 'Line') {
       xml = lineChart({ ...common, dataLabels: true, series });
