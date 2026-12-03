@@ -38,6 +38,22 @@ export type SwitchHelperInput = {
    * the sheet's general format.
    */
   formats?: string[][];
+  /**
+   * Other cells for Donut and Pie to draw, when the chart's own figures make no sense as slices (the
+   * revenue-to-profit walk's running figures, say, where the slices should be how revenue was used).
+   * The Donut and Pie blocks then read their labels and values from these, by the same rules (only
+   * figures above zero, Pie the first series only), and their ranges are sized to these points. A
+   * series the round source lacks gets a column of #N/A.
+   */
+  roundSource?: RoundSource;
+};
+
+/** The cells Donut and Pie draw instead of the chart's own (see `SwitchHelperInput.roundSource`). */
+export type RoundSource = {
+  labelCells: string[];
+  valueCells: string[][];
+  cached: { labels: string[]; values: Array<Array<number | null>> };
+  formats?: string[][];
 };
 
 export type SwitchHelpers = {
@@ -74,38 +90,44 @@ const formulaCell = (formula: string, result: string | number | null): ExcelJS.C
 
 /**
  * Writes the helper cells of one switchable chart: from `at`, one block per type in `SWITCH_TYPES`'
- * order, each a labels column and then one column per series, one row per point.
+ * order, each a labels column and then one column per series, one row per point. Donut and Pie read
+ * `roundSource` when it is given, and their blocks are as long as its points.
  */
 export function writeSwitchHelpers(ws: ExcelJS.Worksheet, input: SwitchHelperInput): SwitchHelpers {
-  const { sheet, typeCell, chosen, labelCells, valueCells, cached, at, formats } = input;
-  const seriesCount = valueCells.length;
+  const { sheet, typeCell, chosen, at, roundSource } = input;
+  const own: RoundSource = { labelCells: input.labelCells, valueCells: input.valueCells, cached: input.cached, formats: input.formats };
+  const seriesCount = input.valueCells.length;
   const blockWidth = 1 + seriesCount;
-  const points = labelCells.length;
-  const range = (col: number): CellRange => ({ sheet, col, firstRow: at.row, lastRow: at.row + Math.max(points, 1) - 1 });
   const categoriesRef = {} as Record<SwitchType, CellRange>;
   const valuesRef = Array.from({ length: seriesCount }, () => ({}) as Record<SwitchType, CellRange>);
 
   SWITCH_TYPES.forEach((type, t) => {
+    const round = ROUND.includes(type);
+    const src = round && roundSource ? roundSource : own;
+    const points = src.labelCells.length;
+    const range = (col: number): CellRange => ({ sheet, col, firstRow: at.row, lastRow: at.row + Math.max(points, 1) - 1 });
     const col0 = at.col + t * blockWidth;
     const picked = type === chosen;
     const when = `${typeCell}="${type}"`;
     categoriesRef[type] = range(col0);
-    labelCells.forEach((ref, i) => {
-      ws.getCell(at.row + i, col0).value = formulaCell(`IF(${when},${ref}&"","")`, picked ? (cached.labels[i] ?? '') : '');
+    src.labelCells.forEach((ref, i) => {
+      ws.getCell(at.row + i, col0).value = formulaCell(`IF(${when},${ref}&"","")`, picked ? (src.cached.labels[i] ?? '') : '');
     });
-    valueCells.forEach((refs, s) => {
+    for (let s = 0; s < seriesCount; s++) {
       const col = col0 + 1 + s;
       valuesRef[s][type] = range(col);
-      refs.forEach((v, i) => {
-        const result = picked ? switchedValue(type, cached.values[s]?.[i], s) : null;
-        // Pie draws the first series only, so its other columns hold #N/A whatever is picked.
-        const formula = type === 'Pie' && s > 0 ? 'NA()' : ROUND.includes(type) ? `IF(${when},IF(AND(ISNUMBER(${v}),${v}>0),${v},NA()),NA())` : `IF(${when},${v},NA())`;
+      const refs = src.valueCells[s];
+      for (let i = 0; i < points; i++) {
+        const v = refs?.[i];
+        const result = picked && v ? switchedValue(type, src.cached.values[s]?.[i], s) : null;
+        // Pie draws the first series only, so its other columns hold #N/A whatever is picked, as does a series the round source lacks.
+        const formula = !v || (type === 'Pie' && s > 0) ? 'NA()' : round ? `IF(${when},IF(AND(ISNUMBER(${v}),${v}>0),${v},NA()),NA())` : `IF(${when},${v},NA())`;
         const cell = ws.getCell(at.row + i, col);
         cell.value = formulaCell(formula, result);
-        const fmt = formats?.[s]?.[i];
+        const fmt = src.formats?.[s]?.[i];
         if (fmt) cell.numFmt = fmt;
-      });
-    });
+      }
+    }
   });
 
   return { categoriesRef, valuesRef, width: SWITCH_TYPES.length * blockWidth };

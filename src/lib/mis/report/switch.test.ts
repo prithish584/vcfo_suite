@@ -142,6 +142,47 @@ describe('switchable chart helpers', () => {
     expect(plain.ws.getCell(3, 11).numFmt).toBeUndefined();
   });
 
+  it('lets Donut and Pie draw other cells (a round source), by the same rules, sized to its points', () => {
+    const { ws, input } = sheet('Donut');
+    // Four slices in columns F and G, one below zero; the round source has one series where the chart has two.
+    const slices = ['Use one', 'Use two', 'Use three', 'Loss'];
+    const figures = [50, 30, 20, -10];
+    slices.forEach((l, i) => {
+      ws.getCell(3 + i, 6).value = l;
+      ws.getCell(3 + i, 7).value = figures[i];
+    });
+    const roundSource = {
+      labelCells: slices.map((_, i) => absRef(3 + i, 6)),
+      valueCells: [slices.map((_, i) => absRef(3 + i, 7))],
+      cached: { labels: slices, values: [figures] },
+      formats: [figures.map(() => '#,##0.00')],
+    };
+    const h = writeSwitchHelpers(ws, { ...input, roundSource });
+    const col = (type: SwitchType) => 10 + SWITCH_TYPES.indexOf(type) * 3;
+    const na = { error: '#N/A' };
+    for (const type of ['Donut', 'Pie'] as SwitchType[]) {
+      expect(h.categoriesRef[type]).toEqual({ sheet: 'Data', col: col(type), firstRow: 3, lastRow: 6 });
+      expect(h.valuesRef[0][type]).toEqual({ sheet: 'Data', col: col(type) + 1, firstRow: 3, lastRow: 6 });
+      expect(h.valuesRef[1][type]).toEqual({ sheet: 'Data', col: col(type) + 2, firstRow: 3, lastRow: 6 });
+      expect(formulaOf(ws, 6, col(type))).toBe(`IF($E$2="${type}",$F$6&"","")`);
+      expect(formulaOf(ws, 6, col(type) + 1)).toBe(`IF($E$2="${type}",IF(AND(ISNUMBER($G$6),$G$6>0),$G$6,NA()),NA())`);
+      expect(ws.getCell(6, col(type) + 1).numFmt).toBe('#,##0.00');
+      // The second series has no cells in the round source, so its column is #N/A.
+      for (let r = 3; r <= 6; r++) expect(formulaOf(ws, r, col(type) + 2)).toBe('NA()');
+    }
+    // Donut is picked: it caches the round source's slices above zero, and the loss as #N/A.
+    expect([3, 4, 5, 6].map((r) => resultOf(ws, r, col('Donut')))).toEqual(slices);
+    expect([3, 4, 5, 6].map((r) => resultOf(ws, r, col('Donut') + 1))).toEqual([50, 30, 20, na]);
+    // Bar, Column, Line and Area keep the chart's own three points.
+    for (const type of ['Bar', 'Column', 'Line', 'Area'] as SwitchType[]) {
+      expect(h.categoriesRef[type].lastRow).toBe(5);
+      expect(formulaOf(ws, 3, col(type))).toBe(`IF($E$2="${type}",$A$3&"","")`);
+      expect(formulaOf(ws, 5, col(type) + 1)).toBe(`IF($E$2="${type}",$B$5,NA())`);
+      expect(ws.getCell(6, col(type)).value).toBeNull();
+    }
+    expect(h.width).toBe(SWITCH_TYPES.length * 3);
+  });
+
   it('makes a cell the Chart type dropdown: the six types, the picked one shown, drawn like the Chart view box', async () => {
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Data');

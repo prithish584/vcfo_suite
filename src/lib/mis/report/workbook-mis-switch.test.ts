@@ -92,7 +92,11 @@ function misLayers(bytes: Uint8Array) {
 }
 
 /** A range such as 'MIS'!$BH$3:$BH$9 as its first cell, BH3. */
-const firstCell = (f: string) => /\$([A-Z]+)\$(\d+):/.exec(f.replace(/&apos;/g, "'"))!.slice(1).join('');
+const firstCell = (f: string) =>
+  /\$([A-Z]+)\$(\d+):/
+    .exec(f.replace(/&apos;/g, "'"))!
+    .slice(1)
+    .join('');
 /** The value range of a layer's first series. */
 const valuesOf = (xml: string) => firstCell(/<c:val><c:numRef><c:f>([^<]+)<\/c:f>/.exec(xml)![1]);
 
@@ -147,7 +151,13 @@ describe('MIS sheet: switchable charts', () => {
     const stacks = [...new Set(org.map((l) => l.name.split(' · ')[1]))];
     expect(stacks.sort()).toEqual(['Monthly vs YTD', 'P&L Composition, Cost Structure', 'Profit Contribution']);
     expect(org).toHaveLength(18);
-    for (const st of stacks) expect(org.filter((l) => l.name.split(' · ')[1] === st).map((l) => l.name.split(' · ')[2]).sort()).toEqual([...TYPES].sort());
+    for (const st of stacks)
+      expect(
+        org
+          .filter((l) => l.name.split(' · ')[1] === st)
+          .map((l) => l.name.split(' · ')[2])
+          .sort(),
+      ).toEqual([...TYPES].sort());
     // Every layer starts in the same cell, under the title row, and ends on the same row.
     expect(new Set(org.map((l) => `${l.from.col},${l.from.row},${l.to.row}`)).size).toBe(1);
     expect(org[0].from).toEqual({ col: 2, row: 13 });
@@ -247,7 +257,9 @@ describe('MIS sheet: switchable charts', () => {
     expect(formulaOf(ws, 'C30').result).toBe('■ Nov-26');
     expect(formulaOf(ws, 'C30').formula).toContain('"● Inner ring: Nov-26"');
     const outer = ws.getRow(30).getCell(ws.getCell(type).col as unknown as number).value as { formula: string; result: string } | null;
-    const key2 = [...Array(12).keys()].map((i) => ws.getRow(30).getCell(4 + i).value as { formula?: string; result?: string } | null).find((v) => v && typeof v === 'object' && v.formula?.includes('Outer ring'));
+    const key2 = [...Array(12).keys()]
+      .map((i) => ws.getRow(30).getCell(4 + i).value as { formula?: string; result?: string } | null)
+      .find((v) => v && typeof v === 'object' && v.formula?.includes('Outer ring'));
     expect(key2?.result ?? outer?.result).toBe('■ YTD avg');
   });
 });

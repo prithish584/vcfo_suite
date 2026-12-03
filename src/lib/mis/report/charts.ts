@@ -44,7 +44,9 @@ export type ChartSeries = {
    * A data label format for single points, overriding the chart's `numFmt` there. The MIS report
    * uses it for negative amounts, which need a plain one-section format so the minus sign shows.
    */
-  labelNumFmts?: Array<{ idx: number; fmt: string }>;
+  labelNumFmts?: Array<PointLabel>;
+  /** Where this series' value labels sit (a line or area chart's labels go above the points unless this says otherwise). */
+  labelPos?: string;
 };
 
 type Common = {
@@ -177,6 +179,14 @@ const NA_AS_BLANK =
   '<c:extLst><c:ext uri="{56B9EC1D-385E-4148-901F-78D8002777C0}" xmlns:c16r3="http://schemas.microsoft.com/office/drawing/2017/03/chart">' +
   '<c16r3:dataDisplayOptions16><c16r3:dispNaAsBlank val="1"/></c16r3:dataDisplayOptions16></c:ext></c:extLst>';
 
+/** One point's own label: its format and, optionally, its position and whether it takes its cell's format. */
+type PointLabel = { idx: number; fmt: string; pos?: string; linked?: boolean };
+
+/** A data label's text never wraps: a narrow slot would break "52,88,344.00" or a name over several lines. */
+function labelTextProps(size: number, color: string, bold = false): string {
+  return textProps(size, color, bold).replace('<a:bodyPr/>', '<a:bodyPr wrap="none"/>');
+}
+
 function textProps(size: number, color: string, bold = false): string {
   return `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${size}" b="${bold ? 1 : 0}">${solid(color)}<a:latin typeface="${FONT}"/><a:cs typeface="${FONT}"/></a:defRPr></a:pPr><a:endParaRPr lang="en-IN"/></a:p></c:txPr>`;
 }
@@ -195,12 +205,12 @@ function legend(show: boolean, pos: 'b' | 'r' = 'b'): string {
 
 /** The body shared by a series' labels and a single point's label: format, look, position and what to show. */
 function labelBody(fmt: string, pos?: string, linked = false): string {
-  return `<c:numFmt formatCode="${escapeXml(fmt)}" sourceLinked="${linked ? 1 : 0}"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${textProps(800, INK)}${pos ? `<c:dLblPos val="${pos}"/>` : ''}<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>`;
+  return `<c:numFmt formatCode="${escapeXml(fmt)}" sourceLinked="${linked ? 1 : 0}"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${labelTextProps(800, INK)}${pos ? `<c:dLblPos val="${pos}"/>` : ''}<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>`;
 }
 
 /** Value labels on each point, in the chart's number format, with any per-point formats first (the schema wants `c:dLbl` before the rest). */
-function valueLabels(fmt: string, pos?: string, pointFmts: Array<{ idx: number; fmt: string }> = [], linked = false): string {
-  const one = pointFmts.map((p) => `<c:dLbl><c:idx val="${p.idx}"/>${labelBody(p.fmt, pos)}</c:dLbl>`).join('');
+function valueLabels(fmt: string, pos?: string, pointFmts: PointLabel[] = [], linked = false): string {
+  const one = pointFmts.map((p) => `<c:dLbl><c:idx val="${p.idx}"/>${labelBody(p.fmt, p.pos ?? pos, p.linked ?? false)}</c:dLbl>`).join('');
   return `<c:dLbls>${one}${labelBody(fmt, pos, linked)}</c:dLbls>`;
 }
 
@@ -232,12 +242,7 @@ function axes(opts: { horizontal: boolean; fmt: string; topDown?: boolean; layer
  * blanks are gaps, and draws nothing when they are spanned. Excel joins a line across #N/A either
  * way, so the picked layer looks the same.
  */
-function chartSpace(
-  titleText: string,
-  plot: string,
-  showLegend: boolean,
-  spec: Pick<Common, 'titleRef' | 'legendPos' | 'frameless' | 'layer'> & { blanks?: 'gap' | 'span' },
-): string {
+function chartSpace(titleText: string, plot: string, showLegend: boolean, spec: Pick<Common, 'titleRef' | 'legendPos' | 'frameless' | 'layer'> & { blanks?: 'gap' | 'span' }): string {
   const { titleRef, legendPos, frameless, layer } = spec;
   const head = layer ? '<c:autoTitleDeleted val="1"/>' : titleRef ? titleFromCell(titleRef, titleText) : title(titleText);
   return (
@@ -245,9 +250,7 @@ function chartSpace(
     '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
     '<c:lang val="en-IN"/><c:roundedCorners val="0"/>' +
     `<c:chart>${head}<c:plotArea><c:layout/>${plot}${layer ? NO_FILL : ''}</c:plotArea>${layer ? '' : legend(showLegend, legendPos)}<c:plotVisOnly val="0"/><c:dispBlanksAs val="${spec.blanks ?? 'gap'}"/>${layer ? NA_AS_BLANK : ''}</c:chart>` +
-    (layer
-      ? NO_FILL
-      : `<c:spPr>${solid('FFFFFF')}${frameless ? '<a:ln><a:noFill/></a:ln>' : `<a:ln w="9525">${solid(GRID)}</a:ln>`}</c:spPr>`) +
+    (layer ? NO_FILL : `<c:spPr>${solid('FFFFFF')}${frameless ? '<a:ln><a:noFill/></a:ln>' : `<a:ln w="9525">${solid(GRID)}</a:ln>`}</c:spPr>`) +
     textProps(900, INK) +
     '</c:chartSpace>'
   );
@@ -278,7 +281,7 @@ export function lineChart(spec: LineSpec): string {
       return (
         `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${seriesName(s)}` +
         `<c:spPr><a:ln w="28575" cap="rnd">${solid(c)}<a:round/></a:ln></c:spPr>${marker}${dpts}` +
-        (spec.dataLabels ? valueLabels(fmt, 't', s.labelNumFmts, spec.labelsFromCells) : '') +
+        (spec.dataLabels ? valueLabels(fmt, s.labelPos ?? 't', s.labelNumFmts, spec.labelsFromCells) : '') +
         `<c:cat>${strRef(cat, spec.categories)}</c:cat><c:val>${numRef(rangeRef(s.valuesRef), s.values, fmt)}</c:val><c:smooth val="0"/></c:ser>`
       );
     })
@@ -331,7 +334,7 @@ export function areaChart(spec: AreaSpec): string {
           .map(
             (s, i) =>
               `<c:ser><c:idx val="${n + i}"/><c:order val="${n + i}"/>${seriesName(s)}<c:spPr><a:ln><a:noFill/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>` +
-              valueLabels(fmt, 't', s.labelNumFmts, spec.labelsFromCells) +
+              valueLabels(fmt, s.labelPos ?? 't', s.labelNumFmts, spec.labelsFromCells) +
               `<c:cat>${strRef(cat, spec.categories)}</c:cat><c:val>${numRef(rangeRef(s.valuesRef), s.values, fmt)}</c:val><c:smooth val="0"/></c:ser>`,
           )
           .join('')}<c:marker val="1"/><c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:lineChart>`
@@ -358,11 +361,11 @@ export function pieChart(spec: PieSpec): string {
  * A ring's or a pie's labels: each slice's figure in `fmt` (with `valueLabels`) or its share in
  * `percentFmt`, with the category's name on the line above when `nameLabels` is set.
  */
-function roundLabels(spec: DoughnutSpec, fmt: string, pos: string | undefined, pointFmts: Array<{ idx: number; fmt: string }> = []): string {
+function roundLabels(spec: DoughnutSpec, fmt: string, pos: string | undefined, pointFmts: PointLabel[] = []): string {
   const byValue = !!spec.valueLabels;
   const name = spec.nameLabels ? 1 : 0;
   const body = (code: string) =>
-    `<c:numFmt formatCode="${escapeXml(code)}" sourceLinked="${byValue && spec.labelsFromCells ? 1 : 0}"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${byValue ? textProps(800, INK) : textProps(900, INK, true)}` +
+    `<c:numFmt formatCode="${escapeXml(code)}" sourceLinked="${byValue && spec.labelsFromCells ? 1 : 0}"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${byValue ? labelTextProps(800, INK) : labelTextProps(900, INK, true)}` +
     `${pos ? `<c:dLblPos val="${pos}"/>` : ''}<c:showLegendKey val="0"/><c:showVal val="${byValue ? 1 : 0}"/><c:showCatName val="${name}"/><c:showSerName val="0"/>` +
     `<c:showPercent val="${byValue ? 0 : 1}"/><c:showBubbleSize val="0"/>${name ? '<c:separator>\n</c:separator>' : ''}`;
   const one = byValue ? pointFmts.map((p) => `<c:dLbl><c:idx val="${p.idx}"/>${body(p.fmt)}</c:dLbl>`).join('') : '';
@@ -508,7 +511,7 @@ export function switchCharts(spec: SwitchSpec): SwitchLayer[] {
     } else if (type === 'Line') {
       xml = lineChart({ ...common, dataLabels: true, series });
     } else {
-      xml = areaChart({ ...common, dataLabels: true, labelLine: true, series: series.map((s) => ({ ...s, alpha: single ? 85 : 60 })) });
+      xml = areaChart({ ...common, dataLabels: true, labelLine: true, series: series.map((s) => ({ ...s, alpha: single ? 55 : 45 })) });
     }
     return { types: [type], round, xml };
   });
