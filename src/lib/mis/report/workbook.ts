@@ -386,19 +386,23 @@ function cardBar(ws: ExcelJS.Worksheet, o: { row: number; c1: number; c2: number
   label.alignment = { vertical: 'middle', horizontal: 'right', shrinkToFit: true };
   // The picker: every cell of a merged picker gets the button's outline, since the programs draw only its outer edges.
   for (let c = pickCol; c <= c2; c++) ws.getCell(row, c).border = PICKER_BORDER;
-  if (c2 > pickCol) ws.mergeCells(row, pickCol, row, c2);
   typeDropdown(ws.getCell(row, pickCol), o.type);
+  if (c2 > pickCol) ws.mergeCells(row, pickCol, row, c2);
   return title;
 }
 
 /**
- * On a section sheet each chart starts right after its own table's last column (owner, 2 Dec 2026:
- * "place them closer"), a little way in, and is five columns wide. It starts one row below the
- * view's heading, which holds the chart's "Chart type" dropdown at the chart's left edge. The
- * chart's figures sit in hidden columns from R (three per view), and its switch helpers after them.
+ * A section sheet's layout (owner, 3 Dec 2026, option 13A): every view's table on the left, all of one
+ * width (`writeTable`), and its chart on the right in a card of `SHEET_CARD` columns that starts in
+ * the same column for every view, after a narrow gap. The card's title bar sits on the view's heading
+ * row and holds the Chart type picker (`cardBar`); the chart starts on the row below, the table's
+ * head row. The ring takes the card's first three columns and the cell legend the last two (the
+ * legend's names, then its figures, whose column the picker shares). The chart's figures sit in
+ * hidden columns from R (three per view), and its switch helpers after them.
  */
-const SHEET_CHART_COLS = 5;
-const SHEET_CHART_GAP_PX = 18;
+const SHEET_CARD = [11, 11, 11, 24, 12];
+/** The first column's width, a figure column's, and the gap between the table and the card. */
+const SHEET_WIDTHS = { first: 34, figure: 16, gap: 2.5 };
 /** The shortest a chart on a section sheet may be; a longer table makes its chart as tall as itself (owner, 3 Dec 2026: no big gaps between tables). */
 const SHEET_CHART_ROWS = 10;
 const SHEET_DATA = 18;
