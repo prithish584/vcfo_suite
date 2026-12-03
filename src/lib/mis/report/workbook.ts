@@ -4,12 +4,14 @@ import ExcelJS from 'exceljs';
 import { exact, hours, monthLabel, monthLong, pct } from '../format';
 import { paise, type MisSnapshot, type SalarySplit } from '../model';
 import { sectionModel, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
-import { chartKindFor, DEFAULT_VIEWS, SECTION_KEYS, SECTION_TITLES, VIEW_OPTIONS, type MisCharts, type MisSectionKey, type MisViews } from '../views';
+import { orgPnl } from '../sections';
+import { DEFAULT_VIEWS, SECTION_KEYS, SECTION_TITLES, VIEW_OPTIONS, type MisCharts, type MisSectionKey, type MisViews } from '../views';
 import { salariesTable } from '../xlsx';
 import { REPORT, REPORT_SERIES, seriesColour } from './brand';
 import { resolveCalc } from './calc';
-import { barChart, colLetter, doughnutChart, lineChart, type CellRange } from './charts';
+import { colLetter, switchCharts, type SwitchLayer, type SwitchType } from './charts';
 import { addCharts, type Anchor, type ChartPlacement, type ImagePlacement } from './inject';
+import { absRef, switchedValues, typeDropdown, writeSwitchHelpers, type RoundSource } from './switch';
 
 /**
  * MIS — the Excel report, laid out as the one-page PDF (owner, 2 Dec 2026). The first sheet, "MIS",
@@ -110,9 +112,9 @@ const GRID = misGrid();
 const LAST = GRID.last;
 /** First hidden column of the views' figures. Each section has `SEC_W` columns of them. */
 const DATA = LAST + 3;
-const SEC_W = 50;
+const SEC_W = 160;
 /** Within a section's data: four views of `VIEW_W` columns, then the switched chart data. */
-const VIEW_W = 11;
+const VIEW_W = 14;
 const SWITCH = 4 * VIEW_W;
 
 /** The MIS sheet's rows, top to bottom; the tables, the notes and the footer follow the longest table. */
@@ -294,73 +296,362 @@ function writeTable(ws: ExcelJS.Worksheet, row: number, col: number, m: SectionM
 
 /**
  * On a section sheet each chart starts right after its own table's last column (owner, 2 Dec 2026:
- * "place them closer"), a little way in, and is five columns wide. The chart's figures sit in hidden
- * columns from R.
+ * "place them closer"), a little way in, and is five columns wide. It starts one row below the
+ * view's heading, which holds the chart's "Chart type" dropdown at the chart's left edge. The
+ * chart's figures sit in hidden columns from R (three per view), and its switch helpers after them.
  */
 const SHEET_CHART_COLS = 5;
 const SHEET_CHART_GAP_PX = 18;
-const SHEET_CHART_ROWS = 15;
+/** The shortest a chart on a section sheet may be; a longer table makes its chart as tall as itself (owner, 3 Dec 2026: no big gaps between tables). */
+const SHEET_CHART_ROWS = 10;
 const SHEET_DATA = 18;
+/** The first hidden column of the switch helpers: after the four views' three columns of figures. */
+const SHEET_HELPERS = SHEET_DATA + 4 * 3;
 /** The Organisation sheet opens with Monthly vs YTD (owner, 2 Dec 2026); the other sheets keep the menu's order. */
 const SHEET_ORDER: Partial<Record<MisSectionKey, string[]>> = { org: ['mvy', 'composition', 'cost', 'contribution'] };
 
+/** The "Chart type" a view's chart opens in: the type the export was asked for, and Column for the paired Monthly vs YTD bars. */
+function switchTypeOf(m: SectionModel): SwitchType {
+  const kind = m.chart.kind;
+  return kind === 'pair' ? 'Column' : kind === 'donut' ? 'Donut' : kind === 'line' ? 'Line' : 'Bar';
+}
+
+/** A section sheet's switchable chart: its stacked layers, the helper columns it took, and the heading's switched ending. */
+type SheetChart = {
+  layers: SwitchLayer[];
+  width: number;
+  /** What the view's heading gets after its text, as a formula and as the text it gives for the picked type. */
+  suffix: { formula: string; text: string };
+  /**
+   * True when every layer, not only Donut and Pie, keeps the left part of the box beside the cell
+   * legend: Monthly vs YTD, whose legend names its two series for every type.
+   */
+  legendAlways: boolean;
+};
+
+/** Where a section sheet's cell legend goes: its name column (the figure column follows it) and the rows it may take. */
+type SheetLegend = { col: number; firstRow: number; lastRow: number };
+
+/** The slices a view's Donut and Pie draw instead of its own points (the profit walk: how revenue and other income were used). */
+type SheetSlices = Array<{ label: string; value: number; tone: number }>;
+/** The bars a view's Bar and Column draw instead of its own points (the profit walk: each step's own signed amount). */
+type SheetBars = Array<{ label: string; value: number }>;
+
 /**
  * Writes a view's chart figures into three hidden columns of its section sheet, starting at `col`
- * (row 2 the names, then one row per point), and returns the chart that plots them. The chart is
- * in the model's type (the type chosen in the app when it suits the view, else the view's natural
- * type); the paired Monthly vs YTD view is drawn as two bars per item.
+ * (row 2 the names, then one row per point), then the chart's switch helpers from `sw.helperCol`
+ * (`./switch.ts`), and returns the layers of the switchable chart that plots them, opening in
+ * `sw.chosen`. `m` is the view as the export draws it; `src` is the same view with figures that keep
+ * every item (a donut's own figures leave out what is not above zero; its Donut and Pie layers drop
+ * those by formula instead). The paired Monthly vs YTD view has two series: the month and the YTD
+ * average, of which Pie draws the month only. `sw.slices`, when given, are what Donut and Pie draw
+ * instead of the view's points, and `sw.bars` what Bar and Column draw; each is written into two
+ * hidden columns before the helpers.
+ *
+ * It also writes the cell legend beside the Donut and Pie layers (owner, 3 Dec 2026: the slices show
+ * only their share, so the names and figures sit in cells): each slice's name in its colour and its
+ * share of the slices drawn (a margin's own value), by formulas that show only while Donut or Pie is
+ * picked. Monthly vs YTD's legend names the rings with each item's two figures, and for the other
+ * four types names its two series in their colours.
  */
-function sectionSheetChart(sh: ExcelJS.Worksheet, sheet: string, m: SectionModel, col: number): string | null {
-  const c = m.chart;
+function sectionSheetChart(
+  sh: ExcelJS.Worksheet,
+  sheet: string,
+  m: SectionModel,
+  src: SectionModel,
+  col: number,
+  sw: { typeCell: string; chosen: SwitchType; helperCol: number; legend: SheetLegend; slices?: SheetSlices | null; bars?: SheetBars | null },
+): SheetChart | null {
+  const c = src.chart;
   const title = chartTitleOf(m);
-  const numFmt = moneyFormat(0);
-  const range = (k: number, n: number): CellRange => ({ sheet, col: col + k, firstRow: 3, lastRow: 2 + Math.max(n, 1) });
+  let labels: string[];
+  let values: number[][];
+  let series: Array<{ name: string; nameCell?: { sheet: string; col: number; row: number }; color: string }>;
+  let pointColors: string[];
+  let margin = false;
   if (c.kind === 'pair') {
     if (!c.items.length) return null;
     sh.getCell(2, col).value = m.viewLabel;
     sh.getCell(2, col + 1).value = c.aLabel;
     sh.getCell(2, col + 2).value = 'YTD avg';
-    c.items.forEach((it, i) => {
-      sh.getCell(3 + i, col).value = it.label;
-      sh.getCell(3 + i, col + 1).value = paise(it.a);
-      sh.getCell(3 + i, col + 2).value = paise(it.b);
-    });
-    const n = c.items.length;
-    return barChart({
-      title,
-      categories: c.items.map((i) => i.label),
-      categoriesRef: range(0, n),
-      numFmt,
-      dir: 'bar',
-      topDown: true,
-      dataLabels: true,
-      legend: true,
-      series: [
-        { name: c.aLabel, nameCell: { sheet, col: col + 1, row: 2 }, values: c.items.map((i) => paise(i.a)), valuesRef: range(1, n), color: REPORT_SERIES[1] },
-        { name: 'YTD avg', nameCell: { sheet, col: col + 2, row: 2 }, values: c.items.map((i) => paise(i.b)), valuesRef: range(2, n), color: REPORT_SERIES[2] },
-      ],
-    });
+    labels = c.items.map((i) => i.label);
+    values = [c.items.map((i) => paise(i.a)), c.items.map((i) => paise(i.b))];
+    series = [
+      { name: c.aLabel, nameCell: { sheet, col: col + 1, row: 2 }, color: REPORT_SERIES[1] },
+      { name: 'YTD avg', nameCell: { sheet, col: col + 2, row: 2 }, color: REPORT_SERIES[2] },
+    ];
+    pointColors = labels.map((_, i) => seriesColour(i));
+  } else {
+    const pts = chartPoints(src);
+    if (!pts.length) return null;
+    sh.getCell(2, col).value = m.viewLabel;
+    sh.getCell(2, col + 1).value = title;
+    labels = pts.map((p) => p.label);
+    values = [pts.map((p) => paise(p.value))];
+    series = [{ name: m.viewLabel, color: REPORT.navyMid }];
+    pointColors = pts.map((p) => seriesColour(p.tone));
+    margin = c.format === 'pct';
   }
-  const pts = chartPoints(m);
-  if (!pts.length) return null;
-  sh.getCell(2, col).value = m.viewLabel;
-  sh.getCell(2, col + 1).value = title;
-  pts.forEach((p, i) => {
-    sh.getCell(3 + i, col).value = p.label;
-    sh.getCell(3 + i, col + 1).value = paise(p.value);
+  labels.forEach((label, i) => {
+    sh.getCell(3 + i, col).value = label;
+    values.forEach((vs, k) => (sh.getCell(3 + i, col + 1 + k).value = vs[i]));
   });
-  const common = { title, categories: pts.map((p) => p.label), categoriesRef: range(0, pts.length), numFmt };
-  const series = { name: m.viewLabel, values: pts.map((p) => paise(p.value)), valuesRef: range(1, pts.length) };
-  const colours = pts.map((p) => seriesColour(p.tone));
-  const kind = c.kind;
-  // A margin donut is labelled with each margin; any other donut with each slice's share.
-  if (kind === 'donut')
-    return c.kind === 'donut' && c.format === 'pct'
-      ? doughnutChart({ ...common, numFmt: MARGIN_FMT, series: [series], colors: colours, valueLabels: true })
-      : doughnutChart({ ...common, series: [series], colors: colours, valueLabels: false, percentLabels: true });
-  if (kind === 'line') return lineChart({ ...common, series: [{ ...series, color: REPORT.navyMid }], dataLabels: true, legend: false });
-  return barChart({ ...common, dir: 'bar', topDown: true, series: [{ ...series, color: REPORT_SERIES[1], points: colours.map((fill, idx) => ({ idx, fill })) }], dataLabels: true, legend: false });
+  const n = labels.length;
+  const t = sw.typeCell;
+  const fmtOf = (v: number) => (margin ? MARGIN_FMT : moneyFormat(v));
+
+  // The slices Donut and Pie draw: the view's own first series, or the slices given (written here).
+  const own = { labels, values: values[0], colours: pointColors, labelCells: labels.map((_, i) => absRef(3 + i, col)), valueCells: labels.map((_, i) => absRef(3 + i, col + 1)) };
+  let at = sw.helperCol;
+  let slices = own;
+  if (sw.slices?.length) {
+    const given = sw.slices;
+    sh.getCell(2, at).value = 'How revenue and other income were used';
+    sh.getCell(2, at + 1).value = 'Amount';
+    given.forEach((x, i) => {
+      sh.getCell(3 + i, at).value = x.label;
+      sh.getCell(3 + i, at + 1).value = paise(x.value);
+    });
+    slices = {
+      labels: given.map((x) => x.label),
+      values: given.map((x) => paise(x.value)),
+      colours: given.map((x) => seriesColour(x.tone)),
+      labelCells: given.map((_, i) => absRef(3 + i, at)),
+      valueCells: given.map((_, i) => absRef(3 + i, at + 1)),
+    };
+    at += 2;
+  }
+  const roundSource: RoundSource | undefined =
+    slices === own ? undefined : { labelCells: slices.labelCells, valueCells: [slices.valueCells], cached: { labels: slices.labels, values: [slices.values] }, formats: [slices.values.map(fmtOf)] };
+  // The bars Bar and Column draw, signed, when they are not the view's own points (written here).
+  let bars: { labels: string[]; values: number[]; labelCells: string[]; valueCells: string[] } | null = null;
+  if (sw.bars?.length) {
+    const given = sw.bars;
+    sh.getCell(2, at).value = 'Each step';
+    sh.getCell(2, at + 1).value = 'Amount';
+    given.forEach((x, i) => {
+      sh.getCell(3 + i, at).value = x.label;
+      sh.getCell(3 + i, at + 1).value = paise(x.value);
+    });
+    bars = {
+      labels: given.map((x) => x.label),
+      values: given.map((x) => paise(x.value)),
+      labelCells: given.map((_, i) => absRef(3 + i, at)),
+      valueCells: given.map((_, i) => absRef(3 + i, at + 1)),
+    };
+    at += 2;
+  }
+  const barSource: RoundSource | undefined = bars
+    ? { labelCells: bars.labelCells, valueCells: [bars.valueCells], cached: { labels: bars.labels, values: [bars.values] }, formats: [bars.values.map(fmtOf)] }
+    : undefined;
+  const helpers = writeSwitchHelpers(sh, {
+    sheet,
+    typeCell: t,
+    chosen: sw.chosen,
+    labelCells: labels.map((_, i) => absRef(3 + i, col)),
+    valueCells: values.map((_, k) => labels.map((_, i) => absRef(3 + i, col + 1 + k))),
+    cached: { labels, values },
+    at: { col: at, row: 3 },
+    // Each point keeps its own format, so a negative amount's label shows its minus sign.
+    formats: values.map((vs) => vs.map(fmtOf)),
+    roundSource,
+    barSource,
+  });
+  const roundPicked = sw.chosen === 'Donut' || sw.chosen === 'Pie';
+  const barPicked = sw.chosen === 'Bar' || sw.chosen === 'Column';
+  // The figures Bar and Column label: the bar source's signed amounts when there is one.
+  const barValues = bars ? [bars.values] : values;
+  const layers = switchCharts({
+    chosen: sw.chosen,
+    categoriesRef: helpers.categoriesRef,
+    categories: bars && barPicked ? bars.labels : labels,
+    values: switchedValues(sw.chosen, roundSource && roundPicked ? [slices.values] : bars && barPicked ? barValues : values),
+    series: series.map((x, k) => ({ ...x, valuesRef: helpers.valuesRef[k] })),
+    pointColors,
+    numFmt: margin ? MARGIN_FMT : moneyFormat(0),
+    labelsFromCells: true,
+    negativePoints: barValues.map((vs) => vs.flatMap((v, i) => (v < 0 ? [i] : []))),
+    ...(roundSource ? { roundCategories: slices.labels, roundPointColors: slices.colours } : {}),
+    valueLabelsOnSlices: margin,
+    topDown: true,
+  });
+
+  // The cell legend, beside the Donut and Pie layers.
+  const quote = (text: string) => `"${text.replace(/"/g, '""')}"`;
+  const roundWhen = `OR(${t}="Donut",${t}="Pie")`;
+  const L = sw.legend;
+  const room = L.lastRow - L.firstRow + 1;
+  const legendCell = (row: number, figure: boolean, value: ExcelJS.CellValue, colour: string, o: { bold?: boolean; fmt?: string } = {}) => {
+    const x = sh.getCell(row, L.col + (figure ? 1 : 0));
+    x.value = value;
+    x.font = font(8, colour, o.bold);
+    x.alignment = figure ? { vertical: 'middle', horizontal: 'right' } : { vertical: 'middle', horizontal: 'left', indent: 1, shrinkToFit: true };
+    if (o.fmt) x.numFmt = o.fmt;
+  };
+  if (c.kind === 'pair') {
+    // The month's line, the YTD average's line, then per item its name with the month's figure and,
+    // under it, the YTD average's (Donut only): blue for the month and purple for the YTD average,
+    // as the two series are drawn. For Bar, Column, Line and Area only the two series lines show.
+    const [a, b] = values;
+    const aCell = (i: number) => absRef(3 + i, col + 1);
+    const bCell = (i: number) => absRef(3 + i, col + 2);
+    const bRange = `${bCell(0)}:${bCell(n - 1)}`;
+    const items = Math.max(0, Math.min(n, Math.floor((room - 2) / 2)));
+    const first = L.firstRow + Math.max(0, Math.floor((room - 2 - 2 * items) / 2));
+    const outer = b.some((v) => v > 0);
+    const inner = `● Inner ring: ${c.aLabel}`;
+    legendCell(
+      first,
+      false,
+      {
+        formula: `IF(${t}="Donut",${quote(inner)},IF(${t}="Pie",${quote(`● ${c.aLabel}`)},${quote(`■ ${c.aLabel}`)}))`,
+        result: sw.chosen === 'Donut' ? inner : sw.chosen === 'Pie' ? `● ${c.aLabel}` : `■ ${c.aLabel}`,
+      },
+      REPORT_SERIES[1],
+      { bold: true },
+    );
+    legendCell(
+      first + 1,
+      false,
+      {
+        formula: `IF(${t}="Donut",IF(COUNTIF(${bRange},">0")>0,"● Outer ring: YTD avg",""),IF(${t}="Pie","","■ YTD avg"))`,
+        result: sw.chosen === 'Donut' ? (outer ? '● Outer ring: YTD avg' : '') : sw.chosen === 'Pie' ? '' : '■ YTD avg',
+      },
+      REPORT_SERIES[2],
+      { bold: true },
+    );
+    for (let i = 0; i < items; i++) {
+      const r = first + 2 + 2 * i;
+      const label = absRef(3 + i, col);
+      const drawn = sw.chosen === 'Pie' ? a[i] > 0 : sw.chosen === 'Donut' ? a[i] > 0 || b[i] > 0 : false;
+      legendCell(
+        r,
+        false,
+        { formula: `IF(OR(AND(${t}="Pie",${aCell(i)}>0),AND(${t}="Donut",OR(${aCell(i)}>0,${bCell(i)}>0))),"● "&${label},"")`, result: drawn ? `● ${labels[i]}` : '' },
+        pointColors[i],
+        { bold: true },
+      );
+      legendCell(r, true, { formula: `IF(AND(${roundWhen},${aCell(i)}>0),${aCell(i)},"")`, result: (roundPicked && a[i] > 0 ? a[i] : '') as never }, REPORT_SERIES[1], { fmt: moneyFormat(a[i]) });
+      legendCell(r + 1, true, { formula: `IF(AND(${t}="Donut",${bCell(i)}>0),${bCell(i)},"")`, result: (sw.chosen === 'Donut' && b[i] > 0 ? b[i] : '') as never }, REPORT_SERIES[2], {
+        fmt: moneyFormat(b[i]),
+      });
+    }
+  } else {
+    // One row per slice, the rows centred beside the chart. A slice not above zero is not drawn, so
+    // its row stays empty; its colour stays with its position, as the slice's does.
+    const k = Math.min(slices.labels.length, room);
+    const first = L.firstRow + Math.max(0, Math.floor((room - k) / 2));
+    const range = `${slices.valueCells[0]}:${slices.valueCells[slices.valueCells.length - 1]}`;
+    const positives = slices.values.reduce((sum, v) => sum + Math.max(0, v), 0);
+    for (let i = 0; i < k; i++) {
+      const v = slices.valueCells[i];
+      const drawn = roundPicked && slices.values[i] > 0;
+      const shows = (then: string) => `IF(AND(${roundWhen},ISNUMBER(${v})),IF(${v}>0,${then},""),"")`;
+      legendCell(first + i, false, { formula: shows(`"● "&${slices.labelCells[i]}`), result: drawn ? `● ${slices.labels[i]}` : '' }, slices.colours[i], { bold: true });
+      if (margin) legendCell(first + i, true, { formula: shows(v), result: (drawn ? slices.values[i] : '') as never }, REPORT.muted, { fmt: MARGIN_FMT });
+      else legendCell(first + i, true, { formula: shows(`${v}/SUMIF(${range},">0")`), result: (drawn ? slices.values[i] / positives : '') as never }, REPORT.muted, { fmt: '0.00%' });
+    }
+  }
+
+  // The heading says when a picked type leaves something out: Donut and Pie draw only the items
+  // above zero, and Pie draws only the first series (the month, on Monthly vs YTD).
+  const first = `${slices.valueCells[0]}:${slices.valueCells[slices.valueCells.length - 1]}`;
+  const all = `${absRef(3, col + 1)}:${absRef(2 + n, col + values.length)}`;
+  const POSITIVE = ' · positive items only';
+  const positive =
+    values.length > 1
+      ? `IF(OR(AND(${t}="Donut",COUNTIF(${all},"<0")>0),AND(${t}="Pie",COUNTIF(${first},"<0")>0)),${quote(POSITIVE)},"")`
+      : `IF(AND(${roundWhen},COUNTIF(${first},"<0")>0),${quote(POSITIVE)},"")`;
+  const monthOnly = c.kind === 'pair' ? ` · ${c.aLabel} only` : null;
+  const negative = (vs: number[]) => vs.some((v) => v < 0);
+  const dropsNegatives = sw.chosen === 'Donut' ? (roundSource ? negative(slices.values) : values.some(negative)) : sw.chosen === 'Pie' ? negative(slices.values) : false;
+  return {
+    layers,
+    width: at - sw.helperCol + helpers.width,
+    suffix: {
+      formula: monthOnly ? `IF(${t}="Pie",${quote(monthOnly)},"")&${positive}` : positive,
+      text: `${monthOnly && sw.chosen === 'Pie' ? monthOnly : ''}${dropsNegatives ? POSITIVE : ''}`,
+    },
+    legendAlways: c.kind === 'pair',
+  };
 }
+
+/**
+ * What a view's chart on an MIS card plots: one label and figure per point (margins as 67.97), and
+ * for the paired Monthly vs YTD view a second series, the YTD average. A view drawn as a donut plots
+ * the same view's bar figures instead, which keep the items that are not above zero.
+ *
+ * Every chart offers all six types, Donut, Pie, Bar, Column, Line and Area (owner, 3 Dec 2026), and
+ * each MIS card's chart is one stack of six layers per view. The awkward cases:
+ * - Figures that can be below zero (the profit walk, EBITDA by client or service line, any view):
+ *   Donut and Pie draw only the items above zero (`./switch.ts`), never absolute values, and the
+ *   title above the chart adds " · positive items only" while Donut or Pie is picked on such a view.
+ *   Bar, Column, Line and Area draw the signed figures, each label in the format `moneyFormat` gives
+ *   its own size and sign, so a negative keeps its minus sign.
+ * - The profit walk's Donut and Pie show how revenue and other income were used (`uses`): direct
+ *   costs, overheads, depreciation and interest, tax and PAT. A loss leaves PAT out, and the title
+ *   says so as above. Slicing the walk's running totals would mean nothing.
+ * - Monthly vs YTD: Donut draws two rings (the month inside, the YTD average outside, named in a key
+ *   under the chart), Pie the month only (the title adds " · Nov-26 only"), and Bar, Column, Line and
+ *   Area both series.
+ * - Margins: Donut and Pie slices are sized by the margins and labelled with each margin, not a share;
+ *   Line and Area show the margins as percentages.
+ */
+type CardPlot = {
+  labels: string[];
+  a: number[];
+  b: number[] | null;
+  aLabel: string;
+  margin: boolean;
+  colours: string[];
+  /** The profit walk's uses of revenue, which its Donut and Pie draw instead of the walk. */
+  uses: { labels: string[]; values: number[] } | null;
+  /** The profit walk's own signed step amounts, which its Bar and Column draw; `a` is its running total. */
+  steps: number[] | null;
+};
+
+/** The walk's step names written out, as the P&L table writes them. */
+const USE_NAMES: Record<string, string> = { Direct: 'Direct costs', 'Dep + Int': 'Depreciation + Interest' };
+
+function cardPlot(s: MisSnapshot, key: MisSectionKey, view: string, m: SectionModel): CardPlot {
+  const src = m.chart.kind === 'donut' ? sectionModel(s, key, view, 'bar') : m;
+  const c = src.chart;
+  if (src.empty) return { labels: [], a: [], b: null, aLabel: m.viewLabel, margin: false, colours: [], uses: null, steps: null };
+  if (c.kind === 'pair')
+    return {
+      labels: c.items.map((i) => i.label),
+      a: c.items.map((i) => paise(i.a)),
+      b: c.items.map((i) => paise(i.b)),
+      aLabel: c.aLabel,
+      margin: false,
+      colours: c.items.map((_, i) => seriesColour(i)),
+      uses: null,
+      steps: null,
+    };
+  // The walk, as its natural line: Line and Area draw its running total, Bar and Column each step's
+  // own signed amount, and Donut and Pie every step that took something away, then what was left (PAT).
+  const line = sectionModel(s, key, view, 'line');
+  const walk = line.chart;
+  const steps = walk.kind === 'line' && !walk.plain ? walk.steps : null;
+  const pts = chartPoints(steps ? line : src);
+  const last = steps?.[steps.length - 1];
+  const named = (label: string) => USE_NAMES[label] ?? label;
+  const uses =
+    steps && last ? [...steps.filter((st) => st.kind !== 'total' && st.value < 0).map((st) => ({ label: named(st.label), value: -st.value })), { label: last.label, value: last.value }] : null;
+  return {
+    labels: pts.map((p) => p.label),
+    a: pts.map((p) => paise(p.value)),
+    b: null,
+    aLabel: m.viewLabel,
+    margin: (c.kind === 'bar' || c.kind === 'line') && c.format === 'pct',
+    colours: pts.map((p) => seriesColour(p.tone)),
+    uses: uses ? { labels: uses.map((u) => u.label), values: uses.map((u) => paise(u.value)) } : null,
+    steps: steps ? steps.map((st) => paise(st.value)) : null,
+  };
+}
+
+/** What a view's Donut and Pie draw on an MIS card: the walk's uses of revenue, or the view's own points. */
+const roundOf = (p: CardPlot) => p.uses ?? { labels: p.labels, values: p.a };
 
 /** Reads a logo for the header; a missing file leaves the logo out rather than failing the export. */
 function logoPng(...parts: string[]): Uint8Array | null {
@@ -387,6 +678,22 @@ function linesOf(m: SectionModel): Array<{ cells: string[]; kind: string }> {
 function spread(cells: string[]): string[] {
   if (cells.length >= BLOCK || cells.length < 2) return cells;
   return [cells[0], ...Array<string>(BLOCK - cells.length).fill(''), ...cells.slice(1)];
+}
+
+/**
+ * A view's rows stretched to `length` rows with its total on the last one (owner, 3 Dec 2026: the
+ * totals of the three tables side by side sit on one line, and a shorter table keeps its ruled rows
+ * empty above its total instead of ending early). The trailing total rows move to the end; blank
+ * rows fill the gap between the body and them. A view with no total simply ends in blank rows.
+ */
+function paddedLines(m: SectionModel, length: number): Array<{ cells: string[]; kind: string }> {
+  const lines = linesOf(m);
+  let cut = lines.length;
+  while (cut > 0 && lines[cut - 1].kind === 'total') cut--;
+  const body = lines.slice(0, cut);
+  const tail = lines.slice(cut);
+  const blank = Array.from({ length: Math.max(0, length - body.length - tail.length) }, () => ({ cells: [] as string[], kind: '' }));
+  return [...body, ...blank, ...tail];
 }
 
 /** A view's head on the MIS sheet, spread like its rows. */
@@ -421,11 +728,11 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       0,
       options.findIndex((o) => o.key === views[key]),
     );
-    const maxRows = Math.max(1, ...all.map((m) => linesOf(m).length));
-    const maxPts = Math.max(1, ...all.map((m) => chartPoints(m).length));
-    return { key, options, all, cur, maxRows, maxPts };
+    return { key, options, all, cur };
   });
-  const cardEnd = HEAD_ROW + Math.max(...sections.map((x) => x.maxRows)) + 1;
+  // One table length for all three sections and all their views, so every total sits on the same row.
+  const maxRows = Math.max(1, ...sections.flatMap((x) => x.all.map((m) => linesOf(m).length)));
+  const cardEnd = HEAD_ROW + maxRows + 1;
   const NOTES = cardEnd + 2;
   const TAG = NOTES + 1;
   const FOOT = NOTES + 6;
@@ -557,14 +864,16 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   // The three sections, side by side, each a white card under its navy band.
   const charts: ChartPlacement[] = [];
   const ref = (r: number, c: number) => `$${colLetter(c)}$${r}`;
-  const sheetRef = (r: number, c: number) => `'${MIS}'!${ref(r, c)}`;
 
-  sections.forEach(({ key, options, all, cur, maxRows, maxPts }, b) => {
+  sections.forEach(({ key, options, all, cur }, b) => {
     const { pad, table, end } = blocks[b];
     const t0 = table[0];
     const t1 = table[BLOCK - 1];
     const base = DATA + b * SEC_W;
     box(ROW.view, pad, cardEnd, end, REPORT.card);
+    // What each view's chart plots (`cardPlot`), and how many points the longest view has.
+    const plots = options.map((o, v) => cardPlot(s, key, o.key, all[v]));
+    const n = Math.max(1, ...plots.map((p) => Math.max(p.labels.length, roundOf(p).labels.length)));
 
     // The figures of all four views, in hidden columns: row 1 the titles, row 2 the head, then rows.
     all.forEach((m, v) => {
@@ -573,15 +882,25 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       ws.getCell(1, vc + 8).value = chartTitleOf(m);
       const head = headOf(m);
       for (let i = 0; i < BLOCK; i++) ws.getCell(2, vc + i).value = head[i] ?? '';
-      const lines = linesOf(m);
+      const lines = paddedLines(m, maxRows);
       for (let r = 0; r < maxRows; r++) {
         for (let i = 0; i < BLOCK; i++) ws.getCell(3 + r, vc + i).value = lines[r]?.cells[i] ?? '';
         ws.getCell(3 + r, vc + 7).value = lines[r]?.kind ?? '';
       }
-      const pts = chartPoints(m);
-      for (let i = 0; i < maxPts; i++) {
-        ws.getCell(3 + i, vc + 8).value = pts[i]?.label ?? '';
-        ws.getCell(3 + i, vc + 9).value = pts[i] ? paise(pts[i].value) : { error: '#N/A' };
+      // The chart's labels and figures: the month (or the only series), then the YTD average.
+      const p = plots[v];
+      for (let i = 0; i < n; i++) {
+        ws.getCell(3 + i, vc + 8).value = p.labels[i] ?? '';
+        ws.getCell(3 + i, vc + 9).value = p.a[i] ?? { error: '#N/A' };
+        ws.getCell(3 + i, vc + 10).value = p.b?.[i] ?? { error: '#N/A' };
+      }
+      // What its Donut and Pie draw (the walk's uses of revenue, or its own points), and the walk's own
+      // signed steps, which its Bar and Column draw.
+      const r = roundOf(p);
+      for (let i = 0; i < n; i++) {
+        ws.getCell(3 + i, vc + 11).value = r.labels[i] ?? '';
+        ws.getCell(3 + i, vc + 12).value = r.values[i] ?? { error: '#N/A' };
+        ws.getCell(3 + i, vc + 13).value = p.steps?.[i] ?? { error: '#N/A' };
       }
     });
     // The view's labels for the dropdown, and which one is picked.
@@ -596,12 +915,15 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       formula: `CHOOSE(${idx},${[0, 1, 2, 3].map((v) => ref(r, base + v * VIEW_W + offset)).join(',')})${text ? '&""' : ''}`,
       result: result as never,
     });
-    // The switched chart data (labels, values) and title, which the chart plots.
-    const curPts = chartPoints(all[cur]);
+    // The switched chart data (labels, the month or only series, the YTD average) and title.
+    const now = plots[cur];
     ws.getCell(1, sw).value = pick(1, 8, chartTitleOf(all[cur]));
-    for (let i = 0; i < maxPts; i++) {
-      ws.getCell(3 + i, sw).value = pick(3 + i, 8, curPts[i]?.label ?? '');
-      ws.getCell(3 + i, sw + 1).value = pick(3 + i, 9, curPts[i] ? paise(curPts[i].value) : { error: '#N/A' }, false);
+    for (let i = 0; i < n; i++) {
+      ws.getCell(3 + i, sw).value = pick(3 + i, 8, now.labels[i] ?? '');
+      ws.getCell(3 + i, sw + 1).value = pick(3 + i, 9, now.a[i] ?? { error: '#N/A' }, false);
+      ws.getCell(3 + i, sw + 2).value = pick(3 + i, 10, now.b?.[i] ?? { error: '#N/A' }, false);
+      ws.getCell(3 + i, sw + 6).value = pick(3 + i, 11, roundOf(now).labels[i] ?? '');
+      ws.getCell(3 + i, sw + 7).value = pick(3 + i, 12, roundOf(now).values[i] ?? { error: '#N/A' }, false);
     }
 
     // The band: an orange icon cell, then the section's name in white on navy over an orange rule.
@@ -631,28 +953,204 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       promptTitle: 'Chart view',
       prompt: 'Click the arrow to pick another view. The chart and the table below follow it.',
     };
-    put(ROW.view, table[4], t1, 'Chart type: right-click the chart', { size: 7.5, color: REPORT.muted, right: true });
+    // The "Chart type" box beside the view's box (owner, 3 Dec 2026), where the hint "right-click the
+    // chart" was: it opens in the type the export was asked for and redraws the chart as a Donut, Pie,
+    // Bar, Column, Line or Area. The chart type and the chart view combine: the view picks the
+    // figures, the type the drawing. Both boxes stay editable on the protected sheet.
+    put(ROW.view, table[4], table[4], 'Chart type', { size: 9, bold: true, color: REPORT.muted });
+    const type = switchTypeOf(all[cur]);
+    const typeBox = put(ROW.view, table[5], t1, type);
+    typeDropdown(typeBox, type);
+    for (let c = table[5]; c <= t1; c++) ws.getCell(ROW.view, c).border = { top: thin(REPORT.muted), bottom: thin(REPORT.muted), left: thin(REPORT.muted), right: thin(REPORT.muted) };
+    dd.protection = { locked: false };
+    typeBox.protection = { locked: false };
+    const T = ref(ROW.view, table[5]);
 
-    // The chart, in the type chosen in the app.
-    const cats: CellRange = { sheet: MIS, col: sw, firstRow: 3, lastRow: 2 + maxPts };
-    const vals: CellRange = { sheet: MIS, col: sw + 1, firstRow: 3, lastRow: 2 + maxPts };
-    const kind = chartKindFor(key, views[key], chosen[key]);
-    const curChart = all[cur].chart;
-    const labels = Array.from({ length: maxPts }, (_, i) => curPts[i]?.label ?? '');
-    const values = Array.from({ length: maxPts }, (_, i) => (curPts[i] ? paise(curPts[i].value) : null));
-    const colours = Array.from({ length: maxPts }, (_, i) => seriesColour(curPts[i]?.tone ?? i));
-    const numFmt = moneyFormat(0);
-    const common = { title: chartTitleOf(all[cur]), titleRef: sheetRef(1, sw), categories: labels, categoriesRef: cats, numFmt, frameless: true };
-    const series = { name: all[cur].viewLabel, values, valuesRef: vals };
-    const xml =
-      kind === 'donut'
-        ? curChart.kind === 'donut' && curChart.format === 'pct'
-          ? doughnutChart({ ...common, numFmt: MARGIN_FMT, series: [series], colors: colours, valueLabels: true, legendPos: 'r' })
-          : doughnutChart({ ...common, series: [series], colors: colours, valueLabels: false, percentLabels: true, legendPos: 'r' })
-        : kind === 'line'
-          ? lineChart({ ...common, series: [{ ...series, color: REPORT.navyMid }], dataLabels: true, legend: false })
-          : barChart({ ...common, dir: 'bar', topDown: true, series: [{ ...series, color: REPORT_SERIES[1], points: colours.map((fill, idx) => ({ idx, fill })) }], dataLabels: true, legend: false });
-    charts.push({ sheet: MIS, name: SECTION_TITLES[key], from: { col: t0 - 1, row: ROW.chart - 1 }, to: { col: t1, row: ROW.chart - 1 + CHART_ROWS }, xml });
+    // Which kind of view is on screen: 1 an amount view, 2 a margin view, 3 the paired Monthly vs YTD.
+    const kindOf = (v: number) => (plots[v].b ? 3 : plots[v].margin ? 2 : 1);
+    const flag = ref(1, sw + 4);
+    ws.getCell(1, sw + 4).value = { formula: `CHOOSE(${idx},${options.map((_, v) => kindOf(v)).join(',')})`, result: kindOf(cur) };
+    const pair = plots.find((p) => p.b) ?? null;
+    const rowsOf = (c: number) => `${ref(3, c)}:${ref(2 + n, c)}`;
+    const quote = (text: string) => `"${text.replace(/"/g, '""')}"`;
+    const below = (xs: number[] | null | undefined) => (xs ?? []).some((x) => x < 0);
+    /** Per view, whether Donut and Pie leave an item out: one below zero among what they draw (`cardPlot`). */
+    const dropsPie = plots.map((p) => below(roundOf(p).values));
+    const dropsDonut = plots.map((p, v) => dropsPie[v] || (!p.uses && below(p.b)));
+    const choose = (flags: boolean[]) => `CHOOSE(${idx},${flags.map((f) => (f ? 'TRUE' : 'FALSE')).join(',')})`;
+
+    // The chart's title sits in a cell above the chart and says what the picked type leaves out:
+    // Donut and Pie draw only the items above zero, and Pie only the month of Monthly vs YTD.
+    const POSITIVE = ' · positive items only';
+    const positive = `IF(OR(AND(${T}="Donut",${choose(dropsDonut)}),AND(${T}="Pie",${choose(dropsPie)})),${quote(POSITIVE)},"")`;
+    const monthOnly = pair ? ` · ${pair.aLabel} only` : '';
+    const suffix = pair ? `IF(AND(${T}="Pie",${flag}=3),${quote(monthOnly)},"")&${positive}` : positive;
+    const drops = (type === 'Donut' && dropsDonut[cur]) || (type === 'Pie' && dropsPie[cur]);
+    const titleText = `${chartTitleOf(all[cur])}${type === 'Pie' && now.b ? monthOnly : ''}${drops ? POSITIVE : ''}`;
+    const title = put(ROW.chart, t0, t1, { formula: `${ref(1, sw)}&${suffix}`, result: titleText }, { size: 10, bold: true, color: REPORT.navy });
+    title.alignment = { vertical: 'middle', horizontal: 'left', indent: 1, shrinkToFit: true };
+
+    // One stack of six layers per view (`cardPlot`), so each layer's ranges hold exactly that view's
+    // points. A stack reads gate cells that hold its view's labels and figures only while the view is
+    // on screen (#N/A otherwise), then its switch helpers (`./switch.ts`), so of all the card's layers
+    // only the picked type of the view on screen draws anything. Every layer sits in the same box
+    // under the title (with a row left for the Monthly vs YTD key). Donut and Pie keep the card's left
+    // part, beside the legend drawn in cells; the other layers take the full width.
+    // On this sheet a slice's colour follows its position, so the legend's colours fit every view.
+    const legendAt = table[4];
+    const bottom = ROW.chart - 1 + CHART_ROWS - (pair ? 1 : 0);
+    const flat: ChartPlacement[] = [];
+    const round: ChartPlacement[] = [];
+    const slices = Array.from({ length: n }, (_, i) => seriesColour(i));
+    let col = sw + 8;
+    plots.forEach((p, v) => {
+      if (!p.labels.length) return;
+      const on = v === cur;
+      const vc = base + v * VIEW_W;
+      const when = `${idx}=${v + 1}`;
+      const series = p.b ? [p.a, p.b] : [p.a];
+      const gate = col;
+      col += 1 + series.length;
+      p.labels.forEach((label, i) => {
+        ws.getCell(3 + i, gate).value = { formula: `IF(${when},${ref(3 + i, vc + 8)},"")`, result: on ? label : '' };
+        series.forEach((xs, k) => (ws.getCell(3 + i, gate + 1 + k).value = { formula: `IF(${when},${ref(3 + i, vc + 9 + k)},NA())`, result: on ? xs[i] : { error: '#N/A' } }));
+      });
+      // The walk's Donut and Pie read its uses of revenue instead, gated the same way.
+      const r = roundOf(p);
+      let roundSource: RoundSource | undefined;
+      if (p.uses) {
+        const rg = col;
+        col += 2;
+        r.labels.forEach((label, i) => {
+          ws.getCell(3 + i, rg).value = { formula: `IF(${when},${ref(3 + i, vc + 11)},"")`, result: on ? label : '' };
+          ws.getCell(3 + i, rg + 1).value = { formula: `IF(${when},${ref(3 + i, vc + 12)},NA())`, result: on ? r.values[i] : { error: '#N/A' } };
+        });
+        roundSource = {
+          labelCells: r.labels.map((_, i) => ref(3 + i, rg)),
+          valueCells: [r.labels.map((_, i) => ref(3 + i, rg + 1))],
+          cached: { labels: r.labels.map((l) => (on ? l : '')), values: [r.values.map((x) => (on ? x : null))] },
+          formats: [r.values.map((x) => moneyFormat(x))],
+        };
+      }
+      // The walk's Bar and Column read its own signed steps, gated the same way, each in the format its
+      // size and sign need.
+      let barSource: RoundSource | undefined;
+      if (p.steps) {
+        const steps = p.steps;
+        const sg = col;
+        col += 1;
+        steps.forEach((x, i) => (ws.getCell(3 + i, sg).value = { formula: `IF(${when},${ref(3 + i, vc + 13)},NA())`, result: on ? x : { error: '#N/A' } }));
+        barSource = {
+          labelCells: p.labels.map((_, i) => ref(3 + i, gate)),
+          valueCells: [steps.map((_, i) => ref(3 + i, sg))],
+          cached: { labels: p.labels.map((l) => (on ? l : '')), values: [steps.map((x) => (on ? x : null))] },
+          formats: [steps.map((x) => moneyFormat(x))],
+        };
+      }
+      const labels = p.labels.map((l) => (on ? l : ''));
+      const values = series.map((xs) => xs.map((x) => (on ? x : null)));
+      const helpers = writeSwitchHelpers(ws, {
+        sheet: MIS,
+        typeCell: T,
+        chosen: type,
+        labelCells: p.labels.map((_, i) => ref(3 + i, gate)),
+        valueCells: series.map((_, k) => p.labels.map((_, i) => ref(3 + i, gate + 1 + k))),
+        cached: { labels, values },
+        at: { col, row: 3 },
+        // Each label keeps its own format: a margin, or the one `moneyFormat` gives its amount's size and sign.
+        formats: series.map((xs) => xs.map((x) => (p.margin ? MARGIN_FMT : moneyFormat(x)))),
+        roundSource,
+        barSource,
+      });
+      col += helpers.width;
+      const roundPicked = type === 'Donut' || type === 'Pie';
+      const barPicked = type === 'Bar' || type === 'Column';
+      const own = roundPicked && roundSource ? [r.values.map((x) => (on ? x : null))] : barPicked && barSource ? barSource.cached.values : values;
+      const layers = switchCharts({
+        chosen: type,
+        categoriesRef: helpers.categoriesRef,
+        categories: labels,
+        values: switchedValues(type, own),
+        series: (p.b ? [p.aLabel, 'YTD avg'] : [options[v].label]).map((name, k) => ({ name, color: p.b ? REPORT_SERIES[1 + k] : REPORT.navyMid, valuesRef: helpers.valuesRef[k] })),
+        pointColors: p.labels.map((_, i) => p.colours[i] ?? seriesColour(i)),
+        roundCategories: r.labels.map((l) => (on ? l : '')),
+        roundPointColors: r.labels.map((_, i) => slices[i]),
+        numFmt: p.margin ? MARGIN_FMT : moneyFormat(0),
+        labelsFromCells: !p.margin,
+        valueLabelsOnSlices: p.margin,
+        negativePoints: (p.steps ? [p.steps] : series).map((xs) => xs.flatMap((x, i) => (x < 0 ? [i] : []))),
+        topDown: true,
+      });
+      for (const layer of layers)
+        (layer.round ? round : flat).push({
+          sheet: MIS,
+          name: `${SECTION_TITLES[key]} · ${options[v].label} · ${layer.types.join(', ')}`,
+          from: { col: t0 - 1, row: ROW.chart },
+          to: { col: layer.round ? legendAt - 1 : t1, row: bottom },
+          xml: layer.xml,
+        });
+    });
+    if (col > base + SEC_W) throw new Error(`The ${SECTION_TITLES[key]} card needs more than ${SEC_W} hidden columns.`);
+    // The slices on top, so a click on the card's left part finds them first.
+    charts.push(...flat, ...round);
+
+    // The legend of Donut and Pie, in the cells beside them (owner, 3 Dec 2026: a chart's own legend
+    // would list every slot of the longest view, and the slices show only their figures). A row shows
+    // while Donut or Pie is picked, and only for an item the slices draw (above zero): its share of
+    // those items, its margin on a margin view, and on Monthly vs YTD's two rings both shares, the
+    // month's and the YTD average's. It reads what the slices draw: the walk's uses of revenue, or the
+    // view's own points.
+    const rows = Math.min(n, CHART_ROWS - 4);
+    const top = ROW.chart + Math.max(2, Math.floor((CHART_ROWS - rows) / 2));
+    const show = `OR(${T}="Donut",${T}="Pie")`;
+    const nowRound = roundOf(now);
+    const sumOf = (xs: number[]) => xs.reduce((t, x) => t + Math.max(0, x), 0);
+    const pct1 = (x: number) => `${(Math.round(x * 1000) / 10).toFixed(1)}%`;
+    for (let i = 0; i < rows; i++) {
+      const label = ref(3 + i, sw + 6);
+      const value = ref(3 + i, sw + 7);
+      const share = `${value}/SUMIF(${rowsOf(sw + 7)},">0")`;
+      const avg = ref(3 + i, sw + 2);
+      const rings = pair ? `IF(AND(${T}="Donut",${flag}=3),TEXT(${share},"0.0%")&" / "&IF(ISNUMBER(${avg}),TEXT(MAX(${avg},0)/SUMIF(${rowsOf(sw + 2)},">0"),"0.0%"),"–"),${share})` : share;
+      const figure = `IF(${flag}=2,${value}/100,${rings})`;
+      const x = nowRound.values[i];
+      const drawn = (type === 'Donut' || type === 'Pie') && x !== undefined && x > 0;
+      const cached = !drawn
+        ? ''
+        : now.margin
+          ? x / 100
+          : type === 'Donut' && now.b
+            ? `${pct1(x / sumOf(nowRound.values))} / ${pct1(Math.max(now.b[i] ?? 0, 0) / sumOf(now.b))}`
+            : x / sumOf(nowRound.values);
+      const name = put(
+        top + i,
+        legendAt,
+        table[5],
+        { formula: `IF(AND(${show},ISNUMBER(${value})),IF(${value}>0,"● "&${label},""),"")`, result: drawn ? `● ${nowRound.labels[i]}` : '' },
+        { size: 8, bold: true, color: slices[i] },
+      );
+      name.alignment = { vertical: 'middle', horizontal: 'left', shrinkToFit: true };
+      const fig = put(top + i, t1, t1, { formula: `IF(AND(${show},ISNUMBER(${value})),IF(${value}>0,${figure},""),"")`, result: cached as never }, { size: 8, color: REPORT.muted, right: true });
+      fig.numFmt = '0.00%';
+      fig.alignment = { vertical: 'middle', horizontal: 'right', shrinkToFit: true };
+    }
+
+    // Monthly vs YTD's key, on the chart's last row: which colour (or which ring) is the month and
+    // which the YTD average. Pie draws the month only, which its title says.
+    if (pair) {
+      const keyRow = ROW.chart + CHART_ROWS - 1;
+      const isPair = kindOf(cur) === 3;
+      const key = (inner: boolean) => {
+        const name = inner ? pair.aLabel : 'YTD avg';
+        const ring = `● ${inner ? 'Inner' : 'Outer'} ring: ${name}`;
+        return {
+          formula: `IF(${flag}=3,IF(${T}="Donut",${quote(ring)},IF(${T}="Pie","",${quote(`■ ${name}`)})),"")`,
+          result: !isPair || type === 'Pie' ? '' : type === 'Donut' ? ring : `■ ${name}`,
+        };
+      };
+      put(keyRow, t0, table[2], key(true), { size: 8.5, bold: true, color: REPORT_SERIES[1] });
+      put(keyRow, table[3], table[5], key(false), { size: 8.5, bold: true, color: REPORT_SERIES[2] });
+    }
 
     // The table: its title (behind an orange bar), head and rows follow the dropdown. The spacer
     // columns inside the table take the table's fill and lines and stay empty.
@@ -671,7 +1169,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       x.fill = solid(REPORT.navy);
       x.alignment = { vertical: 'middle', horizontal: i ? 'right' : 'left', indent: 1, wrapText: true };
     }
-    const curLines = linesOf(all[cur]);
+    const curLines = paddedLines(all[cur], maxRows);
     const kindCol = base + SWITCH + 5;
     for (let r = 0; r < maxRows; r++) {
       const row = HEAD_ROW + 1 + r;
@@ -682,7 +1180,8 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         const x = ws.getCell(row, c);
         if (i >= 0) x.value = pick(3 + r, i, curLines[r]?.cells[i] ?? '');
         x.font = font(8.5, REPORT.ink);
-        x.alignment = { vertical: 'middle', horizontal: i ? 'right' : 'left', indent: 1, shrinkToFit: i === 0 };
+        // Every cell shrinks its text to fit, so a long amount such as −₹1,94,87,709.23 is never cut off.
+        x.alignment = { vertical: 'middle', horizontal: i ? 'right' : 'left', indent: i ? 0 : 1, shrinkToFit: true };
         x.border = { bottom: thin(REPORT.line) };
       }
     }
@@ -719,6 +1218,10 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     outline(ROW.band, pad, cardEnd, end);
   });
   for (let c = DATA; c < DATA + 3 * SEC_W; c++) ws.getColumn(c).hidden = true;
+  // The MIS sheet is protected with no password, so its stacked charts cannot be dragged out of line.
+  // Each card's two dropdowns stay editable, the switching formulas still recalculate, and every cell
+  // can still be selected. Review › Unprotect Sheet lifts it.
+  await ws.protect('', { objects: false, selectLockedCells: true, selectUnlockedCells: true });
 
   // The CFO notes strip along the bottom: the navy heading box, then at most three notes, decisions
   // first, each under a coloured tag, as the PDF shows them.
@@ -776,11 +1279,14 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     const menu = VIEW_OPTIONS[key] as Array<{ key: string; label: string }>;
     const order = SHEET_ORDER[key];
     const ordered = order ? [...menu].sort((a, z) => order.indexOf(a.key) - order.indexOf(z.key)) : menu;
+    // Each view's switch helpers follow the four views' figures in the hidden columns.
+    let helperCol = SHEET_HELPERS;
     ordered.forEach((o, v) => {
       const m = sectionModel(s, key, o.key, chosen[key]);
       const top = row;
       const h = sh.getCell(row, 1);
-      h.value = o.label === m.tableTitle ? o.label : `${o.label} · ${m.tableTitle}`;
+      const heading = o.label === m.tableTitle ? o.label : `${o.label} · ${m.tableTitle}`;
+      h.value = heading;
       h.font = font(11.5, REPORT.orange, true);
       row++;
       if (m.empty) {
@@ -790,20 +1296,60 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         return;
       }
       const end = writeTable(sh, row, 1, m);
-      // The chart spans the view's heading and table, and at least `SHEET_CHART_ROWS` rows.
+      // The chart spans the view's table, and at least `SHEET_CHART_ROWS` rows; one empty row follows before the next table.
       const span = Math.max(end - top, SHEET_CHART_ROWS);
-      const xml = sectionSheetChart(sh, name, m, SHEET_DATA + v * 3);
-      if (xml)
-        charts.push({
-          sheet: name,
-          name: `${name} · ${o.label}`,
-          from: { col: m.head.length, row: top - 1, colOff: SHEET_CHART_GAP_PX * 9525 },
-          to: { col: m.head.length + SHEET_CHART_COLS, row: top - 1 + span, colOff: SHEET_CHART_GAP_PX * 9525 },
-          xml,
-        });
-      row = top + span + 2;
+      // The "Chart type" dropdown sits in the view's heading row at the chart's left edge, opening in
+      // the type the export was asked for (owner, 3 Dec 2026). A donut's own figures leave out what is
+      // not above zero, so its chart plots the same view's bar figures, which keep every item.
+      const typeCol = m.head.length + 2;
+      const type = switchTypeOf(m);
+      // The profit walk draws as the app does: a line (and area) of the running figure, and bars (and
+      // columns) of each step's own signed amount, whichever type the export was asked for.
+      const walk = key === 'org' && o.key === 'contribution';
+      const src = walk ? sectionModel(s, key, o.key, 'line') : m.chart.kind === 'donut' ? sectionModel(s, key, o.key, 'bar') : m;
+      const steps = walk && src.chart.kind === 'line' ? src.chart.steps : null;
+      const bars = steps ? steps.map((st) => ({ label: st.label, value: st.value })) : null;
+      // The cell legend sits in the chart's last two columns, beside the narrower Donut and Pie.
+      const legend = { col: m.head.length + SHEET_CHART_COLS - 1, firstRow: top + 1, lastRow: top + span - 1 };
+      // The profit walk's running figures make no sense as slices: its Donut and Pie show how revenue
+      // and other income were used instead (a loss leaves PAT out, and the heading says so).
+      const pnl = orgPnl(s.statement);
+      const slices = walk
+        ? [
+            { label: 'Direct costs', value: pnl.direct, tone: 3 },
+            { label: 'Overheads', value: pnl.overheads, tone: 1 },
+            { label: 'Depreciation + Interest', value: pnl.depInt, tone: 2 },
+            { label: 'Tax', value: pnl.tax, tone: 4 },
+            { label: 'PAT', value: pnl.pat, tone: 0 },
+          ]
+        : null;
+      const chart = sectionSheetChart(sh, name, m, src, SHEET_DATA + v * 3, { typeCell: absRef(top, typeCol), chosen: type, helperCol, legend, slices, bars });
+      if (chart) {
+        helperCol += chart.width;
+        const label = sh.getCell(top, typeCol - 1);
+        label.value = 'Chart type';
+        label.font = font(9, REPORT.muted, true);
+        label.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+        typeDropdown(sh.getCell(top, typeCol), type);
+        sh.getRow(top).height = 20;
+        // The heading says what the picked type leaves out, so it is a formula over the dropdown.
+        h.value = { formula: `"${heading.replace(/"/g, '""')}"&${chart.suffix.formula}`, result: heading + chart.suffix.text };
+        // Every layer starts in the same cell, on the row under the heading, so the dropdown is never
+        // under a chart. Donut and Pie (and every layer of Monthly vs YTD) stop before the legend's two
+        // columns; the others take the full width. The slices go on top, as on the MIS sheet.
+        const narrow = (layer: SwitchLayer) => layer.round || chart.legendAlways;
+        for (const layer of [...chart.layers.filter((l) => !l.round), ...chart.layers.filter((l) => l.round)])
+          charts.push({
+            sheet: name,
+            name: `${name} · ${o.label} · ${layer.types.join(', ')}`,
+            from: { col: m.head.length, row: top, colOff: SHEET_CHART_GAP_PX * 9525 },
+            to: narrow(layer) ? { col: legend.col - 1, row: top - 1 + span } : { col: m.head.length + SHEET_CHART_COLS, row: top - 1 + span, colOff: SHEET_CHART_GAP_PX * 9525 },
+            xml: layer.xml,
+          });
+      }
+      row = top + span + 1;
     });
-    for (let c = SHEET_DATA; c < SHEET_DATA + 12; c++) sh.getColumn(c).hidden = true;
+    for (let c = SHEET_DATA; c < helperCol; c++) sh.getColumn(c).hidden = true;
   }
 
   // Salary detail: the manager's download only.

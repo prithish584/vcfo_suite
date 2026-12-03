@@ -905,9 +905,35 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
 /* ------------------------------------------------------------------------------------------ */
 
 export function sectionView(snap: MisSnapshot, section: MisSectionKey, view: string): SectionModel {
-  if (section === 'org') return orgView(snap, view as OrgView);
-  if (section === 'clients') return clientView(snap, view as ClientView);
-  return lineView(snap, view as LineView);
+  const m = section === 'org' ? orgView(snap, view as OrgView) : section === 'clients' ? clientView(snap, view as ClientView) : lineView(snap, view as LineView);
+  return { ...m, rows: withoutCycles(m.rows) };
+}
+
+/**
+ * A table's formulas must never point at each other in a circle: Excel warns on opening and
+ * LibreOffice shows #VALUE!. A "rest" row worked out as the total less the rows above (`{i:-1}`)
+ * and a total that adds up every row above (`{sum}`) in the same column would be such a circle,
+ * so in that column the rest row keeps its figure and its words but not its formula, and the total
+ * stays the sum of every row, the rest included.
+ */
+export function withoutCycles(rows: TableRow[]): TableRow[] {
+  const last = rows.length - 1;
+  if (last < 1) return rows;
+  const sums = new Set(rows[last].cells.map((c, i) => (c.calc?.includes('{sum}') ? i : -1)).filter((i) => i >= 0));
+  if (!sums.size) return rows;
+  return rows.map((r, at) =>
+    at === last
+      ? r
+      : {
+          ...r,
+          cells: r.cells.map((c, i) => {
+            if (!sums.has(i) || !c.calc || !/\{i:-1\}/.test(c.calc)) return c;
+            const { calc: _dropped, ...rest } = c;
+            void _dropped;
+            return rest;
+          }),
+        },
+  );
 }
 
 /**

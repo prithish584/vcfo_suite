@@ -76,19 +76,20 @@ async function open(bytes: Uint8Array) {
   return wb;
 }
 
-/** The first row whose cell in `col` holds exactly `text`. */
+/** The first row whose cell in `col` holds exactly `text`, or a formula that gives it (a section sheet's view heading). */
 function rowOf(ws: ExcelJS.Worksheet, col: number, text: string): number {
-  for (let r = 1; r <= ws.rowCount; r++) if (ws.getCell(r, col).value === text) return r;
+  const shows = (v: ExcelJS.CellValue) => (v && typeof v === 'object' && 'formula' in v ? v.result : v);
+  for (let r = 1; r <= ws.rowCount; r++) if (shows(ws.getCell(r, col).value) === text) return r;
   throw new Error(`No row with ${text}`);
 }
 
-/** The chart parts in the order they were placed, as `c:lineChart`, `c:barChart` or `c:doughnutChart`. */
+/** The chart parts in the order they were placed, as `c:lineChart`, `c:barChart`, `c:doughnutChart`, `c:pieChart` or `c:areaChart`. */
 function chartKinds(bytes: Uint8Array): string[] {
   const files = unzipSync(bytes);
   return Object.keys(files)
     .filter((f) => /^xl\/charts\/chart\d+\.xml$/.test(f))
     .sort((a, b) => Number(/(\d+)\.xml$/.exec(a)![1]) - Number(/(\d+)\.xml$/.exec(b)![1]))
-    .map((f) => /<c:(lineChart|barChart|doughnutChart)>/.exec(strFromU8(files[f]))![1]);
+    .map((f) => /<c:(lineChart|barChart|doughnutChart|pieChart|areaChart)>/.exec(strFromU8(files[f]))![1]);
 }
 
 describe('misReportWorkbook', () => {
@@ -141,6 +142,46 @@ describe('misReportWorkbook', () => {
     expect(ws.getCell(`F${notes}`).font.color?.argb).toBe('FFC0182F');
   });
 
+  it('ends the three tables side by side on one row: the totals line up, blank ruled rows above a short one, nothing after', async () => {
+    const bytes = await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'cost', clients: 'revenue', lines: 'revenue' } });
+    const ws = (await open(bytes)).getWorksheet('MIS')!;
+    const rowOfText = (col: string, text: string) => rowShowing(ws, col, text, 33);
+    const org = rowOfText('C', 'Total costs');
+    expect(rowOfText('O', 'Total revenue')).toBe(org);
+    expect(rowOfText('AC', 'Total')).toBe(org);
+    // The short Organisation table keeps empty rows, ruled like the rest, above its total.
+    expect(shown(ws, `C${org - 1}`) ?? '').toBe('');
+    expect((ws.getCell(`C${org - 1}`).border?.bottom?.style)).toBe('thin');
+    // No table row follows the totals: the next row is the card's thin bottom edge.
+    expect(shown(ws, `C${org + 1}`) ?? '').toBe('');
+    expect(ws.getRow(org + 1).height).toBe(8);
+    // Every table cell shrinks its text to fit, so a long amount is never cut off.
+    expect(ws.getCell(`J${org}`).alignment?.shrinkToFit).toBe(true);
+  });
+
+  it('draws the donut’s legend in cells beside it, with no blank entries, following the dropdown', async () => {
+    const bytes = await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'composition', clients: 'revenue', lines: 'revenue' }, charts: { org: 'donut' } });
+    const ws = (await open(bytes)).getWorksheet('MIS')!;
+    const legend: string[] = [];
+    // The legend sits in the card's fifth table column (I), beside the chart (rows 14 to 30; row 13 is the chart's title).
+    for (let r = 14; r <= 30; r++) {
+      const v = ws.getCell(`I${r}`).value as { formula?: string; result?: string } | null;
+      if (v && typeof v === 'object' && v.formula) legend.push(String(v.result ?? ''));
+    }
+    // The P&L composition has three slices; the other views' longer lists leave no blank entries.
+    expect(legend.filter(Boolean)).toEqual(['● Direct costs', '● Overheads', '● EBITDA']);
+    expect(legend.length).toBeGreaterThan(3);
+    expect(legend.slice(3).every((t) => t === '')).toBe(true);
+    // The Donut layer that draws these slices has no legend of its own.
+    const files = unzipSync(bytes);
+    const chart = Object.keys(files)
+      .filter((f) => /^xl\/charts\/chart\d+\.xml$/.test(f))
+      .map((f) => strFromU8(files[f]))
+      .find((x) => x.includes('<c:doughnutChart>') && x.includes('<c:v>Direct costs</c:v>'))!;
+    expect(chart).toBeTruthy();
+    expect(chart).not.toContain('<c:legend>');
+  });
+
   it('makes each section’s view name its dropdown, whose pick switches the table and the chart through formulas', async () => {
     const ws = (await open(await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'composition', clients: 'ebitda', lines: 'revenue' } }))).getWorksheet('MIS')!;
     // Under the band, as in the app: the words "Chart view", then the box that holds the view's name and is the dropdown.
@@ -179,26 +220,25 @@ describe('misReportWorkbook', () => {
     expect(ws.pageSetup.printArea).toMatch(/^A1:AM\d+$/);
   });
 
-  it('draws each chart in the type chosen in the app, or the view’s natural type', async () => {
-    expect(chartKinds(await misReportWorkbook(snap({ clients: withSales }))).slice(0, 3)).toEqual(['doughnutChart', 'doughnutChart', 'doughnutChart']);
-    const chosen = await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'contribution', clients: 'revenue', lines: 'pct' }, charts: { clients: 'bar', lines: 'donut' } });
-    // The profit walk has no donut, so it stays a line; a margin view may be a donut.
-    const contribution = await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'contribution', clients: 'revenue', lines: 'revenue' }, charts: { org: 'donut' } });
-    expect(chartKinds(contribution)[0]).toBe('lineChart');
-    expect(chartKinds(chosen).slice(0, 3)).toEqual(['lineChart', 'barChart', 'doughnutChart']);
-    // A margin donut is labelled with each margin (as 60.00%), not with its share of the ring.
-    const marginDonut = strFromU8(unzipSync(chosen)['xl/charts/chart3.xml']);
-    expect(marginDonut).toContain('0.00&quot;%&quot;');
-    expect(marginDonut).toContain('<c:showVal val="1"/>');
+  it('opens each card’s Chart type box in the type chosen in the app, or the view’s natural type', async () => {
+    /** The three cards' Chart type boxes on row 12, left to right. */
+    const types = async (bytes: Uint8Array) => {
+      const ws = (await open(bytes)).getWorksheet('MIS')!;
+      const out: unknown[] = [];
+      ws.getRow(12).eachCell((c) => {
+        if (c.dataValidation?.promptTitle === 'Chart type' && !out.includes(c.address)) out.push(c.address);
+      });
+      return out.map((a) => ws.getCell(a as string).value);
+    };
+    expect(await types(await misReportWorkbook(snap({ clients: withSales })))).toEqual(['Donut', 'Donut', 'Donut']);
+    // The profit walk has no donut in the app, so it opens as a line; a margin view may open as a donut.
+    const chosen = await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'contribution', clients: 'revenue', lines: 'pct' }, charts: { org: 'donut', clients: 'bar', lines: 'donut' } });
+    expect(await types(chosen)).toEqual(['Line', 'Bar', 'Donut']);
+    // Every layer has plot area and chart area without fill, so the layers under it show through.
     const files = unzipSync(chosen);
-    // Each chart plots its section's switched cells, and takes its title from a cell.
-    for (const n of [1, 2, 3]) {
-      const xml = strFromU8(files[`xl/charts/chart${n}.xml`]);
-      expect(xml).toContain('<c:title><c:tx><c:strRef><c:f>&apos;MIS&apos;!$');
-      expect(xml).toContain('<c:plotVisOnly val="0"/>');
-    }
-    // The profit walk plots the running figure after each step, so PAT is its last point.
-    expect(strFromU8(files['xl/charts/chart1.xml'])).toContain('<c:pt idx="7"><c:v>1930000</c:v></c:pt>');
+    const parts = Object.keys(files).filter((f) => /^xl\/charts\/chart\d+\.xml$/.test(f));
+    expect(chartKinds(chosen).filter((k) => k === 'pieChart').length).toBeGreaterThanOrEqual(3);
+    for (const f of parts) expect(strFromU8(files[f])).toContain('<c:autoTitleDeleted val="1"/>');
   });
 
   it('keeps every amount exact: text as the app shows it on the MIS sheet, numbers on the section sheets', async () => {
@@ -242,9 +282,15 @@ describe('misReportWorkbook', () => {
     };
     for (const name of ['Organisation', 'Clients', 'Service lines']) {
       const list = chartsOf(name);
-      expect(list).toHaveLength(4);
-      for (const xml of list) expect(xml).toMatch(new RegExp(`<c:cat><c:strRef><c:f>&apos;${name}&apos;!\\$(R|U|X|AA)\\$3:`));
+      // Each view's chart is six stacked layers, one per type in its Chart type dropdown.
+      expect(list).toHaveLength(4 * 6);
       const sh = wb.getWorksheet(name)!;
+      // Every layer plots the switch helpers, which sit in hidden columns after the views' figures (from AD).
+      for (const xml of list) {
+        const col = new RegExp(`<c:cat><c:strRef><c:f>&apos;${name}&apos;!\\$([A-Z]+)\\$3:`).exec(xml)![1];
+        expect(sh.getColumn(col).number).toBeGreaterThanOrEqual(30);
+        expect(sh.getColumn(col).hidden).toBe(true);
+      }
       for (let c = 18; c < 30; c++) expect(sh.getColumn(c).hidden).toBe(true);
       expect(sh.getColumn(1).hidden).toBe(false);
     }
@@ -263,16 +309,17 @@ describe('misReportWorkbook', () => {
     const bytes = await misReportWorkbook(snap({ clients: withSales }));
     const wb = await open(bytes);
     const org = wb.getWorksheet('Organisation')!;
-    expect(org.getCell('A4').value).toBe('Monthly vs YTD');
+    expect(shown(org, 'A4')).toBe('Monthly vs YTD');
     expect(rowOf(org, 1, 'P&L Composition · Organisation P&L summary')).toBeGreaterThan(4);
-    // The Monthly vs YTD table has four columns, so its chart starts in the fifth (index 4), a little way in.
+    // The Monthly vs YTD table has four columns, so its chart starts in the fifth (index 4), a little way
+    // in, on the row under its heading (row 4), which holds the Chart type dropdown.
     const files = unzipSync(bytes);
     const drawings = Object.keys(files)
       .filter((k) => /^xl\/drawings\/drawing\d+\.xml$/.test(k))
       .map((k) => strFromU8(files[k]));
-    const orgDrawing = drawings.find((x) => x.includes('name="Organisation · Monthly vs YTD"'))!;
+    const orgDrawing = drawings.find((x) => x.includes('name="Organisation · Monthly vs YTD · Donut"'))!;
     const first = /<xdr:from><xdr:col>(\d+)<\/xdr:col><xdr:colOff>(\d+)<\/xdr:colOff><xdr:row>(\d+)<\/xdr:row>/.exec(orgDrawing)!;
-    expect([Number(first[1]), Number(first[3])]).toEqual([4, 3]);
+    expect([Number(first[1]), Number(first[3])]).toEqual([4, 4]);
     expect(Number(first[2])).toBeGreaterThan(0);
     // The P&L summary has three columns: its chart starts in the fourth.
     expect(orgDrawing).toMatch(/<xdr:from><xdr:col>3<\/xdr:col>/);

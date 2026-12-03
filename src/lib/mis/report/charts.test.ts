@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barChart, colLetter, doughnutChart, lineChart, rangeRef } from './charts';
+import { barChart, colLetter, doughnutChart, lineChart, rangeRef, SWITCH_TYPES, switchCharts, tint, type SwitchSpec, type SwitchType } from './charts';
 
 const cats = { sheet: 'Data', col: 1, firstRow: 2, lastRow: 4 };
 const vals = { sheet: 'Data', col: 2, firstRow: 2, lastRow: 4 };
@@ -70,5 +70,175 @@ describe('chart XML', () => {
     const d = doughnutChart({ title: 'By line', categories: ['TA'], categoriesRef: cats, series: [{ name: 'Revenue', values: [1], valuesRef: vals }], numFmt: '0.00', valueLabels: true });
     expect(d).toContain('<c:showVal val="1"/>');
     expect(d).toContain('<c:showPercent val="0"/>');
+  });
+
+  describe('switchCharts', () => {
+    /** Helper ranges for one chart: per type, its labels in one column and each series' values in the next ones. */
+    const block = (col: number) => ({ sheet: 'Data', col, firstRow: 3, lastRow: 5 });
+    const perType = (offset: number) => Object.fromEntries(SWITCH_TYPES.map((t, i) => [t, block(20 + i * 3 + offset)])) as Record<SwitchType, ReturnType<typeof block>>;
+    const spec = (over: Partial<SwitchSpec> = {}): SwitchSpec => ({
+      chosen: 'Column',
+      categoriesRef: perType(0),
+      categories: ['Direct costs', 'Overheads', 'EBITDA'],
+      values: [[1494436, 644101, -3149807]],
+      series: [{ name: 'Nov-26', valuesRef: perType(1) }],
+      pointColors: ['18A57F', '2F6FEB', '8B5CF6'],
+      numFmt: '#,##0.00',
+      ...over,
+    });
+
+    it('stacks one transparent layer per type, in the dropdown’s order, with no title, legend, value axis or gridlines', () => {
+      const layers = switchCharts(spec());
+      expect(layers.map((l) => l.types)).toEqual(SWITCH_TYPES.map((t) => [t]));
+      expect(layers.map((l) => l.round)).toEqual([true, true, false, false, false, false]);
+      for (const { xml } of layers) {
+        // No fill and no border on the chart or its plot area, so the layer under it shows through.
+        expect(xml.match(/<c:spPr><a:noFill\/><a:ln><a:noFill\/><\/a:ln><\/c:spPr><\/c:plotArea>/g)).toHaveLength(1);
+        expect(xml).toContain('</c:chart><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>');
+        expect(xml).toContain('<c:autoTitleDeleted val="1"/>');
+        expect(xml).not.toContain('<c:title>');
+        expect(xml).not.toContain('<c:legend>');
+        expect(xml).not.toContain('<c:majorGridlines>');
+        // #N/A draws nothing: Excel 365's "show #N/A as an empty cell", and gaps, or spans for a layer that
+        // draws a line (LibreOffice draws an all-#N/A line as zeros when blanks are gaps).
+        expect(xml).toContain(/<c:lineChart>/.test(xml) ? '<c:dispBlanksAs val="span"/>' : '<c:dispBlanksAs val="gap"/>');
+        expect(xml).toContain('<c16r3:dispNaAsBlank val="1"/>');
+        if (!/<c:(doughnut|pie)Chart>/.test(xml)) expect(xml).toMatch(/<c:valAx><c:axId val="\d+"\/><c:scaling><c:orientation val="minMax"\/><\/c:scaling><c:delete val="1"\/>/);
+      }
+    });
+
+    it('plots each layer from its own helper ranges, and caches figures only in the picked layer', () => {
+      const layers = switchCharts(spec());
+      SWITCH_TYPES.forEach((t, i) => {
+        const xml = layers[i].xml;
+        expect(xml).toContain(`<c:cat><c:strRef><c:f>${rangeRef(spec().categoriesRef[t]).replace(/'/g, '&apos;')}</c:f>`);
+        expect(xml).toContain(`<c:val><c:numRef><c:f>${rangeRef(spec().series[0].valuesRef[t]).replace(/'/g, '&apos;')}</c:f>`);
+        const cached = xml.includes('<c:v>644101</c:v>');
+        expect(cached).toBe(t === 'Column');
+      });
+      // The picked layer caches its labels; the others cache blanks.
+      expect(layers[3].xml).toContain('<c:v>Overheads</c:v>');
+      expect(layers[2].xml).not.toContain('<c:v>Overheads</c:v>');
+    });
+
+    it('draws Bar top-down when asked, Column upright, and labels both in the given format with a colour per point', () => {
+      const [, , bar, column] = switchCharts(spec({ topDown: true }));
+      expect(bar.xml).toContain('<c:barDir val="bar"/>');
+      expect(bar.xml).toContain('<c:orientation val="maxMin"/>');
+      expect(column.xml).toContain('<c:barDir val="col"/>');
+      expect(column.xml).not.toContain('<c:orientation val="maxMin"/>');
+      for (const x of [bar.xml, column.xml]) {
+        expect(x).toContain('<c:numFmt formatCode="#,##0.00" sourceLinked="0"/>');
+        expect(x).toContain('<c:showVal val="1"/>');
+        expect(x).toMatch(/<c:dPt><c:idx val="2"\/><c:invertIfNegative val="0"\/><c:bubble3D val="0"\/><c:spPr><a:solidFill><a:srgbClr val="8B5CF6"\/>/);
+      }
+    });
+
+    it('draws a ring per series on the Donut (no labels on two rings) and only the first series on the Pie, labelled with its share', () => {
+      const two = spec({
+        chosen: 'Donut',
+        values: [
+          [5288344, 3149807, 2339307],
+          [4751751, 2715110, 2015348],
+        ],
+        series: [
+          { name: 'Nov-26', valuesRef: perType(1) },
+          { name: 'YTD avg', valuesRef: perType(2) },
+        ],
+      });
+      const [donut, pie] = switchCharts(two);
+      expect(donut.xml.match(/<c:ser>/g)).toHaveLength(2);
+      expect(donut.xml).toContain('<c:holeSize val="40"/>');
+      // The outer ring takes lighter tints of the same colours, so the rings tell apart.
+      expect(donut.xml).toContain('<a:srgbClr val="18A57F"/>');
+      expect(donut.xml).toContain(`<a:srgbClr val="${tint('18A57F', 0.45)}"/>`);
+      expect(tint('18A57F', 0.45)).toBe('80CEB9');
+      // Two rings of labels cannot be read: the legend beside the chart says which ring is which.
+      expect(donut.xml).not.toContain('<c:dLbls>');
+      expect(pie.xml).toContain('<c:pieChart>');
+      expect(pie.xml.match(/<c:ser>/g)).toHaveLength(1);
+      // A slice shows only its share; the names are in the legend beside the chart.
+      expect(pie.xml).toContain('<c:showCatName val="0"/>');
+      expect(pie.xml).toContain('<c:showPercent val="1"/>');
+      expect(pie.xml).toContain('<c:numFmt formatCode="0.0%" sourceLinked="0"/>');
+      expect(pie.xml).not.toContain('<c:separator>');
+      expect(pie.xml).toContain('<c:dLblPos val="bestFit"/>');
+      // A single ring is labelled like the pie, with no position of its own.
+      const [ring] = switchCharts(spec({ chosen: 'Donut' }));
+      expect(ring.xml).toContain('<c:showPercent val="1"/>');
+      expect(ring.xml).not.toContain('<c:dLblPos');
+    });
+
+    it('never wraps a label, sits a negative bar’s label at its base, and labels a second series under its points', () => {
+      const layers = switchCharts(spec({ labelsFromCells: true, negativePoints: [[2]] }));
+      for (const { xml } of layers) {
+        const labels = [...xml.matchAll(/<c:dLbls>[\s\S]*?<\/c:dLbls>/g)].map((m) => m[0]);
+        for (const l of labels) expect(l).toContain('<a:bodyPr wrap="none"/>');
+      }
+      const [, , bar, column] = layers;
+      for (const x of [bar.xml, column.xml]) {
+        expect(x).toContain('<c:dLbl><c:idx val="2"/><c:numFmt formatCode="#,##0.00" sourceLinked="1"/>');
+        expect(x).toMatch(/<c:dLbl><c:idx val="2"\/>.*?<c:dLblPos val="inBase"\/>.*?<\/c:dLbl>/);
+        expect(x).toContain('<c:dLblPos val="outEnd"/>');
+      }
+      const pair = switchCharts(
+        spec({
+          series: [
+            { name: 'Nov-26', valuesRef: perType(1) },
+            { name: 'YTD avg', valuesRef: perType(2) },
+          ],
+        }),
+      );
+      for (const { xml } of [pair[4], pair[5]]) {
+        const pos = [...xml.matchAll(/<c:ser>[\s\S]*?<\/c:ser>/g)].map((m) => /<c:dLblPos val="(\w+)"\/>/.exec(m[0])?.[1]).filter(Boolean);
+        expect(pos.slice(-2)).toEqual(['t', 'b']);
+      }
+    });
+
+    it('gives Donut and Pie their own labels and colours when they read points of their own', () => {
+      const own = spec({ chosen: 'Pie', roundCategories: ['Direct costs', 'Overheads', 'Tax', 'PAT'], roundPointColors: ['111111', '222222', '333333', '444444'], values: [[1, 2, 3, 4]] });
+      const [donut, pie, bar] = switchCharts(own);
+      expect(pie.xml).toContain('<c:v>PAT</c:v>');
+      expect(pie.xml).toContain('<c:ptCount val="4"/>');
+      expect(pie.xml).toContain('<a:srgbClr val="444444"/>');
+      expect(donut.xml).toContain('<c:ptCount val="4"/>');
+      // The other layers keep the chart's own three points.
+      expect(bar.xml).toContain('<c:ptCount val="3"/>');
+      expect(bar.xml).not.toContain('444444');
+    });
+
+    it('labels margin slices with their own value, and lays the Area’s labels on an invisible line', () => {
+      const [donut, , , , line, area] = switchCharts(spec({ chosen: 'Area', numFmt: '0.00"%"', valueLabelsOnSlices: true }));
+      expect(donut.xml).toContain('<c:showVal val="1"/>');
+      expect(donut.xml).toContain('<c:showPercent val="0"/>');
+      expect(donut.xml).toContain('<c:numFmt formatCode="0.00&quot;%&quot;" sourceLinked="0"/>');
+      expect(line.xml).toContain('<c:lineChart>');
+      // The area series has no labels; a line with no stroke and no markers carries them above it.
+      expect(area.xml).toMatch(/<c:areaChart>.*<\/c:areaChart><c:lineChart>/);
+      expect(area.xml.slice(area.xml.indexOf('<c:areaChart>'), area.xml.indexOf('</c:areaChart>'))).not.toContain('<c:dLbls>');
+      expect(area.xml).toMatch(/<c:lineChart>.*<c:spPr><a:ln><a:noFill\/><\/a:ln><\/c:spPr><c:marker><c:symbol val="none"\/><\/c:marker><c:dLbls>.*<c:dLblPos val="t"\/>/);
+      expect(area.xml).toContain('<c:v>644101</c:v>');
+    });
+
+    it('spans the blanks of the Line layer and of the Area’s label line, so LibreOffice draws no row of zeros when they are not picked', () => {
+      const layers = switchCharts(spec({ chosen: 'Bar' }));
+      const blanks = layers.map((l) => /<c:dispBlanksAs val="(\w+)"\/>/.exec(l.xml)![1]);
+      expect(blanks).toEqual(['gap', 'gap', 'gap', 'gap', 'span', 'span']);
+      // The unpicked Line layer caches no figures at all, so nothing is drawn before a recalculation either.
+      expect(layers[4].xml).toMatch(/<c:numCache><c:formatCode>[^<]*<\/c:formatCode><c:ptCount val="3"\/><\/c:numCache>/);
+      // A chart that is not a layer keeps its gaps.
+      expect(lineChart({ title: 'Plain', categories: ['A'], categoriesRef: cats, series: [{ name: 'n', values: [1], valuesRef: vals }] })).toContain('<c:dispBlanksAs val="gap"/>');
+    });
+
+    it('lets every value label take its own cell’s number format when `labelsFromCells` is set', () => {
+      const layers = switchCharts(spec({ labelsFromCells: true, valueLabelsOnSlices: true }));
+      for (const { xml } of layers) {
+        expect(xml).toContain('<c:numFmt formatCode="#,##0.00" sourceLinked="1"/>');
+        expect(xml).not.toMatch(/<c:dLbls><c:numFmt formatCode="[^"]*" sourceLinked="0"\/>/);
+      }
+      // Share labels on slices stay a share.
+      const [donut] = switchCharts(spec({ labelsFromCells: true }));
+      expect(donut.xml).toContain('<c:numFmt formatCode="0.0%" sourceLinked="0"/>');
+    });
   });
 });
