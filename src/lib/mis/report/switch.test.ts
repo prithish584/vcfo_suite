@@ -44,7 +44,15 @@ describe('switchable chart helpers', () => {
     expect(switchedValue('Pie', 100, 0)).toBe(100);
     expect(switchedValue('Pie', 80, 1)).toBeNull();
     expect(switchedValue('Line', null, 0)).toBeNull();
-    expect(switchedValues('Pie', [[5, -1], [3, 4]])).toEqual([[5, null], [null, null]]);
+    expect(
+      switchedValues('Pie', [
+        [5, -1],
+        [3, 4],
+      ]),
+    ).toEqual([
+      [5, null],
+      [null, null],
+    ]);
   });
 
   it('writes one block per type from `at`: a labels column, then one column per series, one row per point', () => {

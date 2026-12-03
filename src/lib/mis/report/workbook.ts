@@ -4,11 +4,11 @@ import ExcelJS from 'exceljs';
 import { exact, hours, monthLabel, monthLong, pct } from '../format';
 import { paise, type MisSnapshot, type SalarySplit } from '../model';
 import { sectionModel, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
-import { chartKindFor, DEFAULT_VIEWS, SECTION_KEYS, SECTION_TITLES, VIEW_OPTIONS, type MisCharts, type MisSectionKey, type MisViews } from '../views';
+import { DEFAULT_VIEWS, SECTION_KEYS, SECTION_TITLES, VIEW_OPTIONS, type MisCharts, type MisSectionKey, type MisViews } from '../views';
 import { salariesTable } from '../xlsx';
 import { REPORT, REPORT_SERIES, seriesColour } from './brand';
 import { resolveCalc } from './calc';
-import { barChart, colLetter, doughnutChart, lineChart, switchCharts, type CellRange, type SwitchLayer, type SwitchType } from './charts';
+import { colLetter, switchCharts, type SwitchLayer, type SwitchType } from './charts';
 import { addCharts, type Anchor, type ChartPlacement, type ImagePlacement } from './inject';
 import { absRef, switchedValues, typeDropdown, writeSwitchHelpers } from './switch';
 
@@ -111,7 +111,7 @@ const GRID = misGrid();
 const LAST = GRID.last;
 /** First hidden column of the views' figures. Each section has `SEC_W` columns of them. */
 const DATA = LAST + 3;
-const SEC_W = 50;
+const SEC_W = 160;
 /** Within a section's data: four views of `VIEW_W` columns, then the switched chart data. */
 const VIEW_W = 11;
 const SWITCH = 4 * VIEW_W;
@@ -423,6 +423,70 @@ function sectionSheetChart(
   };
 }
 
+/**
+ * What a view's chart on an MIS card plots: one label and figure per point (margins as 67.97), and
+ * for the paired Monthly vs YTD view a second series, the YTD average. A view drawn as a donut plots
+ * the same view's bar figures instead, which keep the items that are not above zero; the Donut and
+ * Pie layers drop those by formula (`./switch.ts`).
+ */
+type CardPlot = { labels: string[]; a: number[]; b: number[] | null; aLabel: string; margin: boolean; colours: string[] };
+
+function cardPlot(s: MisSnapshot, key: MisSectionKey, view: string, m: SectionModel): CardPlot {
+  const src = m.chart.kind === 'donut' ? sectionModel(s, key, view, 'bar') : m;
+  const c = src.chart;
+  if (src.empty) return { labels: [], a: [], b: null, aLabel: m.viewLabel, margin: false, colours: [] };
+  if (c.kind === 'pair')
+    return {
+      labels: c.items.map((i) => i.label),
+      a: c.items.map((i) => paise(i.a)),
+      b: c.items.map((i) => paise(i.b)),
+      aLabel: c.aLabel,
+      margin: false,
+      colours: c.items.map((_, i) => seriesColour(i)),
+    };
+  const pts = chartPoints(src);
+  return {
+    labels: pts.map((p) => p.label),
+    a: pts.map((p) => paise(p.value)),
+    b: null,
+    aLabel: m.viewLabel,
+    margin: (c.kind === 'bar' || c.kind === 'line') && c.format === 'pct',
+    colours: pts.map((p) => seriesColour(p.tone)),
+  };
+}
+
+/**
+ * How the views of an MIS card share chart stacks (owner, 3 Dec 2026: every chart offers Donut, Pie,
+ * Bar, Column, Line and Area). One card's chart serves four views, but a stack's helper cells have
+ * one number format per point, so views share a stack only when their labels can share formats:
+ * - the money views with no figure below zero share one stack: `moneyFormat` gives every amount
+ *   above zero the same conditional Indian format;
+ * - a money view with a figure below zero has a stack of its own, each label in the plain
+ *   one-section format `moneyFormat` picks for its size (the only kind both programs print with its
+ *   minus sign); its Donut and Pie draw only the items above zero, and the title says so;
+ * - the margin views share one stack in `0.00"%"`, whose Donut and Pie slices are sized by the
+ *   margins and labelled with each margin, not a share;
+ * - the paired Monthly vs YTD view has a stack of its own with two series: Donut draws the month
+ *   inside and the YTD average outside, Pie the month only (the title says so), and Bar, Column,
+ *   Line and Area both series.
+ * Returns the stacks as lists of view indices, with what kind each is.
+ */
+function cardStacks(plots: CardPlot[]): Array<{ views: number[]; kind: 'money' | 'negative' | 'margin' | 'pair' }> {
+  const out: Array<{ views: number[]; kind: 'money' | 'negative' | 'margin' | 'pair' }> = [];
+  const shared = (kind: 'money' | 'margin', v: number) => {
+    const at = out.find((x) => x.kind === kind);
+    if (at) at.views.push(v);
+    else out.push({ views: [v], kind });
+  };
+  plots.forEach((p, v) => {
+    if (p.b) out.push({ views: [v], kind: 'pair' });
+    else if (p.margin) shared('margin', v);
+    else if (p.a.some((x) => x < 0)) out.push({ views: [v], kind: 'negative' });
+    else shared('money', v);
+  });
+  return out;
+}
+
 /** Reads a logo for the header; a missing file leaves the logo out rather than failing the export. */
 function logoPng(...parts: string[]): Uint8Array | null {
   try {
@@ -498,8 +562,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       0,
       options.findIndex((o) => o.key === views[key]),
     );
-    const maxPts = Math.max(1, ...all.map((m) => chartPoints(m).length));
-    return { key, options, all, cur, maxPts };
+    return { key, options, all, cur };
   });
   // One table length for all three sections and all their views, so every total sits on the same row.
   const maxRows = Math.max(1, ...sections.flatMap((x) => x.all.map((m) => linesOf(m).length)));
@@ -635,14 +698,16 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   // The three sections, side by side, each a white card under its navy band.
   const charts: ChartPlacement[] = [];
   const ref = (r: number, c: number) => `$${colLetter(c)}$${r}`;
-  const sheetRef = (r: number, c: number) => `'${MIS}'!${ref(r, c)}`;
 
-  sections.forEach(({ key, options, all, cur, maxPts }, b) => {
+  sections.forEach(({ key, options, all, cur }, b) => {
     const { pad, table, end } = blocks[b];
     const t0 = table[0];
     const t1 = table[BLOCK - 1];
     const base = DATA + b * SEC_W;
     box(ROW.view, pad, cardEnd, end, REPORT.card);
+    // What each view's chart plots (`cardPlot`), and how many points the longest view has.
+    const plots = options.map((o, v) => cardPlot(s, key, o.key, all[v]));
+    const n = Math.max(1, ...plots.map((p) => p.labels.length));
 
     // The figures of all four views, in hidden columns: row 1 the titles, row 2 the head, then rows.
     all.forEach((m, v) => {
@@ -656,10 +721,12 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         for (let i = 0; i < BLOCK; i++) ws.getCell(3 + r, vc + i).value = lines[r]?.cells[i] ?? '';
         ws.getCell(3 + r, vc + 7).value = lines[r]?.kind ?? '';
       }
-      const pts = chartPoints(m);
-      for (let i = 0; i < maxPts; i++) {
-        ws.getCell(3 + i, vc + 8).value = pts[i]?.label ?? '';
-        ws.getCell(3 + i, vc + 9).value = pts[i] ? paise(pts[i].value) : { error: '#N/A' };
+      // The chart's labels and figures: the month (or the only series), then the YTD average.
+      const p = plots[v];
+      for (let i = 0; i < n; i++) {
+        ws.getCell(3 + i, vc + 8).value = p.labels[i] ?? '';
+        ws.getCell(3 + i, vc + 9).value = p.a[i] ?? { error: '#N/A' };
+        ws.getCell(3 + i, vc + 10).value = p.b?.[i] ?? { error: '#N/A' };
       }
     });
     // The view's labels for the dropdown, and which one is picked.
@@ -674,12 +741,13 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       formula: `CHOOSE(${idx},${[0, 1, 2, 3].map((v) => ref(r, base + v * VIEW_W + offset)).join(',')})${text ? '&""' : ''}`,
       result: result as never,
     });
-    // The switched chart data (labels, values) and title, which the chart plots.
-    const curPts = chartPoints(all[cur]);
+    // The switched chart data (labels, the month or only series, the YTD average) and title.
+    const now = plots[cur];
     ws.getCell(1, sw).value = pick(1, 8, chartTitleOf(all[cur]));
-    for (let i = 0; i < maxPts; i++) {
-      ws.getCell(3 + i, sw).value = pick(3 + i, 8, curPts[i]?.label ?? '');
-      ws.getCell(3 + i, sw + 1).value = pick(3 + i, 9, curPts[i] ? paise(curPts[i].value) : { error: '#N/A' }, false);
+    for (let i = 0; i < n; i++) {
+      ws.getCell(3 + i, sw).value = pick(3 + i, 8, now.labels[i] ?? '');
+      ws.getCell(3 + i, sw + 1).value = pick(3 + i, 9, now.a[i] ?? { error: '#N/A' }, false);
+      ws.getCell(3 + i, sw + 2).value = pick(3 + i, 10, now.b?.[i] ?? { error: '#N/A' }, false);
     }
 
     // The band: an orange icon cell, then the section's name in white on navy over an orange rule.
@@ -709,47 +777,161 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       promptTitle: 'Chart view',
       prompt: 'Click the arrow to pick another view. The chart and the table below follow it.',
     };
-    put(ROW.view, table[4], t1, 'Chart type: right-click the chart', { size: 7.5, color: REPORT.muted, right: true });
+    // The "Chart type" box beside the view's box (owner, 3 Dec 2026), where the hint "right-click the
+    // chart" was: it opens in the type the export was asked for and redraws the chart as a Donut, Pie,
+    // Bar, Column, Line or Area. The chart type and the chart view combine: the view picks the
+    // figures, the type the drawing. Both boxes stay editable on the protected sheet.
+    put(ROW.view, table[4], table[4], 'Chart type', { size: 9, bold: true, color: REPORT.muted });
+    const type = switchTypeOf(all[cur]);
+    const typeBox = put(ROW.view, table[5], t1, type);
+    typeDropdown(typeBox, type);
+    for (let c = table[5]; c <= t1; c++) ws.getCell(ROW.view, c).border = { top: thin(REPORT.muted), bottom: thin(REPORT.muted), left: thin(REPORT.muted), right: thin(REPORT.muted) };
+    dd.protection = { locked: false };
+    typeBox.protection = { locked: false };
+    const T = ref(ROW.view, table[5]);
 
-    // The chart, in the type chosen in the app.
-    const cats: CellRange = { sheet: MIS, col: sw, firstRow: 3, lastRow: 2 + maxPts };
-    const vals: CellRange = { sheet: MIS, col: sw + 1, firstRow: 3, lastRow: 2 + maxPts };
-    const kind = chartKindFor(key, views[key], chosen[key]);
-    const curChart = all[cur].chart;
-    const labels = Array.from({ length: maxPts }, (_, i) => curPts[i]?.label ?? '');
-    const values = Array.from({ length: maxPts }, (_, i) => (curPts[i] ? paise(curPts[i].value) : null));
-    const colours = Array.from({ length: maxPts }, (_, i) => seriesColour(curPts[i]?.tone ?? i));
-    const numFmt = moneyFormat(0);
-    const common = { title: chartTitleOf(all[cur]), titleRef: sheetRef(1, sw), categories: labels, categoriesRef: cats, numFmt, frameless: true };
-    const series = { name: all[cur].viewLabel, values, valuesRef: vals };
-    const marginDonut = curChart.kind === 'donut' && curChart.format === 'pct';
-    const xml =
-      kind === 'donut'
-        ? marginDonut
-          ? doughnutChart({ ...common, numFmt: MARGIN_FMT, series: [series], colors: colours, valueLabels: true, legend: false })
-          : doughnutChart({ ...common, series: [series], colors: colours, valueLabels: false, percentLabels: true, legend: false })
-        : kind === 'line'
-          ? lineChart({ ...common, series: [{ ...series, color: REPORT.navyMid }], dataLabels: true, legend: false })
-          : barChart({ ...common, dir: 'bar', topDown: true, series: [{ ...series, color: REPORT_SERIES[1], points: colours.map((fill, idx) => ({ idx, fill })) }], dataLabels: true, legend: false });
-    // A donut takes the left part of the card and its legend sits in the cells to its right (owner,
-    // 3 Dec 2026: a chart's own legend lists every slot of the longest view, so a view with fewer
-    // slices showed blank entries). Each legend row is a formula over the switched labels and values,
-    // so it follows the dropdown; its colour is the slice's, which stays with its position.
+    // Which kind of view is on screen: 1 an amount view, 2 a margin view, 3 the paired Monthly vs YTD.
+    const kindOf = (v: number) => (plots[v].b ? 3 : plots[v].margin ? 2 : 1);
+    const flag = ref(1, sw + 4);
+    ws.getCell(1, sw + 4).value = { formula: `CHOOSE(${idx},${options.map((_, v) => kindOf(v)).join(',')})`, result: kindOf(cur) };
+    const pairAt = plots.findIndex((p) => p.b);
+    const pair = pairAt >= 0 ? plots[pairAt] : null;
+    const rowsOf = (c: number) => `${ref(3, c)}:${ref(2 + n, c)}`;
+    const quote = (text: string) => `"${text.replace(/"/g, '""')}"`;
+    const below = (xs: number[] | null | undefined) => (xs ?? []).some((x) => x < 0);
+
+    // The chart's title sits in a cell above the chart and says what the picked type leaves out:
+    // Donut and Pie draw only the items above zero, and Pie only the month of Monthly vs YTD.
+    const POSITIVE = ' · positive items only';
+    const positive = pair
+      ? `IF(OR(AND(${T}="Donut",COUNTIF(${rowsOf(sw + 1)},"<0")+COUNTIF(${rowsOf(sw + 2)},"<0")>0),AND(${T}="Pie",COUNTIF(${rowsOf(sw + 1)},"<0")>0)),${quote(POSITIVE)},"")`
+      : `IF(AND(OR(${T}="Donut",${T}="Pie"),COUNTIF(${rowsOf(sw + 1)},"<0")>0),${quote(POSITIVE)},"")`;
+    const monthOnly = pair ? ` · ${pair.aLabel} only` : '';
+    const suffix = pair ? `IF(AND(${T}="Pie",${flag}=3),${quote(monthOnly)},"")&${positive}` : positive;
+    const drops = (type === 'Donut' && (below(now.a) || below(now.b))) || (type === 'Pie' && below(now.a));
+    const titleText = `${chartTitleOf(all[cur])}${type === 'Pie' && now.b ? monthOnly : ''}${drops ? POSITIVE : ''}`;
+    const title = put(ROW.chart, t0, t1, { formula: `${ref(1, sw)}&${suffix}`, result: titleText }, { size: 10, bold: true, color: REPORT.navy });
+    title.alignment = { vertical: 'middle', horizontal: 'left', indent: 1, shrinkToFit: true };
+
+    // The chart is a few stacks of layers (`cardStacks`). Each stack reads gate cells that hold the
+    // switched labels and figures only while one of its views is on screen (#N/A otherwise), then its
+    // switch helpers (`./switch.ts`), so of all the card's layers only the picked type of the stack on
+    // screen draws anything. Every layer sits in the same box under the title (with a row left for
+    // the Monthly vs YTD key); an amount stack's Donut and Pie keep the card's left part, beside the
+    // legend drawn in cells, and the other layers take the card's full width.
     const legendAt = table[4];
-    charts.push({ sheet: MIS, name: SECTION_TITLES[key], from: { col: t0 - 1, row: ROW.chart - 1 }, to: { col: kind === 'donut' ? legendAt - 1 : t1, row: ROW.chart - 1 + CHART_ROWS }, xml });
-    if (kind === 'donut') {
-      const rows = Math.min(maxPts, CHART_ROWS - 4);
-      const top = ROW.chart + Math.max(2, Math.floor((CHART_ROWS - rows) / 2));
-      const valuesRange = `${ref(3, sw + 1)}:${ref(2 + maxPts, sw + 1)}`;
-      for (let i = 0; i < rows; i++) {
-        const label = ref(3 + i, sw);
-        const value = ref(3 + i, sw + 1);
-        const name = put(top + i, legendAt, table[5], { formula: `IF(${label}="","","● "&${label})`, result: curPts[i] ? `● ${curPts[i].label}` : '' }, { size: 8, bold: true, color: colours[i] });
-        name.alignment = { vertical: 'middle', horizontal: 'left', shrinkToFit: true };
-        const shareResult = curPts[i] ? (marginDonut ? curPts[i].value / 100 : curPts[i].value / curPts.reduce((t, p) => t + p.value, 0)) : '';
-        const share = put(top + i, t1, t1, { formula: marginDonut ? `IF(ISNUMBER(${value}),${value}/100,"")` : `IF(ISNUMBER(${value}),${value}/SUM(${valuesRange}),"")`, result: shareResult as never }, { size: 8, color: REPORT.muted, right: true });
-        share.numFmt = '0.00%';
+    const bottom = ROW.chart - 1 + CHART_ROWS - (pair ? 1 : 0);
+    const flat: ChartPlacement[] = [];
+    const round: ChartPlacement[] = [];
+    let col = sw + 6;
+    let legendColours: string[] | null = null;
+    for (const st of cardStacks(plots)) {
+      const on = st.views.includes(cur);
+      const lead = plots[on ? cur : st.views[0]];
+      const when = st.views.length === 1 ? `${idx}=${st.views[0] + 1}` : `OR(${st.views.map((v) => `${idx}=${v + 1}`).join(',')})`;
+      const count = st.kind === 'pair' ? 2 : 1;
+      const gate = col;
+      col += 1 + count;
+      const labels = Array.from({ length: n }, (_, i) => (on ? (now.labels[i] ?? '') : ''));
+      const values = Array.from({ length: count }, (_, k) => Array.from({ length: n }, (_, i) => (on ? ((k ? now.b?.[i] : now.a[i]) ?? null) : null)));
+      for (let i = 0; i < n; i++) {
+        ws.getCell(3 + i, gate).value = { formula: `IF(${when},${ref(3 + i, sw)},"")`, result: labels[i] };
+        for (let k = 0; k < count; k++) ws.getCell(3 + i, gate + 1 + k).value = { formula: `IF(${when},${ref(3 + i, sw + 1 + k)},NA())`, result: values[k][i] ?? { error: '#N/A' } };
       }
+      // Each point's label format (see `cardStacks`).
+      const one = st.kind === 'margin' ? MARGIN_FMT : moneyFormat(0);
+      const formats = Array.from({ length: count }, (_, k) =>
+        Array.from({ length: n }, (_, i) => {
+          const x = k ? lead.b?.[i] : lead.a[i];
+          return st.kind === 'margin' || st.kind === 'money' || x === undefined ? one : moneyFormat(x);
+        }),
+      );
+      const helpers = writeSwitchHelpers(ws, {
+        sheet: MIS,
+        typeCell: T,
+        chosen: type,
+        labelCells: Array.from({ length: n }, (_, i) => ref(3 + i, gate)),
+        valueCells: Array.from({ length: count }, (_, k) => Array.from({ length: n }, (_, i) => ref(3 + i, gate + 1 + k))),
+        cached: { labels, values },
+        at: { col, row: 3 },
+        formats,
+      });
+      col += helpers.width;
+      const colours = Array.from({ length: n }, (_, i) => lead.colours[i] ?? seriesColour(i));
+      const amounts = st.kind === 'money' || st.kind === 'negative';
+      if (amounts && (on || !legendColours)) legendColours = colours;
+      const names = st.kind === 'pair' ? [lead.aLabel, 'YTD avg'] : [options[on ? cur : st.views[0]].label];
+      const layers = switchCharts({
+        chosen: type,
+        categoriesRef: helpers.categoriesRef,
+        categories: labels,
+        values: switchedValues(type, values),
+        series: names.map((name, k) => ({ name, color: st.kind === 'pair' ? REPORT_SERIES[1 + k] : REPORT.navyMid, valuesRef: helpers.valuesRef[k] })),
+        pointColors: colours,
+        numFmt: one,
+        labelsFromCells: st.kind !== 'margin',
+        valueLabelsOnSlices: st.kind === 'margin',
+        topDown: true,
+      });
+      for (const layer of layers)
+        (layer.round ? round : flat).push({
+          sheet: MIS,
+          name: `${SECTION_TITLES[key]} · ${st.views.map((v) => options[v].label).join(', ')} · ${layer.types.join(', ')}`,
+          from: { col: t0 - 1, row: ROW.chart },
+          to: { col: layer.round && amounts ? legendAt - 1 : t1, row: bottom },
+          xml: layer.xml,
+        });
+    }
+    if (col > base + SEC_W) throw new Error(`The ${SECTION_TITLES[key]} card needs more than ${SEC_W} hidden columns.`);
+    // The slices on top, so a click on the card's left part finds them first.
+    charts.push(...flat, ...round);
+
+    // The legend of an amount view's Donut and Pie, in the cells beside them (owner, 3 Dec 2026: a
+    // chart's own legend would list every slot of the longest view). A row shows only while Donut or
+    // Pie is picked and an amount view is on screen, and only for an item the slices draw (above
+    // zero), with its share of those items. Its colour is the slice's, which stays with its position.
+    const rows = Math.min(n, CHART_ROWS - 4);
+    const top = ROW.chart + Math.max(2, Math.floor((CHART_ROWS - rows) / 2));
+    const show = `AND(OR(${T}="Donut",${T}="Pie"),${flag}=1)`;
+    const positives = now.a.reduce((t, x) => t + Math.max(0, x), 0);
+    const slices = (type === 'Donut' || type === 'Pie') && kindOf(cur) === 1;
+    for (let i = 0; i < rows; i++) {
+      const label = ref(3 + i, sw);
+      const value = ref(3 + i, sw + 1);
+      const drawn = slices && (now.a[i] ?? 0) > 0;
+      const name = put(
+        top + i,
+        legendAt,
+        table[5],
+        { formula: `IF(AND(${show},ISNUMBER(${value})),IF(${value}>0,"● "&${label},""),"")`, result: drawn ? `● ${now.labels[i]}` : '' },
+        { size: 8, bold: true, color: (legendColours ?? [])[i] ?? seriesColour(i) },
+      );
+      name.alignment = { vertical: 'middle', horizontal: 'left', shrinkToFit: true };
+      const share = put(
+        top + i,
+        t1,
+        t1,
+        { formula: `IF(AND(${show},ISNUMBER(${value})),IF(${value}>0,${value}/SUMIF(${rowsOf(sw + 1)},">0"),""),"")`, result: (drawn ? now.a[i] / positives : '') as never },
+        { size: 8, color: REPORT.muted, right: true },
+      );
+      share.numFmt = '0.00%';
+    }
+
+    // Monthly vs YTD's key, on the chart's last row: which colour (or which ring) is the month and
+    // which the YTD average. Pie draws the month only, which its title says.
+    if (pair) {
+      const keyRow = ROW.chart + CHART_ROWS - 1;
+      const isPair = kindOf(cur) === 3;
+      const key = (inner: boolean) => {
+        const name = inner ? pair.aLabel : 'YTD avg';
+        const ring = `● ${inner ? 'Inner' : 'Outer'} ring: ${name}`;
+        return {
+          formula: `IF(${flag}=3,IF(${T}="Donut",${quote(ring)},IF(${T}="Pie","",${quote(`■ ${name}`)})),"")`,
+          result: !isPair || type === 'Pie' ? '' : type === 'Donut' ? ring : `■ ${name}`,
+        };
+      };
+      put(keyRow, t0, table[2], key(true), { size: 8.5, bold: true, color: REPORT_SERIES[1] });
+      put(keyRow, table[3], table[5], key(false), { size: 8.5, bold: true, color: REPORT_SERIES[2] });
     }
 
     // The table: its title (behind an orange bar), head and rows follow the dropdown. The spacer
@@ -818,6 +1000,10 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     outline(ROW.band, pad, cardEnd, end);
   });
   for (let c = DATA; c < DATA + 3 * SEC_W; c++) ws.getColumn(c).hidden = true;
+  // The MIS sheet is protected with no password, so its stacked charts cannot be dragged out of line.
+  // Each card's two dropdowns stay editable, the switching formulas still recalculate, and every cell
+  // can still be selected. Review › Unprotect Sheet lifts it.
+  await ws.protect('', { objects: false, selectLockedCells: true, selectUnlockedCells: true });
 
   // The CFO notes strip along the bottom: the navy heading box, then at most three notes, decisions
   // first, each under a coloured tag, as the PDF shows them.

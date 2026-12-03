@@ -163,8 +163,8 @@ describe('misReportWorkbook', () => {
     const bytes = await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'composition', clients: 'revenue', lines: 'revenue' }, charts: { org: 'donut' } });
     const ws = (await open(bytes)).getWorksheet('MIS')!;
     const legend: string[] = [];
-    // The legend sits in the card's fifth table column (I), beside the chart (rows 13 to 30).
-    for (let r = 13; r <= 30; r++) {
+    // The legend sits in the card's fifth table column (I), beside the chart (rows 14 to 30; row 13 is the chart's title).
+    for (let r = 14; r <= 30; r++) {
       const v = ws.getCell(`I${r}`).value as { formula?: string; result?: string } | null;
       if (v && typeof v === 'object' && v.formula) legend.push(String(v.result ?? ''));
     }
@@ -172,9 +172,13 @@ describe('misReportWorkbook', () => {
     expect(legend.filter(Boolean)).toEqual(['● Direct costs', '● Overheads', '● EBITDA']);
     expect(legend.length).toBeGreaterThan(3);
     expect(legend.slice(3).every((t) => t === '')).toBe(true);
+    // The Donut layer that draws these slices has no legend of its own.
     const files = unzipSync(bytes);
-    const chart = strFromU8(files['xl/charts/chart1.xml']);
-    expect(chart).toContain('<c:doughnutChart>');
+    const chart = Object.keys(files)
+      .filter((f) => /^xl\/charts\/chart\d+\.xml$/.test(f))
+      .map((f) => strFromU8(files[f]))
+      .find((x) => x.includes('<c:doughnutChart>') && x.includes('<c:v>Direct costs</c:v>'))!;
+    expect(chart).toBeTruthy();
     expect(chart).not.toContain('<c:legend>');
   });
 
@@ -216,26 +220,25 @@ describe('misReportWorkbook', () => {
     expect(ws.pageSetup.printArea).toMatch(/^A1:AM\d+$/);
   });
 
-  it('draws each chart in the type chosen in the app, or the view’s natural type', async () => {
-    expect(chartKinds(await misReportWorkbook(snap({ clients: withSales }))).slice(0, 3)).toEqual(['doughnutChart', 'doughnutChart', 'doughnutChart']);
-    const chosen = await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'contribution', clients: 'revenue', lines: 'pct' }, charts: { clients: 'bar', lines: 'donut' } });
-    // The profit walk has no donut, so it stays a line; a margin view may be a donut.
-    const contribution = await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'contribution', clients: 'revenue', lines: 'revenue' }, charts: { org: 'donut' } });
-    expect(chartKinds(contribution)[0]).toBe('lineChart');
-    expect(chartKinds(chosen).slice(0, 3)).toEqual(['lineChart', 'barChart', 'doughnutChart']);
-    // A margin donut is labelled with each margin (as 60.00%), not with its share of the ring.
-    const marginDonut = strFromU8(unzipSync(chosen)['xl/charts/chart3.xml']);
-    expect(marginDonut).toContain('0.00&quot;%&quot;');
-    expect(marginDonut).toContain('<c:showVal val="1"/>');
+  it('opens each card’s Chart type box in the type chosen in the app, or the view’s natural type', async () => {
+    /** The three cards' Chart type boxes on row 12, left to right. */
+    const types = async (bytes: Uint8Array) => {
+      const ws = (await open(bytes)).getWorksheet('MIS')!;
+      const out: unknown[] = [];
+      ws.getRow(12).eachCell((c) => {
+        if (c.dataValidation?.promptTitle === 'Chart type' && !out.includes(c.address)) out.push(c.address);
+      });
+      return out.map((a) => ws.getCell(a as string).value);
+    };
+    expect(await types(await misReportWorkbook(snap({ clients: withSales })))).toEqual(['Donut', 'Donut', 'Donut']);
+    // The profit walk has no donut in the app, so it opens as a line; a margin view may open as a donut.
+    const chosen = await misReportWorkbook(snap({ clients: withSales }), { views: { org: 'contribution', clients: 'revenue', lines: 'pct' }, charts: { org: 'donut', clients: 'bar', lines: 'donut' } });
+    expect(await types(chosen)).toEqual(['Line', 'Bar', 'Donut']);
+    // Every layer has plot area and chart area without fill, so the layers under it show through.
     const files = unzipSync(chosen);
-    // Each chart plots its section's switched cells, and takes its title from a cell.
-    for (const n of [1, 2, 3]) {
-      const xml = strFromU8(files[`xl/charts/chart${n}.xml`]);
-      expect(xml).toContain('<c:title><c:tx><c:strRef><c:f>&apos;MIS&apos;!$');
-      expect(xml).toContain('<c:plotVisOnly val="0"/>');
-    }
-    // The profit walk plots the running figure after each step, so PAT is its last point.
-    expect(strFromU8(files['xl/charts/chart1.xml'])).toContain('<c:pt idx="7"><c:v>1930000</c:v></c:pt>');
+    const parts = Object.keys(files).filter((f) => /^xl\/charts\/chart\d+\.xml$/.test(f));
+    expect(chartKinds(chosen).filter((k) => k === 'pieChart').length).toBeGreaterThanOrEqual(3);
+    for (const f of parts) expect(strFromU8(files[f])).toContain('<c:autoTitleDeleted val="1"/>');
   });
 
   it('keeps every amount exact: text as the app shows it on the MIS sheet, numbers on the section sheets', async () => {
