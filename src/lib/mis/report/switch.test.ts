@@ -1,0 +1,137 @@
+// @vitest-environment node
+import ExcelJS from 'exceljs';
+import { describe, expect, it } from 'vitest';
+import { REPORT } from './brand';
+import { SWITCH_TYPES, type SwitchType } from './charts';
+import { absRef, switchedValue, switchedValues, typeDropdown, writeSwitchHelpers, type SwitchHelperInput } from './switch';
+
+/** A sheet with three points and two series in columns A to C, and the dropdown in E2. */
+function sheet(chosen: SwitchType = 'Bar') {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Data');
+  const labels = ['Alpha', 'Beta', 'Gamma'];
+  const values = [
+    [100, -40, 0],
+    [80, 20, null],
+  ];
+  labels.forEach((l, i) => {
+    ws.getCell(3 + i, 1).value = l;
+    ws.getCell(3 + i, 2).value = values[0][i];
+    ws.getCell(3 + i, 3).value = values[1][i];
+  });
+  const input: SwitchHelperInput = {
+    sheet: 'Data',
+    typeCell: '$E$2',
+    chosen,
+    labelCells: labels.map((_, i) => absRef(3 + i, 1)),
+    valueCells: [labels.map((_, i) => absRef(3 + i, 2)), labels.map((_, i) => absRef(3 + i, 3))],
+    cached: { labels, values },
+    at: { col: 10, row: 3 },
+  };
+  return { wb, ws, input };
+}
+
+const formulaOf = (ws: ExcelJS.Worksheet, row: number, col: number) => (ws.getCell(row, col).value as { formula: string }).formula;
+const resultOf = (ws: ExcelJS.Worksheet, row: number, col: number) => (ws.getCell(row, col).value as { result: unknown }).result;
+
+describe('switchable chart helpers', () => {
+  it('gives each type the figures it can draw: signed for Bar to Area, only above zero for slices, the first series only for Pie', () => {
+    expect(switchedValue('Bar', -40, 0)).toBe(-40);
+    expect(switchedValue('Area', 0, 1)).toBe(0);
+    expect(switchedValue('Donut', -40, 0)).toBeNull();
+    expect(switchedValue('Donut', 0, 0)).toBeNull();
+    expect(switchedValue('Donut', 20, 1)).toBe(20);
+    expect(switchedValue('Pie', 100, 0)).toBe(100);
+    expect(switchedValue('Pie', 80, 1)).toBeNull();
+    expect(switchedValue('Line', null, 0)).toBeNull();
+    expect(switchedValues('Pie', [[5, -1], [3, 4]])).toEqual([[5, null], [null, null]]);
+  });
+
+  it('writes one block per type from `at`: a labels column, then one column per series, one row per point', () => {
+    const { ws, input } = sheet();
+    const h = writeSwitchHelpers(ws, input);
+    expect(h.width).toBe(SWITCH_TYPES.length * 3);
+    SWITCH_TYPES.forEach((type, t) => {
+      const col = 10 + t * 3;
+      expect(h.categoriesRef[type]).toEqual({ sheet: 'Data', col, firstRow: 3, lastRow: 5 });
+      expect(h.valuesRef[0][type]).toEqual({ sheet: 'Data', col: col + 1, firstRow: 3, lastRow: 5 });
+      expect(h.valuesRef[1][type]).toEqual({ sheet: 'Data', col: col + 2, firstRow: 3, lastRow: 5 });
+      expect(formulaOf(ws, 4, col)).toBe(`IF($E$2="${type}",$A$4&"","")`);
+    });
+    // Nothing is written past the block.
+    expect(ws.getCell(3, 10 + h.width).value).toBeNull();
+  });
+
+  it('writes signed figures for Bar, Column, Line and Area, and only figures above zero for Donut and Pie', () => {
+    const { ws, input } = sheet();
+    writeSwitchHelpers(ws, input);
+    const col = (type: SwitchType) => 10 + SWITCH_TYPES.indexOf(type) * 3;
+    for (const type of ['Bar', 'Column', 'Line', 'Area'] as SwitchType[]) {
+      expect(formulaOf(ws, 4, col(type) + 1)).toBe(`IF($E$2="${type}",$B$4,NA())`);
+      expect(formulaOf(ws, 4, col(type) + 2)).toBe(`IF($E$2="${type}",$C$4,NA())`);
+    }
+    expect(formulaOf(ws, 4, col('Donut') + 1)).toBe('IF($E$2="Donut",IF(AND(ISNUMBER($B$4),$B$4>0),$B$4,NA()),NA())');
+    expect(formulaOf(ws, 4, col('Donut') + 2)).toBe('IF($E$2="Donut",IF(AND(ISNUMBER($C$4),$C$4>0),$C$4,NA()),NA())');
+    expect(formulaOf(ws, 3, col('Pie') + 1)).toBe('IF($E$2="Pie",IF(AND(ISNUMBER($B$3),$B$3>0),$B$3,NA()),NA())');
+    // Pie draws the first series only: the second series' column is #N/A whatever is picked.
+    for (let r = 3; r <= 5; r++) expect(formulaOf(ws, r, col('Pie') + 2)).toBe('NA()');
+  });
+
+  it('caches the picked type’s labels and figures, and blank labels and #N/A for every other type', () => {
+    const na = { error: '#N/A' };
+    const { ws, input } = sheet('Bar');
+    writeSwitchHelpers(ws, input);
+    const col = (type: SwitchType) => 10 + SWITCH_TYPES.indexOf(type) * 3;
+    expect([3, 4, 5].map((r) => resultOf(ws, r, col('Bar')))).toEqual(['Alpha', 'Beta', 'Gamma']);
+    // exceljs keeps no cached result that is 0 or blank (it drops a falsy result), so the 0 reads back as none.
+    expect([3, 4, 5].map((r) => resultOf(ws, r, col('Bar') + 1))).toEqual([100, -40, undefined]);
+    expect([3, 4, 5].map((r) => resultOf(ws, r, col('Bar') + 2))).toEqual([80, 20, na]);
+    for (const type of SWITCH_TYPES.filter((t) => t !== 'Bar')) {
+      expect([3, 4, 5].map((r) => resultOf(ws, r, col(type)))).toEqual([undefined, undefined, undefined]);
+      expect([3, 4, 5].map((r) => resultOf(ws, r, col(type) + 1))).toEqual([na, na, na]);
+    }
+
+    const donut = sheet('Donut');
+    writeSwitchHelpers(donut.ws, donut.input);
+    expect([3, 4, 5].map((r) => resultOf(donut.ws, r, col('Donut') + 1))).toEqual([100, na, na]);
+    expect([3, 4, 5].map((r) => resultOf(donut.ws, r, col('Donut') + 2))).toEqual([80, 20, na]);
+
+    const pie = sheet('Pie');
+    writeSwitchHelpers(pie.ws, pie.input);
+    expect([3, 4, 5].map((r) => resultOf(pie.ws, r, col('Pie')))).toEqual(['Alpha', 'Beta', 'Gamma']);
+    expect([3, 4, 5].map((r) => resultOf(pie.ws, r, col('Pie') + 1))).toEqual([100, na, na]);
+    expect([3, 4, 5].map((r) => resultOf(pie.ws, r, col('Pie') + 2))).toEqual([na, na, na]);
+  });
+
+  it('keeps the formulas and their cached results, #N/A included, through a saved file', async () => {
+    const { wb, ws, input } = sheet('Line');
+    writeSwitchHelpers(ws, input);
+    const back = new ExcelJS.Workbook();
+    await back.xlsx.load((await wb.xlsx.writeBuffer()) as ArrayBuffer);
+    const rs = back.getWorksheet('Data')!;
+    const line = 10 + SWITCH_TYPES.indexOf('Line') * 3;
+    expect(rs.getCell(4, line + 1).value).toEqual({ formula: 'IF($E$2="Line",$B$4,NA())', result: -40 });
+    expect(rs.getCell(5, line + 2).value).toEqual({ formula: 'IF($E$2="Line",$C$5,NA())', result: { error: '#N/A' } });
+    expect(rs.getCell(3, line).value).toEqual({ formula: 'IF($E$2="Line",$A$3&"","")', result: 'Alpha' });
+  });
+
+  it('makes a cell the Chart type dropdown: the six types, the picked one shown, drawn like the Chart view box', async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Data');
+    typeDropdown(ws.getCell('E2'), 'Column');
+    const back = new ExcelJS.Workbook();
+    await back.xlsx.load((await wb.xlsx.writeBuffer()) as ArrayBuffer);
+    const cell = back.getWorksheet('Data')!.getCell('E2');
+    expect(cell.value).toBe('Column');
+    expect(cell.numFmt).toBe('@"   ▾"');
+    expect(cell.dataValidation).toMatchObject({
+      type: 'list',
+      formulae: ['"Donut,Pie,Bar,Column,Line,Area"'],
+      showInputMessage: true,
+      prompt: 'Pick how this chart is drawn: Donut, Pie, Bar, Column, Line or Area.',
+    });
+    expect(cell.font).toMatchObject({ bold: true, color: { argb: `FF${REPORT.navy}` } });
+    expect((cell.fill as ExcelJS.FillPattern).fgColor).toEqual({ argb: 'FFFFFFFF' });
+    for (const side of ['top', 'bottom', 'left', 'right'] as const) expect(cell.border[side]).toEqual({ style: 'thin', color: { argb: `FF${REPORT.muted}` } });
+  });
+});

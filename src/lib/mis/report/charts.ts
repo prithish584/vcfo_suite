@@ -83,7 +83,14 @@ export type BarSpec = Common & {
   /** The gap between categories as a percentage of a bar's width (default 60). */
   gapWidth?: number;
 };
-export type AreaSpec = Common & { dataLabels?: boolean };
+export type AreaSpec = Common & {
+  dataLabels?: boolean;
+  /**
+   * Put the labels on an invisible line over each area instead of on the area. LibreOffice draws an
+   * area of #N/A as zero and would label it, so a layer that is not picked would show a row of zeros.
+   */
+  labelLine?: boolean;
+};
 export type DoughnutSpec = Common & {
   /** One colour per slice; the palette repeats when there are more slices. */
   colors?: string[];
@@ -91,6 +98,10 @@ export type DoughnutSpec = Common & {
   percentLabels?: boolean;
   /** Label each slice with its amount in `numFmt` instead of its share. */
   valueLabels?: boolean;
+  /** Put the category's name above each slice's figure. */
+  nameLabels?: boolean;
+  /** The format of a share label (default `0%`). */
+  percentFmt?: string;
 };
 /** A pie: one series, a slice per category, labelled like a doughnut. */
 export type PieSpec = DoughnutSpec;
@@ -295,11 +306,24 @@ export function areaChart(spec: AreaSpec): string {
     .map(
       (s, i) =>
         `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${seriesName(s)}<c:spPr>${solid(colorAt(i, s.color), s.alpha ?? 100)}<a:ln><a:noFill/></a:ln></c:spPr>` +
-        (spec.dataLabels ? valueLabels(fmt, undefined, s.labelNumFmts) : '') +
+        (spec.dataLabels && !spec.labelLine ? valueLabels(fmt, undefined, s.labelNumFmts) : '') +
         `<c:cat>${strRef(cat, spec.categories)}</c:cat><c:val>${numRef(rangeRef(s.valuesRef), s.values, fmt)}</c:val></c:ser>`,
     )
     .join('');
-  const plot = `<c:areaChart><c:grouping val="standard"/><c:varyColors val="0"/>${sers}<c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:areaChart>${axes({ horizontal: false, fmt: spec.axisNumFmt ?? fmt, layer: spec.layer })}`;
+  const n = spec.series.length;
+  // The invisible line that carries the labels: same values, no line, no markers, labels above.
+  const carriers =
+    spec.dataLabels && spec.labelLine
+      ? `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${spec.series
+          .map(
+            (s, i) =>
+              `<c:ser><c:idx val="${n + i}"/><c:order val="${n + i}"/>${seriesName(s)}<c:spPr><a:ln><a:noFill/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>` +
+              valueLabels(fmt, 't', s.labelNumFmts) +
+              `<c:cat>${strRef(cat, spec.categories)}</c:cat><c:val>${numRef(rangeRef(s.valuesRef), s.values, fmt)}</c:val><c:smooth val="0"/></c:ser>`,
+          )
+          .join('')}<c:marker val="1"/><c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:lineChart>`
+      : '';
+  const plot = `<c:areaChart><c:grouping val="standard"/><c:varyColors val="0"/>${sers}<c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:areaChart>${carriers}${axes({ horizontal: false, fmt: spec.axisNumFmt ?? fmt, layer: spec.layer })}`;
   return chartSpace(spec.title, plot, showLegendFor(spec), spec);
 }
 
@@ -317,6 +341,21 @@ export function pieChart(spec: PieSpec): string {
   return roundChart(spec, 'pie');
 }
 
+/**
+ * A ring's or a pie's labels: each slice's figure in `fmt` (with `valueLabels`) or its share in
+ * `percentFmt`, with the category's name on the line above when `nameLabels` is set.
+ */
+function roundLabels(spec: DoughnutSpec, fmt: string, pos: string | undefined, pointFmts: Array<{ idx: number; fmt: string }> = []): string {
+  const byValue = !!spec.valueLabels;
+  const name = spec.nameLabels ? 1 : 0;
+  const body = (code: string) =>
+    `<c:numFmt formatCode="${escapeXml(code)}" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${byValue ? textProps(800, INK) : textProps(900, INK, true)}` +
+    `${pos ? `<c:dLblPos val="${pos}"/>` : ''}<c:showLegendKey val="0"/><c:showVal val="${byValue ? 1 : 0}"/><c:showCatName val="${name}"/><c:showSerName val="0"/>` +
+    `<c:showPercent val="${byValue ? 0 : 1}"/><c:showBubbleSize val="0"/>${name ? '<c:separator>\n</c:separator>' : ''}`;
+  const one = byValue ? pointFmts.map((p) => `<c:dLbl><c:idx val="${p.idx}"/>${body(p.fmt)}</c:dLbl>`).join('') : '';
+  return `<c:dLbls>${one}${body(byValue ? fmt : (spec.percentFmt ?? '0%'))}<c:showLeaderLines val="${byValue ? 1 : 0}"/></c:dLbls>`;
+}
+
 function roundChart(spec: DoughnutSpec, kind: 'doughnut' | 'pie'): string {
   const fmt = spec.numFmt ?? '#,##0';
   if (!spec.series[0]) throw new Error(`A ${kind === 'pie' ? 'pie' : 'doughnut'} needs one series.`);
@@ -329,11 +368,7 @@ function roundChart(spec: DoughnutSpec, kind: 'doughnut' | 'pie'): string {
       const points = spec.categories
         .map((_, i) => `<c:dPt><c:idx val="${i}"/><c:bubble3D val="0"/><c:spPr>${solid(palette[i % palette.length])}<a:ln w="12700">${solid('FFFFFF')}</a:ln></c:spPr></c:dPt>`)
         .join('');
-      const labels = spec.valueLabels
-        ? valueLabels(fmt, pos, s.labelNumFmts)
-        : spec.percentLabels === false
-          ? ''
-          : `<c:dLbls><c:numFmt formatCode="0%" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${textProps(900, INK, true)}${pos ? `<c:dLblPos val="${pos}"/>` : ''}<c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="1"/><c:showBubbleSize val="0"/><c:showLeaderLines val="0"/></c:dLbls>`;
+      const labels = spec.valueLabels || spec.percentLabels !== false ? roundLabels(spec, fmt, pos, s.labelNumFmts) : '';
       return (
         `<c:ser><c:idx val="${n}"/><c:order val="${n}"/>${seriesName(s)}${points}${labels}` +
         `<c:cat>${strRef(rangeRef(spec.categoriesRef), spec.categories)}</c:cat><c:val>${numRef(rangeRef(s.valuesRef), s.values, fmt)}</c:val></c:ser>`
@@ -394,8 +429,66 @@ export type SwitchSpec = {
  */
 export type SwitchLayer = { types: SwitchType[]; round: boolean; xml: string };
 
-/** The stacked layers of one switchable chart. Not written yet: see the brief in the commit that fills it in. */
+/** A colour mixed with white, `share` (0 to 1) of the way: the outer rings of a doughnut, so the rings tell apart. */
+export function tint(hex: string, share: number): string {
+  const mix = (i: number) => {
+    const c = parseInt(hex.slice(i, i + 2), 16);
+    return Math.round(c + (255 - c) * share)
+      .toString(16)
+      .padStart(2, '0');
+  };
+  return `${mix(0)}${mix(2)}${mix(4)}`.toUpperCase();
+}
+
+/**
+ * The stacked layers of one switchable chart, one chart part per type in `SWITCH_TYPES` order (the
+ * order they are stacked in, the first at the bottom). Every layer is transparent, has no title, no
+ * legend, no value axis and no gridlines, and shows #N/A as an empty cell, so only the picked type's
+ * layer draws anything (`switch.ts` writes the helper cells that make the others #N/A).
+ *
+ * - Donut draws every series as a ring (the first innermost; the outer rings in lighter tints of the
+ *   same colours). Pie draws the first series only. Their slices are labelled with the category's
+ *   name and its share of the whole, or, with `valueLabelsOnSlices`, its own value in `numFmt`.
+ * - Bar (horizontal, top-down with `topDown`), Column, Line and Area label each point in `numFmt`.
+ *   A single series takes `pointColors` per bar or column.
+ * - Area's labels ride on an invisible line over each area: LibreOffice draws an area of #N/A as
+ *   zero, and labels on the area itself would show a row of zeros under the picked layer.
+ */
 export function switchCharts(spec: SwitchSpec): SwitchLayer[] {
-  void spec;
-  throw new Error('switchCharts is not written yet.');
+  const n = spec.categories.length;
+  const single = spec.series.length === 1;
+  return SWITCH_TYPES.map((type) => {
+    const picked = type === spec.chosen;
+    const series: ChartSeries[] = spec.series.map((s, i) => ({
+      name: s.name,
+      nameCell: s.nameCell,
+      color: s.color,
+      values: picked ? Array.from({ length: n }, (_, k) => spec.values[i]?.[k] ?? null) : Array<number | null>(n).fill(null),
+      valuesRef: s.valuesRef[type],
+    }));
+    const common = {
+      title: '',
+      layer: true,
+      legend: false,
+      categories: picked ? spec.categories : spec.categories.map(() => ''),
+      categoriesRef: spec.categoriesRef[type],
+      numFmt: spec.numFmt,
+    };
+    const colors = spec.pointColors;
+    const round = type === 'Donut' || type === 'Pie';
+    let xml: string;
+    if (round) {
+      const rings = series.map((s, i) => (i && colors ? { ...s, colors: colors.map((c) => tint(c, 0.45)) } : s));
+      const shape = { ...common, colors, nameLabels: true, valueLabels: !!spec.valueLabelsOnSlices, percentLabels: !spec.valueLabelsOnSlices, percentFmt: '0.0%' };
+      xml = type === 'Donut' ? doughnutChart({ ...shape, series: rings }) : pieChart({ ...shape, series: rings.slice(0, 1) });
+    } else if (type === 'Bar' || type === 'Column') {
+      const bars = single && colors ? [{ ...series[0], points: colors.map((fill, idx) => ({ idx, fill })) }] : series;
+      xml = barChart({ ...common, dir: type === 'Bar' ? 'bar' : 'col', topDown: type === 'Bar' && spec.topDown, dataLabels: true, series: bars });
+    } else if (type === 'Line') {
+      xml = lineChart({ ...common, dataLabels: true, series });
+    } else {
+      xml = areaChart({ ...common, dataLabels: true, labelLine: true, series: series.map((s) => ({ ...s, alpha: single ? 85 : 60 })) });
+    }
+    return { types: [type], round, xml };
+  });
 }
