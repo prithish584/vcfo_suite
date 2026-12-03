@@ -11,7 +11,7 @@ import { REPORT, REPORT_SERIES, seriesColour } from './brand';
 import { resolveCalc } from './calc';
 import { colLetter, switchCharts, type SwitchLayer, type SwitchType } from './charts';
 import { addCharts, type Anchor, type ChartPlacement, type ImagePlacement } from './inject';
-import { absRef, switchedValues, typeDropdown, writeSwitchHelpers, type RoundSource } from './switch';
+import { absRef, PICKER_BORDER, PICKER_LABEL, switchedValues, typeDropdown, writeSwitchHelpers, type RoundSource } from './switch';
 
 /**
  * MIS — the Excel report, laid out as the one-page PDF (owner, 2 Dec 2026). The first sheet, "MIS",
@@ -237,17 +237,66 @@ const chartTitleOf = (m: SectionModel) =>
         ? `${m.chartTitle} (%)`
         : m.chartTitle;
 
+/** A table's look (owner, 3 Dec 2026, option 16A): light bands, light lines between rows and columns, and the card title bar's fill. */
+const TABLE = { band: 'F6F8FB', grid: 'E6EAF0', bar: 'EEF1F6' } as const;
+
+/** Thin lines on all four sides of a table cell, the top one in `top` (the totals row's dark rule). */
+const gridBorder = (top: string = TABLE.grid): Partial<ExcelJS.Borders> => ({ top: thin(top), bottom: thin(TABLE.grid), left: thin(TABLE.grid), right: thin(TABLE.grid) });
+
+/** Shortens `text` to `max` characters with an ellipsis. */
+const clip = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`);
+
+/**
+ * Explains a cell when it is clicked (owner, 3 Dec 2026, option 15A): a data validation that allows
+ * any value and shows an input message, instead of a cell note with its red corner. Excel refuses a
+ * title over 32 characters and a message over 255, so both are cut to fit. `formula`, when given and
+ * when it fits, follows the sentence on its own line (`inject.ts` keeps the line break).
+ */
+export function explain(cell: ExcelJS.Cell, title: string, message: string, formula?: string | null): void {
+  const said = message.replace(/\s+/g, ' ').trim();
+  const withFormula = formula ? `${said}\n= ${formula}` : said;
+  cell.dataValidation = {
+    type: 'any' as ExcelJS.DataValidation['type'],
+    formulae: [],
+    showInputMessage: true,
+    promptTitle: clip(title.replace(/\s+/g, ' ').trim(), PROMPT_TITLE_MAX),
+    prompt: withFormula.length <= PROMPT_MAX ? withFormula : clip(said, PROMPT_MAX),
+  };
+}
+/** Excel's limits on an input message's title and text. */
+export const PROMPT_TITLE_MAX = 32;
+export const PROMPT_MAX = 255;
+
 /**
  * Writes one view's table at (`row`, `col`) as numbers with their formats: the heading row, the
  * rows and the note under it. Returns the next free row. Used on the section sheets.
+ *
+ * Every table on a sheet is `width` columns wide (owner, 3 Dec 2026, option 13A), so the tables
+ * line up and their charts can share one column: a narrower table's first column is merged across
+ * the extra columns and its figures keep to the right edge. Rows are banded and ruled in light
+ * lines between rows and columns; the head is navy and a total row soft orange under a dark rule.
+ * A figure with `how` explains itself when clicked (`explain`), with its formula when it has one.
  */
-function writeTable(ws: ExcelJS.Worksheet, row: number, col: number, m: SectionModel): number {
+function writeTable(ws: ExcelJS.Worksheet, row: number, col: number, m: SectionModel, width = m.head.length): number {
   const cell = (r: number, c: number) => ws.getCell(r, c);
+  const extra = Math.max(0, width - m.head.length);
+  /** The sheet column of table column `i`: the first spans the extra columns, the others follow. */
+  const at = (i: number) => (i === 0 ? col : col + extra + i);
+  const last = col + Math.max(width, m.head.length) - 1;
+  /** Styles every cell of row `r` (fill and lines), then merges the first column's run. */
+  const lay = (r: number, fill: string | null, border: Partial<ExcelJS.Borders>) => {
+    for (let c = col; c <= last; c++) {
+      const x = cell(r, c);
+      if (fill) x.fill = solid(fill);
+      x.border = border;
+    }
+    if (extra) ws.mergeCells(r, col, r, col + extra);
+  };
+  lay(row, REPORT.navy, { top: thin(REPORT.navy), bottom: thin(REPORT.navy), left: thin(REPORT.navyMid), right: thin(REPORT.navyMid) });
   m.head.forEach((h, i) => {
-    const x = cell(row, col + i);
+    const x = cell(row, at(i));
     x.value = h;
     x.font = font(9.5, 'FFFFFF', true);
-    x.fill = solid(REPORT.navy);
     x.alignment = { vertical: 'middle', horizontal: i ? 'right' : 'left', indent: 1, wrapText: true };
   });
   ws.getRow(row).height = 28;
@@ -255,12 +304,15 @@ function writeTable(ws: ExcelJS.Worksheet, row: number, col: number, m: SectionM
   // The figure each cell holds as written (money to the paisa), which a formula of another cell reads.
   const written = (c: TableCell | undefined): number | null => (!c || c.format === 'text' || typeof c.value !== 'number' ? null : c.format === 'money' ? paise(c.value) : c.value);
   const kinds = m.rows.map((tr) => tr.kind);
-  const a1 = (i: number, c: number) => `${colLetter(col + c)}${row + 1 + i}`;
-  const write = (tr: TableRow, at: number) => {
+  const a1 = (i: number, c: number) => `${colLetter(at(c))}${row + 1 + i}`;
+  const write = (tr: TableRow, k: number) => {
     const bold = tr.kind === 'total' || tr.kind === 'subtotal';
+    lay(r, bold ? REPORT.orangeSoft : k % 2 ? TABLE.band : null, gridBorder(tr.kind === 'total' ? REPORT.navy : TABLE.grid));
+    const rowName = String(tr.cells[0]?.value ?? '');
     tr.cells.forEach((c, i) => {
-      const x = cell(r, col + i);
+      const x = cell(r, at(i));
       const colour = tr.kind === 'rest' ? REPORT.muted : REPORT.ink;
+      let formula: string | null = null;
       if (c.format === 'text' || c.value === null || typeof c.value === 'string') {
         x.value = c.format === 'text' ? String(c.value ?? '') : '–';
         x.font = font(10, c.format === 'text' ? colour : REPORT.muted, bold);
@@ -268,22 +320,21 @@ function writeTable(ws: ExcelJS.Worksheet, row: number, col: number, m: SectionM
       } else {
         const v = c.format === 'money' ? paise(c.value) : c.value;
         // The cell holds its formula when the formula gives the figure the app shows; else the figure.
-        const f = c.calc ? resolveCalc(c.calc, { row: at, col: i, kinds, ref: a1, val: (ri, ci) => written(m.rows[ri]?.cells[ci]) }) : null;
+        const f = c.calc ? resolveCalc(c.calc, { row: k, col: i, kinds, ref: a1, val: (ri, ci) => written(m.rows[ri]?.cells[ci]) }) : null;
         const same = f !== null && Math.abs(f.value - v) < (c.format === 'pct' ? 0.00005 : 0.005);
+        if (same) formula = f.formula;
         x.value = same ? { formula: f.formula, result: v } : v;
         x.numFmt = c.format === 'pct' ? PCT : c.format === 'hours' ? HOURS : moneyFormat(v);
         x.font = font(10, v < 0 && c.format === 'money' ? REPORT.danger : colour, bold);
         x.alignment = { vertical: 'middle', horizontal: 'right', indent: 1 };
       }
-      if (c.how && c.format !== 'text' && c.value !== null) x.note = c.how;
-      if (tr.kind === 'total' || tr.kind === 'subtotal') x.fill = solid(REPORT.orangeSoft);
-      x.border = tr.kind === 'total' ? { top: { style: 'thin', color: { argb: argbOf(REPORT.orange) } }, bottom: thin(REPORT.line) } : { bottom: thin(REPORT.line) };
+      if (c.how && c.format !== 'text' && c.value !== null) explain(x, `${m.head[i] ?? ''} · ${rowName}`, c.how, formula);
     });
     r++;
   };
   m.rows.forEach(write);
   if (m.note) {
-    ws.mergeCells(r, col, r, col + Math.max(m.head.length, 1) - 1);
+    ws.mergeCells(r, col, r, last);
     const x = cell(r, col);
     x.value = m.note;
     x.font = font(8.5, REPORT.muted);
@@ -292,6 +343,52 @@ function writeTable(ws: ExcelJS.Worksheet, row: number, col: number, m: SectionM
     r++;
   }
   return r;
+}
+
+/** A thin outline around a block of cells, added to whatever borders its edge cells already have. */
+function outlineCells(ws: ExcelJS.Worksheet, r1: number, c1: number, r2: number, c2: number, hex: string = REPORT.line): void {
+  for (let r = r1; r <= r2; r++)
+    for (let c = c1; c <= c2; c++) {
+      if (r !== r1 && r !== r2 && c !== c1 && c !== c2) continue;
+      const x = ws.getCell(r, c);
+      x.border = {
+        ...x.border,
+        ...(r === r1 ? { top: thin(hex) } : {}),
+        ...(r === r2 ? { bottom: thin(hex) } : {}),
+        ...(c === c1 ? { left: thin(hex) } : {}),
+        ...(c === c2 ? { right: thin(hex) } : {}),
+      };
+    }
+}
+
+/**
+ * The title bar of a chart card (owner, 3 Dec 2026, option 14A), on row `row` from `c1` to `c2`: a
+ * pale grey-blue bar with a thin line under it, the chart's title on the left (`title`, merged to
+ * `titleEnd`), and on the right the words "▸ Change chart" (merged from `titleEnd + 1` to
+ * `pickCol - 1`) beside the Chart type picker in `pickCol`..`c2`, drawn as a button. Returns the title cell.
+ */
+function cardBar(ws: ExcelJS.Worksheet, o: { row: number; c1: number; c2: number; titleEnd: number; pickCol: number; title: ExcelJS.CellValue; type: SwitchType }): ExcelJS.Cell {
+  const { row, c1, c2, titleEnd, pickCol } = o;
+  for (let c = c1; c <= c2; c++) {
+    const x = ws.getCell(row, c);
+    x.fill = solid(TABLE.bar);
+    x.border = { top: thin(REPORT.line), bottom: thin(REPORT.line) };
+  }
+  if (titleEnd > c1) ws.mergeCells(row, c1, row, titleEnd);
+  const title = ws.getCell(row, c1);
+  title.value = o.title;
+  title.font = font(10, REPORT.navy, true);
+  title.alignment = { vertical: 'middle', horizontal: 'left', indent: 1, shrinkToFit: true };
+  if (pickCol - 1 > titleEnd + 1) ws.mergeCells(row, titleEnd + 1, row, pickCol - 1);
+  const label = ws.getCell(row, titleEnd + 1);
+  label.value = PICKER_LABEL;
+  label.font = font(9, REPORT.muted);
+  label.alignment = { vertical: 'middle', horizontal: 'right', shrinkToFit: true };
+  // The picker: every cell of a merged picker gets the button's outline, since the programs draw only its outer edges.
+  for (let c = pickCol; c <= c2; c++) ws.getCell(row, c).border = PICKER_BORDER;
+  if (c2 > pickCol) ws.mergeCells(row, pickCol, row, c2);
+  typeDropdown(ws.getCell(row, pickCol), o.type);
+  return title;
 }
 
 /**
