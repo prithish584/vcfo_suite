@@ -3,6 +3,7 @@ import ExcelJS from 'exceljs';
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import type { ClientRevenue, MisSnapshot } from '../model';
+import { REPORT_SERIES } from './brand';
 import { SWITCH_TYPES } from './charts';
 import { misReportWorkbook, type ReportOptions } from './workbook';
 
@@ -130,6 +131,23 @@ function placements(bytes: Uint8Array): Array<{ name: string; from: [number, num
 
 const SHEETS = ['Organisation', 'Clients', 'Service lines'];
 
+/** A cell's address as the formulas write it, `$E$15`. */
+const absOf = (cell: ExcelJS.Cell) => cell.address.replace(/^([A-Z]+)(\d+)$/, '$$$1$$$2');
+const formulaOf = (cell: ExcelJS.Cell) => (isFormula(cell.value) ? cell.value.formula : '');
+
+/** A view's cell legend of slices: the rows whose name cell (two columns after the dropdown) lists a slice, with the figure cell beside it. */
+function legendOf(ws: ExcelJS.Worksheet, v: View): Array<{ name: ExcelJS.Cell; figure: ExcelJS.Cell }> {
+  const col = Number(v.dropdown.col) + 2;
+  const rows: Array<{ name: ExcelJS.Cell; figure: ExcelJS.Cell }> = [];
+  // The view's rows end at the next view's heading.
+  const end = Math.min(...viewsOf(ws).map((x) => (x.heading > v.heading ? x.heading : Infinity)), v.heading + 40);
+  for (let r = v.heading + 1; r < end; r++) {
+    const name = ws.getCell(r, col);
+    if (formulaOf(name).startsWith('IF(AND(OR(') && formulaOf(name).includes('"● "&')) rows.push({ name, figure: ws.getCell(r, col + 1) });
+  }
+  return rows;
+}
+
 describe('section sheets: switchable charts', () => {
   it('gives every view a Chart type dropdown of the six types, opening in the type the export was asked for', async () => {
     const { wb } = await build(snap());
@@ -190,7 +208,7 @@ describe('section sheets: switchable charts', () => {
     ).toBeGreaterThan(0);
   });
 
-  it('stacks six layers per view in one box, from the row under the dropdown', async () => {
+  it('stacks six layers per view from the row under the dropdown: Donut and Pie beside the legend, the others across the box', async () => {
     const { bytes, wb } = await build(snap());
     const all = placements(bytes);
     for (const name of SHEETS) {
@@ -202,12 +220,21 @@ describe('section sheets: switchable charts', () => {
         const label = /^(.*?)(?: · .*)?$/.exec(v.text)![1];
         const layers = mine.filter((p) => p.name.startsWith(`${name} · ${label} · `));
         expect(layers.map((p) => p.name.slice(`${name} · ${label} · `.length)).sort()).toEqual([...SWITCH_TYPES].sort());
+        // Every layer starts on the row under the heading (0-based row = the heading's 1-based row), at the "Chart type" column, and all end on one row.
         for (const p of layers) {
-          expect(p.from).toEqual(layers[0].from);
-          expect(p.to).toEqual(layers[0].to);
+          expect(p.from).toEqual([Number(v.dropdown.col) - 2, v.heading]);
+          expect(p.to[1]).toBe(layers[0].to[1]);
         }
-        // The chart starts on the row under the heading (0-based row = the heading's 1-based row), at the "Chart type" column.
-        expect(layers[0].from).toEqual([Number(v.dropdown.col) - 2, v.heading]);
+        // The legend's name column is two after the dropdown's; Donut and Pie stop where it starts. The
+        // others take the full box, except on Monthly vs YTD, whose legend names its series for every type.
+        const legendCol = Number(v.dropdown.col) + 2;
+        const round = layers.filter((p) => /· (Donut|Pie)$/.test(p.name));
+        const flat = layers.filter((p) => !round.includes(p));
+        expect(round).toHaveLength(2);
+        for (const p of round) expect(p.to[0]).toBe(legendCol - 1);
+        for (const p of flat) expect(p.to[0]).toBe(label === 'Monthly vs YTD' ? legendCol - 1 : legendCol + 1);
+        // The slices are placed last, on top.
+        expect(Math.min(...round.map((p) => mine.indexOf(p)))).toBeGreaterThan(Math.max(...flat.map((p) => mine.indexOf(p))));
       }
       // No chart covers any dropdown.
       for (const v of views)
@@ -217,6 +244,106 @@ describe('section sheets: switchable charts', () => {
           expect(col >= p.from[0] && col <= p.to[0] && row >= p.from[1] && row < p.to[1]).toBe(false);
         }
     }
+  });
+
+  it('lists each slice beside Donut and Pie in its colour with its share (a margin’s own value), only while one of them is picked', async () => {
+    const { wb } = await build(snap());
+    const org = wb.getWorksheet('Organisation')!;
+    const composition = viewsOf(org)[1];
+    const t = absOf(composition.dropdown);
+    const rows = legendOf(org, composition);
+    // Opened as a Donut: the three slices, each name in its slice's colour, each share of the three.
+    expect(rows.map((x) => shown(x.name.value))).toEqual(['● Direct costs', '● Overheads', '● EBITDA']);
+    expect(rows.map((x) => x.name.font.color?.argb)).toEqual([`FF${REPORT_SERIES[3]}`, `FF${REPORT_SERIES[1]}`, `FF${REPORT_SERIES[0]}`]);
+    const shares = rows.map((x) => shown(x.figure.value) as number);
+    expect(shares[0]).toBeCloseTo(1300000 / 4500000, 6);
+    expect(shares.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6);
+    expect(rows[0].figure.numFmt).toBe('0.00%');
+    for (const x of rows) {
+      expect(formulaOf(x.name)).toContain(`OR(${t}="Donut",${t}="Pie")`);
+      expect(formulaOf(x.figure)).toContain('SUMIF(');
+    }
+    // A view opened as bars has the same legend, showing nothing until Donut or Pie is picked.
+    const clients = wb.getWorksheet('Clients')!;
+    const ebitda = viewsOf(clients)[2];
+    expect(ebitda.dropdown.value).toBe('Bar');
+    const quiet = legendOf(clients, ebitda);
+    expect(quiet.length).toBeGreaterThan(0);
+    for (const x of quiet) expect(shown(x.name.value) ?? '').toBe('');
+
+    // Margins as a donut: each slice is labelled with its own margin, not a share.
+    const margins = await build(snap(), { charts: { lines: 'donut' } });
+    const lines = margins.wb.getWorksheet('Service lines')!;
+    const marginRows = viewsOf(lines)
+      .map((v) => legendOf(lines, v))
+      .find((r) => r.some((x) => x.figure.numFmt === '0.00"%"'))!;
+    expect(marginRows.map((x) => x.figure.numFmt)).toEqual(marginRows.map(() => '0.00"%"'));
+    expect(marginRows.map((x) => shown(x.figure.value))).toEqual(expect.arrayContaining([60, 55]));
+  });
+
+  it('names Monthly vs YTD’s rings beside its Donut with each figure, and its two series beside the other types', async () => {
+    const { wb } = await build(snap());
+    const org = wb.getWorksheet('Organisation')!;
+    const mvy = viewsOf(org)[0];
+    const t = absOf(mvy.dropdown);
+    const month = String(org.getCell(2, 19).value);
+    const col = Number(mvy.dropdown.col) + 2;
+    const cells: ExcelJS.Cell[] = [];
+    for (let r = mvy.heading + 1; r <= mvy.heading + 12; r++) if (isFormula(org.getCell(r, col).value)) cells.push(org.getCell(r, col));
+    const [inner, outer] = cells;
+    // Opened as columns: the two series on two lines, in their colours.
+    expect([shown(inner.value), shown(outer.value)]).toEqual([`■ ${month}`, '■ YTD avg']);
+    expect([inner.font.color?.argb, outer.font.color?.argb]).toEqual([`FF${REPORT_SERIES[1]}`, `FF${REPORT_SERIES[2]}`]);
+    expect(Number(outer.row)).toBe(Number(inner.row) + 1);
+    // As a Donut the same two lines name the rings; as a Pie, the month only.
+    expect(formulaOf(inner)).toBe(`IF(${t}="Donut","● Inner ring: ${month}",IF(${t}="Pie","● ${month}","■ ${month}"))`);
+    expect(formulaOf(outer)).toContain(`IF(${t}="Donut",IF(COUNTIF(`);
+    expect(formulaOf(outer)).toContain('"● Outer ring: YTD avg"');
+    // Each item follows: its name with the month's figure beside it (Donut and Pie), and the YTD average's under that (Donut only).
+    const first = Number(inner.row) + 2;
+    expect(formulaOf(org.getCell(first, col))).toContain('"● "&');
+    expect(formulaOf(org.getCell(first, col + 1)).startsWith(`IF(AND(OR(${t}="Donut",${t}="Pie"),`)).toBe(true);
+    expect(formulaOf(org.getCell(first + 1, col + 1)).startsWith(`IF(AND(${t}="Donut",`)).toBe(true);
+    expect(org.getCell(first, col + 1).font.color?.argb).toBe(`FF${REPORT_SERIES[1]}`);
+    expect(org.getCell(first + 1, col + 1).font.color?.argb).toBe(`FF${REPORT_SERIES[2]}`);
+  });
+
+  it('draws how revenue and other income were used as the profit walk’s Donut and Pie, and leaves a loss out', async () => {
+    const walkOf = async (s: MisSnapshot) => {
+      const ws = (await build(s)).wb.getWorksheet('Organisation')!;
+      const walk = viewsOf(ws)[3];
+      const t = absOf(walk.dropdown);
+      /** What the helper cells of a type read: their labels, or their figures, in row order. */
+      const reads = (type: string, labels: boolean) => {
+        const out: Array<{ row: number; value: ExcelJS.CellValue }> = [];
+        ws.eachRow((row) =>
+          row.eachCell((cell) => {
+            const f = isFormula(cell.value) ? cell.value.formula : '';
+            if (!f.startsWith(`IF(${t}="${type}",`) || f.endsWith('&"","")') !== labels) return;
+            const ref = /\$([A-Z]+)\$(\d+)/.exec(f.slice(`IF(${t}="${type}",`.length))!;
+            out.push({ row: Number(cell.row), value: ws.getCell(`${ref[1]}${ref[2]}`).value });
+          }),
+        );
+        return out.sort((a, b) => a.row - b.row).map((x) => x.value);
+      };
+      return { ws, walk, reads };
+    };
+    const { walk, reads } = await walkOf(snap());
+    expect(walk.text.startsWith('Profit Contribution')).toBe(true);
+    for (const type of ['Donut', 'Pie']) {
+      expect(reads(type, true)).toEqual(['Direct costs', 'Overheads', 'Depreciation + Interest', 'Tax', 'PAT']);
+      // Direct costs, overheads, depreciation and interest, tax and PAT add up to revenue and other income.
+      expect(reads(type, false)).toEqual([1300000, 600000, 60000, 650000, 1930000]);
+    }
+    // Bar, Column, Line and Area keep the walk's own eight steps.
+    expect(reads('Bar', true)).toHaveLength(8);
+
+    // At a loss PAT is below zero, and the heading's check reads the slices, so Donut and Pie say "positive items only".
+    const lossy = await walkOf(loss());
+    expect(lossy.reads('Donut', false)).toEqual([1300000, 600000, 60000, 0, -920000]);
+    const [, c1, r1, , r2] = /COUNTIF\(\$([A-Z]+)\$(\d+):\$([A-Z]+)\$(\d+),"<0"\)/.exec(lossy.walk.formula)!;
+    const checked = Array.from({ length: Number(r2) - Number(r1) + 1 }, (_, i) => lossy.ws.getCell(`${c1}${Number(r1) + i}`).value);
+    expect(checked).toEqual([1300000, 600000, 60000, 0, -920000]);
   });
 
   it('says in the heading what a picked type leaves out: items below zero for Donut and Pie, the YTD average for Pie on Monthly vs YTD', async () => {

@@ -78,7 +78,8 @@ function misLayers(bytes: Uint8Array) {
     .map((f) => ({ f, xml: strFromU8(files[f]) }))
     .find((d) => d.xml.includes('name="SBC"'))!;
   const rels = strFromU8(files[drawing.f.replace('drawings/', 'drawings/_rels/') + '.rels']);
-  const target = (rid: string) => /Target="\.\.\/charts\/(chart\d+\.xml)"/.exec((rels.match(/<Relationship\b[^>]*>/g) ?? []).find((t) => t.includes(`Id="${rid}"`))!)![1];
+  const tags: string[] = rels.match(/<Relationship\b[^>]*>/g) ?? [];
+  const target = (rid: string) => /Target="\.\.\/charts\/(chart\d+\.xml)"/.exec(tags.find((t) => t.includes(`Id="${rid}"`))!)![1];
   return [...drawing.xml.matchAll(/<xdr:twoCellAnchor[^>]*>([\s\S]*?)<\/xdr:twoCellAnchor>/g)].map((m) => {
     const a = m[1];
     const corner = (tag: string) => {
@@ -143,13 +144,14 @@ describe('MIS sheet: switchable charts', () => {
     expect(protection).not.toContain('hashValue');
   });
 
-  it('stacks each card’s layers in one box: one layer per type per stack, the amount views’ Donut and Pie beside the legend', async () => {
+  it('stacks each card’s layers in one box: one stack of six per view, the amount views’ Donut and Pie beside the legend', async () => {
     // Drawn as bars, the walk plots each step's signed figure; opened as a line, it would plot the running figure, which stays above zero.
     const layers = misLayers(await misReportWorkbook(snap({ clients }), { charts: { org: 'bar' } }));
     const org = layers.filter((l) => l.name.startsWith('Organisation level · '));
-    // The amount views with nothing below zero share a stack; the walk (which has negatives) and Monthly vs YTD have their own.
+    // One stack per view, so each layer's ranges hold exactly that view's points. (This snapshot has
+    // no cost heads, so Cost Structure has nothing to chart and no stack.)
     const stacks = [...new Set(org.map((l) => l.name.split(' · ')[1]))];
-    expect(stacks.sort()).toEqual(['Monthly vs YTD', 'P&L Composition, Cost Structure', 'Profit Contribution']);
+    expect(stacks.sort()).toEqual(['Monthly vs YTD', 'P&L Composition', 'Profit Contribution']);
     expect(org).toHaveLength(18);
     for (const st of stacks)
       expect(
@@ -161,10 +163,13 @@ describe('MIS sheet: switchable charts', () => {
     // Every layer starts in the same cell, under the title row, and ends on the same row.
     expect(new Set(org.map((l) => `${l.from.col},${l.from.row},${l.to.row}`)).size).toBe(1);
     expect(org[0].from).toEqual({ col: 2, row: 13 });
-    // The amount views' Donut and Pie stop before the legend's columns; every other layer spans the card.
-    const narrow = org.filter((l) => !l.name.includes('Monthly vs YTD') && /· (Donut|Pie)$/.test(l.name));
+    // Donut and Pie stop before the legend's columns; every other layer spans the card.
+    const narrow = org.filter((l) => /· (Donut|Pie)$/.test(l.name));
     // (0-based edges: the legend starts in column I, the card's last table column is K.)
-    expect(narrow.map((l) => l.to.col)).toEqual([8, 8, 8, 8]);
+    expect(narrow.map((l) => l.to.col)).toEqual([8, 8, 8, 8, 8, 8]);
+    // The P&L composition's three points fill its layers' ranges: three rows, not the longest view's.
+    const comp = layers.find((l) => l.name === 'Organisation level · P&L Composition · Column')!;
+    expect(comp.xml).toMatch(/<c:val><c:numRef><c:f>&apos;MIS&apos;!\$[A-Z]+\$3:\$[A-Z]+\$5<\/c:f>/);
     expect(new Set(org.filter((l) => !narrow.includes(l)).map((l) => l.to.col))).toEqual(new Set([11]));
     // The slices are stacked last, on top.
     const firstRound = org.findIndex((l) => /· (Donut|Pie)$/.test(l.name));
@@ -192,7 +197,9 @@ describe('MIS sheet: switchable charts', () => {
     }
     // An amount view's labels take each helper cell's own format, so a negative keeps its minus sign.
     const walkBar = layers.find((l) => l.name === 'Organisation level · Profit Contribution · Bar')!;
-    expect(walkBar.xml).toMatch(/<c:dLbls><c:numFmt formatCode="[^"]+" sourceLinked="1"\/>/);
+    expect(walkBar.xml).toMatch(/<\/c:dLbl><c:numFmt formatCode="[^"]+" sourceLinked="1"\/>/);
+    // A negative bar's label sits inside it at its base, clear of the category names.
+    expect(walkBar.xml).toMatch(/<c:dLbl><c:idx val="1"\/><c:numFmt formatCode="[^"]+" sourceLinked="1"\/>.*?<c:dLblPos val="inBase"\/>/);
   });
 
   it('feeds each layer from helper cells that hold figures only while its view and its type are picked', async () => {
@@ -212,9 +219,19 @@ describe('MIS sheet: switchable charts', () => {
     // Its Line helpers cache #N/A until Line is picked.
     const line = formulaOf(ws, valuesOf(layers.find((l) => l.name === 'Organisation level · Profit Contribution · Line')!.xml));
     expect(line.result).toEqual({ error: '#N/A' });
-    // Donut and Pie take only the figures above zero.
-    const donut = formulaOf(ws, valuesOf(layers.find((l) => l.name === 'Organisation level · Profit Contribution · Donut')!.xml));
+    // Donut and Pie take only the figures above zero, and on the walk they draw how revenue and other
+    // income were used: direct costs, overheads, depreciation and interest, tax and PAT.
+    const walkDonut = layers.find((l) => l.name === 'Organisation level · Profit Contribution · Donut')!.xml;
+    const donut = formulaOf(ws, valuesOf(walkDonut));
     expect(donut.formula).toContain('>0');
+    const cats = /<c:cat><c:strRef><c:f>([^<]+)<\/c:f>/.exec(walkDonut)![1].replace(/&apos;/g, "'");
+    const [, catCol, catFirst, catLast] = /\$([A-Z]+)\$(\d+):\$[A-Z]+\$(\d+)/.exec(cats)!;
+    const used = [];
+    for (let r = Number(catFirst); r <= Number(catLast); r++) {
+      const gateRef = /IF\([^,]+,(\$[A-Z]+\$\d+)&""/.exec(formulaOf(ws, `${catCol}${r}`).formula)![1].replace(/\$/g, '');
+      used.push(formulaOf(ws, gateRef).result);
+    }
+    expect(used).toEqual(['Direct costs', 'Overheads', 'Depreciation + Interest', 'Tax', 'PAT']);
     // A negative figure's helper cell has the plain one-section format for its size, so its label keeps the minus sign.
     const barRow = Number(/\d+$/.exec(bar)![0]);
     const barCol = /^[A-Z]+/.exec(bar)![0];
@@ -238,28 +255,42 @@ describe('MIS sheet: switchable charts', () => {
     // The client card opens as a donut of client EBITDA, one of which is below zero.
     const client = formulaOf(ws, 'O13');
     expect(client.result).toBe('EBITDA by client · positive items only');
-    expect(client.formula).toMatch(/COUNTIF\(\$[A-Z]+\$3:\$[A-Z]+\$\d+,"<0"\)/);
+    // Per view, whether Donut and Pie leave an item out: EBITDA by client and the margins (third and fourth views) do.
+    expect(client.formula).toContain('AND($V$12="Donut",CHOOSE(');
+    expect(client.formula).toMatch(/CHOOSE\(\$[A-Z]+\$1,FALSE,FALSE,TRUE,TRUE\)/);
   });
 
-  it('draws the legend in cells only for an amount view’s Donut or Pie, and Monthly vs YTD’s key on the last row', async () => {
-    const bytes = await misReportWorkbook(snap({ clients }), { views: { org: 'mvy', clients: 'cost', lines: 'revenue' } });
+  it('draws the legend in cells beside Donut and Pie, with margins and both rings’ shares, and Monthly vs YTD’s key on the last row', async () => {
+    const bytes = await misReportWorkbook(snap({ clients }), { views: { org: 'mvy', clients: 'cost', lines: 'pct' }, charts: { lines: 'donut' } });
     const ws = (await open(bytes)).getWorksheet('MIS')!;
-    const [type] = typeBoxes(ws);
-    // A legend row reads the Chart type box and the view's kind (1: an amount view).
-    let legend: { formula: string; result?: unknown } | null = null;
-    for (let r = 14; r <= 29 && !legend; r++) {
-      const v = ws.getCell(`I${r}`).value as { formula?: string } | null;
-      if (v && typeof v === 'object' && v.formula) legend = v as { formula: string };
-    }
-    expect(legend!.formula).toContain(`OR($${type.replace(/\d+/, '')}$12="Donut",$${type.replace(/\d+/, '')}$12="Pie")`);
-    expect(legend!.formula).toMatch(/\$[A-Z]+\$1=1/);
+    /** A card's legend rows: the name column's formula cells, then the figure column's on the same rows. */
+    const legend = (nameCol: string, figureCol: string) => {
+      const out: Array<{ name: { formula: string; result?: unknown }; figure: { formula: string; result?: unknown } }> = [];
+      for (let r = 14; r <= 29; r++) {
+        const v = ws.getCell(`${nameCol}${r}`).value as { formula?: string } | null;
+        if (v && typeof v === 'object' && v.formula) out.push({ name: v as { formula: string }, figure: formulaOf(ws, `${figureCol}${r}`) });
+      }
+      return out;
+    };
+    // A legend row shows while Donut or Pie is picked, whatever the view (the Organisation card's box is J12).
+    const org = legend('I', 'K');
+    expect(typeBoxes(ws)[0]).toBe('J12');
+    expect(org[0].name.formula).toContain('OR($J$12="Donut",$J$12="Pie")');
+    // On a margin view it shows the margin; on Monthly vs YTD's two rings, both shares.
+    expect(org[0].figure.formula).toMatch(/IF\(\$[A-Z]+\$1=2,/);
+    expect(org[0].figure.formula).toContain('TEXT(');
+    // The service line card (legend in AI and AK) opens as a margin donut: each row names a line and gives its margin.
+    const lines = legend('AI', 'AK');
+    expect(lines.slice(0, 2).map((l) => [l.name.result, l.figure.result])).toEqual([
+      ['● Talent Acquisition', 0.6],
+      ['● Advisory', 0.55],
+    ]);
     // Monthly vs YTD is on screen in Column: the key names the month and the YTD average in their colours.
     expect(formulaOf(ws, 'C30').result).toBe('■ Nov-26');
     expect(formulaOf(ws, 'C30').formula).toContain('"● Inner ring: Nov-26"');
-    const outer = ws.getRow(30).getCell(ws.getCell(type).col as unknown as number).value as { formula: string; result: string } | null;
     const key2 = [...Array(12).keys()]
-      .map((i) => ws.getRow(30).getCell(4 + i).value as { formula?: string; result?: string } | null)
+      .map((k) => ws.getRow(30).getCell(4 + k).value as { formula?: string; result?: string } | null)
       .find((v) => v && typeof v === 'object' && v.formula?.includes('Outer ring'));
-    expect(key2?.result ?? outer?.result).toBe('■ YTD avg');
+    expect(key2?.result).toBe('■ YTD avg');
   });
 });

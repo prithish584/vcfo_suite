@@ -181,7 +181,14 @@ describe('chart XML', () => {
         expect(x).toMatch(/<c:dLbl><c:idx val="2"\/>.*?<c:dLblPos val="inBase"\/>.*?<\/c:dLbl>/);
         expect(x).toContain('<c:dLblPos val="outEnd"/>');
       }
-      const pair = switchCharts(spec({ series: [{ name: 'Nov-26', valuesRef: perType(1) }, { name: 'YTD avg', valuesRef: perType(2) }] }));
+      const pair = switchCharts(
+        spec({
+          series: [
+            { name: 'Nov-26', valuesRef: perType(1) },
+            { name: 'YTD avg', valuesRef: perType(2) },
+          ],
+        }),
+      );
       for (const { xml } of [pair[4], pair[5]]) {
         const pos = [...xml.matchAll(/<c:ser>[\s\S]*?<\/c:ser>/g)].map((m) => /<c:dLblPos val="(\w+)"\/>/.exec(m[0])?.[1]).filter(Boolean);
         expect(pos.slice(-2)).toEqual(['t', 'b']);
