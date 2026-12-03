@@ -2,7 +2,7 @@ import { partyKey } from './clients';
 import { monthLabel } from './format';
 import type { ClientRow, MisSnapshot, OrgPnl } from './model';
 import { clientRows, hasClientRevenue, orgPnl, orgSteps, type ChartItem, type ProfitStep } from './sections';
-import { chartKindFor, SECTION_TITLES, viewLabel, type MisChartKind, type MisCharts, type ClientView, type LineView, type MisSectionKey, type MisViews, type OrgView } from './views';
+import { chartKindFor, SECTION_TITLES, viewLabel, visibleViewOptions, type MisChartKind, type MisCharts, type ClientView, type LineView, type MisSectionKey, type MisViews, type OrgView } from './views';
 import type { MisYtd } from './ytd';
 
 /**
@@ -63,6 +63,8 @@ export type ViewChart =
 export type SectionModel = {
   section: MisSectionKey;
   view: string;
+  /** The section's menu of views, without any the book hides (set by `sectionModel`). */
+  viewMenu?: Array<{ key: string; label: string }>;
   title: string;
   viewLabel: string;
   /** The chart's heading, e.g. "Staff cost by client". */
@@ -1073,11 +1075,15 @@ export function withChartKind(m: SectionModel, kind: MisChartKind): SectionModel
 }
 
 /** One section in its view and chart type. */
-export function sectionModel(snap: MisSnapshot, section: MisSectionKey, view: string, chosen?: MisChartKind | null): SectionModel {
+export function sectionModel(snap: MisSnapshot, section: MisSectionKey, chosenView: string, chosen?: MisChartKind | null): SectionModel {
+  // A view the book hides is never drawn: the section falls back to its first visible view.
+  const viewMenu = visibleViewOptions(section, snap.hiddenViews) as Array<{ key: string; label: string }>;
+  const view = viewMenu.some((o) => o.key === chosenView) ? chosenView : viewMenu[0].key;
   const m = sectionView(snap, section, view);
   return {
     ...withChartKind(m, chartKindFor(section, view, chosen)),
     chartKind: chartKindFor(section, view, chosen),
+    viewMenu,
   };
 }
 

@@ -38,6 +38,9 @@ export type DraftInput = {
   heads: ReportHead[];
   ledgerMap: LedgerMap;
   ohAllocation: OhAllocation;
+  /** The book's hidden views (MisSettings.hiddenViews), copied onto the snapshot. */
+  hiddenViews?: MisSnapshot['hiddenViews'];
+  dashboardStyle?: MisSnapshot['dashboardStyle'];
   tb: {
     lines: TbLine[];
     periodText: string | null;
@@ -195,6 +198,8 @@ export function assembleDraft(input: DraftInput): Draft {
     notes: input.acceptedNotes,
     clients: mergeClients(input.sales ?? null, salary),
     previousPnl: input.previousStatement ? orgPnl(input.previousStatement) : null,
+    ...(input.hiddenViews && Object.values(input.hiddenViews).some((v) => v?.length) ? { hiddenViews: input.hiddenViews } : {}),
+    ...(input.dashboardStyle ? { dashboardStyle: input.dashboardStyle } : {}),
   };
   if (input.priorMonths) {
     const own: YtdPart[] = statement ? [{ month: input.month, statement: s, clients: clientRows(snapshot) }] : [];

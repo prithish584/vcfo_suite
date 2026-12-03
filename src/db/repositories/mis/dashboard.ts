@@ -164,6 +164,8 @@ export async function loadDraftInput(book: BookRow, m: MonthRow, opts: { ytd?: b
     heads,
     ledgerMap,
     ohAllocation,
+    hiddenViews: book.settings.hiddenViews,
+    dashboardStyle: book.settings.dashboardStyle,
     tb,
     timesheet: ts ? { rows: ts.rows, columns: ts.columns, eor: ts.eor } : null,
     sales,

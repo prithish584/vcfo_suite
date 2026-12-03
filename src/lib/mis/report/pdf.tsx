@@ -7,10 +7,10 @@ import { Circle, Document, Font, G, Image, Line, Link, Page, Path, Polygon, Rect
 import { niceTicks, profitLine } from '@/components/charts/chart-math';
 import { exact, hours, monthLabel, monthLong, pct } from '../format';
 import type { MisSnapshot } from '../model';
-import { padToTotals, sectionModel, sectionViews, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
-import type { ChartItem } from '../sections';
-import { DEFAULT_VIEWS, SECTION_KEYS, VIEW_OPTIONS, type MisCharts, type MisSectionKey, type MisViews } from '../views';
-import { hexOf, REPORT, seriesColour } from './brand';
+import { padToTotals, sectionModel, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
+import { orgPnl, type ChartItem } from '../sections';
+import { DEFAULT_VIEWS, SECTION_KEYS, VIEW_OPTIONS, visibleViewOptions, type MisCharts, type MisSectionKey, type MisViews } from '../views';
+import { hexOf, REPORT, SBC_SERIES, seriesColour } from './brand';
 import { reportFileName } from './workbook';
 
 /**
@@ -84,6 +84,9 @@ const GAP = 9;
 const INNER = PAGE_W - PAD_X * 2;
 /** The three columns: the service line table has the most columns, so it gets the most room. */
 const COL_W = [Math.floor((INNER - GAP * 2) * 0.31), Math.floor((INNER - GAP * 2) * 0.31), Math.floor((INNER - GAP * 2) * 0.38)];
+/** The branded trial look (dashboardStyle 'sbc', owner, 3 Dec 2026: the demo books) gives the three columns one width. */
+const EQUAL_W = Array.from({ length: 3 }, () => Math.floor((INNER - GAP * 2) / 3));
+const colWidths = (snap: MisSnapshot) => (snap.dashboardStyle === 'sbc' ? EQUAL_W : COL_W);
 const CHART_H = 138;
 /** Body rows a page-1 table keeps before the rest are added up as "Others". */
 const MAX_ROWS = 8;
@@ -136,7 +139,53 @@ const C = {
   white: '#ffffff',
   others: '#9aa5b1',
 };
-const tone = (n: number) => hexOf(seriesColour(n));
+/**
+ * The calm look (dashboardStyle 'sbc', owner, 3 Dec 2026: "filled with blue and orange … remove
+ * colours where there is no need, but do not show dim"): white headings with navy text in place of
+ * navy bands, light grey table heads, totals marked by a rule rather than a fill, and navy icons on
+ * a light tile. Text stays full-strength navy and ink; the charts keep their colours. Passed as a
+ * prop: React context cannot be used here, because Next.js loads this module as server code.
+ */
+const calmOf = (snap: MisSnapshot) => snap.dashboardStyle === 'sbc';
+const HEAD_GREY = '#E9EEF5';
+const K = {
+  band: { backgroundColor: C.white, borderBottom: `0.8pt solid ${C.line}` },
+  bandTitle: { color: C.navy },
+  secHead: { backgroundColor: C.white, borderBottom: `0.8pt solid ${C.line}`, border: `0.8pt solid ${C.line}` },
+  secText: { color: C.ink },
+  back: { color: C.navy },
+  th: { backgroundColor: HEAD_GREY, color: C.navy },
+  total: { backgroundColor: C.white, borderTop: `0.9pt solid ${C.navy}` },
+  sub: { backgroundColor: '#F5F7FA' },
+  iconTile: { backgroundColor: HEAD_GREY },
+  iconText: { color: C.navy },
+  period: { borderLeft: `0.8pt solid ${C.line}` },
+  bar: { backgroundColor: C.navy },
+  notesHead: { backgroundColor: C.white, borderRight: `0.8pt solid ${C.line}`, borderRadius: 0 },
+  notesTitle: { color: C.navy },
+};
+
+const tone = (n: number, palette?: readonly string[]) => hexOf(palette ? palette[n % palette.length] : seriesColour(n));
+
+/**
+ * One view as the PDF draws it. A book on the branded trial look (MisSettings.dashboardStyle 'sbc',
+ * owner, 3 Dec 2026: the demo books) has every chart as a donut; Monthly vs YTD, whose paired bars
+ * have no donut, shows where the year's revenue went instead (direct costs, overheads, EBITDA).
+ */
+type PdfModel = SectionModel & { tight?: boolean; palette?: readonly string[] };
+
+function pdfModel(snap: MisSnapshot, section: MisSectionKey, view: string, chosen?: MisCharts[MisSectionKey] | null): PdfModel {
+  if (snap.dashboardStyle !== 'sbc') return sectionModel(snap, section, view, chosen);
+  const m: PdfModel = { ...sectionModel(snap, section, view, 'donut'), tight: true, palette: SBC_SERIES };
+  if (m.empty || m.chart.kind !== 'pair') return m;
+  const p = snap.ytd?.pnl ?? orgPnl(snap.statement);
+  const items: ChartItem[] = [
+    { label: 'Direct costs', value: p.direct },
+    { label: 'Overheads', value: p.overheads },
+    { label: 'EBITDA', value: p.ebitda },
+  ].filter((i) => i.value > 0);
+  return { ...m, chartTitle: snap.ytd ? 'Year to date: where the revenue went' : 'Where the revenue went', chart: { kind: 'donut', items, centreLabel: snap.ytd ? 'YTD revenue' : 'Revenue', centre: p.revenue }, chartKind: 'donut' };
+}
 
 /** Text the embedded font can draw: Roboto has ₹ and −, not the arrows an AI note may carry. */
 export function pdfText(s: string): string {
@@ -308,8 +357,8 @@ export type DonutSlice = Drawn & { share: number; figure: string; ring: string |
  * figure on the ring; a smaller one has no ring label, and its exact figure stays in the legend.
  * The figure is the slice's share, or for a margin donut the item's own margin. Pure.
  */
-export function donutPlan(items: ChartItem[], h: number, margins: boolean): { slices: DonutSlice[]; dropped: boolean } {
-  const all = items.map((it, i) => ({ ...it, colour: tone(it.tone ?? i) }));
+export function donutPlan(items: ChartItem[], h: number, margins: boolean, palette?: readonly string[]): { slices: DonutSlice[]; dropped: boolean } {
+  const all = items.map((it, i) => ({ ...it, colour: tone(it.tone ?? i, palette) }));
   // Margins are fractions, so the half-rupee floor that hides money dust would hide every slice.
   const shown = all.filter((i) => i.value > (margins ? 0 : 0.5));
   const dropped = shown.length < all.length;
@@ -332,7 +381,7 @@ function Empty({ text }: { text: string }) {
 /* Charts                                                                                      */
 /* ------------------------------------------------------------------------------------------ */
 
-function BarChart({ items: given, width, format, money, h: chartH }: { items: ChartItem[]; width: number; format: 'money' | 'pct'; money: Money; h: number }) {
+function BarChart({ items: given, width, format, money, h: chartH, palette }: { items: ChartItem[]; width: number; format: 'money' | 'pct'; money: Money; h: number; palette?: readonly string[] }) {
   if (!given.length) return <Empty text="Nothing to draw this month." />;
   // The bars that fit: money bars add the rest up as "Others"; margin bars say how many more the table has.
   const fit = fitItems(given, Math.max(2, Math.floor(chartH / BAR_ROW_MIN)), format === 'money');
@@ -364,7 +413,7 @@ function BarChart({ items: given, width, format, money, h: chartH }: { items: Ch
               <SvgText x={labelW - 4} y={mid} fontSize={size} fill={C.ink} textAnchor="end">
                 {clip(it.label, chars)}
               </SvgText>
-              <Rect x={x} y={i * rowH + (rowH - barH) / 2} width={Math.max(bw, 0.6)} height={barH} rx={1.2} fill={it.value < 0 ? C.danger : merged ? C.others : tone(it.tone ?? i)} />
+              <Rect x={x} y={i * rowH + (rowH - barH) / 2} width={Math.max(bw, 0.6)} height={barH} rx={1.2} fill={it.value < 0 ? C.danger : merged ? C.others : tone(it.tone ?? i, palette)} />
               <SvgText x={w} y={mid} fontSize={size} fill={it.value < 0 ? C.danger : C.ink} textAnchor="end">
                 {format === 'pct' ? pct(it.value, 2) : money(it.value)}
               </SvgText>
@@ -395,17 +444,21 @@ function slicePath(cx: number, cy: number, R: number, r: number, a0: number, a1:
  * its slices by margin but shows each item's own margin in the legend and the firm's margin in the
  * middle, since a share of the margins' total means nothing.
  */
-function DonutChart({ items, centreLabel, centre, money, format = 'money', h, width }: { items: ChartItem[]; centreLabel: string; centre: number; money: Money; format?: 'money' | 'pct'; h: number; width: number }) {
+function DonutChart({ items, centreLabel, centre, money, format = 'money', h, width, tight = false, palette }: { items: ChartItem[]; centreLabel: string; centre: number; money: Money; format?: 'money' | 'pct'; h: number; width: number; tight?: boolean; palette?: readonly string[] }) {
   const margins = format === 'pct';
-  const { slices, dropped } = donutPlan(items, h, margins);
+  const { slices, dropped } = donutPlan(items, h, margins, palette);
   if (!slices.length) return <Empty text="Nothing above zero to draw this month." />;
-  const D = Math.min(118, h - 4, Math.floor(width * 0.42));
+  // `tight` (the trial look): a bigger ring and a legend only as wide as its longest name, the pair centred, so no gap opens between a name and its share.
+  const D = tight ? Math.min(190, h - 4, Math.floor(width * 0.5)) : Math.min(118, h - 4, Math.floor(width * 0.42));
+  const figW = margins ? 30 : 26;
+  const longest = Math.max(...slices.map((x) => pdfText(x.label).length));
+  const labelW = Math.max(30, Math.min(longest * 3.25 + 4, width - D - 14 - figW - 10));
   const R = D / 2 - 1;
   const r = R * 0.66;
   const ringSize = D < 90 ? 4.6 : 5.2;
   let a = 0;
   return (
-    <View style={[s.chart, { height: h, flexDirection: 'row', alignItems: 'center' }]}>
+    <View style={[s.chart, { height: h, flexDirection: 'row', alignItems: 'center' }, tight ? { justifyContent: 'center', gap: 10 } : {}]}>
       <Svg width={D} height={D} viewBox={`0 0 ${D} ${D}`}>
         {slices.map((it, i) => {
           const a0 = a;
@@ -431,12 +484,12 @@ function DonutChart({ items, centreLabel, centre, money, format = 'money', h, wi
           {margins ? pct(centre, 2) : money(centre)}
         </SvgText>
       </Svg>
-      <View style={[s.legend, { height: h }]}>
+      <View style={[s.legend, { height: h }, tight ? { flexGrow: 0, flexShrink: 0, flexBasis: labelW + figW + 10, marginLeft: 0, width: labelW + figW + 10 } : {}]}>
         {slices.map((it, i) => (
           <View key={`${it.label}-${i}`} style={s.legendRow}>
             <View style={[s.swatch, { backgroundColor: it.colour }]} />
-            <Text style={s.legendLabel}>{pdfText(it.label)}</Text>
-            <Text style={{ width: margins ? 30 : 26, textAlign: 'right', fontWeight: 700 }}>{it.figure}</Text>
+            <Text style={tight ? [s.legendLabel, { flexGrow: 0, flexShrink: 0, flexBasis: labelW, width: labelW }] : s.legendLabel}>{pdfText(it.label)}</Text>
+            <Text style={{ width: figW, textAlign: 'right', fontWeight: 700 }}>{it.figure}</Text>
           </View>
         ))}
         {dropped ? (
@@ -511,8 +564,8 @@ function LineChart({ points, width, format, money, h: chartH }: { points: LinePo
 
 function ViewChart({ m, width, money, h }: { m: SectionModel; width: number; money: Money; h: number }) {
   const c = m.chart;
-  if (c.kind === 'donut') return <DonutChart items={c.items} centreLabel={c.centreLabel} centre={c.centre} money={money} format={c.format ?? 'money'} h={h} width={width} />;
-  if (c.kind === 'bar') return <BarChart items={c.items} width={width} format={c.format} money={money} h={h} />;
+  if (c.kind === 'donut') return <DonutChart items={c.items} centreLabel={c.centreLabel} centre={c.centre} money={money} format={c.format ?? 'money'} h={h} width={width} tight={(m as PdfModel).tight} palette={(m as PdfModel).palette} />;
+  if (c.kind === 'bar') return <BarChart items={c.items} width={width} format={c.format} money={money} h={h} palette={(m as PdfModel).palette} />;
   if (c.kind === 'pair') {
     const items = c.items.flatMap((i) => [
       { label: `${i.label} · ${c.aLabel}`, value: i.a, tone: 1 },
@@ -696,13 +749,13 @@ export function methodNotes(models: SectionModel[], ytd: string | null): string[
 }
 
 /** A planned table: the head, the rows (blank rows ruled and empty), then the short note. */
-function Table({ plan, money, note }: { plan: TablePlan; money: Money; note: string | null }) {
+function Table({ plan, money, note, calm = false }: { plan: TablePlan; money: Money; note: string | null; calm?: boolean }) {
   const { widths, font } = plan;
   const hf = headFont(font);
   let plain = 0;
   return (
     <View>
-      <View style={[s.th, { height: headHeight(plan.headLines, font) }]}>
+      <View style={[s.th, calm ? K.th : {}, { height: headHeight(plan.headLines, font) }]}>
         {plan.head.map((h, i) => (
           <Text key={`${h}-${i}`} style={{ width: widths[i], paddingHorizontal: 3, fontSize: hf, lineHeight: 1.2, textAlign: i ? 'right' : 'left', maxLines: plan.headLines, textOverflow: 'ellipsis' }}>
             {pdfText(h)}
@@ -713,7 +766,7 @@ function Table({ plan, money, note }: { plan: TablePlan; money: Money; note: str
         if (!r) return <View key={n} style={[s.tr, { backgroundColor: C.white }]} />;
         const zebra = !r.kind && plain++ % 2 ? { backgroundColor: C.rowAlt } : {};
         return (
-          <View key={n} style={[s.tr, { fontSize: font }, r.kind === 'total' ? s.total : r.kind === 'subtotal' ? s.sub : r.kind === 'rest' ? s.rest : zebra]} wrap={false}>
+          <View key={n} style={[s.tr, { fontSize: font }, r.kind === 'total' ? [s.total, calm ? K.total : {}] : r.kind === 'subtotal' ? [s.sub, calm ? K.sub : {}] : r.kind === 'rest' ? s.rest : zebra]} wrap={false}>
             {r.cells.map((c, i) => (
               <Text
                 key={i}
@@ -738,9 +791,9 @@ function Table({ plan, money, note }: { plan: TablePlan; money: Money; note: str
 /* Page parts                                                                                  */
 /* ------------------------------------------------------------------------------------------ */
 
-function BandIcon({ section }: { section: MisSectionKey }) {
+function BandIcon({ section, calm = false }: { section: MisSectionKey; calm?: boolean }) {
   return (
-    <View style={s.bandIcon}>
+    <View style={[s.bandIcon, calm ? { backgroundColor: C.navy } : {}]}>
       <Svg width={10} height={10} viewBox="0 0 10 10">
         {section === 'org' ? (
           <G>
@@ -768,7 +821,7 @@ const bandTitle = (title: string) => `Profitability – ${title.replace(' level'
 
 /** The section's four views: the one drawn is a navy pill, each other one links to its block on the section page. */
 function ViewLinks({ m }: { m: SectionModel }) {
-  const options = VIEW_OPTIONS[m.section] as Array<{ key: string; label: string }>;
+  const options = m.viewMenu ?? (VIEW_OPTIONS[m.section] as Array<{ key: string; label: string }>);
   return (
     <View style={s.viewRow}>
       {options.map((o, i) => (
@@ -791,11 +844,12 @@ function ViewLinks({ m }: { m: SectionModel }) {
 const colInner = (w: number) => w - 12 - 1.6;
 
 function Column({ m, width, money, plan, ytd }: { m: SectionModel; width: number; money: Money; plan: TablePlan | null; ytd: string | null }) {
+  const calm = Boolean((m as PdfModel).tight);
   return (
-    <View style={[s.col, { width }]}>
-      <View style={s.band}>
-        <BandIcon section={m.section} />
-        <Text style={s.bandTitle}>{bandTitle(m.title)}</Text>
+    <View style={[s.col, { width }, (m as PdfModel).tight ? BOX_EDGE : {}]}>
+      <View style={[s.band, calm ? K.band : {}]}>
+        <BandIcon section={m.section} calm={calm} />
+        <Text style={[s.bandTitle, calm ? K.bandTitle : {}]}>{bandTitle(m.title)}</Text>
       </View>
       <View style={s.body}>
         <ViewLinks m={m} />
@@ -805,10 +859,10 @@ function Column({ m, width, money, plan, ytd }: { m: SectionModel; width: number
           <>
             <ViewChart m={m} width={colInner(width)} money={money} h={CHART_H} />
             <View style={s.tableTitle}>
-              <View style={s.tableTitleBar} />
+              <View style={[s.tableTitleBar, calm ? K.bar : {}]} />
               <Text style={s.tableTitleText}>{pdfText(m.tableTitle)}</Text>
             </View>
-            <Table plan={plan} money={money} note={tableNote(m, ytd, plan.more)} />
+            <Table plan={plan} money={money} note={tableNote(m, ytd, plan.more)} calm={calm} />
           </>
         )}
       </View>
@@ -838,11 +892,12 @@ function Arrow({ up, colour }: { up: boolean; colour: string }) {
   );
 }
 
-function iconText(t: string) {
-  return <Text style={s.tileIconText}>{t}</Text>;
+function iconText(t: string, calm = false) {
+  return <Text style={[s.tileIconText, calm ? K.iconText : {}]}>{t}</Text>;
 }
 
 function kpiTiles(snap: MisSnapshot, money: Money): Tile[] {
+  const calm = calmOf(snap);
   const k = snap.kpis;
   const p = k.previous;
   const vs = `vs ${monthLabel(previousMonth(snap.month))}`;
@@ -852,29 +907,30 @@ function kpiTiles(snap: MisSnapshot, money: Money): Tile[] {
     const share = before ? ` (${d >= 0 ? '+' : '−'}${Math.abs((d / Math.abs(before)) * 100).toFixed(1)}%)` : '';
     return { label, icon, value: money(now), change: `${d >= 0 ? '+' : '−'}${money(Math.abs(d))}${share} ${vs}`, tone: Math.abs(d) < 0.005 ? 'flat' : d > 0 ? 'up' : 'down', negative: now < 0 };
   };
-  let margin: Tile = { label: 'EBITDA %', icon: iconText('%'), value: pct(k.ebitdaPct, 2), change: 'No earlier month', tone: 'flat' };
+  let margin: Tile = { label: 'EBITDA %', icon: iconText('%', calm), value: pct(k.ebitdaPct, 2), change: 'No earlier month', tone: 'flat' };
   if (p && k.ebitdaPct !== null && p.ebitdaPct !== null) {
     const d = (k.ebitdaPct - p.ebitdaPct) * 100;
     margin = { ...margin, change: `${d >= 0 ? '+' : '−'}${Math.abs(d).toFixed(2)} pts ${vs}`, tone: Math.abs(d) < 0.005 ? 'flat' : d > 0 ? 'up' : 'down' };
   }
   return [
-    amount('Revenue', iconText('₹'), k.revenue, p?.revenue),
-    amount('EBITDA', iconText('E'), k.ebitda, p?.ebitda),
+    amount('Revenue', iconText('₹', calm), k.revenue, p?.revenue),
+    amount('EBITDA', iconText('E', calm), k.ebitda, p?.ebitda),
     margin,
-    amount('PAT', iconText('P'), k.pat, p?.pat),
-    amount('Cash & Bank', iconText('B'), k.cashClosing, p?.cashClosing),
+    amount('PAT', iconText('P', calm), k.pat, p?.pat),
+    amount('Cash & Bank', iconText('B', calm), k.cashClosing, p?.cashClosing),
   ];
 }
 
 function Notes({ snap }: { snap: MisSnapshot }) {
   const notes = snap.notes ?? [];
+  const calm = calmOf(snap);
   const ordered = [...notes.filter((n) => n.flag === 'needs_decision'), ...notes.filter((n) => n.flag !== 'needs_decision')].slice(0, 3);
   const colour = (flag: string, i: number) => (flag === 'needs_decision' ? C.danger : [C.info, C.positive, C.orange][i % 3]);
   const tag = (n: (typeof notes)[number]) => (n.flag === 'needs_decision' ? 'Needs Decision' : n.category.charAt(0).toUpperCase() + n.category.slice(1));
   return (
     <View style={s.notes} wrap={false}>
-      <View style={s.notesHead}>
-        <Text style={s.notesTitle}>CFO Management Notes & Action Items</Text>
+      <View style={[s.notesHead, calm ? K.notesHead : {}]}>
+        <Text style={[s.notesTitle, calm ? K.notesTitle : {}]}>CFO Management Notes & Action Items</Text>
       </View>
       {ordered.length ? (
         ordered.map((n, i) => (
@@ -903,26 +959,60 @@ function Footer({ last }: { last: boolean }) {
 }
 
 /** One view block of a section page: its title, its chart and its planned table, the target of a page-1 link. */
-function ViewBlock({ m, money, plan, height, chartH, ytd }: { m: SectionModel; money: Money; plan: TablePlan | null; height: number; chartH: number; ytd: string | null }) {
+function ViewBlock({ m, money, plan, height, chartH, ytd, cellW = CELL_W }: { m: SectionModel; money: Money; plan: TablePlan | null; height: number; chartH: number; ytd: string | null; cellW?: number }) {
+  const calm = Boolean((m as PdfModel).tight);
   return (
-    <View id={anchorOf(m.section, m.view)} style={[s.cell, { height }]} wrap={false}>
+    <View id={anchorOf(m.section, m.view)} style={[s.cell, { height, width: cellW }, (m as PdfModel).tight ? BOX_EDGE : {}]} wrap={false}>
       <View style={s.cellHead}>
-        <View style={s.tableTitleBar} />
+        <View style={[s.tableTitleBar, calm ? K.bar : {}]} />
         <Text style={s.cellTitle}>{pdfText(m.viewLabel)}</Text>
         {m.empty ? null : <Text style={s.cellKind}>{pdfText(m.chartTitle)}</Text>}
       </View>
       {m.empty || !plan ? (
         <Empty text={m.empty ?? ''} />
       ) : (
-        <>
-          <ViewChart m={m} width={CELL_W - CELL_EDGE} money={money} h={chartH} />
-          <View style={{ height: 3 }} />
-          <Table plan={plan} money={money} note={tableNote(m, ytd, plan.more)} />
-        </>
+        (m as PdfModel).tight ? (
+          // A wide block (a two-view section stacked at full width) puts the chart beside its table; a half-width cell keeps the chart above a centred table.
+          cellW > CELL_W ? (
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 30 }}>
+              <ViewChart m={m} width={Math.min(400, Math.floor((cellW - CELL_EDGE) * 0.48))} money={money} h={Math.min(height - 60, 150)} />
+              <View style={{ width: planWidth(snug(plan, money)) }}>
+                <Table plan={snug(plan, money)} money={money} note={tableNote(m, ytd, plan.more)} calm={calm} />
+              </View>
+            </View>
+          ) : (
+            <>
+              <ViewChart m={m} width={cellW - CELL_EDGE} money={money} h={chartH} />
+              <View style={{ height: 3 }} />
+              <View style={{ width: planWidth(snug(plan, money)), alignSelf: 'center' }}>
+                <Table plan={snug(plan, money)} money={money} note={tableNote(m, ytd, plan.more)} calm={calm} />
+              </View>
+            </>
+          )
+        ) : (
+          <>
+            <ViewChart m={m} width={cellW - CELL_EDGE} money={money} h={chartH} />
+            <View style={{ height: 3 }} />
+            <Table plan={plan} money={money} note={tableNote(m, ytd, plan.more)} calm={calm} />
+          </>
+        )
       )}
     </View>
   );
 }
+
+/**
+ * The trial look (demo books): a table only as wide as its content. The name column shrinks to its
+ * longest name, so no gap opens between a name and its figures; the figure columns keep their widths.
+ */
+function snug(plan: TablePlan, money: Money): TablePlan {
+  const names = [plan.head[0] ?? '', ...plan.rows.map((r) => (r ? cellText(r.cells[0], money) : ''))];
+  const natural = Math.max(70, Math.ceil(Math.max(...names.map((n) => n.length)) * plan.font * 0.53) + 10);
+  return { ...plan, widths: [Math.min(plan.widths[0], natural), ...plan.widths.slice(1)] };
+}
+const planWidth = (p: TablePlan) => p.widths.reduce((t, w) => t + w, 0);
+/** The trial look's section boxes: a firmer edge, so the boxes stay apart on a large screen (owner, 3 Dec 2026). */
+const BOX_EDGE = { border: '1.5pt solid #8FA3BF' };
 
 /** The body rows a section-page table may keep: what fits under the chart, less its own total rows. */
 function sectionMaxBody(cellH: number, chartH: number) {
@@ -934,35 +1024,47 @@ function sectionMaxBody(cellH: number, chartH: number) {
 
 /** A section's four views and their tables, two rows of two, each row's tables aligned. Pure. */
 export function sectionPagePlan(snap: MisSnapshot, section: MisSectionKey, charts: Partial<MisCharts>, last: boolean, money: Money = exact) {
-  const models = (VIEW_OPTIONS[section] as Array<{ key: string }>).map((o) => sectionModel(snap, section, o.key, charts[section]));
+  const models = visibleViewOptions(section, snap.hiddenViews).map((o) => pdfModel(snap, section, o.key, charts[section]));
   const height = cellHeight(last);
   const chartH = sectionChartH(last);
-  const width = CELL_W - CELL_EDGE;
-  const plans = [0, 2].flatMap((i) => alignTables(models.slice(i, i + 2), [width, width], sectionMaxBody(height, chartH), money, { compact: false, minName: 70 }));
-  return { models, plans, height, chartH };
+  // The trial look (demo books) stacks a section of two views one above the other at full width (owner, 3 Dec 2026), instead of two cells side by side over an empty row.
+  const stacked = models.length <= 2 && snap.dashboardStyle === 'sbc';
+  const cellW = stacked ? CELL_W * 2 + GAP : CELL_W;
+  const width = cellW - CELL_EDGE;
+  const plans = stacked
+    ? models.flatMap((m) => alignTables([m], [width], sectionMaxBody(height, chartH), money, { compact: false, minName: 70 }))
+    : [0, 2].flatMap((i) => alignTables(models.slice(i, i + 2), [width, width], sectionMaxBody(height, chartH), money, { compact: false, minName: 70 }));
+  return { models, plans, height, chartH, stacked, cellW };
 }
 
 /** A section page: every view of one section in a 2 × 2 grid, with a link back to the summary. */
 function SectionPage({ snap, section, charts, money, last, method }: { snap: MisSnapshot; section: MisSectionKey; charts: Partial<MisCharts>; money: Money; last: boolean; method: string[] }) {
-  const { models, plans, height, chartH } = sectionPagePlan(snap, section, charts, last, money);
+  const { models, plans, height, chartH, stacked, cellW } = sectionPagePlan(snap, section, charts, last, money);
+  const calm = calmOf(snap);
   const ytd = ytdNote(snap.ytd);
   return (
     <Page size="A4" orientation="landscape" style={s.page}>
-      <View style={s.secHead}>
-        <BandIcon section={section} />
-        <Text style={s.bandTitle}>{`${bandTitle(models[0].title)} · every view`}</Text>
-        <Text style={s.secSub}>{`${pdfText(snap.orgName)} · ${monthLong(snap.month)}${ytd ? ` · ${ytd}` : ''}`}</Text>
-        <Link src={`#${SUMMARY_ANCHOR}`} style={s.back}>
+      <View style={[s.secHead, calm ? K.secHead : {}]}>
+        <BandIcon section={section} calm={calm} />
+        <Text style={[s.bandTitle, calm ? K.bandTitle : {}]}>{`${bandTitle(models[0].title)} · every view`}</Text>
+        <Text style={[s.secSub, calm ? K.secText : {}]}>{`${pdfText(snap.orgName)} · ${monthLong(snap.month)}${ytd ? ` · ${ytd}` : ''}`}</Text>
+        <Link src={`#${SUMMARY_ANCHOR}`} style={[s.back, calm ? K.back : {}]}>
           <Text>‹ Back to summary</Text>
         </Link>
       </View>
-      {[0, 2].map((i) => (
-        <View key={i} style={[s.gridRow, i ? { marginTop: GAP } : {}]}>
-          {models.slice(i, i + 2).map((m, j) => (
-            <ViewBlock key={m.view} m={m} money={money} plan={plans[i + j]} height={height} chartH={chartH} ytd={ytd} />
+      {stacked
+        ? models.map((m, i) => (
+            <View key={m.view} style={[s.gridRow, i ? { marginTop: GAP } : {}]}>
+              <ViewBlock m={m} money={money} plan={plans[i]} height={height} chartH={chartH} ytd={ytd} cellW={cellW} />
+            </View>
+          ))
+        : [0, 2].map((i) => (
+            <View key={i} style={[s.gridRow, i ? { marginTop: GAP } : {}]}>
+              {models.slice(i, i + 2).map((m, j) => (
+                <ViewBlock key={m.view} m={m} money={money} plan={plans[i + j]} height={height} chartH={chartH} ytd={ytd} />
+              ))}
+            </View>
           ))}
-        </View>
-      ))}
       {last && method.length ? (
         <View style={s.method} wrap={false}>
           <Text style={s.methodTitle}>How figures are worked out</Text>
@@ -985,17 +1087,18 @@ function SectionPage({ snap, section, charts, money, last, method }: { snap: Mis
 
 /** Page 1's three tables: each in its column's width, padded so their totals sit on one line. Pure. */
 export function summaryPlan(snap: MisSnapshot, views: MisViews, charts: Partial<MisCharts>, money: Money = exact) {
-  const models = sectionViews(snap, views, charts);
-  const plans = alignTables(models, COL_W.map(colInner), () => MAX_ROWS, money, { compact: true, minName: 55 });
+  const models = SECTION_KEYS.map((k) => pdfModel(snap, k, views[k], charts[k]));
+  const plans = alignTables(models, colWidths(snap).map(colInner), () => MAX_ROWS, money, { compact: true, minName: 55 });
   return { models, plans };
 }
 
 function MisPdf({ snap, views, charts, versionSeq }: { snap: MisSnapshot; views: MisViews; charts: Partial<MisCharts>; versionSeq: number | null }) {
+  const calm = calmOf(snap);
   const money: Money = exact;
   const ytd = snap.ytd;
   const ytdText = ytdNote(ytd);
   const { models, plans } = summaryPlan(snap, views, charts, money);
-  const every = SECTION_KEYS.flatMap((k) => (VIEW_OPTIONS[k] as Array<{ key: string }>).map((o) => sectionModel(snap, k, o.key, charts[k])));
+  const every = SECTION_KEYS.flatMap((k) => visibleViewOptions(k, snap.hiddenViews).map((o) => pdfModel(snap, k, o.key, charts[k])));
   const method = methodNotes(every, ytdText);
   const title = `${snap.orgName} · Monthly MIS · ${monthLong(snap.month)}`;
   return (
@@ -1011,13 +1114,13 @@ function MisPdf({ snap, views, charts, versionSeq }: { snap: MisSnapshot; views:
             <Text style={s.title}>Monthly MIS Dashboard</Text>
             <Text style={s.client}>{pdfText(snap.orgName)}</Text>
           </View>
-          <View style={s.period}>
-            <View style={s.calIcon}>
+          <View style={[s.period, calm ? K.period : {}]}>
+            <View style={[s.calIcon, calm ? K.iconTile : {}]}>
               <Svg width={12} height={12} viewBox="0 0 12 12">
-                <Rect x={0.5} y={1.5} width={11} height={10} rx={1.5} fill="none" stroke={C.white} strokeWidth={1.1} />
-                <Line x1={0.5} x2={11.5} y1={4.5} y2={4.5} stroke={C.white} strokeWidth={1.1} />
-                <Rect x={3} y={6.5} width={2} height={2} fill={C.white} />
-                <Rect x={7} y={6.5} width={2} height={2} fill={C.white} />
+                <Rect x={0.5} y={1.5} width={11} height={10} rx={1.5} fill="none" stroke={calm ? C.navy : C.white} strokeWidth={1.1} />
+                <Line x1={0.5} x2={11.5} y1={4.5} y2={4.5} stroke={calm ? C.navy : C.white} strokeWidth={1.1} />
+                <Rect x={3} y={6.5} width={2} height={2} fill={calm ? C.navy : C.white} />
+                <Rect x={7} y={6.5} width={2} height={2} fill={calm ? C.navy : C.white} />
               </Svg>
             </View>
             <View>
@@ -1032,7 +1135,7 @@ function MisPdf({ snap, views, charts, versionSeq }: { snap: MisSnapshot; views:
         <View style={s.tiles}>
           {kpiTiles(snap, money).map((t) => (
             <View key={t.label} style={s.tile}>
-              <View style={s.tileIcon}>{t.icon}</View>
+              <View style={[s.tileIcon, calm ? K.iconTile : {}]}>{t.icon}</View>
               <View>
                 <Text style={s.tileLabel}>{t.label}</Text>
                 <Text style={[s.tileValue, t.negative ? s.neg : {}]}>{t.value}</Text>
@@ -1047,7 +1150,7 @@ function MisPdf({ snap, views, charts, versionSeq }: { snap: MisSnapshot; views:
 
         <View style={s.cols}>
           {models.map((m, i) => (
-            <Column key={m.section} m={m} width={COL_W[i]} money={money} plan={plans[i]} ytd={ytdText} />
+            <Column key={m.section} m={m} width={colWidths(snap)[i]} money={money} plan={plans[i]} ytd={ytdText} />
           ))}
         </View>
 

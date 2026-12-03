@@ -27,5 +27,11 @@ export const REPORT_SERIES = ['18A57F', '2F6FEB', '8B5CF6', 'E8457A', 'F29D12', 
 
 export const hexOf = (c: string) => `#${c}`;
 
+/**
+ * The branded trial palette (dashboardStyle 'sbc', owner, 3 Dec 2026: the demo books): SBC navy and
+ * orange first, then blue, teal, gold and plum. Every colour is dark enough for a white ring label.
+ */
+export const SBC_SERIES = ['14305E', 'EC6A1F', '2E86C1', '17A589', 'B7950B', '7D3C98'] as const;
+
 /** A chart item's colour: its `tone` slot, else its position. */
 export const seriesColour = (tone: number) => REPORT_SERIES[tone % REPORT_SERIES.length];

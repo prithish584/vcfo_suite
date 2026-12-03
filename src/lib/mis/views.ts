@@ -58,6 +58,28 @@ export const DEFAULT_VIEWS: MisViews = {
   lines: 'cost',
 };
 
+/**
+ * A section's menu without the views the book hides (MisSettings.hiddenViews, carried on the
+ * snapshot). A book that hides every view of a section still gets the full menu.
+ */
+export function visibleViewOptions<K extends MisSectionKey>(section: K, hidden?: Partial<Record<MisSectionKey, string[]>> | null): Array<{ key: MisViews[K]; label: string }> {
+  const all = VIEW_OPTIONS[section] as Array<{ key: MisViews[K]; label: string }>;
+  const off = hidden?.[section] ?? [];
+  const left = all.filter((o) => !off.includes(o.key));
+  return left.length ? left : all;
+}
+
+/** The chosen views with any hidden one swapped for the section's default (or first visible) view. */
+export function visibleViews(views: MisViews, hidden?: Partial<Record<MisSectionKey, string[]>> | null): MisViews {
+  if (!hidden) return views;
+  const out = { ...views } as Record<MisSectionKey, string>;
+  for (const k of SECTION_KEYS) {
+    const menu = visibleViewOptions(k, hidden);
+    if (!menu.some((o) => o.key === out[k])) out[k] = menu.some((o) => o.key === DEFAULT_VIEWS[k]) ? DEFAULT_VIEWS[k] : menu[0].key;
+  }
+  return out as MisViews;
+}
+
 export function isSectionKey(v: string | null | undefined): v is MisSectionKey {
   return v === 'org' || v === 'clients' || v === 'lines';
 }

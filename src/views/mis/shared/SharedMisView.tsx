@@ -193,7 +193,7 @@ function Section<K extends MisSectionKey>({
         Profitability – {m.title.replace(' level', ' Level')}
       </h2>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pt-2 print:hidden">
-        <ViewSelect section={section} value={view} onChange={onView} label={m.title} />
+        <ViewSelect section={section} value={m.view as typeof view} onChange={onView} label={m.title} options={m.viewMenu} />
         <ChartTypeSelect kinds={kinds} value={m.chartKind ?? kinds[0]} onChange={onChart} label={m.title} />
       </div>
       {m.empty ? (
