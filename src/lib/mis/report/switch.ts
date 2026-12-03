@@ -46,9 +46,16 @@ export type SwitchHelperInput = {
    * series the round source lacks gets a column of #N/A.
    */
   roundSource?: RoundSource;
+  /**
+   * Other cells for Bar and Column to draw, when the chart's own figures suit a line but not bars (the
+   * revenue-to-profit walk: a line of the running figure, but bars of each step's own signed amount).
+   * The Bar and Column blocks then read their labels and values from these, signed as they are, and
+   * their ranges are sized to these points. Line and Area keep the chart's own cells.
+   */
+  barSource?: RoundSource;
 };
 
-/** The cells Donut and Pie draw instead of the chart's own (see `SwitchHelperInput.roundSource`). */
+/** The cells Donut and Pie, or Bar and Column, draw instead of the chart's own (see `roundSource` and `barSource`). */
 export type RoundSource = {
   labelCells: string[];
   valueCells: string[][];
@@ -90,11 +97,11 @@ const formulaCell = (formula: string, result: string | number | null): ExcelJS.C
 
 /**
  * Writes the helper cells of one switchable chart: from `at`, one block per type in `SWITCH_TYPES`'
- * order, each a labels column and then one column per series, one row per point. Donut and Pie read
- * `roundSource` when it is given, and their blocks are as long as its points.
+ * order, each a labels column and then one column per series, one row per point. Bar and Column read
+ * `barSource` and Donut and Pie read `roundSource` when given, and their blocks are as long as its points.
  */
 export function writeSwitchHelpers(ws: ExcelJS.Worksheet, input: SwitchHelperInput): SwitchHelpers {
-  const { sheet, typeCell, chosen, at, roundSource } = input;
+  const { sheet, typeCell, chosen, at, roundSource, barSource } = input;
   const own: RoundSource = { labelCells: input.labelCells, valueCells: input.valueCells, cached: input.cached, formats: input.formats };
   const seriesCount = input.valueCells.length;
   const blockWidth = 1 + seriesCount;
@@ -103,7 +110,7 @@ export function writeSwitchHelpers(ws: ExcelJS.Worksheet, input: SwitchHelperInp
 
   SWITCH_TYPES.forEach((type, t) => {
     const round = ROUND.includes(type);
-    const src = round && roundSource ? roundSource : own;
+    const src = round && roundSource ? roundSource : (type === 'Bar' || type === 'Column') && barSource ? barSource : own;
     const points = src.labelCells.length;
     const range = (col: number): CellRange => ({ sheet, col, firstRow: at.row, lastRow: at.row + Math.max(points, 1) - 1 });
     const col0 = at.col + t * blockWidth;

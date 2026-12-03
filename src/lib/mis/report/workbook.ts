@@ -114,7 +114,7 @@ const LAST = GRID.last;
 const DATA = LAST + 3;
 const SEC_W = 160;
 /** Within a section's data: four views of `VIEW_W` columns, then the switched chart data. */
-const VIEW_W = 13;
+const VIEW_W = 14;
 const SWITCH = 4 * VIEW_W;
 
 /** The MIS sheet's rows, top to bottom; the tables, the notes and the footer follow the longest table. */
@@ -570,6 +570,8 @@ type CardPlot = {
   colours: string[];
   /** The profit walk's uses of revenue, which its Donut and Pie draw instead of the walk. */
   uses: { labels: string[]; values: number[] } | null;
+  /** The profit walk's own signed step amounts, which its Bar and Column draw; `a` is its running total. */
+  steps: number[] | null;
 };
 
 /** The walk's step names written out, as the P&L table writes them. */
@@ -578,7 +580,7 @@ const USE_NAMES: Record<string, string> = { Direct: 'Direct costs', 'Dep + Int':
 function cardPlot(s: MisSnapshot, key: MisSectionKey, view: string, m: SectionModel): CardPlot {
   const src = m.chart.kind === 'donut' ? sectionModel(s, key, view, 'bar') : m;
   const c = src.chart;
-  if (src.empty) return { labels: [], a: [], b: null, aLabel: m.viewLabel, margin: false, colours: [], uses: null };
+  if (src.empty) return { labels: [], a: [], b: null, aLabel: m.viewLabel, margin: false, colours: [], uses: null, steps: null };
   if (c.kind === 'pair')
     return {
       labels: c.items.map((i) => i.label),
@@ -588,11 +590,14 @@ function cardPlot(s: MisSnapshot, key: MisSectionKey, view: string, m: SectionMo
       margin: false,
       colours: c.items.map((_, i) => seriesColour(i)),
       uses: null,
+      steps: null,
     };
-  const pts = chartPoints(src);
-  // The walk, as its natural line: every step that took something away, then what was left (PAT).
-  const walk = sectionModel(s, key, view, 'line').chart;
+  // The walk, as its natural line: Line and Area draw its running total, Bar and Column each step's
+  // own signed amount, and Donut and Pie every step that took something away, then what was left (PAT).
+  const line = sectionModel(s, key, view, 'line');
+  const walk = line.chart;
   const steps = walk.kind === 'line' && !walk.plain ? walk.steps : null;
+  const pts = chartPoints(steps ? line : src);
   const last = steps?.[steps.length - 1];
   const named = (label: string) => USE_NAMES[label] ?? label;
   const uses = steps && last ? [...steps.filter((st) => st.kind !== 'total' && st.value < 0).map((st) => ({ label: named(st.label), value: -st.value })), { label: last.label, value: last.value }] : null;
@@ -604,6 +609,7 @@ function cardPlot(s: MisSnapshot, key: MisSectionKey, view: string, m: SectionMo
     margin: (c.kind === 'bar' || c.kind === 'line') && c.format === 'pct',
     colours: pts.map((p) => seriesColour(p.tone)),
     uses: uses ? { labels: uses.map((u) => u.label), values: uses.map((u) => paise(u.value)) } : null,
+    steps: steps ? steps.map((st) => paise(st.value)) : null,
   };
 }
 
@@ -851,11 +857,13 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         ws.getCell(3 + i, vc + 9).value = p.a[i] ?? { error: '#N/A' };
         ws.getCell(3 + i, vc + 10).value = p.b?.[i] ?? { error: '#N/A' };
       }
-      // What its Donut and Pie draw: the walk's uses of revenue, or its own points.
+      // What its Donut and Pie draw (the walk's uses of revenue, or its own points), and the walk's own
+      // signed steps, which its Bar and Column draw.
       const r = roundOf(p);
       for (let i = 0; i < n; i++) {
         ws.getCell(3 + i, vc + 11).value = r.labels[i] ?? '';
         ws.getCell(3 + i, vc + 12).value = r.values[i] ?? { error: '#N/A' };
+        ws.getCell(3 + i, vc + 13).value = p.steps?.[i] ?? { error: '#N/A' };
       }
     });
     // The view's labels for the dropdown, and which one is picked.
@@ -987,6 +995,21 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
           formats: [r.values.map((x) => moneyFormat(x))],
         };
       }
+      // The walk's Bar and Column read its own signed steps, gated the same way, each in the format its
+      // size and sign need.
+      let barSource: RoundSource | undefined;
+      if (p.steps) {
+        const steps = p.steps;
+        const sg = col;
+        col += 1;
+        steps.forEach((x, i) => (ws.getCell(3 + i, sg).value = { formula: `IF(${when},${ref(3 + i, vc + 13)},NA())`, result: on ? x : { error: '#N/A' } }));
+        barSource = {
+          labelCells: p.labels.map((_, i) => ref(3 + i, gate)),
+          valueCells: [steps.map((_, i) => ref(3 + i, sg))],
+          cached: { labels: p.labels.map((l) => (on ? l : '')), values: [steps.map((x) => (on ? x : null))] },
+          formats: [steps.map((x) => moneyFormat(x))],
+        };
+      }
       const labels = p.labels.map((l) => (on ? l : ''));
       const values = series.map((xs) => xs.map((x) => (on ? x : null)));
       const helpers = writeSwitchHelpers(ws, {
@@ -1000,14 +1023,17 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         // Each label keeps its own format: a margin, or the one `moneyFormat` gives its amount's size and sign.
         formats: series.map((xs) => xs.map((x) => (p.margin ? MARGIN_FMT : moneyFormat(x)))),
         roundSource,
+        ...(barSource ? { barSource } : {}),
       });
       col += helpers.width;
       const roundPicked = type === 'Donut' || type === 'Pie';
+      const barPicked = type === 'Bar' || type === 'Column';
+      const own = roundPicked && roundSource ? [r.values.map((x) => (on ? x : null))] : barPicked && barSource ? barSource.cached.values : values;
       const layers = switchCharts({
         chosen: type,
         categoriesRef: helpers.categoriesRef,
         categories: labels,
-        values: switchedValues(type, roundPicked && roundSource ? [r.values.map((x) => (on ? x : null))] : values),
+        values: switchedValues(type, own),
         series: (p.b ? [p.aLabel, 'YTD avg'] : [options[v].label]).map((name, k) => ({ name, color: p.b ? REPORT_SERIES[1 + k] : REPORT.navyMid, valuesRef: helpers.valuesRef[k] })),
         pointColors: p.labels.map((_, i) => p.colours[i] ?? seriesColour(i)),
         roundCategories: r.labels.map((l) => (on ? l : '')),
@@ -1015,7 +1041,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         numFmt: p.margin ? MARGIN_FMT : moneyFormat(0),
         labelsFromCells: !p.margin,
         valueLabelsOnSlices: p.margin,
-        negativePoints: series.map((xs) => xs.flatMap((x, i) => (x < 0 ? [i] : []))),
+        negativePoints: (p.steps ? [p.steps] : series).map((xs) => xs.flatMap((x, i) => (x < 0 ? [i] : []))),
         topDown: true,
       });
       for (const layer of layers)
