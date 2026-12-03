@@ -273,3 +273,56 @@ export function doughnutChart(spec: DoughnutSpec): string {
   const plot = `<c:doughnutChart><c:varyColors val="1"/>${ser}<c:firstSliceAng val="0"/><c:holeSize val="58"/></c:doughnutChart>`;
   return chartSpace(spec.title, plot, spec.legend ?? true, spec);
 }
+
+/* ------------------------------------------------------------------------------------------ */
+/* Switchable charts (owner, 3 Dec 2026)                                                       */
+/* ------------------------------------------------------------------------------------------ */
+
+/**
+ * The six types a switchable chart offers in its "Chart type" dropdown, in the list's order. Every
+ * chart offers all six (owner, 3 Dec 2026). A chart is several charts of the same size stacked on
+ * one another with no fill, each fed by helper cells that hold figures only when its type is picked
+ * (`src/lib/mis/report/switch.ts`), so the dropdown redraws the chart without macros.
+ */
+export type SwitchType = 'Donut' | 'Pie' | 'Bar' | 'Column' | 'Line' | 'Area';
+export const SWITCH_TYPES: SwitchType[] = ['Donut', 'Pie', 'Bar', 'Column', 'Line', 'Area'];
+
+export type SwitchSeries = {
+  /** The series name as cached (for a legend or a ring label), and the cell holding it, if any. */
+  name: string;
+  nameCell?: { sheet: string; col: number; row: number };
+  color?: string;
+  /** Per type, the helper range holding this series' values for that type (#N/A unless that type is picked). */
+  valuesRef: Record<SwitchType, CellRange>;
+};
+
+export type SwitchSpec = {
+  /** The type picked when the file was written; only its layer caches figures, the others cache #N/A. */
+  chosen: SwitchType;
+  /** Per type, the helper range of category labels (blank unless that type is picked). */
+  categoriesRef: Record<SwitchType, CellRange>;
+  /** The cached labels, and per series the cached values, for the picked type (null is #N/A). */
+  categories: string[];
+  values: Array<Array<number | null>>;
+  series: SwitchSeries[];
+  /** One colour per point, for slices and for a single series' bars or columns. */
+  pointColors?: string[];
+  /** The data labels' number format: an Indian money format, or a margin format such as `0.00"%"`. */
+  numFmt: string;
+  /** Label slices with their own value (margins) instead of their share of the whole. */
+  valueLabelsOnSlices?: boolean;
+  /** Draw horizontal bars top-down, the first category at the top, as the table reads. */
+  topDown?: boolean;
+};
+
+/**
+ * One chart part per layer. Every layer is anchored at the same box, except that a layer with
+ * `round: true` (Donut, Pie) may be given a narrower box when its legend is drawn in cells beside it.
+ */
+export type SwitchLayer = { types: SwitchType[]; round: boolean; xml: string };
+
+/** The stacked layers of one switchable chart. Not written yet: see the brief in the commit that fills it in. */
+export function switchCharts(spec: SwitchSpec): SwitchLayer[] {
+  void spec;
+  throw new Error('switchCharts is not written yet.');
+}
