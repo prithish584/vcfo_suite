@@ -23,6 +23,7 @@ import { ShareLinkButton } from './ShareLinkButton';
 import { UploadMenu } from './uploads/UploadMenu';
 import { TeamDialog } from './team/TeamDialog';
 import { DeleteBookDialog } from './DeleteBookDialog';
+import { DemoBooksButton } from './DemoBooksButton';
 import { SentTab } from './sent/SentTab';
 import { VersionsTab } from './versions/VersionsTab';
 
@@ -82,9 +83,12 @@ export function MisManager({ shellBase }: { shellBase: string }) {
           action={canStart ? <Button onClick={() => setCreating(true)}>Start an MIS</Button> : undefined}
         />
         {books.data?.managesTeam ? (
-          <Button variant="quiet" size="sm" className="self-start" onClick={() => setTeam(true)}>
-            MIS team
-          </Button>
+          <div className="flex gap-2 self-start">
+            <Button variant="quiet" size="sm" onClick={() => setTeam(true)}>
+              MIS team
+            </Button>
+            <DemoBooksButton bookNames={[]} onLoaded={(id) => go({ book: id })} />
+          </div>
         ) : null}
         <NewBookDialog open={creating} onOpenChange={setCreating} onCreated={(id) => go({ book: id })} />
         <TeamDialog open={team} onOpenChange={setTeam} />
@@ -120,6 +124,7 @@ export function MisManager({ shellBase }: { shellBase: string }) {
             <Button variant="quiet" size="sm" onClick={() => setDeleting(true)}>
               Delete MIS
             </Button>
+            <DemoBooksButton bookNames={list.map((b) => b.orgName)} onLoaded={(id) => go({ book: id })} />
           </>
         ) : null}
         {canStart ? (
