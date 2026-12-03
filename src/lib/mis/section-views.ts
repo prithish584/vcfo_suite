@@ -107,6 +107,20 @@ export function compactTable(m: Pick<SectionModel, 'head' | 'rows' | 'compactCol
   };
 }
 
+/**
+ * Rows stretched to `length` with the trailing total rows on the last lines (owner, 3 Dec 2026: the
+ * totals of tables side by side sit on one line, and a shorter table keeps its ruled rows empty above
+ * its total instead of ending early). The trailing rows `isTotal` picks move to the end; `blank()`
+ * rows fill the gap between the body and them. Rows without a trailing total simply end in blanks.
+ * The Excel MIS sheet (`paddedLines`) and the PDF both use this one rule. Pure.
+ */
+export function padToTotals<T>(rows: T[], length: number, isTotal: (row: T) => boolean, blank: () => T): T[] {
+  let cut = rows.length;
+  while (cut > 0 && isTotal(rows[cut - 1])) cut--;
+  const fill = Array.from({ length: Math.max(0, length - rows.length) }, blank);
+  return [...rows.slice(0, cut), ...fill, ...rows.slice(cut)];
+}
+
 const money = (value: number | null | undefined): TableCell => ({
   value: value ?? null,
   format: 'money',

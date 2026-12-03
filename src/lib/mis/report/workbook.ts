@@ -3,7 +3,7 @@ import path from 'node:path';
 import ExcelJS from 'exceljs';
 import { exact, hours, monthLabel, monthLong, pct } from '../format';
 import { paise, type MisSnapshot, type SalarySplit } from '../model';
-import { sectionModel, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
+import { padToTotals, sectionModel, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
 import { orgPnl } from '../sections';
 import { DEFAULT_VIEWS, SECTION_KEYS, SECTION_TITLES, VIEW_OPTIONS, type MisCharts, type MisSectionKey, type MisViews } from '../views';
 import { salariesTable } from '../xlsx';
@@ -685,15 +685,10 @@ function spread(cells: string[]): string[] {
  * totals of the three tables side by side sit on one line, and a shorter table keeps its ruled rows
  * empty above its total instead of ending early). The trailing total rows move to the end; blank
  * rows fill the gap between the body and them. A view with no total simply ends in blank rows.
+ * The rule itself is `padToTotals`, which the PDF uses too.
  */
 function paddedLines(m: SectionModel, length: number): Array<{ cells: string[]; kind: string }> {
-  const lines = linesOf(m);
-  let cut = lines.length;
-  while (cut > 0 && lines[cut - 1].kind === 'total') cut--;
-  const body = lines.slice(0, cut);
-  const tail = lines.slice(cut);
-  const blank = Array.from({ length: Math.max(0, length - body.length - tail.length) }, () => ({ cells: [] as string[], kind: '' }));
-  return [...body, ...blank, ...tail];
+  return padToTotals(linesOf(m), length, (l) => l.kind === 'total', () => ({ cells: [] as string[], kind: '' }));
 }
 
 /** A view's head on the MIS sheet, spread like its rows. */

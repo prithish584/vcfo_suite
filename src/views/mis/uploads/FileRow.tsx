@@ -14,8 +14,9 @@ const CHIP: Record<FileState['status'], { tone: 'ok' | 'bad' | 'warn' | 'idle'; 
 };
 
 /**
- * One file of the Upload data panel: its number, title, what it gives and where to get it, what is
- * in (in mono, with a tick), its status chip and its buttons. From 640px the chip and the buttons
+ * One file of the Upload data panel: its number, title, what is in (in mono, with a tick), its
+ * status chip and its buttons. The lines on what each file gives and where to get it were removed
+ * at the owner's request (3 Dec 2026); the title names the file. From 640px the chip and the buttons
  * sit in their own columns; on a phone they drop under the text.
  */
 export function FileRow({ def, state, actions, extra }: { def: FileDef; state: FileState; actions: ReactNode; extra?: ReactNode }) {
@@ -30,8 +31,6 @@ export function FileRow({ def, state, actions, extra }: { def: FileDef; state: F
       </span>
       <div className="min-w-0">
         <p className="text-[14px] font-medium text-ink">{def.title}</p>
-        <p className="mt-0.5 text-[12.5px] leading-snug text-ink-muted">{def.gives}</p>
-        {def.from ? <p className="text-[12.5px] leading-snug text-ink-muted">From: {def.from}</p> : null}
         {state.name ? (
           <p className={`mt-1 truncate font-mono text-[12px] ${state.status === 'done' ? 'text-positive' : 'text-ink-2'}`} title={state.name}>
             {state.status === 'done' ? '✓ ' : ''}

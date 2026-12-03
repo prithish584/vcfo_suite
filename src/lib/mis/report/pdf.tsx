@@ -7,29 +7,34 @@ import { Circle, Document, Font, G, Image, Line, Link, Page, Path, Polygon, Rect
 import { niceTicks, profitLine } from '@/components/charts/chart-math';
 import { exact, hours, monthLabel, monthLong, pct } from '../format';
 import type { MisSnapshot } from '../model';
-import { sectionModel, sectionViews, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
+import { padToTotals, sectionModel, sectionViews, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
 import type { ChartItem } from '../sections';
 import { DEFAULT_VIEWS, SECTION_KEYS, VIEW_OPTIONS, type MisCharts, type MisSectionKey, type MisViews } from '../views';
 import { hexOf, REPORT, seriesColour } from './brand';
 import { reportFileName } from './workbook';
 
 /**
- * MIS — the PDF report. Page 1 is one A4 landscape dashboard laid out as the seniors' reference
- * (owner, 2 Dec 2026: "the pdf should now come like this"): the SBC and VCFO Suite logos with the
- * title, the client, the month, the period and YTD; five KPI tiles with the change against last
- * month; the three sections side by side (Organisation, Client and Service line level), each with a
- * navy band, a row naming the section's four views (the one drawn is a navy pill, the other three
- * link to the appendix), the chart in the chosen type and the view's table with this month and
- * YTD; and the CFO notes strip along the bottom.
+ * MIS — the PDF report, four A4 landscape pages.
  *
- * Pages 2 to 4 are the appendix, one page per section, with all four of its views in a 2 × 2 grid.
- * Each view block is a named destination, so a link on page 1 lands on it, and each appendix page
- * links back to the summary.
+ * Page 1 is the dashboard laid out as the seniors' reference (owner, 2 Dec 2026): the SBC and VCFO
+ * Suite logos with the title, the client, the month, the period and YTD; five KPI tiles with the
+ * change against last month; the three sections side by side (Organisation, Client and Service line
+ * level), each with a navy band, a row naming the section's four views (the one drawn is a navy
+ * pill, the other three link to their section page), the chart in the chosen type and the view's
+ * table; and the CFO notes strip along the bottom.
+ *
+ * Pages 2 to 4 hold one section each, with all four of its views in a 2 × 2 grid, and each section
+ * fits on its one page (owner, 3 Dec 2026). Every part has a fixed height, worked out before drawing:
+ * a table keeps the rows that fit and adds the rest up as "Others (n)", a donut's legend keeps the
+ * rows that fit beside it, and a bar chart keeps the bars that fit. Tables side by side are padded
+ * with blank ruled rows so their totals sit on one line, by the rule the Excel MIS sheet uses
+ * (`padToTotals`). The note under a table is its first sentence only; the full method is said once,
+ * in "How figures are worked out" on the last page, beside the only "Prepared with" line.
  *
  * Every figure comes from `src/lib/mis/section-views.ts`, the model the dashboard and the Excel
  * read, and every amount is exact. Roboto is embedded (public/fonts) so ₹ and the true minus sign
- * print. A long table keeps its first rows and adds the rest up as "Others", so each page stays one
- * page.
+ * print. Each view block is a named destination, so a link on page 1 lands on it, and each section
+ * page links back to the summary.
  */
 
 export type PdfOptions = {
@@ -71,20 +76,42 @@ function logo(which: 'sbc' | 'vcfo'): string {
 }
 
 const PAGE_W = 841.89;
+const PAGE_H = 595.28;
 const PAD_X = 20;
+const PAD_TOP = 14;
+const PAD_BOTTOM = 18;
 const GAP = 9;
 const INNER = PAGE_W - PAD_X * 2;
 /** The three columns: the service line table has the most columns, so it gets the most room. */
 const COL_W = [Math.floor((INNER - GAP * 2) * 0.31), Math.floor((INNER - GAP * 2) * 0.31), Math.floor((INNER - GAP * 2) * 0.38)];
 const CHART_H = 138;
-/** Rows a table keeps before the rest are added up as "Others". */
+/** Body rows a page-1 table keeps before the rest are added up as "Others". */
 const MAX_ROWS = 8;
-/** The appendix: two view blocks side by side, each with a shorter chart and table. */
-const CELL_W = Math.floor((INNER - GAP) / 2);
-const APPX_CHART_H = 104;
-const APPX_ROWS = 6;
 
-/** The named destination of a view block on the appendix pages, and of page 1's header. */
+/** A table row, a donut legend row and the smallest bar row, in points. Every row has a fixed height. */
+export const ROW_H = 9.4;
+export const LEGEND_ROW_H = 8.4;
+const BAR_ROW_MIN = 7.2;
+/** The note under a table: at most two lines of 6pt. */
+const NOTE_SIZE = 6;
+const NOTE_H = 17;
+
+/** A section page: its navy head, then two rows of two view blocks; the last page adds the method. */
+const SEC_HEAD_H = 28;
+const METHOD_H = 84;
+const CELL_W = Math.floor((INNER - GAP) / 2);
+const CELL_PAD = 5;
+/** A view block's border and padding, top and bottom. */
+const CELL_EDGE = CELL_PAD * 2 + 1.6;
+const CELL_HEAD_H = 13;
+
+/** The height of a view block on a section page; the last page leaves room for the method. */
+export function cellHeight(last: boolean): number {
+  return Math.floor((PAGE_H - PAD_TOP - PAD_BOTTOM - SEC_HEAD_H - GAP - (last ? METHOD_H + GAP : 0)) / 2) - 1;
+}
+const sectionChartH = (last: boolean) => (last ? 80 : 96);
+
+/** The named destination of a view block on the section pages, and of page 1's header. */
 const anchorOf = (section: MisSectionKey, view: string) => `mis-${section}-${view}`;
 const SUMMARY_ANCHOR = 'mis-summary';
 
@@ -107,6 +134,7 @@ const C = {
   danger: hexOf(REPORT.danger),
   info: hexOf(REPORT.info),
   white: '#ffffff',
+  others: '#9aa5b1',
 };
 const tone = (n: number) => hexOf(seriesColour(n));
 
@@ -120,6 +148,51 @@ function clip(label: string, chars: number): string {
   return t.length <= chars ? t : `${t.slice(0, Math.max(1, chars - 1)).trimEnd()}…`;
 }
 
+/**
+ * Roboto's advance widths (em) for the characters tables hold, so a column can be sized to its
+ * widest figure before drawing. Letters not listed count as an average lower-case letter.
+ */
+const ADVANCE: Record<string, number> = {
+  ',': 0.2,
+  '.': 0.26,
+  ' ': 0.25,
+  '₹': 0.6,
+  '−': 0.57,
+  '-': 0.28,
+  '–': 0.56,
+  '%': 0.73,
+  '(': 0.34,
+  ')': 0.35,
+  ':': 0.24,
+  '·': 0.26,
+  '/': 0.41,
+  '&': 0.62,
+  '…': 0.79,
+};
+/** The width of `t` in Roboto at `size` points, a little generous for bold. */
+export function textWidth(t: string, size: number, bold = false): number {
+  let em = 0;
+  for (const ch of t) em += ADVANCE[ch] ?? (/[0-9]/.test(ch) ? 0.562 : /[A-Z]/.test(ch) ? 0.66 : /[mwMW]/.test(ch) ? 0.85 : 0.52);
+  return em * size * (bold ? 1.05 : 1);
+}
+
+/** How many lines `t` takes in `width` points, wrapping between words. */
+function lineCount(t: string, size: number, width: number, bold = false): number {
+  const words = t.split(/\s+/).filter(Boolean);
+  if (!words.length) return 1;
+  let lines = 1;
+  let used = 0;
+  const space = textWidth(' ', size, bold);
+  for (const w of words) {
+    const ww = textWidth(w, size, bold);
+    if (used && used + space + ww > width) {
+      lines++;
+      used = ww;
+    } else used += (used ? space : 0) + ww;
+  }
+  return lines;
+}
+
 /** react-pdf draws SVG text from props its types do not list (fontSize, fontFamily). */
 type SvgTextProps = { x: number; y: number; fill?: string; fontSize?: number; fontFamily?: string; fontWeight?: number; textAnchor?: 'start' | 'middle' | 'end'; children: string };
 const SvgTextBase = Text as unknown as ComponentType<SvgTextProps>;
@@ -127,7 +200,7 @@ const SvgTextBase = Text as unknown as ComponentType<SvgTextProps>;
 const SvgText = (props: SvgTextProps) => <SvgTextBase fontFamily="Roboto" {...props} />;
 
 const s = StyleSheet.create({
-  page: { paddingTop: 14, paddingBottom: 18, paddingHorizontal: PAD_X, fontSize: 7, fontFamily: 'Roboto', color: C.ink, backgroundColor: C.page },
+  page: { paddingTop: PAD_TOP, paddingBottom: PAD_BOTTOM, paddingHorizontal: PAD_X, fontSize: 7, fontFamily: 'Roboto', color: C.ink, backgroundColor: C.page },
   head: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   logos: { flexDirection: 'row', alignItems: 'center' },
   divider: { width: 0.8, height: 26, backgroundColor: C.line, marginHorizontal: 9 },
@@ -151,68 +224,133 @@ const s = StyleSheet.create({
   bandIcon: { backgroundColor: C.orange, width: 22, height: 20, alignItems: 'center', justifyContent: 'center' },
   bandTitle: { fontSize: 8.6, fontWeight: 700, color: C.white, paddingHorizontal: 7 },
   body: { padding: 6 },
-  viewRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', marginBottom: 3 },
+  viewRow: { flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', justifyContent: 'center', height: 12, marginBottom: 3, overflow: 'hidden' },
   viewPill: { fontSize: 6.2, fontWeight: 700, color: C.white, backgroundColor: C.navy, borderRadius: 7, paddingVertical: 1.5, paddingHorizontal: 6 },
   viewLink: { fontSize: 6.2, fontWeight: 500, color: C.info, textDecoration: 'underline' },
   viewSep: { fontSize: 6.2, color: C.muted, marginHorizontal: 3 },
-  chart: { height: CHART_H, justifyContent: 'center' },
-  tableTitle: { flexDirection: 'row', alignItems: 'center', marginTop: 4, marginBottom: 3 },
+  chart: { justifyContent: 'center', overflow: 'hidden' },
+  tableTitle: { flexDirection: 'row', alignItems: 'center', height: 11, marginTop: 4, marginBottom: 3 },
   tableTitleBar: { width: 3, height: 9, backgroundColor: C.orange, marginRight: 4 },
-  tableTitleText: { fontSize: 7.6, fontWeight: 700, color: C.navy },
-  tr: { flexDirection: 'row', borderBottom: `0.4pt solid ${C.line}`, paddingVertical: 1.8, fontSize: 5.9 },
-  th: { backgroundColor: C.navy, color: C.white, fontWeight: 700, fontSize: 5.6, paddingVertical: 2.6 },
+  tableTitleText: { fontSize: 7.6, fontWeight: 700, color: C.navy, maxLines: 1, textOverflow: 'ellipsis' },
+  tr: { flexDirection: 'row', alignItems: 'center', borderBottom: `0.4pt solid ${C.line}`, height: ROW_H },
+  th: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.navy, color: C.white, fontWeight: 700 },
   sub: { backgroundColor: C.orangeSoft, fontWeight: 700 },
   total: { backgroundColor: C.orangeSoft, fontWeight: 700, borderTop: `0.8pt solid ${C.orange}` },
   rest: { color: C.muted },
-  name: { flex: 1.5, paddingLeft: 3 },
-  oneLine: { maxLines: 1, textOverflow: 'ellipsis' },
-  num: { flex: 1, textAlign: 'right', paddingRight: 3 },
+  cellText: { paddingHorizontal: 3, maxLines: 1, textOverflow: 'ellipsis' },
   neg: { color: C.danger },
-  note: { fontSize: 5.4, color: C.muted, marginTop: 2 },
+  note: { fontSize: NOTE_SIZE, color: C.muted, marginTop: 2, lineHeight: 1.2, maxLines: 2, textOverflow: 'ellipsis' },
   empty: { fontSize: 7, color: C.muted, textAlign: 'center', paddingVertical: 30 },
-  legend: { flex: 1, marginLeft: 6, justifyContent: 'center' },
-  legendRow: { flexDirection: 'row', alignItems: 'center', marginVertical: 1.4, fontSize: 6.6 },
+  legend: { flex: 1, marginLeft: 6, justifyContent: 'center', overflow: 'hidden' },
+  legendRow: { flexDirection: 'row', alignItems: 'center', height: LEGEND_ROW_H, fontSize: 6.2 },
+  legendLabel: { flex: 1, maxLines: 1, textOverflow: 'ellipsis' },
   swatch: { width: 6, height: 6, borderRadius: 1, marginRight: 4 },
   notes: { flexDirection: 'row', marginTop: 8, backgroundColor: C.white, border: `0.8pt solid ${C.line}`, borderRadius: 5, padding: 6, gap: 10 },
   notesHead: { width: 120, backgroundColor: C.navy, borderRadius: 4, padding: 7, justifyContent: 'center' },
   notesTitle: { fontSize: 9, fontWeight: 700, color: C.white },
   noteBox: { flex: 1, borderLeft: `0.6pt solid ${C.line}`, paddingLeft: 8 },
   noteTag: { fontSize: 7.4, fontWeight: 700, marginBottom: 2 },
-  noteText: { fontSize: 6.6, color: C.ink, lineHeight: 1.3 },
+  noteText: { fontSize: 6.6, color: C.ink, lineHeight: 1.3, maxLines: 5, textOverflow: 'ellipsis' },
   footer: { position: 'absolute', bottom: 7, left: PAD_X, right: PAD_X, fontSize: 5.6, color: C.muted, flexDirection: 'row', justifyContent: 'space-between' },
-  appxHead: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.navy, borderBottom: `2pt solid ${C.orange}`, borderRadius: 4, marginBottom: 8 },
-  appxSub: { fontSize: 7, color: C.white, marginLeft: 'auto', paddingRight: 8 },
+  secHead: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.navy, borderBottom: `2pt solid ${C.orange}`, borderRadius: 4, marginBottom: SEC_HEAD_H - 22 },
+  secSub: { fontSize: 7, color: C.white, marginLeft: 'auto', paddingRight: 8 },
   back: { fontSize: 6.8, fontWeight: 700, color: C.white, textDecoration: 'underline', paddingRight: 8 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
-  cell: { width: CELL_W, backgroundColor: C.white, border: `0.8pt solid ${C.line}`, borderRadius: 5, padding: 6 },
-  cellHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 2 },
+  gridRow: { flexDirection: 'row', gap: GAP },
+  cell: { width: CELL_W, backgroundColor: C.white, border: `0.8pt solid ${C.line}`, borderRadius: 5, padding: CELL_PAD, overflow: 'hidden' },
+  cellHead: { flexDirection: 'row', alignItems: 'center', height: CELL_HEAD_H - 2, marginBottom: 2 },
   cellTitle: { fontSize: 8.2, fontWeight: 700, color: C.navy },
-  cellKind: { fontSize: 6, color: C.muted, marginLeft: 'auto' },
+  cellKind: { fontSize: 6, color: C.muted, marginLeft: 'auto', maxLines: 1 },
+  method: { height: METHOD_H, marginTop: GAP, backgroundColor: C.white, border: `0.8pt solid ${C.line}`, borderRadius: 5, paddingVertical: 5, paddingHorizontal: 8, overflow: 'hidden' },
+  methodTitle: { fontSize: 7.6, fontWeight: 700, color: C.navy, marginBottom: 3 },
+  methodList: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14 },
+  methodItem: { width: (INNER - 16 - 1.6 - 14) / 2, fontSize: 5.8, color: C.ink, lineHeight: 1.22, maxLines: 2, textOverflow: 'ellipsis', marginBottom: 2 },
 });
 
 /* ------------------------------------------------------------------------------------------ */
-/* Charts                                                                                      */
+/* Fitting: legends, bars and tables to the room they have                                     */
 /* ------------------------------------------------------------------------------------------ */
 
 type Money = (n: number | null | undefined) => string;
+type Drawn = ChartItem & { colour: string };
+
+/** How many an "Others (n)" item stands for: its n, or one for a plain item. */
+const countOf = (i: ChartItem) => Number(/^Others \((\d+)\)$/.exec(i.label)?.[1] ?? 1);
+
+/**
+ * At most `max` items. `additive` items (money) keep the first `max − 1` and add the rest up as
+ * "Others (n)", so the chart still adds up; margins cannot be added up, so they keep the first
+ * `max − 1` and say how many more there are (`more`). Pure; the PDF's legends and bars use it.
+ */
+export function fitItems<T extends ChartItem>(items: T[], max: number, additive: boolean, other: (i: ChartItem) => T = (i) => i as T): { items: T[]; more: number } {
+  if (items.length <= max) return { items, more: 0 };
+  const keep = items.slice(0, Math.max(0, max - 1));
+  const rest = items.slice(keep.length);
+  if (!additive) return { items: keep, more: rest.reduce((t, i) => t + countOf(i), 0) };
+  const merged = other({ label: `Others (${rest.reduce((t, i) => t + countOf(i), 0)})`, value: rest.reduce((t, i) => t + i.value, 0) });
+  return { items: [...keep, merged], more: 0 };
+}
+
+/** The donut legend rows that fit in `h` points, one row kept for the "not a slice" line when needed. */
+export function legendRowsFit(h: number, withNote = false): number {
+  return Math.max(1, Math.floor(h / LEGEND_ROW_H) - (withNote ? 1 : 0));
+}
+
+/** A slice gets a percentage on the ring only from this share of the ring up (owner, 3 Dec 2026, option A). */
+export const RING_LABEL_MIN = 0.05;
+
+/** A slice as drawn: its share of the ring, its legend figure and its ring label (null under 5%). */
+export type DonutSlice = Drawn & { share: number; figure: string; ring: string | null };
+
+/**
+ * A donut's slices and legend for a chart `h` points tall: the items above zero, capped to the
+ * legend rows that fit (the rest added up as one grey "Others (n)" slice), and whether a line must
+ * say that a figure at or below zero is not a slice. A slice of 5% of the ring or more carries its
+ * figure on the ring; a smaller one has no ring label, and its exact figure stays in the legend.
+ * The figure is the slice's share, or for a margin donut the item's own margin. Pure.
+ */
+export function donutPlan(items: ChartItem[], h: number, margins: boolean): { slices: DonutSlice[]; dropped: boolean } {
+  const all = items.map((it, i) => ({ ...it, colour: tone(it.tone ?? i) }));
+  // Margins are fractions, so the half-rupee floor that hides money dust would hide every slice.
+  const shown = all.filter((i) => i.value > (margins ? 0 : 0.5));
+  const dropped = shown.length < all.length;
+  const fitted = fitItems(shown, legendRowsFit(h, dropped), true, (i) => ({ ...i, colour: C.others })).items;
+  const total = fitted.reduce((t, i) => t + i.value, 0) || 1;
+  const slices = fitted.map((it) => {
+    const share = it.value / total;
+    // A merged margin slice is a sum of margins, which is no one's margin, so it has no figure.
+    const figure = margins ? (it.colour === C.others ? '' : pct(it.value, 2)) : pct(share, 1);
+    return { ...it, share, figure, ring: share >= RING_LABEL_MIN && figure ? (margins ? pct(it.value, 1) : figure) : null };
+  });
+  return { slices, dropped };
+}
 
 function Empty({ text }: { text: string }) {
   return <Text style={s.empty}>{pdfText(text)}</Text>;
 }
 
-function BarChart({ items, width, format, money, h: chartH = CHART_H }: { items: ChartItem[]; width: number; format: 'money' | 'pct'; money: Money; h?: number }) {
-  if (!items.length) return <Empty text="Nothing to draw this month." />;
+/* ------------------------------------------------------------------------------------------ */
+/* Charts                                                                                      */
+/* ------------------------------------------------------------------------------------------ */
+
+function BarChart({ items: given, width, format, money, h: chartH }: { items: ChartItem[]; width: number; format: 'money' | 'pct'; money: Money; h: number }) {
+  if (!given.length) return <Empty text="Nothing to draw this month." />;
+  // The bars that fit: money bars add the rest up as "Others"; margin bars say how many more the table has.
+  const fit = fitItems(given, Math.max(2, Math.floor(chartH / BAR_ROW_MIN)), format === 'money');
+  const items = fit.items;
   const w = width;
-  const labelW = 64;
-  const valueW = 60;
+  const size = 5.6;
+  const labelW = Math.max(60, Math.min(110, Math.round(w * 0.24)));
+  const valueW = 58;
   const area = w - labelW - valueW - 6;
   const lo = Math.min(0, ...items.map((i) => i.value));
   const hi = Math.max(0, ...items.map((i) => i.value));
   const span = hi - lo || 1;
   const zeroX = labelW + ((0 - lo) / span) * area;
-  const rowH = Math.min(15, chartH / items.length);
-  const barH = Math.max(4, rowH * 0.62);
-  const h = rowH * items.length;
+  const rows = items.length + (fit.more ? 1 : 0);
+  const rowH = Math.min(15, chartH / rows);
+  const barH = Math.max(3.4, rowH * 0.62);
+  const h = rowH * rows;
+  const chars = Math.max(6, Math.floor((labelW - 4) / (size * 0.52)));
   return (
     <View style={[s.chart, { height: chartH }]}>
       <Svg width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
@@ -220,19 +358,25 @@ function BarChart({ items, width, format, money, h: chartH = CHART_H }: { items:
           const bw = (Math.abs(it.value) / span) * area;
           const x = it.value >= 0 ? zeroX : zeroX - bw;
           const mid = i * rowH + rowH / 2 + 2;
+          const merged = /^Others \(\d+\)$/.test(it.label) && i === items.length - 1 && given.length > items.length;
           return (
             <G key={`${it.label}-${i}`}>
-              <SvgText x={labelW - 4} y={mid} fontSize={5.8} fill={C.ink} textAnchor="end">
-                {clip(it.label, 18)}
+              <SvgText x={labelW - 4} y={mid} fontSize={size} fill={C.ink} textAnchor="end">
+                {clip(it.label, chars)}
               </SvgText>
-              <Rect x={x} y={i * rowH + (rowH - barH) / 2} width={Math.max(bw, 0.6)} height={barH} rx={1.2} fill={it.value < 0 ? C.danger : tone(it.tone ?? i)} />
-              <SvgText x={w} y={mid} fontSize={5.8} fill={it.value < 0 ? C.danger : C.ink} textAnchor="end">
+              <Rect x={x} y={i * rowH + (rowH - barH) / 2} width={Math.max(bw, 0.6)} height={barH} rx={1.2} fill={it.value < 0 ? C.danger : merged ? C.others : tone(it.tone ?? i)} />
+              <SvgText x={w} y={mid} fontSize={size} fill={it.value < 0 ? C.danger : C.ink} textAnchor="end">
                 {format === 'pct' ? pct(it.value, 2) : money(it.value)}
               </SvgText>
             </G>
           );
         })}
-        <Line x1={zeroX} x2={zeroX} y1={0} y2={h} stroke={C.line} strokeWidth={0.6} />
+        {fit.more ? (
+          <SvgText x={labelW - 4} y={items.length * rowH + rowH / 2 + 2} fontSize={size} fill={C.muted} textAnchor="end">
+            {`+${fit.more} more in the table`}
+          </SvgText>
+        ) : null}
+        <Line x1={zeroX} x2={zeroX} y1={0} y2={items.length * rowH} stroke={C.line} strokeWidth={0.6} />
       </Svg>
     </View>
   );
@@ -246,59 +390,58 @@ function slicePath(cx: number, cy: number, R: number, r: number, a0: number, a1:
 }
 
 /**
- * The reference's donut: a thick ring, the total in the middle, the legend with each share. A margin
- * donut (`format: 'pct'`) sizes its slices by margin but shows each item's own margin in the legend
- * and the firm's margin in the middle, since a share of the margins' total means nothing.
+ * The reference's donut: a thick ring, the total in the middle, the legend beside it with each
+ * share, capped to the rows that fit in the chart's height. A margin donut (`format: 'pct'`) sizes
+ * its slices by margin but shows each item's own margin in the legend and the firm's margin in the
+ * middle, since a share of the margins' total means nothing.
  */
-function DonutChart({
-  items,
-  centreLabel,
-  centre,
-  money,
-  format = 'money',
-  h = CHART_H,
-}: {
-  items: ChartItem[];
-  centreLabel: string;
-  centre: number;
-  money: Money;
-  format?: 'money' | 'pct';
-  h?: number;
-}) {
+function DonutChart({ items, centreLabel, centre, money, format = 'money', h, width }: { items: ChartItem[]; centreLabel: string; centre: number; money: Money; format?: 'money' | 'pct'; h: number; width: number }) {
   const margins = format === 'pct';
-  const all = items.map((it, i) => ({ ...it, colour: tone(it.tone ?? i) }));
-  // Margins are fractions, so the half-rupee floor that hides money dust would hide every slice.
-  const shown = all.filter((i) => i.value > (margins ? 0 : 0.5));
-  if (!shown.length) return <Empty text="Nothing above zero to draw this month." />;
-  const total = shown.reduce((t, i) => t + i.value, 0);
-  const D = Math.min(118, h - 8);
+  const { slices, dropped } = donutPlan(items, h, margins);
+  if (!slices.length) return <Empty text="Nothing above zero to draw this month." />;
+  const D = Math.min(118, h - 4, Math.floor(width * 0.42));
   const R = D / 2 - 1;
   const r = R * 0.66;
+  const ringSize = D < 90 ? 4.6 : 5.2;
   let a = 0;
   return (
     <View style={[s.chart, { height: h, flexDirection: 'row', alignItems: 'center' }]}>
       <Svg width={D} height={D} viewBox={`0 0 ${D} ${D}`}>
-        {shown.map((it, i) => {
+        {slices.map((it, i) => {
           const a0 = a;
-          a += (it.value / total) * Math.PI * 2;
+          a += it.share * Math.PI * 2;
           return <Path key={`${it.label}-${i}`} d={slicePath(D / 2, D / 2, R, r, a0, a)} fill={it.colour} stroke={C.white} strokeWidth={1} />;
         })}
-        <SvgText x={D / 2} y={D / 2 - 4} fontSize={6} fontWeight={700} fill={C.navy} textAnchor="middle">
-          {clip(centreLabel, 18)}
+        {slices.map((it, i) => {
+          if (!it.ring) return null;
+          // The label sits on the middle of the ring, at the middle of its slice.
+          const before = slices.slice(0, i).reduce((t, x) => t + x.share, 0);
+          const mid = (before + it.share / 2) * Math.PI * 2;
+          const rad = (R + r) / 2;
+          return (
+            <SvgText key={`ring-${i}`} x={D / 2 + rad * Math.sin(mid)} y={D / 2 - rad * Math.cos(mid) + ringSize * 0.36} fontSize={ringSize} fontWeight={700} fill={C.white} textAnchor="middle">
+              {it.ring}
+            </SvgText>
+          );
+        })}
+        <SvgText x={D / 2} y={D / 2 - 4} fontSize={D < 90 ? 5.2 : 6} fontWeight={700} fill={C.navy} textAnchor="middle">
+          {clip(centreLabel, Math.floor((r * 2 - 4) / 3))}
         </SvgText>
-        <SvgText x={D / 2} y={D / 2 + 6} fontSize={6.8} fontWeight={700} fill={C.navy} textAnchor="middle">
+        <SvgText x={D / 2} y={D / 2 + 6} fontSize={D < 90 ? 6 : 6.8} fontWeight={700} fill={C.navy} textAnchor="middle">
           {margins ? pct(centre, 2) : money(centre)}
         </SvgText>
       </Svg>
-      <View style={s.legend}>
-        {shown.map((it, i) => (
+      <View style={[s.legend, { height: h }]}>
+        {slices.map((it, i) => (
           <View key={`${it.label}-${i}`} style={s.legendRow}>
             <View style={[s.swatch, { backgroundColor: it.colour }]} />
-            <Text style={{ flex: 1 }}>{clip(it.label, 30)}</Text>
-            <Text style={{ width: margins ? 30 : 26, textAlign: 'right', fontWeight: 700 }}>{margins ? pct(it.value, 2) : pct(it.value / total, 1)}</Text>
+            <Text style={s.legendLabel}>{pdfText(it.label)}</Text>
+            <Text style={{ width: margins ? 30 : 26, textAlign: 'right', fontWeight: 700 }}>{it.figure}</Text>
           </View>
         ))}
-        {all.some((i) => !shown.includes(i)) ? <Text style={{ fontSize: 5.2, color: C.muted, marginTop: 2 }}>A figure at or below zero is not a slice; see the table.</Text> : null}
+        {dropped ? (
+          <Text style={{ fontSize: 5.2, color: C.muted, height: LEGEND_ROW_H, maxLines: 1, textOverflow: 'ellipsis' }}>A figure at or below zero is not a slice; see the table.</Text>
+        ) : null}
       </View>
     </View>
   );
@@ -307,7 +450,7 @@ function DonutChart({
 type LinePoint = { label: string; value: number; delta: number; kind: 'total' | 'delta' };
 
 /** The line: green where it rises, red where it falls; running totals are hollow points. */
-function LineChart({ points, width, format, money, h: chartH = CHART_H }: { points: LinePoint[]; width: number; format: 'money' | 'pct'; money: Money; h?: number }) {
+function LineChart({ points, width, format, money, h: chartH }: { points: LinePoint[]; width: number; format: 'money' | 'pct'; money: Money; h: number }) {
   if (!points.length) return <Empty text="Nothing to draw this month." />;
   const w = width;
   const h = chartH - 4;
@@ -323,7 +466,9 @@ function LineChart({ points, width, format, money, h: chartH = CHART_H }: { poin
   const x = (i: number) => (n === 1 ? pad.l + plotW / 2 : pad.l + inset + i * step);
   const y = (v: number) => pad.t + (1 - (v - lo) / (hi - lo || 1)) * (h - pad.t - pad.b);
   const colour = (d: number) => (Math.abs(d) < 0.000001 ? C.muted : d > 0 ? C.positive : C.danger);
-  const chars = Math.max(4, Math.floor(step / 2.8));
+  // Labels stay inside the plot: every other one is dropped when the points are close together.
+  const every = step < 14 ? Math.ceil(14 / Math.max(step, 1)) : 1;
+  const chars = Math.max(4, Math.floor((step * every) / 2.8));
   return (
     <View style={[s.chart, { height: chartH }]}>
       <Svg width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
@@ -345,26 +490,28 @@ function LineChart({ points, width, format, money, h: chartH = CHART_H }: { poin
             <Circle key={`p${i}`} cx={x(i)} cy={y(p.value)} r={2} fill={colour(p.delta)} />
           ),
         )}
-        {points.map((p, i) => (
-          <SvgText
-            key={`l${i}`}
-            x={i === 0 && n > 1 ? pad.l : i === n - 1 && n > 1 ? x(i) + inset : x(i)}
-            y={h - 3}
-            fontSize={5}
-            fill={C.ink}
-            textAnchor={i === 0 && n > 1 ? 'start' : i === n - 1 && n > 1 ? 'end' : 'middle'}
-          >
-            {clip(p.label, chars)}
-          </SvgText>
-        ))}
+        {points.map((p, i) =>
+          i % every && i !== n - 1 ? null : (
+            <SvgText
+              key={`l${i}`}
+              x={i === 0 && n > 1 ? pad.l : i === n - 1 && n > 1 ? x(i) + inset : x(i)}
+              y={h - 3}
+              fontSize={5}
+              fill={C.ink}
+              textAnchor={i === 0 && n > 1 ? 'start' : i === n - 1 && n > 1 ? 'end' : 'middle'}
+            >
+              {clip(p.label, chars)}
+            </SvgText>
+          ),
+        )}
       </Svg>
     </View>
   );
 }
 
-function ViewChart({ m, width, money, h = CHART_H }: { m: SectionModel; width: number; money: Money; h?: number }) {
+function ViewChart({ m, width, money, h }: { m: SectionModel; width: number; money: Money; h: number }) {
   const c = m.chart;
-  if (c.kind === 'donut') return <DonutChart items={c.items} centreLabel={c.centreLabel} centre={c.centre} money={money} format={c.format ?? 'money'} h={h} />;
+  if (c.kind === 'donut') return <DonutChart items={c.items} centreLabel={c.centreLabel} centre={c.centre} money={money} format={c.format ?? 'money'} h={h} width={width} />;
   if (c.kind === 'bar') return <BarChart items={c.items} width={width} format={c.format} money={money} h={h} />;
   if (c.kind === 'pair') {
     const items = c.items.flatMap((i) => [
@@ -391,10 +538,10 @@ function cellText(c: TableCell, money: Money): string {
 }
 
 /**
- * At most `MAX_ROWS` body rows; the rest are added up as "Others (n)" so the table still adds up to
+ * At most `max` body rows; the rest are added up as "Others (n)" so the table still adds up to
  * its total. A table of percentages cannot add its rows up, so it says how many more the Excel has.
  */
-export function capRows(m: SectionModel, max = MAX_ROWS): { rows: TableRow[]; more: number } {
+export function capRows(m: Pick<SectionModel, 'rows'>, max = MAX_ROWS): { rows: TableRow[]; more: number } {
   const body = m.rows.filter((r) => !r.kind);
   if (body.length <= max) return { rows: m.rows, more: 0 };
   const keep = body.slice(0, max - 1);
@@ -413,36 +560,173 @@ export function capRows(m: SectionModel, max = MAX_ROWS): { rows: TableRow[]; mo
   return { rows: [...keep, others, ...foot], more: 0 };
 }
 
+/** A table as drawn: its columns, padded rows (null is a blank ruled row) and sizes. */
+export type TablePlan = {
+  head: string[];
+  rows: Array<TableRow | null>;
+  /** Column widths in points; the name column takes what the figures leave. */
+  widths: number[];
+  font: number;
+  /** Lines of the head row, the same for every table side by side. */
+  headLines: number;
+  more: number;
+};
+
+const headFont = (font: number) => font - 0.3;
+const headHeight = (lines: number, font: number) => lines * headFont(font) * 1.2 + 4;
+
+/** The columns `cols` of a table. */
+function pickCols<T>(xs: T[], cols: number[] | null): T[] {
+  return cols ? cols.map((i) => xs[i]) : xs;
+}
+
 /**
- * A view's table. On page 1 (`oneLine`) a long name keeps to one line and ends in "…", so a column
- * of long client names cannot push the notes strip onto a second page; the appendix prints it whole.
+ * The widths a table needs at `font`: each figure column as wide as its widest figure (and the
+ * longest word of its head), the name column the rest. Null when the name column would be narrower
+ * than `minName`.
  */
-function Table({ m, money, max = MAX_ROWS, oneLine = false }: { m: SectionModel; money: Money; max?: number; oneLine?: boolean }) {
-  const { rows, more } = capRows(m, max);
-  const name = oneLine ? [s.name, s.oneLine] : s.name;
+function widthsFor(head: string[], rows: TableRow[], width: number, font: number, minName: number, money: Money): number[] | null {
+  const nums = head.slice(1).map((h, j) => {
+    const i = j + 1;
+    const figures = rows.map((r) => (r.cells[i] ? textWidth(cellText(r.cells[i], money), font, Boolean(r.kind && r.kind !== 'rest')) : 0));
+    const word = Math.max(0, ...pdfText(h).split(/\s+/).map((w) => textWidth(w, headFont(font), true)));
+    return Math.ceil(Math.max(30, word, ...figures) + 7);
+  });
+  const name = width - nums.reduce((t, w) => t + w, 0);
+  return name >= minName ? [name, ...nums] : null;
+}
+
+/**
+ * How one table is drawn in `width` points: every column at the largest font that fits, and on page 1
+ * (`compact`) the dashboard's columns (`compactCols`) when every column cannot fit. Rows are already
+ * capped; padding comes later.
+ */
+function layoutTable(m: SectionModel, rows: TableRow[], width: number, money: Money, opts: { compact: boolean; minName: number }): Omit<TablePlan, 'rows' | 'more' | 'headLines'> & { rows: TableRow[]; headLines: number } {
+  const compactCols = opts.compact ? (m.compactCols?.filter((i) => i >= 0 && i < m.head.length) ?? null) : null;
+  const tries: Array<{ cols: number[] | null; font: number }> = [
+    { cols: null, font: 5.6 },
+    { cols: null, font: 5.2 },
+    ...(compactCols && compactCols.length < m.head.length ? [5.6, 5.2, 4.8].map((font) => ({ cols: compactCols, font })) : []),
+    { cols: null, font: 4.8 },
+    { cols: null, font: 4.4 },
+  ];
+  // On a section page every column stays; only the font shrinks.
+  const order = opts.compact ? tries : tries.filter((t) => !t.cols);
+  for (const t of order) {
+    const head = pickCols(m.head, t.cols);
+    const picked = rows.map((r) => ({ ...r, cells: pickCols(r.cells, t.cols) }));
+    const widths = widthsFor(head, picked, width, t.font, opts.minName, money);
+    if (widths) return { head, rows: picked, widths, font: t.font, headLines: Math.min(3, Math.max(...head.map((h, i) => lineCount(pdfText(h), headFont(t.font), widths[i] - 6, true)))) };
+  }
+  // Nothing fits: the smallest font, the figure columns shared out evenly; long text ends in "…".
+  const font = 4.4;
+  const each = (width * 0.8) / Math.max(1, m.head.length - 1);
+  const widths = [width - each * (m.head.length - 1), ...m.head.slice(1).map(() => each)];
+  return { head: m.head, rows, widths, font, headLines: 3 };
+}
+
+/**
+ * Tables that sit side by side, planned together (owner, 3 Dec 2026): each keeps the body rows its
+ * `maxBody` allows (the rest added up as "Others (n)"), then all are padded with blank ruled rows to
+ * the same length, trailing totals last (`padToTotals`, the Excel MIS sheet's rule), and share the
+ * tallest head, so their total rows sit on one line. `maxBody(headLines)` may depend on the head's
+ * height, so the plan is redone when a head turns out taller than assumed. Pure.
+ */
+export function alignTables(
+  models: SectionModel[],
+  widths: number[],
+  maxBody: (m: SectionModel, headLines: number) => number,
+  money: Money = exact,
+  opts: { compact: boolean; minName: number } = { compact: false, minName: 70 },
+): Array<TablePlan | null> {
+  let headLines = 1;
+  for (let pass = 0; ; pass++) {
+    const capped = models.map((m) => (m.empty ? null : capRows(m, Math.max(2, maxBody(m, headLines)))));
+    const laid = capped.map((c, i) => (c ? layoutTable(models[i], c.rows, widths[i], money, opts) : null));
+    const lines = Math.max(1, ...laid.map((l) => l?.headLines ?? 1));
+    if (lines > headLines && pass < 3) {
+      headLines = lines;
+      continue;
+    }
+    const length = Math.max(0, ...laid.map((l) => l?.rows.length ?? 0));
+    return laid.map((l, i) =>
+      l
+        ? {
+            ...l,
+            headLines: Math.max(lines, headLines),
+            rows: padToTotals<TableRow | null>(l.rows, length, (r) => r?.kind === 'total', () => null),
+            more: capped[i]!.more,
+          }
+        : null,
+    );
+  }
+}
+
+/** The sentences of a note, without the YTD line (said once in the page's header). */
+function sentences(note: string | null, ytd: string | null): string[] {
+  return (note ?? '')
+    .split(/(?<=[.!?])\s+(?=[A-Z‘“(])/)
+    .map((x) => x.trim())
+    .filter((x) => x && x !== ytd);
+}
+
+/** The line under a table: how many more rows the Excel has, then the note's first sentence only. */
+export function tableNote(m: SectionModel, ytd: string | null, more = 0): string | null {
+  const first = sentences(m.note, ytd)[0] ?? null;
+  const parts = [more ? `${more} more row${more === 1 ? '' : 's'} in the Excel report.` : null, first].filter(Boolean);
+  return parts.length ? pdfText(parts.join(' ')) : null;
+}
+
+/** "How figures are worked out": every view's note, sentence by sentence, each said once. Pure. */
+export function methodNotes(models: SectionModel[], ytd: string | null): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const m of models)
+    for (const x of sentences(m.note, ytd)) {
+      const t = pdfText(x.replace(/^Note:\s*/, ''));
+      if (!seen.has(t)) {
+        seen.add(t);
+        out.push(t);
+      }
+    }
+  return out;
+}
+
+/** A planned table: the head, the rows (blank rows ruled and empty), then the short note. */
+function Table({ plan, money, note }: { plan: TablePlan; money: Money; note: string | null }) {
+  const { widths, font } = plan;
+  const hf = headFont(font);
+  let plain = 0;
   return (
     <View>
-      <View style={[s.tr, s.th]}>
-        {m.head.map((h, i) => (
-          <Text key={`${h}-${i}`} style={i ? s.num : s.name}>
+      <View style={[s.th, { height: headHeight(plan.headLines, font) }]}>
+        {plan.head.map((h, i) => (
+          <Text key={`${h}-${i}`} style={{ width: widths[i], paddingHorizontal: 3, fontSize: hf, lineHeight: 1.2, textAlign: i ? 'right' : 'left', maxLines: plan.headLines, textOverflow: 'ellipsis' }}>
             {pdfText(h)}
           </Text>
         ))}
       </View>
-      {rows.map((r, n) => (
-        <View key={n} style={[s.tr, r.kind === 'total' ? s.total : r.kind === 'subtotal' ? s.sub : r.kind === 'rest' ? s.rest : n % 2 ? { backgroundColor: C.rowAlt } : {}]} wrap={false}>
-          {r.cells.map((c, i) => (
-            <Text
-              key={i}
-              style={[i ? (c.format === 'text' ? [s.num, { textAlign: 'left' as const }] : s.num) : name, typeof c.value === 'number' && c.value < -0.005 && c.format !== 'text' ? s.neg : {}]}
-            >
-              {cellText(c, money)}
-            </Text>
-          ))}
-        </View>
-      ))}
-      {more ? <Text style={s.note}>{`${more} more row${more === 1 ? '' : 's'} in the Excel report.`}</Text> : null}
-      {m.note ? <Text style={s.note}>{pdfText(m.note)}</Text> : null}
+      {plan.rows.map((r, n) => {
+        if (!r) return <View key={n} style={[s.tr, { backgroundColor: C.white }]} />;
+        const zebra = !r.kind && plain++ % 2 ? { backgroundColor: C.rowAlt } : {};
+        return (
+          <View key={n} style={[s.tr, { fontSize: font }, r.kind === 'total' ? s.total : r.kind === 'subtotal' ? s.sub : r.kind === 'rest' ? s.rest : zebra]} wrap={false}>
+            {r.cells.map((c, i) => (
+              <Text
+                key={i}
+                style={[
+                  s.cellText,
+                  { width: widths[i], textAlign: i && c.format !== 'text' ? 'right' : 'left' },
+                  typeof c.value === 'number' && c.value < -0.005 && c.format !== 'text' ? s.neg : {},
+                ]}
+              >
+                {cellText(c, money)}
+              </Text>
+            ))}
+          </View>
+        );
+      })}
+      {note ? <Text style={s.note}>{note}</Text> : null}
     </View>
   );
 }
@@ -479,7 +763,7 @@ function BandIcon({ section }: { section: MisSectionKey }) {
 
 const bandTitle = (title: string) => `Profitability – ${title.replace(' level', ' Level')}`;
 
-/** The section's four views: the one drawn is a navy pill, each other one links to its block in the appendix. */
+/** The section's four views: the one drawn is a navy pill, each other one links to its block on the section page. */
 function ViewLinks({ m }: { m: SectionModel }) {
   const options = VIEW_OPTIONS[m.section] as Array<{ key: string; label: string }>;
   return (
@@ -500,7 +784,10 @@ function ViewLinks({ m }: { m: SectionModel }) {
   );
 }
 
-function Column({ m, width, money }: { m: SectionModel; width: number; money: Money }) {
+/** The inner width of a page-1 column (its padding and border taken off). */
+const colInner = (w: number) => w - 12 - 1.6;
+
+function Column({ m, width, money, plan, ytd }: { m: SectionModel; width: number; money: Money; plan: TablePlan | null; ytd: string | null }) {
   return (
     <View style={[s.col, { width }]}>
       <View style={s.band}>
@@ -509,16 +796,16 @@ function Column({ m, width, money }: { m: SectionModel; width: number; money: Mo
       </View>
       <View style={s.body}>
         <ViewLinks m={m} />
-        {m.empty ? (
-          <Empty text={m.empty} />
+        {m.empty || !plan ? (
+          <Empty text={m.empty ?? ''} />
         ) : (
           <>
-            <ViewChart m={m} width={width - 12} money={money} />
+            <ViewChart m={m} width={colInner(width)} money={money} h={CHART_H} />
             <View style={s.tableTitle}>
               <View style={s.tableTitleBar} />
               <Text style={s.tableTitleText}>{pdfText(m.tableTitle)}</Text>
             </View>
-            <Table m={m} money={money} oneLine />
+            <Table plan={plan} money={money} note={tableNote(m, ytd, plan.more)} />
           </>
         )}
       </View>
@@ -602,64 +889,106 @@ function Notes({ snap }: { snap: MisSnapshot }) {
   );
 }
 
-function Footer() {
+/** The page number on every page; the "Prepared with" line on the last page only. */
+function Footer({ last }: { last: boolean }) {
   return (
     <View style={s.footer} fixed>
-      <Text>Prepared with VCFO Suite by SBC from the published version. Every amount is exact; the Excel report carries the same figures and every view.</Text>
+      <Text>{last ? 'Prepared with VCFO Suite by SBC from the published version. Every amount is exact; the Excel report carries the same figures, every row and every view.' : ''}</Text>
       <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
     </View>
   );
 }
 
-/** One view block of the appendix: its title, its chart and its table, the target of a page-1 link. */
-function ViewBlock({ m, money }: { m: SectionModel; money: Money }) {
+/** One view block of a section page: its title, its chart and its planned table, the target of a page-1 link. */
+function ViewBlock({ m, money, plan, height, chartH, ytd }: { m: SectionModel; money: Money; plan: TablePlan | null; height: number; chartH: number; ytd: string | null }) {
   return (
-    <View id={anchorOf(m.section, m.view)} style={s.cell} wrap={false}>
+    <View id={anchorOf(m.section, m.view)} style={[s.cell, { height }]} wrap={false}>
       <View style={s.cellHead}>
         <View style={s.tableTitleBar} />
         <Text style={s.cellTitle}>{pdfText(m.viewLabel)}</Text>
         {m.empty ? null : <Text style={s.cellKind}>{pdfText(m.chartTitle)}</Text>}
       </View>
-      {m.empty ? (
-        <Empty text={m.empty} />
+      {m.empty || !plan ? (
+        <Empty text={m.empty ?? ''} />
       ) : (
         <>
-          <ViewChart m={m} width={CELL_W - 12} money={money} h={APPX_CHART_H} />
-          <Table m={m} money={money} max={APPX_ROWS} />
+          <ViewChart m={m} width={CELL_W - CELL_EDGE} money={money} h={chartH} />
+          <View style={{ height: 3 }} />
+          <Table plan={plan} money={money} note={tableNote(m, ytd, plan.more)} />
         </>
       )}
     </View>
   );
 }
 
-/** An appendix page: every view of one section, in a 2 × 2 grid, with a link back to the summary. */
-function AppendixPage({ snap, section, charts, money }: { snap: MisSnapshot; section: MisSectionKey; charts: Partial<MisCharts>; money: Money }) {
+/** The body rows a section-page table may keep: what fits under the chart, less its own total rows. */
+function sectionMaxBody(cellH: number, chartH: number) {
+  return (m: SectionModel, headLines: number) => {
+    const room = cellH - CELL_EDGE - CELL_HEAD_H - chartH - 3 - headHeight(headLines, 5.6) - NOTE_H;
+    return Math.floor(room / ROW_H) - m.rows.filter((r) => r.kind).length;
+  };
+}
+
+/** A section's four views and their tables, two rows of two, each row's tables aligned. Pure. */
+export function sectionPagePlan(snap: MisSnapshot, section: MisSectionKey, charts: Partial<MisCharts>, last: boolean, money: Money = exact) {
   const models = (VIEW_OPTIONS[section] as Array<{ key: string }>).map((o) => sectionModel(snap, section, o.key, charts[section]));
+  const height = cellHeight(last);
+  const chartH = sectionChartH(last);
+  const width = CELL_W - CELL_EDGE;
+  const plans = [0, 2].flatMap((i) => alignTables(models.slice(i, i + 2), [width, width], sectionMaxBody(height, chartH), money, { compact: false, minName: 70 }));
+  return { models, plans, height, chartH };
+}
+
+/** A section page: every view of one section in a 2 × 2 grid, with a link back to the summary. */
+function SectionPage({ snap, section, charts, money, last, method }: { snap: MisSnapshot; section: MisSectionKey; charts: Partial<MisCharts>; money: Money; last: boolean; method: string[] }) {
+  const { models, plans, height, chartH } = sectionPagePlan(snap, section, charts, last, money);
+  const ytd = ytdNote(snap.ytd);
   return (
     <Page size="A4" orientation="landscape" style={s.page}>
-      <View style={s.appxHead}>
+      <View style={s.secHead}>
         <BandIcon section={section} />
         <Text style={s.bandTitle}>{`${bandTitle(models[0].title)} · every view`}</Text>
-        <Text style={s.appxSub}>{`${pdfText(snap.orgName)} · ${monthLong(snap.month)}`}</Text>
+        <Text style={s.secSub}>{`${pdfText(snap.orgName)} · ${monthLong(snap.month)}${ytd ? ` · ${ytd}` : ''}`}</Text>
         <Link src={`#${SUMMARY_ANCHOR}`} style={s.back}>
           <Text>‹ Back to summary</Text>
         </Link>
       </View>
-      <View style={s.grid}>
-        {models.map((m) => (
-          <ViewBlock key={m.view} m={m} money={money} />
-        ))}
-      </View>
-      <Footer />
+      {[0, 2].map((i) => (
+        <View key={i} style={[s.gridRow, i ? { marginTop: GAP } : {}]}>
+          {models.slice(i, i + 2).map((m, j) => (
+            <ViewBlock key={m.view} m={m} money={money} plan={plans[i + j]} height={height} chartH={chartH} ytd={ytd} />
+          ))}
+        </View>
+      ))}
+      {last && method.length ? (
+        <View style={s.method} wrap={false}>
+          <Text style={s.methodTitle}>How figures are worked out</Text>
+          <View style={s.methodList}>
+            {method.map((t, i) => (
+              <Text key={i} style={s.methodItem}>{`• ${t}`}</Text>
+            ))}
+          </View>
+        </View>
+      ) : null}
+      <Footer last={last} />
     </Page>
   );
+}
+
+/** Page 1's three tables: each in its column's width, padded so their totals sit on one line. Pure. */
+export function summaryPlan(snap: MisSnapshot, views: MisViews, charts: Partial<MisCharts>, money: Money = exact) {
+  const models = sectionViews(snap, views, charts);
+  const plans = alignTables(models, COL_W.map(colInner), () => MAX_ROWS, money, { compact: true, minName: 55 });
+  return { models, plans };
 }
 
 function MisPdf({ snap, views, charts, versionSeq }: { snap: MisSnapshot; views: MisViews; charts: Partial<MisCharts>; versionSeq: number | null }) {
   const money: Money = exact;
   const ytd = snap.ytd;
-  const missing = ytdNote(ytd);
-  const models = sectionViews(snap, views, charts);
+  const ytdText = ytdNote(ytd);
+  const { models, plans } = summaryPlan(snap, views, charts, money);
+  const every = SECTION_KEYS.flatMap((k) => (VIEW_OPTIONS[k] as Array<{ key: string }>).map((o) => sectionModel(snap, k, o.key, charts[k])));
+  const method = methodNotes(every, ytdText);
   const title = `${snap.orgName} · Monthly MIS · ${monthLong(snap.month)}`;
   return (
     <Document title={title} author="SBC · VCFO Suite" creator="VCFO Suite" producer="VCFO Suite">
@@ -687,7 +1016,7 @@ function MisPdf({ snap, views, charts, versionSeq }: { snap: MisSnapshot; views:
               <Text style={s.month}>{monthLong(snap.month)}</Text>
               <Text style={s.periodLine}>{`Period: ${periodRange(snap.month)}${versionSeq ? ` · Version v${versionSeq}` : ''}`}</Text>
               <Text style={s.periodLine}>{`${ytd ? `YTD: ${periodRange(ytd.from, ytd.to)}  |  ` : ''}Currency: INR (₹)`}</Text>
-              {missing && ytd ? <Text style={[s.periodLine, { color: C.danger }]}>{missing}</Text> : null}
+              {ytdText ? <Text style={[s.periodLine, { color: ytd ? C.danger : C.muted }]}>{ytdText}</Text> : null}
             </View>
           </View>
         </View>
@@ -710,16 +1039,16 @@ function MisPdf({ snap, views, charts, versionSeq }: { snap: MisSnapshot; views:
 
         <View style={s.cols}>
           {models.map((m, i) => (
-            <Column key={m.section} m={m} width={COL_W[i]} money={money} />
+            <Column key={m.section} m={m} width={COL_W[i]} money={money} plan={plans[i]} ytd={ytdText} />
           ))}
         </View>
 
         <Notes snap={snap} />
 
-        <Footer />
+        <Footer last={false} />
       </Page>
-      {SECTION_KEYS.map((key) => (
-        <AppendixPage key={key} snap={snap} section={key} charts={charts} money={money} />
+      {SECTION_KEYS.map((key, i) => (
+        <SectionPage key={key} snap={snap} section={key} charts={charts} money={money} last={i === SECTION_KEYS.length - 1} method={method} />
       ))}
     </Document>
   );

@@ -5,7 +5,7 @@ import { StatCard } from '@/components/dash/StatCard';
 import { useDraftMonth } from '@/hooks/use-mis';
 import { useMisViews } from '@/hooks/use-mis-views';
 import type { MisSnapshot } from '@/lib/mis/model';
-import { sectionModel } from '@/lib/mis/section-views';
+import { compactTable, sectionModel, type SectionModel } from '@/lib/mis/section-views';
 import type { MisSectionKey } from '@/lib/mis/views';
 import { cn } from '@/lib/utils';
 import { exact, monthLabel, pct } from '../format';
@@ -69,40 +69,62 @@ function KpiStrip({ snapshot }: { snapshot: MisSnapshot }) {
 /**
  * The KPI tiles and the three sections of one snapshot. `expandHref` builds the Expand link of a
  * section in its current view; without it (a published version) there is no Expand.
+ *
+ * From 1280px the three sections sit side by side and line up as the Excel MIS sheet does (owner,
+ * 3 Dec 2026): the grid has five row tracks (heading, chart, table title, table, note) that each
+ * section takes as a subgrid, and every short table is padded to the row count of the longest one
+ * with its totals last (`padToTotals`), so the totals of the three sections sit on one line.
  */
 export function DashboardView({ snapshot, expandHref }: { snapshot: MisSnapshot; expandHref?: (section: MisSectionKey, view: string) => string }) {
   const { views, charts, setView, setChart } = useMisViews();
+  const models = {
+    org: sectionModel(snapshot, 'org', views.org, charts.org),
+    clients: sectionModel(snapshot, 'clients', views.clients, charts.clients),
+    lines: sectionModel(snapshot, 'lines', views.lines, charts.lines),
+  };
+  const padTo = alignedRowCount(Object.values(models));
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2">
       <KpiStrip snapshot={snapshot} />
-      <div className="grid items-stretch gap-3 xl:grid-cols-3">
+      <div className="grid gap-3 xl:grid-cols-3 xl:gap-y-0">
         <SectionPanel
-          model={sectionModel(snapshot, 'org', views.org, charts.org)}
+          model={models.org}
           section="org"
           view={views.org}
           onView={(v) => setView('org', v)}
           onChart={(k) => setChart('org', k)}
           expandHref={expandHref?.('org', views.org)}
+          aligned
+          padTo={padTo}
         />
         <SectionPanel
-          model={sectionModel(snapshot, 'clients', views.clients, charts.clients)}
+          model={models.clients}
           section="clients"
           view={views.clients}
           onView={(v) => setView('clients', v)}
           onChart={(k) => setChart('clients', k)}
           expandHref={expandHref?.('clients', views.clients)}
+          aligned
+          padTo={padTo}
         />
         <SectionPanel
-          model={sectionModel(snapshot, 'lines', views.lines, charts.lines)}
+          model={models.lines}
           section="lines"
           view={views.lines}
           onView={(v) => setView('lines', v)}
           onChart={(k) => setChart('lines', k)}
           expandHref={expandHref?.('lines', views.lines)}
+          aligned
+          padTo={padTo}
         />
       </div>
     </div>
   );
+}
+
+/** The row count every dashboard table is padded to: the longest short table of the sections shown (an empty section has none). */
+export function alignedRowCount(models: SectionModel[]): number {
+  return Math.max(0, ...models.filter((m) => !m.empty).map((m) => compactTable(m).rows.length));
 }
 
 export function DashboardTab({

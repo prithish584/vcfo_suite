@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { MisSnapshot } from '@/lib/mis/model';
 import { DashboardTab, DashboardView } from './DashboardTab';
+import { splitNote } from './SectionPanel';
 
 /** The dashboard from one snapshot (sample figures), and the tab around it. */
 
@@ -127,7 +128,7 @@ describe('DashboardView', () => {
   it('keeps the P&L rows in their own order on the dashboard (EBITDA between Overheads and Other income)', () => {
     wrap(<DashboardView snapshot={snapshot} />);
     const table = screen.getByText('Organisation P&L summary').parentElement!.querySelector('table')!;
-    const labels = [...table.querySelectorAll('tbody tr')].map((tr) => tr.querySelector('td')!.textContent);
+    const labels = [...table.querySelectorAll('tbody tr:not([data-pad])')].map((tr) => tr.querySelector('td')!.textContent);
     expect(labels).toEqual(['Revenue', 'Direct costs', 'Overheads', 'EBITDA', 'Other income', 'Depreciation + Interest', 'PAT']);
   });
 
@@ -158,12 +159,67 @@ describe('DashboardView', () => {
     // The dashboard keeps EBITDA this month and YTD, after each client's share of other overheads,
     // and says clearly that other overheads are spread over the clients by revenue.
     expect(screen.getByText('Total = firm EBITDA')).toBeTruthy();
-    expect(screen.getAllByText(/Other overheads are costs not related to any specific client/).length).toBeGreaterThan(0);
+    // The note under the table shows its first sentence; the rest is behind More (and on hover).
+    const clients = screen.getByRole('region', { name: 'Client level' });
+    expect(within(clients).queryByText(/Other overheads are costs not related to any specific client/)).toBeNull();
+    fireEvent.click(within(clients).getByRole('button', { name: 'More' }));
+    expect(within(clients).getAllByText(/Other overheads are costs not related to any specific client/).length).toBeGreaterThan(0);
+  });
+
+  it('pads the three tables to one row count with their totals on the last row, like the Excel MIS sheet', () => {
+    wrap(<DashboardView snapshot={snapshot} />);
+    const tables = ['Organisation level', 'Client level', 'Service line level'].map((name) => screen.getByRole('region', { name }).querySelector('table')!);
+    const rows = tables.map((t) => [...t.querySelectorAll('tbody tr')]);
+    // Same number of rows in every table (the longest short table: the P&L's seven).
+    expect(rows.map((r) => r.length)).toEqual([7, 7, 7]);
+    // Each table's total sits on the same row, the last one, and nothing follows it.
+    const totalAt = rows.map((r) => r.findIndex((tr) => tr.className.includes('bg-highlight-soft')));
+    expect(totalAt).toEqual([6, 6, 6]);
+    // The padding rows sit between the body and the closing rows, carry no text, and show only where
+    // the sections are side by side (xl); stacked, a table ends at its total.
+    const client = rows[1].map((tr) => (tr.hasAttribute('data-pad') ? 'pad' : tr.querySelector('td')!.textContent));
+    expect(client).toEqual(['Client A', 'pad', 'pad', 'pad', 'pad', 'Staff cost charged to clients', 'Total cost']);
+    for (const tr of rows.flat().filter((tr) => tr.hasAttribute('data-pad'))) {
+      expect(tr.className).toContain('hidden');
+      expect(tr.className).toContain('xl:table-row');
+      expect(tr.getAttribute('aria-hidden')).toBe('true');
+      expect(tr.textContent?.trim()).toBe('');
+    }
+  });
+
+  it('keeps the three sections on one subgrid so their parts start on the same line', () => {
+    wrap(<DashboardView snapshot={snapshot} />);
+    for (const name of ['Organisation level', 'Client level', 'Service line level']) {
+      const section = screen.getByRole('region', { name });
+      expect(section.className).toContain('xl:grid-rows-subgrid');
+      expect(section.className).toContain('xl:row-span-5');
+    }
+  });
+
+  it('puts Chart view, Chart type and Expand on one row with small labels inside the boxes', () => {
+    wrap(<DashboardView snapshot={snapshot} expandHref={(section, view) => `/x/view?section=${section}&view=${view}`} />);
+    const view = screen.getByLabelText('Chart view for Client level');
+    const row = view.closest('label')!.parentElement!;
+    expect(row.className).toContain('xl:flex-nowrap');
+    expect(within(row).getByText('View')).toBeTruthy();
+    expect(within(row).getByText('Type')).toBeTruthy();
+    expect(within(row).getByLabelText('Chart type for Client level')).toBeTruthy();
+    expect(within(row).getByRole('link', { name: /Expand/ })).toBeTruthy();
   });
 
   it('says what to upload when no timesheet is applied', () => {
     wrap(<DashboardView snapshot={{ ...snapshot, salary: null }} />);
     expect(screen.getByText(/Upload the entomo timesheet/)).toBeTruthy();
+  });
+});
+
+describe('splitNote', () => {
+  it('splits a note after its first sentence, not inside a figure or an abbreviation', () => {
+    expect(splitNote('YTD excludes Jun-26: no figures uploaded yet. Staff cost is split by hours.')).toEqual({
+      first: 'YTD excludes Jun-26: no figures uploaded yet.',
+      rest: 'Staff cost is split by hours.',
+    });
+    expect(splitNote('Costs such as rent, e.g. the office, are ₹1.5 lakh.')).toEqual({ first: 'Costs such as rent, e.g. the office, are ₹1.5 lakh.', rest: '' });
   });
 });
 

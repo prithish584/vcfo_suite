@@ -3,12 +3,13 @@ import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { MisSnapshot } from '../model';
 import type { MisViews } from '../views';
-import { capRows, misReportPdf, pdfText, reportPdfFileName, shortViewLabel } from './pdf';
-import type { SectionModel } from '../section-views';
+import { alignTables, capRows, cellHeight, donutPlan, fitItems, LEGEND_ROW_H, legendRowsFit, methodNotes, misReportPdf, pdfText, reportPdfFileName, ROW_H, sectionPagePlan, shortViewLabel, summaryPlan, tableNote } from './pdf';
+import { clientView, type SectionModel } from '../section-views';
+import type { MisYtd } from '../ytd';
 
 /**
  * The MIS PDF report: a one-page A4 landscape summary of the dashboard's three sections, then one
- * appendix page per section with all four of its views, linked both ways.
+ * page per section with all four of its views, linked both ways: four pages whatever the month holds.
  */
 
 const snap = (over: Partial<MisSnapshot> = {}) =>
@@ -89,9 +90,8 @@ describe('misReportPdf', () => {
       expect(isPdf(bytes)).toBe(true);
       expect(bytes.length).toBeGreaterThan(2000);
       if (out) writeFileSync(`${out}/mis-views-${i + 1}.pdf`, bytes);
-      // The summary stays one page; the appendix adds one page per section, and two for the client
-      // section, whose every-view page holds staff cost, other overheads and total cost (3 Dec 2026).
-      expect(pageCount(bytes)).toBe(5);
+      // The summary is one page and each section's four views fit on one page (owner, 3 Dec 2026).
+      expect(pageCount(bytes)).toBe(4);
       // Three links per section on page 1 (the drawn view is a pill, not a link) and one back link per appendix page.
       expect(linkCount(bytes)).toBe(12);
       const pdf = text(bytes);
@@ -105,7 +105,7 @@ describe('misReportPdf', () => {
     for (const views of [ALL[2], ALL[3]]) {
       const bytes = await misReportPdf(snap(), { views, charts: { clients: 'donut', lines: 'donut' } });
       expect(isPdf(bytes)).toBe(true);
-      expect(pageCount(bytes)).toBe(5);
+      expect(pageCount(bytes)).toBe(4);
       if (out) writeFileSync(`${out}/mis-margin-donut-${views.lines}.pdf`, bytes);
     }
   }, 30_000);

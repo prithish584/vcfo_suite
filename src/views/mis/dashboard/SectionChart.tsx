@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { CHART_DATA, DashDonutChart, DashProfitLine } from '@/components/charts';
 import type { ViewChart } from '@/lib/mis/section-views';
 import { CHART_KIND_LABELS, VIEW_OPTIONS, type MisChartKind, type MisSectionKey, type MisViews } from '@/lib/mis/views';
@@ -129,35 +130,54 @@ function PairBars({ chart, money }: { chart: Extract<ViewChart, { kind: 'pair' }
   );
 }
 
-/** The section's "Chart view" menu: the section's four views. */
-export function ViewSelect<K extends MisSectionKey>({ section, value, onChange, label }: { section: K; value: MisViews[K]; onChange: (view: MisViews[K]) => void; label: string }) {
+/**
+ * The menu's look. The full form has its label beside the box ("Chart view [ … ]"). `compact` (the
+ * dashboard's section heads, owner, 3 Dec 2026: view, type and Expand on one row in a third of a
+ * 1440px screen) puts a small label inside the box as a prefix ("VIEW P&L Composition ▾"); the
+ * select keeps its full name for screen readers.
+ */
+function MenuBox({ label, short, compact, children }: { label: string; short: string; compact?: boolean; children: ReactNode }) {
+  if (!compact)
+    return (
+      <label className="flex items-center gap-2 text-[12.5px] font-medium text-ink-2">
+        {label}
+        {children}
+      </label>
+    );
   return (
-    <label className="flex items-center gap-2 text-[12.5px] font-medium text-ink-2">
-      Chart view
-      <select
-        aria-label={`Chart view for ${label}`}
-        className={INPUT.replace('w-full', 'w-48').replace('h-control-md', 'h-control-sm').replace('text-[14px]', 'text-[13px]')}
-        value={value}
-        onChange={(e) => onChange(e.target.value as MisViews[K])}
-      >
+    <label className="flex h-control-sm min-w-0 items-center rounded-md border-1.5 border-line-strong bg-surface-raised pl-2 focus-within:border-brand" title={label}>
+      <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.05em] text-ink-muted">{short}</span>
+      {children}
+    </label>
+  );
+}
+
+const FULL_SELECT = (width: string) => INPUT.replace('w-full', width).replace('h-control-md', 'h-control-sm').replace('text-[14px]', 'text-[13px]');
+/** The select inside a compact box: no border of its own, as wide as its longest option. */
+const COMPACT_SELECT = 'h-full min-w-0 max-w-full cursor-pointer rounded-md border-0 bg-transparent pl-1.5 pr-1 text-[12.5px] font-medium text-ink outline-none disabled:cursor-default disabled:opacity-100';
+
+/** The section's "Chart view" menu: the section's four views. */
+export function ViewSelect<K extends MisSectionKey>({ section, value, onChange, label, compact }: { section: K; value: MisViews[K]; onChange: (view: MisViews[K]) => void; label: string; compact?: boolean }) {
+  return (
+    <MenuBox label="Chart view" short="View" compact={compact}>
+      <select aria-label={`Chart view for ${label}`} className={compact ? COMPACT_SELECT : FULL_SELECT('w-48')} value={value} onChange={(e) => onChange(e.target.value as MisViews[K])}>
         {(VIEW_OPTIONS[section] as Array<{ key: MisViews[K]; label: string }>).map((o) => (
           <option key={o.key} value={o.key}>
             {o.label}
           </option>
         ))}
       </select>
-    </label>
+    </MenuBox>
   );
 }
 
 /** The section's "Chart type" menu: the types that suit the current view (one type: shown, not a menu). */
-export function ChartTypeSelect({ kinds, value, onChange, label }: { kinds: MisChartKind[]; value: MisChartKind; onChange: (kind: MisChartKind) => void; label: string }) {
+export function ChartTypeSelect({ kinds, value, onChange, label, compact }: { kinds: MisChartKind[]; value: MisChartKind; onChange: (kind: MisChartKind) => void; label: string; compact?: boolean }) {
   return (
-    <label className="flex items-center gap-2 text-[12.5px] font-medium text-ink-2">
-      Chart type
+    <MenuBox label="Chart type" short="Type" compact={compact}>
       <select
         aria-label={`Chart type for ${label}`}
-        className={INPUT.replace('w-full', 'w-24').replace('h-control-md', 'h-control-sm').replace('text-[14px]', 'text-[13px]')}
+        className={compact ? COMPACT_SELECT : FULL_SELECT('w-24')}
         value={value}
         disabled={kinds.length < 2}
         title={kinds.length < 2 ? 'Only this chart type suits this view' : undefined}
@@ -169,6 +189,6 @@ export function ChartTypeSelect({ kinds, value, onChange, label }: { kinds: MisC
           </option>
         ))}
       </select>
-    </label>
+    </MenuBox>
   );
 }
