@@ -222,6 +222,10 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
 
 ## Demo books and the trial look (3 Dec 2026)
 
+- Firm-wide admins can load and remove the demo books from the MIS page ("Load demo books" /
+  "Remove demo books", `app/api/mis/demo-books`), one book per request (about 8 s each locally), so
+  the demo can be shown on the live site without database access. The builder is
+  `src/lib/mis/demo-books.ts` and `src/db/repositories/mis/demo-books.ts`; the script below calls the same code.
 - `scripts/seed-mis-demo-books.ts` creates three demo books with invented figures (Demo Northwind
   Advisory, Demo Bluewave Technologies, Demo Crestline Logistics), April to November 2026, through the
   same stage, apply and publish code the app uses. Run it with
