@@ -2,7 +2,7 @@ import { after, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { assertOutlookReady } from '@/db/repositories/outlook-connections';
 import { cleanMisRecipients, createShareLink, getMisSendStatus, getShareLink, getVersion, managedBook, recordMisSend } from '@/db/repositories/mis';
-import { misEmailLinks, misEmailSubject, misGreetingName } from '@/lib/mis/email';
+import { misEmailLinks, misEmailSubject } from '@/lib/mis/email';
 import { deliverMisSend } from '@/lib/mis/send';
 import { parseCharts, parseViews } from '@/lib/mis/views';
 import { outlookErrorCode } from '@/lib/receivables/summary-send';
@@ -24,13 +24,13 @@ const schema = z.object({
 
 /**
  * POST /api/mis/books/:id/send — emails a published version from the sender's own Outlook: the
- * dashboard picture in the body, and the PDF and the Excel report attached unless `attachPdf` or
- * `attachExcel` is false. `views` and `charts` (`src/lib/mis/views.ts`) are how the sender's
- * dashboard draws each section; the picture and both files follow them. Only the book's manager or
+ * headline card (`src/lib/mis/email.ts`) in the body, and the PDF and the Excel report attached
+ * unless `attachPdf` or `attachExcel` is false. `views` and `charts` (`src/lib/mis/views.ts`) are how
+ * the sender's dashboard draws each section; both files and the PDF and Excel buttons follow them. Only the book's manager or
  * an admin sends. Everything that can fail fast is checked first (addresses, the version, the
  * Outlook link: 409 outlook_not_connected or outlook_reconnect). The month's share link is reused,
- * or made when there is none, for the "Open interactive MIS" button. The send is logged as
- * `sending`, the route answers 202 { sendId }, and the files, the picture and the Graph call run
+ * or made when there is none, for the "Open the full MIS" button. The send is logged as
+ * `sending`, the route answers 202 { sendId }, and the files and the Graph call run
  * after the response. GET ?send=<sendId> is how the dialog learns the outcome.
  */
 export async function POST(request: Request, context: RouteContext) {
@@ -57,8 +57,6 @@ export async function POST(request: Request, context: RouteContext) {
         ...recipients,
         subject,
         message: input.message,
-        senderName: ctx.name || ctx.email,
-        greetingName: misGreetingName(recipients.to),
         links: misEmailLinks(link.token, views, charts),
         views,
         charts,

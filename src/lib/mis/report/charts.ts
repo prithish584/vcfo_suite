@@ -106,6 +106,8 @@ export type DoughnutSpec = Common & {
   nameLabels?: boolean;
   /** The format of a share label (default `0%`). */
   percentFmt?: string;
+  /** Slices whose label is deleted (`c:dLbl` with `c:delete`), so a thin slice carries no label on the ring. */
+  hiddenLabels?: number[];
 };
 /** A pie: one series, a slice per category, labelled like a doughnut. */
 export type PieSpec = DoughnutSpec;
@@ -368,7 +370,15 @@ function roundLabels(spec: DoughnutSpec, fmt: string, pos: string | undefined, p
     `<c:numFmt formatCode="${escapeXml(code)}" sourceLinked="${byValue && spec.labelsFromCells ? 1 : 0}"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${byValue ? labelTextProps(800, INK) : labelTextProps(900, INK, true)}` +
     `${pos ? `<c:dLblPos val="${pos}"/>` : ''}<c:showLegendKey val="0"/><c:showVal val="${byValue ? 1 : 0}"/><c:showCatName val="${name}"/><c:showSerName val="0"/>` +
     `<c:showPercent val="${byValue ? 0 : 1}"/><c:showBubbleSize val="0"/>${name ? '<c:separator>\n</c:separator>' : ''}`;
-  const one = byValue ? pointFmts.map((p) => `<c:dLbl><c:idx val="${p.idx}"/>${body(p.fmt)}</c:dLbl>`).join('') : '';
+  // The schema wants every point's own label first; a deleted one wins over a format of its own.
+  const hidden = new Set(spec.hiddenLabels ?? []);
+  const own = new Map<number, string>();
+  if (byValue) for (const p of pointFmts) if (!hidden.has(p.idx)) own.set(p.idx, `<c:dLbl><c:idx val="${p.idx}"/>${body(p.fmt)}</c:dLbl>`);
+  for (const idx of hidden) own.set(idx, `<c:dLbl><c:idx val="${idx}"/><c:delete val="1"/></c:dLbl>`);
+  const one = [...own.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([, x]) => x)
+    .join('');
   return `<c:dLbls>${one}${body(byValue ? fmt : (spec.percentFmt ?? '0%'))}<c:showLeaderLines val="${byValue ? 1 : 0}"/></c:dLbls>`;
 }
 
@@ -454,6 +464,12 @@ export type SwitchSpec = {
   roundPointColors?: string[];
   /** Label slices with their own value (margins) instead of their share of the whole. */
   valueLabelsOnSlices?: boolean;
+  /**
+   * Optional: the figures Donut and Pie slice (the first series, or the round source's), whatever type
+   * is picked. A slice under `MIN_LABEL_SHARE` of the slices drawn gets no label on the ring (owner,
+   * 3 Dec 2026, option 1A); its share is in the cell legend beside the chart.
+   */
+  sliceValues?: Array<number | null>;
   /** Draw horizontal bars top-down, the first category at the top, as the table reads. */
   topDown?: boolean;
 };
@@ -463,6 +479,19 @@ export type SwitchSpec = {
  * `round: true` (Donut, Pie) may be given a narrower box when its legend is drawn in cells beside it.
  */
 export type SwitchLayer = { types: SwitchType[]; round: boolean; xml: string };
+
+/** A slice smaller than this share of the slices drawn carries no label on the ring (owner, 3 Dec 2026). */
+export const MIN_LABEL_SHARE = 0.05;
+
+/**
+ * The slices whose label is left off: those under `MIN_LABEL_SHARE` of the figures above zero (the
+ * only ones Donut and Pie draw), and those not drawn at all. Pure.
+ */
+export function smallSlices(values: Array<number | null | undefined>, min = MIN_LABEL_SHARE): number[] {
+  const drawn = (v: number | null | undefined): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
+  const total = values.reduce<number>((t, v) => t + (drawn(v) ? v : 0), 0);
+  return values.flatMap((v, i) => (!drawn(v) || !(total > 0) || v / total < min ? [i] : []));
+}
 
 /** A colour mixed with white, `share` (0 to 1) of the way: the outer rings of a doughnut, so the rings tell apart. */
 export function tint(hex: string, share: number): string {
@@ -484,7 +513,8 @@ export function tint(hex: string, share: number): string {
  * - Donut draws every series as a ring (the first innermost; the outer rings in lighter tints of the
  *   same colours). Pie draws the first series only. A single ring's or the pie's slices are labelled
  *   with their share of the whole, or, with `valueLabelsOnSlices`, their own value in `numFmt`; the
- *   names belong in a legend beside the chart. Two rings carry no labels.
+ *   names belong in a legend beside the chart. Two rings carry no labels. With `sliceValues`, a slice
+ *   under 5% of the slices drawn has its label deleted (`smallSlices`).
  * - Bar (horizontal, top-down with `topDown`), Column, Line and Area label each point in `numFmt`.
  *   A single series takes `pointColors` per bar or column. A second series is labelled under its
  *   points on Line and Area, so the two series' labels do not pile up.
@@ -525,7 +555,16 @@ export function switchCharts(spec: SwitchSpec): SwitchLayer[] {
       const sliceColors = spec.roundCategories ? (spec.roundPointColors ?? colors) : colors;
       const rings = series.map((s, i) => (i && sliceColors ? { ...s, colors: sliceColors.map((c) => tint(c, 0.45)) } : s));
       const labelled = type === 'Pie' || rings.length === 1;
-      const shape = { ...common, colors: sliceColors, valueLabels: labelled && !!spec.valueLabelsOnSlices, percentLabels: labelled && !spec.valueLabelsOnSlices, percentFmt: '0.0%' };
+      // A thin slice has no label on the ring; its share is in the legend beside the chart.
+      const hiddenLabels = labelled && spec.sliceValues ? smallSlices(spec.sliceValues.slice(0, n)) : undefined;
+      const shape = {
+        ...common,
+        colors: sliceColors,
+        valueLabels: labelled && !!spec.valueLabelsOnSlices,
+        percentLabels: labelled && !spec.valueLabelsOnSlices,
+        percentFmt: '0.0%',
+        hiddenLabels,
+      };
       xml = type === 'Donut' ? doughnutChart({ ...shape, series: rings }) : pieChart({ ...shape, series: rings.slice(0, 1) });
     } else if (type === 'Bar' || type === 'Column') {
       const inside = (i: number) => (spec.negativePoints?.[i] ?? []).map((idx) => ({ idx, fmt: spec.numFmt, pos: 'inBase', linked: !!spec.labelsFromCells }));

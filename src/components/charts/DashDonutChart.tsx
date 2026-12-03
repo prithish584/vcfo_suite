@@ -14,6 +14,10 @@ import { cn } from '@/lib/utils';
  * left out of the ring keep their amount, since they have no share to show. `legendValue` replaces the
  * share column with another figure, such as each part's own margin on a donut of margins, where a
  * share of the slices' total would mean nothing.
+ *
+ * `ringLabel` (the MIS dashboard and Expand page, owner, 3 Dec 2026) writes a figure on the ring,
+ * only on parts of at least `minRingShare` of the ring (5% by default), so small slices never pile
+ * their labels on top of each other; their exact figure stays in the legend, which lists every part.
  */
 
 export function DashDonutChart({
@@ -23,6 +27,8 @@ export function DashDonutChart({
   size = 120,
   hideValues = false,
   legendValue = (_value, share) => `${Math.round(share * 100)}%`,
+  ringLabel,
+  minRingShare = 0.05,
   className,
 }: {
   items: DonutItem[];
@@ -32,12 +38,15 @@ export function DashDonutChart({
   hideValues?: boolean;
   /** The legend's figure beside each label; by default the part's share of the ring, rounded to a whole per cent. */
   legendValue?: (value: number, share: number) => string;
+  /** A figure on the ring for each part of at least `minRingShare`; left out, the ring has no labels. */
+  ringLabel?: (value: number, share: number) => string;
+  minRingShare?: number;
   className?: string;
 }) {
   const { parts, left, total } = donutParts(items);
   return (
     <div className={cn('flex flex-wrap items-center gap-4', className)}>
-      <DonutRing size={size} thickness={Math.round((size * 12) / 84)} parts={parts.map((p) => ({ value: p.value, stroke: p.color, label: p.label }))}>
+      <DonutRing size={size} thickness={Math.round((size * 12) / 84)} parts={parts.map((p) => ({ value: p.value, stroke: p.color, label: p.label, text: ringLabel && p.share >= minRingShare ? ringLabel(p.value, p.share) : undefined }))}>
         {centre ?? <b className="text-[15px] font-semibold tabular-nums text-ink">{valueFormatter(total)}</b>}
       </DonutRing>
       <ul className="flex min-w-[12rem] flex-1 flex-col gap-1.5">

@@ -172,6 +172,8 @@ export type EmailLayoutInput = {
   signatureHtml?: string;
   /** Letterhead. Default `vcfo` keeps transactional mail unchanged. */
   brand?: EmailDocumentBrand;
+  /** Extra rules for the head's stylesheet, such as a narrow-screen layout for the body's own tables. */
+  headCss?: string;
 };
 
 /**
@@ -223,7 +225,7 @@ export function renderEmailDocument(input: EmailLayoutInput): string {
     body{margin:0;padding:0;-webkit-text-size-adjust:100%;}
     a{color:${LIGHT['brand-text']};}
     @media screen and (max-width:600px){.sp-pad{padding-left:20px !important;padding-right:20px !important;}.sp-outer{padding:16px 8px !important;}}
-    ${darkStylesheet()}
+    ${darkStylesheet()}${input.headCss ? `\n    ${input.headCss}` : ''}
   </style>
   <style>
     .sp-wash{background-image:${SPECTRUM_EMAIL_HERO.light};}

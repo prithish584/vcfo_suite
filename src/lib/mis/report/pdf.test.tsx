@@ -193,3 +193,230 @@ describe('PDF helpers', () => {
     expect(capRows(pctRows, 8)).toMatchObject({ more: 4 });
   });
 });
+
+/**
+ * A crowded month (made-up figures): thirty clients with long names, five service lines, the year to
+ * date with every column filled. Every section must still fit on its one page.
+ */
+const crowded = (): MisSnapshot => {
+  const base = snap();
+  const names = Array.from({ length: 30 }, (_, i) => `Client number ${i + 1} with a long registered name Private Limited`);
+  const rows = names.map((customer, i) => {
+    const revenue = 1450000 - i * 41000 + 0.37;
+    const cost = 520000 - i * 14000 + 0.55;
+    return { customer, revenue, hours: 310 - i * 7.5, cost, margin: revenue - cost };
+  });
+  const revenue = rows.reduce((t, r) => t + r.revenue, 0) + 250000;
+  const lineRow = (id: string, name: string, share: number, ytd = 1) => ({
+    serviceLineId: id,
+    code: id.toUpperCase(),
+    name,
+    revenue: revenue * share * ytd,
+    direct: revenue * share * 0.3 * ytd,
+    directOverheads: revenue * share * 0.05 * ytd,
+    allocatedOverheads: revenue * share * 0.08 * ytd,
+    ebitda: revenue * share * 0.57 * ytd,
+    ebitdaPct: 0.57,
+  });
+  const LINES: Array<[string, string, number]> = [
+    ['bss', 'Business Support Services', 0.34],
+    ['ta', 'Talent Acquisition', 0.28],
+    ['re', 'Real Estate', 0.14],
+    ['con', 'Consulting', 0.2],
+    ['adv', 'Advisory and transaction support', 0.04],
+  ];
+  const lines = LINES.map(([id, name, share]) => lineRow(id, name, share));
+  const direct = revenue * 0.3;
+  const overheads = revenue * 0.13;
+  const ebitda = revenue - direct - overheads;
+  const ytd: MisYtd = {
+    from: '2026-04',
+    to: '2026-11',
+    months: ['2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'],
+    missing: ['2026-06'],
+    pnl: { revenue: revenue * 7.6, direct: direct * 7.6, overheads: overheads * 7.6, ebitda: ebitda * 7.6, otherIncome: 310000, depInt: 450000, tax: ebitda * 1.9, pat: ebitda * 5.6 },
+    ebitdaPct: ebitda / revenue,
+    unallocatedOverheads: 0,
+    heads: [
+      { headId: 'sal', name: 'Staff salaries', type: 'direct', serviceLineId: null, amount: direct * 7.6 },
+      { headId: 'rent', name: 'Rent', type: 'overhead', serviceLineId: null, amount: overheads * 7.6 },
+    ],
+    lines: LINES.map(([id, name, share]) => lineRow(id, name, share, 7.6)),
+    clients: rows.map((r) => ({ ...r, revenue: r.revenue * 7.6, cost: r.cost * 7.6, hours: r.hours * 7.6, margin: r.margin * 7.6 })),
+    hasClientRevenue: true,
+  } as unknown as MisYtd;
+  return {
+    ...base,
+    serviceLines: LINES.map(([id, name], i) => ({ id, code: id.toUpperCase(), name, kind: 'line', sort: i })),
+    statement: {
+      ...base.statement,
+      revenue,
+      direct,
+      directOverheads: revenue * 0.05,
+      corporateOverheads: revenue * 0.08,
+      ebitda,
+      ebitdaPct: ebitda / revenue,
+      heads: [
+        { headId: 'sal', name: 'Staff salaries', type: 'direct', serviceLineId: null, amount: direct },
+        { headId: 'rent', name: 'Rent', type: 'overhead', serviceLineId: null, amount: overheads },
+      ],
+      lines,
+    },
+    clients: { source: 'zoho', revenue: revenue - 250000, rows },
+    ytd,
+  } as unknown as MisSnapshot;
+};
+
+describe('every section on one page', () => {
+  const SETS: MisViews[] = [
+    { org: 'composition', clients: 'cost', lines: 'revenue' },
+    { org: 'cost', clients: 'revenue', lines: 'ebitda' },
+    { org: 'contribution', clients: 'ebitda', lines: 'pct' },
+    { org: 'mvy', clients: 'pct', lines: 'cost' },
+  ];
+  it('keeps a crowded month to four pages in every view set and chart type', async () => {
+    for (const [i, views] of SETS.entries())
+      for (const kind of ['donut', 'bar', 'line'] as const) {
+        const bytes = await misReportPdf(crowded(), { views, charts: { org: kind, clients: kind, lines: kind }, versionSeq: 3 });
+        expect(pageCount(bytes)).toBe(4);
+        if (out && kind !== 'line') writeFileSync(`${out}/mis-crowded-${i + 1}-${kind}.pdf`, bytes);
+      }
+  }, 60_000);
+
+  it("plans each section page's tables to fit their view block", () => {
+    const c = crowded();
+    SECTION_KEYS_ALL.forEach((section, i) => {
+      const last = i === 2;
+      const { plans, height, chartH } = sectionPagePlan(c, section, {}, last);
+      for (const p of plans) {
+        if (!p) continue;
+        const used = 13 + chartH + 3 + (p.headLines * 5.3 * 1.2 + 4) + p.rows.length * ROW_H + 17;
+        expect(used).toBeLessThanOrEqual(height - 11.6);
+      }
+    });
+    expect(cellHeight(true)).toBeLessThan(cellHeight(false));
+  });
+});
+
+const SECTION_KEYS_ALL = ['org', 'clients', 'lines'] as const;
+const totalAt = (rows: Array<{ kind?: string } | null>) => rows.findIndex((r) => r?.kind === 'total');
+
+describe('totals of tables side by side sit on one line', () => {
+  it('pads the three page-1 tables to one length, totals last, with one head height', () => {
+    for (const views of [
+      { org: 'composition', clients: 'cost', lines: 'revenue' },
+      { org: 'mvy', clients: 'ebitda', lines: 'cost' },
+    ] as MisViews[]) {
+      const { plans } = summaryPlan(crowded(), views, {});
+      const lengths = plans.map((p) => p!.rows.length);
+      expect(new Set(lengths).size).toBe(1);
+      expect(new Set(plans.map((p) => p!.headLines)).size).toBe(1);
+      for (const p of plans) {
+        const t = totalAt(p!.rows);
+        if (t >= 0) expect(t).toBe(p!.rows.length - 1);
+      }
+      // A shorter table has blank ruled rows above its total.
+      expect(plans.some((p) => p!.rows.includes(null))).toBe(true);
+    }
+  });
+
+  it('pads each pair of views on a section page to one length, totals on the same row', () => {
+    for (const section of SECTION_KEYS_ALL) {
+      const { plans } = sectionPagePlan(crowded(), section, {}, section === 'lines');
+      for (const pair of [plans.slice(0, 2), plans.slice(2, 4)]) {
+        const [a, b] = pair;
+        if (!a || !b) continue;
+        expect(a.rows.length).toBe(b.rows.length);
+        expect(a.headLines).toBe(b.headLines);
+        if (totalAt(a.rows) >= 0 && totalAt(b.rows) >= 0) expect(totalAt(a.rows)).toBe(totalAt(b.rows));
+      }
+    }
+  });
+
+  it('keeps every figure: the capped rows still add up to the total', () => {
+    const m = clientView(crowded(), 'revenue');
+    const [plan] = alignTables([m], [380], () => 6);
+    const body = plan!.rows.filter((r) => r && r.kind !== 'total') as Array<{ cells: Array<{ value: unknown }> }>;
+    const sum = body.reduce((t, r) => t + (r.cells[1].value as number), 0);
+    const total = plan!.rows.find((r) => r?.kind === 'total')!.cells[1].value as number;
+    expect(Math.abs(sum - total)).toBeLessThan(0.005);
+    const others = plan!.rows.find((r) => r && /^Others \(\d+\)$/.test(String(r.cells[0].value)))!;
+    // The share of the rows added up is not a share anyone can read, so it is a dash.
+    expect(others.cells[2].value).toBeNull();
+  });
+});
+
+describe('legends and labels stay inside their box', () => {
+  const many = Array.from({ length: 20 }, (_, i) => ({ label: `Client ${i + 1}`, value: 1000 - i * 10 }));
+
+  it('caps a donut legend to the rows that fit, the rest added up as Others (n)', () => {
+    for (const h of [80, 96, 138]) {
+      const { slices } = donutPlan(many, h, false);
+      expect(slices.length).toBe(legendRowsFit(h));
+      expect(slices.length * LEGEND_ROW_H).toBeLessThanOrEqual(h);
+      const fitted = slices.length - 1;
+      expect(slices[fitted].label).toBe(`Others (${20 - fitted})`);
+      expect(slices.reduce((t, x) => t + x.value, 0)).toBe(many.reduce((t, x) => t + x.value, 0));
+    }
+  });
+
+  it('caps a margin donut too, and leaves the merged slice without a margin', () => {
+    const { slices } = donutPlan(
+      many.map((i) => ({ ...i, value: i.value / 2000 })),
+      80,
+      true,
+    );
+    expect(slices.length * LEGEND_ROW_H).toBeLessThanOrEqual(80);
+    expect(slices[slices.length - 1].figure).toBe('');
+  });
+
+  it('counts an Others item already in the chart when it caps again', () => {
+    const items = [...many.slice(0, 7), { label: 'Others (13)', value: 500 }];
+    expect(fitItems(items, 5, true).items[4].label).toBe('Others (16)');
+    expect(fitItems(items, 5, false)).toMatchObject({ more: 16 });
+  });
+
+  it('labels a slice on the ring only from 5%: a 2.8% slice has none and keeps its share in the legend', () => {
+    const { slices } = donutPlan(
+      [
+        { label: 'Big', value: 972 },
+        { label: 'Small', value: 28 },
+      ],
+      96,
+      false,
+    );
+    expect(slices[0]).toMatchObject({ ring: '97.2%', figure: '97.2%' });
+    expect(slices[1]).toMatchObject({ ring: null, figure: '2.8%' });
+    const edge = donutPlan(
+      [
+        { label: 'A', value: 95 },
+        { label: 'B', value: 5 },
+      ],
+      96,
+      false,
+    ).slices;
+    expect(edge[1].ring).toBe('5.0%');
+  });
+});
+
+describe('short notes', () => {
+  it("keeps a table's note to its first sentence, without the YTD line said in the header", () => {
+    const m = clientView(crowded(), 'ebitda');
+    const ytd = 'YTD excludes Jun-26: no figures uploaded yet.';
+    expect(m.note!.startsWith(ytd)).toBe(true);
+    const note = tableNote(m, ytd)!;
+    expect(note.startsWith('Client EBITDA = ')).toBe(true);
+    expect(note.split('. ').length).toBe(1);
+    expect(tableNote(m, ytd, 3)!.startsWith('3 more rows in the Excel report.')).toBe(true);
+  });
+
+  it('says the full method once on the last page, each sentence once', () => {
+    const c = crowded();
+    const models = (['cost', 'revenue', 'ebitda', 'pct'] as const).map((v) => clientView(c, v));
+    const method = methodNotes(models, 'YTD excludes Jun-26: no figures uploaded yet.');
+    expect(new Set(method).size).toBe(method.length);
+    expect(method.some((x) => x.startsWith('Client EBITDA = '))).toBe(true);
+    expect(method.some((x) => x.startsWith('Note:'))).toBe(false);
+    expect(method.some((x) => x.startsWith('YTD'))).toBe(false);
+  });
+});

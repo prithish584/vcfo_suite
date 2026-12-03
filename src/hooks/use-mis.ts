@@ -148,23 +148,23 @@ export type MisSendInput = {
   bcc: EmailRecipient[];
   subject?: string;
   message?: string;
-  /** How the sender's dashboard draws each section (`viewsParam`, `chartsParam`); the picture and the files follow it. */
+  /** How the sender's dashboard draws each section (`viewsParam`, `chartsParam`); the files follow it. */
   views?: string;
   charts?: string;
   attachPdf: boolean;
   attachExcel: boolean;
 };
 
-export type MisSendPreviewInput = { versionId: string; message?: string; greetingName?: string; views?: string; charts?: string };
+export type MisSendPreviewInput = { versionId: string; message?: string; views?: string; charts?: string; attached?: boolean };
 
-/** The email as it will be sent, with the dashboard picture inside the HTML (POST …/send/preview). Null input waits. */
+/** The email as it will be sent (POST …/send/preview). Null input waits. */
 export function useMisSendPreview(bookId: string, input: MisSendPreviewInput | null) {
   return useQuery({
     queryKey: ['mis', 'send-preview', bookId, input],
     enabled: Boolean(input),
     staleTime: 60_000,
     placeholderData: (previous) => previous,
-    queryFn: () => misCall<{ subject: string; html: string; hasPicture: boolean }>(`/api/mis/books/${bookId}/send/preview`, json('POST', input)),
+    queryFn: () => misCall<{ subject: string; html: string }>(`/api/mis/books/${bookId}/send/preview`, json('POST', input)),
   });
 }
 

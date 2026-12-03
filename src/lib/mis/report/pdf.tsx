@@ -262,7 +262,7 @@ const s = StyleSheet.create({
   cellKind: { fontSize: 6, color: C.muted, marginLeft: 'auto', maxLines: 1 },
   method: { height: METHOD_H, marginTop: GAP, backgroundColor: C.white, border: `0.8pt solid ${C.line}`, borderRadius: 5, paddingVertical: 5, paddingHorizontal: 8, overflow: 'hidden' },
   methodTitle: { fontSize: 7.6, fontWeight: 700, color: C.navy, marginBottom: 3 },
-  methodList: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14 },
+  methodList: { flexDirection: 'row', columnGap: 14 },
   methodItem: { width: (INNER - 16 - 1.6 - 14) / 2, fontSize: 5.8, color: C.ink, lineHeight: 1.22, maxLines: 2, textOverflow: 'ellipsis', marginBottom: 2 },
 });
 
@@ -539,7 +539,9 @@ function cellText(c: TableCell, money: Money): string {
 
 /**
  * At most `max` body rows; the rest are added up as "Others (n)" so the table still adds up to
- * its total. A table of percentages cannot add its rows up, so it says how many more the Excel has.
+ * its total. Percentages cannot be added up, so the Others row shows a dash in a percentage column
+ * (a share or a margin) beside its summed amounts; a table of percentages only says how many more
+ * rows the Excel has.
  */
 export function capRows(m: Pick<SectionModel, 'rows'>, max = MAX_ROWS): { rows: TableRow[]; more: number } {
   const body = m.rows.filter((r) => !r.kind);
@@ -547,12 +549,13 @@ export function capRows(m: Pick<SectionModel, 'rows'>, max = MAX_ROWS): { rows: 
   const keep = body.slice(0, max - 1);
   const rest = body.slice(max - 1);
   const foot = m.rows.filter((r) => r.kind);
-  const additive = rest[0].cells.every((c, i) => i === 0 || c.format === 'money' || c.format === 'hours' || c.format === 'text');
+  const additive = rest[0].cells.some((c, i) => i > 0 && (c.format === 'money' || c.format === 'hours'));
   if (!additive) return { rows: [...body.slice(0, max), ...foot], more: body.length - max };
   const others: TableRow = {
     cells: rest[0].cells.map((c, i) => {
       if (i === 0) return { value: `Others (${rest.length})`, format: 'text' };
       if (c.format === 'text') return { value: '', format: 'text' };
+      if (c.format === 'pct') return { value: null, format: 'pct' };
       const vals = rest.map((r) => r.cells[i].value).filter((v): v is number => typeof v === 'number');
       return { value: vals.length ? vals.reduce((t, v) => t + v, 0) : null, format: c.format };
     }),
@@ -963,9 +966,14 @@ function SectionPage({ snap, section, charts, money, last, method }: { snap: Mis
       {last && method.length ? (
         <View style={s.method} wrap={false}>
           <Text style={s.methodTitle}>How figures are worked out</Text>
+          {/* Two columns read top to bottom, so sentences that follow each other stay together. */}
           <View style={s.methodList}>
-            {method.map((t, i) => (
-              <Text key={i} style={s.methodItem}>{`• ${t}`}</Text>
+            {[method.slice(0, Math.ceil(method.length / 2)), method.slice(Math.ceil(method.length / 2))].map((half, c) => (
+              <View key={c}>
+                {half.map((t, i) => (
+                  <Text key={i} style={s.methodItem}>{`• ${t}`}</Text>
+                ))}
+              </View>
             ))}
           </View>
         </View>

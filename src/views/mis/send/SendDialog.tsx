@@ -16,19 +16,12 @@ import { INPUT, LABEL } from '../ui';
  * Send email (owner, 2 Dec 2026: the dashboard snapshot email): one published version, from the
  * sender's own Outlook, to the people in To, Cc and Bcc. The settings are on the left and the email
  * exactly as it will be sent is on the right, as in Receivables' summary dialog. "Same as last
- * time" fills the people from the book's last successful send. The picture in the email is the
- * dashboard as this viewer's screen draws it; the PDF and the Excel report are attached unless
- * unticked. Per-person salaries are never in the email.
+ * time" fills the people from the book's last successful send. The email is the headline card
+ * (`src/lib/mis/email.ts`); the PDF and the Excel report draw the dashboard as this viewer's screen
+ * does and are attached unless unticked. Per-person salaries are never in the email.
  */
 
 const asRows = (list: EmailRecipient[]): Recipient[] => list.map((r) => ({ name: r.name ?? '', email: r.email }));
-
-/** The greeting's first name, as the server works it out (`misGreetingName`): the only To person's, when named. */
-function greetingOf(to: Recipient[]): string | undefined {
-  if (to.length !== 1) return undefined;
-  const first = to[0].name.trim().split(/\s+/)[0] ?? '';
-  return first && !first.includes('@') ? first : undefined;
-}
 
 /** A value that follows its source after a pause, so typing does not ask for a preview on every key. */
 function useSettled<T>(value: T, delayMs = 500): T {
@@ -91,7 +84,7 @@ export function SendDialog({
 
   const drawn = { views: viewsParam(views), charts: chartsParam(charts) || undefined };
   const settledMessage = useSettled(message.trim());
-  const preview = useMisSendPreview(bookId, open ? { versionId, message: settledMessage || undefined, greetingName: greetingOf(to), ...drawn } : null);
+  const preview = useMisSendPreview(bookId, open ? { versionId, message: settledMessage || undefined, ...drawn, attached: attachPdf || attachExcel } : null);
 
   const send = async () => {
     setBusy(true);
@@ -163,7 +156,7 @@ export function SendDialog({
               className={`${INPUT} h-24 py-2`}
               maxLength={4000}
               value={message}
-              placeholder="Shown under the greeting, above the headline figures."
+              placeholder="Shown under the headline sentence, above the figures."
               onChange={(e) => setMessage(e.target.value)}
             />
           </label>
@@ -179,7 +172,7 @@ export function SendDialog({
             </label>
           </fieldset>
           <p className="text-[12.5px] text-ink-muted">
-            The picture and both files show the dashboard as your screen draws it now. The buttons open this month’s share link, which is made if there is none. Per-person salaries are never included.
+            Both files show the dashboard as your screen draws it now. The buttons open this month’s share link, which is made if there is none. Per-person salaries are never included.
           </p>
         </div>
         <div className="flex min-w-0 flex-col bg-surface-sunken p-3">
@@ -188,13 +181,8 @@ export function SendDialog({
             {preview.isFetching ? <span aria-live="polite">Updating…</span> : null}
           </div>
           {preview.data ? (
-            <>
-              {/* The email is a whole HTML document with its own styles, so it is shown in a frame that runs no script. */}
-              <iframe title="Email preview" sandbox="" srcDoc={preview.data.html} className="h-[62vh] min-h-[360px] w-full rounded-md border border-line-strong bg-white" />
-              {preview.data.hasPicture ? null : (
-                <p className="mt-2 text-[12.5px] text-warning">The dashboard picture could not be drawn. The email will go without it; the text, the buttons and the attachments are unchanged.</p>
-              )}
-            </>
+            // The email is a whole HTML document with its own styles, so it is shown in a frame that runs no script.
+            <iframe title="Email preview" sandbox="" srcDoc={preview.data.html} className="h-[62vh] min-h-[360px] w-full rounded-md border border-line-strong bg-white" />
           ) : (
             <p role={preview.isError ? 'alert' : undefined} className={`rounded-md border border-line bg-surface-raised p-4 text-[13px] ${preview.isError ? 'text-danger' : 'text-ink-muted'}`}>
               {preview.isError ? 'The preview could not be made. You can still send the email.' : 'Drawing the preview…'}

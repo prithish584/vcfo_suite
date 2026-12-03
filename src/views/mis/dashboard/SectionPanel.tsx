@@ -2,8 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { DashSection } from '@/components/dash/DashSection';
-import { padToTotals } from '@/lib/mis/pad-totals';
-import { compactTable, type SectionModel, type TableCell, type TableRow } from '@/lib/mis/section-views';
+import { compactTable, padToTotals, type SectionModel, type TableCell, type TableRow } from '@/lib/mis/section-views';
 import { chartKindsFor, type MisChartKind, type MisSectionKey, type MisViews } from '@/lib/mis/views';
 import { cn } from '@/lib/utils';
 import { exact, hours, pct } from '../format';
@@ -38,6 +37,14 @@ function cellText(c: TableCell): string {
 /** A padding row: no cells of its own, ruled like the others, shown only while the sections sit side by side. */
 type Shown = TableRow & { pad?: true };
 const PAD = (): Shown => ({ cells: [], pad: true });
+/**
+ * The closing rows that go to the bottom: the trailing totals, as in the Excel and the PDF, and a
+ * subtotal right above them. The short table drops the "rest" rows, which leaves "Staff cost charged
+ * to clients" right above "Total cost"; counting it keeps the two highlighted rows together at the
+ * bottom instead of leaving the subtotal above the blank rows. No full table ends in a subtotal, so
+ * on the full tables this is the Excel's rule exactly.
+ */
+const closing = (r: Shown) => r.kind === 'total' || r.kind === 'subtotal';
 
 /**
  * The section's table. With `all` (the Expand page) it shows every row and column. On the dashboard
@@ -51,7 +58,7 @@ const PAD = (): Shown => ({ cells: [], pad: true });
  */
 export function SectionTable({ model, all = false, fullHref, padTo }: { model: SectionModel; all?: boolean; fullHref?: string; padTo?: number }) {
   const { head, rows, cut } = all ? { head: model.head, rows: model.rows, cut: false } : compactTable(model);
-  const shown: Shown[] = !all && padTo ? padToTotals<Shown>(rows, padTo, PAD) : rows;
+  const shown: Shown[] = !all && padTo ? padToTotals<Shown>(rows, padTo, closing, PAD) : rows;
   // One line per row on the dashboard from 1280px, so the three tables keep one row height.
   const oneLine = !all && padTo !== undefined;
   const row = (r: Shown, i: number) =>

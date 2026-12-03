@@ -23,6 +23,8 @@ import { exact, pct } from '../format';
  */
 const MIS_SLOTS = [0, 2, 1, 3, 4, 5];
 const misColour = (tone: number) => CHART_DATA[MIS_SLOTS[tone % MIS_SLOTS.length]];
+/** A slice's share of the ring to one decimal: "49.9%". */
+const share1 = (_value: number, share: number) => `${(share * 100).toFixed(1)}%`;
 
 /** `compact` (the dashboard): the donut legend shows label and share only, so names are not cut short; the table has the amounts. */
 export function SectionChart({ chart, large = false, compact = false, money = exact }: { chart: ViewChart; large?: boolean; compact?: boolean; money?: (n: number) => string }) {
@@ -39,6 +41,8 @@ export function SectionChart({ chart, large = false, compact = false, money = ex
   if (chart.kind === 'donut') {
     // A margin donut (`format: 'pct'`): the slices are sized by margin, but the legend shows each
     // item's own margin and the centre the firm's, since a share of the margins' total means nothing.
+    // The ring carries a label only on slices of 5% or more (owner, 3 Dec 2026); the legend keeps
+    // every item with its exact share (or margin), to one decimal as on the ring.
     const margins = chart.format === 'pct';
     const fmt = margins ? (v: number) => pct(v, 2) : money;
     return (
@@ -50,7 +54,8 @@ export function SectionChart({ chart, large = false, compact = false, money = ex
         }))}
         valueFormatter={fmt}
         hideValues={compact || margins}
-        legendValue={margins ? (v) => pct(v, 2) : undefined}
+        legendValue={margins ? (v) => pct(v, 2) : share1}
+        ringLabel={margins ? (v) => pct(v, 1) : share1}
         size={large ? 200 : 132}
         centre={
           <span className="flex flex-col items-center px-2 text-center">
