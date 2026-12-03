@@ -115,6 +115,25 @@ describe('switchable chart helpers', () => {
     expect(rs.getCell(3, line).value).toEqual({ formula: 'IF($E$2="Line",$A$3&"","")', result: 'Alpha' });
   });
 
+  it('gives every type’s value cell of a point the number format given for it, and leaves the labels alone', () => {
+    const { ws, input } = sheet();
+    const formats = [
+      ['#,##0.00', '-#,##0.00', '0.00"%"'],
+      ['0.0', '0.0', '0.0'],
+    ];
+    writeSwitchHelpers(ws, { ...input, formats });
+    SWITCH_TYPES.forEach((_, t) => {
+      const col = 10 + t * 3;
+      expect([3, 4, 5].map((r) => ws.getCell(r, col + 1).numFmt)).toEqual(formats[0]);
+      expect([3, 4, 5].map((r) => ws.getCell(r, col + 2).numFmt)).toEqual(formats[1]);
+      expect(ws.getCell(3, col).numFmt).toBeUndefined();
+    });
+    // Without formats the cells keep the general format.
+    const plain = sheet();
+    writeSwitchHelpers(plain.ws, plain.input);
+    expect(plain.ws.getCell(3, 11).numFmt).toBeUndefined();
+  });
+
   it('makes a cell the Chart type dropdown: the six types, the picked one shown, drawn like the Chart view box', async () => {
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Data');

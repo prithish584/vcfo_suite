@@ -8,8 +8,9 @@ import { chartKindFor, DEFAULT_VIEWS, SECTION_KEYS, SECTION_TITLES, VIEW_OPTIONS
 import { salariesTable } from '../xlsx';
 import { REPORT, REPORT_SERIES, seriesColour } from './brand';
 import { resolveCalc } from './calc';
-import { barChart, colLetter, doughnutChart, lineChart, type CellRange } from './charts';
+import { barChart, colLetter, doughnutChart, lineChart, switchCharts, type CellRange, type SwitchLayer, type SwitchType } from './charts';
 import { addCharts, type Anchor, type ChartPlacement, type ImagePlacement } from './inject';
+import { absRef, switchedValues, typeDropdown, writeSwitchHelpers } from './switch';
 
 /**
  * MIS — the Excel report, laid out as the one-page PDF (owner, 2 Dec 2026). The first sheet, "MIS",
@@ -294,73 +295,132 @@ function writeTable(ws: ExcelJS.Worksheet, row: number, col: number, m: SectionM
 
 /**
  * On a section sheet each chart starts right after its own table's last column (owner, 2 Dec 2026:
- * "place them closer"), a little way in, and is five columns wide. The chart's figures sit in hidden
- * columns from R.
+ * "place them closer"), a little way in, and is five columns wide. It starts one row below the
+ * view's heading, which holds the chart's "Chart type" dropdown at the chart's left edge. The
+ * chart's figures sit in hidden columns from R (three per view), and its switch helpers after them.
  */
 const SHEET_CHART_COLS = 5;
 const SHEET_CHART_GAP_PX = 18;
 /** The shortest a chart on a section sheet may be; a longer table makes its chart as tall as itself (owner, 3 Dec 2026: no big gaps between tables). */
 const SHEET_CHART_ROWS = 10;
 const SHEET_DATA = 18;
+/** The first hidden column of the switch helpers: after the four views' three columns of figures. */
+const SHEET_HELPERS = SHEET_DATA + 4 * 3;
 /** The Organisation sheet opens with Monthly vs YTD (owner, 2 Dec 2026); the other sheets keep the menu's order. */
 const SHEET_ORDER: Partial<Record<MisSectionKey, string[]>> = { org: ['mvy', 'composition', 'cost', 'contribution'] };
 
+/** The "Chart type" a view's chart opens in: the type the export was asked for, and Column for the paired Monthly vs YTD bars. */
+function switchTypeOf(m: SectionModel): SwitchType {
+  const kind = m.chart.kind;
+  return kind === 'pair' ? 'Column' : kind === 'donut' ? 'Donut' : kind === 'line' ? 'Line' : 'Bar';
+}
+
+/** A section sheet's switchable chart: its stacked layers, the helper columns it took, and the heading's switched ending. */
+type SheetChart = {
+  layers: SwitchLayer[];
+  width: number;
+  /** What the view's heading gets after its text, as a formula and as the text it gives for the picked type. */
+  suffix: { formula: string; text: string };
+};
+
 /**
  * Writes a view's chart figures into three hidden columns of its section sheet, starting at `col`
- * (row 2 the names, then one row per point), and returns the chart that plots them. The chart is
- * in the model's type (the type chosen in the app when it suits the view, else the view's natural
- * type); the paired Monthly vs YTD view is drawn as two bars per item.
+ * (row 2 the names, then one row per point), then the chart's switch helpers from `sw.helperCol`
+ * (`./switch.ts`), and returns the layers of the switchable chart that plots them, opening in
+ * `sw.chosen`. `m` is the view as the export draws it; `src` is the same view with figures that keep
+ * every item (a donut's own figures leave out what is not above zero; its Donut and Pie layers drop
+ * those by formula instead). The paired Monthly vs YTD view has two series: the month and the YTD
+ * average, of which Pie draws the month only.
  */
-function sectionSheetChart(sh: ExcelJS.Worksheet, sheet: string, m: SectionModel, col: number): string | null {
-  const c = m.chart;
+function sectionSheetChart(
+  sh: ExcelJS.Worksheet,
+  sheet: string,
+  m: SectionModel,
+  src: SectionModel,
+  col: number,
+  sw: { typeCell: string; chosen: SwitchType; helperCol: number },
+): SheetChart | null {
+  const c = src.chart;
   const title = chartTitleOf(m);
-  const numFmt = moneyFormat(0);
-  const range = (k: number, n: number): CellRange => ({ sheet, col: col + k, firstRow: 3, lastRow: 2 + Math.max(n, 1) });
+  let labels: string[];
+  let values: number[][];
+  let series: Array<{ name: string; nameCell?: { sheet: string; col: number; row: number }; color: string }>;
+  let pointColors: string[];
+  let margin = false;
   if (c.kind === 'pair') {
     if (!c.items.length) return null;
     sh.getCell(2, col).value = m.viewLabel;
     sh.getCell(2, col + 1).value = c.aLabel;
     sh.getCell(2, col + 2).value = 'YTD avg';
-    c.items.forEach((it, i) => {
-      sh.getCell(3 + i, col).value = it.label;
-      sh.getCell(3 + i, col + 1).value = paise(it.a);
-      sh.getCell(3 + i, col + 2).value = paise(it.b);
-    });
-    const n = c.items.length;
-    return barChart({
-      title,
-      categories: c.items.map((i) => i.label),
-      categoriesRef: range(0, n),
-      numFmt,
-      dir: 'bar',
-      topDown: true,
-      dataLabels: true,
-      legend: true,
-      series: [
-        { name: c.aLabel, nameCell: { sheet, col: col + 1, row: 2 }, values: c.items.map((i) => paise(i.a)), valuesRef: range(1, n), color: REPORT_SERIES[1] },
-        { name: 'YTD avg', nameCell: { sheet, col: col + 2, row: 2 }, values: c.items.map((i) => paise(i.b)), valuesRef: range(2, n), color: REPORT_SERIES[2] },
-      ],
-    });
+    labels = c.items.map((i) => i.label);
+    values = [c.items.map((i) => paise(i.a)), c.items.map((i) => paise(i.b))];
+    series = [
+      { name: c.aLabel, nameCell: { sheet, col: col + 1, row: 2 }, color: REPORT_SERIES[1] },
+      { name: 'YTD avg', nameCell: { sheet, col: col + 2, row: 2 }, color: REPORT_SERIES[2] },
+    ];
+    pointColors = labels.map((_, i) => seriesColour(i));
+  } else {
+    const pts = chartPoints(src);
+    if (!pts.length) return null;
+    sh.getCell(2, col).value = m.viewLabel;
+    sh.getCell(2, col + 1).value = title;
+    labels = pts.map((p) => p.label);
+    values = [pts.map((p) => paise(p.value))];
+    series = [{ name: m.viewLabel, color: REPORT.navyMid }];
+    pointColors = pts.map((p) => seriesColour(p.tone));
+    margin = c.format === 'pct';
   }
-  const pts = chartPoints(m);
-  if (!pts.length) return null;
-  sh.getCell(2, col).value = m.viewLabel;
-  sh.getCell(2, col + 1).value = title;
-  pts.forEach((p, i) => {
-    sh.getCell(3 + i, col).value = p.label;
-    sh.getCell(3 + i, col + 1).value = paise(p.value);
+  labels.forEach((label, i) => {
+    sh.getCell(3 + i, col).value = label;
+    values.forEach((vs, k) => (sh.getCell(3 + i, col + 1 + k).value = vs[i]));
   });
-  const common = { title, categories: pts.map((p) => p.label), categoriesRef: range(0, pts.length), numFmt };
-  const series = { name: m.viewLabel, values: pts.map((p) => paise(p.value)), valuesRef: range(1, pts.length) };
-  const colours = pts.map((p) => seriesColour(p.tone));
-  const kind = c.kind;
-  // A margin donut is labelled with each margin; any other donut with each slice's share.
-  if (kind === 'donut')
-    return c.kind === 'donut' && c.format === 'pct'
-      ? doughnutChart({ ...common, numFmt: MARGIN_FMT, series: [series], colors: colours, valueLabels: true })
-      : doughnutChart({ ...common, series: [series], colors: colours, valueLabels: false, percentLabels: true });
-  if (kind === 'line') return lineChart({ ...common, series: [{ ...series, color: REPORT.navyMid }], dataLabels: true, legend: false });
-  return barChart({ ...common, dir: 'bar', topDown: true, series: [{ ...series, color: REPORT_SERIES[1], points: colours.map((fill, idx) => ({ idx, fill })) }], dataLabels: true, legend: false });
+  const n = labels.length;
+  const helpers = writeSwitchHelpers(sh, {
+    sheet,
+    typeCell: sw.typeCell,
+    chosen: sw.chosen,
+    labelCells: labels.map((_, i) => absRef(3 + i, col)),
+    valueCells: values.map((_, k) => labels.map((_, i) => absRef(3 + i, col + 1 + k))),
+    cached: { labels, values },
+    at: { col: sw.helperCol, row: 3 },
+    // Each point keeps its own format, so a negative amount's label shows its minus sign.
+    formats: values.map((vs) => vs.map((v) => (margin ? MARGIN_FMT : moneyFormat(v)))),
+  });
+  const layers = switchCharts({
+    chosen: sw.chosen,
+    categoriesRef: helpers.categoriesRef,
+    categories: labels,
+    values: switchedValues(sw.chosen, values),
+    series: series.map((x, k) => ({ ...x, valuesRef: helpers.valuesRef[k] })),
+    pointColors,
+    numFmt: margin ? MARGIN_FMT : moneyFormat(0),
+    labelsFromCells: true,
+    valueLabelsOnSlices: margin,
+    topDown: true,
+  });
+
+  // The heading says when a picked type leaves something out: Donut and Pie draw only the items
+  // above zero, and Pie draws only the first series (the month, on Monthly vs YTD).
+  const t = sw.typeCell;
+  const first = `${absRef(3, col + 1)}:${absRef(2 + n, col + 1)}`;
+  const all = `${absRef(3, col + 1)}:${absRef(2 + n, col + values.length)}`;
+  const quote = (text: string) => `"${text.replace(/"/g, '""')}"`;
+  const POSITIVE = ' · positive items only';
+  const positive =
+    values.length > 1
+      ? `IF(OR(AND(${t}="Donut",COUNTIF(${all},"<0")>0),AND(${t}="Pie",COUNTIF(${first},"<0")>0)),${quote(POSITIVE)},"")`
+      : `IF(AND(OR(${t}="Donut",${t}="Pie"),COUNTIF(${first},"<0")>0),${quote(POSITIVE)},"")`;
+  const monthOnly = c.kind === 'pair' ? ` · ${c.aLabel} only` : null;
+  const negative = (vs: number[]) => vs.some((v) => v < 0);
+  const dropsNegatives = sw.chosen === 'Donut' ? values.some(negative) : sw.chosen === 'Pie' ? negative(values[0]) : false;
+  return {
+    layers,
+    width: helpers.width,
+    suffix: {
+      formula: monthOnly ? `IF(${t}="Pie",${quote(monthOnly)},"")&${positive}` : positive,
+      text: `${monthOnly && sw.chosen === 'Pie' ? monthOnly : ''}${dropsNegatives ? POSITIVE : ''}`,
+    },
+  };
 }
 
 /** Reads a logo for the header; a missing file leaves the logo out rather than failing the export. */
@@ -815,11 +875,14 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     const menu = VIEW_OPTIONS[key] as Array<{ key: string; label: string }>;
     const order = SHEET_ORDER[key];
     const ordered = order ? [...menu].sort((a, z) => order.indexOf(a.key) - order.indexOf(z.key)) : menu;
+    // Each view's switch helpers follow the four views' figures in the hidden columns.
+    let helperCol = SHEET_HELPERS;
     ordered.forEach((o, v) => {
       const m = sectionModel(s, key, o.key, chosen[key]);
       const top = row;
       const h = sh.getCell(row, 1);
-      h.value = o.label === m.tableTitle ? o.label : `${o.label} · ${m.tableTitle}`;
+      const heading = o.label === m.tableTitle ? o.label : `${o.label} · ${m.tableTitle}`;
+      h.value = heading;
       h.font = font(11.5, REPORT.orange, true);
       row++;
       if (m.empty) {
@@ -829,20 +892,38 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         return;
       }
       const end = writeTable(sh, row, 1, m);
-      // The chart spans the view's heading and table, and at least `SHEET_CHART_ROWS` rows; one empty row follows before the next table.
+      // The chart spans the view's table, and at least `SHEET_CHART_ROWS` rows; one empty row follows before the next table.
       const span = Math.max(end - top, SHEET_CHART_ROWS);
-      const xml = sectionSheetChart(sh, name, m, SHEET_DATA + v * 3);
-      if (xml)
-        charts.push({
-          sheet: name,
-          name: `${name} · ${o.label}`,
-          from: { col: m.head.length, row: top - 1, colOff: SHEET_CHART_GAP_PX * 9525 },
-          to: { col: m.head.length + SHEET_CHART_COLS, row: top - 1 + span, colOff: SHEET_CHART_GAP_PX * 9525 },
-          xml,
-        });
+      // The "Chart type" dropdown sits in the view's heading row at the chart's left edge, opening in
+      // the type the export was asked for (owner, 3 Dec 2026). A donut's own figures leave out what is
+      // not above zero, so its chart plots the same view's bar figures, which keep every item.
+      const typeCol = m.head.length + 2;
+      const type = switchTypeOf(m);
+      const src = m.chart.kind === 'donut' ? sectionModel(s, key, o.key, 'bar') : m;
+      const chart = sectionSheetChart(sh, name, m, src, SHEET_DATA + v * 3, { typeCell: absRef(top, typeCol), chosen: type, helperCol });
+      if (chart) {
+        helperCol += chart.width;
+        const label = sh.getCell(top, typeCol - 1);
+        label.value = 'Chart type';
+        label.font = font(9, REPORT.muted, true);
+        label.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+        typeDropdown(sh.getCell(top, typeCol), type);
+        sh.getRow(top).height = 20;
+        // The heading says what the picked type leaves out, so it is a formula over the dropdown.
+        h.value = { formula: `"${heading.replace(/"/g, '""')}"&${chart.suffix.formula}`, result: heading + chart.suffix.text };
+        // Every layer sits in the same box, from the row under the heading, so the dropdown is never under a chart.
+        for (const layer of chart.layers)
+          charts.push({
+            sheet: name,
+            name: `${name} · ${o.label} · ${layer.types.join(', ')}`,
+            from: { col: m.head.length, row: top, colOff: SHEET_CHART_GAP_PX * 9525 },
+            to: { col: m.head.length + SHEET_CHART_COLS, row: top - 1 + span, colOff: SHEET_CHART_GAP_PX * 9525 },
+            xml: layer.xml,
+          });
+      }
       row = top + span + 1;
     });
-    for (let c = SHEET_DATA; c < SHEET_DATA + 12; c++) sh.getColumn(c).hidden = true;
+    for (let c = SHEET_DATA; c < helperCol; c++) sh.getColumn(c).hidden = true;
   }
 
   // Salary detail: the manager's download only.

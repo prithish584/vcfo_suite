@@ -76,19 +76,20 @@ async function open(bytes: Uint8Array) {
   return wb;
 }
 
-/** The first row whose cell in `col` holds exactly `text`. */
+/** The first row whose cell in `col` holds exactly `text`, or a formula that gives it (a section sheet's view heading). */
 function rowOf(ws: ExcelJS.Worksheet, col: number, text: string): number {
-  for (let r = 1; r <= ws.rowCount; r++) if (ws.getCell(r, col).value === text) return r;
+  const shows = (v: ExcelJS.CellValue) => (v && typeof v === 'object' && 'formula' in v ? v.result : v);
+  for (let r = 1; r <= ws.rowCount; r++) if (shows(ws.getCell(r, col).value) === text) return r;
   throw new Error(`No row with ${text}`);
 }
 
-/** The chart parts in the order they were placed, as `c:lineChart`, `c:barChart` or `c:doughnutChart`. */
+/** The chart parts in the order they were placed, as `c:lineChart`, `c:barChart`, `c:doughnutChart`, `c:pieChart` or `c:areaChart`. */
 function chartKinds(bytes: Uint8Array): string[] {
   const files = unzipSync(bytes);
   return Object.keys(files)
     .filter((f) => /^xl\/charts\/chart\d+\.xml$/.test(f))
     .sort((a, b) => Number(/(\d+)\.xml$/.exec(a)![1]) - Number(/(\d+)\.xml$/.exec(b)![1]))
-    .map((f) => /<c:(lineChart|barChart|doughnutChart)>/.exec(strFromU8(files[f]))![1]);
+    .map((f) => /<c:(lineChart|barChart|doughnutChart|pieChart|areaChart)>/.exec(strFromU8(files[f]))![1]);
 }
 
 describe('misReportWorkbook', () => {
@@ -278,9 +279,15 @@ describe('misReportWorkbook', () => {
     };
     for (const name of ['Organisation', 'Clients', 'Service lines']) {
       const list = chartsOf(name);
-      expect(list).toHaveLength(4);
-      for (const xml of list) expect(xml).toMatch(new RegExp(`<c:cat><c:strRef><c:f>&apos;${name}&apos;!\\$(R|U|X|AA)\\$3:`));
+      // Each view's chart is six stacked layers, one per type in its Chart type dropdown.
+      expect(list).toHaveLength(4 * 6);
       const sh = wb.getWorksheet(name)!;
+      // Every layer plots the switch helpers, which sit in hidden columns after the views' figures (from AD).
+      for (const xml of list) {
+        const col = new RegExp(`<c:cat><c:strRef><c:f>&apos;${name}&apos;!\\$([A-Z]+)\\$3:`).exec(xml)![1];
+        expect(sh.getColumn(col).number).toBeGreaterThanOrEqual(30);
+        expect(sh.getColumn(col).hidden).toBe(true);
+      }
       for (let c = 18; c < 30; c++) expect(sh.getColumn(c).hidden).toBe(true);
       expect(sh.getColumn(1).hidden).toBe(false);
     }
@@ -299,16 +306,17 @@ describe('misReportWorkbook', () => {
     const bytes = await misReportWorkbook(snap({ clients: withSales }));
     const wb = await open(bytes);
     const org = wb.getWorksheet('Organisation')!;
-    expect(org.getCell('A4').value).toBe('Monthly vs YTD');
+    expect(shown(org, 'A4')).toBe('Monthly vs YTD');
     expect(rowOf(org, 1, 'P&L Composition · Organisation P&L summary')).toBeGreaterThan(4);
-    // The Monthly vs YTD table has four columns, so its chart starts in the fifth (index 4), a little way in.
+    // The Monthly vs YTD table has four columns, so its chart starts in the fifth (index 4), a little way
+    // in, on the row under its heading (row 4), which holds the Chart type dropdown.
     const files = unzipSync(bytes);
     const drawings = Object.keys(files)
       .filter((k) => /^xl\/drawings\/drawing\d+\.xml$/.test(k))
       .map((k) => strFromU8(files[k]));
-    const orgDrawing = drawings.find((x) => x.includes('name="Organisation · Monthly vs YTD"'))!;
+    const orgDrawing = drawings.find((x) => x.includes('name="Organisation · Monthly vs YTD · Donut"'))!;
     const first = /<xdr:from><xdr:col>(\d+)<\/xdr:col><xdr:colOff>(\d+)<\/xdr:colOff><xdr:row>(\d+)<\/xdr:row>/.exec(orgDrawing)!;
-    expect([Number(first[1]), Number(first[3])]).toEqual([4, 3]);
+    expect([Number(first[1]), Number(first[3])]).toEqual([4, 4]);
     expect(Number(first[2])).toBeGreaterThan(0);
     // The P&L summary has three columns: its chart starts in the fourth.
     expect(orgDrawing).toMatch(/<xdr:from><xdr:col>3<\/xdr:col>/);

@@ -69,6 +69,8 @@ type Common = {
    * gridlines and no category axis line, with #N/A shown as an empty cell (see the file's header).
    */
   layer?: boolean;
+  /** Value labels take each source cell's own number format (`sourceLinked="1"`); `numFmt` is only the fallback. */
+  labelsFromCells?: boolean;
 };
 
 export type LineSpec = Common & { markers?: boolean; dataLabels?: boolean };
@@ -192,14 +194,14 @@ function legend(show: boolean, pos: 'b' | 'r' = 'b'): string {
 }
 
 /** The body shared by a series' labels and a single point's label: format, look, position and what to show. */
-function labelBody(fmt: string, pos?: string): string {
-  return `<c:numFmt formatCode="${escapeXml(fmt)}" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${textProps(800, INK)}${pos ? `<c:dLblPos val="${pos}"/>` : ''}<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>`;
+function labelBody(fmt: string, pos?: string, linked = false): string {
+  return `<c:numFmt formatCode="${escapeXml(fmt)}" sourceLinked="${linked ? 1 : 0}"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${textProps(800, INK)}${pos ? `<c:dLblPos val="${pos}"/>` : ''}<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>`;
 }
 
 /** Value labels on each point, in the chart's number format, with any per-point formats first (the schema wants `c:dLbl` before the rest). */
-function valueLabels(fmt: string, pos?: string, pointFmts: Array<{ idx: number; fmt: string }> = []): string {
+function valueLabels(fmt: string, pos?: string, pointFmts: Array<{ idx: number; fmt: string }> = [], linked = false): string {
   const one = pointFmts.map((p) => `<c:dLbl><c:idx val="${p.idx}"/>${labelBody(p.fmt, pos)}</c:dLbl>`).join('');
-  return `<c:dLbls>${one}${labelBody(fmt, pos)}</c:dLbls>`;
+  return `<c:dLbls>${one}${labelBody(fmt, pos, linked)}</c:dLbls>`;
 }
 
 const CAT_AX = 500000001;
@@ -265,7 +267,7 @@ export function lineChart(spec: LineSpec): string {
       return (
         `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${seriesName(s)}` +
         `<c:spPr><a:ln w="28575" cap="rnd">${solid(c)}<a:round/></a:ln></c:spPr>${marker}${dpts}` +
-        (spec.dataLabels ? valueLabels(fmt, 't', s.labelNumFmts) : '') +
+        (spec.dataLabels ? valueLabels(fmt, 't', s.labelNumFmts, spec.labelsFromCells) : '') +
         `<c:cat>${strRef(cat, spec.categories)}</c:cat><c:val>${numRef(rangeRef(s.valuesRef), s.values, fmt)}</c:val><c:smooth val="0"/></c:ser>`
       );
     })
@@ -286,7 +288,7 @@ export function barChart(spec: BarSpec): string {
         .join('');
       return (
         `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${seriesName(s)}<c:spPr>${solid(colorAt(i, s.color))}</c:spPr><c:invertIfNegative val="0"/>${dpts}` +
-        (spec.dataLabels ? valueLabels(fmt, 'outEnd', s.labelNumFmts) : '') +
+        (spec.dataLabels ? valueLabels(fmt, 'outEnd', s.labelNumFmts, spec.labelsFromCells) : '') +
         `<c:cat>${strRef(cat, spec.categories)}</c:cat><c:val>${numRef(rangeRef(s.valuesRef), s.values, fmt)}</c:val></c:ser>`
       );
     })
@@ -306,7 +308,7 @@ export function areaChart(spec: AreaSpec): string {
     .map(
       (s, i) =>
         `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${seriesName(s)}<c:spPr>${solid(colorAt(i, s.color), s.alpha ?? 100)}<a:ln><a:noFill/></a:ln></c:spPr>` +
-        (spec.dataLabels && !spec.labelLine ? valueLabels(fmt, undefined, s.labelNumFmts) : '') +
+        (spec.dataLabels && !spec.labelLine ? valueLabels(fmt, undefined, s.labelNumFmts, spec.labelsFromCells) : '') +
         `<c:cat>${strRef(cat, spec.categories)}</c:cat><c:val>${numRef(rangeRef(s.valuesRef), s.values, fmt)}</c:val></c:ser>`,
     )
     .join('');
@@ -318,7 +320,7 @@ export function areaChart(spec: AreaSpec): string {
           .map(
             (s, i) =>
               `<c:ser><c:idx val="${n + i}"/><c:order val="${n + i}"/>${seriesName(s)}<c:spPr><a:ln><a:noFill/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>` +
-              valueLabels(fmt, 't', s.labelNumFmts) +
+              valueLabels(fmt, 't', s.labelNumFmts, spec.labelsFromCells) +
               `<c:cat>${strRef(cat, spec.categories)}</c:cat><c:val>${numRef(rangeRef(s.valuesRef), s.values, fmt)}</c:val><c:smooth val="0"/></c:ser>`,
           )
           .join('')}<c:marker val="1"/><c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:lineChart>`
@@ -349,7 +351,7 @@ function roundLabels(spec: DoughnutSpec, fmt: string, pos: string | undefined, p
   const byValue = !!spec.valueLabels;
   const name = spec.nameLabels ? 1 : 0;
   const body = (code: string) =>
-    `<c:numFmt formatCode="${escapeXml(code)}" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${byValue ? textProps(800, INK) : textProps(900, INK, true)}` +
+    `<c:numFmt formatCode="${escapeXml(code)}" sourceLinked="${byValue && spec.labelsFromCells ? 1 : 0}"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${byValue ? textProps(800, INK) : textProps(900, INK, true)}` +
     `${pos ? `<c:dLblPos val="${pos}"/>` : ''}<c:showLegendKey val="0"/><c:showVal val="${byValue ? 1 : 0}"/><c:showCatName val="${name}"/><c:showSerName val="0"/>` +
     `<c:showPercent val="${byValue ? 0 : 1}"/><c:showBubbleSize val="0"/>${name ? '<c:separator>\n</c:separator>' : ''}`;
   const one = byValue ? pointFmts.map((p) => `<c:dLbl><c:idx val="${p.idx}"/>${body(p.fmt)}</c:dLbl>`).join('') : '';
@@ -417,6 +419,13 @@ export type SwitchSpec = {
   pointColors?: string[];
   /** The data labels' number format: an Indian money format, or a margin format such as `0.00"%"`. */
   numFmt: string;
+  /**
+   * Optional: every value label (Bar, Column, Line, Area, and slices labelled with their own value)
+   * takes its helper cell's own number format (`sourceLinked="1"`) instead of `numFmt`, so each figure
+   * keeps the format `moneyFormat` gave it: the conditional Indian format for a positive amount, a
+   * plain one-section format (the only kind both programs print with its minus sign) for a negative.
+   */
+  labelsFromCells?: boolean;
   /** Label slices with their own value (margins) instead of their share of the whole. */
   valueLabelsOnSlices?: boolean;
   /** Draw horizontal bars top-down, the first category at the top, as the table reads. */
@@ -473,6 +482,7 @@ export function switchCharts(spec: SwitchSpec): SwitchLayer[] {
       categories: picked ? spec.categories : spec.categories.map(() => ''),
       categoriesRef: spec.categoriesRef[type],
       numFmt: spec.numFmt,
+      labelsFromCells: spec.labelsFromCells,
     };
     const colors = spec.pointColors;
     const round = type === 'Donut' || type === 'Pie';

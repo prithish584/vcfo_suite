@@ -31,6 +31,13 @@ export type SwitchHelperInput = {
   cached: { labels: string[]; values: Array<Array<number | null>> };
   /** The top-left cell of the helper block (1-based), in columns that are hidden. */
   at: { col: number; row: number };
+  /**
+   * Per series, per point, a number format for that point's helper value cell in every type's block,
+   * so a chart whose data labels take each cell's own format shows a negative amount with its minus
+   * sign (a one-section format) and a positive one in the Indian grouping. Left out, the cells keep
+   * the sheet's general format.
+   */
+  formats?: string[][];
 };
 
 export type SwitchHelpers = {
@@ -70,7 +77,7 @@ const formulaCell = (formula: string, result: string | number | null): ExcelJS.C
  * order, each a labels column and then one column per series, one row per point.
  */
 export function writeSwitchHelpers(ws: ExcelJS.Worksheet, input: SwitchHelperInput): SwitchHelpers {
-  const { sheet, typeCell, chosen, labelCells, valueCells, cached, at } = input;
+  const { sheet, typeCell, chosen, labelCells, valueCells, cached, at, formats } = input;
   const seriesCount = valueCells.length;
   const blockWidth = 1 + seriesCount;
   const points = labelCells.length;
@@ -93,7 +100,10 @@ export function writeSwitchHelpers(ws: ExcelJS.Worksheet, input: SwitchHelperInp
         const result = picked ? switchedValue(type, cached.values[s]?.[i], s) : null;
         // Pie draws the first series only, so its other columns hold #N/A whatever is picked.
         const formula = type === 'Pie' && s > 0 ? 'NA()' : ROUND.includes(type) ? `IF(${when},IF(AND(ISNUMBER(${v}),${v}>0),${v},NA()),NA())` : `IF(${when},${v},NA())`;
-        ws.getCell(at.row + i, col).value = formulaCell(formula, result);
+        const cell = ws.getCell(at.row + i, col);
+        cell.value = formulaCell(formula, result);
+        const fmt = formats?.[s]?.[i];
+        if (fmt) cell.numFmt = fmt;
       });
     });
   });

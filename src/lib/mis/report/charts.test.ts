@@ -177,5 +177,16 @@ describe('chart XML', () => {
       expect(area.xml).toMatch(/<c:lineChart>.*<c:spPr><a:ln><a:noFill\/><\/a:ln><\/c:spPr><c:marker><c:symbol val="none"\/><\/c:marker><c:dLbls>.*<c:dLblPos val="t"\/>/);
       expect(area.xml).toContain('<c:v>644101</c:v>');
     });
+
+    it('lets every value label take its own cell’s number format when `labelsFromCells` is set', () => {
+      const layers = switchCharts(spec({ labelsFromCells: true, valueLabelsOnSlices: true }));
+      for (const { xml } of layers) {
+        expect(xml).toContain('<c:numFmt formatCode="#,##0.00" sourceLinked="1"/>');
+        expect(xml).not.toMatch(/<c:dLbls><c:numFmt formatCode="[^"]*" sourceLinked="0"\/>/);
+      }
+      // Share labels on slices stay a share.
+      const [donut] = switchCharts(spec({ labelsFromCells: true }));
+      expect(donut.xml).toContain('<c:numFmt formatCode="0.0%" sourceLinked="0"/>');
+    });
   });
 });
