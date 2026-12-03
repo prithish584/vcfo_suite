@@ -99,8 +99,9 @@ describe('chart XML', () => {
         expect(xml).not.toContain('<c:title>');
         expect(xml).not.toContain('<c:legend>');
         expect(xml).not.toContain('<c:majorGridlines>');
-        // #N/A draws nothing: gaps, and Excel 365's "show #N/A as an empty cell".
-        expect(xml).toContain('<c:dispBlanksAs val="gap"/>');
+        // #N/A draws nothing: Excel 365's "show #N/A as an empty cell", and gaps, or spans for a layer that
+        // draws a line (LibreOffice draws an all-#N/A line as zeros when blanks are gaps).
+        expect(xml).toContain(/<c:lineChart>/.test(xml) ? '<c:dispBlanksAs val="span"/>' : '<c:dispBlanksAs val="gap"/>');
         expect(xml).toContain('<c16r3:dispNaAsBlank val="1"/>');
         if (!/<c:(doughnut|pie)Chart>/.test(xml)) expect(xml).toMatch(/<c:valAx><c:axId val="\d+"\/><c:scaling><c:orientation val="minMax"\/><\/c:scaling><c:delete val="1"\/>/);
       }
@@ -176,6 +177,16 @@ describe('chart XML', () => {
       expect(area.xml.slice(area.xml.indexOf('<c:areaChart>'), area.xml.indexOf('</c:areaChart>'))).not.toContain('<c:dLbls>');
       expect(area.xml).toMatch(/<c:lineChart>.*<c:spPr><a:ln><a:noFill\/><\/a:ln><\/c:spPr><c:marker><c:symbol val="none"\/><\/c:marker><c:dLbls>.*<c:dLblPos val="t"\/>/);
       expect(area.xml).toContain('<c:v>644101</c:v>');
+    });
+
+    it('spans the blanks of the Line layer and of the Area’s label line, so LibreOffice draws no row of zeros when they are not picked', () => {
+      const layers = switchCharts(spec({ chosen: 'Bar' }));
+      const blanks = layers.map((l) => /<c:dispBlanksAs val="(\w+)"\/>/.exec(l.xml)![1]);
+      expect(blanks).toEqual(['gap', 'gap', 'gap', 'gap', 'span', 'span']);
+      // The unpicked Line layer caches no figures at all, so nothing is drawn before a recalculation either.
+      expect(layers[4].xml).toMatch(/<c:numCache><c:formatCode>[^<]*<\/c:formatCode><c:ptCount val="3"\/><\/c:numCache>/);
+      // A chart that is not a layer keeps its gaps.
+      expect(lineChart({ title: 'Plain', categories: ['A'], categoriesRef: cats, series: [{ name: 'n', values: [1], valuesRef: vals }] })).toContain('<c:dispBlanksAs val="gap"/>');
     });
 
     it('lets every value label take its own cell’s number format when `labelsFromCells` is set', () => {

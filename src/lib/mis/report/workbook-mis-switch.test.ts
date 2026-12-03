@@ -172,7 +172,8 @@ describe('MIS sheet: switchable charts', () => {
     expect(charts.length).toBeGreaterThanOrEqual(3 * 2 * 6);
     for (const { xml } of charts) {
       expect(xml).toContain('<c:autoTitleDeleted val="1"/>');
-      expect(xml).toContain('</c:plotArea><c:plotVisOnly val="0"/><c:dispBlanksAs val="gap"/>');
+      // Gaps, or spans where the layer draws a line (LibreOffice draws an all-#N/A line as zeros when blanks are gaps).
+      expect(xml).toContain(`</c:plotArea><c:plotVisOnly val="0"/><c:dispBlanksAs val="${/<c:lineChart>/.test(xml) ? 'span' : 'gap'}"/>`);
       expect(xml).toContain('<c16r3:dispNaAsBlank val="1"/>');
       expect(xml).toContain('</c:chart><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>');
       expect(xml).not.toContain('<c:legend>');

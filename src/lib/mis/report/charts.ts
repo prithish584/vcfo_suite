@@ -225,15 +225,26 @@ function axes(opts: { horizontal: boolean; fmt: string; topDown?: boolean; layer
   );
 }
 
-/** `plotVisOnly` is off so a chart still draws numbers kept in hidden columns. */
-function chartSpace(titleText: string, plot: string, showLegend: boolean, spec: Pick<Common, 'titleRef' | 'legendPos' | 'frameless' | 'layer'>): string {
+/**
+ * `plotVisOnly` is off so a chart still draws numbers kept in hidden columns. A layer that draws a
+ * line (Line, and Area's label line) spans missing points instead of leaving gaps: LibreOffice 24.2
+ * draws a line series whose cells are all #N/A as a row of zeros with markers and labels when
+ * blanks are gaps, and draws nothing when they are spanned. Excel joins a line across #N/A either
+ * way, so the picked layer looks the same.
+ */
+function chartSpace(
+  titleText: string,
+  plot: string,
+  showLegend: boolean,
+  spec: Pick<Common, 'titleRef' | 'legendPos' | 'frameless' | 'layer'> & { blanks?: 'gap' | 'span' },
+): string {
   const { titleRef, legendPos, frameless, layer } = spec;
   const head = layer ? '<c:autoTitleDeleted val="1"/>' : titleRef ? titleFromCell(titleRef, titleText) : title(titleText);
   return (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
     '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
     '<c:lang val="en-IN"/><c:roundedCorners val="0"/>' +
-    `<c:chart>${head}<c:plotArea><c:layout/>${plot}${layer ? NO_FILL : ''}</c:plotArea>${layer ? '' : legend(showLegend, legendPos)}<c:plotVisOnly val="0"/><c:dispBlanksAs val="gap"/>${layer ? NA_AS_BLANK : ''}</c:chart>` +
+    `<c:chart>${head}<c:plotArea><c:layout/>${plot}${layer ? NO_FILL : ''}</c:plotArea>${layer ? '' : legend(showLegend, legendPos)}<c:plotVisOnly val="0"/><c:dispBlanksAs val="${spec.blanks ?? 'gap'}"/>${layer ? NA_AS_BLANK : ''}</c:chart>` +
     (layer
       ? NO_FILL
       : `<c:spPr>${solid('FFFFFF')}${frameless ? '<a:ln><a:noFill/></a:ln>' : `<a:ln w="9525">${solid(GRID)}</a:ln>`}</c:spPr>`) +
@@ -273,7 +284,7 @@ export function lineChart(spec: LineSpec): string {
     })
     .join('');
   const plot = `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${sers}<c:marker val="1"/><c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:lineChart>${axes({ horizontal: false, fmt: spec.axisNumFmt ?? fmt, layer: spec.layer })}`;
-  return chartSpace(spec.title, plot, showLegendFor(spec), spec);
+  return chartSpace(spec.title, plot, showLegendFor(spec), { ...spec, blanks: spec.layer ? 'span' : 'gap' });
 }
 
 /** A clustered column (`dir: 'col'`) or bar (`dir: 'bar'`) chart. */
@@ -326,7 +337,7 @@ export function areaChart(spec: AreaSpec): string {
           .join('')}<c:marker val="1"/><c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:lineChart>`
       : '';
   const plot = `<c:areaChart><c:grouping val="standard"/><c:varyColors val="0"/>${sers}<c:axId val="${CAT_AX}"/><c:axId val="${VAL_AX}"/></c:areaChart>${carriers}${axes({ horizontal: false, fmt: spec.axisNumFmt ?? fmt, layer: spec.layer })}`;
-  return chartSpace(spec.title, plot, showLegendFor(spec), spec);
+  return chartSpace(spec.title, plot, showLegendFor(spec), { ...spec, blanks: spec.layer && carriers ? 'span' : 'gap' });
 }
 
 /**
