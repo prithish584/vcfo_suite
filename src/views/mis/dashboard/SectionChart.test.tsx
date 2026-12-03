@@ -21,6 +21,8 @@ describe('SectionChart', () => {
     expect(screen.getByText('58.12%')).toBeTruthy();
     expect(screen.getByText('67.97%')).toBeTruthy();
     expect(screen.getByText('55.00%')).toBeTruthy();
+    // The ring carries each slice's own margin, to one decimal.
+    expect(screen.getByText('68.0%')).toBeTruthy();
     // Not the share of the slices' total (55%), and no rupee amount.
     expect(screen.queryByText('55%')).toBeNull();
     expect(screen.queryByText(/₹/)).toBeNull();
@@ -43,7 +45,32 @@ describe('SectionChart', () => {
       />,
     );
     expect(screen.getByText('₹400')).toBeTruthy();
-    expect(screen.getByText('75%')).toBeTruthy();
+    // The share, to one decimal, in the legend and on the ring.
+    expect(screen.getAllByText('75.0%').length).toBe(2);
     expect(screen.getByText('₹300')).toBeTruthy();
+  });
+
+  it('labels only slices of 5% or more on the ring; the legend keeps every item with its share', () => {
+    const { container } = render(
+      <SectionChart
+        chart={{
+          kind: 'donut',
+          centreLabel: 'Total',
+          centre: 1000,
+          items: [
+            { label: 'Large', value: 900 },
+            { label: 'Edge', value: 50 },
+            { label: 'Small one', value: 30 },
+            { label: 'Small two', value: 20 },
+          ],
+        }}
+        compact
+      />,
+    );
+    const ring = [...container.querySelectorAll('span[aria-hidden].pointer-events-none')].map((s) => s.textContent);
+    expect(ring).toEqual(['90.0%', '5.0%']);
+    for (const label of ['Large', 'Edge', 'Small one', 'Small two']) expect(screen.getByText(label)).toBeTruthy();
+    expect(screen.getByText('3.0%')).toBeTruthy();
+    expect(screen.getByText('2.0%')).toBeTruthy();
   });
 });

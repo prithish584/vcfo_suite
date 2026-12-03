@@ -53,7 +53,7 @@ beforeEach(() => {
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
   if (!URL.createObjectURL) Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined });
   try {
-    window.localStorage.setItem('vcfo.mis.views.v2', 'org:mvy,clients:ebitda,lines:pct');
+    window.localStorage.setItem('vcfo.mis.views.v3', 'org:mvy,clients:ebitda,lines:pct');
   } catch {
     // Storage missing: the defaults are used.
   }
@@ -118,7 +118,7 @@ describe('PublishBar', () => {
     const q = new URLSearchParams(clicked[0].split('?')[1]);
     expect(q.get('views')).toBe('org:composition,clients:ebitda,lines:pct');
     expect(q.get('charts')).toBe('org:line,clients:bar,lines:bar');
-    expect(window.localStorage.getItem('vcfo.mis.views.v2')).toBe('org:mvy,clients:ebitda,lines:pct');
+    expect(window.localStorage.getItem('vcfo.mis.views.v3')).toBe('org:mvy,clients:ebitda,lines:pct');
     expect(window.localStorage.getItem('vcfo.mis.charts')).toBeNull();
   });
 

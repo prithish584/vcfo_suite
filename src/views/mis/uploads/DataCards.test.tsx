@@ -256,7 +256,13 @@ describe('the Upload data panel', () => {
         name: 'Replace: Trial balance',
       }),
     ).toBeTruthy();
-    expect(row('Trial balance').getByText(/^From: Tally → Trial Balance → Alt\+E Excel/)).toBeTruthy();
+    // The rows carry no explanation of the files any more (owner, 3 Dec 2026): no "what it gives", no "From:".
+    for (const name of ['MIS set-up workbook', 'Trial balance', 'Client revenue', 'Pay register', 'Timesheet']) {
+      expect(row(name).queryByText(/^From:/)).toBeNull();
+    }
+    expect(within(dialog).queryByText(/2\. Mapping/)).toBeNull();
+    expect(within(dialog).queryByText(/whole P&L and cash/)).toBeNull();
+    expect(within(dialog).queryByText(/Revenue per client:/)).toBeNull();
     expect(row('Client revenue').getByText('Needed')).toBeTruthy();
     expect(
       row('Client revenue').getByRole('button', {

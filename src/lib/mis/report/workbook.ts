@@ -3,7 +3,7 @@ import path from 'node:path';
 import ExcelJS from 'exceljs';
 import { exact, hours, monthLabel, monthLong, pct } from '../format';
 import { paise, type MisSnapshot, type SalarySplit } from '../model';
-import { sectionModel, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
+import { padToTotals, sectionModel, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
 import { orgPnl } from '../sections';
 import { DEFAULT_VIEWS, SECTION_KEYS, SECTION_TITLES, VIEW_OPTIONS, type MisCharts, type MisSectionKey, type MisViews } from '../views';
 import { salariesTable } from '../xlsx';
@@ -11,7 +11,7 @@ import { REPORT, REPORT_SERIES, seriesColour } from './brand';
 import { resolveCalc } from './calc';
 import { colLetter, switchCharts, type SwitchLayer, type SwitchType } from './charts';
 import { addCharts, type Anchor, type ChartPlacement, type ImagePlacement } from './inject';
-import { absRef, switchedValues, typeDropdown, writeSwitchHelpers, type RoundSource } from './switch';
+import { absRef, PICKER_BORDER, PICKER_LABEL, switchedValues, typeDropdown, writeSwitchHelpers, type RoundSource } from './switch';
 
 /**
  * MIS — the Excel report, laid out as the one-page PDF (owner, 2 Dec 2026). The first sheet, "MIS",
@@ -24,15 +24,16 @@ import { absRef, switchedValues, typeDropdown, writeSwitchHelpers, type RoundSou
  * Under each band sit the words "Chart view" and a white box with the view's name, which is a
  * dropdown cell, drawn as the app draws its menu. Picking another view switches the section's
  * table, its chart and the chart's title through `CHOOSE` formulas over the four views' figures,
- * kept in hidden columns of the same sheet, so the file needs no macros (owner's choice). The chart
- * opens in the type chosen in the app; Excel's own *Change Chart Type* turns it into a pie, bar or
- * line. The tables on this sheet show the amounts exactly as the app does (₹ with Indian grouping,
- * or $), as text; the "Organisation", "Clients" and "Service lines" sheets hold every view's table
- * as numbers, each with its chart right after its last column. There a figure that follows from its
- * table is a formula (`./calc.ts`), and every figure carries a note that says in words how it is
- * worked out, shown when the pointer rests on the cell. The Organisation sheet opens with Monthly vs
- * YTD. A manager's download adds "Salary detail" (one row
- * per person); nobody else ever gets per-person pay.
+ * kept in hidden columns of the same sheet, so the file needs no macros (owner's choice). Each chart
+ * sits in a card whose title bar holds the chart's title and a "Chart type" picker that redraws it
+ * as a Donut, Pie, Bar, Column, Line or Area (`./switch.ts`). The tables on this sheet show the
+ * amounts exactly as the app does (₹ with Indian grouping), as text; the "Organisation", "Clients"
+ * and "Service lines" sheets hold every view's table as numbers, all of one width, each with its
+ * chart card on the right, in the same columns for every view. There a figure that follows from its
+ * table is a formula (`./calc.ts`), and every figure says in words how it is worked out when it is
+ * clicked (an input message; the file has no cell notes). The Organisation sheet opens with Monthly
+ * vs YTD. A manager's download adds "Salary detail" (one row per person); nobody else ever gets
+ * per-person pay.
  *
  * Every figure comes from `../section-views.ts`, so the page, the PDF and this file agree.
  */
@@ -237,17 +238,67 @@ const chartTitleOf = (m: SectionModel) =>
         ? `${m.chartTitle} (%)`
         : m.chartTitle;
 
+/** A table's look (owner, 3 Dec 2026, option 16A): light bands, light lines between rows and columns, and the card title bar's fill. */
+const TABLE = { band: 'F6F8FB', grid: 'E6EAF0', bar: 'EEF1F6' } as const;
+
+/** Thin lines on all four sides of a table cell, the top one in `top` (the totals row's dark rule). */
+const gridBorder = (top: string = TABLE.grid): Partial<ExcelJS.Borders> => ({ top: thin(top), bottom: thin(TABLE.grid), left: thin(TABLE.grid), right: thin(TABLE.grid) });
+
+/** Excel's limits on an input message's title and text. */
+const PROMPT_TITLE_MAX = 32;
+const PROMPT_MAX = 255;
+
+/** Shortens `text` to `max` characters with an ellipsis. */
+const clip = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`);
+
+/**
+ * Explains a cell when it is clicked (owner, 3 Dec 2026, option 15A): a data validation that allows
+ * any value and shows an input message, instead of a cell note with its red corner. Excel refuses a
+ * title over 32 characters and a message over 255, so both are cut to fit. `formula`, when given and
+ * when it fits, follows the sentence on its own line (`inject.ts` keeps the line break).
+ */
+function explain(cell: ExcelJS.Cell, title: string, message: string, formula?: string | null): void {
+  const said = message.replace(/\s+/g, ' ').trim();
+  const withFormula = formula ? `${said}\n= ${formula}` : said;
+  cell.dataValidation = {
+    type: 'any' as ExcelJS.DataValidation['type'],
+    formulae: [],
+    showInputMessage: true,
+    promptTitle: clip(title.replace(/\s+/g, ' ').trim(), PROMPT_TITLE_MAX),
+    prompt: withFormula.length <= PROMPT_MAX ? withFormula : clip(said, PROMPT_MAX),
+  };
+}
+
 /**
  * Writes one view's table at (`row`, `col`) as numbers with their formats: the heading row, the
  * rows and the note under it. Returns the next free row. Used on the section sheets.
+ *
+ * Every table on a sheet is `width` columns wide (owner, 3 Dec 2026, option 13A), so the tables
+ * line up and their charts can share one column: a narrower table's first column is merged across
+ * the extra columns and its figures keep to the right edge. Rows are banded and ruled in light
+ * lines between rows and columns; the head is navy and a total row soft orange under a dark rule.
+ * A figure with `how` explains itself when clicked (`explain`), with its formula when it has one.
  */
-function writeTable(ws: ExcelJS.Worksheet, row: number, col: number, m: SectionModel): number {
+function writeTable(ws: ExcelJS.Worksheet, row: number, col: number, m: SectionModel, width = m.head.length): number {
   const cell = (r: number, c: number) => ws.getCell(r, c);
+  const extra = Math.max(0, width - m.head.length);
+  /** The sheet column of table column `i`: the first spans the extra columns, the others follow. */
+  const at = (i: number) => (i === 0 ? col : col + extra + i);
+  const last = col + Math.max(width, m.head.length) - 1;
+  /** Styles every cell of row `r` (fill and lines), then merges the first column's run. */
+  const lay = (r: number, fill: string | null, border: Partial<ExcelJS.Borders>) => {
+    for (let c = col; c <= last; c++) {
+      const x = cell(r, c);
+      if (fill) x.fill = solid(fill);
+      x.border = border;
+    }
+    if (extra) ws.mergeCells(r, col, r, col + extra);
+  };
+  lay(row, REPORT.navy, { top: thin(REPORT.navy), bottom: thin(REPORT.navy), left: thin(REPORT.navyMid), right: thin(REPORT.navyMid) });
   m.head.forEach((h, i) => {
-    const x = cell(row, col + i);
+    const x = cell(row, at(i));
     x.value = h;
     x.font = font(9.5, 'FFFFFF', true);
-    x.fill = solid(REPORT.navy);
     x.alignment = { vertical: 'middle', horizontal: i ? 'right' : 'left', indent: 1, wrapText: true };
   });
   ws.getRow(row).height = 28;
@@ -255,12 +306,15 @@ function writeTable(ws: ExcelJS.Worksheet, row: number, col: number, m: SectionM
   // The figure each cell holds as written (money to the paisa), which a formula of another cell reads.
   const written = (c: TableCell | undefined): number | null => (!c || c.format === 'text' || typeof c.value !== 'number' ? null : c.format === 'money' ? paise(c.value) : c.value);
   const kinds = m.rows.map((tr) => tr.kind);
-  const a1 = (i: number, c: number) => `${colLetter(col + c)}${row + 1 + i}`;
-  const write = (tr: TableRow, at: number) => {
+  const a1 = (i: number, c: number) => `${colLetter(at(c))}${row + 1 + i}`;
+  const write = (tr: TableRow, k: number) => {
     const bold = tr.kind === 'total' || tr.kind === 'subtotal';
+    lay(r, bold ? REPORT.orangeSoft : k % 2 ? TABLE.band : null, gridBorder(tr.kind === 'total' ? REPORT.navy : TABLE.grid));
+    const rowName = String(tr.cells[0]?.value ?? '');
     tr.cells.forEach((c, i) => {
-      const x = cell(r, col + i);
+      const x = cell(r, at(i));
       const colour = tr.kind === 'rest' ? REPORT.muted : REPORT.ink;
+      let formula: string | null = null;
       if (c.format === 'text' || c.value === null || typeof c.value === 'string') {
         x.value = c.format === 'text' ? String(c.value ?? '') : '–';
         x.font = font(10, c.format === 'text' ? colour : REPORT.muted, bold);
@@ -268,22 +322,21 @@ function writeTable(ws: ExcelJS.Worksheet, row: number, col: number, m: SectionM
       } else {
         const v = c.format === 'money' ? paise(c.value) : c.value;
         // The cell holds its formula when the formula gives the figure the app shows; else the figure.
-        const f = c.calc ? resolveCalc(c.calc, { row: at, col: i, kinds, ref: a1, val: (ri, ci) => written(m.rows[ri]?.cells[ci]) }) : null;
+        const f = c.calc ? resolveCalc(c.calc, { row: k, col: i, kinds, ref: a1, val: (ri, ci) => written(m.rows[ri]?.cells[ci]) }) : null;
         const same = f !== null && Math.abs(f.value - v) < (c.format === 'pct' ? 0.00005 : 0.005);
+        if (same) formula = f.formula;
         x.value = same ? { formula: f.formula, result: v } : v;
         x.numFmt = c.format === 'pct' ? PCT : c.format === 'hours' ? HOURS : moneyFormat(v);
         x.font = font(10, v < 0 && c.format === 'money' ? REPORT.danger : colour, bold);
         x.alignment = { vertical: 'middle', horizontal: 'right', indent: 1 };
       }
-      if (c.how && c.format !== 'text' && c.value !== null) x.note = c.how;
-      if (tr.kind === 'total' || tr.kind === 'subtotal') x.fill = solid(REPORT.orangeSoft);
-      x.border = tr.kind === 'total' ? { top: { style: 'thin', color: { argb: argbOf(REPORT.orange) } }, bottom: thin(REPORT.line) } : { bottom: thin(REPORT.line) };
+      if (c.how && c.format !== 'text' && c.value !== null) explain(x, `${m.head[i] ?? ''} · ${rowName}`, c.how, formula);
     });
     r++;
   };
   m.rows.forEach(write);
   if (m.note) {
-    ws.mergeCells(r, col, r, col + Math.max(m.head.length, 1) - 1);
+    ws.mergeCells(r, col, r, last);
     const x = cell(r, col);
     x.value = m.note;
     x.font = font(8.5, REPORT.muted);
@@ -294,14 +347,64 @@ function writeTable(ws: ExcelJS.Worksheet, row: number, col: number, m: SectionM
   return r;
 }
 
+/** A thin outline around a block of cells, added to whatever borders its edge cells already have; `open` leaves its top edge out. */
+function outlineCells(ws: ExcelJS.Worksheet, r1: number, c1: number, r2: number, c2: number, hex: string = REPORT.line, open = false): void {
+  for (let r = r1; r <= r2; r++)
+    for (let c = c1; c <= c2; c++) {
+      if (r !== r1 && r !== r2 && c !== c1 && c !== c2) continue;
+      const x = ws.getCell(r, c);
+      x.border = {
+        ...x.border,
+        ...(r === r1 && !open ? { top: thin(hex) } : {}),
+        ...(r === r2 ? { bottom: thin(hex) } : {}),
+        ...(c === c1 ? { left: thin(hex) } : {}),
+        ...(c === c2 ? { right: thin(hex) } : {}),
+      };
+    }
+}
+
 /**
- * On a section sheet each chart starts right after its own table's last column (owner, 2 Dec 2026:
- * "place them closer"), a little way in, and is five columns wide. It starts one row below the
- * view's heading, which holds the chart's "Chart type" dropdown at the chart's left edge. The
- * chart's figures sit in hidden columns from R (three per view), and its switch helpers after them.
+ * The title bar of a chart card (owner, 3 Dec 2026, option 14A), on row `row` from `c1` to `c2`: a
+ * pale grey-blue bar with a thin line under it (the card's outline, drawn first, keeps its sides), the chart's title on the left (`title`, merged to
+ * `titleEnd`), and on the right the words "▸ Change chart" (merged from `titleEnd + 1` to
+ * `pickCol - 1`) beside the Chart type picker in `pickCol`..`c2`, drawn as a button. Returns the title cell.
  */
-const SHEET_CHART_COLS = 5;
-const SHEET_CHART_GAP_PX = 18;
+function cardBar(ws: ExcelJS.Worksheet, o: { row: number; c1: number; c2: number; titleEnd: number; pickCol: number; title: ExcelJS.CellValue; type: SwitchType }): ExcelJS.Cell {
+  const { row, c1, c2, titleEnd, pickCol } = o;
+  for (let c = c1; c <= c2; c++) {
+    const x = ws.getCell(row, c);
+    x.fill = solid(TABLE.bar);
+    x.border = { ...x.border, bottom: thin(REPORT.line) };
+  }
+  if (titleEnd > c1) ws.mergeCells(row, c1, row, titleEnd);
+  const title = ws.getCell(row, c1);
+  title.value = o.title;
+  title.font = font(10, REPORT.navy, true);
+  title.alignment = { vertical: 'middle', horizontal: 'left', indent: 1, shrinkToFit: true };
+  if (pickCol - 1 > titleEnd + 1) ws.mergeCells(row, titleEnd + 1, row, pickCol - 1);
+  const label = ws.getCell(row, titleEnd + 1);
+  label.value = PICKER_LABEL;
+  label.font = font(9, REPORT.muted);
+  label.alignment = { vertical: 'middle', horizontal: 'right', shrinkToFit: true };
+  // The picker: every cell of a merged picker gets the button's outline, since the programs draw only its outer edges.
+  for (let c = pickCol; c <= c2; c++) ws.getCell(row, c).border = PICKER_BORDER;
+  typeDropdown(ws.getCell(row, pickCol), o.type);
+  if (c2 > pickCol) ws.mergeCells(row, pickCol, row, c2);
+  return title;
+}
+
+/**
+ * A section sheet's layout (owner, 3 Dec 2026, option 13A): every view's table on the left, all of one
+ * width (`writeTable`), and its chart on the right in a card of `SHEET_CARD` columns that starts in
+ * the same column for every view, after a narrow gap. The card's title bar sits on the view's heading
+ * row and holds the Chart type picker (`cardBar`); the chart starts on the row below, the table's
+ * head row. The ring takes the card's first three columns and the cell legend the last two (the
+ * legend's names, then its figures, whose column the picker shares). The chart's figures sit in
+ * hidden columns from R (three per view), and its switch helpers after them.
+ */
+const SHEET_CARD = [11, 11, 11, 24, 12];
+/** The first column's width, a figure column's, and the gap between the table and the card. */
+const SHEET_WIDTHS = { first: 34, figure: 16, gap: 2.5 };
 /** The shortest a chart on a section sheet may be; a longer table makes its chart as tall as itself (owner, 3 Dec 2026: no big gaps between tables). */
 const SHEET_CHART_ROWS = 10;
 const SHEET_DATA = 18;
@@ -472,6 +575,7 @@ function sectionSheetChart(
     labelsFromCells: true,
     negativePoints: barValues.map((vs) => vs.flatMap((v, i) => (v < 0 ? [i] : []))),
     ...(roundSource ? { roundCategories: slices.labels, roundPointColors: slices.colours } : {}),
+    sliceValues: slices.values,
     valueLabelsOnSlices: margin,
     topDown: true,
   });
@@ -685,15 +789,10 @@ function spread(cells: string[]): string[] {
  * totals of the three tables side by side sit on one line, and a shorter table keeps its ruled rows
  * empty above its total instead of ending early). The trailing total rows move to the end; blank
  * rows fill the gap between the body and them. A view with no total simply ends in blank rows.
+ * The rule itself is `padToTotals`, which the PDF uses too.
  */
 function paddedLines(m: SectionModel, length: number): Array<{ cells: string[]; kind: string }> {
-  const lines = linesOf(m);
-  let cut = lines.length;
-  while (cut > 0 && lines[cut - 1].kind === 'total') cut--;
-  const body = lines.slice(0, cut);
-  const tail = lines.slice(cut);
-  const blank = Array.from({ length: Math.max(0, length - body.length - tail.length) }, () => ({ cells: [] as string[], kind: '' }));
-  return [...body, ...blank, ...tail];
+  return padToTotals(linesOf(m), length, (l) => l.kind === 'total', () => ({ cells: [] as string[], kind: '' }));
 }
 
 /** A view's head on the MIS sheet, spread like its rows. */
@@ -741,20 +840,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) ws.getCell(r, c).fill = solid(hex);
   };
   /** A thin outline around a card, added to whatever borders its edge cells already have. */
-  const outline = (r1: number, c1: number, r2: number, c2: number) => {
-    for (let r = r1; r <= r2; r++)
-      for (let c = c1; c <= c2; c++) {
-        if (r !== r1 && r !== r2 && c !== c1 && c !== c2) continue;
-        const cell = ws.getCell(r, c);
-        cell.border = {
-          ...cell.border,
-          ...(r === r1 ? { top: thin(REPORT.line) } : {}),
-          ...(r === r2 ? { bottom: thin(REPORT.line) } : {}),
-          ...(c === c1 ? { left: thin(REPORT.line) } : {}),
-          ...(c === c2 ? { right: thin(REPORT.line) } : {}),
-        };
-      }
-  };
+  const outline = (r1: number, c1: number, r2: number, c2: number) => outlineCells(ws, r1, c1, r2, c2);
   const put = (
     r: number,
     c1: number,
@@ -788,6 +874,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   Object.assign(heights, {
     [ROW.band]: 24,
     [ROW.view]: 24,
+    [ROW.chart]: 21,
     [TABLE_TITLE]: 22,
     [HEAD_ROW]: 28,
     [cardEnd]: 8,
@@ -855,7 +942,8 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     const { icon, end } = tiles[i];
     box(ROW.tileLabel, icon, ROW.tileChange, end, REPORT.card);
     put(ROW.tileLabel, icon + 1, end, t.label, { size: 9, bold: true, color: REPORT.navy });
-    put(ROW.tileValue, icon + 1, end, t.value, { size: 15, bold: true, color: t.negative ? REPORT.danger : REPORT.navy }).note = t.how;
+    // Clicking the figure says how it is worked out (an input message, not a cell note).
+    explain(put(ROW.tileValue, icon + 1, end, t.value, { size: 15, bold: true, color: t.negative ? REPORT.danger : REPORT.navy }), t.label, t.how);
     put(ROW.tileChange, icon + 1, end, t.ch.text, { size: 8.5, bold: true, color: t.ch.tone });
     put(ROW.tileValue, icon, icon, t.icon, { size: 12, bold: true, color: 'FFFFFF', fill: REPORT.orange, center: true });
     outline(ROW.tileLabel, icon, ROW.tileChange, end);
@@ -953,18 +1041,13 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       promptTitle: 'Chart view',
       prompt: 'Click the arrow to pick another view. The chart and the table below follow it.',
     };
-    // The "Chart type" box beside the view's box (owner, 3 Dec 2026), where the hint "right-click the
-    // chart" was: it opens in the type the export was asked for and redraws the chart as a Donut, Pie,
-    // Bar, Column, Line or Area. The chart type and the chart view combine: the view picks the
-    // figures, the type the drawing. Both boxes stay editable on the protected sheet.
-    put(ROW.view, table[4], table[4], 'Chart type', { size: 9, bold: true, color: REPORT.muted });
+    // The Chart type picker sits in the chart card's title bar (owner, 3 Dec 2026, option 14A), drawn
+    // below with the title: it opens in the type the export was asked for and redraws the chart as a
+    // Donut, Pie, Bar, Column, Line or Area. The chart type and the chart view combine: the view picks
+    // the figures, the type the drawing. Both boxes stay editable on the protected sheet.
     const type = switchTypeOf(all[cur]);
-    const typeBox = put(ROW.view, table[5], t1, type);
-    typeDropdown(typeBox, type);
-    for (let c = table[5]; c <= t1; c++) ws.getCell(ROW.view, c).border = { top: thin(REPORT.muted), bottom: thin(REPORT.muted), left: thin(REPORT.muted), right: thin(REPORT.muted) };
     dd.protection = { locked: false };
-    typeBox.protection = { locked: false };
-    const T = ref(ROW.view, table[5]);
+    const T = ref(ROW.chart, table[5]);
 
     // Which kind of view is on screen: 1 an amount view, 2 a margin view, 3 the paired Monthly vs YTD.
     const kindOf = (v: number) => (plots[v].b ? 3 : plots[v].margin ? 2 : 1);
@@ -987,8 +1070,10 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     const suffix = pair ? `IF(AND(${T}="Pie",${flag}=3),${quote(monthOnly)},"")&${positive}` : positive;
     const drops = (type === 'Donut' && dropsDonut[cur]) || (type === 'Pie' && dropsPie[cur]);
     const titleText = `${chartTitleOf(all[cur])}${type === 'Pie' && now.b ? monthOnly : ''}${drops ? POSITIVE : ''}`;
-    const title = put(ROW.chart, t0, t1, { formula: `${ref(1, sw)}&${suffix}`, result: titleText }, { size: 10, bold: true, color: REPORT.navy });
-    title.alignment = { vertical: 'middle', horizontal: 'left', indent: 1, shrinkToFit: true };
+    // The chart card: its title bar (the title, "▸ Change chart" and the picker), then the chart in a thin outline.
+    // The card's top edge is left to the bar's fill, so the Chart view box above keeps its own bottom line.
+    outlineCells(ws, ROW.chart, t0, ROW.chart + CHART_ROWS - 1, t1, REPORT.line, true);
+    cardBar(ws, { row: ROW.chart, c1: t0, c2: t1, titleEnd: table[3], pickCol: table[5], title: { formula: `${ref(1, sw)}&${suffix}`, result: titleText }, type });
 
     // One stack of six layers per view (`cardPlot`), so each layer's ranges hold exactly that view's
     // points. A stack reads gate cells that hold its view's labels and figures only while the view is
@@ -1075,6 +1160,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         pointColors: p.labels.map((_, i) => p.colours[i] ?? seriesColour(i)),
         roundCategories: r.labels.map((l) => (on ? l : '')),
         roundPointColors: r.labels.map((_, i) => slices[i]),
+        sliceValues: r.values,
         numFmt: p.margin ? MARGIN_FMT : moneyFormat(0),
         labelsFromCells: !p.margin,
         valueLabelsOnSlices: p.margin,
@@ -1182,39 +1268,53 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         x.font = font(8.5, REPORT.ink);
         // Every cell shrinks its text to fit, so a long amount such as −₹1,94,87,709.23 is never cut off.
         x.alignment = { vertical: 'middle', horizontal: i ? 'right' : 'left', indent: i ? 0 : 1, shrinkToFit: true };
-        x.border = { bottom: thin(REPORT.line) };
+        // Light bands and light lines between the rows (option 16A); the lines between the columns
+        // follow the view's head (a conditional format below), and the table's right edge is ruled.
+        if (r % 2) x.fill = solid(TABLE.band);
+        x.border = { bottom: thin(TABLE.grid), ...(c === t1 ? { right: thin(TABLE.grid) } : {}) };
       }
     }
     // Row styles follow the view: totals and subtotals in the reference's soft orange, the costs no
     // client or line carries in grey, negative amounts in red, the note in small grey.
     const first = HEAD_ROW + 1;
     const last = HEAD_ROW + maxRows;
-    const range = `${colLetter(t0)}${first}:${colLetter(t1)}${last}`;
     const kindRef = `$${colLetter(kindCol)}${first}`;
-    ws.addConditionalFormatting({
-      ref: range,
-      rules: [
+    // Each rule comes twice: first for a cell under a column the view on screen has (its head is not
+    // empty), with a light line on its left, then without; a last rule draws only the line. So the
+    // columns are divided however many the view has (option 16A), and the spacer columns, whose heads
+    // stay empty, get none. LibreOffice applies only the first rule that holds, hence the pairs. A
+    // rule's lines replace all four of the cell's own, so each also carries the row's line under it,
+    // and in the table's last column (its own conditional format) the right edge.
+    const line = { style: 'thin', color: { argb: argbOf(TABLE.grid) } } as const;
+    /** The rules of a run of columns that starts at column `c` (the formulas read relative to it); `edge` rules its right side. */
+    const rulesFor = (c: number, edge: boolean): ExcelJS.ConditionalFormattingRule[] => {
+      const hasColumn = `LEN(${colLetter(c)}$${HEAD_ROW})>0`;
+      const kindRules: Array<{ when: string; style: Partial<ExcelJS.Style> }> = [
         {
-          type: 'expression',
-          priority: 1,
-          formulae: [`${kindRef}="total"`],
+          when: `${kindRef}="total"`,
           style: {
             font: { bold: true, color: { argb: argbOf(REPORT.ink) } },
             fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: argbOf(REPORT.orangeSoft) } },
-            border: { top: { style: 'thin', color: { argb: argbOf(REPORT.orange) } } },
+            border: { top: { style: 'thin', color: { argb: argbOf(REPORT.navy) } } },
           },
         },
-        {
-          type: 'expression',
-          priority: 2,
-          formulae: [`${kindRef}="subtotal"`],
-          style: { font: { bold: true }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: argbOf(REPORT.orangeSoft) } } },
-        },
-        { type: 'expression', priority: 3, formulae: [`${kindRef}="note"`], style: { font: { italic: true, color: { argb: argbOf(REPORT.muted) } } } },
-        { type: 'expression', priority: 4, formulae: [`LEFT(${colLetter(t0)}${first},1)="−"`], style: { font: { color: { argb: argbOf(REPORT.danger) } } } },
-        { type: 'expression', priority: 5, formulae: [`${kindRef}="rest"`], style: { font: { color: { argb: argbOf(REPORT.muted) } } } },
-      ],
-    });
+        { when: `${kindRef}="subtotal"`, style: { font: { bold: true }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: argbOf(REPORT.orangeSoft) } } } },
+        { when: `${kindRef}="note"`, style: { font: { italic: true, color: { argb: argbOf(REPORT.muted) } } } },
+        { when: `LEFT(${colLetter(c)}${first},1)="−"`, style: { font: { color: { argb: argbOf(REPORT.danger) } } } },
+        { when: `${kindRef}="rest"`, style: { font: { color: { argb: argbOf(REPORT.muted) } } } },
+      ];
+      const keep = { bottom: line, ...(edge ? { right: line } : {}) };
+      const rules: ExcelJS.ConditionalFormattingRule[] = [];
+      const add = (formula: string, style: Partial<ExcelJS.Style>) => rules.push({ type: 'expression', priority: rules.length + 1, formulae: [formula], style });
+      for (const k of kindRules) {
+        add(`AND(${k.when},${hasColumn})`, { ...k.style, border: { ...k.style.border, ...keep, left: line } });
+        add(k.when, k.style.border ? { ...k.style, border: { ...k.style.border, ...keep } } : k.style);
+      }
+      add(hasColumn, { border: { ...keep, left: line } });
+      return rules;
+    };
+    ws.addConditionalFormatting({ ref: `${colLetter(t0)}${first}:${colLetter(t1 - 1)}${last}`, rules: rulesFor(t0, false) });
+    ws.addConditionalFormatting({ ref: `${colLetter(t1)}${first}:${colLetter(t1)}${last}`, rules: rulesFor(t1, true) });
     outline(ROW.band, pad, cardEnd, end);
   });
   for (let c = DATA; c < DATA + 3 * SEC_W; c++) ws.getColumn(c).hidden = true;
@@ -1263,31 +1363,44 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
 
   // One sheet per section with the tables of all four views as numbers, for anyone who calculates,
   // and each view's chart to the right of its table (owner, 2 Dec 2026: "visual views for all the sub
-  // sections too"). The chart's figures sit in hidden columns of the same sheet, from column R.
+  // sections too"; 3 Dec 2026: every table one width, every chart in the same columns, option 13A).
+  // The chart's figures sit in hidden columns of the same sheet, from column R.
   const sheetNames: Record<MisSectionKey, string> = { org: 'Organisation', clients: 'Clients', lines: 'Service lines' };
   for (const key of SECTION_KEYS) {
     const name = sheetNames[key];
     const sh = wb.addWorksheet(name, { views: [{ showGridLines: false }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } });
-    sh.columns = [{ width: 34 }, ...Array.from({ length: SHEET_DATA - 2 }, () => ({ width: 19 }))];
+    const menu = VIEW_OPTIONS[key] as Array<{ key: string; label: string }>;
+    const order = SHEET_ORDER[key];
+    const ordered = order ? [...menu].sort((a, z) => order.indexOf(a.key) - order.indexOf(z.key)) : menu;
+    const models = ordered.map((o) => sectionModel(s, key, o.key, chosen[key]));
+    // Every table on the sheet is as wide as its widest; the card starts after it and a narrow gap.
+    const width = Math.max(2, ...models.filter((m) => !m.empty).map((m) => m.head.length));
+    const card = width + 2;
+    const cardEnd = card + SHEET_CARD.length - 1;
+    /** The legend's name column; its figures, and the picker, sit in the card's last column. */
+    const legendCol = cardEnd - 1;
+    sh.columns = [
+      { width: SHEET_WIDTHS.first },
+      ...Array.from({ length: width - 1 }, () => ({ width: SHEET_WIDTHS.figure })),
+      { width: SHEET_WIDTHS.gap },
+      ...SHEET_CARD.map((w) => ({ width: w })),
+    ];
     const t = sh.getCell(1, 1);
     t.value = `${s.orgName} · ${SECTION_TITLES[key]} · ${monthLong(s.month)} · INR`;
     t.font = font(14, REPORT.navy, true);
     const hint = sh.getCell(2, 1);
-    hint.value = 'Click a figure to see its formula. Rest the pointer on a figure for how it is worked out, in words.';
+    hint.value = 'Click a figure to see how it is worked out and its formula. Pick a chart type in each chart’s title bar.';
     hint.font = font(9, REPORT.muted);
     let row = 4;
-    const menu = VIEW_OPTIONS[key] as Array<{ key: string; label: string }>;
-    const order = SHEET_ORDER[key];
-    const ordered = order ? [...menu].sort((a, z) => order.indexOf(a.key) - order.indexOf(z.key)) : menu;
     // Each view's switch helpers follow the four views' figures in the hidden columns.
     let helperCol = SHEET_HELPERS;
     ordered.forEach((o, v) => {
-      const m = sectionModel(s, key, o.key, chosen[key]);
+      const m = models[v];
       const top = row;
       const h = sh.getCell(row, 1);
-      const heading = o.label === m.tableTitle ? o.label : `${o.label} · ${m.tableTitle}`;
-      h.value = heading;
+      h.value = o.label === m.tableTitle ? o.label : `${o.label} · ${m.tableTitle}`;
       h.font = font(11.5, REPORT.orange, true);
+      h.alignment = { vertical: 'middle' };
       row++;
       if (m.empty) {
         sh.getCell(row, 1).value = m.empty;
@@ -1295,13 +1408,12 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         row += 2;
         return;
       }
-      const end = writeTable(sh, row, 1, m);
-      // The chart spans the view's table, and at least `SHEET_CHART_ROWS` rows; one empty row follows before the next table.
+      const end = writeTable(sh, row, 1, m, width);
+      // The card spans the heading row and the table, and at least `SHEET_CHART_ROWS` rows; one empty row follows before the next table.
       const span = Math.max(end - top, SHEET_CHART_ROWS);
-      // The "Chart type" dropdown sits in the view's heading row at the chart's left edge, opening in
-      // the type the export was asked for (owner, 3 Dec 2026). A donut's own figures leave out what is
-      // not above zero, so its chart plots the same view's bar figures, which keep every item.
-      const typeCol = m.head.length + 2;
+      // The picker opens in the type the export was asked for (owner, 3 Dec 2026). A donut's own
+      // figures leave out what is not above zero, so its chart plots the same view's bar figures,
+      // which keep every item.
       const type = switchTypeOf(m);
       // The profit walk draws as the app does: a line (and area) of the running figure, and bars (and
       // columns) of each step's own signed amount, whichever type the export was asked for.
@@ -1309,10 +1421,10 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       const src = walk ? sectionModel(s, key, o.key, 'line') : m.chart.kind === 'donut' ? sectionModel(s, key, o.key, 'bar') : m;
       const steps = walk && src.chart.kind === 'line' ? src.chart.steps : null;
       const bars = steps ? steps.map((st) => ({ label: st.label, value: st.value })) : null;
-      // The cell legend sits in the chart's last two columns, beside the narrower Donut and Pie.
-      const legend = { col: m.head.length + SHEET_CHART_COLS - 1, firstRow: top + 1, lastRow: top + span - 1 };
+      // The cell legend sits in the card's last two columns, beside the narrower Donut and Pie.
+      const legend = { col: legendCol, firstRow: top + 1, lastRow: top + span - 1 };
       // The profit walk's running figures make no sense as slices: its Donut and Pie show how revenue
-      // and other income were used instead (a loss leaves PAT out, and the heading says so).
+      // and other income were used instead (a loss leaves PAT out, and the title says so).
       const pnl = orgPnl(s.statement);
       const slices = walk
         ? [
@@ -1323,27 +1435,34 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
             { label: 'PAT', value: pnl.pat, tone: 0 },
           ]
         : null;
-      const chart = sectionSheetChart(sh, name, m, src, SHEET_DATA + v * 3, { typeCell: absRef(top, typeCol), chosen: type, helperCol, legend, slices, bars });
+      const chart = sectionSheetChart(sh, name, m, src, SHEET_DATA + v * 3, { typeCell: absRef(top, cardEnd), chosen: type, helperCol, legend, slices, bars });
       if (chart) {
         helperCol += chart.width;
-        const label = sh.getCell(top, typeCol - 1);
-        label.value = 'Chart type';
-        label.font = font(9, REPORT.muted, true);
-        label.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
-        typeDropdown(sh.getCell(top, typeCol), type);
-        sh.getRow(top).height = 20;
-        // The heading says what the picked type leaves out, so it is a formula over the dropdown.
-        h.value = { formula: `"${heading.replace(/"/g, '""')}"&${chart.suffix.formula}`, result: heading + chart.suffix.text };
-        // Every layer starts in the same cell, on the row under the heading, so the dropdown is never
-        // under a chart. Donut and Pie (and every layer of Monthly vs YTD) stop before the legend's two
-        // columns; the others take the full width. The slices go on top, as on the MIS sheet.
+        // The card: its title bar on the heading row, with the chart's title (which says what the
+        // picked type leaves out, so it is a formula over the picker) and the picker; a thin outline
+        // round the bar and the chart.
+        const title = chartTitleOf(m);
+        outlineCells(sh, top, card, top + span - 1, cardEnd);
+        cardBar(sh, {
+          row: top,
+          c1: card,
+          c2: cardEnd,
+          titleEnd: legendCol - 1,
+          pickCol: cardEnd,
+          title: { formula: `"${title.replace(/"/g, '""')}"&${chart.suffix.formula}`, result: title + chart.suffix.text },
+          type,
+        });
+        sh.getRow(top).height = 22;
+        // Every layer starts on the row under the title bar, the table's head row. Donut and Pie (and
+        // every layer of Monthly vs YTD) stop before the legend's two columns; the others take the
+        // card's full width. The slices go on top, as on the MIS sheet.
         const narrow = (layer: SwitchLayer) => layer.round || chart.legendAlways;
         for (const layer of [...chart.layers.filter((l) => !l.round), ...chart.layers.filter((l) => l.round)])
           charts.push({
             sheet: name,
             name: `${name} · ${o.label} · ${layer.types.join(', ')}`,
-            from: { col: m.head.length, row: top, colOff: SHEET_CHART_GAP_PX * 9525 },
-            to: narrow(layer) ? { col: legend.col - 1, row: top - 1 + span } : { col: m.head.length + SHEET_CHART_COLS, row: top - 1 + span, colOff: SHEET_CHART_GAP_PX * 9525 },
+            from: { col: card - 1, row: top },
+            to: { col: narrow(layer) ? legendCol - 1 : cardEnd, row: top - 1 + span },
             xml: layer.xml,
           });
       }

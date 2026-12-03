@@ -95,7 +95,8 @@ export function MisManager({ shellBase }: { shellBase: string }) {
   const status = draft.data?.publishedVersionId ? <Chip tone="ok">Published</Chip> : <Chip tone="idle">Draft</Chip>;
 
   return (
-    <div className="flex flex-col gap-3 p-4 md:px-6 md:py-4">
+    // The shell's main area already has the page padding, so the MIS page adds none and uses the full width.
+    <div className="flex flex-col gap-3">
       {/* The logos, title and period on top, as the reference; the page's controls inside the same card. */}
       <MisHeader orgName={list.find((b) => b.id === bookId)?.orgName ?? list[0].orgName} month={month} ytd={draft.data?.snapshot.ytd}>
         {list.length > 1 ? (

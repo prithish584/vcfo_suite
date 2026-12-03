@@ -24,9 +24,8 @@ vi.mock('@/db/client', () => ({ db: {} }));
 vi.mock('server-only', () => ({}));
 const outlook = { assertOutlookReady: vi.fn(), sendMailViaOutlook: vi.fn() };
 vi.mock('@/db/repositories/outlook-connections', () => outlook);
-// The picture and the two files are drawn elsewhere; here only what the route does with them is checked.
-const report = { pdfFirstPagePng: vi.fn(), misReportPdf: vi.fn(), misReportWorkbook: vi.fn() };
-vi.mock('@/lib/mis/report/page-image', () => ({ pdfFirstPagePng: (...a: unknown[]) => report.pdfFirstPagePng(...a) }));
+// The PDF is drawn elsewhere; here only what the route does with it is checked.
+const report = { misReportPdf: vi.fn(), misReportWorkbook: vi.fn() };
 vi.mock('@/lib/mis/report/pdf', async () => ({ ...(await vi.importActual<object>('@/lib/mis/report/pdf')), misReportPdf: (...a: unknown[]) => report.misReportPdf(...a) }));
 const afterQueue: Array<() => Promise<void>> = [];
 vi.mock('next/server', async () => ({ ...(await vi.importActual<object>('next/server')), after: (fn: () => Promise<void>) => afterQueue.push(fn) }));
@@ -78,7 +77,6 @@ beforeEach(() => {
   repo.getShareLink.mockResolvedValue({ token: TOKEN });
   repo.createShareLink.mockResolvedValue({ token: 'made_token_1234567890abcd' });
   report.misReportPdf.mockResolvedValue(new Uint8Array([37, 80, 68, 70]));
-  report.pdfFirstPagePng.mockResolvedValue(Buffer.from('png-bytes'));
   repo.recordMisSend.mockResolvedValue({ id: 's1' });
   repo.finishMisSend.mockResolvedValue(undefined);
   outlook.assertOutlookReady.mockResolvedValue({ msEmail: 'me@sbc.example' });
@@ -86,13 +84,13 @@ beforeEach(() => {
 });
 
 describe('send route', () => {
-  it('logs the send, answers 202, then sends the picture inline with the PDF and Excel attached and marks it sent', async () => {
+  it('logs the send, answers 202, then sends the headline-card email with the PDF and Excel attached and marks it sent', async () => {
     const res = await send.POST(
       post({
         versionId: VERSION,
         to: [{ email: ' Founder@Acme.example ', name: 'Asha Rao' }],
         cc: [{ email: 'founder@acme.example' }, { email: 'cfo@acme.example' }],
-        views: 'org:cost',
+        views: 'org:composition',
         charts: 'org:bar',
       }),
       params,
@@ -109,16 +107,14 @@ describe('send route', () => {
     expect(outlook.sendMailViaOutlook).not.toHaveBeenCalled();
     expect(report.misReportPdf).not.toHaveBeenCalled();
     await afterQueue[0]();
-    expect(report.misReportPdf).toHaveBeenCalledWith(snapshot, { views: { org: 'cost', clients: 'cost', lines: 'revenue' }, charts: { org: 'bar' }, versionSeq: 3 });
+    expect(report.misReportPdf).toHaveBeenCalledWith(snapshot, { views: { org: 'composition', clients: 'cost', lines: 'cost' }, charts: { org: 'bar' }, versionSeq: 3 });
     const mail = outlook.sendMailViaOutlook.mock.calls[0][1];
     expect(mail).toMatchObject({ to: ['founder@acme.example'], cc: ['cfo@acme.example'], subject: 'Acme | MIS April 2026 | EBITDA ₹250' });
-    expect(mail.html).toContain('Dear Asha,');
-    expect(mail.html).toContain('A steady month.');
-    expect(mail.html).toContain('src="cid:mis-dashboard"');
+    expect(mail.html).toContain('Open the full MIS');
+    expect(mail.html).not.toContain('cid:');
     expect(mail.html).toContain(`/mis/s/${TOKEN}"`);
-    expect(mail.html).toContain(`/api/public/mis/${TOKEN}/export?kind=pdf&amp;views=org%3Acost`);
+    expect(mail.html).toContain(`/api/public/mis/${TOKEN}/export?kind=pdf&amp;views=org%3Acomposition%2Cclients%3Acost%2Clines%3Acost`);
     expect(mail.attachments).toEqual([
-      { name: 'mis-dashboard.png', contentType: 'image/png', contentBase64: Buffer.from('png-bytes').toString('base64'), contentId: 'mis-dashboard' },
       { name: 'MIS Report Acme Apr-26.pdf', contentType: 'application/pdf', contentBase64: Buffer.from([37, 80, 68, 70]).toString('base64') },
       expect.objectContaining({ name: 'MIS Report Acme Apr-26.xlsx', contentBase64: expect.any(String) }),
     ]);
@@ -132,19 +128,7 @@ describe('send route', () => {
     await afterQueue[0]();
     const mail = outlook.sendMailViaOutlook.mock.calls[0][1];
     expect(mail.html).toContain('/mis/s/made_token_1234567890abcd"');
-    expect(mail.html).toContain('Dear all,');
-    expect(mail.attachments).toEqual([expect.objectContaining({ contentId: 'mis-dashboard' })]);
-  });
-
-  it('sends without the picture when it cannot be drawn', async () => {
-    report.pdfFirstPagePng.mockResolvedValue(null);
-    await send.POST(post({ versionId: VERSION, to: [{ email: 'a@acme.example' }], attachExcel: false }), params);
-    await afterQueue[0]();
-    const mail = outlook.sendMailViaOutlook.mock.calls[0][1];
-    expect(mail.html).not.toContain('cid:');
-    expect(mail.html).toContain('Open interactive MIS');
-    expect(mail.attachments.map((a: { name: string }) => a.name)).toEqual(['MIS Report Acme Apr-26.pdf']);
-    expect(repo.finishMisSend).toHaveBeenCalledWith('s1', { status: 'sent' });
+    expect(mail.attachments).toBeUndefined();
   });
 
   it('still sends the text when the PDF cannot be made and is not attached, and fails the send when it was asked for', async () => {
@@ -183,30 +167,22 @@ describe('send route', () => {
 });
 
 describe('send preview route', () => {
-  it('returns the email with the picture as a data URI, makes no link and sends nothing', async () => {
+  it('returns the email without drawing anything, makes no link and sends nothing', async () => {
     repo.getShareLink.mockResolvedValue(null);
-    const res = await preview.POST(post({ versionId: VERSION, message: 'April is below.', greetingName: 'Asha', views: 'org:mvy' }), params);
+    const res = await preview.POST(post({ versionId: VERSION, message: 'April is below.', views: 'org:mvy' }), params);
     expect(res.status).toBe(200);
     const out = await res.json();
-    expect(out).toMatchObject({ subject: 'Acme | MIS April 2026 | EBITDA ₹250', hasPicture: true });
-    expect(out.html).toContain(`src="data:image/png;base64,${Buffer.from('png-bytes').toString('base64')}"`);
-    expect(out.html).toContain('Dear Asha,');
+    expect(out.subject).toBe('Acme | MIS April 2026 | EBITDA ₹250');
     expect(out.html).toContain('April is below.');
-    expect(out.html).toContain('Open interactive MIS');
+    expect(out.html).toContain('Open the full MIS');
+    expect(out.html).not.toContain('data:image/png');
+    expect(report.misReportPdf).not.toHaveBeenCalled();
     expect(repo.createShareLink).not.toHaveBeenCalled();
     expect(repo.recordMisSend).not.toHaveBeenCalled();
     expect(outlook.sendMailViaOutlook).not.toHaveBeenCalled();
-    // The same version in the same views is drawn once.
-    await preview.POST(post({ versionId: VERSION, message: 'A longer message.', views: 'org:mvy' }), params);
-    expect(report.misReportPdf).toHaveBeenCalledTimes(1);
   });
 
-  it('previews without the picture when it cannot be drawn, and refuses an editor and another book’s version', async () => {
-    report.pdfFirstPagePng.mockResolvedValue(null);
-    const bare = await (await preview.POST(post({ versionId: VERSION, views: 'org:contribution' }), params)).json();
-    expect(bare.hasPicture).toBe(false);
-    expect(bare.html).not.toContain('data:image/png');
-    expect(bare.html).toContain('Dear all,');
+  it('refuses an editor and another book’s version', async () => {
     repo.managedBook.mockRejectedValueOnce(new MisError(403, 'manager_only'));
     expect((await preview.POST(post({ versionId: VERSION }), params)).status).toBe(403);
     repo.getVersion.mockResolvedValueOnce({ id: VERSION, bookId: 'other', snapshot });

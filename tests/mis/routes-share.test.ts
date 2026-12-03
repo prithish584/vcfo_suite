@@ -60,7 +60,7 @@ describe('public download of a shared month', () => {
     repo.systemOpenShareLink.mockResolvedValue({ snapshot, orgName: 'Acme', month: '2026-11', seq: 4, publishedAt: '', expiresAt: null });
     const res = await publicExport.GET(new Request('http://x?kind=pdf&views=org:mvy&charts=lines:bar'), tp);
     expect(res.headers.get('Content-Type')).toBe('application/pdf');
-    expect(pdf).toHaveBeenCalledWith(snapshot, { views: { org: 'mvy', clients: 'cost', lines: 'revenue' }, charts: { lines: 'bar' }, versionSeq: 4 });
+    expect(pdf).toHaveBeenCalledWith(snapshot, { views: { org: 'mvy', clients: 'cost', lines: 'cost' }, charts: { lines: 'bar' }, versionSeq: 4 });
     await publicExport.GET(new Request('http://x?kind=report'), tp);
     expect(workbook).toHaveBeenCalledWith(snapshot, expect.not.objectContaining({ splits: expect.anything() }));
     expect(repo.systemOpenShareLink).toHaveBeenCalledWith('tok');

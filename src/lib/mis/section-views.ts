@@ -107,6 +107,20 @@ export function compactTable(m: Pick<SectionModel, 'head' | 'rows' | 'compactCol
   };
 }
 
+/**
+ * Rows stretched to `length` with the trailing total rows on the last lines (owner, 3 Dec 2026: the
+ * totals of tables side by side sit on one line, and a shorter table keeps its ruled rows empty above
+ * its total instead of ending early). The trailing rows `isTotal` picks move to the end; `blank()`
+ * rows fill the gap between the body and them. Rows without a trailing total simply end in blanks.
+ * The Excel MIS sheet (`paddedLines`) and the PDF both use this one rule. Pure.
+ */
+export function padToTotals<T>(rows: T[], length: number, isTotal: (row: T) => boolean, blank: () => T): T[] {
+  let cut = rows.length;
+  while (cut > 0 && isTotal(rows[cut - 1])) cut--;
+  const fill = Array.from({ length: Math.max(0, length - rows.length) }, blank);
+  return [...rows.slice(0, cut), ...fill, ...rows.slice(cut)];
+}
+
 const money = (value: number | null | undefined): TableCell => ({
   value: value ?? null,
   format: 'money',
@@ -231,7 +245,7 @@ export function orgView(snap: MisSnapshot, view: OrgView): SectionModel {
     const total = now.direct + now.overheads;
     const pctOfRevenue = `{c:2}/${num(s.revenue)}`;
     const HOW_PCT_REV = '% of revenue = this cost ÷ the month’s revenue.';
-    const HOW_TOTAL = 'Total costs = every cost above added up (direct costs plus overheads).';
+    const HOW_TOTAL = 'Total cost = every cost above added up (direct costs plus overheads).';
     const rows: TableRow[] = [...own, ...extra.map((h) => ({ ...h, amount: 0 }))].map((h) => ({
       cells: explain(
         [
@@ -258,7 +272,7 @@ export function orgView(snap: MisSnapshot, view: OrgView): SectionModel {
     rows.push({
       kind: 'total',
       cells: [
-        text('Total costs'),
+        text('Total cost'),
         text(''),
         calc(money(total), '{sum}', HOW_TOTAL),
         calc(ratio(div(total, s.revenue)), pctOfRevenue, HOW_PCT_REV),
@@ -274,7 +288,7 @@ export function orgView(snap: MisSnapshot, view: OrgView): SectionModel {
           own.map((h) => ({ label: h.name, value: h.amount })),
           7,
         ),
-        centreLabel: 'Total costs',
+        centreLabel: 'Total cost',
         centre: total,
       },
       tableTitle: 'Cost structure',
@@ -908,7 +922,7 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
     rows.push({
       kind: 'total',
       cells: explain(
-        [text('Total costs'), calc(money(firm.cost), '{sum}'), calc(ratio(firm.cost ? 1 : null), null, 'The whole of the firm’s cost: 100%.'), calc(money(firmY?.cost ?? null), '{sum}')],
+        [text('Total cost'), calc(money(firm.cost), '{sum}'), calc(ratio(firm.cost ? 1 : null), null, 'The whole of the firm’s cost: 100%.'), calc(money(firmY?.cost ?? null), '{sum}')],
         'The firm’s total cost = the rows above added up (direct costs + overheads).',
       ),
     });
@@ -920,7 +934,7 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
       chart: {
         kind: 'donut',
         items,
-        centreLabel: 'Total costs',
+        centreLabel: 'Total cost',
         centre: firm.cost,
       },
       tableTitle: 'Service line cost',

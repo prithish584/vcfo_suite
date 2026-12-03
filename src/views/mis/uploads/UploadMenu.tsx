@@ -18,9 +18,8 @@ import { ZohoSalesRow, ZohoTbRow } from './ZohoSync';
 /**
  * "Upload data · N of 5 in" in the MIS header opens a checklist panel with one button per file, in
  * the order to do them (owner, 3 Dec 2026), so a person who is not an accountant sees which file goes
- * where and what is still missing. Each row says what the file gives, where to get it, what is in
- * (the applied file's name) and its status: Done, Needed or Waiting (`fileStates` in
- * `upload-files.ts`).
+ * where and what is still missing. Each row names the file, what is in (the applied file's name) and
+ * its status: Done, Needed or Waiting (`fileStates` in `upload-files.ts`).
  *
  *  1. **MIS set-up workbook**, once per client: the client's existing workbook, read by the same set-up
  *     import as the Dashboard's set-up card (`useLegacyImport`). Only people who manage the book get

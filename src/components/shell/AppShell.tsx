@@ -32,6 +32,9 @@ export function AppShell({
   const internProjectOpen = isInternEngagementPathname(pathname);
   // The dedicated Ask VCFO page is a chat app: it fills the content area edge to edge.
   const fillPage = /^\/app\/[a-z]+\/ask\/?$/.test(pathname ?? "");
+  // The MIS page puts three sections side by side, like its Excel sheet: it uses the full width
+  // beside the sidebar instead of the 1480px cap (owner, 3 Dec 2026).
+  const wideMis = /^\/app\/[a-z]+\/mis(\/|$)/.test(pathname ?? "");
   // R-49: under 1100px the sidebar is always the rail.
   const narrowDesktop = useSidebarNarrow();
   const navExpanded = !narrowDesktop && shellDesktopNavExpanded(sidebarMode, pathname, user?.role);
@@ -66,8 +69,9 @@ export function AppShell({
 
   /* Client used to cap at 1200px, which left a visible gutter beside every
      client page on a normal laptop. It now matches the lead dashboard. */
-  const mainMaxWidth =
-    user.role === "super_admin" || user.role === "admin" || user.role === "manager"
+  const mainMaxWidth = wideMis
+    ? "max-w-none"
+    : user.role === "super_admin" || user.role === "admin" || user.role === "manager"
       ? "max-w-[1480px]"
       : internProjectOpen
         ? "max-w-none"

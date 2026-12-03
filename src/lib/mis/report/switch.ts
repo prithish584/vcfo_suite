@@ -1,5 +1,5 @@
 import type ExcelJS from 'exceljs';
-import { REPORT } from './brand';
+import { hex } from './palette';
 import { colLetter, SWITCH_TYPES, type CellRange, type SwitchType } from './charts';
 
 /**
@@ -143,20 +143,32 @@ export function writeSwitchHelpers(ws: ExcelJS.Worksheet, input: SwitchHelperInp
 /** `$R$12` for row 12 of column 18, the form `SwitchHelperInput.typeCell` and the formulas want. */
 export const absRef = (row: number, col: number) => `$${colLetter(col)}$${row}`;
 
-const thin: Partial<ExcelJS.Border> = { style: 'thin', color: { argb: `FF${REPORT.muted}` } };
+/** The picker's number format: the type, then a ▾, so the cell reads "Donut ▾". */
+export const PICKER_FORMAT = '@" ▾"';
+
+/** The label beside the picker in the chart card's title bar. */
+export const PICKER_LABEL = '▸ Change chart';
+
+/** The brand colour the chart type picker is drawn in (`docs/design/design-tokens.json`, `brand`). */
+export const PICKER_BRAND = hex('brand');
+const edge: Partial<ExcelJS.Border> = { style: 'medium', color: { argb: `FF${PICKER_BRAND}` } };
+/** The picker's outline: a medium brand-blue line on every side. A merged picker gives it to each of its cells. */
+export const PICKER_BORDER: Partial<ExcelJS.Borders> = { top: edge, bottom: edge, left: edge, right: edge };
 
 /**
- * Makes `cell` the chart's "Chart type" dropdown: a list of the six types, `chosen` shown, styled
- * like the "Chart view" box on the MIS sheet (white, grey outline, a ▾ after the name, an input
- * prompt). The ▾ comes from the number format, so the cell's value stays the type the formulas test.
+ * Makes `cell` the chart's "Chart type" dropdown: a list of the six types, `chosen` shown, drawn as a
+ * button in the chart card's title bar (owner, 3 Dec 2026, option 14A): white, a medium brand-blue
+ * outline, bold brand-blue text and a ▾ after the type, with an input prompt. The ▾ comes from the
+ * number format, so the cell's value stays the type the formulas test.
  */
 export function typeDropdown(cell: ExcelJS.Cell, chosen: SwitchType): void {
   cell.value = chosen;
-  cell.numFmt = '@"   ▾"';
-  cell.font = { name: 'Roboto', size: 10, bold: true, color: { argb: `FF${REPORT.navy}` } };
+  cell.numFmt = PICKER_FORMAT;
+  cell.font = { name: 'Roboto', size: 10, bold: true, color: { argb: `FF${PICKER_BRAND}` } };
   cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
-  cell.border = { top: thin, bottom: thin, left: thin, right: thin };
-  cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+  cell.border = PICKER_BORDER;
+  cell.alignment = { vertical: 'middle', horizontal: 'center', shrinkToFit: true };
+  cell.protection = { locked: false };
   cell.dataValidation = {
     type: 'list',
     allowBlank: false,

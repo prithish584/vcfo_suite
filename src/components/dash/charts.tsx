@@ -35,7 +35,32 @@ export const SEGMENT_FILL: Record<SegmentTone, string> = {
   navy: 'bg-navy',
 };
 
-type RingPart = { value: number; stroke?: string; className?: string; label?: string; onClick?: () => void };
+/** `text`: a short figure drawn on the ring at the middle of the part (a share such as "49.9%"); left out, the part has none. */
+type RingPart = { value: number; stroke?: string; className?: string; label?: string; text?: string; onClick?: () => void };
+
+/**
+ * The parts' `text` on the ring, each centred on the middle of its part (twelve o'clock is the
+ * start, clockwise, as the ring draws them), white with a soft shadow so it reads on every colour.
+ */
+function ringTexts(shown: RingPart[], total: number, size: number, r: number, thickness: number): ReactNode {
+  if (!total || !shown.some((p) => p.text)) return null;
+  let before = 0;
+  return shown.map((p, i) => {
+    const angle = ((before + p.value / 2) / total) * 2 * Math.PI;
+    before += p.value;
+    if (!p.text) return null;
+    return (
+      <span
+        key={i}
+        aria-hidden
+        className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap font-semibold leading-none tabular-nums text-white"
+        style={{ left: size / 2 + r * Math.sin(angle), top: size / 2 - r * Math.cos(angle), fontSize: Math.min(11, Math.max(8, Math.round(thickness * 0.46))), textShadow: '0 0 2px rgb(0 0 0 / 0.55)' }}
+      >
+        {p.text}
+      </span>
+    );
+  });
+}
 
 /**
  * The bare ring: 12px thick (scaled for other sizes), parts in order from twelve o'clock, a 2°
@@ -90,6 +115,7 @@ export function DonutRing({
         )}
       </svg>
       {children ? <span className="absolute inset-0 flex flex-col items-center justify-center text-center">{children}</span> : null}
+      {ringTexts(shown, total, size, r, thickness)}
     </div>
   );
 }

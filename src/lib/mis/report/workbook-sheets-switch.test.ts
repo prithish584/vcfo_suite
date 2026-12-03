@@ -85,17 +85,22 @@ const loss = () => {
 const isFormula = (v: ExcelJS.CellValue): v is ExcelJS.CellFormulaValue => !!v && typeof v === 'object' && 'formula' in v;
 const shown = (v: ExcelJS.CellValue) => (isFormula(v) ? v.result : v);
 
-type View = { heading: number; text: string; formula: string; dropdown: ExcelJS.Cell };
+type View = { heading: number; head: string; text: string; formula: string; dropdown: ExcelJS.Cell; card: number };
 
-/** Every view on a section sheet that has a chart: its heading row, the heading's text and formula, and its dropdown cell. */
+/**
+ * Every view on a section sheet that has a chart: its heading row and the heading's text (column A),
+ * its chart card's first column, the card title's text and formula, and its Chart type picker (the
+ * card's last column, on the heading row).
+ */
 function viewsOf(ws: ExcelJS.Worksheet): View[] {
   const out: View[] = [];
   for (let r = 1; r <= ws.rowCount; r++)
-    for (let c = 2; c <= 12; c++) {
+    for (let c = 2; c <= 17; c++) {
       const cell = ws.getCell(r, c);
       if (cell.dataValidation?.type !== 'list') continue;
-      const h = ws.getCell(r, 1).value;
-      out.push({ heading: r, text: String(shown(h)), formula: isFormula(h) ? h.formula : '', dropdown: cell });
+      const card = c - 4;
+      const t = ws.getCell(r, card).value;
+      out.push({ heading: r, head: String(shown(ws.getCell(r, 1).value)), text: String(shown(t)), formula: isFormula(t) ? t.formula : '', dropdown: cell, card });
     }
   return out;
 }
@@ -176,9 +181,9 @@ const SHEETS = ['Organisation', 'Clients', 'Service lines'];
 const absOf = (cell: ExcelJS.Cell) => cell.address.replace(/^([A-Z]+)(\d+)$/, '$$$1$$$2');
 const formulaOf = (cell: ExcelJS.Cell) => (isFormula(cell.value) ? cell.value.formula : '');
 
-/** A view's cell legend of slices: the rows whose name cell (two columns after the dropdown) lists a slice, with the figure cell beside it. */
+/** A view's cell legend of slices: the rows whose name cell (the column before the picker's) lists a slice, with the figure cell beside it (under the picker). */
 function legendOf(ws: ExcelJS.Worksheet, v: View): Array<{ name: ExcelJS.Cell; figure: ExcelJS.Cell }> {
-  const col = Number(v.dropdown.col) + 2;
+  const col = Number(v.dropdown.col) - 1;
   const rows: Array<{ name: ExcelJS.Cell; figure: ExcelJS.Cell }> = [];
   // The view's rows end at the next view's heading.
   const end = Math.min(...viewsOf(ws).map((x) => (x.heading > v.heading ? x.heading : Infinity)), v.heading + 40);
@@ -202,9 +207,10 @@ describe('section sheets: switchable charts', () => {
       for (const v of viewsOf(ws)) {
         expect(v.dropdown.dataValidation.formulae).toEqual([`"${SWITCH_TYPES.join(',')}"`]);
         expect(v.dropdown.dataValidation.prompt).toBe('Pick how this chart is drawn: Donut, Pie, Bar, Column, Line or Area.');
-        expect(v.dropdown.numFmt).toBe('@"   ▾"');
-        // The words "Chart type" sit just before the box, in the heading row.
-        expect(ws.getCell(v.heading, Number(v.dropdown.col) - 1).value).toBe('Chart type');
+        expect(v.dropdown.numFmt).toBe('@" ▾"');
+        // The picker sits at the right of the chart card's title bar, after "▸ Change chart", on the heading row.
+        expect(ws.getCell(v.heading, Number(v.dropdown.col) - 1).value).toBe('▸ Change chart');
+        expect((ws.getCell(v.heading, v.card).fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FFEEF1F6');
       }
     }
 
@@ -249,7 +255,7 @@ describe('section sheets: switchable charts', () => {
     ).toBeGreaterThan(0);
   });
 
-  it('stacks six layers per view from the row under the dropdown: Donut and Pie beside the legend, the others across the box', async () => {
+  it('stacks six layers per view in its card, from the row under the title bar: Donut and Pie beside the legend, the others across the card', async () => {
     const { bytes, wb } = await build(snap());
     const all = placements(bytes);
     for (const name of SHEETS) {
@@ -258,17 +264,18 @@ describe('section sheets: switchable charts', () => {
       const mine = all.filter((p) => p.name.startsWith(`${name} · `));
       expect(mine).toHaveLength(views.length * SWITCH_TYPES.length);
       for (const v of views) {
-        const label = /^(.*?)(?: · .*)?$/.exec(v.text)![1];
+        const label = /^(.*?)(?: · .*)?$/.exec(v.head)![1];
         const layers = mine.filter((p) => p.name.startsWith(`${name} · ${label} · `));
         expect(layers.map((p) => p.name.slice(`${name} · ${label} · `.length)).sort()).toEqual([...SWITCH_TYPES].sort());
-        // Every layer starts on the row under the heading (0-based row = the heading's 1-based row), at the "Chart type" column, and all end on one row.
+        // Every layer starts on the row under the title bar (0-based row = the heading's 1-based row), in
+        // the card's first column, and all end on one row.
         for (const p of layers) {
-          expect(p.from).toEqual([Number(v.dropdown.col) - 2, v.heading]);
+          expect(p.from).toEqual([v.card - 1, v.heading]);
           expect(p.to[1]).toBe(layers[0].to[1]);
         }
-        // The legend's name column is two after the dropdown's; Donut and Pie stop where it starts. The
-        // others take the full box, except on Monthly vs YTD, whose legend names its series for every type.
-        const legendCol = Number(v.dropdown.col) + 2;
+        // The legend's name column is the one before the picker's; Donut and Pie stop where it starts. The
+        // others take the full card, except on Monthly vs YTD, whose legend names its series for every type.
+        const legendCol = Number(v.dropdown.col) - 1;
         const round = layers.filter((p) => /· (Donut|Pie)$/.test(p.name));
         const flat = layers.filter((p) => !round.includes(p));
         expect(round).toHaveLength(2);
@@ -328,7 +335,7 @@ describe('section sheets: switchable charts', () => {
     const mvy = viewsOf(org)[0];
     const t = absOf(mvy.dropdown);
     const month = String(org.getCell(2, 19).value);
-    const col = Number(mvy.dropdown.col) + 2;
+    const col = Number(mvy.dropdown.col) - 1;
     const cells: ExcelJS.Cell[] = [];
     for (let r = mvy.heading + 1; r <= mvy.heading + 12; r++) if (isFormula(org.getCell(r, col).value)) cells.push(org.getCell(r, col));
     const [inner, outer] = cells;
@@ -351,7 +358,7 @@ describe('section sheets: switchable charts', () => {
 
   it('draws how revenue and other income were used as the profit walk’s Donut and Pie, and leaves a loss out', async () => {
     const { walk, reads } = await walkOf(snap());
-    expect(walk.text.startsWith('Profit Contribution')).toBe(true);
+    expect(walk.head.startsWith('Profit Contribution')).toBe(true);
     for (const type of ['Donut', 'Pie']) {
       expect(reads(type, true)).toEqual(['Direct costs', 'Overheads', 'Depreciation + Interest', 'Tax', 'PAT']);
       // Direct costs, overheads, depreciation and interest, tax and PAT add up to revenue and other income.
@@ -390,19 +397,21 @@ describe('section sheets: switchable charts', () => {
     expect(bar).toContain('<c:pt idx="1"><c:v>-1300000</c:v></c:pt>');
   });
 
-  it('says in the heading what a picked type leaves out: items below zero for Donut and Pie, the YTD average for Pie on Monthly vs YTD', async () => {
+  it('says in the chart card’s title what a picked type leaves out: items below zero for Donut and Pie, the YTD average for Pie on Monthly vs YTD', async () => {
     const { wb } = await build(snap());
     const org = viewsOf(wb.getWorksheet('Organisation')!);
     const [mvy, composition] = org;
     const t = (v: View) => `$${v.dropdown.address.replace(/(\d+)$/, '$$$1')}`;
     // Monthly vs YTD names the month that Pie draws, from the hidden series name.
     const month = String(wb.getWorksheet('Organisation')!.getCell(2, 19).value);
-    expect(mvy.text).toBe('Monthly vs YTD');
-    expect(mvy.formula).toContain(`"Monthly vs YTD"&IF(${t(mvy)}="Pie"," · ${month} only","")&`);
+    expect(mvy.head).toBe('Monthly vs YTD');
+    expect(mvy.text).toBe(`${month} against the year`);
+    expect(mvy.formula).toContain(`"${month} against the year"&IF(${t(mvy)}="Pie"," · ${month} only","")&`);
     expect(mvy.formula).toContain('" · positive items only"');
     // Nothing is below zero this month, so the donut's heading is the plain text, by formula.
-    expect(composition.text).toBe('P&L Composition · Organisation P&L summary');
-    expect(composition.formula.startsWith(`"P&L Composition · Organisation P&L summary"&IF(AND(OR(${t(composition)}="Donut",${t(composition)}="Pie"),COUNTIF(`)).toBe(true);
+    expect(composition.head).toBe('P&L Composition · Organisation P&L summary');
+    expect(composition.text).toBe('Where the revenue went');
+    expect(composition.formula.startsWith(`"Where the revenue went"&IF(AND(OR(${t(composition)}="Donut",${t(composition)}="Pie"),COUNTIF(`)).toBe(true);
     expect(composition.formula).toContain('"<0")>0)," · positive items only","")');
 
     // At a loss EBITDA is below zero: the donut leaves it out and says so, while its Bar figures keep it.
@@ -410,7 +419,7 @@ describe('section sheets: switchable charts', () => {
     const ws = lossBook.getWorksheet('Organisation')!;
     const comp = viewsOf(ws)[1];
     expect(comp.dropdown.value).toBe('Donut');
-    expect(comp.text).toBe('P&L Composition · Organisation P&L summary · positive items only');
+    expect(comp.text).toBe('Where the revenue went · positive items only');
     const ref = t(comp);
     const results = (type: string) => {
       const out: unknown[] = [];

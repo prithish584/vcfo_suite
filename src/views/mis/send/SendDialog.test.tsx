@@ -25,7 +25,7 @@ const SENDS = {
   ],
   last: { to: [{ email: 'founder@acme.example', name: 'Founder' }], cc: [{ email: 'cfo@acme.example' }], bcc: [] },
 };
-const PREVIEW = { subject: 'Acme | MIS April 2026 | EBITDA ₹62,50,000', html: '<html><body><p>Dear Founder,</p></body></html>', hasPicture: true };
+const PREVIEW = { subject: 'Acme | MIS April 2026 | EBITDA ₹62,50,000', html: '<html><body><h1>April 2026 MIS · Acme</h1></body></html>' };
 const calls: Array<{ url: string; method: string; body: unknown }> = [];
 
 function stub(post: { status: number; body: unknown }) {
@@ -48,6 +48,7 @@ const wrap = (node: React.ReactNode) => render(<QueryClientProvider client={new 
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  window.localStorage.clear();
   toastError.mockClear();
   toastSuccess.mockClear();
 });
@@ -55,6 +56,8 @@ afterEach(() => {
 describe('SendDialog', () => {
   it('fills the subject, takes last time’s people, and sends in the viewer’s views with the chosen attachments', async () => {
     stub({ status: 202, body: { ok: true, sendId: 's2', from: 'me@sbc.example' } });
+    // The viewer chose views other than the default cost views on the dashboard (src/hooks/use-mis-views.ts).
+    window.localStorage.setItem('vcfo.mis.views.v3', 'org:composition,clients:cost,lines:revenue');
     wrap(<SendDialog bookId="b1" month="2026-04" versionId="v1" seq={2} open onOpenChange={() => {}} />);
     await waitFor(() => expect((screen.getByLabelText('Subject') as HTMLInputElement).value).toBe('Acme | MIS April 2026 | EBITDA ₹62,50,000'));
     expect(screen.getByRole('button', { name: 'Send' })).toHaveProperty('disabled', true);
@@ -80,14 +83,17 @@ describe('SendDialog', () => {
     expect(sent?.body).not.toHaveProperty('parts');
   });
 
-  it('shows the email as it will be sent, and greets the one person in To by first name', async () => {
+  it('shows the email as it will be sent, and tells the preview whether a file is attached', async () => {
     stub({ status: 202, body: {} });
     wrap(<SendDialog bookId="b1" month="2026-04" versionId="v1" seq={2} open onOpenChange={() => {}} preset={{ to: [{ email: 'founder@acme.example', name: 'Founder Singh' }], cc: [], bcc: [] }} />);
     const frame = (await screen.findByTitle('Email preview')) as HTMLIFrameElement;
     expect(frame.getAttribute('srcdoc')).toBe(PREVIEW.html);
     expect(frame.getAttribute('sandbox')).toBe('');
-    await waitFor(() => expect(calls.some((c) => c.url === '/api/mis/books/b1/send/preview' && (c.body as { greetingName?: string }).greetingName === 'Founder')).toBe(true));
-    expect(calls.find((c) => c.url.endsWith('/send/preview'))?.body).toMatchObject({ versionId: 'v1', views: 'org:composition,clients:cost,lines:revenue' });
+    expect(calls.find((c) => c.url.endsWith('/send/preview'))?.body).toMatchObject({ versionId: 'v1', views: 'org:cost,clients:cost,lines:cost', attached: true });
+    expect(calls.find((c) => c.url.endsWith('/send/preview'))?.body).not.toHaveProperty('greetingName');
+    fireEvent.click(screen.getByLabelText('Attach PDF'));
+    fireEvent.click(screen.getByLabelText('Attach Excel'));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/send/preview') && (c.body as { attached?: boolean }).attached === false)).toBe(true));
   });
 
   it('offers to connect Outlook when it is not linked', async () => {

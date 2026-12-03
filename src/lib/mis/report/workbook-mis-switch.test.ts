@@ -101,10 +101,10 @@ const firstCell = (f: string) =>
 /** The value range of a layer's first series. */
 const valuesOf = (xml: string) => firstCell(/<c:val><c:numRef><c:f>([^<]+)<\/c:f>/.exec(xml)![1]);
 
-/** The three cards' "Chart type" boxes on row 12, left to right. */
+/** The three cards' "Chart type" pickers in their chart cards' title bars (row 13), left to right. */
 function typeBoxes(ws: ExcelJS.Worksheet): string[] {
   const out: string[] = [];
-  ws.getRow(12).eachCell((c) => {
+  ws.getRow(13).eachCell((c) => {
     if (c.dataValidation?.promptTitle === 'Chart type' && !out.includes(c.address)) out.push(c.address);
   });
   return out;
@@ -113,7 +113,7 @@ function typeBoxes(ws: ExcelJS.Worksheet): string[] {
 const TYPES = ['Donut', 'Pie', 'Bar', 'Column', 'Line', 'Area'];
 
 describe('MIS sheet: switchable charts', () => {
-  it('puts a "Chart type" box where the hint was, beside "Chart view", opening in the type the export asked for', async () => {
+  it('puts the Chart type picker in each chart card’s title bar, drawn as a button, opening in the type the export asked for', async () => {
     const bytes = await misReportWorkbook(snap({ clients }), { views: { org: 'contribution', clients: 'revenue', lines: 'pct' }, charts: { clients: 'bar', lines: 'donut' } });
     const ws = (await open(bytes)).getWorksheet('MIS')!;
     const boxes = typeBoxes(ws);
@@ -122,16 +122,24 @@ describe('MIS sheet: switchable charts', () => {
     expect(boxes.map((a) => ws.getCell(a).value)).toEqual(['Line', 'Bar', 'Donut']);
     for (const a of boxes) {
       const box = ws.getCell(a);
-      // Styled like the Chart view box, with the six types in the owner's order.
-      expect(box.numFmt).toBe('@"   ▾"');
+      // A button: white, a medium brand-blue outline, bold brand-blue "Line ▾", with the six types in the owner's order.
+      expect(box.numFmt).toBe('@" ▾"');
       expect((box.fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FFFFFFFF');
+      expect(box.border.top).toEqual({ style: 'medium', color: { argb: 'FF625BFF' } });
+      expect(box.font).toMatchObject({ bold: true, color: { argb: 'FF625BFF' } });
       expect(box.dataValidation.formulae).toEqual([`"${TYPES.join(',')}"`]);
       expect(box.dataValidation.showInputMessage).toBe(true);
-      // The words "Chart type" sit just left of the box, and the box stays editable on the protected sheet.
-      const label = ws.getCell(box.row as unknown as number, Number(box.col) - 1);
-      expect(label.value).toBe('Chart type');
+      // "▸ Change chart" sits just left of the box on the title bar's pale fill, and the box stays editable on the protected sheet.
+      const label = ws.getCell(Number(box.row), Number(box.col) - 1);
+      expect(label.value).toBe('▸ Change chart');
+      expect((label.fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FFEEF1F6');
       expect(box.protection?.locked).toBe(false);
     }
+    // The title bar starts with the chart's title, on the same pale fill.
+    expect((ws.getCell('C13').fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FFEEF1F6');
+    expect(String((ws.getCell('C13').value as { result?: string }).result)).toMatch(/^Revenue to profit/);
+    // Nothing on the Chart view row but the words and the view's box.
+    ws.getRow(12).eachCell((c) => expect(c.value).not.toBe('Chart type'));
     // The Chart view boxes stay editable too, and the old hint is gone.
     for (const a of ['D12', 'R12', 'AD12']) expect(ws.getCell(a).protection?.locked).toBe(false);
     ws.eachRow((row) => row.eachCell((c) => expect(c.value).not.toBe('Chart type: right-click the chart')));
@@ -160,7 +168,7 @@ describe('MIS sheet: switchable charts', () => {
           .map((l) => l.name.split(' · ')[2])
           .sort(),
       ).toEqual([...TYPES].sort());
-    // Every layer starts in the same cell, under the title row, and ends on the same row.
+    // Every layer starts in the same cell, under the card's title bar, and ends on the same row.
     expect(new Set(org.map((l) => `${l.from.col},${l.from.row},${l.to.row}`)).size).toBe(1);
     expect(org[0].from).toEqual({ col: 2, row: 13 });
     // Donut and Pie stop before the legend's columns; every other layer spans the card.
@@ -262,7 +270,7 @@ describe('MIS sheet: switchable charts', () => {
     const client = formulaOf(ws, 'O13');
     expect(client.result).toBe('EBITDA by client (after other overheads) · positive items only');
     // Per view, whether Donut and Pie leave an item out: EBITDA by client and the margins (third and fourth views) do.
-    expect(client.formula).toContain('AND($V$12="Donut",CHOOSE(');
+    expect(client.formula).toContain('AND($V$13="Donut",CHOOSE(');
     expect(client.formula).toMatch(/CHOOSE\(\$[A-Z]+\$1,FALSE,FALSE,TRUE,TRUE\)/);
   });
 
@@ -278,10 +286,10 @@ describe('MIS sheet: switchable charts', () => {
       }
       return out;
     };
-    // A legend row shows while Donut or Pie is picked, whatever the view (the Organisation card's box is J12).
+    // A legend row shows while Donut or Pie is picked, whatever the view (the Organisation card's picker is J13).
     const org = legend('I', 'K');
-    expect(typeBoxes(ws)[0]).toBe('J12');
-    expect(org[0].name.formula).toContain('OR($J$12="Donut",$J$12="Pie")');
+    expect(typeBoxes(ws)[0]).toBe('J13');
+    expect(org[0].name.formula).toContain('OR($J$13="Donut",$J$13="Pie")');
     // On a margin view it shows the margin; on Monthly vs YTD's two rings, both shares.
     expect(org[0].figure.formula).toMatch(/IF\(\$[A-Z]+\$1=2,/);
     expect(org[0].figure.formula).toContain('TEXT(');
