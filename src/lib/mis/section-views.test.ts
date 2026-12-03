@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { MisSnapshot, Statement } from './model';
 import { resolveCalc, type CalcContext } from './report/calc';
-import { clientView, compactTable, lineView, orgView, sectionModel, sectionViews, withChartKind, ytdNote, type SectionModel } from './section-views';
-import { chartKindFor, chartKindsFor, DEFAULT_VIEWS, exportQuery, parseCharts, parseViews, viewsParam } from './views';
+import { clientView, compactTable, lineView, orgView, sectionModel, sectionView, sectionViews, withChartKind, withoutCycles, ytdNote, type SectionModel } from './section-views';
+import { chartKindFor, chartKindsFor, DEFAULT_VIEWS, exportQuery, parseCharts, parseViews, VIEW_OPTIONS, viewsParam } from './views';
 import type { MisYtd } from './ytd';
 
 /**
@@ -400,5 +400,88 @@ describe('how each figure is worked out (calc and how)', () => {
 
   it('a cell with no figure carries no calc', () => {
     for (const [, s] of SNAPS) for (const [, draw] of VIEWS) for (const r of draw(s).rows) for (const c of r.cells) if (typeof c.value !== 'number') expect(c.calc).toBeUndefined();
+  });
+});
+
+describe('formulas never point at each other in a circle', () => {
+  /** The cells a cell's formula reads, as "row:col", from its tokens (`src/lib/mis/report/calc.ts`). */
+  function reads(m: SectionModel, row: number, col: number): string[] {
+    const calc = m.rows[row].cells[col].calc ?? '';
+    const n = m.rows.length;
+    const out: string[] = [];
+    for (const t of calc.matchAll(/\{([^}]*)\}/g)) {
+      const body = t[1];
+      if (body === 'sum') for (let r = 0; r < row; r++) out.push(`${r}:${col}`);
+      else if (body === 'plain') m.rows.forEach((x, r) => !x.kind && r !== row && out.push(`${r}:${col}`));
+      else {
+        let r = row;
+        let c = col;
+        for (const part of body.split(',')) {
+          const [k, v] = part.split(':');
+          if (k === 'i') r = Number(v) < 0 ? n + Number(v) : Number(v);
+          else c = Number(v);
+        }
+        out.push(`${r}:${c}`);
+      }
+    }
+    return out;
+  }
+  function hasCycle(m: SectionModel): string | null {
+    const state = new Map<string, 'open' | 'done'>();
+    const visit = (key: string): string | null => {
+      if (state.get(key) === 'done') return null;
+      if (state.get(key) === 'open') return key;
+      state.set(key, 'open');
+      const [r, c] = key.split(':').map(Number);
+      for (const next of m.rows[r]?.cells[c]?.calc ? reads(m, r, c) : []) {
+        const found = visit(next);
+        if (found) return found;
+      }
+      state.set(key, 'done');
+      return null;
+    };
+    for (let r = 0; r < m.rows.length; r++)
+      for (let c = 0; c < m.rows[r].cells.length; c++) {
+        const found = visit(`${r}:${c}`);
+        if (found) return found;
+      }
+    return null;
+  }
+
+  it('holds for every view, including tables with a rest row and a total', () => {
+    const snaps = { snap, real, realNoYtd: { ...real, ytd: null } as MisSnapshot };
+    for (const [name, s] of Object.entries(snaps))
+      for (const section of ['org', 'clients', 'lines'] as const)
+        for (const o of VIEW_OPTIONS[section] as Array<{ key: string }>) {
+          const m = sectionView(s, section, o.key);
+          expect(hasCycle(m), `${name} ${section}:${o.key}`).toBeNull();
+        }
+  });
+
+  it('keeps the rest row’s figure and words when it drops its formula', () => {
+    const rows = withoutCycles([
+      {
+        cells: [
+          { value: 'A', format: 'text' },
+          { value: 6, format: 'money' },
+        ],
+      },
+      {
+        kind: 'rest',
+        cells: [
+          { value: 'Rest', format: 'text' },
+          { value: 4, format: 'money', calc: '{i:-1}-{plain}', how: 'Total less the rows above.' },
+        ],
+      },
+      {
+        kind: 'total',
+        cells: [
+          { value: 'Total', format: 'text' },
+          { value: 10, format: 'money', calc: '{sum}' },
+        ],
+      },
+    ]);
+    expect(rows[1].cells[1]).toEqual({ value: 4, format: 'money', how: 'Total less the rows above.' });
+    expect(rows[2].cells[1].calc).toBe('{sum}');
   });
 });
