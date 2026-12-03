@@ -143,6 +143,12 @@ export function writeSwitchHelpers(ws: ExcelJS.Worksheet, input: SwitchHelperInp
 /** `$R$12` for row 12 of column 18, the form `SwitchHelperInput.typeCell` and the formulas want. */
 export const absRef = (row: number, col: number) => `$${colLetter(col)}$${row}`;
 
+/** The picker's number format: the type, then a ▾, so the cell reads "Donut ▾". */
+export const PICKER_FORMAT = '@" ▾"';
+
+/** The label beside the picker in the chart card's title bar. */
+export const PICKER_LABEL = '▸ Change chart';
+
 /** The brand colour the chart type picker is drawn in (`docs/design/design-tokens.json`, `brand`). */
 export const PICKER_BRAND = hex('brand');
 const edge: Partial<ExcelJS.Border> = { style: 'medium', color: { argb: `FF${PICKER_BRAND}` } };
@@ -175,9 +181,3 @@ export function typeDropdown(cell: ExcelJS.Cell, chosen: SwitchType): void {
     prompt: 'Pick how this chart is drawn: Donut, Pie, Bar, Column, Line or Area.',
   };
 }
-
-/** The picker's number format: the type, then a ▾, so the cell reads "Donut ▾". */
-export const PICKER_FORMAT = '@" ▾"';
-
-/** The label beside the picker in the chart card's title bar. */
-export const PICKER_LABEL = '▸ Change chart';

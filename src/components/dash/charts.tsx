@@ -54,7 +54,7 @@ function ringTexts(shown: RingPart[], total: number, size: number, r: number, th
         key={i}
         aria-hidden
         className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap font-semibold leading-none tabular-nums text-white"
-        style={{ left: size / 2 + r * Math.sin(angle), top: size / 2 - r * Math.cos(angle), fontSize: Math.max(8, Math.round(thickness * 0.46)), textShadow: '0 0 2px rgb(0 0 0 / 0.55)' }}
+        style={{ left: size / 2 + r * Math.sin(angle), top: size / 2 - r * Math.cos(angle), fontSize: Math.min(11, Math.max(8, Math.round(thickness * 0.46))), textShadow: '0 0 2px rgb(0 0 0 / 0.55)' }}
       >
         {p.text}
       </span>

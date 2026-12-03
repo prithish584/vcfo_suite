@@ -224,11 +224,11 @@ describe('misReportWorkbook', () => {
   });
 
   it('opens each card’s Chart type box in the type chosen in the app, or the view’s natural type', async () => {
-    /** The three cards' Chart type boxes on row 12, left to right. */
+    /** The three cards' Chart type pickers in their title bars on row 13, left to right. */
     const types = async (bytes: Uint8Array) => {
       const ws = (await open(bytes)).getWorksheet('MIS')!;
       const out: unknown[] = [];
-      ws.getRow(12).eachCell((c) => {
+      ws.getRow(13).eachCell((c) => {
         if (c.dataValidation?.promptTitle === 'Chart type' && !out.includes(c.address)) out.push(c.address);
       });
       return out.map((a) => ws.getCell(a as string).value);
@@ -253,12 +253,13 @@ describe('misReportWorkbook', () => {
     const pat = rowShowing(ws, 'C', 'PAT', 33);
     expect(shown(ws, `J${pat}`)).toBe('−₹12,345.67');
     const org = wb.getWorksheet('Organisation')!;
+    // Every table on the sheet is five columns wide (Cost Structure's), so Monthly vs YTD's figures start in C.
     const row = rowOf(org, 1, 'PAT');
-    expect(org.getCell(row, 2).value).toBe(-12345.67);
-    expect(org.getCell(row, 2).numFmt).toBe('#,##0.00');
+    expect(org.getCell(row, 3).value).toBe(-12345.67);
+    expect(org.getCell(row, 3).numFmt).toBe('#,##0.00');
     const rev = rowOf(org, 1, 'Revenue');
-    expect(org.getCell(rev, 2).value).toBe(4526384.37);
-    expect(org.getCell(rev, 2).numFmt).toBe(moneyFormat(1).replace(/\\/g, ''));
+    expect(org.getCell(rev, 3).value).toBe(4526384.37);
+    expect(org.getCell(rev, 3).numFmt).toBe(moneyFormat(1).replace(/\\/g, ''));
   });
 
   it("draws a chart beside every view on each section sheet, from that sheet's hidden columns", async () => {
@@ -308,24 +309,83 @@ describe('misReportWorkbook', () => {
     ).toBe(1930000);
   });
 
-  it('puts each chart right after its own table, and Monthly vs YTD first on the Organisation sheet', async () => {
-    const bytes = await misReportWorkbook(snap({ clients: withSales }));
+  it('lays every view out as its table on the left, all of one width, and its chart card on the right, in the same columns', async () => {
+    const heads = [
+      { headId: 'h1', name: 'Salaries', type: 'direct', serviceLineId: null, amount: 1300000 },
+      { headId: 'h2', name: 'Rent', type: 'overhead', serviceLineId: null, amount: 600000 },
+    ];
+    const bytes = await misReportWorkbook(snap({ clients: withSales, statement: { ...snap().statement, heads } as MisSnapshot['statement'] }));
     const wb = await open(bytes);
     const org = wb.getWorksheet('Organisation')!;
     expect(shown(org, 'A4')).toBe('Monthly vs YTD');
     expect(rowOf(org, 1, 'P&L Composition · Organisation P&L summary')).toBeGreaterThan(4);
-    // The Monthly vs YTD table has four columns, so its chart starts in the fifth (index 4), a little way
-    // in, on the row under its heading (row 4), which holds the Chart type dropdown.
     const files = unzipSync(bytes);
-    const drawings = Object.keys(files)
+    const anchors = Object.keys(files)
       .filter((k) => /^xl\/drawings\/drawing\d+\.xml$/.test(k))
-      .map((k) => strFromU8(files[k]));
-    const orgDrawing = drawings.find((x) => x.includes('name="Organisation · Monthly vs YTD · Donut"'))!;
-    const first = /<xdr:from><xdr:col>(\d+)<\/xdr:col><xdr:colOff>(\d+)<\/xdr:colOff><xdr:row>(\d+)<\/xdr:row>/.exec(orgDrawing)!;
-    expect([Number(first[1]), Number(first[3])]).toEqual([4, 4]);
-    expect(Number(first[2])).toBeGreaterThan(0);
-    // The P&L summary has three columns: its chart starts in the fourth.
-    expect(orgDrawing).toMatch(/<xdr:from><xdr:col>3<\/xdr:col>/);
+      .flatMap((k) =>
+        strFromU8(files[k])
+          .split('<xdr:twoCellAnchor')
+          .slice(1)
+          .map((a) => ({
+            name: /name="([^"]+)"/.exec(a)![1].replace(/&amp;/g, '&'),
+            from: /<xdr:from><xdr:col>(\d+)<\/xdr:col><xdr:colOff>(\d+)<\/xdr:colOff><xdr:row>(\d+)<\/xdr:row>/.exec(a)!.slice(1).map(Number),
+            to: Number(/<xdr:to><xdr:col>(\d+)<\/xdr:col>/.exec(a)![1]),
+          })),
+      );
+    // Per sheet: every table is as wide as its widest (Organisation five columns, Clients seven,
+    // Service lines seven), and every chart starts in the card's first column after a narrow gap,
+    // whichever view it draws; its bars and lines end in the card's last column.
+    for (const [name, width] of [
+      ['Organisation', 5],
+      ['Clients', 7],
+      ['Service lines', 7],
+    ] as const) {
+      const sh = wb.getWorksheet(name)!;
+      const mine = anchors.filter((a) => a.name.startsWith(`${name} · `));
+      expect(mine.length).toBeGreaterThanOrEqual(3 * 6);
+      expect(new Set(mine.map((a) => a.from[0]))).toEqual(new Set([width + 1]));
+      expect(new Set(mine.map((a) => a.from[1]))).toEqual(new Set([0]));
+      expect(new Set(mine.filter((a) => /· (Bar|Column|Line|Area)$/.test(a.name) && !a.name.includes('Monthly vs YTD')).map((a) => a.to))).toEqual(new Set([width + 6]));
+      // The gap column is narrow and every figure column has one width.
+      expect(sh.getColumn(width + 1).width).toBeLessThan(4);
+      expect(new Set(Array.from({ length: width - 1 }, (_, i) => sh.getColumn(i + 2).width)).size).toBe(1);
+      // Each chart starts on its table's head row (navy), right under its card's title bar on the heading row.
+      for (const a of mine) {
+        const head = sh.getCell(a.from[2] + 1, 1);
+        expect((head.fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FF14305E');
+        expect((sh.getCell(a.from[2], width + 2).fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FFEEF1F6');
+      }
+      // Every table's head row runs to the same last column: a narrower table's first column is merged across the room.
+      for (let r = 1; r <= sh.rowCount; r++) {
+        if ((sh.getCell(r, 1).fill as ExcelJS.FillPattern | undefined)?.fgColor?.argb !== 'FF14305E') continue;
+        expect((sh.getCell(r, width).fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FF14305E');
+        expect(sh.getCell(r, width + 1).fill).toBeUndefined();
+      }
+    }
+    // The P&L summary has three columns: its first spans A to C, its figures sit in D and E.
+    const comp = rowOf(org, 1, 'P&L Composition · Organisation P&L summary') + 1;
+    expect(org.getCell(comp, 4).value).toBe('Nov-26');
+    expect(org.getCell(comp + 1, 2).isMerged).toBe(true);
+  });
+
+  it('bands the rows and rules light lines between rows and columns, the head navy and the total soft orange under a dark rule', async () => {
+    const wb = await open(await misReportWorkbook(snap({ clients: withSales })));
+    const cl = wb.getWorksheet('Clients')!;
+    const total = rowOf(cl, 1, 'Total = firm EBITDA');
+    const fill = (r: number, c: number) => (cl.getCell(r, c).fill as ExcelJS.FillPattern | undefined)?.fgColor?.argb;
+    const first = rowOf(cl, 1, 'Client 1');
+    expect(fill(first + 1, 3)).toBe('FFF6F8FB');
+    expect(fill(first + 2, 3)).toBeUndefined();
+    const line = { style: 'thin', color: { argb: 'FFE6EAF0' } };
+    expect(cl.getCell(first, 3).border).toMatchObject({ bottom: line, left: line, right: line });
+    expect(fill(total, 3)).toBe('FFFDEEDD');
+    expect(cl.getCell(total, 3).border.top).toEqual({ style: 'thin', color: { argb: 'FF14305E' } });
+    // On the MIS sheet the rows are banded too, and the lines between the columns follow the view's head.
+    const ws = wb.getWorksheet('MIS')!;
+    expect((ws.getCell('C34').fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FFF6F8FB');
+    expect(ws.getCell('C33').border.bottom).toEqual(line);
+    const rules = (ws as unknown as { conditionalFormattings: Array<{ ref: string; rules: ExcelJS.ConditionalFormattingRule[] }> }).conditionalFormattings.flatMap((cf) => cf.rules.map((r) => ({ ref: cf.ref, rule: r as ExcelJS.ConditionalFormattingRule & { formulae: string[] } })));
+    expect(rules.some((x) => x.rule.formulae[0] === 'LEN(C$32)>0' && x.rule.style?.border?.left?.color?.argb === 'FFE6EAF0')).toBe(true);
   });
 
   it('holds a formula in every figure that follows from its table, and says how each figure is worked out', async () => {
@@ -337,21 +397,72 @@ describe('misReportWorkbook', () => {
       throw new Error(label);
     };
     const [rev, direct, oh, ebitda, other, dep, tax, pat] = ['Revenue', 'Direct costs', 'Overheads', 'EBITDA', 'Other income', 'Depreciation + Interest', 'Tax', 'PAT'].map(at);
-    expect(org.getCell(ebitda, 2).value).toEqual({ formula: `B${rev}-B${direct}-B${oh}`, result: 2600000 });
-    expect(org.getCell(pat, 2).value).toEqual({ formula: `B${ebitda}+B${other}-B${dep}-B${tax}`, result: 1930000 });
-    expect(org.getCell(ebitda, 2).note).toBe('EBITDA = Revenue − Direct costs − Overheads.');
-    expect(org.getCell(rev, 2).value).toBe(4500000);
-    expect(org.getCell(rev, 2).note).toMatch(/trial balance/);
-    expect(org.getCell('A2').value).toMatch(/Rest the pointer on a figure/);
+    // The P&L summary is three columns in a five-column table, so its month figures sit in D.
+    expect(org.getCell(ebitda, 4).value).toEqual({ formula: `D${rev}-D${direct}-D${oh}`, result: 2600000 });
+    expect(org.getCell(pat, 4).value).toEqual({ formula: `D${ebitda}+D${other}-D${dep}-D${tax}`, result: 1930000 });
+    // Clicking a figure says how it is worked out: an input message titled with the column and the row,
+    // with the formula on its own line; the figure's cell takes any value.
+    const dv = org.getCell(ebitda, 4).dataValidation;
+    expect(dv).toMatchObject({ type: 'any', showInputMessage: true, promptTitle: 'Nov-26 · EBITDA' });
+    expect(dv.prompt).toBe(`EBITDA = Revenue − Direct costs − Overheads.\n= D${rev}-D${direct}-D${oh}`);
+    expect(org.getCell(rev, 4).value).toBe(4500000);
+    expect(org.getCell(rev, 4).dataValidation.prompt).toMatch(/trial balance/);
+    expect(org.getCell(rev, 4).dataValidation.prompt).not.toContain('\n');
+    expect(org.getCell(ebitda, 4).note).toBeUndefined();
+    expect(org.getCell('A2').value).toMatch(/Click a figure to see how it is worked out/);
     // Client EBITDA is revenue less staff cost less its share of other overheads, cell by cell, and the total adds the clients up.
     const cl = wb.getWorksheet('Clients')!;
     const totalRow = rowOf(cl, 1, 'Total = firm EBITDA');
     expect(cl.getCell(totalRow, 5).value).toEqual({ formula: `C${totalRow}+D${totalRow}`, result: 1900000 });
     expect(cl.getCell(totalRow, 6).value).toEqual({ formula: `B${totalRow}-E${totalRow}`, result: 2600000 });
-    const notes = Array.from({ length: totalRow - 1 }, (_, i) => String(cl.getCell(i + 1, 4).note ?? ''));
-    expect(notes.some((n) => /not related to any specific client/.test(n))).toBe(true);
+    const prompts: string[] = [];
+    cl.eachRow((row) => row.eachCell((c) => (c.dataValidation?.prompt ? prompts.push(c.dataValidation.prompt) : 0)));
+    expect(prompts.some((n) => /not related to any specific client/.test(n))).toBe(true);
     // A KPI tile on the MIS sheet says how its figure is worked out too.
-    expect(wb.getWorksheet('MIS')!.getCell('C8').note).toBe('Revenue: income from operations for the month, from the trial balance.');
+    expect(wb.getWorksheet('MIS')!.getCell('C8').dataValidation).toMatchObject({ promptTitle: 'Revenue', prompt: 'Revenue: income from operations for the month, from the trial balance.' });
+  });
+
+  it('labels only the slices of 5% or more on every client donut, the MIS sheet’s and the Clients sheet’s', async () => {
+    // Client 8 brings in 1% of revenue: its slice has no label on the ring, its share stays in the legend.
+    const small: ClientRevenue = { ...withSales, rows: [...withSales.rows, { customer: 'Client 8', revenue: 45000, hours: 10, cost: 5000, margin: 40000 }] };
+    const bytes = await misReportWorkbook(snap({ clients: { ...small, revenue: small.rows.reduce((t, r) => t + (r.revenue ?? 0), 0) } }), { views: { org: 'composition', clients: 'revenue', lines: 'revenue' } });
+    const files = unzipSync(bytes);
+    const donuts = Object.keys(files)
+      .filter((f) => /^xl\/charts\/chart\d+\.xml$/.test(f))
+      .map((f) => strFromU8(files[f]))
+      .filter((x) => /<c:(doughnut|pie)Chart>/.test(x) && x.includes('<c:v>Client 8</c:v>'));
+    expect(donuts.length).toBeGreaterThanOrEqual(2);
+    for (const x of donuts) {
+      expect(x).toContain('<c:dLbl><c:idx val="7"/><c:delete val="1"/></c:dLbl>');
+      expect(x).not.toMatch(/<c:idx val="[0-6]"\/><c:delete val="1"\/>/);
+    }
+  });
+
+  it('has no cell notes anywhere, keeps every input message inside Excel’s limits, and keeps the pickers’ lists', async () => {
+    const bytes = await misReportWorkbook(snap({ clients: withSales }));
+    const files = unzipSync(bytes);
+    // No comments part and no VML drawing: no red corners, no yellow boxes.
+    expect(Object.keys(files).filter((f) => /comments\d*\.xml$|vmlDrawing/.test(f))).toEqual([]);
+    for (const f of Object.keys(files).filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k))) expect(strFromU8(files[f])).not.toMatch(/<legacyDrawing\b/);
+    const wb = await open(bytes);
+    let messages = 0;
+    let pickers = 0;
+    for (const ws of wb.worksheets)
+      ws.eachRow((row) =>
+        row.eachCell((c) => {
+          const dv = c.dataValidation;
+          if (!dv) return;
+          expect((dv.promptTitle ?? '').length).toBeLessThanOrEqual(32);
+          expect((dv.prompt ?? '').length).toBeLessThanOrEqual(255);
+          if (dv.type === 'list') pickers++;
+          else if (dv.prompt) messages++;
+        }),
+      );
+    // Every section sheet's figures explain themselves; the Chart view and Chart type pickers keep their lists.
+    expect(messages).toBeGreaterThan(50);
+    // (Three Chart view and three Chart type on the MIS sheet, then one Chart type per charted view; this
+    // snapshot has no cost heads, so the Organisation sheet's Cost Structure has no chart.)
+    expect(pickers).toBe(3 + 3 + 3 + 4 + 4);
   });
 
   it('says what to upload instead of drawing a client view it has no figures for', async () => {

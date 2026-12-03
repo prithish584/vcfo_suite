@@ -104,8 +104,15 @@ export function SectionTable({ model, all = false, fullHref, padTo }: { model: S
             <tr className="border-b border-line text-[11px] uppercase leading-tight tracking-[0.04em] text-ink-muted">
               {head.map((h, i) => (
                 // From 1280px every heading is two lines high, so a heading that wraps does not push one table's rows below the others'.
-                <th key={h} className={cn('py-2 font-semibold first:pl-4 last:pr-4', all ? 'px-2.5' : 'px-1.5', oneLine && 'xl:h-[2.75rem] xl:align-bottom', i ? 'text-right' : 'text-left')}>
-                  {h}
+                <th key={h} className={cn('py-2 font-semibold first:pl-4 last:pr-4', all ? 'px-2.5' : 'px-1.5', oneLine && 'xl:h-[2.75rem] xl:max-h-[2.75rem] xl:align-bottom', i ? 'text-right' : 'text-left')}>
+                  {oneLine ? (
+                    // A heading longer than two lines ("YTD Apr–Oct" in a narrow column) is cut to two, with the full text on hover.
+                    <span className="xl:line-clamp-2" title={h}>
+                      {h}
+                    </span>
+                  ) : (
+                    h
+                  )}
                 </th>
               ))}
             </tr>

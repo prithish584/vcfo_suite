@@ -56,7 +56,7 @@ export function SectionChart({ chart, large = false, compact = false, money = ex
         hideValues={compact || margins}
         legendValue={margins ? (v) => pct(v, 2) : share1}
         ringLabel={margins ? (v) => pct(v, 1) : share1}
-        size={large ? 200 : 132}
+        size={large ? 220 : 152}
         centre={
           <span className="flex flex-col items-center px-2 text-center">
             <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-ink-muted">{chart.centreLabel}</span>

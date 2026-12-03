@@ -1,7 +1,6 @@
 // @vitest-environment node
 import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
-import { REPORT } from './brand';
 import { SWITCH_TYPES, type SwitchType } from './charts';
 import { absRef, switchedValue, switchedValues, typeDropdown, writeSwitchHelpers, type SwitchHelperInput } from './switch';
 
@@ -229,7 +228,7 @@ describe('switchable chart helpers', () => {
     expect(formulaOf(both.ws, 5, col('Line'))).toBe('IF($E$2="Line",$A$5&"","")');
   });
 
-  it('makes a cell the Chart type dropdown: the six types, the picked one shown, drawn like the Chart view box', async () => {
+  it('makes a cell the Chart type dropdown: the six types, the picked one shown, drawn as a brand-blue button', async () => {
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Data');
     typeDropdown(ws.getCell('E2'), 'Column');
@@ -237,15 +236,17 @@ describe('switchable chart helpers', () => {
     await back.xlsx.load((await wb.xlsx.writeBuffer()) as ArrayBuffer);
     const cell = back.getWorksheet('Data')!.getCell('E2');
     expect(cell.value).toBe('Column');
-    expect(cell.numFmt).toBe('@"   ▾"');
+    // "Column ▾": the ▾ comes from the number format, so the value stays the type.
+    expect(cell.numFmt).toBe('@" ▾"');
     expect(cell.dataValidation).toMatchObject({
       type: 'list',
       formulae: ['"Donut,Pie,Bar,Column,Line,Area"'],
       showInputMessage: true,
       prompt: 'Pick how this chart is drawn: Donut, Pie, Bar, Column, Line or Area.',
     });
-    expect(cell.font).toMatchObject({ bold: true, color: { argb: `FF${REPORT.navy}` } });
+    expect(cell.font).toMatchObject({ bold: true, color: { argb: 'FF625BFF' } });
     expect((cell.fill as ExcelJS.FillPattern).fgColor).toEqual({ argb: 'FFFFFFFF' });
-    for (const side of ['top', 'bottom', 'left', 'right'] as const) expect(cell.border[side]).toEqual({ style: 'thin', color: { argb: `FF${REPORT.muted}` } });
+    for (const side of ['top', 'bottom', 'left', 'right'] as const) expect(cell.border[side]).toEqual({ style: 'medium', color: { argb: 'FF625BFF' } });
+    expect(cell.protection?.locked).toBe(false);
   });
 });

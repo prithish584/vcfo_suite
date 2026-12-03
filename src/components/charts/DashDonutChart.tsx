@@ -38,7 +38,7 @@ export function DashDonutChart({
   hideValues?: boolean;
   /** The legend's figure beside each label; by default the part's share of the ring, rounded to a whole per cent. */
   legendValue?: (value: number, share: number) => string;
-  /** A figure on the ring for each part of at least `minRingShare`; left out, the ring has no labels. */
+  /** A figure on the ring for each part of at least `minRingShare`; left out, the ring has no labels. A labelled ring is drawn thicker (22% of its size) so the figure sits inside its slice. */
   ringLabel?: (value: number, share: number) => string;
   minRingShare?: number;
   className?: string;
@@ -46,7 +46,7 @@ export function DashDonutChart({
   const { parts, left, total } = donutParts(items);
   return (
     <div className={cn('flex flex-wrap items-center gap-4', className)}>
-      <DonutRing size={size} thickness={Math.round((size * 12) / 84)} parts={parts.map((p) => ({ value: p.value, stroke: p.color, label: p.label, text: ringLabel && p.share >= minRingShare ? ringLabel(p.value, p.share) : undefined }))}>
+      <DonutRing size={size} thickness={ringLabel ? Math.round(size * 0.22) : Math.round((size * 12) / 84)} parts={parts.map((p) => ({ value: p.value, stroke: p.color, label: p.label, text: ringLabel && p.share >= minRingShare ? ringLabel(p.value, p.share) : undefined }))}>
         {centre ?? <b className="text-[15px] font-semibold tabular-nums text-ink">{valueFormatter(total)}</b>}
       </DonutRing>
       <ul className="flex min-w-[12rem] flex-1 flex-col gap-1.5">

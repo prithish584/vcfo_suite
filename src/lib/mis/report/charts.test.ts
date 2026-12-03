@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barChart, colLetter, doughnutChart, lineChart, rangeRef, SWITCH_TYPES, switchCharts, tint, type SwitchSpec, type SwitchType } from './charts';
+import { barChart, colLetter, doughnutChart, lineChart, rangeRef, smallSlices, SWITCH_TYPES, switchCharts, tint, type SwitchSpec, type SwitchType } from './charts';
 
 const cats = { sheet: 'Data', col: 1, firstRow: 2, lastRow: 4 };
 const vals = { sheet: 'Data', col: 2, firstRow: 2, lastRow: 4 };
@@ -239,6 +239,28 @@ describe('chart XML', () => {
       // Share labels on slices stay a share.
       const [donut] = switchCharts(spec({ labelsFromCells: true }));
       expect(donut.xml).toContain('<c:numFmt formatCode="0.0%" sourceLinked="0"/>');
+    });
+
+    it('leaves the label off a slice under 5% of the slices drawn, whichever type is picked, and keeps every bar’s', () => {
+      // 4% of the slices drawn (EBITDA is below zero and not drawn, so it has no label either).
+      expect(smallSlices([96, 4, -10])).toEqual([1, 2]);
+      expect(smallSlices([95, 5])).toEqual([]);
+      expect(smallSlices([null, 0, 3])).toEqual([0, 1]);
+      const values = [[960000, 40000, -3149807]];
+      for (const chosen of ['Donut', 'Bar'] as const) {
+        const [donut, pie, bar] = switchCharts(spec({ chosen, values, sliceValues: values[0] }));
+        for (const xml of [donut.xml, pie.xml]) {
+          expect(xml).toContain('<c:dLbls><c:dLbl><c:idx val="1"/><c:delete val="1"/></c:dLbl><c:dLbl><c:idx val="2"/><c:delete val="1"/></c:dLbl><c:numFmt');
+          expect(xml).not.toContain('<c:idx val="0"/><c:delete');
+        }
+        expect(bar.xml).not.toContain('<c:delete val="1"/></c:dLbl>');
+      }
+      // A slice labelled with its own value (a margin) drops its own format for the deletion.
+      const [margin] = switchCharts(spec({ chosen: 'Donut', values, sliceValues: values[0], valueLabelsOnSlices: true }));
+      expect(margin.xml.match(/<c:dLbl>/g)).toHaveLength(2);
+      // Two rings carry no labels at all, so nothing is deleted.
+      const two = switchCharts(spec({ chosen: 'Donut', values: [values[0], values[0]], sliceValues: values[0], series: [spec().series[0], { name: 'YTD avg', valuesRef: perType(2) }] }))[0];
+      expect(two.xml).not.toContain('<c:delete val="1"/></c:dLbl>');
     });
   });
 });
