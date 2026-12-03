@@ -129,6 +129,47 @@ function placements(bytes: Uint8Array): Array<{ name: string; from: [number, num
   return out;
 }
 
+/**
+ * The Organisation sheet's profit walk (its fourth view): its heading and dropdown, and what the
+ * helper cells of a type read (their labels, or their figures, in row order).
+ */
+async function walkOf(s: MisSnapshot, opts: ReportOptions = {}) {
+  const { bytes, wb } = await build(s, opts);
+  const ws = wb.getWorksheet('Organisation')!;
+  const walk = viewsOf(ws)[3];
+  const t = absOf(walk.dropdown);
+  const reads = (type: string, labels: boolean) => {
+    const out: Array<{ row: number; value: ExcelJS.CellValue; result: unknown }> = [];
+    ws.eachRow((row) =>
+      row.eachCell((cell) => {
+        const f = isFormula(cell.value) ? cell.value.formula : '';
+        if (!f.startsWith(`IF(${t}="${type}",`) || f.endsWith('&"","")') !== labels) return;
+        const ref = /\$([A-Z]+)\$(\d+)/.exec(f.slice(`IF(${t}="${type}",`.length))!;
+        out.push({ row: Number(cell.row), value: ws.getCell(`${ref[1]}${ref[2]}`).value, result: shown(cell.value) });
+      }),
+    );
+    return out.sort((a, b) => a.row - b.row);
+  };
+  return { bytes, ws, walk, reads: (type: string, labels: boolean) => reads(type, labels).map((x) => x.value), cached: (type: string) => reads(type, false).map((x) => x.result) };
+}
+
+/** The chart part placed under `name` in the drawings, by following the drawing's relationship to it. */
+function chartNamed(bytes: Uint8Array, name: string): string {
+  const files = unzipSync(bytes);
+  const escaped = name.replace(/&/g, '&amp;');
+  for (const k of Object.keys(files).filter((f) => /^xl\/drawings\/drawing\d+\.xml$/.test(f))) {
+    const anchor = strFromU8(files[k])
+      .split('<xdr:twoCellAnchor')
+      .find((a) => a.includes(`name="${escaped}"`));
+    if (!anchor) continue;
+    const rid = /r:id="(rId\d+)"/.exec(anchor)![1];
+    const rels = strFromU8(files[k.replace('drawings/', 'drawings/_rels/') + '.rels']);
+    const target = new RegExp(`Id="${rid}"[^>]*Target="\\.\\./charts/(chart\\d+\\.xml)"`).exec(rels) ?? new RegExp(`Target="\\.\\./charts/(chart\\d+\\.xml)"[^>]*Id="${rid}"`).exec(rels);
+    return strFromU8(files[`xl/charts/${target![1]}`]);
+  }
+  throw new Error(`No chart named ${name}`);
+}
+
 const SHEETS = ['Organisation', 'Clients', 'Service lines'];
 
 /** A cell's address as the formulas write it, `$E$15`. */
@@ -309,25 +350,6 @@ describe('section sheets: switchable charts', () => {
   });
 
   it('draws how revenue and other income were used as the profit walk’s Donut and Pie, and leaves a loss out', async () => {
-    const walkOf = async (s: MisSnapshot) => {
-      const ws = (await build(s)).wb.getWorksheet('Organisation')!;
-      const walk = viewsOf(ws)[3];
-      const t = absOf(walk.dropdown);
-      /** What the helper cells of a type read: their labels, or their figures, in row order. */
-      const reads = (type: string, labels: boolean) => {
-        const out: Array<{ row: number; value: ExcelJS.CellValue }> = [];
-        ws.eachRow((row) =>
-          row.eachCell((cell) => {
-            const f = isFormula(cell.value) ? cell.value.formula : '';
-            if (!f.startsWith(`IF(${t}="${type}",`) || f.endsWith('&"","")') !== labels) return;
-            const ref = /\$([A-Z]+)\$(\d+)/.exec(f.slice(`IF(${t}="${type}",`.length))!;
-            out.push({ row: Number(cell.row), value: ws.getCell(`${ref[1]}${ref[2]}`).value });
-          }),
-        );
-        return out.sort((a, b) => a.row - b.row).map((x) => x.value);
-      };
-      return { ws, walk, reads };
-    };
     const { walk, reads } = await walkOf(snap());
     expect(walk.text.startsWith('Profit Contribution')).toBe(true);
     for (const type of ['Donut', 'Pie']) {
@@ -335,8 +357,8 @@ describe('section sheets: switchable charts', () => {
       // Direct costs, overheads, depreciation and interest, tax and PAT add up to revenue and other income.
       expect(reads(type, false)).toEqual([1300000, 600000, 60000, 650000, 1930000]);
     }
-    // Bar, Column, Line and Area keep the walk's own eight steps.
-    expect(reads('Bar', true)).toHaveLength(8);
+    // Bar, Column, Line and Area keep the walk's eight steps.
+    for (const type of ['Bar', 'Column', 'Line', 'Area']) expect(reads(type, true)).toEqual(['Revenue', 'Direct', 'Overheads', 'EBITDA', 'Other income', 'Dep + Int', 'Tax', 'PAT']);
 
     // At a loss PAT is below zero, and the heading's check reads the slices, so Donut and Pie say "positive items only".
     const lossy = await walkOf(loss());
@@ -344,6 +366,28 @@ describe('section sheets: switchable charts', () => {
     const [, c1, r1, , r2] = /COUNTIF\(\$([A-Z]+)\$(\d+):\$([A-Z]+)\$(\d+),"<0"\)/.exec(lossy.walk.formula)!;
     const checked = Array.from({ length: Number(r2) - Number(r1) + 1 }, (_, i) => lossy.ws.getCell(`${c1}${Number(r1) + i}`).value);
     expect(checked).toEqual([1300000, 600000, 60000, 0, -920000]);
+  });
+
+  it('draws the profit walk as the app does: Bar and Column of each step’s signed amount, Line and Area of the running figure', async () => {
+    const signed = [4500000, -1300000, -600000, 2600000, 40000, -60000, -650000, 1930000];
+    const running = [4500000, 3200000, 2600000, 2600000, 2640000, 2580000, 1930000, 1930000];
+    // Opened as a line (its natural type).
+    const asLine = await walkOf(snap());
+    expect(asLine.walk.dropdown.value).toBe('Line');
+    for (const type of ['Bar', 'Column']) expect(asLine.reads(type, false)).toEqual(signed);
+    for (const type of ['Line', 'Area']) expect(asLine.reads(type, false)).toEqual(running);
+    expect(asLine.cached('Line')).toEqual(running);
+    // Opened as bars: the same cells, and Bar caches the signed amounts, each in its own format, minus-safe.
+    const asBar = await walkOf(snap(), { charts: { org: 'bar' } });
+    expect(asBar.walk.dropdown.value).toBe('Bar');
+    for (const type of ['Bar', 'Column']) expect(asBar.reads(type, false)).toEqual(signed);
+    for (const type of ['Line', 'Area']) expect(asBar.reads(type, false)).toEqual(running);
+    expect(asBar.cached('Bar')).toEqual(signed);
+    // The negative bars (Direct, Overheads, Dep + Int, Tax) have their labels inside the bar, near zero.
+    const bar = chartNamed(asBar.bytes, 'Organisation · Profit Contribution · Bar');
+    const inside = [...bar.matchAll(/<c:dLbl><c:idx val="(\d+)"\/>((?:(?!<\/c:dLbl>).)*)<\/c:dLbl>/g)].filter((x) => x[2].includes('<c:dLblPos val="inBase"/>')).map((x) => Number(x[1]));
+    expect(inside).toEqual([1, 2, 5, 6]);
+    expect(bar).toContain('<c:pt idx="1"><c:v>-1300000</c:v></c:pt>');
   });
 
   it('says in the heading what a picked type leaves out: items below zero for Donut and Pie, the YTD average for Pie on Monthly vs YTD', async () => {

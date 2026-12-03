@@ -334,6 +334,8 @@ type SheetLegend = { col: number; firstRow: number; lastRow: number };
 
 /** The slices a view's Donut and Pie draw instead of its own points (the profit walk: how revenue and other income were used). */
 type SheetSlices = Array<{ label: string; value: number; tone: number }>;
+/** The bars a view's Bar and Column draw instead of its own points (the profit walk: each step's own signed amount). */
+type SheetBars = Array<{ label: string; value: number }>;
 
 /**
  * Writes a view's chart figures into three hidden columns of its section sheet, starting at `col`
@@ -343,7 +345,8 @@ type SheetSlices = Array<{ label: string; value: number; tone: number }>;
  * every item (a donut's own figures leave out what is not above zero; its Donut and Pie layers drop
  * those by formula instead). The paired Monthly vs YTD view has two series: the month and the YTD
  * average, of which Pie draws the month only. `sw.slices`, when given, are what Donut and Pie draw
- * instead of the view's points; they are written into two hidden columns before the helpers.
+ * instead of the view's points, and `sw.bars` what Bar and Column draw; each is written into two
+ * hidden columns before the helpers.
  *
  * It also writes the cell legend beside the Donut and Pie layers (owner, 3 Dec 2026: the slices show
  * only their share, so the names and figures sit in cells): each slice's name in its colour and its
@@ -357,7 +360,7 @@ function sectionSheetChart(
   m: SectionModel,
   src: SectionModel,
   col: number,
-  sw: { typeCell: string; chosen: SwitchType; helperCol: number; legend: SheetLegend; slices?: SheetSlices | null },
+  sw: { typeCell: string; chosen: SwitchType; helperCol: number; legend: SheetLegend; slices?: SheetSlices | null; bars?: SheetBars | null },
 ): SheetChart | null {
   const c = src.chart;
   const title = chartTitleOf(m);
@@ -420,6 +423,27 @@ function sectionSheetChart(
   }
   const roundSource: RoundSource | undefined =
     slices === own ? undefined : { labelCells: slices.labelCells, valueCells: [slices.valueCells], cached: { labels: slices.labels, values: [slices.values] }, formats: [slices.values.map(fmtOf)] };
+  // The bars Bar and Column draw, signed, when they are not the view's own points (written here).
+  let bars: { labels: string[]; values: number[]; labelCells: string[]; valueCells: string[] } | null = null;
+  if (sw.bars?.length) {
+    const given = sw.bars;
+    sh.getCell(2, at).value = 'Each step';
+    sh.getCell(2, at + 1).value = 'Amount';
+    given.forEach((x, i) => {
+      sh.getCell(3 + i, at).value = x.label;
+      sh.getCell(3 + i, at + 1).value = paise(x.value);
+    });
+    bars = {
+      labels: given.map((x) => x.label),
+      values: given.map((x) => paise(x.value)),
+      labelCells: given.map((_, i) => absRef(3 + i, at)),
+      valueCells: given.map((_, i) => absRef(3 + i, at + 1)),
+    };
+    at += 2;
+  }
+  const barSource: RoundSource | undefined = bars
+    ? { labelCells: bars.labelCells, valueCells: [bars.valueCells], cached: { labels: bars.labels, values: [bars.values] }, formats: [bars.values.map(fmtOf)] }
+    : undefined;
   const helpers = writeSwitchHelpers(sh, {
     sheet,
     typeCell: t,
@@ -431,18 +455,22 @@ function sectionSheetChart(
     // Each point keeps its own format, so a negative amount's label shows its minus sign.
     formats: values.map((vs) => vs.map(fmtOf)),
     roundSource,
+    barSource,
   });
   const roundPicked = sw.chosen === 'Donut' || sw.chosen === 'Pie';
+  const barPicked = sw.chosen === 'Bar' || sw.chosen === 'Column';
+  // The figures Bar and Column label: the bar source's signed amounts when there is one.
+  const barValues = bars ? [bars.values] : values;
   const layers = switchCharts({
     chosen: sw.chosen,
     categoriesRef: helpers.categoriesRef,
-    categories: labels,
-    values: switchedValues(sw.chosen, roundSource && roundPicked ? [slices.values] : values),
+    categories: bars && barPicked ? bars.labels : labels,
+    values: switchedValues(sw.chosen, roundSource && roundPicked ? [slices.values] : bars && barPicked ? barValues : values),
     series: series.map((x, k) => ({ ...x, valuesRef: helpers.valuesRef[k] })),
     pointColors,
     numFmt: margin ? MARGIN_FMT : moneyFormat(0),
     labelsFromCells: true,
-    negativePoints: values.map((vs) => vs.flatMap((v, i) => (v < 0 ? [i] : []))),
+    negativePoints: barValues.map((vs) => vs.flatMap((v, i) => (v < 0 ? [i] : []))),
     ...(roundSource ? { roundCategories: slices.labels, roundPointColors: slices.colours } : {}),
     valueLabelsOnSlices: margin,
     topDown: true,
@@ -1023,7 +1051,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         // Each label keeps its own format: a margin, or the one `moneyFormat` gives its amount's size and sign.
         formats: series.map((xs) => xs.map((x) => (p.margin ? MARGIN_FMT : moneyFormat(x)))),
         roundSource,
-        ...(barSource ? { barSource } : {}),
+        barSource,
       });
       col += helpers.width;
       const roundPicked = type === 'Donut' || type === 'Pie';
@@ -1266,23 +1294,27 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       // not above zero, so its chart plots the same view's bar figures, which keep every item.
       const typeCol = m.head.length + 2;
       const type = switchTypeOf(m);
-      const src = m.chart.kind === 'donut' ? sectionModel(s, key, o.key, 'bar') : m;
+      // The profit walk draws as the app does: a line (and area) of the running figure, and bars (and
+      // columns) of each step's own signed amount, whichever type the export was asked for.
+      const walk = key === 'org' && o.key === 'contribution';
+      const src = walk ? sectionModel(s, key, o.key, 'line') : m.chart.kind === 'donut' ? sectionModel(s, key, o.key, 'bar') : m;
+      const steps = walk && src.chart.kind === 'line' ? src.chart.steps : null;
+      const bars = steps ? steps.map((st) => ({ label: st.label, value: st.value })) : null;
       // The cell legend sits in the chart's last two columns, beside the narrower Donut and Pie.
       const legend = { col: m.head.length + SHEET_CHART_COLS - 1, firstRow: top + 1, lastRow: top + span - 1 };
       // The profit walk's running figures make no sense as slices: its Donut and Pie show how revenue
       // and other income were used instead (a loss leaves PAT out, and the heading says so).
       const pnl = orgPnl(s.statement);
-      const slices =
-        key === 'org' && o.key === 'contribution'
-          ? [
-              { label: 'Direct costs', value: pnl.direct, tone: 3 },
-              { label: 'Overheads', value: pnl.overheads, tone: 1 },
-              { label: 'Depreciation + Interest', value: pnl.depInt, tone: 2 },
-              { label: 'Tax', value: pnl.tax, tone: 4 },
-              { label: 'PAT', value: pnl.pat, tone: 0 },
-            ]
-          : null;
-      const chart = sectionSheetChart(sh, name, m, src, SHEET_DATA + v * 3, { typeCell: absRef(top, typeCol), chosen: type, helperCol, legend, slices });
+      const slices = walk
+        ? [
+            { label: 'Direct costs', value: pnl.direct, tone: 3 },
+            { label: 'Overheads', value: pnl.overheads, tone: 1 },
+            { label: 'Depreciation + Interest', value: pnl.depInt, tone: 2 },
+            { label: 'Tax', value: pnl.tax, tone: 4 },
+            { label: 'PAT', value: pnl.pat, tone: 0 },
+          ]
+        : null;
+      const chart = sectionSheetChart(sh, name, m, src, SHEET_DATA + v * 3, { typeCell: absRef(top, typeCol), chosen: type, helperCol, legend, slices, bars });
       if (chart) {
         helperCol += chart.width;
         const label = sh.getCell(top, typeCol - 1);

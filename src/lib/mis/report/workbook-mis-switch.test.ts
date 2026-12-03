@@ -237,6 +237,12 @@ describe('MIS sheet: switchable charts', () => {
     const barCol = /^[A-Z]+/.exec(bar)![0];
     // (exceljs reads the format back without its backslashes.)
     expect(ws.getCell(`${barCol}${barRow + 1}`).numFmt).toBe('##,##,##0.00');
+    // The walk's Bar draws each step's own signed amount (Direct costs take 13,00,000 away), while its
+    // Line and Area draw the running total.
+    expect(formulaOf(ws, `${barCol}${barRow + 1}`).result).toBe(-1300000);
+    const lineCol = /^[A-Z]+/.exec(valuesOf(layers.find((l) => l.name === 'Organisation level · Profit Contribution · Line')!.xml))![0];
+    const lineGate = /,(\$[A-Z]+\$\d+),NA/.exec(formulaOf(ws, `${lineCol}${barRow + 1}`).formula)![1].replace(/\$/g, '');
+    expect(formulaOf(ws, lineGate).result).toBe(3200000);
     // Monthly vs YTD's Pie draws the month only: its second series' helpers are #N/A whatever is picked.
     const pie = layers.find((l) => l.name === 'Organisation level · Monthly vs YTD · Pie')!;
     expect(pie.xml.match(/<c:ser>/g)).toHaveLength(1);
