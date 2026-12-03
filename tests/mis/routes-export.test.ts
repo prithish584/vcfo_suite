@@ -30,8 +30,9 @@ beforeEach(() => {
 
 describe('GET /api/mis/books/:id/export', () => {
   it('passes each section chart type to the files', async () => {
-    await route.GET(new Request('http://x/api/mis/books/b1/export?kind=pdf&version=v1&views=org:cost&charts=org:bar,lines:line'), params);
-    expect(pdf).toHaveBeenCalledWith(snapshot, { views: { org: 'cost', clients: 'cost', lines: 'revenue' }, charts: { org: 'bar', lines: 'line' }, versionSeq: 3 });
+    await route.GET(new Request('http://x/api/mis/books/b1/export?kind=pdf&version=v1&views=org:contribution&charts=org:bar,lines:line'), params);
+    // Sections left out of `views` keep the default, the three cost views.
+    expect(pdf).toHaveBeenCalledWith(snapshot, { views: { org: 'contribution', clients: 'cost', lines: 'cost' }, charts: { org: 'bar', lines: 'line' }, versionSeq: 3 });
   });
 
   it('kind=pdf answers a PDF attachment drawn with the views, without reading the draft', async () => {
@@ -44,9 +45,9 @@ describe('GET /api/mis/books/:id/export', () => {
   });
 
   it('kind=report passes the views to the Excel report', async () => {
-    const res = await route.GET(new Request('http://x/api/mis/books/b1/export?kind=report&version=v1&views=org:cost'), params);
+    const res = await route.GET(new Request('http://x/api/mis/books/b1/export?kind=report&version=v1&views=org:composition'), params);
     expect(res.headers.get('Content-Type')).toContain('spreadsheetml');
-    expect(workbook).toHaveBeenCalledWith(snapshot, expect.objectContaining({ splits: null, views: { org: 'cost', clients: 'cost', lines: 'revenue' } }));
+    expect(workbook).toHaveBeenCalledWith(snapshot, expect.objectContaining({ splits: null, views: { org: 'composition', clients: 'cost', lines: 'cost' } }));
   });
 
   it('a version of another book is 404', async () => {

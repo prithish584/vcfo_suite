@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildMisEmail, misEmailLinks, misEmailSubject, misEmailTitle, misHeadline } from './email';
 import type { MisSnapshot } from './model';
-import { DEFAULT_VIEWS } from './views';
 
 /** The monthly email (design A, headline card): title, headline, three tiles, up to two decisions, buttons. */
 
@@ -32,7 +31,8 @@ const snap = {
     { category: 'margin', flag: 'info', text: 'Consulting margin held steady.' },
   ],
 } as unknown as MisSnapshot;
-const links = misEmailLinks('tok_123456789012345678', DEFAULT_VIEWS, { org: 'bar' }, 'https://app.example');
+// The sender chose views other than the defaults (the three cost views), so the links must carry them.
+const links = misEmailLinks('tok_123456789012345678', { org: 'composition', clients: 'cost', lines: 'revenue' }, { org: 'bar' }, 'https://app.example');
 
 describe('misEmailSubject', () => {
   it('names the firm, the month and the EBITDA', () => {

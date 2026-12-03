@@ -90,7 +90,7 @@ describe('send route', () => {
         versionId: VERSION,
         to: [{ email: ' Founder@Acme.example ', name: 'Asha Rao' }],
         cc: [{ email: 'founder@acme.example' }, { email: 'cfo@acme.example' }],
-        views: 'org:cost',
+        views: 'org:composition',
         charts: 'org:bar',
       }),
       params,
@@ -107,13 +107,13 @@ describe('send route', () => {
     expect(outlook.sendMailViaOutlook).not.toHaveBeenCalled();
     expect(report.misReportPdf).not.toHaveBeenCalled();
     await afterQueue[0]();
-    expect(report.misReportPdf).toHaveBeenCalledWith(snapshot, { views: { org: 'cost', clients: 'cost', lines: 'revenue' }, charts: { org: 'bar' }, versionSeq: 3 });
+    expect(report.misReportPdf).toHaveBeenCalledWith(snapshot, { views: { org: 'composition', clients: 'cost', lines: 'cost' }, charts: { org: 'bar' }, versionSeq: 3 });
     const mail = outlook.sendMailViaOutlook.mock.calls[0][1];
     expect(mail).toMatchObject({ to: ['founder@acme.example'], cc: ['cfo@acme.example'], subject: 'Acme | MIS April 2026 | EBITDA ₹250' });
     expect(mail.html).toContain('Open the full MIS');
     expect(mail.html).not.toContain('cid:');
     expect(mail.html).toContain(`/mis/s/${TOKEN}"`);
-    expect(mail.html).toContain(`/api/public/mis/${TOKEN}/export?kind=pdf&amp;views=org%3Acost`);
+    expect(mail.html).toContain(`/api/public/mis/${TOKEN}/export?kind=pdf&amp;views=org%3Acomposition%2Cclients%3Acost%2Clines%3Acost`);
     expect(mail.attachments).toEqual([
       { name: 'MIS Report Acme Apr-26.pdf', contentType: 'application/pdf', contentBase64: Buffer.from([37, 80, 68, 70]).toString('base64') },
       expect.objectContaining({ name: 'MIS Report Acme Apr-26.xlsx', contentBase64: expect.any(String) }),

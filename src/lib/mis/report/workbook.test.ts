@@ -247,7 +247,8 @@ describe('misReportWorkbook', () => {
   it('keeps every amount exact: text as the app shows it on the MIS sheet, numbers on the section sheets', async () => {
     const s = snap();
     const exactSnap = snap({ statement: { ...s.statement, revenue: 4526384.37, ebitda: 2626384.37, pat: -12345.67 }, kpis: { ...s.kpis, revenue: 4526384.37 } });
-    const wb = await open(await misReportWorkbook(exactSnap));
+    // P&L Composition (not the default Cost Structure) is the Organisation view with a PAT row.
+    const wb = await open(await misReportWorkbook(exactSnap, { views: { org: 'composition', clients: 'cost', lines: 'cost' } }));
     const ws = wb.getWorksheet('MIS')!;
     expect(ws.getCell('C8').value).toBe('₹45,26,384.37');
     const pat = rowShowing(ws, 'C', 'PAT', 33);

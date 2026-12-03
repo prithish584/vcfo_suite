@@ -287,8 +287,28 @@ describe('YTD and views', () => {
 
   it('carries the views and chart types to the export route', () => {
     expect(parseCharts('org:bar,clients:pie,lines:line')).toEqual({ org: 'bar', lines: 'line' });
-    expect(exportQuery(DEFAULT_VIEWS, { org: 'bar' })).toBe('views=org%3Acomposition%2Cclients%3Acost%2Clines%3Arevenue&charts=org%3Abar');
-    expect(exportQuery(DEFAULT_VIEWS, {})).toBe('views=org%3Acomposition%2Cclients%3Acost%2Clines%3Arevenue');
+    expect(exportQuery(DEFAULT_VIEWS, { org: 'bar' })).toBe('views=org%3Acost%2Cclients%3Acost%2Clines%3Acost&charts=org%3Abar');
+    expect(exportQuery(DEFAULT_VIEWS, {})).toBe('views=org%3Acost%2Cclients%3Acost%2Clines%3Acost');
+    expect(exportQuery({ org: 'composition', clients: 'ebitda', lines: 'revenue' }, {})).toBe('views=org%3Acomposition%2Cclients%3Aebitda%2Clines%3Arevenue');
+  });
+
+  it('opens on the three cost views, whose Total cost rows show the same amount', () => {
+    expect(DEFAULT_VIEWS).toEqual({ org: 'cost', clients: 'cost', lines: 'cost' });
+    const [org, cli, line] = sectionViews(snap, DEFAULT_VIEWS, {});
+    expect([org.viewLabel, cli.viewLabel, line.viewLabel]).toEqual(['Cost Structure', 'Cost by Client', 'Cost by Service Line']);
+    const total = (m: SectionModel, col: number) => {
+      const row = m.rows.at(-1)!;
+      expect(row.kind).toBe('total');
+      expect(String(row.cells[0].value)).toMatch(/^Total costs?$/);
+      return row.cells[col].value;
+    };
+    // This month: Cost Structure's month column, Cost by Client's and Cost by Service Line's.
+    const firm = statement.direct + statement.directOverheads + statement.corporateOverheads;
+    expect([total(org, 2), total(cli, 2), total(line, 1)]).toEqual([firm, firm, firm]);
+    expect(firm).toBe(statement.revenue - statement.ebitda);
+    // The year to date agrees too.
+    const firmYtd = ytd.pnl.direct + ytd.pnl.overheads;
+    expect([total(org, 4), total(cli, 3), total(line, 3)]).toEqual([firmYtd, firmYtd, firmYtd]);
   });
 });
 

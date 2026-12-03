@@ -48,10 +48,14 @@ export const VIEW_OPTIONS: {
   ],
 };
 
+/**
+ * The three cost views open by default (owner, 3 Dec 2026): Cost Structure, Cost by Client and Cost
+ * by Service Line all end with the same Total cost, so the three totals can be compared at a glance.
+ */
 export const DEFAULT_VIEWS: MisViews = {
-  org: 'composition',
+  org: 'cost',
   clients: 'cost',
-  lines: 'revenue',
+  lines: 'cost',
 };
 
 export function isSectionKey(v: string | null | undefined): v is MisSectionKey {
