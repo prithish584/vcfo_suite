@@ -219,3 +219,21 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
 - **Salary check.** entomo gross now includes the EOR pay, because the salary ledgers pay EOR staff too. The check passes when the ledgers match all pay, or all pay without the consultants (consultants booked in Consultancy Charges).
 - **Other overheads.** In EBITDA by Client and Client Profitability %, every cost that is not a client's own staff cost is "Other overheads": not related to any specific client, and allocated over the clients in proportion to revenue (a client's share = total other overheads × its revenue ÷ total client revenue). This replaces option B's single "Costs and overheads not charged to clients" row; the rule lives in `otherOverheads` and `clientEbitdaTable` in `src/lib/mis/section-views.ts`, and the note under both tables says it in words. Client EBITDA = revenue − staff cost − its share; the column still adds up to the firm's EBITDA. When no client has revenue the pool keeps its own row.
 - **Zoho Books trial balance** (owner, 3 Dec 2026; not yet committed). `src/lib/mis/tb/parse-zoho-tb.ts` reads Zoho's Trial Balance export (title "… From dd/mm/yyyy To dd/mm/yyyy", headings Account | Account Code | Net Debit | Net Credit, groups Assets … Expense, "Total for …" rows). `stageTbUpload` tries Tally first, then Zoho; the upload's `stats.source` is `zoho`. Group and "Total for" rows are skipped; a parent account keeps its own amount. The figures are the period's net movement (HSBC BANK shows a net credit), so month amount = Net Debit − Net Credit and the closing is taken as that movement: Cash & Bank then shows the month's movement, and the upload carries that warning. Checked on the firm's real October 2026 file: 85 accounts, Debit = Credit = 15,29,69,241.09 as Zoho prints it. `looksLikeZohoTrialBalance` now loads the workbook through a Buffer (it always answered false before) and only names a Zoho file this reader could not read.
+
+## Demo books and the trial look (3 Dec 2026)
+
+- `scripts/seed-mis-demo-books.ts` creates three demo books with invented figures (Demo Northwind
+  Advisory, Demo Bluewave Technologies, Demo Crestline Logistics), April to November 2026, through the
+  same stage, apply and publish code the app uses. Run it with
+  `node --conditions=react-server --import tsx scripts/seed-mis-demo-books.ts`; add `--remove` to delete
+  the three books again (by name; no other book is touched). The logins come from `DEMO_ADMIN_EMAIL`,
+  `DEMO_MANAGER_EMAIL` and `DEMO_LEAD_EMAIL` (defaults: the `@vcfo.local` seed users).
+- Two book settings drive the owner's trial changes, so they show on the demo books only:
+  `settings.dashboardStyle = 'sbc'` (branded dashboard: icon KPI tiles, navy banners, SBC chart
+  palette, CFO notes strip; in the PDF: donuts only, packed legends, equal columns, calmer colours,
+  firmer boxes, tables as wide as their content, a two-view section stacked at full width) and
+  `settings.hiddenViews` (views left out of every menu, the PDF and the Excel, e.g.
+  `{ org: ['contribution', 'cost'] }`). Both are copied onto the snapshot when a month is drafted or
+  published, so a published version keeps the look it was published with.
+- The PDF passes the calm look down as a prop, not React context: Next.js loads `pdf.tsx` as server
+  code, and `createContext` there breaks the build for every page.

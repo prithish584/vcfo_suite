@@ -14,6 +14,7 @@ import { DataCards } from '../uploads/DataCards';
 import { CfoNotesCard } from './CfoNotesCard';
 import { ChecksPanel } from './ChecksPanel';
 import { OhAllocCard } from './OhAllocCard';
+import { SBC_CHART_VARS, SbcKpiStrip, SbcNotesStrip } from './SbcStyle';
 import { SectionPanel } from './SectionPanel';
 
 /**
@@ -83,9 +84,10 @@ export function DashboardView({ snapshot, expandHref }: { snapshot: MisSnapshot;
     lines: sectionModel(snapshot, 'lines', views.lines, charts.lines),
   };
   const padTo = alignedRowCount(Object.values(models));
+  const sbc = snapshot.dashboardStyle === 'sbc';
   return (
-    <div className="flex flex-col gap-2">
-      <KpiStrip snapshot={snapshot} />
+    <div className={cn('flex flex-col', sbc ? 'gap-3' : 'gap-2')} style={sbc ? SBC_CHART_VARS : undefined}>
+      {sbc ? <SbcKpiStrip snapshot={snapshot} /> : <KpiStrip snapshot={snapshot} />}
       <div className="grid gap-3 xl:grid-cols-3 xl:gap-y-0">
         <SectionPanel
           model={models.org}
@@ -96,6 +98,7 @@ export function DashboardView({ snapshot, expandHref }: { snapshot: MisSnapshot;
           expandHref={expandHref?.('org', views.org)}
           aligned
           padTo={padTo}
+          sbc={sbc}
         />
         <SectionPanel
           model={models.clients}
@@ -106,6 +109,7 @@ export function DashboardView({ snapshot, expandHref }: { snapshot: MisSnapshot;
           expandHref={expandHref?.('clients', views.clients)}
           aligned
           padTo={padTo}
+          sbc={sbc}
         />
         <SectionPanel
           model={models.lines}
@@ -116,8 +120,10 @@ export function DashboardView({ snapshot, expandHref }: { snapshot: MisSnapshot;
           expandHref={expandHref?.('lines', views.lines)}
           aligned
           padTo={padTo}
+          sbc={sbc}
         />
       </div>
+      {sbc ? <SbcNotesStrip snapshot={snapshot} /> : null}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { compactTable, padToTotals, type SectionModel, type TableCell, type Tabl
 import { chartKindsFor, type MisChartKind, type MisSectionKey, type MisViews } from '@/lib/mis/views';
 import { cn } from '@/lib/utils';
 import { exact, hours, pct } from '../format';
+import { SBC, SbcBanner } from './SbcStyle';
 import { ChartTypeSelect, SectionChart, ViewSelect } from './SectionChart';
 
 /**
@@ -56,7 +57,7 @@ const closing = (r: Shown) => r.kind === 'total' || r.kind === 'subtotal';
  * (`padToTotals`); the blank rows show only from 1280px, where the three sections sit side by side,
  * so stacked sections end at their totals.
  */
-export function SectionTable({ model, all = false, fullHref, padTo }: { model: SectionModel; all?: boolean; fullHref?: string; padTo?: number }) {
+export function SectionTable({ model, all = false, fullHref, padTo, sbc = false }: { model: SectionModel; all?: boolean; fullHref?: string; padTo?: number; sbc?: boolean }) {
   const { head, rows, cut } = all ? { head: model.head, rows: model.rows, cut: false } : compactTable(model);
   const shown: Shown[] = !all && padTo ? padToTotals<Shown>(rows, padTo, closing, PAD) : rows;
   // One line per row on the dashboard from 1280px, so the three tables keep one row height.
@@ -73,7 +74,7 @@ export function SectionTable({ model, all = false, fullHref, padTo }: { model: S
     ) : (
       <tr
         key={`${i}-${String(r.cells[0]?.value)}`}
-        className={cn(r.kind === 'total' && 'bg-highlight-soft font-semibold', r.kind === 'subtotal' && 'bg-surface-sunken/70 font-semibold', r.kind === 'rest' && 'text-ink-2')}
+        className={cn(r.kind === 'total' && (sbc ? SBC.totalRow : 'bg-highlight-soft font-semibold'), r.kind === 'subtotal' && (sbc ? SBC.subtotalRow : 'bg-surface-sunken/70 font-semibold'), r.kind === 'rest' && 'text-ink-2')}
       >
         {r.cells.map((c, j) => {
           const negative = typeof c.value === 'number' && c.value < 0 && c.format !== 'text';
@@ -101,7 +102,7 @@ export function SectionTable({ model, all = false, fullHref, padTo }: { model: S
       <div className="overflow-x-auto">
         <table className="w-full text-[12px]">
           <thead>
-            <tr className="border-b border-line text-[11px] uppercase leading-tight tracking-[0.04em] text-ink-muted">
+            <tr className={cn('border-b border-line text-[11px] leading-tight tracking-[0.04em]', sbc ? cn(SBC.head, 'normal-case') : 'uppercase text-ink-muted')}>
               {head.map((h, i) => (
                 // From 1280px every heading is two lines high, so a heading that wraps does not push one table's rows below the others'.
                 <th key={h} className={cn('py-2 font-semibold first:pl-4 last:pr-4', all ? 'px-2.5' : 'px-1.5', oneLine && 'xl:h-[2.75rem] xl:max-h-[2.75rem] xl:align-bottom', i ? 'text-right' : 'text-left')}>
@@ -168,6 +169,7 @@ export function SectionPanel<K extends MisSectionKey>({
   aligned = false,
   padTo,
   extra,
+  sbc = false,
 }: {
   model: SectionModel;
   section: K;
@@ -182,44 +184,67 @@ export function SectionPanel<K extends MisSectionKey>({
   /** The dashboard: the number of rows every table is padded to, so the totals line up. */
   padTo?: number;
   extra?: ReactNode;
+  /** The branded SBC look (MisSettings.dashboardStyle): a navy banner over the panel, navy table headings. */
+  sbc?: boolean;
 }) {
   const kinds = chartKindsFor(section, view);
   const chart = (
     <div className="border-b border-line-soft px-4 py-3">
-      <h4 className="mb-2 text-[12px] font-semibold text-ink-2">{model.chartTitle}</h4>
-      <SectionChart chart={model.chart} large={large} compact={!large} />
+      {/* The trial look drops the line above the chart; the section banner and the view menu already name it. */}
+      {sbc ? null : <h4 className="mb-2 text-[12px] font-semibold text-ink-2">{model.chartTitle}</h4>}
+      <SectionChart chart={model.chart} large={large} compact={!large} bare={sbc} />
     </div>
   );
   const table = (
     <>
       <h4 className="px-4 pb-1 pt-2.5 text-[13px] font-semibold text-ink">{model.tableTitle}</h4>
-      <SectionTable model={model} all={large} fullHref={expandHref} padTo={padTo} />
+      <SectionTable model={model} all={large} fullHref={expandHref} padTo={padTo} sbc={sbc} />
       {model.note ? <SectionNote note={model.note} /> : <span />}
     </>
   );
+  const controls = (
+    // One row: view, type and Expand; it wraps only when the panel is narrower than a third of a 1440px screen.
+    <span className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 xl:flex-nowrap">
+      <ViewSelect section={section} value={model.view as typeof view} onChange={onView} label={model.title} compact options={model.viewMenu} />
+      <ChartTypeSelect kinds={kinds} value={model.chartKind ?? kinds[0]} onChange={onChart} label={model.title} compact />
+      {expandHref ? (
+        <a
+          href={expandHref}
+          target="_blank"
+          rel="noopener"
+          className="inline-flex h-control-sm shrink-0 items-center gap-1 rounded-md border border-line px-2 text-[12px] font-medium text-ink-2 hover:bg-surface-sunken"
+          title="Open this view in a new tab"
+        >
+          <span aria-hidden>⤢</span> Expand
+        </a>
+      ) : null}
+      {extra}
+    </span>
+  );
+  if (sbc && !large) {
+    // Same five row tracks as the standard panel (heading, chart, table title, table, note), so the three panels still line up.
+    return (
+      <section className={cn('flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface-raised shadow-sm', aligned && 'xl:row-span-5 xl:grid xl:grid-rows-subgrid')}>
+        <div>
+          <SbcBanner section={section} />
+          <div className="flex justify-center px-3 py-2">{controls}</div>
+        </div>
+        {model.empty ? (
+          <p className="px-4 py-6 text-[13px] text-ink-muted xl:row-span-4">{model.empty}</p>
+        ) : (
+          <>
+            {chart}
+            {table}
+          </>
+        )}
+      </section>
+    );
+  }
   return (
     <DashSection
       title={model.title}
       meta={model.viewLabel}
-      right={
-        // One row: view, type and Expand; it wraps only when the panel is narrower than a third of a 1440px screen.
-        <span className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 xl:flex-nowrap">
-          <ViewSelect section={section} value={view} onChange={onView} label={model.title} compact />
-          <ChartTypeSelect kinds={kinds} value={model.chartKind ?? kinds[0]} onChange={onChart} label={model.title} compact />
-          {expandHref ? (
-            <a
-              href={expandHref}
-              target="_blank"
-              rel="noopener"
-              className="inline-flex h-control-sm shrink-0 items-center gap-1 rounded-md border border-line px-2 text-[12px] font-medium text-ink-2 hover:bg-surface-sunken"
-              title="Open this view in a new tab"
-            >
-              <span aria-hidden>⤢</span> Expand
-            </a>
-          ) : null}
-          {extra}
-        </span>
-      }
+      right={controls}
       className={cn('flex h-full flex-col', aligned && 'xl:row-span-5 xl:grid xl:grid-rows-subgrid')}
       bodyClassName={aligned ? 'xl:row-span-4 xl:grid xl:grid-rows-subgrid' : undefined}
       flush

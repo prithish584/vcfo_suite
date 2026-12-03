@@ -250,6 +250,10 @@ export type MisSnapshot = {
    * published before it existed; the YTD columns then show a dash.
    */
   ytd?: MisYtd | null;
+  /** The book's hidden views when this month was put together (MisSettings.hiddenViews); absent = none. */
+  hiddenViews?: MisSettings['hiddenViews'];
+  /** The book's dashboard look when this month was put together (MisSettings.dashboardStyle). */
+  dashboardStyle?: MisSettings['dashboardStyle'];
 };
 
 /** The organisation's P&L headlines (src/lib/mis/sections.ts, `orgPnl`). */
@@ -296,6 +300,13 @@ export type MisSettings = {
    * drops out of the firm's discovered list.
    */
   zohoBooks?: { orgId: string; name: string };
+  /**
+   * Views this book leaves out of every section menu, the PDF and the Excel (owner, 3 Dec 2026: the
+   * trial changes are tried on the demo books first), e.g. `{ org: ['contribution'] }`.
+   */
+  hiddenViews?: Partial<Record<'org' | 'clients' | 'lines', string[]>>;
+  /** The dashboard's look: 'sbc' is the branded trial style (owner, 3 Dec 2026, demo books only); absent = the standard look. */
+  dashboardStyle?: 'sbc';
 };
 
 export type EmailRecipient = { email: string; name?: string };

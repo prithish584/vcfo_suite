@@ -27,7 +27,8 @@ const misColour = (tone: number) => CHART_DATA[MIS_SLOTS[tone % MIS_SLOTS.length
 const share1 = (_value: number, share: number) => `${(share * 100).toFixed(1)}%`;
 
 /** `compact` (the dashboard): the donut legend shows label and share only, so names are not cut short; the table has the amounts. */
-export function SectionChart({ chart, large = false, compact = false, money = exact }: { chart: ViewChart; large?: boolean; compact?: boolean; money?: (n: number) => string }) {
+/** `bare` (the branded trial look, demo books): the donut's centre shows the amount only, without its caption. */
+export function SectionChart({ chart, large = false, compact = false, money = exact, bare = false }: { chart: ViewChart; large?: boolean; compact?: boolean; money?: (n: number) => string; bare?: boolean }) {
   if (chart.kind === 'line') {
     const fmt = chart.format === 'pct' ? (v: number) => pct(v, 2) : money;
     return chart.plain ? (
@@ -59,7 +60,7 @@ export function SectionChart({ chart, large = false, compact = false, money = ex
         size={large ? 220 : 152}
         centre={
           <span className="flex flex-col items-center px-2 text-center">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-ink-muted">{chart.centreLabel}</span>
+            {bare ? null : <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-ink-muted">{chart.centreLabel}</span>}
             <b className="text-[12px] font-semibold tabular-nums text-ink">{fmt(chart.centre)}</b>
           </span>
         }
@@ -162,11 +163,11 @@ const FULL_SELECT = (width: string) => INPUT.replace('w-full', width).replace('h
 const COMPACT_SELECT = 'h-full min-w-0 max-w-full cursor-pointer rounded-md border-0 bg-transparent pl-1.5 pr-1 text-[12.5px] font-medium text-ink outline-none disabled:cursor-default disabled:opacity-100';
 
 /** The section's "Chart view" menu: the section's four views. */
-export function ViewSelect<K extends MisSectionKey>({ section, value, onChange, label, compact }: { section: K; value: MisViews[K]; onChange: (view: MisViews[K]) => void; label: string; compact?: boolean }) {
+export function ViewSelect<K extends MisSectionKey>({ section, value, onChange, label, compact, options }: { section: K; value: MisViews[K]; onChange: (view: MisViews[K]) => void; label: string; compact?: boolean; options?: Array<{ key: string; label: string }> }) {
   return (
     <MenuBox label="Chart view" short="View" compact={compact}>
       <select aria-label={`Chart view for ${label}`} className={compact ? COMPACT_SELECT : FULL_SELECT('w-48')} value={value} onChange={(e) => onChange(e.target.value as MisViews[K])}>
-        {(VIEW_OPTIONS[section] as Array<{ key: MisViews[K]; label: string }>).map((o) => (
+        {((options ?? VIEW_OPTIONS[section]) as Array<{ key: MisViews[K]; label: string }>).map((o) => (
           <option key={o.key} value={o.key}>
             {o.label}
           </option>

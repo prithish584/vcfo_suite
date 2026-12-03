@@ -5,7 +5,7 @@ import { exact, hours, monthLabel, monthLong, pct } from '../format';
 import { paise, type MisSnapshot, type SalarySplit } from '../model';
 import { padToTotals, sectionModel, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
 import { orgPnl } from '../sections';
-import { DEFAULT_VIEWS, SECTION_KEYS, SECTION_TITLES, VIEW_OPTIONS, type MisCharts, type MisSectionKey, type MisViews } from '../views';
+import { DEFAULT_VIEWS, SECTION_KEYS, SECTION_TITLES, VIEW_OPTIONS, visibleViewOptions, type MisCharts, type MisSectionKey, type MisViews } from '../views';
 import { salariesTable } from '../xlsx';
 import { REPORT, REPORT_SERIES, seriesColour } from './brand';
 import { resolveCalc } from './calc';
@@ -821,7 +821,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
 
   // Every section's four views first, so the three cards can share the longest table's height.
   const sections = SECTION_KEYS.map((key: MisSectionKey) => {
-    const options = VIEW_OPTIONS[key] as Array<{ key: string; label: string }>;
+    const options = visibleViewOptions(key, s.hiddenViews) as Array<{ key: string; label: string }>;
     const all = options.map((o) => sectionModel(s, key, o.key, chosen[key]));
     const cur = Math.max(
       0,
@@ -1369,7 +1369,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   for (const key of SECTION_KEYS) {
     const name = sheetNames[key];
     const sh = wb.addWorksheet(name, { views: [{ showGridLines: false }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } });
-    const menu = VIEW_OPTIONS[key] as Array<{ key: string; label: string }>;
+    const menu = visibleViewOptions(key, s.hiddenViews) as Array<{ key: string; label: string }>;
     const order = SHEET_ORDER[key];
     const ordered = order ? [...menu].sort((a, z) => order.indexOf(a.key) - order.indexOf(z.key)) : menu;
     const models = ordered.map((o) => sectionModel(s, key, o.key, chosen[key]));
