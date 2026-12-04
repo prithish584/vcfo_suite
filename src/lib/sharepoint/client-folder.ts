@@ -3,6 +3,7 @@ import 'server-only';
 import type { AuthContext } from '@/auth/guards';
 import { getEngagementById, setSharepointFolder, type SharepointFolderLink } from '@/db/repositories/engagements';
 import { getGraphFileAccess } from '@/db/repositories/outlook-connections';
+import { isFirmWideAdmin } from '@/lib/auth';
 import { engagementDbId } from '@/lib/projects/legacy-engagement-ids';
 import { sharepointConfig } from './config';
 import { GraphError, graphItem, graphItemByPath, graphListChildren, graphSiteDrives } from './graph';
@@ -131,6 +132,23 @@ export async function resolveProjectFolder(ctx: AuthContext, engagementId: strin
   const link = { driveId: root.driveId, folderId: match.folder.id, folderName: match.folder.name };
   await setSharepointFolder(ctx, row.id, link);
   return { kind: 'linked', link, root, companyName: row.companyName };
+}
+
+/**
+ * A client folder found by name alone, for a client that has no project in the app yet (the first
+ * step of "fetch the client from SharePoint and create it"). Only firm-wide admins may use it, since
+ * no project scopes the read; Graph is still read with their own token, so SharePoint's own
+ * permissions apply, and only a folder directly under `/Clients` can be opened. Nothing is linked.
+ */
+export async function resolveFolderByName(
+  ctx: AuthContext,
+  companyName: string,
+): Promise<{ kind: 'found'; root: ClientsRoot; folder: ClientFolder } | { kind: 'choose'; match: Exclude<FolderMatch<ClientFolder>, { kind: 'one' }> }> {
+  if (!isFirmWideAdmin(ctx.role)) throw new SharepointRefused('no_project');
+  const root = await openClientsRoot(ctx);
+  const match = matchClientFolder(companyName, await listClientFolders(root));
+  if (match.kind !== 'one') return { kind: 'choose', match };
+  return { kind: 'found', root, folder: match.folder };
 }
 
 /** Links the project to one of the folders under `/Clients`, or unlinks it with null. */

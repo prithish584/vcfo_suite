@@ -149,6 +149,7 @@ export function systemPrompt(actions: readonly AnyAction[], today: string, rules
     '- none: the request is not one of these. Filling checklist answers or fields from details, attaching a file, or anything else is none.',
     'A request to fill, upload or save a review card into the app ("fill it into the app") is handled elsewhere: answer none.',
     'Copy the company and the step as the user wrote them. Never invent a company, a step, a date or a note the user did not give.',
+    'Bracketed tokens such as [EMAIL_1] or [PHONE_1] are real values hidden for privacy; the app restores them. Copy them unchanged into the action as if they were the values, and never treat them as placeholders.',
     'For tasks.create and requests.create write a short title from the request. For reminders.draftEmail write a short subject and a plain, polite email body from what the user asked.',
     `Today is ${today}. Turn "tomorrow", "Friday" or "in 3 days" into YYYY-MM-DD; leave dueDate empty when no day is given.`,
     'statuses.setStep needs a status: completed for done or finished, not-applicable for not needed, awaiting-client for waiting on the client.',

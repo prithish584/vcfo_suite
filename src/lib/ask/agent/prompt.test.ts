@@ -42,3 +42,11 @@ describe('agentSystem', () => {
     expect(blocks[1]!.text).toContain('Note A');
   });
 });
+
+describe('agentSystem masked tokens', () => {
+  it('tells the model that masked tokens are real values to pass through, not placeholders to ask for', () => {
+    const text = stableText();
+    expect(text).toContain('[EMAIL_1]');
+    expect(text).toMatch(/never ask the person to type one again/i);
+  });
+});

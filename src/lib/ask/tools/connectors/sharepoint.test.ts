@@ -5,6 +5,7 @@ import type { DriveItem } from '@/lib/sharepoint/graph';
 import type { StaffData, StaffEngagement } from '../staff';
 
 const resolve = vi.fn();
+const byName = vi.fn();
 vi.mock('@/lib/sharepoint/client-folder', () => {
   const SHAREPOINT_COPY = {
     reconnect: 'Please reconnect Microsoft 365 in Settings, Email once, so I can read SharePoint files. Then ask me again.',
@@ -16,7 +17,7 @@ vi.mock('@/lib/sharepoint/client-folder', () => {
       super(SHAREPOINT_COPY[code] ?? code);
     }
   }
-  return { resolveProjectFolder: (...a: unknown[]) => resolve(...a), SharepointRefused, SHAREPOINT_COPY };
+  return { resolveProjectFolder: (...a: unknown[]) => resolve(...a), resolveFolderByName: (...a: unknown[]) => byName(...a), SharepointRefused, SHAREPOINT_COPY };
 });
 const seen = vi.fn(async (..._a: unknown[]) => new Map());
 vi.mock('@/db/repositories/sharepoint-files-seen', () => ({ listSeenSharepointFiles: (...a: unknown[]) => seen(...a) }));
@@ -29,6 +30,7 @@ const { blocksFromConnectorDocsResult } = await import('@/lib/ask/templates/from
 
 const lead = { userId: 'lead-1', role: 'intern', internId: 'i-1' } as unknown as AuthContext;
 const client = { userId: 'c-1', role: 'client', clientId: 'cl-1' } as unknown as AuthContext;
+const admin = { userId: 'a-1', role: 'admin' } as unknown as AuthContext;
 
 const kestrel = { dbId: 'db-kes', engagement: { id: 'eng-kes', slug: 'kestrel', companyName: 'Kestrel Analytics Private Limited', stage: 'Incorporation' }, state: {} } as unknown as StaffEngagement;
 const data: StaffData = { engagements: [kestrel], filings: [], now: new Date('2026-11-29T10:00:00Z') };
@@ -87,7 +89,24 @@ describe('searchClientFolder', () => {
     const out = await run('searchClientFolder', { company: 'Bonterra' });
     expect(out.error).toBe('no_match');
     expect(resolve).not.toHaveBeenCalled();
+    expect(byName).not.toHaveBeenCalled();
     expect(deps.listChildren).not.toHaveBeenCalled();
+  });
+
+  it('lets an admin read the folder of a client not yet in the app, found by name', async () => {
+    byName.mockResolvedValue({ kind: 'found', root, folder: { id: 'folder-kes', name: 'Tiro Consulting LLP' } });
+    const out = await run('searchClientFolder', { company: 'tiro consulting llp' }, admin);
+    expect(byName).toHaveBeenCalledWith(admin, 'tiro consulting llp');
+    expect(out).toMatchObject({ engagementId: null, company: 'Tiro Consulting LLP', count: 3 });
+    const read = await run('readClientFile', { company: 'tiro consulting llp', path: 'Client details.txt' }, admin);
+    expect(read.source).toBe('file');
+    expect(seen).not.toHaveBeenCalled();
+  });
+
+  it('tells an admin when no SharePoint folder matches the name either', async () => {
+    byName.mockResolvedValue({ kind: 'choose', match: { kind: 'none' } });
+    const out = await run('searchClientFolder', { company: 'Nobody' }, admin);
+    expect(out.error).toBe('no_match');
   });
 
   it('refuses the client shell', async () => {

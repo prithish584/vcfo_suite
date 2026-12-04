@@ -52,6 +52,11 @@ agent run (Inngest `ask-run`)
 - T0 and T1 run at once (as on the fixed path). T2 and T3 only prepare a card through the action's
   own `preview`, saved with `createAskChangeset` and the run id. Nothing is applied until a person
   clicks Accept on the card, which runs the usual `decideChangeset` with its hash and rechecks.
+- `do_users_invite` (`src/lib/actions/users/invite.ts`, firm admins only) prepares a card that adds a
+  manager, project lead or firm admin through the People page's own repository functions, with the
+  same temporary password and no email. When the email already has an account, the action's
+  `instead` hook answers with that account's role and no card is made, so the model names them on the
+  project (`clients.createProjectWithClient` matches the lead and manager by email).
 - A run works on one client. The first card locks the run (`lockAskRun`); a later call for another
   client is refused back to the model.
 - Every model call goes through `createRunContext`: masking, the run's token budget, the daily

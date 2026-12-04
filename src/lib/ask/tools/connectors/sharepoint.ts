@@ -7,9 +7,11 @@ import type { ReadResult } from '@/lib/ask/data-router/types';
 import { ZIP_ENTRY_MAX_BYTES } from '@/lib/ask/drop/unzip';
 import { ExtractError, extractSourceText } from '@/lib/ask/ingest/extract';
 import { maskIdentityNumbers } from '@/lib/ask/mask';
+import { isFirmWideAdmin } from '@/lib/auth';
 import {
   listClientFolders,
   openClientsRoot,
+  resolveFolderByName,
   resolveProjectFolder,
   SharepointRefused,
   SHAREPOINT_COPY,
@@ -31,7 +33,8 @@ import { numberArg, type AskTool } from '../types';
  * Neither writes to SharePoint or to the review cards.
  *
  * Scope: the client must be one of the caller's projects (`data` holds only what the scoped
- * repositories returned), the folder is found by `resolveProjectFolder` exactly as a fetch finds
+ * repositories returned), or, for a firm-wide admin only, a client folder under /Clients that has
+ * no project yet (`resolveFolderByName`). A project's folder is found by `resolveProjectFolder` exactly as a fetch finds
  * it, and Graph is read with the caller's own token, so SharePoint's own permissions apply too. A
  * file is reached only by walking that folder, never by a path the model typed, so nothing outside
  * the client folder can be read.
@@ -132,13 +135,14 @@ export async function walkClientFolder(
   return { files, truncated };
 }
 
-type Opened = { root: ClientsRoot; folderId: string; folderName: string; companyName: string; engagementId: string; dbId: string };
+/** `engagementId` and `dbId` are null for an admin reading the folder of a client not yet in the app. */
+type Opened = { root: ClientsRoot; folderId: string; folderName: string; companyName: string; engagementId: string | null; dbId: string | null };
 
 /** The client folder of a project in the caller's scope, or the sentence to show instead. */
 async function openFolder(ctx: AuthContext, data: StaffAreaContext['data'], company: unknown): Promise<Opened | Refusal> {
   if (ctx.role === 'client') return { error: 'not_available', message: 'Reading SharePoint is not available here.' };
   const e = findEngagement(data, typeof company === 'string' ? company : undefined);
-  if (!e) return { error: 'no_match', message: 'I cannot find that client among your projects.' };
+  if (!e) return openByName(ctx, company);
   try {
     const found = await resolveProjectFolder(ctx, e.dbId);
     if (found.kind === 'choose') {
@@ -149,6 +153,29 @@ async function openFolder(ctx: AuthContext, data: StaffAreaContext['data'], comp
       return { error: 'no_folder', message };
     }
     return { root: found.root, folderId: found.link.folderId, folderName: found.link.folderName, companyName: found.companyName, engagementId: routeKey(e), dbId: e.dbId };
+  } catch (error) {
+    return refusal(error);
+  }
+}
+
+/**
+ * A firm-wide admin may read the folder of a client that is not in the app yet, found by name under
+ * /Clients, so "fetch the client from SharePoint and create it" can read the details first. Everyone
+ * else is limited to their own projects.
+ */
+async function openByName(ctx: AuthContext, company: unknown): Promise<Opened | Refusal> {
+  const name = typeof company === 'string' ? company.trim() : '';
+  if (!name || !isFirmWideAdmin(ctx.role)) return { error: 'no_match', message: 'I cannot find that client among your projects.' };
+  try {
+    const found = await resolveFolderByName(ctx, name);
+    if (found.kind === 'choose') {
+      const message =
+        found.match.kind === 'many'
+          ? `More than one SharePoint folder could be ${name}: ${found.match.options.map((f) => f.name).join(', ')}. Ask again with the exact folder name.`
+          : `I cannot find that client among the projects or a SharePoint folder for ${name} under Clients.`;
+      return { error: found.match.kind === 'many' ? 'ambiguous' : 'no_match', message };
+    }
+    return { root: found.root, folderId: found.folder.id, folderName: found.folder.name, companyName: found.folder.name, engagementId: null, dbId: null };
   } catch (error) {
     return refusal(error);
   }
@@ -339,7 +366,7 @@ export function createSharepointTools(deps: SharepointToolDeps = graphDeps): Rec
       definition: {
         name: 'searchClientFolder',
         description:
-          "Files in one client's SharePoint folder (SteadFast/Clients/<client>), by words in the name or the text, or the newest files when no words are given. Returns name, path, last modified day and a SharePoint link. Read only.",
+          "Files in one client's SharePoint folder (SteadFast/Clients/<client>), by words in the name or the text, or the newest files when no words are given. Returns name, path, last modified day and a SharePoint link. Read only. An admin can also read the folder of a client that is not in the app yet, by its folder name, to collect details before creating it.",
         input_schema: {
           type: 'object',
           properties: {
@@ -409,7 +436,7 @@ export function createSharepointTools(deps: SharepointToolDeps = graphDeps): Rec
           const base = { engagementId: opened.engagementId, company: opened.companyName, file: fileView(file), note: DATA_NOTE };
 
           if (input.full !== true) {
-            const stored = await storedRead(ctx, opened.dbId, file);
+            const stored = opened.dbId ? await storedRead(ctx, opened.dbId, file) : null;
             if (stored && stored.values.length > 0) {
               return { ...base, source: 'stored_read', docType: stored.docType, ...documentOf(storedValuesText(stored)) };
             }

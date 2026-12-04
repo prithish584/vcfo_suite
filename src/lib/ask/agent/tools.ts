@@ -178,6 +178,8 @@ function actionTools(deps: AgentToolDeps, actions: readonly AnyAction[]): AgentT
           const result = await action.execute(actx, parsed.data);
           return result.ok === false ? err(result.error) : ok(result.summary);
         }
+        const answer = await action.instead?.(actx, parsed.data);
+        if (answer) return ok(answer);
         const preview = await action.preview(actx, parsed.data);
         if (!preview || preview.rows.length === 0) return ok('There is nothing to change.');
         const draft: ChangesetDraft = { ...preview, rows: rowsWithClient(preview) };

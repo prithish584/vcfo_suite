@@ -60,6 +60,11 @@ export interface Action<Input = unknown> {
   /** Kept loaded for tool search; the rest are deferred. */
   common?: boolean;
   examples?: readonly Input[];
+  /**
+   * A plain answer that replaces the card, when the request needs no change (for example the
+   * account to add already exists). The agent gets the answer instead of a card. Reads only.
+   */
+  instead?(actx: ActionContext, input: Input): Promise<string | null>;
   /** Null for T0 and T1, which have nothing to review. Reads only; it never writes. */
   preview(actx: ActionContext, input: Input): Promise<ChangesetDraft | null>;
   /**

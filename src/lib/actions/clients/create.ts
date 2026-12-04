@@ -54,6 +54,9 @@ export function pickPerson(people: readonly Person[], key: string | undefined): 
   return named.length === 1 ? named[0]! : null;
 }
 
+/** For an email with no matching account: a firm admin adds the person first (`users.invite`). */
+const noAccountHint = (key: string) => (key.includes('@') ? ' If that email has no account yet, a firm admin adds them first.' : '');
+
 interface Team {
   leadId?: string;
   managerId?: string;
@@ -71,10 +74,10 @@ async function resolveTeam(actx: ActionContext, input: CreateInput): Promise<Tea
   const checks: RowCheck[] = [];
   const leads = await listInternOptions(actx.auth).catch(() => [] as Person[]);
   const lead = pickPerson(leads, input.lead);
-  if (!lead) checks.push({ rule: 'lead', ok: false, message: input.lead ? `No single project lead matches "${input.lead}".` : 'Name the project lead.' });
+  if (!lead) checks.push({ rule: 'lead', ok: false, message: input.lead ? `No single project lead matches "${input.lead}".${noAccountHint(input.lead)}` : 'Name the project lead.' });
   const manager: Person | null =
     role === 'manager' ? { id: actx.auth.userId, name: 'you', email: actx.auth.email } : pickPerson(await listManagerOptions(actx.auth).catch(() => [] as Person[]), input.manager);
-  if (!manager) checks.push({ rule: 'manager', ok: false, message: input.manager ? `No single manager matches "${input.manager}".` : 'Name the project manager.' });
+  if (!manager) checks.push({ rule: 'manager', ok: false, message: input.manager ? `No single manager matches "${input.manager}".${noAccountHint(input.manager)}` : 'Name the project manager.' });
   if (checks.length === 0) checks.push({ rule: 'team', ok: true });
   return { leadId: lead?.id, managerId: manager?.id, leadLabel: lead?.name ?? '—', managerLabel: manager?.name ?? '—', checks };
 }
@@ -104,7 +107,7 @@ async function check(actx: ActionContext, input: CreateInput): Promise<ActionRec
 export const createProjectWithClientAction = defineAction({
   name: 'clients.createProjectWithClient',
   description:
-    'Create a new client and its incorporation project (the client portal sign-in and the project), for a company that is not a client yet. The value is the client contact\'s email. Name the project lead and, for an admin, the manager. Leave sendWelcomeEmail false unless the person asked for the welcome email.',
+    'Create a new client and its incorporation project (the client portal sign-in and the project), for a company that is not a client yet. The value is the client contact\'s email. Name the project lead and, for an admin, the manager, by name or email; an email is matched to the existing account. When the person gives a lead or manager email that has no account and asks to add them, a firm admin prepares do_users_invite for it first (it answers with the role when the account already exists), waits for that decision, and only then prepares this card. Leave sendWelcomeEmail false unless the person asked for the welcome email.',
   capability: 'Create a new client and project',
   input: createInput,
   tier: 'T2',

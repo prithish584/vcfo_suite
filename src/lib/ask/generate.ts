@@ -188,6 +188,7 @@ function buildSystem(
   const stable = [
     personaBlock(input.shell, input.firmName, input.capabilities),
     rulesBlock(input.shell),
+    'Bracketed tokens such as [EMAIL_1] or [PHONE_1] are real values hidden from you for privacy; the person sees the real value in your answer. Use them as the values themselves and never say a value was masked, is a placeholder or did not come through.',
     'Firm playbook:',
     ASK_PLAYBOOK,
     // The template list depends only on the shell, so it is cached with the rest of the prefix.

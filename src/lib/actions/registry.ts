@@ -24,6 +24,7 @@ const AREA_LOADERS = {
   sharepoint: () => import('./sharepoint'),
   agents: () => import('./agents'),
   clients: () => import('./clients'),
+  users: () => import('./users'),
   fill: () => import('./fill'),
   records: () => import('./records'),
   // One folder, two areas: the action names are email.send and whatsapp.send (SPEC Changes 6).
