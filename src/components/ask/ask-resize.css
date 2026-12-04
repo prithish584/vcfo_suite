@@ -1,0 +1,26 @@
+/*
+ * Resize handles for the Ask VCFO pop-up (AskResizeHandles.tsx), used by the staff pop-up and
+ * the client portal's chat. Edges are invisible until hovered or focused, then show a neutral
+ * hairline; the top-left corner keeps a small neutral grip. No colour: ink-muted only.
+ */
+.ask-rz{position:absolute;z-index:6;touch-action:none;background:transparent;outline:none}
+.ask-rz-n{top:0;left:18px;right:18px;height:6px;cursor:ns-resize}
+.ask-rz-w{left:0;top:18px;bottom:18px;width:6px;cursor:ew-resize}
+.ask-rz-w[data-layout=side]{top:0;bottom:0}
+.ask-rz-nw{left:0;top:0;width:18px;height:18px;cursor:nwse-resize}
+
+/* Hover and focus show a hairline along the edge. */
+.ask-rz-n::after,.ask-rz-w::after{content:"";position:absolute;opacity:0;background:oklch(var(--ink-muted) / .45);transition:opacity .12s}
+.ask-rz-n::after{left:0;right:0;top:0;height:2px}
+.ask-rz-w::after{top:0;bottom:0;left:0;width:2px}
+.ask-rz-n:hover::after,.ask-rz-w:hover::after,.ask-rz-n:focus-visible::after,.ask-rz-w:focus-visible::after{opacity:1}
+
+/* The corner grip: a short rounded bracket inside the corner. */
+.ask-rz-nw::after{content:"";position:absolute;left:5px;top:5px;width:7px;height:7px;box-sizing:border-box;border-left:1.5px solid oklch(var(--ink-muted) / .5);border-top:1.5px solid oklch(var(--ink-muted) / .5);border-top-left-radius:3px;transition:border-color .12s}
+.ask-rz-nw:hover::after,.ask-rz-nw:focus-visible::after{border-color:oklch(var(--ink-muted))}
+.ask-rz:focus-visible{box-shadow:0 0 0 3px oklch(var(--focus-ring) / .24);border-radius:3px}
+
+/* While a handle is dragged the pop-up follows the pointer without easing. */
+[data-ask-resizing]{transition:none!important}
+
+@media (prefers-reduced-motion: reduce){.ask-rz-n::after,.ask-rz-w::after,.ask-rz-nw::after{transition:none}}

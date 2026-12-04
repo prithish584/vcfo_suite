@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 // `m`, not `motion`: the app runs framer-motion in strict LazyMotion mode.
 import { AnimatePresence, m, useReducedMotion } from 'framer-motion';
@@ -17,7 +17,14 @@ import { useAskOptional } from './ask-context';
 import { AskThread } from './AskThread';
 import { VisorBadge, VisorCharacter } from './Visor';
 import './ask-avatar.css';
-import { ASK_PANEL_SIZES, useAskLayoutMode, useAskPanelSize, type AskPanelSize } from './use-ask-layout';
+import { AskResizeHandles } from './AskResizeHandles';
+import {
+  setAskDockedWidth,
+  useAskLayoutMode,
+  useAskPanelDims,
+  useAskPanelSize,
+  type AskPanelSize,
+} from './use-ask-layout';
 
 const iconButton =
   'inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-ink/[.06] hover:text-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-focus-ring/25';
@@ -120,6 +127,8 @@ function Body({ compactHome }: { compactHome: boolean }) {
  * dialog shadow, with no scrim, either as a 380 x 560 card at the bottom right or docked as a
  * full-height side panel 440 px wide at the right edge (owner item F3; the head's dock button
  * switches between them, and its full-screen button opens the Ask VCFO page). Under 640 px it fills the screen as a dialog with a focus trap.
+ * From 640 px both layouts can be resized by their free edges (AskResizeHandles); the size is
+ * kept per user, and the docked panel's width pushes the page by the same amount.
  * It hides while the full Ask VCFO page is on screen.
  */
 export function AskPanel() {
@@ -128,9 +137,19 @@ export function AskPanel() {
   const reduceMotion = useReducedMotion();
   const { user } = useApp();
   const [size, setSize] = useAskPanelSize(user?.id);
+  const dims = useAskPanelDims(user?.id);
+  const [resizing, setResizing] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
   const open = Boolean(ask?.open) && !ask?.pageOpen;
   const close = () => ask?.setOpen(false);
+  const side = size === 'side';
+
+  // The docked panel tells the shell how wide it is, so the page makes room beside it.
+  const docked = Boolean(ask?.enabled) && open && side && mode === 'float';
+  useEffect(() => {
+    setAskDockedWidth(docked ? dims.sideWidth : 0);
+  }, [docked, dims.sideWidth]);
+  useEffect(() => () => setAskDockedWidth(0), []);
 
   // Esc closes the floating card; the phone dialog gets it from Radix.
   useEffect(() => {
@@ -149,8 +168,6 @@ export function AskPanel() {
   }, [open, mode]);
 
   if (!ask?.enabled) return null;
-  const dims = ASK_PANEL_SIZES[size];
-  const side = size === 'side';
 
   if (mode === 'sheet') {
     return (
@@ -180,21 +197,41 @@ export function AskPanel() {
           role="complementary"
           aria-label="Ask VCFO"
           data-size={size}
+          data-ask-resizing={resizing ? '' : undefined}
           className={cn(
             'ask-vpv-scope fixed z-50 flex flex-col border border-line bg-surface-raised shadow-dialog',
             side ? 'inset-y-0 right-0 overflow-hidden border-y-0 border-r-0' : 'bottom-5 right-5 rounded-md',
             ask.busy && 'ask-think',
           )}
-          style={
-            side
-              ? { width: `min(${dims.width}px, 100vw)` }
-              : { width: `min(${dims.width}px, calc(100vw - 40px))`, height: `min(${dims.height}px, calc(100vh - 40px))` }
-          }
+          style={side ? { width: dims.sideWidth } : { width: dims.float.width, height: dims.float.height }}
           initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
           animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
           exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
           transition={{ duration: reduceMotion ? 0.1 : 0.16, ease }}
         >
+          {side ? (
+            <AskResizeHandles
+              layout="side"
+              width={dims.sideWidth}
+              height={0}
+              bounds={dims.sideBounds}
+              onResize={(w) => dims.setSide(w, false)}
+              onCommit={dims.commit}
+              onReset={dims.resetSide}
+              onDragging={setResizing}
+            />
+          ) : (
+            <AskResizeHandles
+              layout="float"
+              width={dims.float.width}
+              height={dims.float.height}
+              bounds={dims.floatBounds}
+              onResize={(w, h) => dims.setFloat(w, h, false)}
+              onCommit={dims.commit}
+              onReset={dims.resetFloat}
+              onDragging={setResizing}
+            />
+          )}
           {/* The robot peeks over the card's top edge once per open (not on the full-height side panel). */}
           {!side ? (
             <span className="ask-pk" aria-hidden="true">

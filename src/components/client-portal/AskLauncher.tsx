@@ -20,7 +20,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAskOptional } from '@/components/ask/ask-context';
 import type { Destination } from '@/data/ask/schema';
-import { useAskPanelSize } from '@/components/ask/use-ask-layout';
+import { useAskPanelDims, useAskPanelSize } from '@/components/ask/use-ask-layout';
+import { AskResizeHandles } from '@/components/ask/AskResizeHandles';
 import { useApp } from '@/context/AppContext';
 import { CLIENT_BASE, resolveHref } from '@/lib/ask/resolve-href';
 import { visualText } from '@/lib/ask/visual-text';
@@ -97,6 +98,11 @@ export function AskLauncher() {
   const { user } = useApp();
   /* Owner item F3: floating card or docked side panel, kept per user (the same choice as the staff pop-up). */
   const [size, setSize] = useAskPanelSize(user?.id);
+  /* Owner request (4 Dec 2026): the card and the side panel resize by their free edges, like the
+     staff pop-up. Phones (under 768 px) keep the bottom sheet with no handles. */
+  const dims = useAskPanelDims(user?.id);
+  const [resizing, setResizing] = useState(false);
+  const wide = (dims.viewport?.w ?? 0) >= 768;
   const launchRef = useRef<HTMLDivElement>(null);
   const winRef = useRef<HTMLElement>(null);
   const msgsRef = useRef<HTMLDivElement>(null);
@@ -366,11 +372,41 @@ export function AskLauncher() {
         role="dialog"
         aria-label="Ask VCFO chat"
         data-size={size}
+        data-ask-resizing={resizing ? '' : undefined}
         className={[chatOpen ? 'on' : '', thinking ? 'vpc-think' : '', moodNow === 'ok' ? 'vpc-ok' : '', moodNow === 'nan' ? 'vpc-nan' : ''].filter(Boolean).join(' ')}
-        style={{ ['--vpl-lift' as string]: lift }}
+        style={{
+          ['--vpl-lift' as string]: lift,
+          ...(wide && size === 'side' && dims.custom.side ? { width: dims.sideWidth } : null),
+          ...(wide && size !== 'side' && dims.custom.float ? { width: dims.float.width, height: dims.float.height } : null),
+        }}
         data-mood-n={moodN}
         onClick={(e) => e.stopPropagation()}
       >
+        {chatOpen && wide ? (
+          size === 'side' ? (
+            <AskResizeHandles
+              layout="side"
+              width={dims.sideWidth}
+              height={0}
+              bounds={dims.sideBounds}
+              onResize={(w) => dims.setSide(w, false)}
+              onCommit={dims.commit}
+              onReset={dims.resetSide}
+              onDragging={setResizing}
+            />
+          ) : (
+            <AskResizeHandles
+              layout="float"
+              width={dims.float.width}
+              height={dims.float.height}
+              bounds={dims.floatBounds}
+              onResize={(w, h) => dims.setFloat(w, h, false)}
+              onCommit={dims.commit}
+              onReset={dims.resetFloat}
+              onDragging={setResizing}
+            />
+          )
+        ) : null}
         <span className="vpc-pk" aria-hidden="true" key={chatOpen ? 'open' : 'closed'}>
           <VisorCharacter variant="peek" />
         </span>

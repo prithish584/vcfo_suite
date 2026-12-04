@@ -42,7 +42,10 @@ export function AskShellMount({ userRole, children }: { userRole: string | null 
   );
 }
 
-/** The shell's content column. The floating Ask card sits over it, so it adds no padding today. */
+/**
+ * The shell's content column. The floating Ask card sits over it; the docked side panel pushes
+ * it by the panel's current width (useAskPushPadding), which follows the panel's resize handle.
+ */
 export function AskPushColumn({
   className,
   style,

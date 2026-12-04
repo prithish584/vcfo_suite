@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 /**
  * VCFO Spectrum (F-299): from 640 px Ask VCFO is a floating card over the page, without a
@@ -73,9 +73,152 @@ export function useAskPanelSize(userId: string | null | undefined): [AskPanelSiz
 }
 
 /**
- * Right padding the shell adds for the panel. The floating card sits over the page, so
- * this is always 0; the hook stays so the shell column keeps one place to ask.
+ * Limits for resizing the pop-up by its edges (owner request, 4 Dec 2026). The floating card is
+ * at least 340 x 420 and at most the window less a 24 px margin on each side; the docked side
+ * panel is 360 px wide at least and 60% of the window at most. Arrow keys move a handle 20 px.
+ */
+export const ASK_RESIZE = { minW: 340, minH: 420, margin: 24, sideMinW: 360, sideMaxFrac: 0.6, step: 20 } as const;
+
+export type AskSizeBounds = { minW: number; maxW: number; minH: number; maxH: number };
+
+/** The custom sizes kept per user: fw and fh for the floating card, sw for the side panel. */
+type StoredDims = { fw?: number; fh?: number; sw?: number };
+
+function clamp(v: number, min: number, max: number): number {
+  // The maximum wins when the window is smaller than the minimum, so the card stays on screen.
+  return Math.min(Math.max(v, min), max);
+}
+
+function askDimsKey(userId: string | null | undefined): string {
+  return `vcfo.ask.dims.${userId ?? 'anon'}`;
+}
+
+function readDims(key: string): StoredDims {
+  try {
+    const raw = window.localStorage.getItem(key);
+    const v = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    const out: StoredDims = {};
+    for (const k of ['fw', 'fh', 'sw'] as const) {
+      if (typeof v[k] === 'number' && Number.isFinite(v[k])) out[k] = v[k] as number;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * The pop-up's custom width and height for this user, kept in localStorage beside the size
+ * key. Stored values are clamped to the current window on every render, so they re-clamp when
+ * the window is resized. `custom` says whether the person has resized each layout; without it
+ * the pop-up keeps its default size.
+ */
+export function useAskPanelDims(userId: string | null | undefined) {
+  const key = askDimsKey(userId);
+  const [stored, setStored] = useState<StoredDims>({});
+  const storedRef = useRef<StoredDims>({});
+  const [viewport, setViewport] = useState<{ w: number; h: number } | null>(null);
+
+  useEffect(() => {
+    const v = readDims(key);
+    storedRef.current = v;
+    setStored(v);
+  }, [key]);
+
+  useEffect(() => {
+    const update = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+
+  const floatBounds = useMemo<AskSizeBounds>(() => {
+    const m = ASK_RESIZE.margin * 2;
+    return viewport
+      ? { minW: ASK_RESIZE.minW, maxW: viewport.w - m, minH: ASK_RESIZE.minH, maxH: viewport.h - m }
+      : { minW: ASK_RESIZE.minW, maxW: Infinity, minH: ASK_RESIZE.minH, maxH: Infinity };
+  }, [viewport]);
+
+  const sideBounds = useMemo<AskSizeBounds>(
+    () => ({
+      minW: ASK_RESIZE.sideMinW,
+      maxW: viewport ? Math.round(viewport.w * ASK_RESIZE.sideMaxFrac) : Infinity,
+      minH: 0,
+      maxH: Infinity,
+    }),
+    [viewport],
+  );
+
+  const def = ASK_PANEL_SIZES;
+  const floatW = clamp(stored.fw ?? def.small.width, floatBounds.minW, floatBounds.maxW);
+  const floatH = clamp(stored.fh ?? (def.small.height as number), floatBounds.minH, floatBounds.maxH);
+  const sideWidth =
+    stored.sw != null
+      ? clamp(stored.sw, sideBounds.minW, sideBounds.maxW)
+      : Math.min(def.side.width, viewport?.w ?? def.side.width);
+
+  /** Changes the size; `persist` false keeps it in memory only (while a handle is dragged). */
+  const update = useCallback(
+    (patch: StoredDims, persist = true) => {
+      const next: StoredDims = { ...storedRef.current, ...patch };
+      for (const k of ['fw', 'fh', 'sw'] as const) if (next[k] == null) delete next[k];
+      storedRef.current = next;
+      setStored(next);
+      if (!persist) return;
+      try {
+        if (Object.keys(next).length) window.localStorage.setItem(key, JSON.stringify(next));
+        else window.localStorage.removeItem(key);
+      } catch {
+        // Storage blocked: the size lasts for this page load only.
+      }
+    },
+    [key],
+  );
+
+  const commit = useCallback(() => update({}, true), [update]);
+
+  return {
+    viewport,
+    floatBounds,
+    sideBounds,
+    float: { width: floatW, height: floatH },
+    sideWidth,
+    custom: { float: stored.fw != null || stored.fh != null, side: stored.sw != null },
+    setFloat: (width: number, height: number, persist = true) => update({ fw: width, fh: height }, persist),
+    setSide: (width: number, persist = true) => update({ sw: width }, persist),
+    resetFloat: () => update({ fw: undefined, fh: undefined }),
+    resetSide: () => update({ sw: undefined }),
+    commit,
+  };
+}
+
+/*
+ * The docked side panel's width, shared with the shell so the page can make room for it. The
+ * staff pop-up publishes it while it is open and docked; every other state publishes 0.
+ */
+let dockedWidth = 0;
+const dockedListeners = new Set<() => void>();
+
+export function setAskDockedWidth(width: number): void {
+  if (width === dockedWidth) return;
+  dockedWidth = width;
+  dockedListeners.forEach((l) => l());
+}
+
+function subscribeDocked(l: () => void): () => void {
+  dockedListeners.add(l);
+  return () => dockedListeners.delete(l);
+}
+
+/**
+ * Right padding the shell adds for the pop-up. The floating card sits over the page, so it
+ * adds none; the docked side panel pushes the page by its current width, which follows the
+ * panel's resize handle.
  */
 export function useAskPushPadding(): number {
-  return 0;
+  return useSyncExternalStore(
+    subscribeDocked,
+    () => dockedWidth,
+    () => 0,
+  );
 }
