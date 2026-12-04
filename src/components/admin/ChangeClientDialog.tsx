@@ -20,6 +20,7 @@ import { FieldError } from '@/components/admin/create-project-form-shared';
 import {
   listEngagementClientsFromDb,
   substituteClientInDb,
+  addClientInDb,
   createChangeRequestInDb,
   type EngagementClientRow,
 } from '@/lib/projects/project-admin-db';
@@ -87,9 +88,11 @@ export function ChangeClientDialog({
   }, [open, clients, replaceUserId]);
 
   const replaced = clients.find((c) => c.userId === replaceUserId) ?? null;
+  // A project with no client yet: the dialog adds the first client instead of replacing one.
+  const adding = mode === 'direct' && !clientsQuery.isLoading && clients.length === 0;
 
   const errors = {
-    replaceUserId: replaceUserId ? '' : 'Choose which client is being replaced.',
+    replaceUserId: adding || replaceUserId ? '' : 'Choose which client is being replaced.',
     email: emailSchema.safeParse(email).success ? '' : 'Enter a valid email address.',
     password:
       mode === 'request' || clientPasswordSchema.safeParse(password).success
@@ -113,7 +116,15 @@ export function ChangeClientDialog({
         password,
       };
 
-      if (mode === 'direct') {
+      if (adding) {
+        await addClientInDb(engagement.id, { email: payload.email, fullName: payload.fullName, password });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['engagement-clients', engagement.id] }),
+          queryClient.invalidateQueries({ queryKey: ['admin-clients'] }),
+          queryClient.invalidateQueries({ queryKey: ['admin-people'] }),
+        ]);
+        toastSuccess('Client added', `${engagement.companyName} now has ${payload.email} as its client.`);
+      } else if (mode === 'direct') {
         const result = await substituteClientInDb(engagement.id, payload);
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ['engagement-clients', engagement.id] }),
@@ -166,16 +177,19 @@ export function ChangeClientDialog({
       <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {mode === 'direct' ? 'Change client' : 'Request a client change'}
+            {adding ? 'Add client' : mode === 'direct' ? 'Change client' : 'Request a client change'}
           </DialogTitle>
           {mode === 'direct' ? (
             <DialogDescription>
-              The person you replace loses portal access to this project.
+              {adding
+                ? 'This project has no client yet. The person you add becomes its primary contact and gets portal access.'
+                : 'The person you replace loses portal access to this project.'}
             </DialogDescription>
           ) : null}
         </DialogHeader>
 
         <div className="space-y-4 py-2">
+          {adding ? null : (
           <div className="space-y-2">
             <Label htmlFor="change-client-replace">Replace</Label>
             {clientsQuery.isLoading ? (
@@ -202,6 +216,7 @@ export function ChangeClientDialog({
             )}
             <FieldError id="change-client-replace-error" message={err('replaceUserId')} />
           </div>
+          )}
 
           <div className="space-y-2">
             <Label htmlFor="change-client-email">New client email</Label>
@@ -255,6 +270,7 @@ export function ChangeClientDialog({
             </div>
           ) : null}
 
+          {adding ? null : (
           <div
             className={cn(
               'flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-soft p-3',
@@ -267,16 +283,19 @@ export function ChangeClientDialog({
               {engagement.companyName}. Their documents and submissions stay on the project.
             </p>
           </div>
+          )}
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={submitting || clients.length === 0}>
+          <Button onClick={submit} disabled={submitting || clientsQuery.isLoading || (clients.length === 0 && !adding)}>
             {submitting
               ? 'Working…'
-              : mode === 'direct'
+              : adding
+                ? 'Add client'
+                : mode === 'direct'
                 ? 'Change client'
                 : 'Send for approval'}
           </Button>

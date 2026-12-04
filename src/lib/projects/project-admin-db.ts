@@ -119,6 +119,18 @@ export async function listEngagementClientsFromDb(
   return data.clients ?? [];
 }
 
+/** Adds a client to a project, for a project that has none yet (the first one becomes primary). */
+export async function addClientInDb(
+  appId: string,
+  input: { email: string; fullName?: string; password: string },
+): Promise<unknown> {
+  return apiFetch(engagementPath(appId, '/clients'), {
+    method: 'POST',
+    body: JSON.stringify(input),
+    fallbackError: 'Could not add the client.',
+  });
+}
+
 /** Replace one client on the project with another person (admin/manager direct path). */
 export async function substituteClientInDb(
   appId: string,

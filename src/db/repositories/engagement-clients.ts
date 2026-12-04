@@ -283,10 +283,20 @@ export async function inviteEngagementClient(
     });
   }
 
+  // A project with no client yet: the first person added becomes its primary contact, so the
+  // portal, the welcome email and "Change client" all find them.
+  const firstClient = !eng.clientUserId;
+  if (firstClient) {
+    await db
+      .update(engagements)
+      .set({ clientUserId: userId, ...(eng.clientId ? {} : { clientId: orgClientId }), updatedAt: new Date() })
+      .where(eq(engagements.id, access.dbId));
+  }
+
   await ensureEngagementClientMember({
     engagementDbId: access.dbId,
     userId,
-    memberRole: 'member',
+    memberRole: firstClient ? 'owner' : 'member',
     invitedBy: ctx.userId,
   });
 
