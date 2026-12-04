@@ -20,7 +20,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAskOptional } from '@/components/ask/ask-context';
 import type { Destination } from '@/data/ask/schema';
-import { ASK_PANEL_SIZES, useAskPanelSize, type AskPanelSize } from '@/components/ask/use-ask-layout';
+import { useAskPanelSize } from '@/components/ask/use-ask-layout';
 import { useApp } from '@/context/AppContext';
 import { CLIENT_BASE, resolveHref } from '@/lib/ask/resolve-href';
 import { visualText } from '@/lib/ask/visual-text';
@@ -32,12 +32,9 @@ import { VisorCharacter, VisorHead } from '@/components/ask/Visor';
 import { useAvatarYield } from '@/components/ask/use-avatar-yield';
 import { stepHref } from './routes';
 
-/* The size buttons' icons: small window, large window, right-hand panel. */
-const SIZE_ICON: Record<AskPanelSize, string> = {
-  small: 'M14 10h6 M14 10V4 M10 14H4 M10 14v6 M14 10l6-6 M10 14l-6 6',
-  large: 'M15 3.5h5.5V9 M9 20.5H3.5V15 M20.5 3.5 14 10 M3.5 20.5 10 14',
-  side: 'M4 4.5h16v15H4Z M14.5 4.5v15',
-};
+/* The dock button's icon (a right-hand panel) and the full-screen button's icon (expand arrows). */
+const DOCK_ICON = 'M4 4.5h16v15H4Z M14.5 4.5v15';
+const FULL_SCREEN_ICON = 'M15 3.5h5.5V9 M9 20.5H3.5V15 M20.5 3.5 14 10 M3.5 20.5 10 14';
 
 type LogItem =
   | { r: 'u'; t: string }
@@ -98,7 +95,7 @@ export function AskLauncher() {
   const { chatOpen, openChat, closeChat, pendingQuestion, after, shell, toast } = portal;
   const ask = useAskOptional();
   const { user } = useApp();
-  /* Owner item F3: Small, Large or Side panel, kept per user (the same choice as the staff pop-up). */
+  /* Owner item F3: floating card or docked side panel, kept per user (the same choice as the staff pop-up). */
   const [size, setSize] = useAskPanelSize(user?.id);
   const launchRef = useRef<HTMLDivElement>(null);
   const winRef = useRef<HTMLElement>(null);
@@ -390,27 +387,33 @@ export function AskLauncher() {
             <small>Answers from {company}’s project data</small>
           </span>
           <span className="vpc-hb">
-            <span className="vpc-sz" role="group" aria-label="Chat size">
-              {(Object.keys(ASK_PANEL_SIZES) as AskPanelSize[]).map((k) => (
-                <button key={k} type="button" aria-pressed={size === k} aria-label={ASK_PANEL_SIZES[k].label} title={ASK_PANEL_SIZES[k].label} onClick={() => setSize(k)}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d={SIZE_ICON[k]} />
-                  </svg>
-                </button>
-              ))}
+            {/* One dock toggle (floating card or side panel) and one full-screen button that opens the
+                Ask VCFO page; the old Small and Large buttons were removed on 4 Dec 2026. */}
+            <span className="vpc-sz">
+              <button
+                type="button"
+                aria-pressed={size === 'side'}
+                aria-label={size === 'side' ? 'Undock' : 'Dock to side'}
+                title={size === 'side' ? 'Undock' : 'Dock to side'}
+                onClick={() => setSize(size === 'side' ? 'small' : 'side')}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d={DOCK_ICON} />
+                </svg>
+              </button>
             </span>
             <button
               type="button"
               className="vpc-full"
-              aria-label="Open full page"
-              title="Open full page"
+              aria-label="Full screen"
+              title="Full screen"
               onClick={() => {
                 closeChat();
                 router.push('/app/client/ask');
               }}
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M14 4.5h5.5V10 M19.5 4.5 11 13 M17 14v5.5H4.5V7H10" />
+                <path d={FULL_SCREEN_ICON} />
               </svg>
             </button>
             <button

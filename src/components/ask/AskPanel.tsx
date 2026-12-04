@@ -5,7 +5,8 @@ import * as Dialog from '@radix-ui/react-dialog';
 // `m`, not `motion`: the app runs framer-motion in strict LazyMotion mode.
 import { AnimatePresence, m, useReducedMotion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
-import { AppWindow, Maximize2, Minimize2, PanelRight, RotateCcw, X, type LucideIcon } from 'lucide-react';
+import { Maximize2, PanelRight, SquarePen, X } from 'lucide-react';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { roleAskPath } from '@/lib/auth-routes';
 import { cn } from '@/lib/utils';
 import { ease } from '@/lib/shell/motion';
@@ -21,11 +22,11 @@ import { ASK_PANEL_SIZES, useAskLayoutMode, useAskPanelSize, type AskPanelSize }
 const iconButton =
   'inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-ink/[.06] hover:text-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-focus-ring/25';
 
-const SIZE_ICON: Record<AskPanelSize, LucideIcon> = { small: Minimize2, large: Maximize2, side: PanelRight };
-
 /**
- * Prototype AskButton head: 52px, the robot's head, the title in 15px weight 500. The floating
- * card adds the three size buttons and "Open full page" (owner items F3, F4).
+ * Prototype AskButton head: 52px, the robot's head, the title in 15px weight 500. The controls
+ * were reworked on 4 Dec 2026 because six unlabelled icons read as noise: a labelled "New chat"
+ * button, one dock toggle (floating card or side panel), one full-screen button that opens the
+ * Ask VCFO page, and Close.
  */
 function Header({ onClose, size, setSize }: { onClose: () => void; size?: AskPanelSize; setSize?: (s: AskPanelSize) => void }) {
   const ask = useAskOptional()!;
@@ -35,6 +36,7 @@ function Header({ onClose, size, setSize }: { onClose: () => void; size?: AskPan
   const client = ask.shell === 'client';
   // Managers and leads read through their own scope, not the whole firm.
   const scoped = user?.role === 'manager' || user?.role === 'intern';
+  const docked = size === 'side';
   return (
     <div className="flex-none border-b border-line-soft">
       {ask.preview && (
@@ -52,54 +54,47 @@ function Header({ onClose, size, setSize }: { onClose: () => void; size?: AskPan
         <span className="min-w-0 flex-1 truncate text-[13px] text-ink-muted">
           {size === 'small' ? null : client ? 'Verified sources' : scoped ? 'Your clients' : 'Firm-wide'}
         </span>
-        {size && setSize ? (
-          <div role="group" aria-label="Chat size" className="flex items-center">
-            {(Object.keys(ASK_PANEL_SIZES) as AskPanelSize[]).map((k) => {
-              const Icon = SIZE_ICON[k];
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  aria-pressed={size === k}
-                  aria-label={ASK_PANEL_SIZES[k].label}
-                  title={ASK_PANEL_SIZES[k].label}
-                  onClick={() => setSize(k)}
-                  className={cn(iconButton, size === k && 'bg-brand-soft text-brand-text hover:bg-brand-soft hover:text-brand-text')}
-                >
-                  <Icon className="h-4 w-4" strokeWidth={1.6} />
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
-        {fullPage ? (
-          <button
-            type="button"
-            aria-label="Open full page"
-            title="Open full page"
-            className={iconButton}
-            onClick={() => {
-              onClose();
-              router.push(fullPage);
-            }}
-          >
-            <AppWindow className="h-4 w-4" strokeWidth={1.6} />
-          </button>
-        ) : null}
-        {ask.thread.length > 0 && (
+        <div className="flex flex-none items-center gap-0.5">
           <button
             type="button"
             onClick={ask.reset}
-            aria-label="Start a new conversation"
-            title="New conversation"
-            className={iconButton}
+            disabled={ask.thread.length === 0}
+            title="Start a new chat"
+            className={cn(buttonVariants({ variant: 'quiet', size: 'sm' }), 'mr-1 px-2')}
           >
-            <RotateCcw className="h-4 w-4" strokeWidth={1.6} />
+            <SquarePen strokeWidth={1.6} aria-hidden />
+            New chat
           </button>
-        )}
-        <button type="button" onClick={onClose} aria-label="Close Ask VCFO" className={iconButton}>
-          <X className="h-4 w-4" strokeWidth={1.6} />
-        </button>
+          {size && setSize ? (
+            <button
+              type="button"
+              aria-pressed={docked}
+              aria-label={docked ? 'Undock' : 'Dock to side'}
+              title={docked ? 'Undock' : 'Dock to side'}
+              onClick={() => setSize(docked ? 'small' : 'side')}
+              className={cn(iconButton, docked && 'bg-brand-soft text-brand-text hover:bg-brand-soft hover:text-brand-text')}
+            >
+              <PanelRight className="h-4 w-4" strokeWidth={1.6} />
+            </button>
+          ) : null}
+          {fullPage ? (
+            <button
+              type="button"
+              aria-label="Full screen"
+              title="Full screen"
+              className={iconButton}
+              onClick={() => {
+                onClose();
+                router.push(fullPage);
+              }}
+            >
+              <Maximize2 className="h-4 w-4" strokeWidth={1.6} />
+            </button>
+          ) : null}
+          <button type="button" onClick={onClose} aria-label="Close Ask VCFO" title="Close" className={iconButton}>
+            <X className="h-4 w-4" strokeWidth={1.6} />
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -122,9 +117,9 @@ function Body({ compactHome }: { compactHome: boolean }) {
 
 /**
  * The panel (§7.3, VCFO Spectrum F-299): from 640 px a floating card with 6 px corners and the
- * dialog shadow, with no scrim, in one of three sizes the person picks in the head (owner item
- * F3): Small 380 x 560 and Large 520 x 720 at the bottom right, or Side panel, full height and
- * 440 px wide at the right edge. Under 640 px it fills the screen as a dialog with a focus trap.
+ * dialog shadow, with no scrim, either as a 380 x 560 card at the bottom right or docked as a
+ * full-height side panel 440 px wide at the right edge (owner item F3; the head's dock button
+ * switches between them, and its full-screen button opens the Ask VCFO page). Under 640 px it fills the screen as a dialog with a focus trap.
  * It hides while the full Ask VCFO page is on screen.
  */
 export function AskPanel() {

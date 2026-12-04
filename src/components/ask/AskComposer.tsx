@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { FolderUp, Paperclip, SendHorizontal, X } from 'lucide-react';
+import { ActionMenu } from '@/components/ui/action-menu';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { uploadAskFiles, type UploadProgress } from '@/hooks/ask/ask-api';
 import { ASK_VISIBILITY_NOTICE } from '@/lib/ask/question-gaps';
@@ -167,26 +168,26 @@ export function AskComposer() {
           <>
             <input ref={picker} type="file" multiple accept={DROP_ACCEPT} className="sr-only" data-testid="ask-attach-input" aria-label="Attach a file" tabIndex={-1} onChange={(e) => fromInput(e.target)} />
             <input ref={folderPicker} type="file" multiple {...FOLDER_PICKER} className="sr-only" data-testid="ask-folder-input" aria-label="Attach a folder" tabIndex={-1} onChange={(e) => fromInput(e.target)} />
-            <button
-              type="button"
-              aria-label="Attach a file"
-              title="Attach files or a ZIP"
-              disabled={sending || picks.length >= DROP_MAX_FILES}
-              onClick={() => picker.current?.click()}
-              className={cn(buttonVariants({ variant: 'quiet', size: 'iconSm' }), 'text-ink-muted')}
-            >
-              <Paperclip strokeWidth={1.6} />
-            </button>
-            <button
-              type="button"
-              aria-label="Attach a folder"
-              title="Attach a whole folder"
-              disabled={sending || picks.length >= DROP_MAX_FILES}
-              onClick={() => folderPicker.current?.click()}
-              className={cn(buttonVariants({ variant: 'quiet', size: 'iconSm' }), 'text-ink-muted')}
-            >
-              <FolderUp strokeWidth={1.6} />
-            </button>
+            {/* One Attach button with a small menu: two look-alike icons side by side were unclear. */}
+            <ActionMenu
+              label="Attach"
+              align="start"
+              items={[
+                { label: 'Upload files', Icon: Paperclip, hint: 'or a ZIP', onSelect: () => picker.current?.click() },
+                { label: 'Upload a folder', Icon: FolderUp, onSelect: () => folderPicker.current?.click() },
+              ]}
+              trigger={
+                <button
+                  type="button"
+                  aria-label="Attach"
+                  title="Attach"
+                  disabled={sending || picks.length >= DROP_MAX_FILES}
+                  className={cn(buttonVariants({ variant: 'quiet', size: 'iconSm' }), 'text-ink-muted data-[state=open]:bg-ink/[.06] data-[state=open]:text-ink')}
+                >
+                  <Paperclip strokeWidth={1.6} />
+                </button>
+              }
+            />
           </>
         )}
         <label htmlFor="ask-composer" className="sr-only">

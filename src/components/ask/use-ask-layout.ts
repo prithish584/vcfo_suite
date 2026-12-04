@@ -10,15 +10,15 @@ import { useCallback, useEffect, useState } from 'react';
 export type AskLayoutMode = 'float' | 'sheet';
 
 /**
- * The three pop-up sizes (owner item F3, 30 Oct 2026). Small and Large float at the bottom
- * right; Side is a full-height panel on the right edge. The person's choice is kept per user
- * in localStorage.
+ * The two pop-up layouts (owner item F3, reworked 4 Dec 2026). Small floats at the bottom right;
+ * Side is a full-height panel docked to the right edge. The old Large size is gone because it
+ * looked like a full screen that was not one; full screen now opens the Ask VCFO page. The
+ * person's choice is kept per user in localStorage.
  */
-export type AskPanelSize = 'small' | 'large' | 'side';
+export type AskPanelSize = 'small' | 'side';
 
 export const ASK_PANEL_SIZES: Record<AskPanelSize, { label: string; width: number; height: number | null }> = {
-  small: { label: 'Small', width: 380, height: 560 },
-  large: { label: 'Large', width: 520, height: 720 },
+  small: { label: 'Floating card', width: 380, height: 560 },
   side: { label: 'Side panel', width: 440, height: null },
 };
 
@@ -41,8 +41,9 @@ function askSizeKey(userId: string | null | undefined): string {
   return `vcfo.ask.size.${userId ?? 'anon'}`;
 }
 
+/** A stored value from before the rework, such as 'large', falls back to the floating card. */
 function isSize(v: unknown): v is AskPanelSize {
-  return v === 'small' || v === 'large' || v === 'side';
+  return v === 'small' || v === 'side';
 }
 
 /** The pop-up size for this user, read from and saved to localStorage. */

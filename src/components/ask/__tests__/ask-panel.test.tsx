@@ -116,18 +116,19 @@ describe('keyboard', () => {
 describe('pop-up size (owner item F3)', () => {
   beforeEach(() => window.localStorage.clear());
 
-  it('switches between Small, Large and Side panel and keeps the choice per user', async () => {
+  it('docks to the side and back, keeps the choice per user, and offers full screen', async () => {
     render(wrap(<AskShellMount userRole="admin"><AskLauncher /></AskShellMount>));
     fireEvent.keyDown(window, { key: 'j', ctrlKey: true });
     const panel = await screen.findByRole('complementary', { name: 'Ask VCFO' });
     expect(panel).toHaveAttribute('data-size', 'small');
-    expect(screen.getByRole('button', { name: 'Small' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Side panel' }));
+    expect(screen.getByRole('button', { name: 'Dock to side' })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Dock to side' }));
     expect(panel).toHaveAttribute('data-size', 'side');
     expect(window.localStorage.getItem('vcfo.ask.size.u1')).toBe('side');
-    fireEvent.click(screen.getByRole('button', { name: 'Large' }));
-    expect(panel).toHaveAttribute('data-size', 'large');
-    expect(screen.getByRole('button', { name: 'Open full page' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Undock' }));
+    expect(panel).toHaveAttribute('data-size', 'small');
+    expect(screen.getByRole('button', { name: 'Full screen' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New chat' })).toBeDisabled();
   });
 });
 

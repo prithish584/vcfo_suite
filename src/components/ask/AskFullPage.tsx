@@ -174,7 +174,7 @@ function Welcome({ firstName, scopeLine }: { firstName: string; scopeLine: strin
  * with the composer pinned under it, and on a new chat the robot with a greeting, the composer and
  * suggestion cards in the middle. The chat list comes from the server
  * (`GET /api/ask/conversations`, React Query in the provider). It reads and writes the same Ask
- * provider as the pop-up, so "Open full page" there shows the same conversation. While the page
+ * provider as the pop-up, so "Full screen" there shows the same conversation. While the page
  * is on screen the pop-up and the corner robot hide (`pageOpen`).
  */
 export function AskFullPage() {

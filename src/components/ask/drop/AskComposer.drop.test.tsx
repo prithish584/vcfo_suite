@@ -63,6 +63,6 @@ describe('AskComposer file drop', () => {
   it('offers no file drop to clients', () => {
     renderComposer({ shell: 'client' });
     expect(screen.queryByTestId('ask-attach-input')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Attach a folder' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Attach' })).toBeNull();
   });
 });
