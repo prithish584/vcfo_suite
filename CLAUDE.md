@@ -139,6 +139,9 @@ are not part of the port and were not committed. A second pass the same day buil
 
 ## Next steps / known issues
 
+- Deployed 4 Dec 2026: `main` at e13803b9 (Ask VCFO treats masked email tokens as real values; admins read a SharePoint
+  client folder before the client exists; new `users.invite` card creates a missing manager, lead or admin with the
+  People page's temporary password). No migration. Rollback image `vcfo-suite:rollback-c7f80533`. Not tested.
 - Deployed 1 Dec 2026: `main` at 4d4e3efe (PR #78, MIS team access). RDS on 0076 in both databases; snapshot
   `vcfo-suite-db-before-4d4e3efe-2026-11-30`; rollback image `vcfo-suite:rollback-839cd735`. Two staff are on the live MIS
   team; a third has no account yet (invite from Firm people, then `npm run mis:team -- add`). Not yet tried signed in.
