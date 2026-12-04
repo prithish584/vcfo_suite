@@ -52,7 +52,6 @@ const line = (text: string, extra: Partial<AnswerEnvelope> = {}): AnswerEnvelope
 
 export const AGENT_STARTED_COPY = 'I am working on this. You can close the panel; any change comes to you as a card first, and nothing is saved until you accept.';
 export const PLAN_SHOWN_COPY = 'Here is my plan. Nothing changes until you press Run, and each change still comes to you as a card.';
-const NOT_STARTED_COPY = 'I could not start this just now. Please try again in a moment.';
 
 function readState(run: Pick<AskRunRow, 'state' | 'goal'>): AgentRunState {
   const raw = (run.state ?? {}) as unknown as Partial<AgentRunState>;
@@ -118,11 +117,34 @@ export async function queueAgentRun(ctx: AuthContext, runId: string, event: stri
     const { inngest } = await import('@/jobs/client');
     await inngest.send({ name: event, data: { runId, profileId: ctx.userId } });
   } catch (error) {
-    console.error('[ask-agent] could not queue the run', error instanceof Error ? error.message : error);
-    await updateAskRun(ctx, runId, { status: 'failed', error: 'not queued', finishedAt: new Date() });
-    return line(NOT_STARTED_COPY, { runId });
+    // Production has no Inngest keys, so the run goes on in this process, as an auto fill does.
+    console.warn('[ask-agent] inngest unavailable; running the agent inline', error instanceof Error ? error.message.slice(0, 200) : error);
+    void runAgentInline(runId);
   }
   return line(AGENT_STARTED_COPY, { runId });
+}
+
+/**
+ * The ask-run job without Inngest: one segment runs in this process, turn after turn, until the run
+ * answers, waits for a card or a plan, or stops. A card's decision continues it (`continueAgentInline`).
+ */
+export async function runAgentInline(runId: string): Promise<void> {
+  try {
+    await agentSegment(runId);
+  } catch (error) {
+    await failAgentRun(runId, error).catch((inner) => console.error('[ask-agent] inline failure not recorded', inner));
+  }
+}
+
+/** A decided card on a run that has no Inngest job waiting: record the decision and carry on. */
+export async function continueAgentInline(runId: string, changesetId: string): Promise<void> {
+  try {
+    await agentDecided(runId, changesetId);
+  } catch (error) {
+    await failAgentRun(runId, error).catch((inner) => console.error('[ask-agent] inline failure not recorded', inner));
+    return;
+  }
+  await runAgentInline(runId);
 }
 
 async function say(ctx: AuthContext, run: Pick<AskRunRow, 'conversationId'>, answer: AnswerEnvelope): Promise<string | null> {

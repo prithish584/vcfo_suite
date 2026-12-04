@@ -20,8 +20,15 @@ export async function notifyAgentDecision(ctx: AuthContext, changesetId: string)
     const summary = await getAskChangesetSummary(ctx, changesetId);
     const runId = summary?.changeset.runId;
     if (!runId) return null;
-    const { inngest } = await import('@/jobs/client');
-    await inngest.send({ name: ASK_AGENT_DECIDED_EVENT, data: { runId, changesetId } });
+    try {
+      const { inngest } = await import('@/jobs/client');
+      await inngest.send({ name: ASK_AGENT_DECIDED_EVENT, data: { runId, changesetId } });
+    } catch (error) {
+      // No Inngest job is waiting (production has no keys), so the run carries on in this process.
+      console.warn('[ask-agent] inngest unavailable; continuing the agent inline', error instanceof Error ? error.message.slice(0, 200) : error);
+      const { continueAgentInline } = await import('./run');
+      void continueAgentInline(runId, changesetId);
+    }
     const run = await getOwnAskRun(ctx, runId).catch(() => null);
     return run?.kind === 'agent' ? runId : null;
   } catch (error) {
