@@ -25,6 +25,7 @@ import { expireAgentCard } from './cancel';
 import { newLoopState, pendingCards, resumeWithDecision, runAgentTurns, type AgentLoopInput } from './loop';
 import { agentSystem } from './prompt';
 import { buildAgentTools } from './tools';
+import { priorTurns } from './prior-turns';
 import { AGENT_WORKFLOW, ASK_AGENT_RUN_EVENT, type AgentRunState, type AgentSegmentResult } from './types';
 
 /**
@@ -92,7 +93,7 @@ export async function startAgentRun(
     unplaced: [],
     instruction: goal,
     ...(specialist ? { specialist } : {}),
-    agent: newLoopState(request),
+    agent: newLoopState(request, await priorTurns(ctx, input.conversationId, goal)),
   };
   const run = await createAskRun(ctx, {
     conversationId: input.conversationId,

@@ -117,6 +117,8 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
   const pickable = card.rows.filter(canPick);
   const working = acceptAll.isPending || change.isPending || fill.isPending;
   const batch = card.byClient === true;
+  // Only checklist rows (a row with a step) are filled into the app; any other card just saves.
+  const fills = card.rows.some((row) => row.stepId);
   const acceptAllButton =
     pickable.length > 0 ? (
       <Button
@@ -124,9 +126,9 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
         size="sm"
         disabled={working}
         onClick={() => acceptAll.mutate({ ids: pickable.map((row) => row.id), contentHash: card.contentHash })}
-        title={batch ? 'Accept and save every row you may accept, for every client on this card' : 'Accept every row you may accept, save them, then fill them into the app as drafts'}
+        title={batch || !fills ? 'Accept and save every row you may accept' : 'Accept every row you may accept, save them, then fill them into the app as drafts'}
       >
-        {batch ? (acceptAll.isPending ? 'Accepting…' : `Accept all (${pickable.length})`) : acceptAll.isPending ? 'Accepting and filling…' : `Accept all and fill (${pickable.length})`}
+        {batch || !fills ? (acceptAll.isPending ? 'Accepting…' : `Accept all (${pickable.length})`) : acceptAll.isPending ? 'Accepting and filling…' : `Accept all and fill (${pickable.length})`}
       </Button>
     ) : null;
   const acceptAllStatus = acceptAllNote ? (

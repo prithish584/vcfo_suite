@@ -2,13 +2,13 @@ import 'server-only';
 
 import type { AuthContext } from '@/auth/guards';
 import type { AnswerEnvelope } from '@/data/ask/schema';
-import { listRecentAskMessages } from '@/db/repositories/ask-messages';
 import { askRunActor, createAskRun, lockAskRun } from '@/db/repositories/ask-runs';
 import type { JsonValue } from '@/lib/ask/changeset/types';
 import { askBudgets, askFlags } from '@/lib/ask/config';
 import type { DoEvent } from '@/lib/ask/do/run-context';
 import { isSpecialistId, pickSpecialist } from '@/lib/ask/memory/specialist';
-import { newLoopState, type PriorTurn } from './loop';
+import { newLoopState } from './loop';
+import { priorTurns } from './prior-turns';
 import { driveAgent } from './run';
 import { AGENT_WORKFLOW, type AgentRunState } from './types';
 
@@ -22,15 +22,12 @@ import { AGENT_WORKFLOW, type AgentRunState } from './types';
  * Every tool is offered, but no write runs inside the request: a turn that calls an action tool,
  * or any turn that ends after 20 seconds, hands the run over to the ask-run job. The run row keeps
  * every turn so far, the job carries on from it, and the chat gets the run line so the panel shows
- * the run block. The loop is seeded with the last six masked turns of the conversation, so a
+ * the run block. The loop is seeded with the last twenty turns of the conversation, so a
  * follow-up such as "for all" is read against what came before.
  */
 
 /** After this long the inline run hands over to the ask-run job (SPEC, Changes 2). */
 export const INLINE_HAND_OVER_MS = 20_000;
-
-/** How many earlier chat turns the loop reads. */
-export const INLINE_PRIOR_TURNS = 6;
 
 export interface InlineAgentInput {
   conversationId: string | null;
@@ -38,14 +35,6 @@ export interface InlineAgentInput {
   engagementId?: string | null;
   onScreen?: string | null;
   agentId?: string | null;
-}
-
-/** The earlier turns, without the message being answered when the chat has already saved it. */
-async function priorTurns(ctx: AuthContext, conversationId: string, goal: string): Promise<PriorTurn[]> {
-  const recent = await listRecentAskMessages(ctx, conversationId, INLINE_PRIOR_TURNS + 1).catch(() => []);
-  const last = recent.at(-1);
-  const earlier = last && last.sender === 'user' && last.text.trim() === goal ? recent.slice(0, -1) : recent;
-  return earlier.slice(-INLINE_PRIOR_TURNS).map((turn) => ({ sender: turn.sender, text: turn.text }));
 }
 
 /**
