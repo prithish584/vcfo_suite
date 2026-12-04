@@ -4,7 +4,8 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
 import { createProjectWithClient, listEngagements } from '@/db/repositories/engagements';
-import { listInternOptions, listManagerOptions } from '@/db/repositories/profiles';
+import { listInternOptions, listManagerOptions, listStaffPeople } from '@/db/repositories/profiles';
+import { ROLE_UI_LABEL } from '@/lib/auth';
 import { companyNameSchema, companyTypeSchema, emailSchema, ownershipTypeSchema, parentIndianRelationshipSchema } from '@/lib/api/schemas';
 import { requestComplianceRegenerate } from '@/lib/compliance/regenerate-event';
 import { resolvePortalUrl, sendWelcomeEmail } from '@/lib/email/welcome-email';
@@ -55,7 +56,21 @@ export function pickPerson(people: readonly Person[], key: string | undefined): 
 }
 
 /** For an email with no matching account: a firm admin adds the person first (`users.invite`). */
-const noAccountHint = (key: string) => (key.includes('@') ? ' If that email has no account yet, a firm admin adds them first.' : '');
+/**
+ * What to do about a lead or manager email that matched no one in the picker: the account it
+ * belongs to under another role, or the do_users_invite card to prepare first.
+ */
+async function noAccountHint(actx: ActionContext, key: string | undefined, wanted: 'manager' | 'intern'): Promise<string> {
+  if (!key || !key.includes('@')) return '';
+  const q = key.trim().toLowerCase();
+  const people = await listStaffPeople(actx.auth).catch(() => [] as Awaited<ReturnType<typeof listStaffPeople>>);
+  const found = people.find((p) => p.email.trim().toLowerCase() === q);
+  const label = (role: string) => ROLE_UI_LABEL[role as keyof typeof ROLE_UI_LABEL] ?? role;
+  if (found) {
+    return ` ${key} belongs to ${found.name || key}, who is a ${label(found.role)}, not a ${label(wanted)}${found.status === 'active' ? '' : ` (${found.status})`}. Name a ${label(wanted)} instead, or change their role on the People page.`;
+  }
+  return ` ${key} has no account yet. Prepare do_users_invite for it with role ${wanted} first, then prepare this card again.`;
+}
 
 interface Team {
   leadId?: string;
@@ -74,10 +89,10 @@ async function resolveTeam(actx: ActionContext, input: CreateInput): Promise<Tea
   const checks: RowCheck[] = [];
   const leads = await listInternOptions(actx.auth).catch(() => [] as Person[]);
   const lead = pickPerson(leads, input.lead);
-  if (!lead) checks.push({ rule: 'lead', ok: false, message: input.lead ? `No single project lead matches "${input.lead}".${noAccountHint(input.lead)}` : 'Name the project lead.' });
+  if (!lead) checks.push({ rule: 'lead', ok: false, message: input.lead ? `No single project lead matches "${input.lead}".${await noAccountHint(actx, input.lead, 'intern')}` : 'Name the project lead.' });
   const manager: Person | null =
     role === 'manager' ? { id: actx.auth.userId, name: 'you', email: actx.auth.email } : pickPerson(await listManagerOptions(actx.auth).catch(() => [] as Person[]), input.manager);
-  if (!manager) checks.push({ rule: 'manager', ok: false, message: input.manager ? `No single manager matches "${input.manager}".${noAccountHint(input.manager)}` : 'Name the project manager.' });
+  if (!manager) checks.push({ rule: 'manager', ok: false, message: input.manager ? `No single manager matches "${input.manager}".${await noAccountHint(actx, input.manager, 'manager')}` : 'Name the project manager.' });
   if (checks.length === 0) checks.push({ rule: 'team', ok: true });
   return { leadId: lead?.id, managerId: manager?.id, leadLabel: lead?.name ?? '—', managerLabel: manager?.name ?? '—', checks };
 }
