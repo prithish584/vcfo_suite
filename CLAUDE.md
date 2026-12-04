@@ -139,6 +139,9 @@ are not part of the port and were not committed. A second pass the same day buil
 
 ## Next steps / known issues
 
+- Deployed 4 Dec 2026 (later): `main` at f4eb8263, via 3f719f25 and 86a058c4. The Ask agent runs inline when Inngest
+  is missing (production has no Inngest keys); runs read the last 20 turns; Copy on own messages; the panel header is New
+  chat, Dock, Full screen (the full page) and Close, with one Attach menu. No migration. Rollback `vcfo-suite:86a058c4`.
 - Deployed 4 Dec 2026: `main` at e13803b9 (Ask VCFO treats masked email tokens as real values; admins read a SharePoint
   client folder before the client exists; new `users.invite` card creates a missing manager, lead or admin with the
   People page's temporary password). No migration. Rollback image `vcfo-suite:rollback-c7f80533`. Not tested.
