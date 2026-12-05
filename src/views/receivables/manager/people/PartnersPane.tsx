@@ -107,7 +107,7 @@ export function PartnersPane({ data, people, actions, act }: { data: ManagerShee
           open
           onOpenChange={(o) => !o && setDeleting(null)}
           title={`Delete ${deleting.name}?`}
-          body={`${deleting.name}'s clients and invoices stay, with no partner, until you give them another. This cannot be undone.`}
+          body={`${deleting.name}'s clients stay, unassigned. Cannot be undone.`}
           word="DELETE"
           confirm="Delete partner"
           onConfirm={() =>

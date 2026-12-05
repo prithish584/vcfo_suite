@@ -78,7 +78,7 @@ export function CardAgentLauncher() {
       >
         {/* `vpl-char` is the box `useAvatarYield` checks for covered controls. */}
         <span className="vpl-char block">
-          <Robot color={lead.colour} mood={open ? 'working' : 'idle'} size={34} />
+          <Robot color={lead.colour} agentId={lead.taskId} mood={open ? 'working' : 'idle'} size={34} />
         </span>
         <span className="max-w-[160px] truncate">{lead.name}</span>
         {more > 0 ? <span className="text-[12px] font-normal text-ink-muted">+{more}</span> : null}

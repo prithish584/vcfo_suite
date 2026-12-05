@@ -348,7 +348,7 @@ function EmailViewer({
         {e ? (
           e.html && e.status === 'awaiting' ? (
             <>
-              <p className="text-[12.5px] text-ink-2">You can change the words below before you approve. Approve sends it from your Outlook.</p>
+              <p className="text-[12.5px] text-ink-2">Edit, then approve to send from your Outlook.</p>
               {/* Our own built email; editable so the approver can change the words. */}
               <div
                 ref={body}
@@ -357,12 +357,12 @@ function EmailViewer({
                 aria-label={`The email to ${e.recipientName}`}
                 contentEditable
                 suppressContentEditableWarning
-                className="max-h-[60vh] overflow-auto rounded border border-line-strong bg-white p-3 text-[13px] text-black outline-none focus:border-brand focus:ring-4 focus:ring-focus-ring/25"
+                className="max-h-[60vh] overflow-auto rounded border border-line-strong bg-surface-raised p-3 text-[13px] text-ink outline-none focus:border-brand focus:ring-4 focus:ring-focus-ring/25"
                 dangerouslySetInnerHTML={{ __html: (/<body[^>]*>([\s\S]*)<\/body>/i.exec(e.html)?.[1] ?? e.html) }}
               />
             </>
           ) : e.html ? (
-            <iframe title={`The email: ${e.subject}`} sandbox="" srcDoc={page(e.html)} className="h-[60vh] w-full rounded border border-line-soft bg-white" />
+            <iframe title={`The email: ${e.subject}`} sandbox="" srcDoc={page(e.html)} className="h-[60vh] w-full rounded border border-line-soft bg-surface-raised" />
           ) : (
             <p className="py-6 text-center text-[13px] text-ink-muted">This email was logged without its body.</p>
           )

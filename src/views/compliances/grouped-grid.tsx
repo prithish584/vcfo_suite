@@ -47,9 +47,14 @@ export interface GridGroup<T> {
 function GridHead({ title, count, right }: { title: string; count?: number; right?: ReactNode }) {
   return (
     <header className="flex min-h-[52px] flex-wrap items-center gap-2.5 border-b border-line-soft px-4 py-2">
-      <CardHeadTile title={title} />
-      <h2 className="min-w-0 truncate text-[15px] font-medium text-ink">{title}</h2>
-      {count !== undefined ? <CountBadge n={count} /> : null}
+      {/* An empty title (inside a client record, where the tab already names the list) draws no heading. */}
+      {title ? (
+        <>
+          <CardHeadTile title={title} />
+          <h2 className="min-w-0 truncate text-[15px] font-medium text-ink">{title}</h2>
+          {count !== undefined ? <CountBadge n={count} /> : null}
+        </>
+      ) : null}
       {right ? <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-2">{right}</div> : null}
     </header>
   );

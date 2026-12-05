@@ -190,6 +190,7 @@ export function ChecklistJourneyRail({
           const node = (
             <JourneyNode
               kind={gate.kind}
+              notApplicable={gate.notApplicable}
               stepNumber={stepNumber}
               selected={selected}
               size="sm"

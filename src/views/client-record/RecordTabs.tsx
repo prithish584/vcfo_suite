@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ChevronLeft } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { EngagementNotesPanel } from '@/components/notes/EngagementNotesPanel';
@@ -13,51 +14,86 @@ import { RegistrationsView } from '@/views/compliances/RegistrationsView';
 import { useRegister } from '@/views/compliances/use-register';
 import { preIncorporationIdsOf, type ComplianceScope } from '@/views/compliances/compliance-scope';
 import { registrationRows } from '@/views/compliances/registration-rows';
-import { RecordDocumentsPanel, useRecordDocuments } from '@/views/client-record/RecordDocuments';
+import { useRecordDocuments } from '@/views/client-record/RecordDocuments';
+import { RecordVaultExplorer } from '@/views/vault/DocumentVaultPage';
 import { DirectorsPanel } from '@/views/board-meetings/DirectorsPanel';
 import { StaffClientTeam } from '@/components/client-portal/pages/team';
 import { StaffClientFilings } from '@/components/client-portal/pages/compliances';
+import { StatDetailView } from '@/views/compliances/StatDetailView';
+import { SharepointFolderControl } from '@/components/incorporation/SharepointFolderControl';
+import { ProgressEmailCcSection } from '@/components/incorporation/ProgressEmailCcSection';
 
 /**
- * CLIENT RECORD TABS (G-19, prototype ClientRecordScreen): the staff record of one client
- * switches in place (C-0032) between its incorporation steps (the record's own body, the
- * first tab), Registrations, Obligations, Calendar, Directors (board meetings), Documents, Team and
- * Notes. Fees stay out (R-37).
+ * CLIENT RECORD TABS (G-19, owner taste pass 4 Dec 2026): the staff record of one client switches
+ * in place between its incorporation steps (the first tab), Registrations, Compliances, Filings
+ * (the client's own Filings page, `StaffClientFilings`), Calendar, Directors, Documents, Team,
+ * Notes and Settings (SharePoint folder and progress email CC). The record holds these, so the
+ * sidebar does not repeat them.
  *
- * Registrations and Obligations are the staff list views from the Compliances module,
- * scoped to this one engagement and embedded, so a filter never leaves the record. Their
- * data are the same scoped reads: the roster's step state and `/api/registrations` for
- * one engagement; the register (`/api/filings`, `/api/client/compliances`) for
- * obligations. Obligations also offers "Client view", the client's own Filings page for this
- * engagement (`StaffClientFilings`), next to the staff list ("Manage"), as the Vault does.
- * Calendar is the Compliances calendar (`ComplianceCalendarView`) scoped to this one engagement:
- * its filings, tasks (board meetings among them) and expiries, with no company picker. Before
- * incorporation it shows the same "Compliance begins after incorporation" notice.
- * Team is the client's own Team section, read-only (`StaffClientTeam`).
- * Notes are staff-only (`/api/engagements/<id>/notes`).
- *
- * The open tab is `?tab=` so a link can open the record on Notes; the first tab has no
- * parameter.
+ * The open tab is `?tab=`; with no parameter the record opens on the last tab this person used.
  */
 
-export type RecordTabKey = 'overview' | 'registrations' | 'obligations' | 'calendar' | 'directors' | 'documents' | 'team' | 'notes';
-const TABS: RecordTabKey[] = ['overview', 'registrations', 'obligations', 'calendar', 'directors', 'documents', 'team', 'notes'];
+export type RecordTabKey =
+  | 'overview'
+  | 'registrations'
+  | 'compliances'
+  | 'filings'
+  | 'calendar'
+  | 'directors'
+  | 'documents'
+  | 'team'
+  | 'notes'
+  | 'settings';
+const TABS: RecordTabKey[] = ['overview', 'registrations', 'compliances', 'filings', 'calendar', 'directors', 'documents', 'team', 'notes', 'settings'];
+/** Older links (`?tab=obligations`) open the Compliances tab. */
+const TAB_ALIAS: Record<string, RecordTabKey> = { obligations: 'compliances' };
 
+function parseTab(raw: string | null | undefined): RecordTabKey | null {
+  if (!raw) return null;
+  const key = TAB_ALIAS[raw] ?? raw;
+  return TABS.includes(key as RecordTabKey) ? (key as RecordTabKey) : null;
+}
+
+/** Browser key for the last record tab a person opened (owner taste pass: remember where I was). */
+function lastTabKey(userId: string | undefined): string {
+  return `vcfo.recordTab.${userId ?? 'anon'}`;
+}
+
+/**
+ * The open record tab: `?tab=` when the link names one, else the last tab this person opened on
+ * any record (kept in the browser), else the first tab.
+ */
 export function useRecordTab(): [RecordTabKey, (key: RecordTabKey) => void] {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const raw = params.get('tab');
-  const tab: RecordTabKey = TABS.includes(raw as RecordTabKey) ? (raw as RecordTabKey) : 'overview';
+  const { user } = useApp();
+  const fromUrl = parseTab(params.get('tab'));
+  const [remembered, setRemembered] = useState<RecordTabKey | null>(null);
+  useEffect(() => {
+    try {
+      setRemembered(parseTab(window.localStorage.getItem(lastTabKey(user?.id))));
+    } catch {
+      setRemembered(null);
+    }
+  }, [user?.id]);
+  const tab: RecordTabKey = fromUrl ?? (params.has('tab') ? 'overview' : remembered ?? 'overview');
   const setTab = useCallback(
     (key: RecordTabKey) => {
+      try {
+        window.localStorage.setItem(lastTabKey(user?.id), key);
+      } catch {
+        /* Private mode: the tab is simply not remembered. */
+      }
+      setRemembered(key);
       const next = new URLSearchParams(params.toString());
+      next.delete('item');
       if (key === 'overview') next.delete('tab');
       else next.set('tab', key);
       const q = next.toString();
       router.replace(`${pathname}${q ? `?${q}` : ''}`, { scroll: false });
     },
-    [params, pathname, router],
+    [params, pathname, router, user?.id],
   );
   return [tab, setTab];
 }
@@ -95,12 +131,14 @@ export function RecordTabBar({
       items={[
         { key: 'overview', label: overviewLabel, count: overviewCount },
         { key: 'registrations', label: 'Registrations', count: regCount },
-        { key: 'obligations', label: 'Obligations', count: obligationCount || undefined },
+        { key: 'compliances', label: 'Compliances', count: obligationCount || undefined },
+        { key: 'filings', label: 'Filings' },
         { key: 'calendar', label: 'Calendar' },
         { key: 'directors', label: 'Directors' },
         { key: 'documents', label: 'Documents', count: docs.data ? docs.data.length : undefined },
         { key: 'team', label: 'Team' },
         { key: 'notes', label: 'Notes', count: notes.data ? notes.data.length : undefined },
+        { key: 'settings', label: 'Settings' },
       ]}
       value={value}
       onChange={(k) => onChange(k as RecordTabKey)}
@@ -117,33 +155,57 @@ export function RecordTabPanel({ tab, engagement, shellBase }: { tab: Exclude<Re
     [engagement, getStateForEngagement],
   );
   if (tab === 'registrations') return <RegistrationsView shellBase={shellBase} scope={scope} embedded />;
-  if (tab === 'obligations') return <RecordObligations engagement={engagement} shellBase={shellBase} scope={scope} projectHref={pathname} />;
+  if (tab === 'compliances') return <RecordCompliances engagement={engagement} shellBase={shellBase} scope={scope} />;
+  if (tab === 'filings') return <StaffClientFilings engagementId={engagement.id} projectHref={pathname} />;
   if (tab === 'calendar') return <ComplianceCalendarView basePath={`${shellBase}/compliances`} scope={scope} embedded />;
   if (tab === 'directors') return <DirectorsPanel engagementId={engagement.id} compliancesBase={`${shellBase === '/app/super' ? '/app/admin' : shellBase}/compliances`} />;
-  if (tab === 'documents') return <RecordDocumentsPanel engagement={engagement} vaultHref={`${shellBase}/vault`} />;
+  if (tab === 'documents') return <RecordVaultExplorer engagementId={engagement.id} />;
   if (tab === 'team') return <StaffClientTeam engagementId={engagement.id} projectHref={pathname} />;
+  if (tab === 'settings') return <RecordSettings engagementId={engagement.id} />;
   return <EngagementNotesPanel engagementId={engagement.id} />;
 }
 
-/** Manage (the staff Obligations list, with its actions) or Client view (the client's Filings page). */
-function RecordObligations({ engagement, shellBase, scope, projectHref }: { engagement: Engagement; shellBase: string; scope: ComplianceScope; projectHref: string }) {
-  const [mode, setMode] = useState<'manage' | 'client'>('manage');
+/**
+ * The staff Compliances list for this client. `?item=<obligationId>~<instanceId>` (from the
+ * calendar's hover card) opens that one filing in place, with a way back to the list.
+ */
+function RecordCompliances({ engagement, shellBase, scope }: { engagement: Engagement; shellBase: string; scope: ComplianceScope }) {
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const basePath = `${shellBase === '/app/super' ? '/app/admin' : shellBase}/compliances`;
+  const [obligationId, instanceId] = (params.get('item') ?? '').split('~');
+  if (obligationId && instanceId) {
+    const back = () => {
+      const next = new URLSearchParams(params.toString());
+      next.delete('item');
+      router.replace(`${pathname}?${next.toString()}`, { scroll: false });
+    };
+    return (
+      <div className="grid gap-3">
+        <button type="button" onClick={back} className="inline-flex w-fit items-center gap-1 text-[13px] text-ink-muted hover:text-ink">
+          <ChevronLeft className="h-4 w-4" aria-hidden />
+          All compliances of {engagement.companyName}
+        </button>
+        <StatDetailView basePath={basePath} obligationId={obligationId} instanceId={instanceId} />
+      </div>
+    );
+  }
+  return <ObligationsView basePath={`${shellBase}/compliances`} scope={scope} embedded />;
+}
+
+/** Record settings: the SharePoint folder and the progress email CC, moved out of the record head. */
+function RecordSettings({ engagementId }: { engagementId: string }) {
   return (
-    <div className="space-y-3">
-      <SpectrumTabs
-        label="Obligations view"
-        items={[
-          { key: 'client', label: 'Client view' },
-          { key: 'manage', label: 'Manage' },
-        ]}
-        value={mode}
-        onChange={(v) => setMode(v as 'manage' | 'client')}
-      />
-      {mode === 'client' ? (
-        <StaffClientFilings engagementId={engagement.id} projectHref={projectHref} />
-      ) : (
-        <ObligationsView basePath={`${shellBase}/compliances`} scope={scope} embedded />
-      )}
+    <div className="grid max-w-2xl gap-4">
+      <section className="surface grid gap-2 p-4">
+        <h2 className="text-[14px] font-medium text-ink">SharePoint folder</h2>
+        <SharepointFolderControl engagementId={engagementId} />
+      </section>
+      <section className="surface grid gap-2 p-4">
+        <h2 className="text-[14px] font-medium text-ink">Progress email CC</h2>
+        <ProgressEmailCcSection engagementId={engagementId} variant="inline" />
+      </section>
     </div>
   );
 }

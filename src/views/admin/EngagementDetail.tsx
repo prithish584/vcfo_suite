@@ -1,6 +1,6 @@
 "use client";
 
-import { DownloadDocumentsButton } from '@/components/document-downloads/DownloadDocumentsDialog';
+import { EmptyState } from '@/components/ui/empty-state';
 import { roleAppSegment } from '@/lib/auth-routes';
 import { useEffect, useMemo, useState } from 'react';
 import { redirect, useParams, usePathname, useRouter } from 'next/navigation';
@@ -73,7 +73,7 @@ import { shownStepGates } from '@/lib/incorporation/shown-step-gates';
 import { notifyChecklistStepLocked } from '@/components/incorporation/ChecklistJourneyRail';
 import { RecordTabBar, RecordTabPanel, useRecordTab } from '@/views/client-record/RecordTabs';
 import { RecordStepsCard } from '@/views/client-record/RecordStepsCard';
-import { RecordDocumentsButton,
+import {
   RecordMetaLine, RecordNumbers, RecordStageChip, recordOverviewCount } from '@/views/client-record/RecordHeadParts';
 import { RecordTimelineCard } from '@/components/timeline';
 import { SpiceAttachmentsCard } from '@/components/incorporation/SpiceAttachmentsCard';
@@ -218,8 +218,8 @@ export default function EngagementDetail() {
 
   if (!eng) {
     return (
-      <div className="p-6 text-[13px] text-ink-muted">
-        This project isn’t in your portfolio — it may have been removed or you don’t have access.
+      <div className="p-6">
+        <EmptyState tone="notice" title="Not assigned to you" />
       </div>
     );
   }
@@ -353,12 +353,6 @@ export default function EngagementDetail() {
             </span>
           }
           meta={<RecordMetaLine engagement={eng} />}
-          actions={
-            <>
-              <RecordDocumentsButton engagement={eng} onOpen={() => setRecordTab('documents')} />
-              <DownloadDocumentsButton engagementId={eng.id} />
-            </>
-          }
           stats={
             <RecordStats>
               <RecordNumbers

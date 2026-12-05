@@ -60,12 +60,17 @@ function unmaskText(text: string, masker: AskMasker): string {
   return masker.unmask(text);
 }
 
+/** Tools whose input is shown to the person as it is (the agent's closing answer card). */
+const DISPLAY_TOOLS: ReadonlySet<string> = new Set(['render_answer']);
+
 export function unmaskResult(result: LlmResult, masker: AskMasker): LlmResult {
   return {
     ...result,
     content: result.content.map((block) => {
       if (block.type === 'text') return { ...block, text: unmaskText(block.text, masker) };
-      if (block.type === 'tool_use') return { ...block, input: masker.unmaskDeep(block.input) };
+      // A tool call runs on the server, so a write gets the real number; the answer card is shown in
+      // chat, so it keeps the last four.
+      if (block.type === 'tool_use') return { ...block, input: DISPLAY_TOOLS.has(block.name) ? masker.unmaskDeep(block.input) : masker.unmaskDeepFull(block.input) };
       return block;
     }),
   };

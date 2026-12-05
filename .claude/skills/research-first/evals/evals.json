@@ -1,0 +1,34 @@
+{
+  "skill_name": "research-first",
+  "trigger_queries": {
+    "should_trigger": [
+      "add zoho crm to my app",
+      "i want to build an invoice approval feature, how should the ui look",
+      "is there already an mcp server for tally",
+      "research first then build a kanban board for my interior design app",
+      "who already built a gst return filing tool open source",
+      "how do other apps do bulk edit of rows",
+      "find prior art for a whatsapp reminder bot",
+      "build me a dashboard for site progress photos",
+      "don't reinvent, find existing solutions for pdf parsing of bank statements",
+      "what library should i use for drag and drop in react"
+    ],
+    "should_not_trigger": [
+      "fix this typo in README",
+      "rename variable total to grandTotal in invoice.ts",
+      "why is this test failing",
+      "commit my changes",
+      "explain what this function does",
+      "run the dev server",
+      "make the button blue",
+      "summarise this pdf",
+      "what time is it in dubai",
+      "delete the node_modules folder"
+    ]
+  },
+  "scenarios": [
+    {"prompt": "add zoho books to my app", "expect": ["checks vendor official MCP/SDK first", "lists candidates with links and last push", "gives adopt/extend/build verdict"]},
+    {"prompt": "design the settings page for team roles", "expect": ["finds >=3 real UI references with URLs before proposing", "mirrors TASTE.md", "shows 2-3 ASCII options, recommends one"]},
+    {"prompt": "is there an open source tool to scrape ITR data", "expect": ["says 'not found' plainly if nothing found", "no invented links"]}
+  ]
+}

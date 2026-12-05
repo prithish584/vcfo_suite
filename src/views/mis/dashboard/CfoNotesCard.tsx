@@ -80,7 +80,7 @@ export function CfoNotesCard({ bookId, month, className }: { bookId: string; mon
         {list.length === 0 && !running ? (
           <div className="flex flex-col gap-3">
             <p className="text-ink">Nothing yet for {monthLabel(month)}.</p>
-            <p className="text-ink-muted">AI reads this month’s MIS and writes short notes on what changed and what needs a decision.</p>
+            <p className="text-ink-muted">Short notes on what changed and what needs a decision.</p>
             <div className="grid grid-cols-2 gap-2">
               <label className={LABEL}>
                 Tone

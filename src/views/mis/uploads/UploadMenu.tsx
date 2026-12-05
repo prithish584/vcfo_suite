@@ -175,7 +175,7 @@ export function UploadMenu({ bookId, month, onStaged }: { bookId: string; month:
         size="lg"
         flush
         title={`Files for ${monthLong(month)}`}
-        sub="Upload each file with its own button. Every file is checked and shown to you before it is used."
+        sub="Each file is checked before use."
         right={
           <div className="hidden w-[140px] text-right text-[12.5px] text-ink-2 sm:block">
             {done} of 5 in
@@ -219,7 +219,7 @@ export function UploadMenu({ bookId, month, onStaged }: { bookId: string; month:
           ))}
         </div>
       </Modal>
-      <Modal open={filesOpen} onOpenChange={setFilesOpen} title={`Uploads for ${monthLong(month)}`} sub="Every file uploaded this month, newest first. A file not applied yet can be applied here.">
+      <Modal open={filesOpen} onOpenChange={setFilesOpen} title={`Uploads for ${monthLong(month)}`} sub="This month's uploads, newest first.">
         <FilesThisMonth files={files} month={month} onApply={apply} />
       </Modal>
     </>

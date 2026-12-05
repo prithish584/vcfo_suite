@@ -567,7 +567,7 @@ export function TimelineEditor({
               setReason(e.target.value);
               if (e.target.value.trim()) setErr(false);
             }}
-            placeholder="For example: our director is travelling until 14 Oct, so the KYC video call has to move."
+            placeholder="e.g. Director away until 14 Oct; move the KYC call."
           />
           <div className="err" style={{ display: err ? 'block' : 'none' }} role="alert">
             Add a short reason so {company}’s project manager can approve it.

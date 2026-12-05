@@ -7,6 +7,7 @@ import { AlertTriangle, ArrowLeft, Scale } from 'lucide-react';
 import { LabourRegistersTheme } from '@/components/labour-registers/LabourRegistersTheme';
 import { LrBanner, LrCard, LrCardHead, LrChip, LrHero } from '@/components/labour-registers/primitives';
 import { lr } from '@/components/labour-registers/theme';
+import { ChecksNav } from '@/components/labour-registers/ChecksNav';
 import type { LrTone } from '@/components/labour-registers/theme';
 import { useCodeRules } from '@/components/labour-registers/use-code-rules';
 import { cn } from '@/lib/utils';
@@ -83,15 +84,11 @@ export function CodeRulesPage({ view, shellBase }: { view: CodeRulesView; shellB
 
   return (
     <LabourRegistersTheme className="flex flex-col gap-4">
-      <Link href={`${shellBase}/labour-registers`} className={lr.link}>
-        <ArrowLeft className="size-4" strokeWidth={1.8} aria-hidden={true} />
-        Labour registers
-      </Link>
+      <ChecksNav shellBase={shellBase} active="codes" />
 
       <LrHero
         eyebrow="The codes, state by state"
-        title="Where each state has got to"
-        blurb="The four codes were commenced together and the states are notifying rules under them separately. Which ones a state has notified decides which registers its clients owe, so this is recorded per code rather than per state."
+        title="State rules"
         stats={[
           { label: 'States configured', value: view.counts.configured },
           { label: 'On a split regime', value: view.counts.hybrid, tone: view.counts.hybrid ? 'warn' : 'neutral' },
@@ -101,9 +98,7 @@ export function CodeRulesPage({ view, shellBase }: { view: CodeRulesView; shellB
       />
 
       <LrBanner tone="warn" icon={AlertTriangle}>
-        Nothing here came from a gazette. The research pass of 28 October 2026 could not open one, and trackers
-        disagreed on Telangana and Haryana. Every cell shows where it was read and when somebody last looked, and
-        anything you record replaces it without a deploy.
+        Not from a gazette; each cell shows its source.
       </LrBanner>
 
       {actions.error ? (

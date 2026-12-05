@@ -411,7 +411,7 @@ export function AssistCertifierSection({ settings, canEdit, save }: { settings: 
         <Label htmlFor="fs-assist-certifier" className="text-[13px] leading-snug text-ink">
           The certifier must be a different person from the one who ran the agent
           <span className="mt-1 block text-[12.5px] text-ink-muted">
-            When off, the same professional may fill the form and record the certifier&apos;s checks.
+            Off: one person may fill and certify.
           </span>
         </Label>
         <Switch

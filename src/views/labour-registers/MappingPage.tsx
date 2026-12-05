@@ -255,7 +255,7 @@ export function MappingPage({ view, shellBase }: { view: MappingView; shellBase:
 
       {view.locked ? (
         <LrBanner icon={AlertCircle} tone="info">
-          The period is closed, so the mapping is read-only. Reopen the inputs to change it.
+          Period closed; reopen to edit.
         </LrBanner>
       ) : null}
 
@@ -281,8 +281,7 @@ export function MappingPage({ view, shellBase }: { view: MappingView; shellBase:
             ))}
           </ul>
           <p className={`${lr.small} border-t border-[var(--lr-raised)] px-4 py-2.5`}>
-            A column that is genuinely not in this file can be left as it is. A required one blocks
-            the close; an optional one prints nil on the form, which is prescribed and never removed.
+            Missing required columns block the close; optional ones print nil.
           </p>
         </LrCard>
       ) : null}
@@ -414,8 +413,7 @@ export function MappingPage({ view, shellBase }: { view: MappingView; shellBase:
               </p>
             ) : (
               <p className={`${lr.small} m-0`}>
-                Saved against this client, not this month. Next month&rsquo;s upload of the same shape
-                will not ask again.
+                Saved for this client.
               </p>
             )}
             {error ? (

@@ -189,12 +189,13 @@ export interface StripItem {
 }
 
 /**
- * R-18 number tiles that filter the table below. A click sets the filter, a
- * second click clears it; the picked tile has a blurple edge.
+ * R-18 numbers that filter the table below, as one low strip (owner taste pass: metric cards
+ * become one strip; numbers big, labels small). A click sets the filter, a second click clears it;
+ * the picked segment is tinted.
  */
 export function FilterStrip({ items, value, onChange }: { items: StripItem[]; value: string; onChange: (key: string) => void }) {
   return (
-    <div role="group" aria-label="Filter by state" className="grid grid-cols-2 gap-3 md:grid-cols-[repeat(auto-fit,minmax(150px,1fr))]">
+    <div role="group" aria-label="Filter by state" className="flex flex-wrap overflow-hidden rounded-md border-1.5 border-line bg-surface-raised">
       {items.map((s, i) => {
         const on = value === s.key;
         return (
@@ -202,21 +203,20 @@ export function FilterStrip({ items, value, onChange }: { items: StripItem[]; va
             key={s.key}
             type="button"
             aria-pressed={on}
+            title={s.sub}
             onClick={() => onChange(on ? '' : s.key)}
             className={cn(
-              'flex min-w-0 flex-col gap-1.5 rounded-md border-1.5 bg-surface-raised px-4 pb-3.5 pt-4 text-left transition-colors',
-              on ? 'border-brand shadow-[0_0_0_3px_oklch(var(--brand-soft))]' : 'border-line hover:border-line-strong',
-              i === items.length - 1 && items.length % 2 === 1 && 'col-span-2 md:col-span-1',
+              'flex min-w-0 flex-[1_1_150px] items-center gap-2.5 px-4 py-2 text-left transition-colors',
+              i > 0 && 'border-l border-line-soft',
+              on ? 'bg-brand-soft' : 'hover:bg-surface-sunken',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
             )}
           >
-            <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[13px] font-medium text-ink-2">
-              <s.Icon className="h-[15px] w-[15px] flex-none text-ink-muted" strokeWidth={1.6} aria-hidden />
+            <span className={cn('text-[20px] font-medium leading-none tabular-nums text-ink', s.value > 0 && s.valueClass)}>{s.value}</span>
+            <span className="flex min-w-0 items-center gap-1 text-[12.5px] text-ink-muted">
+              <s.Icon className="h-3.5 w-3.5 flex-none" strokeWidth={1.6} aria-hidden />
               <span className="truncate">{s.label}</span>
             </span>
-            <span className={cn('text-[26px] font-medium leading-none tracking-[-0.01em] tabular-nums text-ink', s.value > 0 && s.valueClass)}>
-              {s.value}
-            </span>
-            {s.sub ? <span className="truncate text-[12.5px] text-ink-muted" title={s.sub}>{s.sub}</span> : null}
           </button>
         );
       })}

@@ -97,7 +97,7 @@ export function Spreads({ desk }: { desk: FxDeskDto }) {
               </Button>
             </div>
           ) : null}
-          <p className="text-[12px] text-ink-faint">A positive spread is what the bank kept below the reference rate. The bank is the source of the matched bank credit; receipts marked by hand read as entered by hand.</p>
+          <p className="text-[12px] text-ink-faint">Positive spread is what the bank kept.</p>
         </div>
       )}
     </Section>

@@ -84,7 +84,7 @@ export function ServiceLinesDialog({ bookId, lines, onClose }: { bookId: string;
         </>
       }
     >
-      <p className="text-[13px] text-ink-2">The code is what the sheet says (TA, BSS). The full name is what people read on every tab. Lines are listed by their order number.</p>
+      <p className="text-[13px] text-ink-2">Code from the sheet; name shown on every tab.</p>
       {rows.length ? (
         <div className="mt-3 flex flex-col gap-2" role="table" aria-label="Service lines">
           <div role="row" className="hidden gap-2 text-[12.5px] font-medium text-ink-2 sm:grid sm:grid-cols-[6.5rem_minmax(0,1fr)_10rem_5rem]">

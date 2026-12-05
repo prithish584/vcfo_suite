@@ -35,7 +35,7 @@ export function GstinCheck({
           {check.isPending ? <Loader2 className="animate-spin" aria-hidden /> : <SearchCheck aria-hidden />}
           Check on GSTN
         </Button>
-        <span className="text-[12.5px] text-ink-muted">Reads the GSTIN’s legal name, status and jurisdiction from GSTN for you to confirm.</span>
+        <span className="text-[12.5px] text-ink-muted">Legal name, status and jurisdiction from GSTN.</span>
       </div>
       {check.isError ? (
         <p role="alert" className="text-[12.5px] text-danger">

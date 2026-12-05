@@ -293,7 +293,7 @@ function FilingStage({ values, canEdit, saving, onSave }: StageProps) {
   }
   return (
     <>
-      <p className="mb-3 text-[13px] text-ink-muted">File Form GST REG-01 on the GST portal, then record the filing date and the ARN issued.</p>
+      <p className="mb-3 text-[13px] text-ink-muted">File REG-01, then record the date and ARN.</p>
       <Fields>
         <Field id="gst-filed-on" label="Application filed on">
           <NoirDatePicker id="gst-filed-on" value={d.draft[GST_FIELD.filedOn] ?? ''} onChange={(v) => d.set(GST_FIELD.filedOn, v)} />

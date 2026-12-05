@@ -25,6 +25,8 @@ export interface ChecklistStepGate {
   canEdit: boolean;
   /** User-facing copy. Never "access denied". */
   message: string | null;
+  /** Settled because the step does not apply (an LLP's board resolution): drawn empty, never as a green tick. */
+  notApplicable?: true;
 }
 
 const WAITING_CLIENT = 'Waiting on the client…';
@@ -159,6 +161,7 @@ export function gateChecklistSteps(params: {
         // A manager reads a submitted direct-flow step; reopening is separate.
         canEdit: viewer === 'staff' && !directFlow,
         message: null,
+        ...(notApplicable ? { notApplicable: true as const } : {}),
       };
       return;
     }

@@ -23,7 +23,7 @@ export function AssistAgentHint({ stepId, className }: { stepId: string; classNa
       aria-label="VCFO Assist agent"
       className={cn('surface mb-3.5 flex items-start gap-3 px-3.5 py-3 text-[13px]', className)}
     >
-      <Robot color={CARD_AGENT_COLOUR[lead.agent]} size={32} mood={status === 'later' ? 'blocked' : 'idle'} />
+      <Robot color={CARD_AGENT_COLOUR[lead.agent]} agentId={lead.id} size={32} mood={status === 'later' ? 'blocked' : 'idle'} />
       <div className="min-w-0 flex-1">
         {/* The robot in the corner shows its true level (Ready, Practice, Prepares data, Coming); no second word here. */}
         <p className="font-medium text-ink">{name} is on this page</p>

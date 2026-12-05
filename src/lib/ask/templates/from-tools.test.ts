@@ -134,10 +134,7 @@ const FIXTURES: Record<string, { input: Record<string, unknown>; result: unknown
     result: { syncedAt: '2026-11-28T12:00:00.000Z', count: 1, totals: { sales: '₹3,500', receipts: '₹2,500' }, salesByMonth: [], top: [{ party: 'Acme India', sales: '₹3,500', receipts: '₹2,500', vouchers: 3 }] },
   },
   listZohoContacts: { input: {}, result: { organisation: 'SBC Books', count: 1, top: [{ name: 'Beta LLP', status: 'active', gstTreatment: 'business_gst', gstin: 'XXXXXXXXXXXF1Z5' }] } },
-  listZohoPayroll: {
-    input: { company: 'Acme' },
-    result: { company: 'Acme', employees: { count: 2, active: 1 }, payRuns: { count: 1, top: [{ periodFrom: '2026-10-01', periodTo: '2026-10-31', payDate: '2026-10-31', status: 'paid', type: 'regular' }] } },
-  },
+
   listTallyVouchers: {
     input: {},
     result: { syncedAt: '2026-11-28T12:00:00.000Z', count: 1, top: [{ date: '2026-10-20', voucherNo: 'R-9', party: 'Acme', kind: 'receipt', amount: '₹2,500', approval: 'pending' }] },

@@ -1,4 +1,5 @@
 import 'server-only';
+import type { ModelReadDeps } from '@/lib/ask/data-router/read';
 
 import { z } from 'zod';
 import type { AuthContext } from '@/auth/guards';
@@ -51,6 +52,8 @@ export interface AgentToolDeps {
   /** How long a card stays open; the run waits exactly as long. */
   approvalHours: number;
   loadStaff: () => Promise<StaffData>;
+  /** The run's reader (metered and masked), for SharePoint pictures and scans. */
+  reader?: ModelReadDeps;
 }
 
 /**
@@ -85,7 +88,7 @@ function readTools(deps: AgentToolDeps): AgentTool[] {
       source: t.definition.name,
       definition: t.definition,
       // Staff read firm-wide in chat (chatScope); actions below keep the person's own scope.
-      run: async (input) => ok(await t.run({ ctx: chatScope(deps.ctx), data: await deps.loadStaff() }, input)),
+      run: async (input) => ok(await t.run({ ctx: chatScope(deps.ctx), data: await deps.loadStaff(), reader: deps.reader }, input)),
     }),
   );
   return [...staff, ...areas];

@@ -1,9 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { ProgressEmailCcSection } from '@/components/incorporation/ProgressEmailCcSection';
 import { RecordTile } from '@/components/incorporation/RecordHead';
-import { SharepointFolderControl } from '@/components/incorporation/SharepointFolderControl';
 import styles from './intern-engagement-overview.module.css';
 
 /**
@@ -40,31 +38,18 @@ export function InternEngagementOverview({
   const email = clientEmail?.trim();
   return (
     <div className={styles.page}>
-      <header className="grid gap-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
-          <div className="flex min-w-0 flex-[1_1_320px] items-start gap-3">
-            <RecordTile name={companyName} identityId={engagementId} />
-            <div className="min-w-0">
-              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                <h1 className="min-w-0 text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">{companyName}</h1>
-                {badge}
-              </div>
-              {meta ? (
-                meta
-              ) : email ? (
-                <p className="text-[13.5px] text-ink-muted">
-                  <a href={`mailto:${email}`} className="hover:text-ink hover:underline" title={`Email ${companyName}`}>
-                    {email}
-                  </a>
-                </p>
-              ) : null}
-            </div>
-          </div>
-          {actions}
-          <SharepointFolderControl engagementId={engagementId} />
-          <ProgressEmailCcSection engagementId={engagementId} variant="inline" className={styles.cc} />
+      {/* Owner taste pass: one compact identity line; SharePoint and CC live in the Settings tab. */}
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <RecordTile name={companyName} identityId={engagementId} size={30} />
+          <h1 className="min-w-0 truncate text-[15px] font-medium text-ink" title={email ?? undefined}>
+            {companyName}
+          </h1>
+          {badge}
         </div>
         {stats}
+        {actions ? <div className="ml-auto flex flex-none items-center gap-2">{actions}</div> : null}
+        {meta ? <div className="basis-full">{meta}</div> : null}
       </header>
       <div className={styles.body}>{children}</div>
     </div>

@@ -401,7 +401,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
   );
   const taskGrid = (top: boolean) => (
     <GroupedGrid
-      title={top ? 'Obligations' : 'Non-statutory tasks'}
+      title={top ? (embedded ? '' : 'Compliances') : 'Non-statutory tasks'}
       right={top ? head : undefined}
       bar={top ? bar : undefined}
       columns={taskColumns(now)}
@@ -437,7 +437,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
             ) : hasStat ? (
               <div className="grid min-w-0 gap-5">
                 <GroupedGrid
-                  title="Obligations"
+                  title={embedded ? '' : 'Compliances'}
                   right={head}
                   bar={bar}
                   columns={groupBy === 'filing' ? filingCols : flatCols}
@@ -467,7 +467,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
             <RailCard
               title="Waiting on client"
               items={waitingItems}
-              empty="Nothing is waiting on a client. A filing or task appears here while the client owes data for it."
+              empty="Nothing waiting on a client"
             />
             <RailCard
               title={cat === 'stat' ? 'Filed recently' : 'Done recently'}

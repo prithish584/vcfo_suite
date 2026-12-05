@@ -407,7 +407,7 @@ function StuckCard({
     <DashSection title="Stuck" meta={String(stuck.length)} flush>
       {stuck.length === 0 ? (
         <div className="p-4">
-          <EmptyState title="Nothing is stuck. A registration appears here when it is overdue or has not moved for a while." />
+          <EmptyState title="Nothing stuck" />
         </div>
       ) : (
         <ul>

@@ -44,7 +44,7 @@ export function FirstMeetingStepPanel({ engagementId, companyName }: { engagemen
         </>
       ) : (
         <>
-          <p className="m-0 text-[14px] text-ink-2">Hold the first board meeting within 30 days of incorporation. VCFO drafts the notice and tracks the MoM.</p>
+          <p className="m-0 text-[14px] text-ink-2">Within 30 days of incorporation.</p>
           <Button size="sm" onClick={() => setOpen(true)}>
             <CalendarPlus className="h-4 w-4" aria-hidden /> Create first board meeting
           </Button>

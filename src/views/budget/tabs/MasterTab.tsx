@@ -168,7 +168,7 @@ export function MasterTab({ ready }: { ready: Ready }) {
             </tbody>
           </table>
         </GridScroll>
-        {hasTax ? <p className="px-4 py-2.5 text-[12px] text-ink-muted">Income tax is an estimate from the assumptions on the Finance tab. It is not tax advice.</p> : null}
+        {hasTax ? <p className="px-4 py-2.5 text-[12px] text-ink-muted">Tax is an estimate, not advice.</p> : null}
       </Block>
     </div>
   );

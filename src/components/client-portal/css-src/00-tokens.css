@@ -16,7 +16,7 @@
 :root{--vpl-in:var(--vp-inset,clamp(14px,1.25vw + 8px,24px));--vpl-w:clamp(96px,4.5vw + 72px,148px);--vpk-w:clamp(96px,3vw + 72px,128px);--vpl-ph:36px;--vp-launch-h:calc(var(--vpl-ph) + 2 * var(--vpl-in))}
 @media (max-width:1279px){:root{--vp-side-w:72px;--vps-w:72px}}
 @media (max-width:767px){:root{--vp-side-w:0px;--vps-w:0px;--vpl-ph:40px}}
-html[data-theme="dark"]{color-scheme:dark;
+html[data-theme="dark"],html.dark .cp-staff{color-scheme:dark;
 --bg:oklch(var(--surface));--panel:oklch(var(--surface-raised));--raised:oklch(var(--surface-sunken));--border:oklch(var(--line));--hair:oklch(var(--line));
 --fg:oklch(var(--ink));--muted:oklch(var(--ink-muted));--subtle:oklch(var(--ink-faint));
 --primary:oklch(var(--brand));--primary-dark:oklch(var(--brand-strong));--primary-light:oklch(var(--brand-soft));--primary-chip:oklch(var(--brand));

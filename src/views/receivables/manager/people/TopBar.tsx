@@ -130,7 +130,7 @@ export function Integrations({
         trigger={<StatusDot tone={waTone} label="WhatsApp" detail={!whatsapp.configured ? 'not set up' : whatsapp.myPhone ? 'configured' : 'no phone number'} />}
       >
         <div className="flex flex-col gap-2 px-4 py-3 text-[12.5px]">
-          <p className="text-ink-2">After every receivables email from your Outlook, WhatsApp tells you what went out.</p>
+          <p className="text-ink-2">WhatsApp tells you what went out.</p>
           {!whatsapp.configured ? <p className="text-warning">{`Not set up. The server needs ${whatsapp.missing.join(' and ')}.`}</p> : null}
           <p className="text-ink-2">
             {'Your number: '}

@@ -31,7 +31,6 @@ describe('CONNECTOR_FINANCE_TEMPLATES', () => {
       listZohoInvoices: 'ledger',
       getTallyLedgers: 'ledger',
       listZohoContacts: 'table',
-      listZohoPayroll: 'table',
       listTallyVouchers: 'table',
       getTallyOutstanding: 'ledger',
     });
@@ -126,13 +125,6 @@ describe('connectorFinanceBlock', () => {
       type: 'table',
       rows: [['Beta LLP', 'Active', 'Business gst', 'XXXXXXXXXXXF1Z5']],
     });
-    expect(
-      connectorFinanceBlock('listZohoPayroll', {
-        company: 'Acme',
-        employees: { count: 2, active: 1 },
-        payRuns: { count: 1, top: [{ periodFrom: '2026-10-01', periodTo: '2026-10-31', payDate: '2026-10-31', status: 'paid', type: 'regular' }] },
-      }),
-    ).toMatchObject({ title: 'Zoho Payroll · Acme · 2 employees, 1 active', rows: [['1 Oct 2026 to 31 Oct 2026', '31 Oct 2026', 'Paid', 'Regular']] });
   });
 
   it('draws nothing for an error result, an empty list or another tool', () => {

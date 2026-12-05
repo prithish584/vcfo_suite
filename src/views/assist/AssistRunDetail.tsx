@@ -86,7 +86,7 @@ function AttestationForm({ run, onDone }: { run: AssistAgentRunView; onDone: () 
 
   return (
     <form onSubmit={submit} className="grid gap-3 rounded-md border border-line-soft bg-surface-sunken p-3" aria-label="Record certifier checks">
-      <p className="text-[13px] text-ink-2">Tick only what you did yourself. These checks are recorded under your name with the time and your IP address.</p>
+      <p className="text-[13px] text-ink-2">Tick only what you did. Logged under your name.</p>
       <label className="flex items-start gap-2 text-[13.5px] text-ink">
         <input type="checkbox" className="mt-0.5" checked={fieldsChecked} onChange={(e) => setFieldsChecked(e.target.checked)} />
         {ATTESTATION_CHECK_SPECS.fieldsCheckedAgainstRecords.label}
@@ -118,7 +118,7 @@ function AttestationForm({ run, onDone }: { run: AssistAgentRunView; onDone: () 
         {documentsQuery.isLoading ? (
           <span className="text-[12.5px] text-ink-muted">Loading documents…</span>
         ) : documents.length === 0 ? (
-          <span className="text-[12.5px] text-ink-muted">No documents in this client&apos;s vault yet. Upload the site-visit photo, NOC or video-KYC record there to link it.</span>
+          <span className="text-[12.5px] text-ink-muted">No documents in the vault yet</span>
         ) : (
           <div className="max-h-40 overflow-y-auto">
             {documents.map((d) => (

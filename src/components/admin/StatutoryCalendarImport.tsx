@@ -153,7 +153,7 @@ export function StatutoryCalendarImport({
           if (!busy) setOpen(next);
         }}
         title="Import statutory calendar"
-        description="Choose the financial year and the filled-in Excel template, check it, then publish."
+        description="Pick the year and the Excel file, check, then publish."
         size="lg"
         footer={
           <>

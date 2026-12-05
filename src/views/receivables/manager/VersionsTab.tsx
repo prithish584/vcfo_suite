@@ -153,7 +153,7 @@ export function VersionsTab({ sheetId }: { sheetId: string }) {
         </p>
       ) : !data?.length ? (
         <div className="p-4">
-          <EmptyState title="Nothing published yet. Click Update on the Sheet tab to publish the first version." />
+          <EmptyState title="Nothing published yet" />
         </div>
       ) : (
         <ul>

@@ -114,6 +114,9 @@ export type CreateProjectState = {
   entityLegalForm: EntityLegalForm;
   subsidiaryLegalName: string;
   subsidiaryRegisteredAddress: string;
+  /** Already incorporated: the GSTIN (looked up to prefill name and address) and the CIN. Optional. */
+  gstin: string;
+  cin: string;
   /** Parent entity, asked only when the starting phase skips SPICe+ Part A. */
   parentEntityName: string;
   parentEntityAddress: string;
@@ -156,6 +159,8 @@ export function createProjectReducer(state: CreateProjectState, action: CreatePr
         entityLegalForm: 'company',
         subsidiaryLegalName: '',
         subsidiaryRegisteredAddress: '',
+        gstin: '',
+        cin: '',
         parentEntityName: '',
         parentEntityAddress: '',
         clientContact: '',
@@ -189,7 +194,7 @@ const DRAFT_STORAGE_KEY = 'vcfo.create-project.draft.v3';
 
 export type CreateProjectDraftPayload = Omit<
   CreateProjectState,
-  'submitting' | 'showValidation' | 'showPassword'
+  'submitting' | 'showValidation' | 'showPassword' | 'gstin' | 'cin'
 >;
 
 function asIdList(value: unknown): string[] {

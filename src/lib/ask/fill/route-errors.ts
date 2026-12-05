@@ -11,4 +11,4 @@ export function fillRefusal(error: unknown): NextResponse {
 }
 
 /** Staff only: a client never starts or reads a fill. */
-export const clientRefused = () => NextResponse.json({ error: 'Fill into app is for staff.' }, { status: 403 });
+export const clientRefused = () => NextResponse.json({ error: 'Fill now is for staff.' }, { status: 403 });

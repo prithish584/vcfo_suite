@@ -24,7 +24,7 @@ import { BODY_PARTS, editorHtml, previewOf, type BodyPart } from './templates/pr
 const EMPTY: TemplateText = { subject: '', greeting: '', intro: '', closing: '' };
 /** An editable part: a faint tint, an outline on hover and a brand outline while typing, the email's own font. */
 const SLOT =
-  'rounded-sm border border-transparent bg-[#fafbff] px-1 -mx-1 font-[inherit] text-[length:inherit] leading-[inherit] text-[inherit] outline-none placeholder:text-[#9aa0a6] hover:border-[#c9ccd1] focus:border-brand focus:bg-[#f6f8ff]';
+  'rounded-sm border border-transparent bg-brand-soft/40 px-1 -mx-1 font-[inherit] text-[length:inherit] leading-[inherit] text-[inherit] outline-none placeholder:text-ink-faint hover:border-line-strong focus:border-brand focus:bg-brand-soft';
 const PART_LABEL: Record<BodyPart, string> = { greeting: 'Greeting', intro: 'Opening text', closing: 'Closing text' };
 const PART_EMPTY: Record<BodyPart, string> = { greeting: 'Add a greeting', intro: 'Add an opening line', closing: '+ Add a closing line (optional)' };
 
@@ -190,9 +190,9 @@ export function TemplatesTab({ sheetId, sheetName, today }: { sheetId: string; s
           {dirty ? <span className="text-warning"> Not saved yet.</span> : null}
         </p>
 
-        <div className="mx-auto w-full max-w-[1000px] overflow-hidden rounded-md border border-line-strong bg-white text-black shadow-sm">
-          <div className="flex items-center gap-2 border-b border-[#e4e4e4] px-4 py-2 text-[13px]">
-            <span className="text-[#6b7079]">Subject</span>
+        <div className="mx-auto w-full max-w-[1000px] overflow-hidden rounded-md border border-line-strong bg-surface-raised text-ink shadow-sm">
+          <div className="flex items-center gap-2 border-b border-line-soft px-4 py-2 text-[13px]">
+            <span className="text-ink-muted">Subject</span>
             {view === 'edit' ? (
               <input
                 aria-label="Subject"
@@ -227,7 +227,7 @@ export function TemplatesTab({ sheetId, sheetName, today }: { sheetId: string; s
               )}
             />
           ) : (
-            <iframe title={`${meta.label} preview`} sandbox="" srcDoc={preview.html} className="h-[640px] w-full bg-white" />
+            <iframe title={`${meta.label} preview`} sandbox="" srcDoc={preview.html} className="h-[640px] w-full bg-surface-raised" />
           )}
         </div>
       </section>

@@ -66,7 +66,7 @@ export function RepliesTab({ meeting }: { meeting: MeetingDto }) {
           Cancelled {stamp(meeting.cancelledAt)}. {meeting.cancelReason}
         </Banner>
       ) : !sent ? (
-        <Banner tone="info">Replies open once the notice is sent. Each director gets a Yes / No link in the email.</Banner>
+        <Banner tone="info">Replies open after the notice is sent.</Banner>
       ) : q.state === 'ok' ? (
         <Banner tone="ok">
           Quorum met: {q.attending} of {q.needed} needed have said yes.

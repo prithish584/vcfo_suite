@@ -32,7 +32,7 @@ export function WorkStatusCard({
   return (
     <DashSection title={title} href={href} hrefLabel={hrefLabel} loading={loading}>
       {items.length === 0 ? (
-        <EmptyState title="No work items yet. Steps, filings and tasks appear here once a client project starts." />
+        <EmptyState title="No work items yet" />
       ) : (
         <div className="flex min-w-0 items-center gap-6">
           <DashDonut

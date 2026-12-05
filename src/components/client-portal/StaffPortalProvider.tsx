@@ -62,7 +62,9 @@ export function StaffPortalProvider({ engagementId, projectHref, children }: { e
   );
 
   return (
-    <div className="cp" data-theme="light" style={{ minHeight: 0, background: 'transparent' }}>
+    // No data-theme here: staff pages follow the app's light or dark theme (owner, 4 Dec 2026: the
+    // Team tab stayed white in dark mode because this wrapper forced light).
+    <div className="cp cp-staff" style={{ minHeight: 0, background: 'transparent' }}>
       <PortalContext.Provider value={value}>{children}</PortalContext.Provider>
     </div>
   );

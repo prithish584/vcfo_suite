@@ -153,6 +153,18 @@ export async function getClientPortalShell(ctx: AuthContext, engagementId?: stri
     seen.add(m.userId);
     staff.push({ userId: m.userId, name: m.name, email: m.email, role: 'Project Manager' });
   }
+  // The firm admin sits beside the manager on the Team section (owner taste pass, 4 Dec 2026).
+  const admins = await db
+    .select({ id: profiles.id, name: profiles.name, email: profiles.email })
+    .from(profiles)
+    .where(and(eq(profiles.role, 'admin'), eq(profiles.status, 'active')))
+    .orderBy(profiles.name)
+    .limit(2);
+  for (const a of admins) {
+    if (seen.has(a.id)) continue;
+    seen.add(a.id);
+    staff.push({ userId: a.id, name: a.name?.trim() || a.email, email: a.email, role: 'Admin' });
+  }
   for (const l of recipients?.leads ?? []) {
     if (seen.has(l.userId)) continue;
     seen.add(l.userId);

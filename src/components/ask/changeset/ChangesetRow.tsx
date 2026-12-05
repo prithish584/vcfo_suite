@@ -14,9 +14,17 @@ const ROW_WORD: Partial<Record<ChangesetRowView['status'], { word: string; tone:
   skipped: { word: 'Skipped', tone: 'idle' },
 };
 
-function rowChip(row: ChangesetRowView): { word: string; tone: ChipTone } {
+/** A row held only because an earlier step is not done yet; a fill puts it in when its step opens. */
+export function heldOnlyByOrder(row: ChangesetRowView): boolean {
+  const failed = row.checks.filter((check) => !check.ok);
+  return failed.length > 0 && failed.every((check) => check.rule === 'gate');
+}
+
+function rowChip(row: ChangesetRowView, fillCard: boolean): { word: string; tone: ChipTone } {
   const done = ROW_WORD[row.status];
   if (done) return done;
+  // On a fill card the step order is simply the order Fill now types in, so it is not "held".
+  if (fillCard && heldOnlyByOrder(row)) return { word: 'Ready', tone: 'ok' };
   if (row.heldReason || row.status === 'held') return { word: 'Held', tone: 'warn' };
   if (!row.canDecide) return { word: 'For the manager', tone: 'prog' };
   if (!row.canAccept) return { word: 'Needs your answer', tone: 'warn' };
@@ -80,12 +88,14 @@ export interface ChangesetRowProps {
   onEdit: () => void;
   onCancelEdit: () => void;
   onSaveEdit: (value: string) => void;
+  /** A row on a fill card: the step order is not shown as a hold, because Fill now types in that order. */
+  fillCard?: boolean;
 }
 
-export function ChangesetRow({ row, open, pickable, accepted, editing, pending, onToggle, onEdit, onCancelEdit, onSaveEdit }: ChangesetRowProps) {
-  const chip = rowChip(row);
+export function ChangesetRow({ row, open, pickable, accepted, editing, pending, onToggle, onEdit, onCancelEdit, onSaveEdit, fillCard = false }: ChangesetRowProps) {
+  const chip = rowChip(row, fillCard);
   // A failed check, and the note of two documents that differ (code chose one; the other is offered).
-  const failed = row.checks.filter((check) => (!check.ok || check.rule === 'documents_chosen') && check.message);
+  const failed = row.checks.filter((check) => (!check.ok || check.rule === 'documents_chosen') && check.message && !(fillCard && check.rule === 'gate'));
   const notes = row.error ? [{ text: row.error, choice: undefined }] : failed.map((check) => ({ text: check.message!, choice: check.choice }));
   // Two documents disagree: the other value can be taken with one press, through the row's edit.
   const canChoose = open && row.canDecide && row.editable && row.status !== 'applied' && !editing && !pending;

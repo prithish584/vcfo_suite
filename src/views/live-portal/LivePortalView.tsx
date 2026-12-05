@@ -44,7 +44,7 @@ export default function LivePortalView() {
   if (error || !session) {
     return (
       <div className="p-6">
-        <EmptyState title="This live session is not open to you. It may have ended, or it belongs to a project you are not on." />
+        <EmptyState tone="notice" title="Not assigned to you" />
       </div>
     );
   }
@@ -66,7 +66,7 @@ export default function LivePortalView() {
         )}
         {role === 'act' && session.open ? (
           <p className="mt-2 text-[12px] text-ink-muted">
-            Click the portal and type as you would in your own browser. What you type goes only to the server browser; VCFO Suite never keeps it.
+            Type as usual; nothing you type is kept.
           </p>
         ) : null}
       </section>

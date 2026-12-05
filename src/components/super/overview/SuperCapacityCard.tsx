@@ -36,7 +36,7 @@ export function SuperCapacityCard({
     >
       {managers.length === 0 ? (
         <div className="p-4">
-          <EmptyState title="No manager yet. Each manager's clients against capacity appear here once one is added." />
+          <EmptyState title="No managers yet" />
         </div>
       ) : (
         <>

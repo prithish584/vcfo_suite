@@ -88,8 +88,7 @@ export function ReopenDialog({
             className="h-[var(--lr-h-control)] w-full rounded-[var(--lr-radius-control)] border border-[var(--lr-line-2)] bg-[var(--lr-surface)] px-3 text-[14px] text-[var(--lr-ink)]"
           />
           <p className={cn(lr.small, 'mt-1.5')}>
-            Recorded against the batch and shown on the provenance bar. A register that changed after
-            it was produced is a question somebody will eventually ask.
+            Recorded on the batch.
           </p>
         </div>
 

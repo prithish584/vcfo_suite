@@ -135,25 +135,3 @@ describe('listZohoContacts', () => {
     expect(String(out.top[0]!.gstin)).not.toContain('ABCDE1234F');
   });
 });
-
-describe('listZohoPayroll', () => {
-  it('needs a company, reads the client payroll organisation and returns counts and recent runs', async () => {
-    expect(await ZOHO_TOOLS.listZohoPayroll!.run({ ctx: lead, data }, {})).toMatchObject({ error: 'no_client' });
-    zohoOrgForAsk.mockResolvedValue({ ...firmOrg, books: 'client', app: 'payroll', orgId: 'pay-1', customerIds: null });
-    listEmployees.mockResolvedValue([
-      { employee_id: 'e1', first_name: 'Asha', last_name: 'K', employee_status: 'Active' },
-      { employee_id: 'e2', first_name: 'Ravi', employee_status: 'Inactive' },
-    ]);
-    listPayRuns.mockResolvedValue([
-      { payroll_run_id: 'r1', status: 'paid', pay_date: '2026-09-30' },
-      { payroll_run_id: 'r2', status: 'approved', pay_date: '2026-10-31' },
-    ]);
-    const out = (await ZOHO_TOOLS.listZohoPayroll!.run({ ctx: lead, data }, { company: 'acme' })) as {
-      employees: { count: number; active: number };
-      payRuns: { top: Array<{ payDate: string }> };
-    };
-    expect(zohoOrgForAsk).toHaveBeenCalledWith(lead, { family: 'payroll', books: 'client', engagementId: 'eng-acme' });
-    expect(out.employees).toMatchObject({ count: 2, active: 1 });
-    expect(out.payRuns.top[0]!.payDate).toBe('2026-10-31');
-  });
-});

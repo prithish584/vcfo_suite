@@ -6,7 +6,9 @@ import type { ChecklistStepGate } from '@/lib/checklist/checklist-step-gate';
  * ST5 marker (R-22) for a step gate. Done is the green tick, the open step is the live ring
  * (teal when it waits on someone else), and a locked step is the outlined upcoming square.
  */
-export function stepMarkForGate(gate: Pick<ChecklistStepGate, 'kind'>): { state: StepState; tone: StepTone; label: string } {
+export function stepMarkForGate(gate: Pick<ChecklistStepGate, 'kind' | 'notApplicable'>): { state: StepState; tone: StepTone; label: string } {
+  // A step that does not apply is settled, but it was never done: no green tick (owner, 4 Dec 2026).
+  if (gate.notApplicable) return { state: 'next', tone: 'prog', label: 'Not needed' };
   switch (gate.kind) {
     case 'done':
       return { state: 'done', tone: 'prog', label: 'Done' };

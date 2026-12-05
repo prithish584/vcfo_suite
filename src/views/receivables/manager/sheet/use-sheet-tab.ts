@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { standardDownloadName } from '@/lib/files/download-name';
 import type { Density } from '@/lib/ui/table-prefs';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import { sheetDate } from '@/lib/receivables/dates';
 import { isForeign } from '@/lib/receivables/fx';
@@ -42,6 +42,8 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Something w
 export function useSheetTab(data: ManagerSheetDto, actions: Actions, today: string) {
   const router = useRouter();
   const params = useSearchParams();
+  // The page this workspace is on: the staff shell's Receivables page (or the old /receivables/manager).
+  const pathname = usePathname();
   const sheetId = data.sheet.id;
   const report = useReportsActions(sheetId);
   const bulk = useBulkInvoiceActions(sheetId);
@@ -58,9 +60,9 @@ export function useSheetTab(data: ManagerSheetDto, actions: Actions, today: stri
   const setFilters = useCallback(
     (next: ShareFilters) => {
       const q = paramsWithFilters(window.location.search.replace(/^\?/, ''), next);
-      router.replace(`/receivables/manager${q ? `?${q}` : ''}`, { scroll: false });
+      router.replace(`${pathname}${q ? `?${q}` : ''}`, { scroll: false });
     },
-    [router],
+    [router, pathname],
   );
   const patchFilters = (patch: Partial<ShareFilters>) => setFilters({ ...filters, ...patch });
 
@@ -82,14 +84,14 @@ export function useSheetTab(data: ManagerSheetDto, actions: Actions, today: stri
     const q = new URLSearchParams(window.location.search.replace(/^\?/, ''));
     if (on) q.set('fix', '1');
     else q.delete('fix');
-    router.replace(`/receivables/manager${q.toString() ? `?${q}` : ''}`, { scroll: false });
+    router.replace(`${pathname}${q.toString() ? `?${q}` : ''}`, { scroll: false });
   };
   const tallyMismatches = data.invoices.filter((i) => i.tallyMismatch).length;
   /** Clear filters: the shared ones and "Fix in Tally". */
   const clearFilters = () => {
     const q = new URLSearchParams(paramsWithFilters(window.location.search.replace(/^\?/, ''), {}));
     q.delete('fix');
-    router.replace(`/receivables/manager${q.toString() ? `?${q}` : ''}`, { scroll: false });
+    router.replace(`${pathname}${q.toString() ? `?${q}` : ''}`, { scroll: false });
   };
 
   /* Rows. */

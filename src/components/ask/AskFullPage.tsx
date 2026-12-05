@@ -1,8 +1,10 @@
 'use client';
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { MessageSquare, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { MessageSquare, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
+import { roleHomePath } from '@/lib/auth-routes';
 import { useAskSuggestions } from '@/hooks/ask/use-ask-suggestions';
 import { HISTORY_GROUPS, historyGroup, type HistoryGroup } from '@/lib/ask/history-group';
 import { cn } from '@/lib/utils';
@@ -180,6 +182,7 @@ function Welcome({ firstName, scopeLine }: { firstName: string; scopeLine: strin
 export function AskFullPage() {
   const ask = useAskOptional();
   const { user } = useApp();
+  const router = useRouter();
   const setPageOpen = ask?.setPageOpen;
   const mainRef = useRef<HTMLElement>(null);
   const [listHidden, setListHidden] = useState(false);
@@ -297,6 +300,20 @@ export function AskFullPage() {
               <span className="sr-only sm:hidden">New chat</span>
             </button>
           ) : null}
+          {/* The way back to the pop-up: the page the person came from, with the same chat open small. */}
+          <button
+            type="button"
+            aria-label="Small screen"
+            title="Small screen"
+            className={cn(ghost, 'w-8 justify-center px-0')}
+            onClick={() => {
+              ask.setOpen(true);
+              if (window.history.length > 1) router.back();
+              else if (user?.role) router.push(roleHomePath(user.role));
+            }}
+          >
+            <Minimize2 className="h-4 w-4" strokeWidth={1.6} aria-hidden />
+          </button>
         </div>
 
         {empty ? (

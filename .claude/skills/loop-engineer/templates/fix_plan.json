@@ -1,0 +1,21 @@
+{
+  "spec": "specs/",
+  "owner_must_choose": [],
+  "milestones": [
+    {
+      "id": "M1",
+      "name": "One end-to-end slice",
+      "reviewed": false,
+      "items": [
+        {
+          "id": "1.1",
+          "item": "Short description of one small change",
+          "done_means": "What a user can do when this is done, in one sentence",
+          "test": "path/to/file.test.ts proves ...",
+          "passes": false,
+          "notes": ""
+        }
+      ]
+    }
+  ]
+}

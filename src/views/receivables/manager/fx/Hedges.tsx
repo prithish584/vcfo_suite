@@ -51,7 +51,7 @@ function ForwardDialog({ sheetId, forward, today, currencies, onClose }: { sheet
       open
       onOpenChange={(o) => !o && onClose()}
       title={forward ? 'Edit forward contract' : 'Add forward contract'}
-      sub="A forward fixes the rupee rate for a foreign amount the bank will buy from you by the maturity date."
+      sub="Fixes the rupee rate until maturity."
       size="sm"
       footer={
         <>

@@ -268,7 +268,7 @@ export function BeforeFill({
         </Button>
         {fill.unlocked ? null : (
           <p id="ca-fill-locked" className="sr-only">
-            Fill now unlocks when every required item is in Suite or set to I type on the portal.
+            Fill now unlocks when every required item is ready.
           </p>
         )}
       </div>

@@ -65,7 +65,7 @@ export function Phase1Pre2Panel(props: Phase1StepPanelRoutesProps) {
             {brStatus === 'loading' && <p className="text-ink-faint">Checking status…</p>}
             {brStatus === 'none' && (
               <p className="text-ink-faint">
-                Not generated yet — assigned project lead drafts from Pre-1 client data in Step 2.
+                Not generated yet.
               </p>
             )}
             {brStatus === 'draft' && (
@@ -304,8 +304,7 @@ export function Phase1Pre5Panel(props: Phase1StepPanelRoutesProps) {
             </dl>
           ) : (
             <p>
-              MCA name approval typically arrives within 4 to 5 working days from the date of
-              filing. Your Project Lead will share the approved name and approval letter here.
+              Name approval: about 4 to 5 working days.
             </p>
           )}
         </PanelShell>
@@ -417,8 +416,7 @@ export function Phase1Pre8Panel(props: Phase1StepPanelRoutesProps) {
               <>
                 <p className="flex items-center gap-1.5 text-positive">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                  Draft incorporation forms are ready — download, sign, notarize, and upload executed
-                  copies below.
+                  Drafts ready: download, sign, notarise, upload.
                 </p>
                 <div className="space-y-1">
                   <p className="text-[10px] text-ink-faint">
@@ -435,7 +433,7 @@ export function Phase1Pre8Panel(props: Phase1StepPanelRoutesProps) {
                 </div>
               </>
             ) : pre7Delivered && !hasCoreDrafts ? (
-              <p>Drafts have been delivered, but DIR-2, DIR-8, INC-9, or PAN files are not attached yet.</p>
+              <p>DIR-2, DIR-8, INC-9 or PAN files missing.</p>
             ) : (
               <p>Draft DIR-2, DIR-8, INC-9, and PAN files appear here when shared.</p>
             )}
@@ -516,8 +514,7 @@ export function Phase1Pre9Panel(props: Phase1StepPanelRoutesProps) {
               </p>
               {confirmation === 'changes-recommended' && (
                 <p className="text-ink-faint">
-                  You recommended changes — your project lead will update the application before
-                  filing.
+                  Changes requested; your lead updates before filing.
                 </p>
               )}
               {confirmation === 'confirmed' && (
@@ -528,8 +525,7 @@ export function Phase1Pre9Panel(props: Phase1StepPanelRoutesProps) {
             </>
           ) : (
             <p>
-              Review the shared SPICe+ Part B application with your project lead, then record your
-              review notes and confirmation in the form below. Allow 2–3 working days for this step.
+              Review Part B with your lead, then confirm below.
             </p>
           )}
         </PanelShell>
@@ -600,9 +596,7 @@ export function Phase1Pre11Panel(props: Phase1StepPanelRoutesProps) {
             </>
           ) : (
             <p>
-              If MCA raises remarks, your project lead will request any needed information and
-              resubmit with a clarification letter. Updates appear here once delivered (typically
-              5–7 working days).
+              MCA remarks, if any, are answered by your lead.
             </p>
           )}
         </PanelShell>
@@ -725,9 +719,7 @@ export function Phase1Pre12Panel(props: Phase1StepPanelRoutesProps) {
             </>
           ) : (
             <p>
-              MCA approval typically takes 14–15 working days from filing (Phase 2 Step 6). Your
-              project lead will deliver the certificate, Corporate Identification Number (CIN),
-              Permanent Account Number (PAN), and related documents here.
+              Certificate in about 14 to 15 working days.
             </p>
           )}
         </PanelShell>
@@ -739,10 +731,7 @@ export function Phase1Pre12Panel(props: Phase1StepPanelRoutesProps) {
     <div className={className}>
       <PanelShell title="Certificate of Incorporation">
         <p>
-          Enter MCA-approved company identifiers and upload the certificate of incorporation,
-          Permanent Account Number (PAN) card, and Tax Deduction and Collection Account Number
-          (TAN) card. Confirm whether the Certificate of Incorporation signature is verified by
-          MCA. <strong>Submit</strong> when ready — your manager&apos;s approval delivers it to the
+          Enter CIN, PAN and TAN; upload the certificate and cards. <strong>Submit</strong> when ready — your manager&apos;s approval delivers it to the
           client.
         </p>
       </PanelShell>

@@ -360,8 +360,7 @@ export default function McaLookupView() {
             <li>VCFO Assist reads the director report there and brings it back here.</li>
           </ol>
           <p className="mt-3 text-[13px] text-ink-muted">
-            Your MCA password, OTP and captcha stay on the MCA page. The Suite never receives them
-            and never signs in for you.
+            Your MCA sign-in stays on the MCA page.
           </p>
         </DashSection>
       )}

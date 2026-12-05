@@ -25,6 +25,8 @@ export interface AskConfig {
     extract: string;
     watch: string;
     agent: string;
+    /** Pictures of paper (images, scanned pages): the Sonnet tier, since Haiku misreads stamps and handwriting. */
+    vision: string;
   };
   /** Effort for the answer model; guard / contextualizer run without it. */
   answerEffort: 'low' | 'medium' | 'high';
@@ -60,8 +62,8 @@ type AskModels = AskConfig['models'];
 type AskTier = keyof AskModels;
 
 /** Which tiers take the small model; the rest take the large one. */
-const SMART_TIERS: ReadonlySet<AskTier> = new Set<AskTier>(['agent']);
-const TIERS: readonly AskTier[] = ['guard', 'answer', 'contextualizer', 'document', 'extract', 'watch', 'agent'];
+const SMART_TIERS: ReadonlySet<AskTier> = new Set<AskTier>(['agent', 'vision']);
+const TIERS: readonly AskTier[] = ['guard', 'answer', 'contextualizer', 'document', 'extract', 'watch', 'agent', 'vision'];
 
 const envModel = (name: string): string | undefined => process.env[name]?.trim() || undefined;
 

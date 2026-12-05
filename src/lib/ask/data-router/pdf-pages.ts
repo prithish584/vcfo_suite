@@ -12,6 +12,28 @@ import 'server-only';
 
 /** A page with less text than this and an image on it is a scan. */
 export const SCAN_MAX_CHARS = 40;
+/**
+ * A page with an image whose text is thin for its area is a scan too (owner taste pass): a scanned
+ * page often carries a stamp, a header or an OCR layer of a few hundred stray characters, which the
+ * plain character count took for a text page. Below this many letters and digits per 1,000 square
+ * points (an A4 page is about 500) a page with an image is read as a picture.
+ */
+export const SCAN_MIN_DENSITY = 1.2;
+
+/** Letters and digits per 1,000 square points of the page. */
+export function textDensity(text: string, width: number, height: number): number {
+  const area = (width * height) / 1000;
+  if (!(area > 0)) return 0;
+  return (text.match(/[\p{L}\p{N}]/gu)?.length ?? 0) / area;
+}
+
+/** A scan: little text and an image, or an image with text too thin for the page's size. */
+export function isScannedPage(text: string, imageCount: number, width?: number, height?: number): boolean {
+  if (imageCount <= 0) return false;
+  const chars = text.trim().length;
+  if (chars < SCAN_MAX_CHARS) return true;
+  return width !== undefined && height !== undefined && textDensity(text, width, height) < SCAN_MIN_DENSITY;
+}
 /** At most this many scanned pages of one file are read; the rest are listed as skipped. */
 export const SCAN_MAX_PAGES = 30;
 /** Scanned pages sent in one model call. */
@@ -48,7 +70,20 @@ export async function pdfLayout(data: Buffer): Promise<PdfLayout> {
   let scanned: number[];
   try {
     const inspected = await inspectPages(pdf);
-    scanned = inspected.pages.flatMap((p, i) => ((pages[i] ?? '').trim().length < SCAN_MAX_CHARS && p.imageCount > 0 ? [i + 1] : []));
+    const sizes = await Promise.all(
+      inspected.pages.map(async (_p, i) => {
+        try {
+          const page = await pdf.getPage(i + 1);
+          const [x0, y0, x1, y1] = page.view;
+          return { width: Math.abs(x1 - x0), height: Math.abs(y1 - y0) };
+        } catch {
+          return null;
+        }
+      }),
+    );
+    scanned = inspected.pages.flatMap((p, i) =>
+      isScannedPage(pages[i] ?? '', p.imageCount, sizes[i]?.width, sizes[i]?.height) ? [i + 1] : [],
+    );
   } catch {
     // Without the inspection, a page with almost no text counts as a scan.
     scanned = pages.flatMap((page, i) => (page.trim().length < SCAN_MAX_CHARS ? [i + 1] : []));

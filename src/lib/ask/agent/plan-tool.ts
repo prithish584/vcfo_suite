@@ -51,6 +51,19 @@ export const planHasWrites = (plan: AgentPlan): boolean => plan.steps.some((s) =
 /** What the loop tells the model after a read-only plan, which runs at once. */
 export const PLAN_AUTO_RUN = 'The plan has no changes, so it runs now. Carry it out step by step.';
 
+/** What the loop tells the model after a fill plan, which runs without a Run press. */
+export const PLAN_FILL_RUN = 'A fill needs no Run press, so the plan runs now. Carry it out step by step; the fill still comes to the person as a card.';
+
+/**
+ * A plan whose writes are all fills, or a request that is a fill: the person already asked for the
+ * fill, and the fill card itself is where they look and press Fill now, so the plan does not wait.
+ */
+export function planIsFill(plan: AgentPlan, request: string, isFillRequest: (text: string) => boolean): boolean {
+  const writes = plan.steps.filter((s) => s.kind === 'write');
+  if (writes.length === 0) return false;
+  return isFillRequest(request) || writes.every((s) => /\b(fill|filling|filled)\b/i.test(s.text));
+}
+
 /** What the model is told when the person pressed Run. */
 export const PLAN_APPROVED = 'The person pressed Run on the plan. Carry it out now, step by step; every change still goes on a card.';
 

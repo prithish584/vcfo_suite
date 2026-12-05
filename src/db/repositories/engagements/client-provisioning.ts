@@ -81,6 +81,9 @@ export interface CreateProjectWithClientInput {
   health?: Engagement['health'];
   subsidiaryLegalName?: string;
   subsidiaryRegisteredAddress?: string;
+  /** Already incorporated: seeded into the GST registration (reg-4) and certificate (pre-12) answers. */
+  gstin?: string;
+  cin?: string;
   complianceQuestionnaire?: Record<string, boolean | number | string>;
 }
 
@@ -237,11 +240,14 @@ export async function createProjectWithClient(
       health,
       // No parent board → no board resolution to draft or sign. Marking the
       // two steps N/A up front keeps the sequential gate flowing past them.
-      checklistState: independent
-        ? Object.fromEntries(
-            PARENT_ENTITY_ONLY_STEP_IDS.map((id) => [id, { status: 'not-applicable' }]),
-          )
-        : {},
+      checklistState: {
+        ...(independent
+          ? Object.fromEntries(PARENT_ENTITY_ONLY_STEP_IDS.map((id) => [id, { status: 'not-applicable' }]))
+          : {}),
+        // Numbers typed (or looked up) on the create form for a company that is already incorporated.
+        ...(stage !== 'Pre-Incorporation' && input.cin?.trim() ? { 'pre-12': { responses: { cin: input.cin.trim() } } } : {}),
+        ...(stage !== 'Pre-Incorporation' && input.gstin?.trim() ? { 'reg-4': { responses: { gstinNumber: input.gstin.trim() } } } : {}),
+      },
       complianceQuestionnaire: input.complianceQuestionnaire ?? {},
     }, { origin: opts.origin });
 

@@ -8,7 +8,6 @@ import { ActDirectory, type DirectoryFile, type DirectoryFolder } from '@/compon
 import { AttestDialog } from '@/components/labour-registers/AttestDialog';
 import { useAttest } from '@/components/labour-registers/use-attest';
 import { AttendanceChoiceDialog } from '@/components/labour-registers/AttendanceChoiceDialog';
-import { SphereCard } from '@/components/labour-registers/SphereCard';
 import { ReopenDialog } from '@/components/labour-registers/ReopenDialog';
 import { useBatchActions } from '@/components/labour-registers/use-batch-actions';
 import { UploadCard, type SlotKey, type SlotState } from '@/components/labour-registers/UploadCard';
@@ -17,7 +16,7 @@ import { LabourRegistersTheme } from '@/components/labour-registers/LabourRegist
 import { ProvenanceBar } from '@/components/labour-registers/ProvenanceBar';
 import { ReadinessDialog } from '@/components/labour-registers/ReadinessDialog';
 import { cn } from '@/lib/utils';
-import { LrBanner, LrCard, LrHero, type LrStat } from '@/components/labour-registers/primitives';
+import { LrBanner } from '@/components/labour-registers/primitives';
 import { lr } from '@/components/labour-registers/theme';
 import type { ReadinessSummary } from '@/lib/labour-registers/readiness';
 import { stateByCode } from '@/data/labour-registers/states';
@@ -215,31 +214,6 @@ export function BatchPage({
      upload state rather than the server view, so it updates the moment a file is read. */
   const employees = uploads.paysheet?.rowCount;
 
-  const stats: LrStat[] = view.locked
-    ? [
-        {
-          label: 'Done, from storage',
-          value:
-            registers && fromStorage !== undefined
-              ? `${fromStorage} of ${registers}`
-              : (registers ?? '—'),
-          tone: 'ok',
-        },
-        { label: 'Acts', value: view.acts },
-        { label: 'Employees', value: employees ?? '—' },
-        { label: 'Reopened', value: view.provenance?.reopenCount ?? 0 },
-      ]
-    : [
-        { label: 'Forms due', value: view.formsByAct.reduce((n, a) => n + a.forms.length, 0) },
-        { label: 'Acts', value: view.acts },
-        { label: 'Employees on the paysheet', value: employees ?? '—' },
-        {
-          label: 'Blockers',
-          value: view.readiness.lines.filter((l) => l.kind === 'blocked').length,
-          tone: view.readiness.canClose ? 'neutral' : 'bad',
-        },
-      ];
-
   return (
     <LabourRegistersTheme className="flex flex-col gap-3">
       {/* Breadcrumb. */}
@@ -295,7 +269,7 @@ export function BatchPage({
               className={lr.primary}
             >
               <Lock className="size-4" strokeWidth={1.8} aria-hidden="true" />
-              {actions.busy === 'closing' ? 'Closing…' : actions.busy === 'generating' ? 'Generating…' : 'Mark as ready'}
+              {actions.busy === 'closing' ? 'Closing…' : actions.busy === 'generating' ? 'Building…' : 'Build registers'}
             </button>
           ) : null
         }
@@ -331,34 +305,10 @@ export function BatchPage({
         </LrBanner>
       ) : null}
 
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="flex min-w-0 flex-[999_1_620px] flex-col gap-3">
-          <LrHero
-            eyebrow={`${state?.name ?? view.stateCode} · ${label}`}
-            title={
-              view.locked
-                ? registers && fromStorage === registers
-                  ? `${registers} registers generated, all served from storage`
-                  : `${registers ?? view.formsByAct.reduce((n, a) => n + a.forms.length, 0)} registers generated`
-                : 'Nothing is generated yet'
-            }
-            blurb={
-              view.locked
-                ? 'Built once. Every request since has been a download of the stored file — no compute, no new version.'
-                : 'The registers are built when the inputs are marked ready, and not before. Until then the folders below are empty.'
-            }
-            stats={stats}
-            statsBeside={false}
-            action={
-              view.locked ? (
-                <button type="button" className={lr.primary}>
-                  <Download className="size-4" strokeWidth={2} aria-hidden="true" />
-                  Download act-wise zip
-                </button>
-              ) : undefined
-            }
-          />
-
+      {/* Owner taste pass: one strip of counts (the provenance bar), the upload grid, the folders
+          and one Build registers action. No hero paragraphs, no cache-key rail. */}
+      <div className="flex flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-3">
           {/* The inputs come before the registers, because that is the order of the work and
               because an empty directory makes no sense until somebody has seen why it is
               empty. Once the period is locked the card goes read-only rather than away: what
@@ -420,46 +370,13 @@ export function BatchPage({
                   Produce the signing copy as well
                 </label>
                 <p className={cn(lr.small, 'm-0 mt-0.5')}>
-                  A PDF per register, laid out for A4 with the signature block the rules call for. It is the
-                  copy that gets printed, signed and scanned back — the workbook is the working copy.
+                  A4 PDF per register, for signing.
                 </p>
               </div>
             </div>
           ) : null}
         </div>
 
-        <aside className="flex min-w-[260px] flex-[0_1_318px] flex-col gap-3">
-          <LrCard className="p-4">
-            <h2 className={`${lr.headLabel} m-0`}>
-              {view.locked ? 'Why nothing was rebuilt' : 'What the cache key is'}
-            </h2>
-            <p className="m-0 mt-2.5 text-[13px] leading-relaxed text-[var(--lr-muted)]">
-              The batch is keyed by client, state, period and a hash of the mapped inputs. While the key does not
-              move, the stored files answer.
-            </p>
-            <div
-              className={`${lr.code} mt-3 rounded-[var(--lr-radius-chip)] border border-[var(--lr-line)] bg-[var(--lr-canvas)] px-3 py-2.5 text-[12px] leading-[1.7] text-[var(--lr-muted)]`}
-            >
-              <div>state = {view.stateCode}</div>
-              <div>period = {view.period.from.slice(0, 7)}</div>
-              <div>forms = {view.formsByAct.reduce((n, a) => n + a.forms.length, 0)}</div>
-              <div>acts = {view.acts}</div>
-              <div>status = {view.status}</div>
-            </div>
-            <p className="m-0 mt-2.5 text-[12px] leading-relaxed text-[var(--lr-faint)]">
-              Change a mapping or re-upload a sheet and the key moves — then, and only then, the forms affected are
-              rebuilt.
-            </p>
-          </LrCard>
-
-
-          {view.locked ? (
-            <LrBanner icon={Info} tone="info">
-              Old versions are never deleted. Retention runs to five years under the codes; this product keeps them
-              beyond that as a conservative default rather than deleting on a schedule.
-            </LrBanner>
-          ) : null}
-        </aside>
       </div>
 
       <ReadinessDialog

@@ -15,7 +15,7 @@ export default function AdminProjectError({
       reset={reset}
       logTag="admin/projects/[slug]"
       title="Couldn't load this project"
-      body="A temporary error occurred. Try reloading — if it keeps happening, check your connection or try again later."
+      body="Something went wrong. Reload the page."
       backHref="/app/admin/projects"
       backLabel="Back to projects"
     />

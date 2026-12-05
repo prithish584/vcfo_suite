@@ -76,7 +76,7 @@ export function ApprovalsInboxList({ items, loading, error, now = Date.now() }: 
         <div className="p-4">
           <EmptyState
             title="Nothing is waiting for you"
-            action={<span className="max-w-[460px] text-[13px]">Review cards, step approvals, OTP requests and certifier checks show here when they need you.</span>}
+            action={<span className="max-w-[460px] text-[13px]">Nothing needs you</span>}
           />
         </div>
       ) : (

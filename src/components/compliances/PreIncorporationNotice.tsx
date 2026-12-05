@@ -1,19 +1,9 @@
-import { Landmark } from 'lucide-react';
-import { Alert } from '@/components/ui/alert';
-import { IconChip } from '@/components/common/IconChip';
+import { EmptyState } from '@/components/ui/empty-state';
 import { cn } from '@/lib/utils';
 
 /**
- * PRE-INCORPORATION NOTICE — the one banner for "compliance opens after COI".
- *
- * Not a new primitive: it composes the inventory's callout (`Alert`) with an
- * `IconChip` and the login showcase's info tint, so the Calendar, the Filings
- * register, the staff tracker and the super admin rail all print the same
- * calm, bordered notice. Status colour lives in the icon tile and the border;
- * the panel is a tinted callout, never page fill.
- *
- * This file owns the copy. Callers decide *whether* to show it (from
- * `isIncorporated`, never a second rule) and pass the audience.
+ * PRE-INCORPORATION NOTICE: the one line for "compliance opens after COI" (owner taste pass:
+ * a centred "! Starts after incorporation"). Callers decide whether to show it, from `isIncorporated`.
  */
 
 export interface PreIncorporationScope {
@@ -21,39 +11,16 @@ export interface PreIncorporationScope {
   companyName?: string;
 }
 
-function preIncorporationCopy(scope: PreIncorporationScope): string {
-  if (scope.audience === 'client') {
-    return 'Your compliance calendar and filings begin once your company is incorporated. Nothing’s due yet — this fills in automatically after your Certificate of Incorporation is issued.';
-  }
-  const who = scope.companyName?.trim() || 'This company';
-  return `${who} isn’t incorporated yet. Its compliance calendar and filings generate automatically once the Certificate of Incorporation is recorded.`;
-}
-
 export function PreIncorporationNotice({
-  scope,
+  scope: _scope,
   className,
 }: {
+  /** Kept for callers; the line is the same for every audience. */
   scope: PreIncorporationScope;
   className?: string;
 }) {
   return (
-    <Alert
-      role="status"
-      className={cn(
-        'flex items-center gap-3 border-line bg-info-soft px-4 py-3 text-ink',
-        className,
-      )}
-    >
-      <IconChip icon={Landmark} tone="info" className="border border-line bg-surface-raised" />
-      <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-semibold tracking-[0.06em] text-info">
-          Compliance begins after incorporation
-        </p>
-        <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink">
-          {preIncorporationCopy(scope)}
-        </p>
-      </div>
-    </Alert>
+    <EmptyState tone="notice" title="Starts after incorporation" className={cn('min-h-[72px] py-4', className)} />
   );
 }
 

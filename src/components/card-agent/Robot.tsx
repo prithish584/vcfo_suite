@@ -1,11 +1,14 @@
 import { cn } from '@/lib/utils';
 import './card-agent.css';
+import { AgentAvatarShapes } from '@/components/card-agent/avatars/AgentAvatar';
 
 /**
  * The card agent's robot, ported from the VCFO Assist extension (`extensions/vcfo-assist/src/ui/Robot.tsx`).
  * `idle` blinks and bobs its antenna; `working` bounces, scans its eyes and pulses the antenna
  * light; `done` smiles; `blocked` greys out. The colour is the agent's data token. All motion
  * stops under prefers-reduced-motion and the shell's own reduce-motion switch (card-agent.css).
+ *
+ * With an `agentId` it draws that agent's own character (`avatars/`), so each agent has its own face.
  *
  * With a `label` the robot is an image with that name; without one it is decoration and hidden
  * from assistive technology (the control beside it carries the name).
@@ -18,8 +21,11 @@ export function Robot({
   size = 56,
   label,
   className,
+  agentId,
 }: {
   color: string;
+  /** The card agent's task id (`gst-reg-01`): draws its own character instead of the shared robot. */
+  agentId?: string;
   mood?: RobotMood;
   size?: number;
   label?: string;
@@ -34,6 +40,10 @@ export function Robot({
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true, focusable: 'false' })}
       style={{ ['--robot' as string]: color }}
     >
+      {agentId ? (
+        <AgentAvatarShapes agentId={agentId} mood={mood} />
+      ) : (
+        <>
       <g className="ca-robot-antenna">
         <line x1="32" y1="5" x2="32" y2="14" stroke="var(--robot)" strokeWidth="2.5" strokeLinecap="round" />
         <circle className="ca-robot-bulb" cx="32" cy="5" r="3.5" fill="var(--robot)" />
@@ -60,6 +70,8 @@ export function Robot({
         <rect x="20" y="46" width="24" height="12" rx="5" fill="var(--robot)" opacity="0.85" />
         <circle className="ca-robot-gear" cx="32" cy="52" r="3" fill="var(--robot-face)" />
       </g>
+        </>
+      )}
     </svg>
   );
 }

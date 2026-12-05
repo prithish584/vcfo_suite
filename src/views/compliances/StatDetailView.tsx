@@ -394,7 +394,7 @@ function PreviousPeriods({ basePath, d, now }: { basePath: string; d: StatutoryD
     <DashSection title="Previous periods" meta={d.previous.length ? `${d.previous.length}` : undefined} flush>
       {d.previous.length === 0 ? (
         <div className="p-3">
-          <EmptyState title="No earlier period yet. The last six periods of this filing appear here once they fall due." className="min-h-[72px] py-4 text-[13px]" />
+          <EmptyState title="No earlier periods" className="min-h-[72px] py-4 text-[13px]" />
         </div>
       ) : (
         <ul>

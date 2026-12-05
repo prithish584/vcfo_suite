@@ -24,8 +24,7 @@ export function ClientBallInCourt({
     <ClientCard title="Whose turn it is">
       {total === 0 ? (
         <p className="text-[12.5px] leading-relaxed text-ink-muted">
-          Nothing is open on either side right now. We will start the next
-          milestone and let you know if we need anything.
+          Nothing open right now.
         </p>
       ) : (
         <>

@@ -1,15 +1,18 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { decideChangeset, editChangesetRow, fetchChangeset, startFill, undoChangeset } from '@/hooks/ask/ask-api';
 import type { ChangesetRowView, ChangesetView } from '@/lib/ask/changeset/view-types';
 import { ChangesetGroup } from './changeset/ChangesetGroup';
-import { ChangesetRow } from './changeset/ChangesetRow';
+import { ChangesetRow, heldOnlyByOrder } from './changeset/ChangesetRow';
 import { useAskOptional } from './ask-context';
-import { dispatchFillStart, serverFillMode, useFillMode, useFillSpeed } from './fill/fill-mode';
+import { FillModeChip } from './fill/FillModeChip';
+import { dispatchFillStart, serverFillMode, useFillMode } from './fill/fill-mode';
+import { cn } from '@/lib/utils';
 
 /**
  * The review card: step, field, old value, new value, source and check result on every row, with
@@ -20,12 +23,18 @@ import { dispatchFillStart, serverFillMode, useFillMode, useFillSpeed } from './
  * section that folds, with its counts and its own "Accept all clear". A card of more than
  * `FOLD_ABOVE` rows starts with every section folded.
  *
- * "Accept all and fill" (top and bottom) does the three clicks in one: it accepts every row the
- * person may accept, rows that need a look included (each keeps the value the card proposes), saves
- * them through the same decide call as "Save accepted" (so the server checks every rule again and
- * Undo still works), and then, when the step order still holds rows, starts "Fill into app" in the
- * composer's mode and speed. Rows it cannot accept stay on the card, and one line says how many were
- * accepted and why the rest were left. The fill saves drafts only; it never submits.
+ * "Accept all" (top and bottom) accepts every row the person may accept, rows that need a look
+ * included (each keeps the value the card proposes), and saves them through the same decide call as
+ * "Save accepted" (so the server checks every rule again and Undo still works). On a batch card that
+ * still holds checklist rows the step order keeps back, it then starts the same on-screen fill as
+ * Fill now. Rows it cannot accept stay on the card, and one line says how many were accepted and why
+ * the rest were left. A fill saves drafts only; it never submits.
+ *
+ * A fill card (one client's checklist values, rows with a step) is simpler (owner, 4 Dec 2026): a
+ * summary line, the values folded under "See values", one switch (Check each page or Fill all), and
+ * one primary Fill now with a quiet Discard. Fill now never saves a value straight to the database: it
+ * starts the live player, which opens each step in order and types every value on the page in front
+ * of the person. Once the fill has run, a done line counts what was filled and Undo all puts it back.
  *
  * A batch card across many clients (`byClient`, from the agent) is the same card with its sections
  * set to the clients, folded until "Review each" opens them. It has one primary "Accept all" at the
@@ -37,10 +46,10 @@ const FOLD_ABOVE = 20;
 /** Row statuses still to save; matches OPEN_ROW in src/lib/ask/changeset/apply.ts (server-only). */
 const OPEN_ROWS: ReadonlySet<string> = new Set(['proposed', 'edited', 'accepted', 'held', 'failed']);
 
-/** A row the step order holds back: "Fill into app" puts it in once the steps before it are done. */
+/** A row the step order holds back: Fill now puts it in once the steps before it are done. */
 const heldByStepOrder = (row: ChangesetRowView) => OPEN_ROWS.has(row.status) && row.checks.some((check) => check.rule === 'gate' && !check.ok);
 
-/** Does the card still hold rows for "Fill into app"? */
+/** Does the card still hold rows for Fill now? */
 const fillWaiting = (view: ChangesetView) =>
   (view.status === 'proposed' || view.status === 'partly_applied') && view.rows.some(heldByStepOrder);
 
@@ -76,16 +85,25 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
     },
   });
   const [fillMode] = useFillMode();
-  const [fillSpeed] = useFillSpeed();
-  // "Fill into app" puts the rows the step order holds into the steps one by one; the live player
-  // (Manual) or the job (Auto) picks the run up from the start event.
+  const [valuesOpen, setValuesOpen] = useState(false);
+  const valuesId = useId();
+  // Fill now: the card's other rows (files, vault entries) are saved as before, then the live player
+  // opens each step in order and types every checklist value, held rows included. "Check each page"
+  // waits on the person at every page; "Fill all" saves each typed page itself. Both run in the
+  // browser, so nothing is filled out of sight.
   const fill = useMutation({
-    mutationFn: () => startFill({ changesetId, mode: serverFillMode(fillMode), chip: fillMode }),
+    mutationFn: async ({ otherIds, contentHash }: { otherIds: string[]; contentHash: string }) => {
+      if (otherIds.length > 0) {
+        const view = await decideChangeset(changesetId, { contentHash, accept: otherIds });
+        queryClient.setQueryData(queryKey, view);
+      }
+      return startFill({ changesetId, mode: serverFillMode(fillMode), chip: fillMode, everything: true });
+    },
     onSuccess: (started) =>
       dispatchFillStart({ runId: started.runId, mode: started.mode, autoAccept: started.mode === 'manual' && fillMode === 'auto' }),
   });
 
-  // "Accept all and fill": save every pickable row, then start the fill the step order still holds.
+  // "Accept all" on a batch card: save every pickable row, then start the fill the step order still holds.
   const [acceptAllNote, setAcceptAllNote] = useState<string | null>(null);
   const acceptAll = useMutation({
     mutationFn: async ({ ids, contentHash }: { ids: string[]; contentHash: string }) => {
@@ -126,9 +144,9 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
         size="sm"
         disabled={working}
         onClick={() => acceptAll.mutate({ ids: pickable.map((row) => row.id), contentHash: card.contentHash })}
-        title={batch || !fills ? 'Accept and save every row you may accept' : 'Accept every row you may accept, save them, then fill them into the app as drafts'}
+        title="Accept and save every row you may accept"
       >
-        {batch || !fills ? (acceptAll.isPending ? 'Accepting…' : `Accept all (${pickable.length})`) : acceptAll.isPending ? 'Accepting and filling…' : `Accept all and fill (${pickable.length})`}
+        {acceptAll.isPending ? 'Accepting…' : `Accept all (${pickable.length})`}
       </Button>
     ) : null;
   const acceptAllStatus = acceptAllNote ? (
@@ -152,12 +170,13 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
       if (!next.delete(id)) next.add(id);
       return next;
     });
-  const renderRow = (row: ChangesetRowView) => (
+  const renderRow = (row: ChangesetRowView, fillCard = false) => (
     <ChangesetRow
       key={row.id}
       row={row}
       open={open}
-      pickable={canPick(row)}
+      fillCard={fillCard}
+      pickable={!fillCard && canPick(row)}
       accepted={accepted.has(row.id) && canPick(row)}
       editing={editing === row.id}
       pending={change.isPending}
@@ -167,6 +186,84 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
       onSaveEdit={(value) => change.mutate(() => editChangesetRow(card.id, row.id, value))}
     />
   );
+
+  if (fills && !batch) {
+    const fillRows = card.rows.filter((row) => row.stepId && row.status !== 'undone');
+    const files = new Set(fillRows.flatMap((row) => (row.sourceFile ? [row.sourceFile] : [])));
+    const applied = fillRows.filter((row) => row.status === 'applied');
+    const stepsFilled = new Set(applied.map((row) => row.stepId)).size;
+    const openFill = open && fillRows.some((row) => OPEN_ROWS.has(row.status) && row.canDecide);
+    // The values a finished fill could not put in, each with its reason.
+    const notFilled = applied.length > 0 ? fillRows.filter((row) => row.status === 'skipped' || row.status === 'failed' || (OPEN_ROWS.has(row.status) && row.heldReason && !heldOnlyByOrder(row))) : [];
+    const otherIds = card.rows.filter((row) => !row.stepId && canPick(row)).map((row) => row.id);
+    const summary = `${card.companyName || card.title}: ${fillRows.length} ${fillRows.length === 1 ? 'value' : 'values'}${files.size > 0 ? ` from ${files.size} ${files.size === 1 ? 'file' : 'files'}` : ''}`;
+    const fillRowIds = new Set(fillRows.map((row) => row.id));
+    const others = card.rows.filter((row) => !fillRowIds.has(row.id));
+    return (
+      <section aria-label={card.title} data-testid="ask-fill-card" className="rounded-md border border-line bg-surface-raised">
+        <header className="px-3 py-2">
+          <p className="text-[13px] font-semibold text-ink">{summary}</p>
+          {applied.length > 0 ? (
+            <div data-testid="changeset-done" className="mt-1 space-y-0.5 text-[12px] text-ink">
+              <p>{`Filled ${applied.length} ${applied.length === 1 ? 'field' : 'fields'} on ${stepsFilled} ${stepsFilled === 1 ? 'step' : 'steps'}.`}</p>
+              {notFilled.length > 0 ? (
+                <ul className="space-y-0.5 text-ink-muted">
+                  {notFilled.map((row) => (
+                    <li key={row.id} className="break-words">
+                      {`${row.label}: ${row.error ?? row.heldReason ?? 'no field for it on the page'}`}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+          {card.status === 'rejected' ? <p className="mt-1 text-[12px] text-ink-muted">Discarded. Nothing was saved.</p> : null}
+          {card.status === 'expired' ? <p className="mt-1 text-[12px] text-ink-muted">This card expired. Please ask again.</p> : null}
+        </header>
+        <div className="border-t border-line">
+          <button
+            type="button"
+            aria-expanded={valuesOpen}
+            aria-controls={valuesId}
+            onClick={() => setValuesOpen((now) => !now)}
+            className="flex w-full items-center gap-1.5 px-3 py-1.5 text-left text-[12.5px] text-ink-muted hover:text-ink"
+          >
+            <ChevronRight aria-hidden className={cn('h-4 w-4 shrink-0 transition-transform', valuesOpen && 'rotate-90')} />
+            See values
+          </button>
+          {valuesOpen ? (
+            <ul id={valuesId} className="divide-y divide-line border-t border-line">
+              {fillRows.map((row) => renderRow(row, true))}
+              {others.map((row) => renderRow(row, true))}
+            </ul>
+          ) : null}
+        </div>
+        <footer className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2">
+          {openFill ? (
+            <>
+              <Button type="button" size="sm" disabled={working} onClick={() => fill.mutate({ otherIds, contentHash: card.contentHash })}>
+                {fill.isPending ? 'Starting…' : 'Fill now'}
+              </Button>
+              <FillModeChip />
+              <Button type="button" size="sm" variant="quiet" className="ml-auto" disabled={working} onClick={() => change.mutate(() => decideChangeset(card.id, { reject: true }))}>
+                Discard
+              </Button>
+            </>
+          ) : null}
+          {card.canUndo ? (
+            <Button type="button" size="sm" variant="outline" disabled={change.isPending} onClick={() => change.mutate(() => undoChangeset(card.id))}>
+              Undo all
+            </Button>
+          ) : null}
+          {fill.error || change.error ? (
+            <p role="alert" className="w-full text-[12px] text-danger">
+              {((fill.error ?? change.error) as Error).message}
+            </p>
+          ) : null}
+        </footer>
+      </section>
+    );
+  }
 
   return (
     <section aria-label={card.title} className="rounded-md border border-line bg-surface-raised">
@@ -221,8 +318,14 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
           })}
         </div>
       ) : (
-        <ul className="divide-y divide-line">{groups.flatMap((group) => group.rowIds).map((id) => byId.get(id)).filter((row): row is ChangesetRowView => Boolean(row)).map(renderRow)}</ul>
+        <ul className="divide-y divide-line">{groups.flatMap((group) => group.rowIds).map((id) => byId.get(id)).filter((row): row is ChangesetRowView => Boolean(row)).map((row) => renderRow(row))}</ul>
       )}
+      {/* How the fill runs, shown only while this card holds values to fill. */}
+      {(open && fills) || heldByOrder ? (
+        <div className="border-t border-line px-3 py-1.5">
+          <FillModeChip />
+        </div>
+      ) : null}
       <footer className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2">
         {batch ? null : acceptAllButton}
         {open && easy.length > 1 ? (
@@ -247,8 +350,8 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
           </>
         ) : null}
         {heldByOrder ? (
-          <Button type="button" size="sm" variant="outline" disabled={fill.isPending || change.isPending} onClick={() => fill.mutate()} title="Save these values step by step, in checklist order">
-            {fill.isPending ? 'Starting…' : `Fill into app (${fillMode === 'auto' ? 'Auto' : 'Manual'}, ${fillSpeed === 'watch' ? 'watch it fill' : 'instantly'})`}
+          <Button type="button" size="sm" variant="outline" disabled={fill.isPending || change.isPending} onClick={() => fill.mutate({ otherIds: [], contentHash: card.contentHash })} title="Type these values step by step, in checklist order">
+            {fill.isPending ? 'Starting…' : 'Fill now'}
           </Button>
         ) : null}
         {card.canUndo ? (

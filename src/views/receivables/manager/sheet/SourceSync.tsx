@@ -91,10 +91,10 @@ function ChooseZohoOrg({ sheetId, orgs, current, onClose }: { sheetId: string; o
             onChange={(e) => setPick(e.target.value)}
             options={[{ value: '', label: 'Pick an organisation…' }, ...orgs.map((o) => ({ value: `${o.app}:${o.externalOrgId}`, label: `${o.name} · ${o.app === 'books' ? 'Books' : 'Invoice'}${o.isFirm ? ' · the firm' : ''}` }))]}
           />
-          <p className="text-[12.5px] text-ink-muted">Invoices and payments of this organisation come in for approval, the same as a Tally sync. Excel import keeps working.</p>
+          <p className="text-[12.5px] text-ink-muted">Invoices and payments come in for approval.</p>
         </div>
       ) : (
-        <p className="text-[13px] text-ink-2">No Zoho Books organisation was found. Run the check again in Firm settings &gt; Integrations.</p>
+        <p className="text-[13px] text-ink-2">No Zoho Books organisation found.</p>
       )}
     </Modal>
   );

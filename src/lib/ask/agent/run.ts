@@ -10,6 +10,7 @@ import type { JsonValue } from '@/lib/ask/changeset/types';
 import { defaultShellForRole } from '@/lib/ask/access';
 import { askBudgets, askConfig, askFlags } from '@/lib/ask/config';
 import { createRunContext, RUN_OVER_BUDGET_COPY } from '@/lib/ask/do/run-context';
+import { isFillRequest } from '@/lib/ask/fill/intent';
 import { maskIdentityNumbers } from '@/lib/ask/mask';
 import { recallMemories } from '@/lib/ask/memory/chat';
 import { isSpecialistId, pickSpecialist } from '@/lib/ask/memory/specialist';
@@ -24,6 +25,7 @@ import { agentAnswerTool, closingAnswer, type AgentAnswerDeps } from './answer';
 import { expireAgentCard } from './cancel';
 import { newLoopState, pendingCards, resumeWithDecision, runAgentTurns, type AgentLoopInput } from './loop';
 import { agentSystem } from './prompt';
+import { planIsFill } from './plan-tool';
 import { buildAgentTools } from './tools';
 import { priorTurns } from './prior-turns';
 import { AGENT_WORKFLOW, ASK_AGENT_RUN_EVENT, type AgentRunState, type AgentSegmentResult } from './types';
@@ -204,6 +206,7 @@ export async function driveAgent(
     approvalHours: budgets.agentApprovalHours,
     // The read tools' records: firm-wide for staff in chat (chatScope, loop/DECISIONS.md #8).
     loadStaff: async () => (staff ??= await loadStaffData(chatScope(ctx), now)),
+    reader: runCtx.deps,
   });
   const shell = defaultShellForRole(ctx.role) ?? 'admin';
   // Firm rules in the cached block; the specialist's playbook, the project's and the person's own notes after it.
@@ -223,6 +226,8 @@ export async function driveAgent(
     maxTurns: budgets.runMaxTurns,
     answer: agentAnswerTool(answerDeps),
     plan: true,
+    // A fill request skips the Run press: the fill card's Fill now is the only button the person needs.
+    planRunsAtOnce: (plan) => planIsFill(plan, state.instruction, isFillRequest),
     onTurn: options.onTurn,
     ...(options.handOver ? { handOver: options.handOver } : {}),
   });

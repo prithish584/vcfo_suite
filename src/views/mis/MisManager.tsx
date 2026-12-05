@@ -79,7 +79,8 @@ export function MisManager({ shellBase }: { shellBase: string }) {
     return (
       <div className="flex flex-col gap-4 p-4 md:p-6">
         <EmptyState
-          title={canStart ? 'No MIS yet. Start one for a client to upload its trial balance and timesheet.' : 'No MIS is assigned to you. Ask the manager to add you as an editor.'}
+          tone={canStart ? 'plain' : 'notice'}
+          title={canStart ? 'No MIS yet' : 'Not assigned to you'}
           action={canStart ? <Button onClick={() => setCreating(true)}>Start an MIS</Button> : undefined}
         />
         {books.data?.managesTeam ? (

@@ -174,7 +174,7 @@ export function VarianceTab({ ready }: { ready: Ready }) {
         <Tile label="Closing headcount" value={shown.headcount == null ? '–' : people(shown.headcount)} note={`Budget ${people(budget.headcount)}`} />
       </div>
 
-      <Block title={`Budget against actual, ${label}`} hint="Variance = Budgeted − Actual. A figure in red and brackets means more was spent than budgeted. Every line with a budget needs an actual (type 0 if nothing was spent), and every line with a variance needs a reason.">
+      <Block title={`Budget against actual, ${label}`} hint="Budget − actual. Red means overspent; each variance needs a reason.">
         <GridScroll>
           <table className={GRID}>
             <thead>

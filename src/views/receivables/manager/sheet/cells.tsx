@@ -146,7 +146,7 @@ export function StatusStack({ invoice, today }: { invoice: ManagerInvoiceDto; to
     <div className="flex min-w-0 flex-col items-start gap-1">
       <StatusChip invoice={invoice} today={today} />
       {invoice.tallyMismatch ? (
-        <Chip raw tone="warn" title="An approved amount change is not in Tally yet. Fix it in Tally; the next upload with the same amount clears this.">
+        <Chip raw tone="warn" title="Not in Tally yet; fix it there.">
           ⚑ Fix in Tally
         </Chip>
       ) : null}

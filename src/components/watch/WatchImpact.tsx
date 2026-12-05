@@ -36,7 +36,7 @@ export function WatchImpactPanel({ update, canDecide }: { update: RegUpdateDetai
           ))}
         </div>
       ) : update.changeType === 'due_date' ? (
-        <p className="text-[13px] text-ink-muted">Nothing on the calendar will change: no open filing matches. Name the form and period in the summary, or check the old due date, then save.</p>
+        <p className="text-[13px] text-ink-muted">No open filing matches; check the form and period.</p>
       ) : null}
     </section>
   );

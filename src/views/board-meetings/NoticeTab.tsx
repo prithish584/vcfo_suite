@@ -295,14 +295,14 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
                 {directors.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="px-5 py-6 text-center text-[13px] text-ink-muted">
-                      No directors on file. Add one, or fill the directors in the incorporation checklist.
+                      No directors on file
                     </td>
                   </tr>
                 ) : null}
               </tbody>
             </table>
           </div>
-          <p className="m-0 border-t border-line-soft px-5 py-3 text-[13px] text-ink-muted">Current directors from the company record. A director who left before the meeting date does not show.</p>
+          <p className="m-0 border-t border-line-soft px-5 py-3 text-[13px] text-ink-muted">Current directors on the meeting date.</p>
         </Card>
 
         <Card
@@ -426,7 +426,7 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
               </>
             ) : null}
           </div>
-          <p className="m-0 border-t border-line-soft px-5 py-3 text-[12.5px] text-ink-muted">The email attaches the notice (Word) and a calendar invite (.ics) with Outlook and Google buttons.</p>
+          <p className="m-0 border-t border-line-soft px-5 py-3 text-[12.5px] text-ink-muted">Attaches the notice and a calendar invite.</p>
         </Card>
 
         {managerView ? (
@@ -584,7 +584,7 @@ export function SendNoticeBanner({ meeting }: { meeting: MeetingDto }) {
   return (
     <Banner tone="info">
       <span className="flex flex-wrap items-center gap-3">
-        <span>The notice is approved and not sent yet. Check the email and send it to the directors.</span>
+        <span>Approved, not sent. Check and send.</span>
         <Button
           size="sm"
           disabled={actions.sendNotice.isPending}

@@ -124,7 +124,7 @@ export function ClientRegistersPage({
       <LrHero
         eyebrow="Maintained for you by SBC"
         title="Your labour registers"
-        blurb="Download what an inspector may ask for. Registers are prepared from the payroll data you send each month."
+        blurb="Registers from your monthly payroll data."
         stats={[
           { label: 'Establishments', value: mine.length },
           { label: `Registers for ${periodLabel}`, value: forms.length },
@@ -185,8 +185,7 @@ export function ClientRegistersPage({
             ) : null}
           </ul>
           <p className="m-0 mt-2.5 text-[12px] leading-relaxed text-[var(--lr-muted)]">
-            Only the states you employ in are lit. Click a state or a row to see its registers. The list holds the
-            same rows as the map, so a keyboard or a screen reader reaches everything the map does.
+            Pick a state to see its registers.
           </p>
         </div>
       </LrCard>
@@ -234,7 +233,7 @@ export function ClientRegistersPage({
       ) : null}
 
       <p className={`${lr.small} m-0`}>
-        You can download and upload. Column mapping, generation and rebuilds stay with the SBC team.
+        Download and upload here; SBC builds the registers.
       </p>
     </LabourRegistersTheme>
   );

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { signOut } from 'next-auth/react';
 import { Button } from '@/components/ui/button';
 import { FilterSelect } from '@/components/ui/native-select';
@@ -27,8 +27,8 @@ import { paramsWithFilters } from './sheet/sheet-filters';
 import { VersionsTab } from './VersionsTab';
 
 /**
- * /receivables/manager (docs/specs/receivables/PLAN.md and V2.md): the staff workspace, outside
- * the staff shell. A light header with the Outlook link, and the tabs Sheet, People, Collections
+ * Receivables (docs/specs/receivables/PLAN.md and V2.md): the staff workspace, inside the staff
+ * shell at `<shell>/receivables` like MIS (owner taste pass). A light header with the Outlook link, and the tabs Sheet, People, Collections
  * (received on time against late), Templates (every email's words, owner 19 Nov 2026), Email log
  * (every email sent, automatic and manual, owner 19 Nov 2026), Versions, Reports and FX. Receivables v2 removed the From bank and Reminders tabs, replaced Partners with
  * People, and shows Links only when the server sets RECEIVABLES_EXTERNAL=on (`external`).
@@ -54,6 +54,7 @@ export function ReceivablesManager({
   homeHref,
   settingsHref,
   external,
+  inShell = false,
 }: {
   sheets: SheetListItem[];
   sheetId: string;
@@ -63,9 +64,13 @@ export function ReceivablesManager({
   settingsHref: string;
   /** RECEIVABLES_EXTERNAL=on: the partner-facing features (Links, Share this view) show. */
   external: boolean;
+  /** Inside the staff shell: no own brand link, page height or person menu (the shell has them). */
+  inShell?: boolean;
 }) {
   const router = useRouter();
   const params = useSearchParams();
+  // The page this workspace is on: the staff shell's Receivables page (or the old /receivables/manager).
+  const pathname = usePathname();
   const TABS = ALL_TABS.filter((t) => external || t.key !== 'links');
   const tab = (TABS.some((t) => t.key === params.get('tab')) ? params.get('tab') : 'sheet') as Tab;
   const { data, isLoading, error } = useManagerSheet(sheetId);
@@ -94,26 +99,36 @@ export function ReceivablesManager({
     const q = new URLSearchParams(params.toString());
     q.delete('outlook');
     q.delete('reason');
-    router.replace(`/receivables/manager${q.toString() ? `?${q}` : ''}`, { scroll: false });
-  }, [params, router]);
+    router.replace(`${pathname}${q.toString() ? `?${q}` : ''}`, { scroll: false });
+  }, [params, router, pathname]);
 
   const go = (next: { tab?: string; sheet?: string }) => {
     // Another sheet has other partners and clients, so the Sheet tab's filters are dropped then.
     const q = new URLSearchParams(next.sheet ? paramsWithFilters(params.toString(), {}) : params.toString());
     if (next.tab) q.set('tab', next.tab);
     if (next.sheet) q.set('sheet', next.sheet);
-    router.replace(`/receivables/manager?${q.toString()}`, { scroll: false });
+    router.replace(`${pathname}?${q.toString()}`, { scroll: false });
   };
 
   return (
-    <div className="min-h-screen bg-surface text-ink">
-      <div className="mx-auto max-w-[1440px] px-3 pb-10">
+    <div className={inShell ? 'text-ink' : 'min-h-screen bg-surface text-ink'}>
+      <div className={inShell ? 'pb-10' : 'mx-auto max-w-[1440px] px-3 pb-10'}>
         {/* One slim bar (compact layout, 17 Nov 2026): the sheet, the tabs, Outlook and WhatsApp, the person. */}
-        <header className="sticky top-0 z-20 -mx-3 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-surface/95 px-3 py-1 backdrop-blur">
-          <Link href={homeHref} className="text-[12px] font-bold tracking-[.06em] text-ink">
-            VCFO
-          </Link>
-          <span className="text-[12px] text-ink-muted">Receivables</span>
+        <header
+          className={
+            inShell
+              ? 'mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-1'
+              : 'sticky top-0 z-20 -mx-3 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-surface/95 px-3 py-1 backdrop-blur'
+          }
+        >
+          {inShell ? null : (
+            <>
+              <Link href={homeHref} className="text-[12px] font-bold tracking-[.06em] text-ink">
+                VCFO
+              </Link>
+              <span className="text-[12px] text-ink-muted">Receivables</span>
+            </>
+          )}
           {sheets.length > 1 ? (
             <FilterSelect aria-label="Sheet" value={sheetId} onChange={(e) => go({ sheet: e.target.value })} options={sheets.map((s) => ({ value: s.id, label: s.clientOrgName }))} />
           ) : (
@@ -141,7 +156,7 @@ export function ReceivablesManager({
                 {w?.myPhone ? <b className="font-mono text-[11.5px] font-medium text-ink">{w.myPhone}</b> : null}
               </span>
             ) : null}
-            <DropdownMenu>
+            {inShell ? null : <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button size="sm" variant="quiet" className="h-7 px-2 text-[12px]">
                   {userName}
@@ -150,14 +165,11 @@ export function ReceivablesManager({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem asChild>
-                  <Link href={homeHref}>Back to VCFO Suite</Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
                   <Link href={settingsHref}>Account settings</Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => void signOut({ callbackUrl: '/login' })}>Log out</DropdownMenuItem>
               </DropdownMenuContent>
-            </DropdownMenu>
+            </DropdownMenu>}
           </span>
         </header>
 

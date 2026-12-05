@@ -287,7 +287,7 @@ export function StaffSbcFieldsCard({
         <p className="px-4 py-3 text-[13px] text-ink-faint md:px-5">Could not load the fields</p>
       ) : rows.length === 0 && facts.length === 0 ? (
         <div className="p-3">
-          <EmptyState title="No SBC fields for this item. Fields SBC fills in, such as an acknowledgement number, appear here when the filing has them." className="min-h-[72px] py-4 text-[13px]" />
+          <EmptyState title="No SBC fields" className="min-h-[72px] py-4 text-[13px]" />
         </div>
       ) : (
         <dl className="m-0">

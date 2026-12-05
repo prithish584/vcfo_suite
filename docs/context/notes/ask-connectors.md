@@ -14,7 +14,7 @@ what the person sees on the matching screen. Nothing here writes, files or sends
 |---|---|---|---|
 | Receivables | `listReceivablesOutstanding`, `listOverdueInvoices`, `listRecentReceipts`, `listReceivablesFollowUps` | `src/lib/ask/tools/connectors/receivables.ts` | ledger, records, ledger, records |
 | Board meetings | `getBoardMeeting`, `listBoardMinutesDue`, `listBoardResolutionsPending` | `connectors/board.ts` | checklist, records, records |
-| Zoho | `listZohoInvoices`, `listZohoContacts`, `listZohoPayroll` | `connectors/zoho.ts`, repository `integrations/ask-zoho.ts` | ledger, table, table |
+| Zoho | `listZohoInvoices`, `listZohoContacts` | `connectors/zoho.ts`, repository `integrations/ask-zoho.ts` | ledger, table |
 | Tally | `getTallyLedgers`, `listTallyVouchers` | `connectors/tally.ts`, repository `receivables/tally-ask.ts` | ledger, table |
 | SharePoint | `searchClientFolder`, `readClientFile`, `listSharePointClientFolders` (folders under Clients, addable or already a client) | `connectors/sharepoint.ts` | sources, none |
 | Clients (app and SharePoint) | `findClient` (similar names, ranked by `rankSimilarNames` in `src/lib/sharepoint/match.ts`; app matches still come back when SharePoint is not connected) | `connectors/find-client.ts` | none |

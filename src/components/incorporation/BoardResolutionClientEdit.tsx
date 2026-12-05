@@ -164,7 +164,7 @@ export function BoardResolutionClientEdit({
       </header>
 
       {isClient && view.stage === null ? (
-        <p className="text-[13px] text-ink-muted">You can edit the draft here. The firm keeps its original version, and your edits go to your Lead, the Manager and the Admin for approval.</p>
+        <p className="text-[13px] text-ink-muted">Your edits go to the firm for approval.</p>
       ) : null}
       {view.returnNote && view.stage === 'returned' ? (
         <div className="space-y-1 rounded-md bg-warning-soft px-3 py-2 text-[13px] text-ink">

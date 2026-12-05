@@ -478,7 +478,7 @@ function SendReviewPanel({ id, onCancel, onSent }: { id: string; onCancel: () =>
             )}
           </div>
           <pre className="whitespace-pre-wrap rounded-md bg-surface-sunken px-3 py-2 font-sans text-[13px] text-ink-2">{review.summary}</pre>
-          <p className="text-[12px] text-ink-muted">One email now, then reminders until every item is in (WhatsApp from the second reminder for clients who opted in).</p>
+          <p className="text-[12px] text-ink-muted">One email now, then reminders until done.</p>
           {review.heldReason ? <p className="text-[13px] font-semibold text-danger">{review.heldReason}</p> : null}
           {m.error ? <p className="text-[13px] text-danger">{(m.error as Error).message}</p> : null}
           <div className="flex gap-2">

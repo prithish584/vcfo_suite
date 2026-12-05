@@ -299,7 +299,7 @@ export default function DevConnections() {
         open={drop !== null}
         onOpenChange={(o) => (o ? null : setDrop(null))}
         title={`Disconnect ${drop?.person ?? 'this mailbox'}?`}
-        body="Mail from the app stops leaving this mailbox until the person connects it again from their profile."
+        body="Mail stops until they reconnect."
         word="DISCONNECT"
         confirm="Disconnect"
         icon={Unplug}

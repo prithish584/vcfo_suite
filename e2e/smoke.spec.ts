@@ -219,7 +219,6 @@ const STAFF_COMMON = [
   'budgets',
   // MIS (docs/specs/mis/PLAN.md): staff only; a client has no MIS page.
   'mis',
-  'payroll',
   'knowledge-bank',
   'mail',
   'notifications',
@@ -237,7 +236,6 @@ const ROUTES: Record<DemoRole, Route[]> = {
     '/app/super/practice/labour-registers',
     '/app/super/practice/budgets',
     '/app/super/practice/mis',
-    '/app/super/practice/payroll',
     '/app/super/team',
     '/app/super/requests',
     '/app/super/growth',
@@ -333,7 +331,6 @@ const ROUTES: Record<DemoRole, Route[]> = {
     '/app/client/registrations',
     '/app/client/labour-registers',
     '/app/client/budgets',
-    '/app/client/payroll',
     '/app/client/announcements',
     '/app/client/notifications',
     '/app/client/audit',

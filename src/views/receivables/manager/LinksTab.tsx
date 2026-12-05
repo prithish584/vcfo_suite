@@ -60,7 +60,7 @@ export function LinksTab({ data }: { data: ManagerSheetDto }) {
         {links.data && !list.length ? (
           <div className="p-4">
             <EmptyState
-              title="No shared views yet. Share a filtered view from the Sheet tab, or share the whole open sheet."
+              title="No shared views yet"
               action={
                 <Button size="sm" variant="secondary" onClick={() => setDialog({ link: null })}>
                   New link
@@ -172,7 +172,7 @@ export function LinksTab({ data }: { data: ManagerSheetDto }) {
         open={Boolean(revoking)}
         onOpenChange={(o) => !o && setRevoking(null)}
         title={`Revoke “${revoking?.name ?? ''}”?`}
-        body="The link stops working at once for everyone. Its view log stays here. This cannot be undone; share a new link if you need one."
+        body="Stops the link now. Cannot be undone."
         word="REVOKE"
         confirm="Revoke link"
         icon={Link2Off}

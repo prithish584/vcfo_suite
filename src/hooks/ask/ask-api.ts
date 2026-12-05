@@ -405,8 +405,8 @@ export async function undoChangeset(id: string): Promise<ChangesetView> {
 
 const fillUrl = (runId: string) => `/api/ask/fill/${encodeURIComponent(runId)}`;
 
-/** Starts "Fill into app" on a card. */
-export async function startFill(body: { changesetId: string; mode: FillMode; chip?: FillMode; conversationId?: string }): Promise<{ runId: string; mode: FillMode; chip?: FillMode; view: FillRunView }> {
+/** Starts Fill now on a card. */
+export async function startFill(body: { changesetId: string; mode: FillMode; chip?: FillMode; conversationId?: string; everything?: boolean }): Promise<{ runId: string; mode: FillMode; chip?: FillMode; view: FillRunView }> {
   return json(await sendChangeset('/api/ask/fill', 'POST', body), 'Could not start the fill.');
 }
 

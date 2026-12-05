@@ -137,7 +137,7 @@ export function TallySync({ sheetId, today, onImportExcel, onReview, menuExtra }
             </>
           }
         >
-          <p className="text-[13px] text-ink-2">The connector on the Tally PC stops working for this sheet at once. Connect again later with a new code.</p>
+          <p className="text-[13px] text-ink-2">Disconnects the Tally PC now.</p>
         </Modal>
       ) : null}
 
@@ -186,7 +186,7 @@ function ConnectDialog({ sheetId, onClose }: { sheetId: string; onClose: () => v
       ) : (
         <div className="grid gap-4">
           <ol className="grid list-decimal gap-2 pl-5 text-[13px] text-ink-2">
-            <li>On the PC that runs TallyPrime, open F1 Help, Settings, Connectivity, and set “TallyPrime acts as” to Server, port 9000.</li>
+            <li>TallyPrime: F1 › Settings › Connectivity › Server, port 9000.</li>
             <li>Install and start the VCFO Tally Connector on that PC.</li>
             <li>Type the code below into the connector. It works once, for 10 minutes.</li>
           </ol>

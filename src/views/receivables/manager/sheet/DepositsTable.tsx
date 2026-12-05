@@ -104,7 +104,7 @@ export function DepositsTable({ sheetId }: { sheetId: string }) {
       {pasteOpen ? (
         <div id={`${id}-paste-box`} className="grid gap-1 border-b border-line-soft px-4 py-3">
           <label htmlFor={`${id}-paste`} className="text-[12px] text-ink-muted">
-            Paste a table copied from Excel, Outlook or a chat. The rows below are replaced; a header row and a total row are left out.
+            Paste a table; it replaces the rows below.
           </label>
           <div className="flex items-start gap-2">
             <Textarea id={`${id}-paste`} className="min-h-[56px] px-2 py-1 font-mono text-[12px]" value={paste} onChange={(e) => setPaste(e.target.value)} onPaste={onPaste} placeholder={'Client\tStatus\tETA for closure\tTotal SD in INR\tSD due now/post signing'} />
@@ -120,7 +120,7 @@ export function DepositsTable({ sheetId }: { sheetId: string }) {
         </p>
       ) : null}
       {saved.data && !rows.length ? (
-        <p className="px-4 py-4 text-[13px] text-ink-muted">No security deposits yet. Click Add row, or paste a table. The leaders’ email gets this table as a separate section; no other email does.</p>
+        <p className="px-4 py-4 text-[13px] text-ink-muted">No security deposits yet</p>
       ) : null}
       {rows.length ? (
         <div className="overflow-x-auto px-3 py-2">

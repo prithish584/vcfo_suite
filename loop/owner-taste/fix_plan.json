@@ -1,0 +1,206 @@
+{
+  "spec": "loop/owner-taste/SPEC.md",
+  "taste": "TASTE.md",
+  "gate": "npx tsc --noEmit -p . (ignore mcp/client*) + npx eslint <changed> (0 errors); no tests by owner choice",
+  "items": [
+    {
+      "id": 1,
+      "milestone": "M1",
+      "title": "Sidebar: drop Incorporation, Compliances, GST/MCA lookup and Payroll entries; add Compliance calendar and Registrations",
+      "done_means": "sidebar-items.ts no longer lists incorporationGroup, compliancesGroup, GST/MCA leaves or payrollItem; Compliance calendar and Registrations leaves exist; crumbs/back/search updated; routes still resolve",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 2,
+      "milestone": "M1",
+      "title": "Sidebar auto-close on client record",
+      "done_means": "shellDesktopNavExpanded no longer pins /clients; peek closes after navigation",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 3,
+      "milestone": "M1",
+      "title": "HoverClients popover on calendar and registrations list",
+      "done_means": "Reusable HoverClients lists clients for an item on hover; click opens the client record at ?tab=compliances&item= or ?tab=registrations&item=",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 4,
+      "milestone": "M1",
+      "title": "Record tabs: Compliances rename, Filings tab, Settings tab, remember last tab",
+      "done_means": "Obligations tab labelled Compliances; Filings tab renders StaffClientFilings; Settings tab holds SharePoint link and CC; last tab stored per user in localStorage when no ?tab=",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 5,
+      "milestone": "M1",
+      "title": "Record header compact identity line",
+      "done_means": "Header has no big duplicate name block, no Documents N button, no Download/SharePoint/CC; one compact identity line; Download lives in Documents tab",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 6,
+      "milestone": "M1",
+      "title": "Registrations tab inside a record: low strip, no inner heading or scope picker",
+      "done_means": "Metric cards replaced by one low strip; inside a record the Registrations head and All my clients picker are hidden and scope is forced to the record",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 7,
+      "milestone": "M1",
+      "title": "Documents tab uses the Vault explorer scoped to the client",
+      "done_means": "Record Documents tab renders the vault explorer for that client instead of the flat RecordDocuments list",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 8,
+      "milestone": "M1",
+      "title": "Team tab lists admin beside manager",
+      "done_means": "client-portal team query returns firm admin with role Admin; Team tab shows it",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 9,
+      "milestone": "M1",
+      "title": "Dark mode: receivables light colours to tokens; sweep views and components",
+      "done_means": "No bg-white/#fff/text-black/bg-[# hard-coded light colours left in receivables files; sweep of src/views and src/components done",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 10,
+      "milestone": "M2",
+      "title": "Delete Payroll",
+      "done_means": "app/app/*/payroll routes, src/views/payroll, src/lib/payroll, portal nav entries, Ask listZohoPayroll tool and e2e spec removed; no dangling imports or links",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 11,
+      "milestone": "M2",
+      "title": "GST/MCA lookup moves into project creation",
+      "done_means": "Lookup pages unlinked; CreateProjectPhasePath post-incorporation path has GSTIN (prefill via /api/tools/gst-lookup) and CIN field (manual unless provider supports CIN); manual entry allowed",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 12,
+      "milestone": "M3",
+      "title": "Copy table and one-line copy everywhere",
+      "done_means": "docs/copy/COPY-CHANGES.md lists Where/Now/New for long strings; applied; EmptyState has tone=notice with ! icon; assignment empties read '! Not assigned to you' centred",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 13,
+      "milestone": "M3",
+      "title": "Receivables manager inside staff shell, no Back to VCFO Suite",
+      "done_means": "Receivables manager page renders inside staff shell layout like MIS; no 'Back to VCFO Suite' anywhere",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 14,
+      "milestone": "M4",
+      "title": "Today: remove Agents today",
+      "done_means": "AgentsToday no longer rendered on Today",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 15,
+      "milestone": "M4",
+      "title": "Distinct agent avatar characters; registration banner card",
+      "done_means": "src/components/card-agent/avatars/ has distinct SVG characters per agent id (head shape, eyes, mouth, ears/antennae, accessory), light/dark safe; RegistrationBoxes BoxTile is a banner card with large avatar on the right",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 16,
+      "milestone": "M4",
+      "title": "Knowledge bank bookshelf",
+      "done_means": "FolderShelf renders vertical book spines with titles, varied heights, muted category colours on shelves, dark safe; upload form behind one Upload button dialog",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 17,
+      "milestone": "M4",
+      "title": "Shared UploadTile grid",
+      "done_means": "UploadTile component (large drop box, icon, name, status) used in labour UploadCard and step file fields",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 18,
+      "milestone": "M4",
+      "title": "Labour registers simplify",
+      "done_means": "State page: no cache-key/code block or paragraph rails; one-line status; period page: one counts strip, upload grid, one Build registers action; the two status tabs merged",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 19,
+      "milestone": "M5",
+      "title": "Account settings single column; password behind Change password dialog",
+      "done_means": "Settings is single column with left section nav and labels above inputs; password change in a dialog (current/new/confirm, strength meter, never prefilled, proper autocomplete); no always-visible new-password block",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 20,
+      "milestone": "M6",
+      "title": "readClientFile reads images and scanned PDFs through the upload reader",
+      "done_means": "SharePoint readClientFile routes images and scanned PDFs to read.ts readFile and reports skipped pages",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 21,
+      "milestone": "M6",
+      "title": "Image normalise before sending",
+      "done_means": "Images resized to <=1568px, auto-rotated, under 5 MB, HEIC converted when possible before vision call",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 22,
+      "milestone": "M6",
+      "title": "Scan detection by text density; per-group try/catch",
+      "done_means": "pdf-pages decides scan by text density; each page group read in its own try/catch so one failure does not drop the file",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 23,
+      "milestone": "M6",
+      "title": "Visual reads use Sonnet tier, higher token cap, one retry on broken JSON",
+      "done_means": "read.ts visual calls use the Sonnet tier model and a higher max_tokens and retry once on JSON parse failure",
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": 24,
+      "milestone": "M6",
+      "title": "Full identity values server-side for writes; no caching empty SharePoint reads",
+      "done_means": "Write actions get unmasked identity values server-side; chat shows last 4 only; drop/run does not cache empty reads",
+      "passes": true,
+      "notes": ""
+    }
+  ],
+  "done_before_loop": [
+    {
+      "id": 25,
+      "title": "Pending local commits included (branch from worktree HEAD)",
+      "passes": true
+    }
+  ]
+}

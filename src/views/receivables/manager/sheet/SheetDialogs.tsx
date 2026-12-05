@@ -52,7 +52,7 @@ export function DisputeDialog({ invoice, state, onClose, onSave }: { invoice: Ma
         <Field label="Reason" htmlFor="rcv-dispute-reason" hint="For example: the client questions the hours billed.">
           <Textarea id="rcv-dispute-reason" value={reason} maxLength={300} rows={3} onChange={(e) => setReason(e.target.value)} />
         </Field>
-        <p className="m-0 text-[12.5px] text-ink-muted">Reminders stop and the invoice leaves the ageing until the dispute is resolved. The client page does not show a dispute.</p>
+        <p className="m-0 text-[12.5px] text-ink-muted">Stops reminders and ageing until resolved.</p>
         <ErrorLine text={state.error} />
       </div>
     </Modal>
@@ -111,7 +111,7 @@ export function CreditNoteDialog({
         <Field label="Reason" htmlFor="rcv-cn-reason" hint="Optional.">
           <Input id="rcv-cn-reason" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
         </Field>
-        <p className="m-0 text-[12.5px] text-ink-muted">The credit note lowers the open balance in the draft. To cancel the whole invoice, delete it instead.</p>
+        <p className="m-0 text-[12.5px] text-ink-muted">Lowers the balance. Delete to cancel the invoice.</p>
         <ErrorLine text={state.error} />
       </div>
     </Modal>
@@ -159,7 +159,7 @@ export function BulkReceivedDialog({
           <DatePick id="rcv-bulk-paid" label="Paid on" value={paidOn} max={today} onChange={setPaidOn} />
         </Field>
         <p className="m-0 text-[12.5px] text-ink-muted">
-          Each invoice is marked received in full for its open balance, on this date. For a part payment, TDS or a foreign invoice, use Mark received on the row.
+          Marks each received in full today. Part payments: use the row.
         </p>
         {skipped ? <p className="m-0 text-[12.5px] text-ink-2">{`${skipped} picked invoice${skipped === 1 ? ' is' : 's are'} skipped: foreign-currency or already received.`}</p> : null}
         <ErrorLine text={state.error} />
@@ -198,7 +198,7 @@ export function BulkPauseDialog({ count, today, state, onClose, onSave }: { coun
         <Field label="Reason" htmlFor="rcv-bulk-reason" hint="Optional.">
           <Input id="rcv-bulk-reason" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
         </Field>
-        <p className="m-0 text-[12.5px] text-ink-muted">A pause changes reminders only. The client page does not show it, so it needs no Update.</p>
+        <p className="m-0 text-[12.5px] text-ink-muted">Pauses reminders only.</p>
         <ErrorLine text={state.error} />
       </div>
     </Modal>

@@ -35,7 +35,7 @@ export function GstNoticesSection({ engagementId, className, limit = 6 }: { enga
           </li>
         ))}
       </ul>
-      <p className="text-[12px] text-ink-muted">Read the notice and its documents on the GST portal. The reply is drafted in Suite and filed by you.</p>
+      <p className="text-[12px] text-ink-muted">Read on the GST portal; reply drafted here, filed by you.</p>
     </section>
   );
 }

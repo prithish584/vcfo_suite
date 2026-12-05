@@ -85,7 +85,7 @@ const openRowsOf = (rows: readonly AskChangesetRowRow[]) => rows.filter((row) =>
 
 /** The card, for this person, still open. Staff only: a client never reaches a fill. */
 async function loadCard(ctx: AuthContext, changesetId: string): Promise<ChangesetAccess> {
-  if (ctx.role === 'client') throw new FillRefused('Fill into app is for staff.', 403);
+  if (ctx.role === 'client') throw new FillRefused('Fill now is for staff.', 403);
   const found = await getAskChangesetForDecision(ctx, changesetId);
   if (!found || !found.changeset.engagementId) throw new FillRefused('This card is not available.', 404);
   if (!found.owner && !found.manager) throw new FillRefused('This card is not yours to fill.', 403);
@@ -95,7 +95,7 @@ async function loadCard(ctx: AuthContext, changesetId: string): Promise<Changese
 }
 
 async function loadRun(ctx: AuthContext, runId: string): Promise<{ run: AskRunRow; state: FillState }> {
-  if (ctx.role === 'client') throw new FillRefused('Fill into app is for staff.', 403);
+  if (ctx.role === 'client') throw new FillRefused('Fill now is for staff.', 403);
   const run = await getOwnAskRun(ctx, runId);
   if (!run || run.workflow !== FILL_WORKFLOW) throw new FillRefused('This fill is not available.', 404);
   return { run, state: fillStateOf(run) };
@@ -222,6 +222,8 @@ export interface FillSummary {
   needs: Array<{ stepId: string; title: string; text: string }>;
   /** The first step that still needs answers: the summary's "Open step" link. */
   openStepId: string | null;
+  /** Short counted facts ("Client must answer: 31") shown as a small table under the line. */
+  facts: Array<{ k: string; v: string }>;
 }
 
 /**
@@ -238,56 +240,46 @@ export interface FillSummaryExtra {
 }
 
 export function fillSummary(view: Pick<FillRunView, 'companyName' | 'steps' | 'stopReason' | 'status'>, extra: FillSummaryExtra = {}): FillSummary {
+  // Short by rule (owner, 4 Dec 2026: "never give such big text"): one plain sentence, and the rest
+  // as a few counted facts the answer card shows as a small table. Labels and counts only.
   const filled = view.steps.filter((s) => s.filled > 0);
   const values = filled.reduce((sum, s) => sum + s.filled, 0);
   const marked = view.steps.filter((s) => s.completeness && s.status !== 'stopped');
   const complete = marked.filter((s) => s.completeness!.complete);
   const incomplete = marked.filter((s) => !s.completeness!.complete);
   const more = incomplete.reduce((sum, s) => sum + s.completeness!.missing, 0);
-  const parts: string[] = [];
-  parts.push(values > 0 ? `Filled ${plural(values, 'value')} in ${plural(filled.length, 'step')} for ${view.companyName}.` : `Nothing new was filled for ${view.companyName}.`);
-  if (marked.length > 0) {
-    parts.push(
-      incomplete.length === 0
-        ? `${complete.length === 1 ? 'The step is' : `All ${complete.length} steps are`} complete and ready to submit.`
-        : `${plural(complete.length, 'step')} complete, ${incomplete.length} need ${more} more.`,
-    );
-  }
-  const left = view.steps.filter((s) => s.status === 'stopped' && s.stopReason && s.stopReason !== view.stopReason);
-  if (left.length > 0) parts.push(left.map((s) => s.stopReason).join(' '));
-  if (view.stopReason) parts.push(view.stopReason);
-  const early = view.steps.filter((s) => s.early && s.filled > 0);
-  if (early.length > 0) parts.push(`${plural(early.length, 'step')} ${early.length === 1 ? 'was' : 'were'} filled before ${early.length === 1 ? 'it' : 'they'} opened: check ${early.length === 1 ? 'it' : 'them'} once the earlier steps are final.`);
+  const line =
+    values > 0
+      ? `Filled ${plural(values, 'value')} in ${plural(filled.length, 'step')}.${more > 0 ? ` ${more} still to answer.` : complete.length > 0 ? ' Ready to submit.' : ''}`
+      : `Nothing new was filled.${more > 0 ? ` ${more} still to answer.` : ''}`;
+  const facts: { k: string; v: string }[] = [];
+  if (complete.length > 0) facts.push({ k: 'Ready to submit', v: plural(complete.length, 'step') });
   const ladder = extra.ladder;
-  if (ladder) {
-    if (ladder.suggested.length > 0) parts.push(`${plural(ladder.suggested.length, 'answer')} ${ladder.suggested.length === 1 ? 'was' : 'were'} filled as suggested (${firstFew(ladder.suggested.map((g) => g.label))}): check ${ladder.suggested.length === 1 ? 'it' : 'them'}.`);
-    if (ladder.askClient.length > 0) {
-      parts.push(
-        ladder.requestList
-          ? `Only the client can give ${plural(ladder.askClient.length, 'answer')}; I put ${ladder.askClient.length === 1 ? 'it' : 'them'} on one draft Ask-client list, not sent.`
-          : `Only the client can give ${plural(ladder.askClient.length, 'answer')} (${firstFew(ladder.askClient.map((g) => g.label))}).`,
-      );
-    }
-    if (ladder.left.length > 0) parts.push(`Left for the project lead: ${firstFew(ladder.left.map((g) => g.label))}.`);
+  if (ladder?.askClient.length) facts.push({ k: 'Client must answer', v: `${ladder.askClient.length}${ladder.requestList ? ' (on a draft Ask-client list)' : ''}` });
+  if (ladder?.left.length) facts.push({ k: 'Left for you', v: String(ladder.left.length) });
+  if (ladder?.suggested.length) facts.push({ k: 'Suggested, check', v: String(ladder.suggested.length) });
+  const early = view.steps.filter((s) => s.early && s.filled > 0);
+  if (early.length > 0) facts.push({ k: 'Filled early, check', v: plural(early.length, 'step') });
+  if (extra.conflicts) facts.push({ k: 'Documents differed', v: `${extra.conflicts} (newest used)` });
+  if (extra.boardResolutionLine) {
+    const br = extra.boardResolutionLine.split(':')[1]?.split(';')[0]?.trim() || extra.boardResolutionLine;
+    facts.push({ k: 'Board resolution', v: br.slice(0, 60) });
   }
-  if (extra.conflicts) parts.push(`Documents differed on ${plural(extra.conflicts, 'answer')}; I used the signed, final or newest one and kept the other as a note on the card.`);
-  if (extra.boardResolutionLine) parts.push(extra.boardResolutionLine);
-  if (complete.length > 0) parts.push('Nothing was submitted; submit each step in order, or press Submit ready steps.');
-  const needs = incomplete.map((s) => ({ stepId: s.stepId, title: s.title, text: s.completeness!.labels.length > 0 ? `Needs ${firstFew(s.completeness!.labels)}` : `${s.completeness!.missing} to fill` }));
-  return { line: parts.join(' ').slice(0, 1200), needs, openStepId: incomplete[0]?.stepId ?? null };
+  const stop = view.stopReason ?? view.steps.find((s) => s.status === 'stopped' && s.stopReason)?.stopReason;
+  if (stop) facts.push({ k: 'Stopped', v: stop.split(/[.(]/)[0]!.trim().slice(0, 80) });
+  const needs = incomplete.map((s) => ({ stepId: s.stepId, title: s.title, text: `${s.completeness!.missing} to fill` }));
+  return { line, needs, openStepId: incomplete[0]?.stepId ?? null, facts };
 }
 
 /** The closing line alone, as the chat's text. */
 export function fillSummaryLine(view: Pick<FillRunView, 'companyName' | 'steps' | 'stopReason' | 'status'>, extra: FillSummaryExtra = {}): string {
-  const summary = fillSummary(view, extra);
-  if (summary.needs.length === 0) return summary.line;
-  return `${summary.line} ${summary.needs.map((n) => `${n.title}: ${n.text}.`).join(' ')}`.slice(0, 1200);
+  return fillSummary(view, extra).line;
 }
 
 function summaryAnswer(view: FillRunView, run: Pick<AskRunRow, 'id'>, mode: FillMode, extra: FillSummaryExtra = {}): AnswerEnvelope {
   const summary = fillSummary(view, extra);
-  const facts = summary.needs.slice(0, 6).map((n) => ({ k: n.title.slice(0, 60), v: n.text.slice(0, 200) }));
-  const line = summary.needs.length === 1 ? `${summary.line} ${summary.needs[0]!.title}: ${summary.needs[0]!.text}.`.slice(0, 1200) : summary.line;
+  const facts = [...summary.facts, ...summary.needs.map((n) => ({ k: n.title.slice(0, 60), v: n.text }))].slice(0, 6);
+  const line = summary.line;
   return {
     line,
     citations: [],
@@ -599,8 +591,8 @@ export function fillStartedLine(started: { mode: FillMode; chip?: FillMode; view
   const company = started.view.companyName || 'this project';
   const only = scope ? ` (${scope.label} only)` : '';
   if (started.mode === 'auto') return `I am filling ${company}${only} (Auto) in the background, saving every step as a draft; I will post here when done.`;
-  if (started.chip === 'auto') return `I am filling ${company}${only} (Auto) on screen: each page is typed and saved as a draft, nothing is submitted.`;
-  return `I am filling ${company}${only} step by step (Manual): watch each page, then accept it here to save it as a draft.`;
+  if (started.chip === 'auto') return `I am filling ${company}${only} on screen (Fill all): each page is typed and saved as a draft, nothing is submitted.`;
+  return `I am filling ${company}${only} on screen, one step at a time: check each page, then press Looks good, next.`;
 }
 
 /** Starts a fill on a card. Auto mode queues the job; manual mode waits for the page. */

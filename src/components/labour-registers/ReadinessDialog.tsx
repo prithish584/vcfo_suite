@@ -120,8 +120,7 @@ export function ReadinessDialog({
 
         {blocked ? (
           <p className="mx-6 mb-4 rounded-[var(--lr-radius-control)] bg-[var(--lr-bad-soft)] px-4 py-3 text-[13px] leading-relaxed text-[var(--lr-bad)]">
-            The period cannot be closed until the items above are resolved. Each would put a figure in a statutory
-            register that cannot be stood behind.
+            Resolve the items above to close the period.
           </p>
         ) : (
           <div className="mx-6 mb-2 flex items-start gap-2.5">
@@ -139,8 +138,7 @@ export function ReadinessDialog({
         )}
 
         <p className="px-6 pb-4 text-[12px] leading-relaxed text-[var(--lr-faint)]">
-          Need changes later? Reopen the inputs from this page. Reopening asks for a reason, and the registers are
-          generated again from the inputs as they stand afterwards.
+          Reopen later with a reason to rebuild.
         </p>
 
         <div className="flex items-center gap-2 border-t border-[var(--lr-raised)] px-6 py-4">

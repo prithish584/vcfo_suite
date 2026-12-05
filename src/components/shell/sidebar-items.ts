@@ -18,8 +18,6 @@ import {
   Columns3,
   Database,
   FileText,
-  Fingerprint,
-  IdCard,
   FolderClosed,
   FolderOpen,
   History as HistoryIcon,
@@ -40,7 +38,6 @@ import {
   TriangleAlert,
   UserSquare2,
   Users,
-  Wallet,
 } from 'lucide-react';
 import type { Role } from '@/lib/auth';
 import { complianceLeaves, compliancesBasePath } from '@/components/shell/compliance-nav';
@@ -184,62 +181,32 @@ export function withAssistRuns(items: NavEntry[], role: Role, staffBase: string,
   return at < 0 ? [...items, ...added] : [...items.slice(0, at + 1), ...added, ...items.slice(at + 1)];
 }
 
-/** The practice block's three labels, in order (R-51). */
-export const PRACTICE_BLOCK_LABELS = ['Incorporation', 'Compliances', 'Registrations'] as const;
-
-/** Registrations group: Overview plus the two number lookups, for staff roles. */
-function registrationsGroup(registrationsPath: string, toolsBase: string): NavGroupDef {
-  return {
-    id: `registrations:${registrationsPath}`,
-    label: 'Registrations',
-    icon: BadgeCheck,
-    iconTone: TONE.work,
-    items: [
-      { to: registrationsPath, label: 'Overview', icon: BadgeCheck, iconTone: TONE.work },
-      { to: `${toolsBase}/gst-lookup`, label: 'GST Lookup', icon: Fingerprint, iconTone: TONE.work },
-      { to: `${toolsBase}/lookup`, label: 'MCA Lookup', icon: IdCard, iconTone: TONE.work },
-    ],
-  };
-}
+/** The practice block's labels, in order (owner taste pass, 4 Dec 2026). */
+export const PRACTICE_BLOCK_LABELS = ['Compliance calendar', 'Registrations'] as const;
 
 /**
- * R-51 (D-29): the practice block every practice role shares, in the client's order:
- * Incorporation (Landmark), Compliances (Obligations, Calendar, Filings), Registrations
- * (BadgeCheck). `base` is the shell's own segment; Compliances keeps the shell's existing
- * compliance routes (`compliancesBasePath`). The super admin's block links to the Practice
- * pages instead: Obligations opens Practice · Compliances (`/app/super/practice/calendar` only
- * redirects there, so Calendar is left out), then Filings.
+ * The staff practice block (owner taste pass, 4 Dec 2026): one Compliance calendar entry and one
+ * Registrations entry. Incorporation, Obligations and Filings live inside each client record, so
+ * the sidebar no longer repeats them; their routes stay alive for deep links. The super admin
+ * jumps to the firm calendar (`compliancesBasePath`) and its own Practice registrations page.
+ * Clients keep their own portal order: Incorporation, Compliances, Registrations.
  */
 function practiceBlock(role: Role, base: string): NavEntry[] {
-  if (role === 'super_admin') {
-    const practice = '/app/super/practice';
+  if (role === 'client') {
     return [
-      incorporationGroup(practice),
-      compliancesGroup(practice, [
-        { ...complianceLeaves(practice)[0], to: `${practice}/compliances` },
-        { ...complianceLeaves(practice)[2], to: `${practice}/filings` },
-      ]),
-      registrationsGroup(`${practice}/registrations`, '/app/admin/tools'),
+      { to: `${base}/incorporation`, label: 'Incorporation', icon: Landmark, iconTone: TONE.work },
+      compliancesGroup(compliancesBasePath(role, base)),
+      { to: `${base}/registrations`, label: 'Registrations', icon: BadgeCheck, iconTone: TONE.work },
     ];
   }
+  const registrations = role === 'super_admin' ? '/app/super/practice/registrations' : `${base}/registrations`;
   return [
-    role === 'client'
-      ? { to: `${base}/incorporation`, label: 'Incorporation', icon: Landmark, iconTone: TONE.work }
-      : incorporationGroup(base),
-    compliancesGroup(compliancesBasePath(role, base)),
-    role === 'client'
-      ? { to: `${base}/registrations`, label: 'Registrations', icon: BadgeCheck, iconTone: TONE.work }
-      : registrationsGroup(`${base}/registrations`, `${base}/tools`),
+    { to: `${compliancesBasePath(role, base)}/compliances/calendar`, label: 'Compliance calendar', icon: CalendarCheck, iconTone: TONE.calendar },
+    { to: registrations, label: 'Registrations', icon: BadgeCheck, iconTone: TONE.work },
   ];
 }
 
 
-/**
- * R-51 sits three labels in the practice block, so Labour registers is its own row directly
- * after it rather than a fourth label inside it, with Payroll next (the registers also open as
- * a tab inside Payroll). Every role that does practice work gets both, clients included: their
- * pages are read-only, which the pages enforce.
- */
 /** Annual cost budgets (docs/specs/budget/PLAN.md), one per client and year. */
 function budgetsItem(base: string): NavItem {
   return { to: `${base}/budgets`, label: 'Budgets', icon: Calculator, iconTone: TONE.work };
@@ -254,14 +221,9 @@ function labourRegistersItem(base: string): NavItem {
   return { to: `${base}/labour-registers`, label: 'Labour registers', icon: ScrollText, iconTone: TONE.work };
 }
 
-/** The Payroll page (salary updates, payroll summary, and the labour registers as a tab). */
-function payrollItem(base: string): NavItem {
-  return { to: `${base}/payroll`, label: 'Payroll', icon: Wallet, iconTone: TONE.work };
-}
-
 /**
- * Receivables (docs/specs/receivables/PLAN.md) lives outside /app at /receivables/manager, with its
- * own header; this row only opens it. Managers and project leads see it: a sheet has one manager,
+ * Receivables (docs/specs/receivables/PLAN.md) opens inside the staff shell at `<base>/receivables`
+ * (owner taste pass; `/receivables/manager` redirects there). Managers and project leads see it: a sheet has one manager,
  * and a lead can be added to a sheet as an extra editor (`receivable_sheet_editors`).
  */
 /** Client request lists (docs/specs/automation/IDEAS-PLAN.md, feature A): what each client still owes. */
@@ -269,8 +231,8 @@ function requestsItem(base: string): NavItem {
   return { to: `${base}/requests`, label: 'Requests', icon: ClipboardList, iconTone: TONE.queue };
 }
 
-function receivablesItem(): NavItem {
-  return { to: '/receivables/manager', label: 'Receivables', icon: IndianRupee, iconTone: TONE.work };
+function receivablesItem(base: string): NavItem {
+  return { to: `${base}/receivables`, label: 'Receivables', icon: IndianRupee, iconTone: TONE.work };
 }
 
 /* Sidebars in priority order (K-15, rule R-32): daily work, the practice block (R-51), dated
@@ -284,7 +246,6 @@ const firmAdminItems: NavEntry[] = [
   { to: '/app/admin/managers', label: 'Managers', icon: UserSquare2, iconTone: TONE.people },
   ...practiceBlock('admin', '/app/admin'),
   labourRegistersItem('/app/admin'),
-  payrollItem('/app/admin'),
   budgetsItem('/app/admin'),
   misItem('/app/admin'),
   updatesGroup('/app/admin'),
@@ -303,7 +264,6 @@ const clientItems: NavEntry[] = [
   { to: '/app/client/overview', label: 'Home', icon: LayoutDashboard, iconTone: TONE.home },
   ...practiceBlock('client', '/app/client'),
   labourRegistersItem('/app/client'),
-  payrollItem('/app/client'),
   budgetsItem('/app/client'),
   updatesGroup('/app/client'),
   requestsItem('/app/client'),
@@ -322,7 +282,6 @@ const superAdminItems: NavEntry[] = [
   { to: '/app/super/projects', label: 'Clients', icon: Building2, iconTone: TONE.work },
   ...practiceBlock('super_admin', '/app/super'),
   labourRegistersItem('/app/super/practice'),
-  payrollItem('/app/super/practice'),
   budgetsItem('/app/super/practice'),
   misItem('/app/super/practice'),
   { to: '/app/super/team', label: 'Team', icon: Users, iconTone: TONE.people },
@@ -366,10 +325,9 @@ function managerItems(staffBase: string): NavEntry[] {
     { to: `${staffBase}/team`, label: 'Project leads', icon: UserSquare2, iconTone: TONE.people },
     ...practiceBlock('manager', staffBase),
     labourRegistersItem(staffBase),
-    payrollItem(staffBase),
     budgetsItem(staffBase),
     misItem(staffBase),
-    receivablesItem(),
+    receivablesItem(staffBase),
     updatesGroup(staffBase),
     { to: `${staffBase}/mail`, label: 'Email', icon: Mail, iconTone: TONE.work },
     docsGroup(staffBase),
@@ -392,10 +350,9 @@ const internItems: NavEntry[] = [
   { to: INTERN_CLIENTS, label: 'Clients', icon: Building2, iconTone: TONE.people },
   ...practiceBlock('intern', '/app/lead'),
   labourRegistersItem('/app/lead'),
-  payrollItem('/app/lead'),
   budgetsItem('/app/lead'),
   misItem('/app/lead'),
-  receivablesItem(),
+  receivablesItem('/app/lead'),
   updatesGroup('/app/lead'),
   { to: '/app/lead/mail', label: 'Email', icon: Mail, iconTone: TONE.work },
   docsGroup('/app/lead', Archive),

@@ -37,7 +37,7 @@ export function DeleteBookDialog({ book, open, onOpenChange, onDeleted }: { book
         onOpenChange(v);
       }}
       title={`Delete the MIS for ${book.orgName}?`}
-      sub="Every month, uploaded file, employee, version, CFO note and sent-email record of this MIS is deleted. This cannot be undone."
+      sub="Deletes everything in this MIS. Cannot be undone."
       footer={
         <Button variant="destructive" onClick={go} disabled={!matches || del.isPending}>
           {del.isPending ? 'Deleting…' : 'Delete MIS'}

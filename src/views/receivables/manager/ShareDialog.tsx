@@ -70,7 +70,7 @@ export function ShareDialog({ data, onClose, onEmail }: { data: ManagerSheetDto;
               </a>
             </Button>
           </div>
-          <p className="text-[12.5px] text-ink-muted">PDF opens the published version ready to print; choose “Save as PDF” in the print box.</p>
+          <p className="text-[12.5px] text-ink-muted">Print, then Save as PDF.</p>
         </div>
       )}
     </Modal>

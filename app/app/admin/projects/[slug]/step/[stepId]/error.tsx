@@ -15,7 +15,7 @@ export default function AdminProjectStepError({
       reset={reset}
       logTag="admin/projects/[slug]/step/[stepId]"
       title="Couldn't load this step"
-      body="A temporary error occurred. Try reloading — if it keeps happening, check your connection or try again later."
+      body="Something went wrong. Reload the page."
       backLabel="Go back"
     />
   );

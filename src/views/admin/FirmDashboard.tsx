@@ -33,7 +33,6 @@ import { trendWithLive, useHomeTrends } from '@/hooks/use-home-trends';
 import { useStampHomeTiles } from '@/hooks/use-stamp-home-tiles';
 import { clientRowFacts } from '@/views/admin/clients/client-row';
 import { MyDayCard } from '@/views/my-day/MyDayCard';
-import { AgentsToday } from '@/views/agents/AgentsToday';
 
 type ManagerOption = { id: string; name: string; email: string };
 
@@ -238,7 +237,6 @@ export default function FirmDashboard() {
 
         {/* IDEAS-PLAN F: the caller's ranked plan for today. */}
         <MyDayCard />
-        <AgentsToday />
 
         <AdminPracticeCards practice={practiceQuery.data} loading={practiceQuery.isPending} base="/app/admin" />
 
@@ -247,7 +245,7 @@ export default function FirmDashboard() {
         <PhaseProgressGrid
           rows={phaseRows}
           meta={`${phaseRows.length} incorporating`}
-          empty="No company is incorporating. A client appears here with its Part A, Part B and post-incorporation progress once its incorporation project starts."
+          empty="No company incorporating"
           extraColumns={[
             {
               key: 'manager',
@@ -267,7 +265,7 @@ export default function FirmDashboard() {
               caption="Managers"
               rows={managerStrip}
               rowKey={(row) => row.managerId}
-              empty="No manager has an open client yet. Each manager appears here with their clients once a project is assigned to them."
+              empty="No manager has a client yet"
               minWidth={canSetCapacity ? 860 : 760}
               columns={[
                 {

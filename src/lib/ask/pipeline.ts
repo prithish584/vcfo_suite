@@ -427,8 +427,10 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
     isFillRequest(typed)
   ) {
     const typedMode = modeFromText(typed);
-    const mode = typedMode ?? request.fillMode ?? 'manual';
-    // The chip's word ("Auto" for Auto with "Watch it fill"), unless the message named a mode itself.
+    // Every fill runs in the browser, typed in front of the person (owner, 4 Dec 2026): the server
+    // run is always Manual, and "Fill all" (or a typed "automatically") is the chip's word, which
+    // the player follows by saving each page itself. No background fill starts from chat any more.
+    const mode = 'manual' as const;
     const chip = typedMode ?? request.fillChip ?? mode;
     // "name application", "phase 2", "step 3": only those steps run; the card keeps the rest.
     const scope = scopeFromText(typed);

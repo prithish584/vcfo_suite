@@ -38,20 +38,19 @@ export function StartOnGstPortal({
         <div role="status" className="rounded-md border border-line bg-surface-raised px-3 py-2 text-[12.5px] text-ink-2">
           {started.installed ? (
             <p>
-              Open the VCFO Assist side panel and press Start for GST REG-01; it opens the GST portal in its own tab. You sign in, type the OTPs, do
-              the Aadhaar authentication and submit; the ARN comes back to the tracker here.
+              In the VCFO Assist panel press Start for REG-01; you sign in, do OTP and submit.
             </p>
           ) : (
             <>
               <p className="font-medium text-ink">VCFO Assist is not installed in this browser.</p>
               <ol className="mt-1 list-decimal space-y-0.5 pl-4">
-                <li>In Chrome open chrome://extensions and turn on Developer mode, or ask the firm to push the managed install.</li>
+                <li>Turn on Developer mode in chrome://extensions, or ask the firm to install it.</li>
                 <li>Load unpacked: the vcfo_assist folder itself (it has no build step).</li>
-                <li>Keep this tab open, open the extension&apos;s side panel and press Start for GST REG-01; it opens the GST portal itself.</li>
+                <li>Keep this tab open; press Start for REG-01 in the side panel.</li>
               </ol>
             </>
           )}
-          {!ready ? <p className="mt-1 text-warning">Some values are still missing in the tool; the extension leaves those fields for you to type.</p> : null}
+          {!ready ? <p className="mt-1 text-warning">Missing values are left for you to type.</p> : null}
         </div>
       ) : null}
     </div>

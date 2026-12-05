@@ -90,10 +90,7 @@ export function AttendanceChoiceDialog({
         <div className="mx-6 my-4 rounded-[var(--lr-radius-control)] border border-[var(--lr-line)] bg-[var(--lr-canvas)] p-4">
           <div className={cn(lr.headLabel, 'mb-1')}>If the client keeps no daily sheet</div>
           <p className="m-0 text-[13px] leading-relaxed text-[var(--lr-muted)]">
-            The firm may state that everybody was present throughout, which is the ordinary position
-            for a salaried office roll. Every register produced this way prints a line saying so, and
-            the batch records it — so uploading a sheet later rebuilds the muster rolls rather than
-            leaving a file that looks the same but is not.
+            Marks everyone present; each register says so.
           </p>
 
           <label htmlFor={fieldId} className={cn(lr.headLabel, 'mb-1.5 mt-3.5 block')}>
@@ -111,8 +108,7 @@ export function AttendanceChoiceDialog({
             <option value="none">None — a seven-day week</option>
           </select>
           <p className={cn(lr.small, 'mt-1.5')}>
-            Printed as a week off on the muster roll rather than as a day worked, so the days-worked
-            total is not overstated.
+            Printed as a week off, not a day worked.
           </p>
         </div>
 

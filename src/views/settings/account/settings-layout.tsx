@@ -43,9 +43,12 @@ export function SettingsRow({
   hint,
   children,
   className,
+  stacked = false,
 }: {
   label: string;
   hint?: string;
+  /** Label above the field, one column (owner taste pass: forms read top to bottom). */
+  stacked?: boolean;
   /** Kept for callers; the hairline now sits above each row after the first. */
   last?: boolean;
   children: ReactNode;
@@ -54,13 +57,15 @@ export function SettingsRow({
   return (
     <div
       className={cn(
-        'grid gap-2 border-t border-line-soft px-4 py-2.5 first:border-t-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,464px)] sm:items-center md:px-5',
+        stacked
+          ? 'grid max-w-[560px] gap-1.5 px-4 py-2 first:pt-3.5 md:px-5'
+          : 'grid gap-2 border-t border-line-soft px-4 py-2.5 first:border-t-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,464px)] sm:items-center md:px-5',
         className,
       )}
     >
       <span className="min-w-0">
-        <span className="block text-[14px] font-medium text-ink">{label}</span>
-        {hint ? <span className="block text-[12.5px] text-ink-muted">{hint}</span> : null}
+        <span className={cn('block font-medium', stacked ? 'text-[13px] text-ink-2' : 'text-[14px] text-ink')}>{label}</span>
+        {hint && !stacked ? <span className="block text-[12.5px] text-ink-muted">{hint}</span> : null}
       </span>
       <div className="min-w-0 text-[14px] text-ink">{children}</div>
     </div>

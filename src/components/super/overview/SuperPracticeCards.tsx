@@ -278,7 +278,7 @@ export function SuperTopRisks({ insights }: { insights: SuperInsights }) {
     <DashSection title="Top risks" meta={String(risks.length)} href={RISKS_HREF} hrefLabel="All risks" flush>
       {risks.length === 0 ? (
         <div className="p-4">
-          <EmptyState title="No risk right now. Overdue steps and filings, stuck clients and missing owners appear here." />
+          <EmptyState title="No risks" />
         </div>
       ) : (
         risks.slice(0, 5).map((r) => (

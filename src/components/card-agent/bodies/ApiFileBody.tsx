@@ -72,7 +72,7 @@ export function ApiFileBody({ engagementId, instanceId, task }: CardAgentBodyPro
       {status.isLoading || latest.isLoading ? <SkeletonRows rows={4} /> : null}
       {status.isError ? <Notice tone="danger">{errText(status.error)}</Notice> : null}
       {status.data && !open ? <Notice tone="info">{status.data.message ?? 'The GSTZen route is closed.'} The card shows what is already saved; nothing is sent to the portal.</Notice> : null}
-      {status.data && !gstin ? <Notice tone="warning">Record the GSTIN on the GST registration first. The agent files against that GSTIN only.</Notice> : null}
+      {status.data && !gstin ? <Notice tone="warning">Record the GSTIN on the GST registration first.</Notice> : null}
 
       {bundleQ.data && gstin && bundleQ.data.run.gstin !== gstin && bundleQ.data.run.status !== 'filed' && bundleQ.data.run.status !== 'cancelled' ? (
         <Notice tone="warning">

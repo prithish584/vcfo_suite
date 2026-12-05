@@ -7,6 +7,7 @@ import { AlertTriangle, ArrowLeft, BadgeCheck, EyeOff, FileSearch, Paperclip, Sh
 import { LabourRegistersTheme } from '@/components/labour-registers/LabourRegistersTheme';
 import { LrBanner, LrCard, LrCardHead, LrChip, LrHero } from '@/components/labour-registers/primitives';
 import { lr } from '@/components/labour-registers/theme';
+import { ChecksNav } from '@/components/labour-registers/ChecksNav';
 import type { LrTone } from '@/components/labour-registers/theme';
 import { useVerificationActions } from '@/components/labour-registers/use-verification-actions';
 import type { Regime } from '@/data/labour-registers/types';
@@ -154,15 +155,11 @@ export function VerificationPage({ view, shellBase }: { view: VerificationView; 
 
   return (
     <LabourRegistersTheme className="flex flex-col gap-4">
-      <Link href={`${shellBase}/labour-registers`} className={lr.link}>
-        <ArrowLeft className="size-4" strokeWidth={1.8} aria-hidden={true} />
-        Labour registers
-      </Link>
+      <ChecksNav shellBase={shellBase} active="verify" />
 
       <LrHero
         eyebrow="Layout verification"
-        title="What we have checked"
-        blurb="Every register prints a line saying how far its layout has been checked. This is where that line is written. It takes effect on the next generation of that form — no deploy, and nothing else is rebuilt."
+        title="Form layouts"
         stats={[
           { label: 'Forms', value: view.counts.total },
           { label: 'Disputed', value: view.counts.disputed, tone: view.counts.disputed ? 'bad' : 'neutral' },
@@ -174,9 +171,7 @@ export function VerificationPage({ view, shellBase }: { view: VerificationView; 
 
       {view.counts.gazette === 0 ? (
         <LrBanner tone="warn" icon={ShieldQuestion}>
-          Not one form has been compared with the gazette yet. Every register produced so far carries a notice
-          saying so, which is honest but is not a verified register. The catalogue was built from the rules as
-          read, and no entry in it has been confirmed against a primary source.
+          No form checked against the gazette yet.
         </LrBanner>
       ) : null}
 
@@ -279,10 +274,7 @@ export function VerificationPage({ view, shellBase }: { view: VerificationView; 
             right={<LrChip tone="warn">{view.gaps.length}</LrChip>}
           />
           <p className={cn(lr.small, 'm-0 px-5 pb-1 pt-3')}>
-            Registers a November 2026 research pass found named, whose prescribed layout nobody here has seen.
-            They are listed rather than built with a guessed layout: four errors in that pass were a form number
-            absorbed from an adjacent statute, and each would have produced a register citing a rule that does
-            not govern the client. If you have the form, record it here and it can be built.
+            Named but layout unseen; listed, not built.
           </p>
           <ul className="m-0 list-none p-0">
             {view.gaps.map((gap) => (
@@ -398,7 +390,7 @@ function VerdictForm({
             onChange={(e) => setBecause(e.target.value)}
             disabled={!canWrite || busy}
             rows={2}
-            placeholder="The rules text appears to prescribe a register of eating houses under this number, not a muster roll."
+            placeholder="This number may be an eating-house register."
             className={cn(lr.select, 'mt-1 h-auto w-full py-2 leading-5')}
           />
         </label>
@@ -448,8 +440,7 @@ function VerdictForm({
               This register is not one we owe
             </label>
             <p className={cn(lr.small, 'm-0 mt-0.5')}>
-              A different decision from an unsure layout. The form stops being produced, and the reason is
-              reported in its place so the gap can be accounted for.
+              Stops the form and reports why.
             </p>
           </div>
         </div>

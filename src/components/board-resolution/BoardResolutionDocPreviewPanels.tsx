@@ -54,14 +54,13 @@ export function BoardResolutionPreviewErrorPanel({
 
       {error.downloadMayWork && downloadUrl && (
         <p className="text-[12px] text-ink-faint">
-          Download Word document (below) may still work if Microsoft Word can open the file.
+          The Word download may still open.
         </p>
       )}
 
       {error.kind === 'corrupt_xml' && (
         <p className="text-[12px] text-ink-faint">
-          Client-uploaded signed copies are stored separately and are not affected by this draft
-          preview issue.
+          Signed copies from the client are not affected.
         </p>
       )}
 

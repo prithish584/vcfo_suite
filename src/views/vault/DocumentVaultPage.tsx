@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense } from 'react';
+import { DownloadDocumentsButton } from '@/components/document-downloads/DownloadDocumentsDialog';
 import Link from 'next/link';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { SEO } from '@/components/SEO';
@@ -71,10 +72,23 @@ function VaultPageSkeleton({ path }: { path: string }) {
   );
 }
 
-function DocumentVaultPageContent() {
+/**
+ * The Vault explorer for one client, inside its record's Documents tab (owner taste pass): the
+ * same toolbar, tree, preview and viewer, with the client fixed and no page title.
+ */
+export function RecordVaultExplorer({ engagementId }: { engagementId: string }) {
+  return (
+    <Suspense fallback={<SkeletonRows rows={6} className="surface p-4" />}>
+      <DocumentVaultPageContent lockedEngagementId={engagementId} />
+    </Suspense>
+  );
+}
+
+function DocumentVaultPageContent({ lockedEngagementId }: { lockedEngagementId?: string } = {}) {
   // State, effects and derived lists live in `useDocumentVault`; the tree rows, menus and viewer
   // items are built by the factories beside it in `./document-vault/`.
-  const vault = useDocumentVault();
+  const vault = useDocumentVault({ lockedEngagementId });
+  const embedded = Boolean(lockedEngagementId);
   const {
     router,
     engagements,
@@ -129,22 +143,23 @@ function DocumentVaultPageContent() {
   } = vault;
 
   if (engagementsLoading) {
-    return <VaultPageSkeleton path={vaultPath} />;
+    return embedded ? <SkeletonRows rows={6} className="surface p-4" /> : <VaultPageSkeleton path={vaultPath} />;
   }
 
   const treeBody = renderTreeBody(vault);
 
   return (
     <PageTransition>
-      <SEO
+      {embedded ? null : <SEO
         title="Document Vault — VCFO Suite"
         description="Submitted documents organized by company, checklist step, and section."
         path={vaultPath}
-      />
+      />}
 
       {engagements.length === 0 && !isSearching ? (
         <EmptyState
-          title={isIntern ? 'No clients assigned yet' : 'No submitted documents yet'}
+          tone={isIntern ? 'notice' : 'plain'}
+          title={isIntern ? 'No clients assigned to you' : 'No documents yet'}
           action={
             <Button type="button" size="sm" onClick={() => router.push(portfolioHref)}>
               {portfolioLabel}
@@ -154,7 +169,7 @@ function DocumentVaultPageContent() {
       ) : (
         <section aria-label="Documents" className="surface min-w-0 overflow-hidden">
           <div className="flex flex-wrap items-center gap-2 border-b border-line-soft px-3 py-2.5">
-            <Select
+            {embedded ? null : <Select
               value={selectedEntityId ?? undefined}
               onValueChange={(id) => {
                 setActiveEntityId(id);
@@ -175,7 +190,7 @@ function DocumentVaultPageContent() {
                   </SelectItem>
                 ))}
               </SelectContent>
-            </Select>
+            </Select>}
 
             {selectedEntity ? (
               <SpectrumTabs
@@ -269,6 +284,7 @@ function DocumentVaultPageContent() {
                         Clear
                       </Button>
                     ) : null}
+                    {embedded && selectedEntity ? <DownloadDocumentsButton engagementId={selectedEntity.engagementId} /> : null}
                     <Button type="button" size="sm" onClick={() => setUploadOpen(true)}>
                       <Upload aria-hidden /> {requestedCount > 0 ? `Upload · ${requestedCount} requested` : 'Upload'}
                     </Button>

@@ -27,7 +27,7 @@ export function SharedLinkGone({ signedIn }: { signedIn: boolean }) {
   return (
     <Frame>
       <h1 className="text-[18px] font-semibold">This link does not work</h1>
-      <p className="mt-2 text-[14px] text-ink-2">It may have expired or been turned off by SBC. Ask the person who shared it for a new link.</p>
+      <p className="mt-2 text-[14px] text-ink-2">Link expired. Ask for a new one.</p>
       <Button variant="secondary" className="mt-5" asChild>
         <Link href={signedIn ? '/login' : '/receivables/login'}>{signedIn ? 'Go to VCFO Suite' : 'Go to sign in'}</Link>
       </Button>

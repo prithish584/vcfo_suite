@@ -153,6 +153,9 @@ export const createProjectBodySchema = z
     /** Required when stage is Registration or Compliance. */
     subsidiaryLegalName: z.string().trim().max(240).optional(),
     subsidiaryRegisteredAddress: z.string().trim().max(2000).optional(),
+    /** Already incorporated: GSTIN and CIN, seeded into the registration and certificate steps. */
+    gstin: z.string().trim().toUpperCase().regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/, 'invalid_gstin').optional(),
+    cin: z.string().trim().toUpperCase().regex(/^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$/, 'invalid_cin').optional(),
     /** Compliance questionnaire answers (question id → yes/no, count, or pick). */
     complianceQuestionnaire: z
       .record(z.string(), z.union([z.boolean(), z.number(), z.string()]))

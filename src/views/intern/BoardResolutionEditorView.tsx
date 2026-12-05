@@ -541,9 +541,7 @@ export function BoardResolutionEditorView(p: BoardResolutionEditorProps) {
 
             <p className="mt-1 pl-6 text-ink-muted">
 
-              Inline editing stays locked after finalization. You can still use Apply latest template
-
-              or Re-generate from Pre-1 below to fix the file in storage for the client download.
+              Locked after finalising. Use Apply latest template below.
 
             </p>
 

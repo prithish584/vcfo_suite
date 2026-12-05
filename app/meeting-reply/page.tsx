@@ -30,7 +30,7 @@ export default async function MeetingReplyPage({ searchParams }: Props) {
         {!summary ? (
           <>
             <h1 className="text-xl font-medium">This link does not work</h1>
-            <p className="mt-2 text-sm text-ink-muted">It may be old or changed. Reply to the notice email instead, and SBC will record your answer.</p>
+            <p className="mt-2 text-sm text-ink-muted">Link out of date. Reply to the notice email instead.</p>
           </>
         ) : q.done ? (
           <>
@@ -68,7 +68,7 @@ export default async function MeetingReplyPage({ searchParams }: Props) {
             )}
           </>
         )}
-        <p className="mt-5 text-xs text-ink-muted">No account or password is needed. This link works only for you and only for this meeting.</p>
+        <p className="mt-5 text-xs text-ink-muted">No sign-in needed. This link is yours, for this meeting.</p>
       </section>
     </main>
   );

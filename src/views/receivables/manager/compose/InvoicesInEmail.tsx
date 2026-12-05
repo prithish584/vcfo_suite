@@ -161,7 +161,7 @@ export function RemovableRows({ children, onRemove, hitIds, labelOf }: { childre
       onScrollCapture={() => setAt(null)}
       onMouseLeave={() => setAt(null)}
     >
-      {hitIds.length ? <style>{hitIds.map((id) => `[data-rm="${scope}"] tr[data-inv="${CSS.escape(id)}"] > td{background:#fff1cc !important;}`).join('')}</style> : null}
+      {hitIds.length ? <style>{hitIds.map((id) => `[data-rm="${scope}"] tr[data-inv="${CSS.escape(id)}"] > td{background:oklch(var(--highlight-soft)) !important;}`).join('')}</style> : null}
       {children}
       {at ? (
         <button

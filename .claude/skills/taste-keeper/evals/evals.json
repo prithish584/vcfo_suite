@@ -1,0 +1,34 @@
+{
+  "skill_name": "taste-keeper",
+  "trigger_queries": {
+    "should_trigger": [
+      "this is not what i meant, it looks too busy",
+      "this looks AI made",
+      "understand my taste before you design",
+      "remember i hate rounded pill buttons",
+      "design the onboarding screen for my app",
+      "you get my steps but not how i think",
+      "learn my style from these 3 apps i like",
+      "too much, make it calmer",
+      "start a new project for interior designers",
+      "write the landing page copy"
+    ],
+    "should_not_trigger": [
+      "fix the failing unit test",
+      "what does this sql query return",
+      "install dependencies",
+      "convert this csv to json",
+      "how do i set an env var",
+      "check git status",
+      "explain recursion",
+      "rename the file",
+      "count lines of code",
+      "restart the server"
+    ]
+  },
+  "scenarios": [
+    {"prompt": "design the project list screen", "expect": ["reads TASTE.md first", "mirrors taste in 3 lines and waits", "checks result against Rules before showing"]},
+    {"prompt": "no, too many colors", "expect": ["adds dated rule to Proposed with why", "applies it immediately", "promotes only after confirm or second time"]},
+    {"prompt": "(no TASTE.md exists) build a pricing page", "expect": ["shows 2-3 options to learn taste", "one question at a time", "creates TASTE.md from template"]}
+  ]
+}

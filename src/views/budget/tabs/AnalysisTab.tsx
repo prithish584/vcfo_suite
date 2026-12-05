@@ -58,7 +58,7 @@ export function AnalysisTab({ ready }: { ready: Ready }) {
       </div>
 
       {view === 'cash' ? (
-        <Block title="Cash flow" hint={`Payment lag moves a cost to the month it is paid. Depreciation and provisions are not cash.${c.paidNextYear ? ` ₹${inr(c.paidNextYear)} falls due next year.` : ''}`}>
+        <Block title="Cash flow" hint={`Costs move to the month paid; depreciation is not cash.${c.paidNextYear ? ` ₹${inr(c.paidNextYear)} falls due next year.` : ''}`}>
           {table([
             { label: 'Money going out', series: c.outflow },
             { label: 'Of which capital purchases', series: c.capex },

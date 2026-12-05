@@ -153,18 +153,18 @@ describe('FillModeChip', () => {
   it('remembers the chosen mode in this browser', () => {
     window.localStorage.clear();
     const { unmount } = render(<FillModeChip />);
-    expect(screen.getByRole('radio', { name: 'Manual' })).toHaveAttribute('aria-checked', 'true');
-    fireEvent.click(screen.getByRole('radio', { name: 'Auto' }));
+    expect(screen.getByRole('radio', { name: 'Check each page' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByRole('radio', { name: 'Fill all' }));
     expect(window.localStorage.getItem('vcfo.ask.fillMode')).toBe('auto');
     unmount();
     render(<FillModeChip />);
-    expect(screen.getByRole('radio', { name: 'Auto' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'Fill all' })).toHaveAttribute('aria-checked', 'true');
   });
 });
 
 describe('Fill speed', () => {
   it('"Fill instantly" sets every value at once with no cursor, and still waits for Accept', async () => {
-    writeFillSpeed('instant');
+    document.documentElement.setAttribute('data-reduce-motion', 'true');
     const bridge = fakeBridge();
     const { done } = await runToWaiting(bridge);
     expect(bridge.calls).toEqual(['name=Bonterra', 'city=Pune']);
@@ -201,7 +201,7 @@ describe('Fill speed', () => {
     const runner = new FillRunner('run-1', 'manual', { navigate: vi.fn() });
     const done = runner.start();
     await vi.waitFor(() => expect(getFillState()?.typed['pre-1']).toBe(1), { timeout: 8000, interval: 10 });
-    writeFillSpeed('instant');
+    document.documentElement.setAttribute('data-reduce-motion', 'true');
     await vi.waitFor(() => expect(getFillState()?.phase).toBe('waiting'), { timeout: 8000, interval: 20 });
     expect(bridge.calls.filter((c) => c.startsWith('name=')).length).toBeGreaterThan(1);
     expect(bridge.calls.filter((c) => c.startsWith('city='))).toEqual(['city=Pune']);
@@ -235,40 +235,13 @@ describe('Fill speed', () => {
     expect(getFillState()?.phase).toBe('done');
   }, 15000);
 
-  it('only Auto with "Fill instantly" (or Auto under reduced motion) asks the server for its background job', () => {
+  it('never asks the server for its background job: every fill runs in the browser', () => {
     expect(serverFillMode('manual', 'watch')).toBe('manual');
-    expect(serverFillMode('manual', 'instant')).toBe('manual');
-    expect(serverFillMode('auto', 'watch')).toBe('manual');
-    expect(serverFillMode('auto', 'instant')).toBe('auto');
+    expect(serverFillMode('auto', 'instant')).toBe('manual');
     writeFillMode('auto');
     document.documentElement.setAttribute('data-reduce-motion', 'true');
-    expect(serverFillMode()).toBe('auto');
+    expect(serverFillMode()).toBe('manual');
   });
-});
-
-describe('Fill speed chip', () => {
-  it('defaults to "Watch it fill" and remembers "Fill instantly"', () => {
-    expect(window.localStorage.getItem('vcfo.ask.fillSpeed')).toBe('watch');
-    window.localStorage.clear();
-    const { unmount } = render(<FillModeChip />);
-    expect(screen.getByRole('radio', { name: 'Watch it fill' })).toHaveAttribute('aria-checked', 'true');
-    fireEvent.click(screen.getByRole('radio', { name: 'Fill instantly' }));
-    expect(window.localStorage.getItem('vcfo.ask.fillSpeed')).toBe('instant');
-    unmount();
-    render(<FillModeChip />);
-    expect(screen.getByRole('radio', { name: 'Fill instantly' })).toHaveAttribute('aria-checked', 'true');
-  });
-
-  it('shows the speed on the rail while the browser drives the run, and switching it is remembered', async () => {
-    const bridge = fakeBridge();
-    const { done } = await runToWaiting(bridge);
-    render(<FillRail />);
-    fireEvent.click(screen.getByRole('radio', { name: 'Fill instantly' }));
-    expect(readFillSpeed()).toBe('instant');
-    stepFill.mockResolvedValue(view({ status: 'stopped', current: null }));
-    fillActions().stop?.();
-    await done;
-  }, 15000);
 });
 
 describe('Fill rail completeness (PLAN K)', () => {

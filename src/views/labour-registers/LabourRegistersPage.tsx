@@ -3,9 +3,9 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, ArrowRight, CheckCheck, FileSpreadsheet, History, MapPin, Printer, Scale, ShieldQuestion, TriangleAlert } from 'lucide-react';
+import { AlertTriangle, ArrowRight, FileSpreadsheet, History, MapPin, Scale, TriangleAlert } from 'lucide-react';
 
-import { regimeNote, stateByCode, statesForPicker } from '@/data/labour-registers/states';
+import { stateByCode, statesForPicker } from '@/data/labour-registers/states';
 import {
   formsByAct,
   formsFor,
@@ -203,20 +203,14 @@ export function LabourRegistersPage({
       <LrHero
         eyebrow={`Labour registers · ${periodLabel}`}
         title="Pick a state to open its registers"
-        blurb="Forms differ by state; the inputs do not. Click a state on the map or choose it from the list beside it."
+        blurb="Pick a state."
         stats={stats}
         action={
           canPrepare ? (
-            <div className="flex flex-wrap gap-2">
-              <Link href={`${shellBase}/labour-registers?codes=1`} className={lr.quiet}>
-                <Scale className="size-4" strokeWidth={1.8} aria-hidden={true} />
-                Where each state has got to
-              </Link>
-              <Link href={`${shellBase}/labour-registers?verify=1`} className={lr.quiet}>
-                <ShieldQuestion className="size-4" strokeWidth={1.8} aria-hidden={true} />
-                What we have checked
-              </Link>
-            </div>
+            <Link href={`${shellBase}/labour-registers?codes=1`} className={lr.quiet}>
+              <Scale className="size-4" strokeWidth={1.8} aria-hidden={true} />
+              Rules and checks
+            </Link>
           ) : undefined
         }
       />
@@ -224,8 +218,7 @@ export function LabourRegistersPage({
 
       {summary.hybrid && selected.configured ? (
         <LrBanner icon={AlertTriangle} tone="warn">
-          <span className="font-semibold">Both stacks apply this month.</span> {regimeNote(selected)} The figures
-          below count the state and central forms separately so nothing is filed short.
+          <span className="font-semibold">Old and new rules both apply this month</span>
         </LrBanner>
       ) : null}
 
@@ -322,23 +315,6 @@ export function LabourRegistersPage({
 
         {/* The side rail. */}
         <aside className="flex min-w-[260px] flex-[0_1_318px] flex-col gap-3">
-          {selected.configured && needsAttendanceGrid(forms) ? (
-            <LrCard>
-              <LrCardHead icon={Printer} tone="warn" label="This month needs" />
-              <ul className="m-0 flex list-none flex-col gap-2 px-4 py-3 text-[13px] leading-relaxed text-[var(--lr-muted)]">
-                <li>A paysheet, and a daily attendance sheet for the muster rolls.</li>
-                <li>
-                  An overtime report, where overtime was worked. Employee addresses and guardian names come from the
-                  client record, not from a sheet.
-                </li>
-                <li className="text-[var(--lr-faint)]">
-                  Registers may be kept electronically, but a printout has to be produced to an inspector on demand,
-                  so every batch also builds a print bundle.
-                </li>
-              </ul>
-            </LrCard>
-          ) : null}
-
           {recent.length > 0 ? (
             <LrCard>
               <LrCardHead icon={History} tone="neutral" label="Recently opened" />
@@ -366,24 +342,11 @@ export function LabourRegistersPage({
             </LrCard>
           ) : null}
 
-          <LrCard>
-            <LrCardHead icon={CheckCheck} tone="ok" label="What this period holds" />
-            <ul className="m-0 list-none p-0">
-              {[
-                { label: 'State forms', value: summary.stateForms },
-                { label: 'Central forms', value: summary.centralForms },
-                { label: 'Acts', value: byAct.length },
-              ].map((row, i) => (
-                <li
-                  key={row.label}
-                  className={`flex items-center gap-2.5 px-4 py-2.5 ${i > 0 ? 'border-t border-[var(--lr-raised)]' : ''}`}
-                >
-                  <span className="min-w-0 flex-grow text-[13px] text-[var(--lr-ink)]">{row.label}</span>
-                  <span className={`${lr.fieldValue} flex-none`}>{row.value}</span>
-                </li>
-              ))}
-            </ul>
-          </LrCard>
+          {/* One line of status for the period (owner taste pass), in place of the side cards. */}
+          <p className={`${lr.small} m-0 px-1`}>
+            {summary.stateForms} state forms · {summary.centralForms} central forms · {byAct.length} acts
+            {selected.configured && needsAttendanceGrid(forms) ? ' · needs a paysheet and an attendance sheet' : ''}
+          </p>
 
           {canPrepare ? null : (
             <LrBanner icon={TriangleAlert} tone="info">

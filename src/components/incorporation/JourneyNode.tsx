@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils';
 
 type JourneyNodeProps = {
   kind: ChecklistStepGate['kind'];
+  /** The step does not apply: an empty square labelled "Not needed", not the green tick. */
+  notApplicable?: boolean;
   stepNumber?: number;
   selected?: boolean;
   size?: 'sm' | 'md';
@@ -27,18 +29,19 @@ type JourneyNodeProps = {
  */
 export function JourneyNode({
   kind,
+  notApplicable = false,
   selected = false,
   size = 'md',
   className,
 }: JourneyNodeProps) {
   const px = size === 'sm' ? 20 : 22;
-  const state = kind === 'done' ? 'done' : kind === 'active' || kind === 'waiting' ? 'now' : 'next';
+  const state = notApplicable ? 'next' : kind === 'done' ? 'done' : kind === 'active' || kind === 'waiting' ? 'now' : 'next';
   return (
     <StepMark
       state={state}
       tone={kind === 'waiting' ? 'teal' : 'prog'}
       size={px}
-      label={kind === 'done' ? 'Done' : kind === 'active' ? 'Current' : kind === 'waiting' ? 'Waiting' : 'Upcoming'}
+      label={notApplicable ? 'Not needed' : kind === 'done' ? 'Done' : kind === 'active' ? 'Current' : kind === 'waiting' ? 'Waiting' : 'Upcoming'}
       className={cn('relative z-[1]', selected && state !== 'now' && 'ring-2 ring-brand-line ring-offset-1 ring-offset-surface-raised', className)}
     />
   );

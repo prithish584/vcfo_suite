@@ -59,7 +59,7 @@ export function BudgetWorkspace({ budgetId, shellBase }: { budgetId: string; she
     return list;
   }, [view]);
 
-  if (b.query.isError) return <div className="p-6"><EmptyState title="This budget could not be opened. It may have been removed, or you may not have access to it." /></div>;
+  if (b.query.isError) return <div className="p-6"><EmptyState tone="notice" title="Not assigned to you" /></div>;
   if (!view || !state || !result || !settings) return null;
 
   const canEdit = (section: BudgetSection) => view.status === 'draft' && view.access.editableSections.includes(section);
@@ -274,7 +274,7 @@ function ImportDialog({ ready, onClose }: { ready: Ready; onClose: () => void })
       open
       onOpenChange={(open) => !open && onClose()}
       title="Import from Excel"
-      sub="Use the template from Download, an exported budget, or the linked budget workbook. Rows on the sheets in the file replace the rows on those tabs."
+      sub="Template, export or linked workbook; rows replace each tab."
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
@@ -305,7 +305,7 @@ function ImportDialog({ ready, onClose }: { ready: Ready; onClose: () => void })
             <p>
               Found {preview.rows} rows on: {preview.sheets.join(', ')}.
             </p>
-            {preview.linked ? <p className="text-ink-muted">This is the linked budget workbook, so its settings, departments, tax assumptions and typed payroll come in too.</p> : null}
+            {preview.linked ? <p className="text-ink-muted">Linked workbook: settings and assumptions come in too.</p> : null}
             {preview.warnings.length ? (
               <ul className="mt-1 text-danger">
                 {preview.warnings.slice(0, 10).map((w) => (

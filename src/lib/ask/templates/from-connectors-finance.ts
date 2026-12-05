@@ -12,7 +12,6 @@ export const CONNECTOR_FINANCE_TEMPLATES: Readonly<Record<string, AnswerBlockTyp
   listZohoInvoices: 'ledger',
   getTallyLedgers: 'ledger',
   listZohoContacts: 'table',
-  listZohoPayroll: 'table',
   listTallyVouchers: 'table',
   getTallyOutstanding: 'ledger',
 };
@@ -142,17 +141,6 @@ function zohoContactsTable(result: Raw): BlockOf<'table'> | null {
   );
 }
 
-function zohoPayrollTable(result: Raw): BlockOf<'table'> | null {
-  const runs = isObject(result.payRuns) ? rowsOf(result.payRuns.top) : [];
-  const employees = isObject(result.employees) ? result.employees : {};
-  const people = typeof employees.count === 'number' ? `${employees.count} employees${typeof employees.active === 'number' ? `, ${employees.active} active` : ''}` : undefined;
-  return table(
-    joined(['Zoho Payroll', text(result.company), people]) ?? 'Zoho Payroll',
-    ['Period', 'Pay date', 'Status', 'Type'],
-    runs.map((r) => [cell([displayDay(r.periodFrom), displayDay(r.periodTo)].filter(Boolean).join(' to ')), cell(displayDay(r.payDate)), cell(statusWords(r.status)), cell(statusWords(r.type))]),
-  );
-}
-
 function tallyVouchersTable(result: Raw): BlockOf<'table'> | null {
   const top = rowsOf(result.top);
   const synced = istDay(result.syncedAt);
@@ -168,7 +156,6 @@ const BUILDERS: Record<string, (result: Raw) => AnswerBlock | null> = {
   listZohoInvoices: zohoInvoicesLedger,
   getTallyLedgers: tallyLedger,
   listZohoContacts: zohoContactsTable,
-  listZohoPayroll: zohoPayrollTable,
   listTallyVouchers: tallyVouchersTable,
   getTallyOutstanding: tallyOutstandingLedger,
 };

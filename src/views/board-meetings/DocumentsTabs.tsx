@@ -126,7 +126,7 @@ export function ResolutionsTab({ meeting }: { meeting: MeetingDto }) {
       {meeting.lockedAt ? (
         <Banner tone="info">The next meeting&apos;s notice is sent. New resolutions go to the next meeting.</Banner>
       ) : meeting.status === 'held' || meeting.status === 'sent' ? (
-        <Banner tone="info">Add only the resolutions passed after the meeting. They go into the next notice as sub-points of the circulation item.</Banner>
+        <Banner tone="info">Resolutions passed after the meeting only.</Banner>
       ) : null}
 
       {editing ? (

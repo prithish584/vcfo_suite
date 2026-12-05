@@ -145,7 +145,7 @@ export function DinCheckControl({ values, entryId, onChange }: {
             <Button type="button" size="sm" variant="ghost" className="h-7 text-[12px]" onClick={() => recordResult('mismatch')}>
               Record as mismatch
             </Button>
-            <span className="text-[12px] text-ink-muted">MCA publishes no date of birth or father&apos;s name; compare those on the portal.</span>
+            <span className="text-[12px] text-ink-muted">Check date of birth and father&apos;s name on the portal.</span>
           </div>
         </div>
       ) : null}

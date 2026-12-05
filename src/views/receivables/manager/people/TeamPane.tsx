@@ -44,7 +44,7 @@ export function TeamPane({ sheetId }: { sheetId: string }) {
       <div className="flex h-10 items-center justify-between border-b border-line bg-surface-sunken pl-4 pr-2">
         <span className="text-[11px] font-semibold uppercase tracking-[.04em] text-ink-muted">{`Team · ${team.length}`}</span>
         <span className="flex items-center gap-3">
-          <span className="text-[11.5px] text-ink-muted">Everyone with WhatsApp on hears what happens; anyone with “Can approve” can approve and send emails.</span>
+          <span className="text-[11.5px] text-ink-muted">WhatsApp keeps everyone posted; Can approve sends emails.</span>
           <Button size="iconSm" variant="quiet" className="!h-7 !w-7" aria-label={adding ? 'Close the add member form' : 'Add a team member'} aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
             {adding ? <X aria-hidden /> : <Plus aria-hidden />}
           </Button>

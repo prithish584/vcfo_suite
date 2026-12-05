@@ -1,6 +1,6 @@
 'use client';
 
-import { Eye, HelpCircle } from 'lucide-react';
+import { HelpCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAskOptional } from './ask-context';
 
@@ -50,15 +50,15 @@ export function WhatsThisButton({
         aria-label={`What's this: ${label}`}
         title="What's this step?"
         className={cn(
-          // Staff see an eye icon, not the words (owner, 10 Nov).
+          // Staff see a question-mark icon, not the words (owner, 10 Nov; ? instead of the eye, 4 Dec).
           variant === 'outline'
-            ? 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border-1.5 border-line bg-surface-raised text-ink hover:bg-surface-sunken'
-            : 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-brand-text hover:bg-brand-soft',
+            ? 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border-1.5 border-line bg-surface-raised text-danger hover:bg-surface-sunken'
+            : 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-danger hover:bg-danger/10',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/40',
           className,
         )}
       >
-        <Eye className="h-4 w-4" aria-hidden />
+        <HelpCircle className="h-4 w-4" aria-hidden />
       </button>
     );
   }
@@ -77,13 +77,12 @@ export function WhatsThisButton({
       aria-label={`What's this: ${label}`}
       title="What's this?"
       className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-full text-[11.5px] text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/40',
-        compact ? 'h-7 w-7 justify-center' : 'min-h-[28px] px-1.5',
+        // A red question mark only, no words (owner, 4 Dec 2026).
+        'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-danger hover:bg-danger/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/40',
         className,
       )}
     >
-      <HelpCircle className="h-3.5 w-3.5" aria-hidden />
-      {!compact && <span>What&apos;s this?</span>}
+      <HelpCircle className="h-4 w-4" aria-hidden />
     </button>
   );
 }

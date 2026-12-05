@@ -58,7 +58,7 @@ export function normalizePortalPrefsPatch(input: unknown): ClientPortalPrefsPatc
 export interface ClientPortalContact {
   id: string;
   name: string;
-  role: 'Project Manager' | 'Project Lead' | 'SBC help desk';
+  role: 'Project Manager' | 'Admin' | 'Project Lead' | 'SBC help desk';
   initials: string;
   support?: boolean;
   email?: string;

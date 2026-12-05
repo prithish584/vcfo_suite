@@ -305,17 +305,18 @@ export function RegistrationsView({
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div ref={embedded ? undefined : listRef} className="min-w-0">
             {view === 'boxes' ? (
-              <HeadCard title="Registrations" count={shown.length} right={head}>
+              <HeadCard title={embedded ? '' : 'Registrations'} count={shown.length} right={head}>
                 <div className="p-4">
                   <RegistrationBoxes
                     rows={boxItems ?? (filter ? shown : [...shown, ...notNeeded])}
                     hrefOf={hrefOf}
                     labourRegistersHref={labourRegistersHref}
+                    hoverClients={!embedded}
                   />
                 </div>
               </HeadCard>
             ) : view === 'grid' ? (
-              <HeadCard title="Registrations" count={inView.length} right={head}>
+              <HeadCard title={embedded ? '' : 'Registrations'} count={inView.length} right={head}>
                 <EFilingGrid
                   caption="Registrations by client"
                   columns={gridCols}
@@ -341,7 +342,7 @@ export function RegistrationsView({
               </HeadCard>
             ) : (
               <GroupedGrid
-                title="Registrations"
+                title={embedded ? '' : 'Registrations'}
                 count={shown.length}
                 right={head}
                 columns={listCols}
@@ -370,7 +371,7 @@ export function RegistrationsView({
             />
             <RailCard
               title="Renewals and expiry"
-              empty="No renewal in the next 60 days. A registration appears here 60 days before its expiry date."
+              empty="No renewals in 60 days"
               items={renewals.map(({ r, renewal }) => ({
                 key: r.key,
                 title: r.name,
@@ -383,7 +384,7 @@ export function RegistrationsView({
             />
             <RailCard
               title="Waiting on client"
-              empty="No registration is waiting on a client. One appears here while the client owes documents for it."
+              empty="Nothing waiting on a client"
               items={waiting.map((r) => ({
                 key: r.key,
                 title: r.name,

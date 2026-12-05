@@ -258,7 +258,7 @@ export function SheetTab({ data, actions, today, external }: { data: ManagerShee
           open
           onOpenChange={(o) => !o && s.close()}
           title={`Delete ${s.invoiceName(d.invoice)}?`}
-          body="The invoice leaves the draft. Published versions keep their copy until the next Update."
+          body="Leaves the draft; published copies stay until Update."
           word="DELETE"
           confirm="Delete invoice"
           onConfirm={() =>

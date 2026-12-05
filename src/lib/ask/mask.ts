@@ -94,6 +94,11 @@ export interface AskMasker {
   unmask(text: string): string;
   maskDeep<T>(value: T): T;
   unmaskDeep<T>(value: T): T;
+  /**
+   * The full value behind each placeholder, identity numbers included (owner taste pass). Only for
+   * what stays on the server, such as a write action's input; the chat keeps the last four.
+   */
+  unmaskDeepFull<T>(value: T): T;
 }
 
 const IDENTITY_KINDS: ReadonlySet<MaskKind> = new Set(['PAN', 'AADHAAR', 'PASSPORT', 'DIN']);
@@ -162,6 +167,7 @@ function mapStrings(value: unknown, fn: (text: string) => string): unknown {
 export function createAskMasker(options: { people?: readonly KnownPerson[] } = {}): AskMasker {
   const byKey = new Map<string, string>();
   const display = new Map<string, string>();
+  const full = new Map<string, string>();
   const counters = new Map<MaskKind, number>();
 
   const placeholderFor = (kind: MaskKind, key: string, shown: string): string => {
@@ -172,6 +178,7 @@ export function createAskMasker(options: { people?: readonly KnownPerson[] } = {
     const placeholder = `[${kind}_${n}]`;
     byKey.set(`${kind}:${key}`, placeholder);
     display.set(placeholder, IDENTITY_KINDS.has(kind) ? lastFour(shown) : shown);
+    full.set(placeholder, shown);
     return placeholder;
   };
 
@@ -224,6 +231,8 @@ export function createAskMasker(options: { people?: readonly KnownPerson[] } = {
     unmask,
     maskDeep: <T,>(value: T) => mapStrings(value, mask) as T,
     unmaskDeep: <T,>(value: T) => mapStrings(value, unmask) as T,
+    unmaskDeepFull: <T,>(value: T) =>
+      mapStrings(value, (text: string) => (text ? text.replace(PLACEHOLDER, (all) => full.get(all) ?? all) : text)) as T,
   };
 }
 

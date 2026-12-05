@@ -45,7 +45,7 @@ function SignInWithSearchParams({ variant }: { variant: SignInVariant }) {
 
 const PARTNER_FOOT = (
   <p className="text-[13px] leading-relaxed text-ink-muted">
-    Forgot your password, or never set one? Ask your SBC receivables contact to send you a new link.
+    Forgot your password? Ask your SBC contact for a new link.
   </p>
 );
 
@@ -73,7 +73,7 @@ function SignInPage({ resetNotice, profileError, variant }: SignInPageProps) {
       {partner ? (
         <SEO
           title="Client partner sign in | SBC receivables"
-          description="Sign in to see your open SBC invoices, promise a payment date and download your statement."
+          description="Your open SBC invoices, payment dates and statement."
           path="/receivables/login"
         />
       ) : (

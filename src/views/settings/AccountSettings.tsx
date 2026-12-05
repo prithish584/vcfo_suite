@@ -10,6 +10,7 @@ import { initialsOf } from '@/components/ui/avatar-stack';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { normalizeToE164 } from '@/lib/notify/phone';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/spectrum-chip';
@@ -37,7 +38,7 @@ type Props = {
  * in the prototype; the older `#appearance` link from the greeting card and the Outlook connect
  * return (`?outlook=`) still open the right section. G-25 adds two-step sign-in, the devices
  * list and Notifications. Project leads, managers and admins also get Settings: the old staff
- * Settings page (profile form and password) in two columns (StaffSettingsSection). Staff also get
+ * Settings page (profile form and password) in one column, the password behind a dialog (owner taste pass). Staff also get
  * Connections (loop/DECISIONS.md C7): their own Outlook mailbox and the firm's connectors, so the
  * Outlook card no longer sits in Email or Settings; `?outlook=` and `#email` now open Connections.
  */
@@ -226,7 +227,7 @@ export default function AccountSettings({ path }: Props) {
         draftMembershipNo !== profile.membershipNo);
     return (
       <form onSubmit={(e: FormEvent) => void saveProfile(e)}>
-        <SettingsRow label="Name">
+        <SettingsRow stacked label="Name">
           <Label htmlFor="profile-name" className="sr-only">
             Full name
           </Label>
@@ -242,7 +243,7 @@ export default function AccountSettings({ path }: Props) {
         </SettingsRow>
         {hasTitle ? (
           <>
-            <SettingsRow label="Designation" hint="Shown on your emails and in the client portal">
+            <SettingsRow stacked label="Designation" hint="Shown on your emails and in the client portal">
               <Label htmlFor="profile-designation" className="sr-only">
                 Designation
               </Label>
@@ -254,7 +255,7 @@ export default function AccountSettings({ path }: Props) {
                 placeholder="Senior manager"
               />
             </SettingsRow>
-            <SettingsRow label="Membership number" hint="ICAI or ICSI">
+            <SettingsRow stacked label="Membership number" hint="ICAI or ICSI">
               <Label htmlFor="profile-membership" className="sr-only">
                 Membership number
               </Label>
@@ -270,7 +271,7 @@ export default function AccountSettings({ path }: Props) {
             </SettingsRow>
           </>
         ) : null}
-        <SettingsRow label="Email" hint="Your sign-in address">
+        <SettingsRow stacked label="Email" hint="Your sign-in address">
           <Label htmlFor="profile-email" className="sr-only">
             Email
           </Label>
@@ -283,7 +284,7 @@ export default function AccountSettings({ path }: Props) {
             required
           />
         </SettingsRow>
-        <SettingsRow label="Mobile" hint="For sign-in codes and WhatsApp">
+        <SettingsRow stacked label="Mobile" hint="For sign-in codes and WhatsApp">
           <Label htmlFor="profile-phone" className="sr-only">
             Phone
           </Label>
@@ -296,7 +297,7 @@ export default function AccountSettings({ path }: Props) {
             placeholder="+91 …"
           />
         </SettingsRow>
-        <SettingsRow label="WhatsApp" hint="Optional, with the country code">
+        <SettingsRow stacked label="WhatsApp" hint="Optional, with the country code">
           <Label htmlFor="profile-whatsapp" className="sr-only">
             WhatsApp number
           </Label>
@@ -330,13 +331,12 @@ export default function AccountSettings({ path }: Props) {
               className="mt-0.5"
             />
             <span className="text-[13px] leading-snug text-ink-2">
-              Send me WhatsApp updates about my engagement on this number. Untick to withdraw, or reply STOP on
-              WhatsApp at any time.
+              WhatsApp updates on this number. Reply STOP to withdraw.
             </span>
           </label>
         </SettingsRow>
         {emailDiffers ? (
-          <SettingsRow label="Confirm" hint="Current password">
+          <SettingsRow stacked label="Confirm" hint="Current password">
             <Label htmlFor="profile-email-password" className="sr-only">
               Current password to confirm email change
             </Label>
@@ -366,93 +366,114 @@ export default function AccountSettings({ path }: Props) {
     );
   };
 
-  /** The password form, with the strength bar. `inline` (Settings) keeps it open. */
-  const passwordForm = (inline: boolean) => (
-    <form onSubmit={(e: FormEvent) => void onPasswordSubmit(e)}>
-      <SettingsRow label="Current password">
-        <Label htmlFor="current-password" className="sr-only">
-          Current password
-        </Label>
-        <Input
-          id="current-password"
-          type="password"
-          autoComplete="current-password"
-          required
-          value={currentPassword}
-          onChange={(e) => setCurrentPassword(e.target.value)}
-          // eslint-disable-next-line jsx-a11y/no-autofocus -- deliberate: focuses the first field when this form opens
-          autoFocus={!inline}
-        />
-      </SettingsRow>
-      <SettingsRow label="New password" hint="8 or more characters">
-        <Label htmlFor="new-password" className="sr-only">
-          New password
-        </Label>
-        <div className="grid gap-2">
-          <Input
-            id="new-password"
-            type="password"
-            autoComplete="new-password"
-            required
-            minLength={8}
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-          />
-          <PasswordStrength value={newPassword} />
-        </div>
-      </SettingsRow>
-      <SettingsRow label="Confirm password">
-        <Label htmlFor="confirm-password" className="sr-only">
-          Confirm new password
-        </Label>
-        <Input
-          id="confirm-password"
-          type="password"
-          autoComplete="new-password"
-          required
-          minLength={8}
-          value={confirmPassword}
-          onChange={(e) => setConfirmPassword(e.target.value)}
-          aria-invalid={passwordsDiffer}
-          className={cn(confirmPassword && !passwordsDiffer && 'border-positive-mid')}
-        />
-        {passwordsDiffer ? <p className="mt-1 text-[12px] text-danger">Passwords do not match</p> : null}
-      </SettingsRow>
-      <div className="flex justify-end gap-2 border-t border-line-soft px-4 py-3 md:px-5">
-        {!inline ? (
-          <Button
-            type="button"
-            variant="quiet"
-            size="sm"
-            onClick={() => {
-              setEditingSecurity(false);
-              setCurrentPassword('');
-              setNewPassword('');
-              setConfirmPassword('');
-            }}
-            disabled={submittingPassword}
-          >
-            Cancel
-          </Button>
-        ) : null}
+  function closePassword() {
+    if (submittingPassword) return;
+    setEditingSecurity(false);
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+  }
+
+  /**
+   * Change password (owner taste pass): behind one button, in a dialog. Current, new and confirm,
+   * with the strength meter; the fields start empty every time and carry the browser's
+   * current-password / new-password hints, so a password manager fills nothing by surprise.
+   */
+  const passwordDialog = (
+    <Dialog open={editingSecurity} onOpenChange={(open) => (open ? setEditingSecurity(true) : closePassword())}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Change password</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={(e: FormEvent) => void onPasswordSubmit(e)} className="grid gap-3.5" autoComplete="off">
+          <div className="grid gap-1.5">
+            <Label htmlFor="current-password">Current password</Label>
+            <Input
+              id="current-password"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              // eslint-disable-next-line jsx-a11y/no-autofocus -- deliberate: focuses the first field when the dialog opens
+              autoFocus
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="new-password">New password</Label>
+            <Input
+              id="new-password"
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={8}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+            <PasswordStrength value={newPassword} />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="confirm-password">Confirm new password</Label>
+            <Input
+              id="confirm-password"
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={8}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              aria-invalid={passwordsDiffer}
+              className={cn(confirmPassword && !passwordsDiffer && 'border-positive-mid')}
+            />
+            {passwordsDiffer ? <p className="text-[12px] text-danger">Passwords do not match</p> : null}
+          </div>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button type="button" variant="ghost" onClick={closePassword} disabled={submittingPassword}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={
+                submittingPassword || !currentPassword || newPassword.length < 8 || !confirmPassword || passwordsDiffer
+              }
+            >
+              {submittingPassword ? (
+                <>
+                  <Loader2 className="animate-spin" aria-hidden />
+                  Updating…
+                </>
+              ) : (
+                'Update password'
+              )}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+
+  const passwordRow = (
+    <SettingsRow label="Password">
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="tracking-[0.18em] text-ink-muted" aria-label="Password set">
+          ••••••••
+        </span>
         <Button
-          type="submit"
+          type="button"
+          variant="secondary"
           size="sm"
-          disabled={
-            submittingPassword || !currentPassword || newPassword.length < 8 || !confirmPassword || passwordsDiffer
-          }
+          className="ml-auto"
+          onClick={() => {
+            setCurrentPassword('');
+            setNewPassword('');
+            setConfirmPassword('');
+            setEditingSecurity(true);
+          }}
         >
-          {submittingPassword ? (
-            <>
-              <Loader2 className="animate-spin" aria-hidden />
-              Updating…
-            </>
-          ) : (
-            'Update password'
-          )}
+          Change password
         </Button>
-      </div>
-    </form>
+      </span>
+    </SettingsRow>
   );
 
   const savedChip = profileSaved ? (
@@ -475,20 +496,7 @@ export default function AccountSettings({ path }: Props) {
   } else if (active === 'security') {
     body = (
       <ProfileCard id="security" title={SECTION_LABEL.security}>
-        {!editingSecurity ? (
-          <SettingsRow label="Password">
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="tracking-[0.18em] text-ink-muted" aria-label="Password set">
-                ••••••••
-              </span>
-              <Button type="button" variant="secondary" size="sm" className="ml-auto" onClick={() => setEditingSecurity(true)}>
-                Change password
-              </Button>
-            </span>
-          </SettingsRow>
-        ) : (
-          passwordForm(false)
-        )}
+        {passwordRow}
         {isStaff ? <MicrosoftSignInRow /> : null}
         <TwoStepRows />
         <DevicesRows onSignOutHere={signOutHere} />
@@ -516,12 +524,12 @@ export default function AccountSettings({ path }: Props) {
     body = <AppearanceSettings />;
   } else if (active === 'settings') {
     body = (
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-4">
         <ProfileCard id="settings-profile" title="Profile" meta={savedChip}>
           {loading ? loadingRows : profileForm(true, photoRow)}
         </ProfileCard>
         <ProfileCard id="settings-security" title="Security">
-          {passwordForm(true)}
+          {passwordRow}
         </ProfileCard>
       </div>
     );
@@ -577,6 +585,7 @@ export default function AccountSettings({ path }: Props) {
           </nav>
 
           <div className="min-w-0">{body}</div>
+          {passwordDialog}
         </div>
       </div>
     </PageTransition>

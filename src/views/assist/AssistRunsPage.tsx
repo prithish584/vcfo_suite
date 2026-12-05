@@ -301,7 +301,7 @@ export default function AssistRunsPage() {
     <div className="grid min-w-0 gap-4">
       <DashHero
         title="Agent runs"
-        subtitle="Every card agent run in your scope: the live browser, the VCFO Assist side panel and the GST returns filed through the API."
+        subtitle="Every agent run in your scope."
         stats={[
           { label: 'Runs', icon: Bot, value: runs.length },
           { label: 'Your turn', icon: Hand, value: yourTurn },
@@ -362,8 +362,7 @@ export default function AssistRunsPage() {
               action={
                 filtered ? undefined : (
                   <span className="max-w-[460px] text-[13px]">
-                    A run shows here when an agent fills a portal form, in the live browser or with the VCFO Assist side panel in Chrome, or
-                    files a GST return through the API.
+                    No runs yet
                   </span>
                 )
               }

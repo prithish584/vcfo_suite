@@ -1,5 +1,5 @@
 import type { LlmProvider, LlmSystemBlock, LlmTool } from '@/lib/ask/provider';
-import { parsePlan, PLAN_AUTO_RUN, PLAN_WAITING, planHasWrites, SHOW_PLAN_TOOL, showPlanDefinition } from './plan-tool';
+import { parsePlan, PLAN_AUTO_RUN, PLAN_FILL_RUN, PLAN_WAITING, planHasWrites, SHOW_PLAN_TOOL, showPlanDefinition } from './plan-tool';
 import type { AgentAnswerTool, AgentLoopState, AgentOutcome, AgentPlan, AgentTool, AgentToolResultBlock } from './types';
 
 /**
@@ -36,6 +36,11 @@ export interface AgentLoopInput {
   answer?: AgentAnswerTool;
   /** Offer `show_plan` and stop on a plan with writes (the chat's runs do; older callers do not). */
   plan?: boolean;
+  /**
+   * A plan with writes that needs no Run, for example a fill request: it is shown and runs at once,
+   * because the fill itself still comes to the person as a card they press Fill now on.
+   */
+  planRunsAtOnce?: (plan: AgentPlan) => boolean;
   /**
    * When to stop and hand the run to the background job (the inline agent sets this; the job does
    * not). `beforeWrite` stops on a turn that calls an action tool, before that tool runs, so the
@@ -97,7 +102,7 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
     for (const use of uses) {
       if (use.name !== SHOW_PLAN_TOOL) continue;
       const plan = parsePlan(use.input);
-      if (plan && planHasWrites(plan)) return { use, plan };
+      if (plan && planHasWrites(plan) && !input.planRunsAtOnce?.(plan)) return { use, plan };
     }
     return null;
   };
@@ -149,7 +154,7 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
         const plan = parsePlan(use.input);
         results.push(
           plan
-            ? { type: 'tool_result', tool_use_id: use.id, content: waiting ? 'Only one plan is shown at a time.' : PLAN_AUTO_RUN }
+            ? { type: 'tool_result', tool_use_id: use.id, content: waiting ? 'Only one plan is shown at a time.' : planHasWrites(plan) ? PLAN_FILL_RUN : PLAN_AUTO_RUN }
             : { type: 'tool_result', tool_use_id: use.id, is_error: true, content: 'The plan was malformed: send a goal and 1 to 20 steps, each with text and kind read or write.' },
         );
         continue;

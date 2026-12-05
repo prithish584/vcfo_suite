@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { apiFetch } from '@/lib/projects/engagements-db';
 import { AppApiError, toastError, toastSuccess } from '@/lib/toast-errors';
 import { WordChip } from '@/views/compliances/spectrum-parts';
+import { HoverClients } from '@/views/compliances/HoverClients';
 import type { RegCategory, RegistrationRow } from '@/views/compliances/registration-rows';
 
 /**
@@ -97,8 +98,11 @@ export function RegistrationBoxes({
   rows,
   hrefOf,
   labourRegistersHref,
+  hoverClients = false,
 }: {
   rows: RegistrationRow[];
+  /** Firm-wide page: hovering a box lists its clients. */
+  hoverClients?: boolean;
   /** The registration record page (where the GST and LUT trackers live). */
   hrefOf: (row: RegistrationRow) => string;
   /** The role's labour registers page; null when the role has none. */
@@ -115,7 +119,19 @@ export function RegistrationBoxes({
   // Labour Registers sits after the FEMA filings, as on the sketch.
   const labourAt = Math.min(boxes.length, FIRST_STEPS.length);
 
-  const tiles = boxes.map((box) => <BoxTile key={box.id} box={box} robot={robots?.[box.id]?.[0]} onOpen={() => setOpenId(box.id)} />);
+  const tiles = boxes.map((box) => {
+    const tile = <BoxTile key={box.id} box={box} robot={robots?.[box.id]?.[0]} onOpen={() => setOpenId(box.id)} />;
+    if (!hoverClients) return tile;
+    // Owner taste pass: hover a box to see its clients; a client opens its own registration page.
+    const clients = box.rows
+      .filter((row) => row.word !== 'Not needed')
+      .map((row) => ({ key: row.key, engagementId: row.engagement.id, name: row.engagement.companyName, href: hrefOf(row), status: <WordChip word={row.word === 'Not needed' ? 'Not started' : row.word} /> }));
+    return (
+      <HoverClients key={box.id} title={box.name} clients={clients} className="grid">
+        {tile}
+      </HoverClients>
+    );
+  });
   if (labourRegistersHref) tiles.splice(labourAt, 0, <LabourRegistersTile key="labour-registers" href={labourRegistersHref} />);
 
   return (
@@ -152,6 +168,10 @@ export function RegistrationBoxes({
   );
 }
 
+/**
+ * A registration box as a banner card (owner taste pass): the name, authority and granted count on
+ * the left, the box's own agent character large on the right. No colour bar; colour is information.
+ */
 function BoxTile({ box, robot, onOpen }: { box: RegBox; robot?: CardAgentInfo; onOpen: () => void }) {
   const look = CATEGORY_LOOK[box.category];
   const pct = box.live > 0 ? Math.round((box.granted / box.live) * 100) : 0;
@@ -160,40 +180,45 @@ function BoxTile({ box, robot, onOpen }: { box: RegBox; robot?: CardAgentInfo; o
       type="button"
       onClick={onOpen}
       className={cn(
-        'group relative flex min-h-[148px] flex-col gap-3 overflow-hidden rounded-2xl border-1.5 border-line bg-surface-raised p-5 text-left',
-        'transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-brand-line hover:shadow-[0_8px_24px_rgba(10,37,64,0.08)]',
+        'group relative flex min-h-[148px] w-full items-stretch gap-4 overflow-hidden rounded-2xl border-1.5 border-line bg-surface-raised p-5 text-left',
+        'transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-brand-line hover:shadow-float',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
       )}
     >
-      <span aria-hidden className={cn('absolute inset-x-0 top-0 h-1', look.accent)} />
-      <span className="flex items-start gap-3">
-        <span className={cn('grid h-10 w-10 flex-none place-items-center rounded-xl', look.soft)}>
-          <look.Icon className="h-5 w-5" strokeWidth={1.7} aria-hidden />
+      <span className="flex min-w-0 flex-1 flex-col gap-3">
+        <span className="flex items-start gap-3">
+          <span className={cn('grid h-9 w-9 flex-none place-items-center rounded-xl', look.soft)}>
+            <look.Icon className="h-[18px] w-[18px]" strokeWidth={1.7} aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <b className="block text-[16px] font-semibold leading-snug text-ink">{box.name}</b>
+            <span className="block truncate text-[12.5px] text-ink-muted">{box.authority}</span>
+          </span>
         </span>
-        <span className="min-w-0 flex-1">
-          <b className="block text-[16px] font-semibold leading-snug text-ink">{box.name}</b>
-          <span className="block truncate text-[12.5px] text-ink-muted">{box.authority}</span>
+        <span className="mt-auto flex flex-col gap-1.5">
+          <span className="flex items-baseline gap-1.5 text-[12.5px] text-ink-muted">
+            <b className="text-[20px] font-semibold leading-none tabular-nums text-ink">{box.granted}</b>
+            <span>
+              of {box.live} granted
+            </span>
+            <span className="ml-auto tabular-nums">{pct}%</span>
+          </span>
+          <span className="relative block h-1.5 overflow-hidden rounded-full bg-surface-sunken" aria-hidden>
+            {pct > 0 ? <i className="absolute inset-y-0 left-0 rounded-full bg-positive-mid" style={{ width: `${pct}%` }} /> : null}
+          </span>
         </span>
-        <ChevronRight className="mt-1 h-4 w-4 flex-none text-ink-faint transition-transform group-hover:translate-x-0.5 group-hover:text-brand-text" aria-hidden />
       </span>
       {robot ? (
-        <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-ink-2">
-          <Robot color={robot.colour} size={22} mood={robot.level === 'coming' ? 'blocked' : 'idle'} />
-          <span className="min-w-0 truncate">{robot.name}</span>
-          <LevelBadge level={robot.level} className="ml-auto" />
-        </span>
-      ) : null}
-      <span className="mt-auto flex flex-col gap-1.5">
-        <span className="flex items-baseline justify-between text-[12.5px] text-ink-muted">
-          <span>
-            <b className="font-semibold tabular-nums text-ink">{box.granted}</b> of {box.live} {box.live === 1 ? 'client' : 'clients'} granted
+        <span className="flex w-[92px] flex-none flex-col items-center justify-center gap-1.5 border-l border-line-soft pl-4">
+          <Robot color={robot.colour} agentId={robot.taskId} size={64} mood={robot.level === 'coming' ? 'blocked' : 'idle'} />
+          <span className="w-full truncate text-center text-[11.5px] text-ink-2" title={robot.name}>
+            {robot.name}
           </span>
-          <span className="tabular-nums">{pct}%</span>
+          <LevelBadge level={robot.level} />
         </span>
-        <span className="relative block h-1.5 overflow-hidden rounded-full bg-surface-sunken" aria-hidden>
-          {pct > 0 ? <i className="absolute inset-y-0 left-0 rounded-full bg-positive-mid" style={{ width: `${pct}%` }} /> : null}
-        </span>
-      </span>
+      ) : (
+        <ChevronRight className="mt-1 h-4 w-4 flex-none text-ink-faint transition-transform group-hover:translate-x-0.5 group-hover:text-brand-text" aria-hidden />
+      )}
     </button>
   );
 }
@@ -205,11 +230,10 @@ function LabourRegistersTile({ href }: { href: string }) {
       href={href}
       className={cn(
         'group relative flex min-h-[148px] flex-col gap-3 overflow-hidden rounded-2xl border-1.5 border-line bg-surface-raised p-5',
-        'transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-brand-line hover:shadow-[0_8px_24px_rgba(10,37,64,0.08)]',
+        'transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-brand-line hover:shadow-float',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
       )}
     >
-      <span aria-hidden className={cn('absolute inset-x-0 top-0 h-1', look.accent)} />
       <span className="flex items-start gap-3">
         <span className={cn('grid h-10 w-10 flex-none place-items-center rounded-xl', look.soft)}>
           <Landmark className="h-5 w-5" strokeWidth={1.7} aria-hidden />
@@ -396,7 +420,7 @@ function LoginForm({
         ) : (
           <p className="flex items-center gap-1.5 text-[12px] text-ink-muted">
             <ShieldCheck className="h-3.5 w-3.5 text-positive" aria-hidden />
-            Stored encrypted in the client&apos;s credentials workbook. Every change is logged.
+            Encrypted and logged.
           </p>
         )}
       </form>

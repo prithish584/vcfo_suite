@@ -18,6 +18,7 @@ import { AskThread } from './AskThread';
 import { VisorBadge, VisorCharacter } from './Visor';
 import './ask-avatar.css';
 import { AskResizeHandles } from './AskResizeHandles';
+import { useAskPanelPosition } from './use-ask-panel-position';
 import {
   setAskDockedWidth,
   useAskLayoutMode,
@@ -35,7 +36,18 @@ const iconButton =
  * button, one dock toggle (floating card or side panel), one full-screen button that opens the
  * Ask VCFO page, and Close.
  */
-function Header({ onClose, size, setSize }: { onClose: () => void; size?: AskPanelSize; setSize?: (s: AskPanelSize) => void }) {
+function Header({
+  onClose,
+  size,
+  setSize,
+  moveProps,
+}: {
+  onClose: () => void;
+  size?: AskPanelSize;
+  setSize?: (s: AskPanelSize) => void;
+  /** Drag handlers that move the floating card by its header, like a window's title bar. */
+  moveProps?: ReturnType<typeof useAskPanelPosition>['handlers'];
+}) {
   const ask = useAskOptional()!;
   const { user } = useApp();
   const router = useRouter();
@@ -54,7 +66,11 @@ function Header({ onClose, size, setSize }: { onClose: () => void; size?: AskPan
           </button>
         </div>
       )}
-      <div className="flex min-h-[52px] items-center gap-2.5 px-4">
+      <div
+        {...moveProps}
+        title={moveProps ? 'Drag to move. Double-click to put it back in the corner.' : undefined}
+        className={cn('flex min-h-[52px] items-center gap-2.5 px-4', moveProps && 'cursor-move touch-none select-none')}
+      >
         <VisorBadge size={32} />
         <h2 className="text-[15px] font-medium text-ink">Ask VCFO</h2>
         {/* The Small card has no room for the scope beside the robot and the buttons. */}
@@ -128,7 +144,8 @@ function Body({ compactHome }: { compactHome: boolean }) {
  * full-height side panel 440 px wide at the right edge (owner item F3; the head's dock button
  * switches between them, and its full-screen button opens the Ask VCFO page). Under 640 px it fills the screen as a dialog with a focus trap.
  * From 640 px both layouts can be resized by their free edges (AskResizeHandles); the size is
- * kept per user, and the docked panel's width pushes the page by the same amount.
+ * kept per user, and the docked panel's width pushes the page by the same amount. The floating card
+ * also moves: drag its header anywhere in the window (useAskPanelPosition).
  * It hides while the full Ask VCFO page is on screen.
  */
 export function AskPanel() {
@@ -139,6 +156,7 @@ export function AskPanel() {
   const [size, setSize] = useAskPanelSize(user?.id);
   const dims = useAskPanelDims(user?.id);
   const [resizing, setResizing] = useState(false);
+  const place = useAskPanelPosition(user?.id, dims.float.width, dims.float.height);
   const panelRef = useRef<HTMLElement>(null);
   const open = Boolean(ask?.open) && !ask?.pageOpen;
   const close = () => ask?.setOpen(false);
@@ -197,13 +215,13 @@ export function AskPanel() {
           role="complementary"
           aria-label="Ask VCFO"
           data-size={size}
-          data-ask-resizing={resizing ? '' : undefined}
+          data-ask-resizing={resizing || place.moving ? '' : undefined}
           className={cn(
             'ask-vpv-scope fixed z-50 flex flex-col border border-line bg-surface-raised shadow-dialog',
-            side ? 'inset-y-0 right-0 overflow-hidden border-y-0 border-r-0' : 'bottom-5 right-5 rounded-md',
+            side ? 'inset-y-0 right-0 overflow-hidden border-y-0 border-r-0' : 'rounded-md',
             ask.busy && 'ask-think',
           )}
-          style={side ? { width: dims.sideWidth } : { width: dims.float.width, height: dims.float.height }}
+          style={side ? { width: dims.sideWidth } : { width: dims.float.width, height: dims.float.height, right: place.pos.right, bottom: place.pos.bottom }}
           initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
           animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
           exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
@@ -239,7 +257,7 @@ export function AskPanel() {
             </span>
           ) : null}
           <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', !side && 'rounded-md')}>
-            <Header onClose={close} size={size} setSize={setSize} />
+            <Header onClose={close} size={size} setSize={setSize} moveProps={side ? undefined : place.handlers} />
             <Body compactHome />
           </div>
         </m.aside>

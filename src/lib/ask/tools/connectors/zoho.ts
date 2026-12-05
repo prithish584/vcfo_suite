@@ -2,7 +2,6 @@ import 'server-only';
 
 import { zohoOrgForAsk, type ZohoAskOrg, type ZohoAskRefusal } from '@/db/repositories/integrations/ask-zoho';
 import { isNotLicensed, listCustomers, listInvoices, type BooksContact, type BooksEdition, type BooksInvoice } from '@/lib/integrations/zoho/books';
-import { listEmployees, listPayRuns } from '@/lib/integrations/zoho/payroll';
 import { ZOHO_APP_LABEL } from '@/lib/integrations/zoho/wire';
 import type { StaffAreaContext } from '../staff-areas';
 import { numberArg, type AskTool } from '../types';
@@ -21,7 +20,6 @@ import { ageingOf, amountIn, findCompany, inr, maskId, maskText, periodOf, round
 
 const MODEL_ROWS = 10;
 const CONTACT_PAGES = 5;
-const PAYROLL_PAGES = 3;
 
 const REFUSAL_MESSAGE: Record<ZohoAskRefusal, string> = {
   not_connected: 'Zoho is not connected. Connect it in Settings > Connections, then ask me again.',
@@ -214,64 +212,8 @@ export const LIST_ZOHO_CONTACTS_TOOL: AskTool<StaffAreaContext> = {
   },
 };
 
-export const LIST_ZOHO_PAYROLL_TOOL: AskTool<StaffAreaContext> = {
-  definition: {
-    name: 'listZohoPayroll',
-    description:
-      'A client’s Zoho Payroll, read live and read-only: the employee count (active and in all), the recent pay runs with their period, pay date and status, and the first employees by name. Needs company; the client’s Payroll organisation must be matched in Firm settings > Integrations. No salaries, bank details or statutory numbers.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        company: { type: 'string', description: 'A client company name or project id' },
-        limit: { type: 'integer', description: 'How many pay runs and employees to list, 1 to 20' },
-      },
-      required: ['company'],
-      additionalProperties: false,
-    },
-  },
-  run: async (area, input) => {
-    if (!stringArg(input, 'company')) return { error: 'no_client', message: REFUSAL_MESSAGE.no_client };
-    try {
-      const picked = await orgFor(area, input, 'payroll');
-      if ('result' in picked) return picked.result;
-      const { org, company } = picked;
-      const [employees, runs] = await Promise.all([listEmployees(org.conn, org.orgId, PAYROLL_PAGES), listPayRuns(org.conn, org.orgId, PAYROLL_PAGES)]);
-      const limit = numberArg(input, 'limit', MODEL_ROWS, 20);
-      const active = employees.filter((e) => (e.employee_status ?? '').toLowerCase() === 'active').length;
-      const sortedRuns = [...runs].sort((a, b) => (b.pay_date ?? b.pay_period_end_date ?? '').localeCompare(a.pay_date ?? a.pay_period_end_date ?? ''));
-      return {
-        ...orgLabel(org),
-        company,
-        employees: {
-          count: employees.length,
-          active,
-          top: employees.slice(0, limit).map((e) => ({
-            name: maskText([e.first_name, e.last_name].filter(Boolean).join(' ')) ?? 'Unnamed',
-            employeeNumber: maskText(e.employee_number),
-            status: e.employee_status ?? null,
-          })),
-        },
-        payRuns: {
-          count: runs.length,
-          top: sortedRuns.slice(0, limit).map((r) => ({
-            periodFrom: r.pay_period_start_date ?? null,
-            periodTo: r.pay_period_end_date ?? null,
-            payDate: r.pay_date ?? null,
-            status: r.status,
-            type: r.type ?? null,
-          })),
-        },
-        readAt: area.data.now.toISOString(),
-      };
-    } catch (error) {
-      return readFailed(error);
-    }
-  },
-};
-
 /** Keyed like `STAFF_AREA_TOOLS`, so the pipeline and the agent can spread it into that map. */
 export const ZOHO_TOOLS: Record<string, AskTool<StaffAreaContext>> = {
   listZohoInvoices: LIST_ZOHO_INVOICES_TOOL,
   listZohoContacts: LIST_ZOHO_CONTACTS_TOOL,
-  listZohoPayroll: LIST_ZOHO_PAYROLL_TOOL,
 };

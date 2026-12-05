@@ -57,7 +57,7 @@ function SuperIncorporationOverview() {
   const seo = (
     <SEO
       title="Incorporation — VCFO Suite"
-      description="Every client in incorporation: stage, days in each stage and expected certificates."
+      description="Clients in incorporation."
       path={SUPER_INCORPORATION_HREF}
     />
   );

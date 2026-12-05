@@ -145,7 +145,7 @@ export function ReceivedEmailDialog({ sheetId, invoiceIds, onClose }: { sheetId:
               aria-label="Email message"
               contentEditable
               suppressContentEditableWarning
-              className="max-h-[48vh] min-h-[220px] overflow-auto rounded-md border-1.5 border-line-strong bg-white p-3 pr-10 text-[13px] text-black outline-none focus:border-brand focus:ring-4 focus:ring-focus-ring/25"
+              className="max-h-[48vh] min-h-[220px] overflow-auto rounded-md border-1.5 border-line-strong bg-surface-raised p-3 pr-10 text-[13px] text-ink outline-none focus:border-brand focus:ring-4 focus:ring-focus-ring/25"
               dangerouslySetInnerHTML={{ __html: html ?? d.html }}
             />
           </RemovableRows>

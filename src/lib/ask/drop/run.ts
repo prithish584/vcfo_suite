@@ -237,7 +237,10 @@ async function cachedSharepointRead(ctx: AuthContext, engagementId: string, atta
     const key = await findCachedSharepointRead(ctx, engagementId, attachmentId);
     const stored = key ? await getObjectBuffer(key) : null;
     if (!stored) return null;
-    return { ...(JSON.parse(stored.toString('utf8')) as ReadResult), usedModel: false };
+    const read = JSON.parse(stored.toString('utf8')) as ReadResult;
+    // An empty read (a scan the reader could not see, a refused page) is read again, never reused.
+    if (!read.values?.length) return null;
+    return { ...read, usedModel: false };
   } catch (error) {
     // A missing or broken stored read only means the file is read again.
     console.error('[ask-vcfo] cached read unavailable', error instanceof Error ? error.message.slice(0, 200) : error);
@@ -321,7 +324,8 @@ export async function dropReadBatch(runId: string, attachmentIds: readonly strin
       }
       const key = readKey(ctx, runId, attachmentId);
       await putObject(key, JSON.stringify(result), 'application/json');
-      if (project && attachment.kind === 'file') await markSharepointFileRead(ctx, project, attachmentId, key);
+      // Only a read that found values is kept for next time (owner taste pass): an empty one is retried.
+      if (project && attachment.kind === 'file' && result.values.length > 0) await markSharepointFileRead(ctx, project, attachmentId, key);
       await updateOwnAskAttachment(ctx, attachmentId, { status: 'read', docType: result.docType, sensitive: result.sensitive });
       await appendAskRunStep(ctx, runId, { kind: result.usedModel ? 'model' : 'tool', name: 'read', label: cached ? 'Reading (stored)' : 'Reading', output: { path: file.path, docType: result.docType, values: result.values.length, ms: Date.now() - started } });
       await record(file, { status: 'read', docType: result.docType, ms: Date.now() - started, values: result.values.length }, {}, { values: result.values.length, docType: result.docType });
@@ -412,12 +416,13 @@ export async function dropAssembleStep(runId: string): Promise<{ groups: number;
       files: result.files,
       groups: result.groups,
       unplaced: result.unplaced,
-      notes: result.notes.map(maskIdentityNumbers),
+      // Keep the notes written before the read (why SharePoint was left out), so the person sees the real reason.
+      notes: [...new Set([...(state.notes ?? []), ...result.notes.map(maskIdentityNumbers)])],
       ...(result.overBudget ? { overBudget: true } : {}),
     };
   } catch (error) {
     if (!(error instanceof RunOverBudget)) throw error;
-    next = { ...next, overBudget: true, notes: [RUN_OVER_BUDGET_COPY] };
+    next = { ...next, overBudget: true, notes: [...(state.notes ?? []), RUN_OVER_BUDGET_COPY] };
   }
   await runCtx.recordUsage();
   await runCtx.close('running', { state: asJson(next) });

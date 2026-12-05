@@ -3,7 +3,7 @@
 import { WhatsThisButton } from '@/components/ask/WhatsThisButton';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ArrowRight, ChevronRight, ExternalLink, FileSpreadsheet, FileText } from 'lucide-react';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { SEO } from '@/components/SEO';
@@ -65,6 +65,9 @@ import {
 import { DateTile, StatusDonutCard, WordChip } from '@/views/compliances/spectrum-parts';
 import { MonthGrid, YearGrid, type CalendarMark } from '@/components/compliances/calendar-grids';
 import { AreaShort, ClientDot, ClientTag } from '@/views/compliances/identity';
+import { HoverClients } from '@/views/compliances/HoverClients';
+import { useApp } from '@/context/AppContext';
+import { staffRecordPathFor } from '@/lib/projects/project-step-path';
 import { FilingWindows } from '@/views/compliances/filing-windows';
 import { MonthNav } from '@/components/compliances/month-nav';
 import { useMayWriteFilings } from '@/views/compliances/use-register';
@@ -203,6 +206,11 @@ export function ComplianceCalendarView({
     (view === 'month' ? sbcCountAll.filter((d) => d.date.startsWith(monthKey)) : sbcCountAll).length;
   const taskCount = (view === 'month' ? allTasks.filter((t) => t.dueDate.startsWith(monthKey)) : allTasks).length;
   const recordHref = (row: FilingRow) => hrefs?.record?.(row) ?? statHref(basePath, row.obligationId, row.id);
+  // Owner taste pass: a client picked from the hover card opens that filing inside the client's record.
+  const { role } = useApp();
+  const pathname = usePathname();
+  const clientRecordHref = (row: FilingRow) =>
+    staffRecordPathFor(role, { id: row.engagementId, slug: engagements.find((e) => e.id === row.engagementId)?.slug }, pathname, `tab=compliances&item=${encodeURIComponent(`${row.obligationId}~${row.id}`)}`);
   const taskLink = (t: TaskRowDto) => hrefs?.task?.(t) ?? taskHref(basePath, t.id, t.boardMeetingId);
 
   const marks: CalendarMark[] = useMemo(
@@ -531,9 +539,26 @@ export function ComplianceCalendarView({
                   )}
                   dayBody={(day) => (
                     <ul>
-                      {dayRows(day).map((row) => (
-                        <PopRow key={row.id} row={row} now={now} href={recordHref(row)} />
-                      ))}
+                      {groupByObligation(dayRows(day)).map((group) =>
+                        group.length === 1 || embedded || hrefs?.record ? (
+                          group.map((row) => <PopRow key={row.id} row={row} now={now} href={recordHref(row)} />)
+                        ) : (
+                          <HoverClients
+                            key={`${group[0]!.obligationId}-${group[0]!.periodLabel ?? ''}`}
+                            title={group[0]!.particular}
+                            side="right"
+                            clients={group.map((row) => ({
+                              key: row.id,
+                              engagementId: row.engagementId,
+                              name: row.companyName,
+                              href: clientRecordHref(row),
+                              status: <WordChip filing word={filingWord(row, now)} />,
+                            }))}
+                          >
+                            <PopGroupRow rows={group} now={now} href={`${basePath}/obligations/${encodeURIComponent(group[0]!.obligationId)}`} />
+                          </HoverClients>
+                        ),
+                      )}
                       {dayTasks(day).map((t) => (
                         <TaskPopRow key={`task-${t.id}`} task={t} now={now} href={taskLink(t)} />
                       ))}
@@ -698,6 +723,45 @@ function DayHead({
         </span>
       </span>
     </span>
+  );
+}
+
+/** Day rows grouped by obligation and period, in their first-seen order. */
+function groupByObligation(rows: FilingRow[]): FilingRow[][] {
+  const groups = new Map<string, FilingRow[]>();
+  for (const row of rows) {
+    const key = `${row.obligationId}|${row.periodLabel ?? ''}`;
+    const list = groups.get(key);
+    if (list) list.push(row);
+    else groups.set(key, [row]);
+  }
+  return [...groups.values()];
+}
+
+/** One obligation due for several clients: the filing, the client count and the worst status. Hover lists the clients. */
+function PopGroupRow({ rows, now, href }: { rows: FilingRow[]; now: Date; href: string }) {
+  const first = rows[0]!;
+  const late = rows.filter((r) => filingWord(r, now) === 'Overdue').length;
+  return (
+    <li className="border-t border-line-soft first:border-t-0">
+      <Link href={href} className="flex items-center gap-2 px-4 py-2 hover:bg-surface-sunken">
+        <AreaShort area={areaLabel(first.compliance)} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13.5px] font-medium text-ink">
+            {first.particular}
+            {first.periodLabel ? ` · ${first.periodLabel}` : ''}
+          </span>
+          <span className="flex min-w-0 items-center gap-1 text-[12px] text-ink-muted">
+            {rows.slice(0, 5).map((r) => (
+              <ClientDot key={r.id} id={r.engagementId} />
+            ))}
+            <span className="ml-0.5 tabular-nums">{rows.length} clients</span>
+            {late ? <span className="ml-1 font-medium text-danger">· {late} overdue</span> : null}
+          </span>
+        </span>
+        <ChevronRight className="h-4 w-4 flex-none text-ink-faint" aria-hidden />
+      </Link>
+    </li>
   );
 }
 

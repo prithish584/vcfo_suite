@@ -236,7 +236,7 @@ export function StatementView({ statement: st, clientOrgName, basePath, keep = {
         </DashSection>
 
         <p className="text-[12px] text-ink-muted">
-          Part payments are already netted off each balance. A receipt clears the invoice&rsquo;s balance; the INR credited after TDS or exchange differences is shown beside it.
+          Balances are net of part payments.
         </p>
       </div>
     </main>

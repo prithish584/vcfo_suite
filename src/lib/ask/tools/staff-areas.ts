@@ -1,4 +1,5 @@
 import 'server-only';
+import type { ModelReadDeps } from '@/lib/ask/data-router/read';
 
 import type { AuthContext } from '@/auth/guards';
 import { getActiveCatalogItems, getItem } from '@/data/checklist';
@@ -23,6 +24,11 @@ import { numberArg, type AskTool } from './types';
 export interface StaffAreaContext {
   ctx: AuthContext;
   data: StaffData;
+  /**
+   * The run's metered, masked reader, when the tool runs inside an agent run. `readClientFile`
+   * uses it to read pictures and scanned PDFs through the upload reader; without it they are refused.
+   */
+  reader?: ModelReadDeps;
 }
 
 const MODEL_ROWS = 8;

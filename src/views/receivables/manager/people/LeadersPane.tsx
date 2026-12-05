@@ -36,7 +36,7 @@ export function LeadersPane({ people, act, saveSettings }: { people: PeopleDto; 
           {'Next: '}
           <b className="font-medium text-ink">{people.nextDigestAt ? stamp(people.nextDigestAt) : 'Off'}</b>
         </span>
-        <span className="text-[11.5px] text-ink-muted">Partner ▸ client ▸ open invoices, with totals. Sent from the sheet manager&apos;s Outlook.</span>
+        <span className="text-[11.5px] text-ink-muted">Partner ▸ client ▸ open invoices, from the manager&apos;s Outlook.</span>
       </div>
       {/* The same header and + as the Partners list (owner, 17 Nov 2026): + opens the add form. */}
       <div className="flex h-10 items-center justify-between border-b border-line bg-surface-sunken pl-4 pr-2">

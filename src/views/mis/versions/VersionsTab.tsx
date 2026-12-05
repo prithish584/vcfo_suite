@@ -21,7 +21,7 @@ export function VersionsTab({ bookId, month }: { bookId: string; month: string }
   const list = versions.data ?? [];
 
   if (versions.isLoading) return null;
-  if (!list.length) return <EmptyState title={`${monthLabel(month)} has not been exported yet. Export saves it as v1 and downloads the Excel report.`} />;
+  if (!list.length) return <EmptyState title={`${monthLabel(month)} not exported yet.`} />;
 
   return (
     <DashSection title="Versions" meta={monthLabel(month)}>

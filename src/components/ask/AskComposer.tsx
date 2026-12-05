@@ -12,7 +12,6 @@ import { useAskOptional } from './ask-context';
 import { collectFromDataTransfer, collectFromFileList, DROP_ACCEPT, needsDrop, screenPicks, type Collected, type DropPick, type SkippedFile } from './drop/collect';
 import { UploadList } from './drop/DropProgress';
 import { SkippedList } from './drop/SkippedList';
-import { FillModeChip } from './fill/FillModeChip';
 
 const STAFF_MESSAGE_MAX = 20_000;
 const CLIENT_MESSAGE_MAX = 2_000;
@@ -217,7 +216,6 @@ export function AskComposer() {
           <SendHorizontal className="h-4 w-4" strokeWidth={1.6} />
         </button>
       </form>
-      {client ? null : <FillModeChip />}
       {uploadError ? (
         <p role="alert" className="px-1 text-[12px] text-danger">
           {uploadError}
@@ -228,7 +226,7 @@ export function AskComposer() {
       {client && ask.features.A1 && <p className="px-1 text-[12px] text-ink-muted">{ASK_VISIBILITY_NOTICE}</p>}
       {client ? (
         <p className="px-1 text-[12px] text-ink-muted">
-          Ask VCFO explains; it doesn&apos;t give legal advice. Your project lead confirms decisions.
+          Not legal advice; your lead confirms decisions.
         </p>
       ) : null}
     </div>

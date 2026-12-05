@@ -3,7 +3,7 @@
  * screens 2 and 3). Motion is the VCFO Assist extension's robot (panel.css) with a `ca-` prefix,
  * so it never meets the extension's or Ask VCFO's own rules.
  */
-.ca-robot{--robot-face:oklch(var(--surface-raised));overflow:visible;flex:none}
+.ca-robot{--robot-face:oklch(var(--surface-raised));--robot-ink:oklch(var(--ink));overflow:visible;flex:none}
 .ca-robot-antenna{transform-origin:32px 14px}
 .ca-robot-eye{transform-box:fill-box;transform-origin:center}
 .ca-robot-idle .ca-robot-eye{animation:ca-blink 4.2s infinite}

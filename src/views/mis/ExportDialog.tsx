@@ -96,7 +96,7 @@ export function ExportDialog({ onOpenChange, monthName, initialViews, initialCha
       }
     >
       <div className="flex flex-col gap-4">
-        <p className="text-[13px] text-ink-muted">A PDF cannot change after it is downloaded, so choose how each section is drawn. This does not change the dashboard.</p>
+        <p className="text-[13px] text-ink-muted">Pick how each section is drawn in the PDF.</p>
         <div className="flex flex-col divide-y divide-line-soft rounded-md border border-line">
           {SECTION_KEYS.map((section) => (
             <div key={section} className="flex flex-col gap-2 px-3 py-2.5">

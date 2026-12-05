@@ -9,14 +9,13 @@ import { submitReadyFill } from '@/hooks/ask/ask-api';
 import type { FillRunView } from '@/lib/ask/fill/types';
 import { StepCompletenessMark } from '@/components/incorporation/StepCompletenessMark';
 import { fillActions, patchFillState, useFillState, type FillState } from './fill-store';
-import { FillSpeedPicker } from './FillModeChip';
 
 type StepView = FillRunView['steps'][number];
 
 const PHASE_LINE: Partial<Record<FillState['phase'], string>> = {
   loading: 'Getting the fill ready',
   typing: 'Filling the page',
-  waiting: 'Check the page, change anything you like, then accept it',
+  waiting: 'Check the page, change anything you like, then press Looks good, next',
   saving: 'Saving the page as a draft',
   auto: 'Filling and saving each step as a draft',
   done: 'Every step is filled. Nothing was submitted.',
@@ -51,9 +50,9 @@ const STATUS_WORD: Record<StepView['status'], string> = {
 
 /**
  * The fill's rail in the Ask thread: each step done, active (pulsing), waiting or stopped with
- * its reason, the live count, and Accept page / Stop while Manual waits on the person. While the
- * browser player drives the run, the speed picker switches "Watch it fill" and "Fill instantly"
- * from the next field.
+ * its reason, and the live count. While "Check each page" waits on the person, it reads "Step n of
+ * N · k fields" with two buttons: Looks good, next (saves the page as a draft and opens the next
+ * step) and Stop.
  */
 export function FillRail() {
   const fill = useFillState();
@@ -64,8 +63,11 @@ export function FillRail() {
   const busy = phase === 'loading' || phase === 'opening' || phase === 'typing' || phase === 'saving' || phase === 'auto';
   const finished = phase === 'done' || phase === 'stopped' || Boolean(actions.dismiss);
   const line = fill.message ?? PHASE_LINE[phase] ?? '';
-  // The browser player drives this run (not the server job), so the speed can change mid-run.
-  const browserDriven = phase !== 'auto' && view?.mode !== 'auto';
+  // "Step 2 of 5 · 7 fields" while the person checks a page.
+  const activeAt = view ? view.steps.findIndex((s) => s.status === 'active') : -1;
+  const activeStep = activeAt >= 0 ? view!.steps[activeAt]! : null;
+  const where =
+    phase === 'waiting' && activeStep ? `Step ${activeAt + 1} of ${view!.steps.length} · ${activeStep.total} ${activeStep.total === 1 ? 'field' : 'fields'}` : null;
   const settled = Boolean(view) && view!.status !== 'running' && view!.status !== 'waiting_user';
   const ready = settled && view!.steps.some((s) => s.status !== 'stopped' && s.completeness?.complete);
   const submitReady = async () => {
@@ -84,7 +86,7 @@ export function FillRail() {
   return (
     <m.section
       data-testid="ask-fill-rail"
-      aria-label="Fill into app"
+      aria-label="Fill now"
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       className="space-y-2 rounded-md bg-surface-sunken px-3 py-2.5 text-[12.5px] text-ink"
@@ -94,7 +96,7 @@ export function FillRail() {
           Filling {view?.companyName ?? 'the project'}
         </span>
         <span className="flex-none rounded-md bg-surface-raised px-1.5 py-0.5 text-[11px] font-medium text-ink-muted ring-1 ring-line">
-          {mode === 'auto' ? 'Auto' : 'Manual'}
+          {mode === 'auto' ? 'Fill all' : 'Check each page'}
         </span>
       </p>
 
@@ -150,19 +152,12 @@ export function FillRail() {
         </p>
       ) : null}
 
-      {browserDriven && !finished ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span id="ask-fill-rail-speed" className="text-[11.5px] text-ink-muted">
-            Speed
-          </span>
-          <FillSpeedPicker labelledBy="ask-fill-rail-speed" className="w-[13.5rem]" />
-        </div>
-      ) : null}
+      {where ? <p className="font-mono text-[11.5px] tabular-nums text-ink-muted">{where}</p> : null}
 
       <div className="flex flex-wrap gap-1.5">
         {phase === 'waiting' ? (
-          <Button type="button" size="sm" variant="soft" onClick={() => actions.accept?.()}>
-            Accept page
+          <Button type="button" size="sm" onClick={() => actions.accept?.()}>
+            Looks good, next
           </Button>
         ) : null}
         {ready && finished ? (

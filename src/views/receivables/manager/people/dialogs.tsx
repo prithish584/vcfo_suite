@@ -172,7 +172,7 @@ export function ClientDialog({ client, partners, busy, onClose, onSave }: { clie
         {partnerId ? (
           <fieldset className="grid gap-1">
             <legend className="text-[13px] font-medium text-ink-2">Second partners</legend>
-            <p className="text-[12px] text-ink-muted">They share the whole client: its invoice emails, roll-ups and their own summary email. The lead stays on the sheet.</p>
+            <p className="text-[12px] text-ink-muted">They share this client&apos;s emails; the lead stays.</p>
             <ul className="max-h-40 overflow-auto rounded-md border border-line">
               {partners
                 .filter((p) => p.id !== partnerId && (p.active || co.has(p.id)))

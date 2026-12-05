@@ -61,7 +61,7 @@ export function SettingsTab({ ready }: { ready: Ready }) {
 
       <Block
         title="Master Budget lines"
-        hint="Each client can add, rename or remove lines. A line with rows on it cannot be removed; calculated lines stay."
+        hint="Lines in use cannot be removed."
         footer={
           canEdit ? (
             <Button variant="outline" size="sm" onClick={() => set({ lines: [...s.lines, { id: newId('line'), group: s.lines[s.lines.length - 1]?.group ?? 'Other costs', name: '' }] })}>
@@ -133,7 +133,7 @@ export function SettingsTab({ ready }: { ready: Ready }) {
         </Block>
       </div>
 
-      <Block title="Statutory costs" hint="Off by default, because CTC normally already includes employer PF. Turn on only when CTC excludes them, and have a CA confirm the rates.">
+      <Block title="Statutory costs" hint="Only when CTC excludes employer PF. Confirm with a CA.">
         <div className="flex flex-col gap-3 p-4">
           <label htmlFor="budget-statutory" className="flex items-center gap-2 text-[14px] text-ink">
             <Checkbox id="budget-statutory" checked={st.enabled} disabled={!canEdit} onCheckedChange={(v) => setStat({ enabled: v === true })} /> Calculate PF, ESI, gratuity and leave from salary

@@ -60,7 +60,7 @@ function RateCard({ c, today, onOverride }: { c: FxCurrencyDto; today: string; o
           <DashSparkline data={spark} valueKey="rate" color={LINE} />
         </>
       ) : (
-        <p className="text-[12.5px] text-ink-muted">No rate yet. Rates are fetched at 14:30 IST on weekdays; set one by hand meanwhile.</p>
+        <p className="text-[12.5px] text-ink-muted">No rate yet; fetched 14:30 IST weekdays.</p>
       )}
     </div>
   );

@@ -286,7 +286,7 @@ export function PauseDialog({
         <Field label="Reason" htmlFor="rcv-reason" hint="For example: client promised payment by 10 Nov.">
           <Input id="rcv-reason" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
         </Field>
-        <p className="text-[12.5px] text-ink-muted">A pause changes reminders only. The client page does not show it, so it needs no Update.</p>
+        <p className="text-[12.5px] text-ink-muted">Pauses reminders only.</p>
         {state.error ? (
           <p role="alert" className="text-[12.5px] text-danger">
             {state.error}

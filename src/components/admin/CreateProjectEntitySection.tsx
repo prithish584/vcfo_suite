@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/admin/create-project-form-shared';
 import { SegmentedPicker } from '@/components/admin/SegmentedPicker';
 import { CreateProjectStartingPhasePicker } from '@/components/admin/CreateProjectPhasePath';
+import { CreateProjectNumbersLookup } from '@/components/admin/CreateProjectNumbersLookup';
 import {
   COMPANY_TYPES,
   OWNERSHIP_TYPES,
@@ -137,8 +138,7 @@ export function renderEntitySection(ctx: CreateProjectFormViewProps & CreateProj
         <div>
           <p className="text-[13px] font-medium text-ink">Parent entity details</p>
           <p className="mt-1 text-[11.5px] text-ink-muted">
-            The company that owns this subsidiary. SPICe+ Part A is prefilled from
-            these details.
+            Prefills SPICe+ Part A.
           </p>
         </div>
         <div>
@@ -202,6 +202,16 @@ export function renderEntitySection(ctx: CreateProjectFormViewProps & CreateProj
         <p className="text-[13px] font-medium text-ink">
           Subsidiary company details
         </p>
+        <CreateProjectNumbersLookup
+          gstin={ctx.gstin}
+          setGstin={ctx.setGstin}
+          cin={ctx.cin}
+          setCin={ctx.setCin}
+          onFound={({ legalName, address }) => {
+            if (legalName) setSubsidiaryLegalName(legalName);
+            if (address) setSubsidiaryRegisteredAddress(address);
+          }}
+        />
         <div>
           <Label
             htmlFor="create-subsidiary-legal-name"

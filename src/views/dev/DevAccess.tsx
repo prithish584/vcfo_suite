@@ -304,7 +304,7 @@ export default function DevAccess() {
         open={purging}
         onOpenChange={setPurging}
         title="Turn off the seeded demo logins?"
-        body="Every @vcfo.local account except yours becomes inactive and its devices sign out. Nothing is deleted."
+        body="Other @vcfo.local accounts go inactive. Nothing deleted."
         word="PURGE"
         confirm="Purge"
         icon={Trash2}

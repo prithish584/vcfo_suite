@@ -45,7 +45,7 @@ export function ShareLinkButton({ bookId, month }: { bookId: string; month: stri
         open={open}
         onOpenChange={setOpen}
         title={`Share ${monthLabel(month)}`}
-        sub="A read-only page of the exported MIS. Anyone with the link can view it, change the charts and download the PDF or Excel. Salaries per person are never shown."
+        sub="Read-only link; no per-person salaries."
       >
         <div className="flex flex-col gap-3 text-[13px]">
           {link.isLoading ? null : current ? (

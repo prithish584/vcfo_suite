@@ -34,8 +34,7 @@ export default function AppError({
       <div className="space-y-2 max-w-sm">
         <p className="text-base font-semibold text-ink">Something went wrong</p>
         <p className="text-sm text-ink-muted">
-          A temporary error occurred. Try reloading — if it keeps happening,
-          check your connection or contact support.
+          Something went wrong. Reload the page.
         </p>
         {error.digest && (
           <p className="font-mono text-[11px] text-ink-muted">

@@ -24,7 +24,7 @@ export function TeamDialog({ open, onOpenChange }: { open: boolean; onOpenChange
     });
   const members = team.list.data ?? [];
   return (
-    <Modal open={open} onOpenChange={onOpenChange} title="MIS team" sub="They manage every client's MIS: salaries, Export and Send email, whatever their role.">
+    <Modal open={open} onOpenChange={onOpenChange} title="MIS team" sub="Manage every client's MIS.">
       <div className="flex flex-col gap-3 text-[13px]">
         <div className="flex items-end gap-2">
           <label className={`${LABEL} flex-1`}>

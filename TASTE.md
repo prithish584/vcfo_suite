@@ -19,3 +19,20 @@ You want: a calm, professional tool that does the work for the user. Because: th
 ## Proposed
 - (2026-12-01) PlanCard modelled on Claude Code plan mode: goal line, numbered steps with read/write tag, Run / Edit / Cancel.
 - (2026-12-01) Connections modelled on Linear Settings → Integrations: one row per connector, status chip, single Connect/Reconnect button.
+
+## Confirmed 4 Dec 2026 (owner review of the live app)
+- One place per thing. If the client record has it, the sidebar does not.
+- One line, not a paragraph. A status is a short phrase with an icon, for example a centred "! Not assigned to you".
+- Few buttons. One primary action per view; secondary actions live in a menu or a tab.
+- Visual over text: strips, chips, shelves, grids and avatars; numbers big, labels small.
+- Compact: metric cards become one low strip; no repeated headings (the name is already in the top bar).
+- Dark mode is first-class: no hard-coded light colours and no forced light wrappers.
+- Remember where the person was: last tab, last view, last place.
+- Calm and professional; colour only as information; keep existing animations.
+- Security-minded: never show or prefill passwords.
+- Avatars are characters: each agent has its own face and shape, not the same robot in another colour.
+
+## More anti-patterns (4 Dec 2026)
+- "Back to VCFO Suite" links, explanatory banners, legal-citation copy.
+- Duplicate "Documents" buttons; sidebar groups that repeat record tabs.
+- Long helper sentences under every field or card.

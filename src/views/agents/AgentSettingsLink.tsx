@@ -15,7 +15,7 @@ export function AgentSettingsLink() {
   const href = `/app/${roleAppSegment(user?.role)}/agent-settings`;
   return (
     <DashSection title="Agents">
-      <p className="text-[13px] text-ink-2">The card agents&apos; kill switch, the GSTZen and live browser routes, pilot users, limits and recipes.</p>
+      <p className="text-[13px] text-ink-2">Kill switch, routes, pilot users, limits and recipes.</p>
       <Link href={href} className={`${buttonVariants({ size: 'sm', variant: 'outline' })} mt-3`}>
         Open agent settings
       </Link>

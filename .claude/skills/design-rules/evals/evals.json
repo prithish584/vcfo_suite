@@ -1,0 +1,34 @@
+{
+  "skill_name": "design-rules",
+  "trigger_queries": {
+    "should_trigger": [
+      "check the design of this settings page",
+      "polish this card component",
+      "the button inside the card looks off",
+      "this ui looks cheap, fix it",
+      "it looks AI made",
+      "review my landing page before i ship",
+      "build a pricing table component",
+      "make the modal look better",
+      "why do my corners look weird",
+      "audit this screen for spacing"
+    ],
+    "should_not_trigger": [
+      "fix the api 500 error",
+      "write a sql migration",
+      "add a unit test for the parser",
+      "what is the capital of france",
+      "set up eslint",
+      "write a commit message",
+      "explain this regex",
+      "deploy to vercel",
+      "summarise the meeting notes",
+      "rename the branch"
+    ]
+  },
+  "scenarios": [
+    {"prompt": "card with radius 16 and padding 12 has button radius 16", "expect": ["flags DR-RAD", "fix: inner radius 4 (16-12)"]},
+    {"prompt": "review this dashboard screenshot", "expect": ["reports as ID -> where -> fix", "delegates contrast to accessibility-review", "checks anti-slop list"]},
+    {"prompt": "build a login form", "expect": ["inputs >=16px on mobile", "one primary button", "all states designed", "screenshot loop before showing"]}
+  ]
+}

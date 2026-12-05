@@ -126,6 +126,24 @@ export function boardResolutionPathFor(
   );
 }
 
+/**
+ * The client record a staff viewer may open (owner taste pass, 4 Dec 2026): the lead's engagement
+ * page, or the project page in the admin or manager shell the viewer is in. `query` (for example
+ * `tab=compliances&item=…`) opens a tab and an item inside the record.
+ */
+export function staffRecordPathFor(
+  role: string | null | undefined,
+  project: ProjectRouteTarget,
+  pathname?: string | null,
+  query?: string,
+): string {
+  const path =
+    role === 'intern' || (role === 'super_admin' && pathname?.startsWith('/app/lead'))
+      ? internEngagementPath(project)
+      : adminProjectPath(project, staffProjectBaseFromPathname(pathname, role === 'manager' ? 'manager' : 'admin'));
+  return query ? `${path}?${query}` : path;
+}
+
 /** Client read-only board resolution */
 export function clientBoardResolutionPath(): string {
   return '/app/client/board-resolution';

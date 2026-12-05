@@ -82,7 +82,7 @@ export function WhatIf({ desk }: { desk: FxDeskDto }) {
           ))}
         </Table>
       )}
-      <p className="mt-1.5 text-[12px] text-ink-faint">A minus move is a stronger rupee: fewer rupees per unit. A move that would take the rate to zero or below is left blank.</p>
+      <p className="mt-1.5 text-[12px] text-ink-faint">Minus means a stronger rupee.</p>
     </Section>
   );
 }

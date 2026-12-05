@@ -69,7 +69,7 @@ const PAGE_LABEL: Record<string, string> = {
   'labour-registers': 'Labour registers',
   budgets: 'Budgets',
   mis: 'MIS',
-  payroll: 'Payroll',
+  receivables: 'Receivables',
   documents: 'Documents',
   settings: 'Profile',
   engagements: 'Clients',
@@ -355,6 +355,10 @@ export function shellBreadcrumb(pathname: string): ShellCrumb {
   // Compliances is a nested group: `{base}/compliances/{calendar|filings}`.
   // The parent links to its landing child (the calendar), as Docs → Vault does.
   if (group === 'Compliances') {
+    // The calendar is a sidebar entry of its own ("Compliance calendar"), so it gets one crumb.
+    if ((nested ?? 'calendar') === 'calendar') {
+      return trail('calendar', [{ label: 'Compliance calendar', href: `${base}/compliances/calendar` }]);
+    }
     return trail('calendar', [
       { label: 'Compliances', href: `${base}/compliances/calendar` },
       { label: pageLabel(nested ?? 'calendar'), href: `${base}/compliances/${nested ?? 'calendar'}` },

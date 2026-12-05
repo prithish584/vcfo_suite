@@ -37,7 +37,7 @@ export function MisViewPage() {
   const view = (isViewOf(section, viewParam) ? viewParam : views[section]) as MisViews[typeof section];
   const draft = useDraftMonth(bookId && month ? bookId : null, month ?? '2000-01');
 
-  if (!bookId || !month) return <EmptyState className="m-6" title="This link is missing the client or the month. Open the MIS page and use Expand again." />;
+  if (!bookId || !month) return <EmptyState className="m-6" title="Link incomplete. Open MIS and expand again." />;
   if (draft.isLoading) return <div className="p-4 md:p-6" />;
   if (draft.isError || !draft.data) return <EmptyState className="m-6" title="This MIS could not be opened. You may not have access to it." />;
 

@@ -66,6 +66,8 @@ function stateFromEngagement(eng: Engagement): CreateProjectState {
     entityLegalForm: (eng.entityLegalForm ?? 'company') as CreateProjectState['entityLegalForm'],
     subsidiaryLegalName: eng.subsidiaryLegalName ?? '',
     subsidiaryRegisteredAddress: eng.subsidiaryRegisteredAddress ?? '',
+    gstin: '',
+    cin: '',
     parentEntityName: eng.parentEntityName ?? '',
     parentEntityAddress: eng.parentEntityAddress ?? '',
     clientContact: eng.clientDisplayName ?? '',
@@ -98,6 +100,8 @@ function initialCreateProjectState(internIds: string[]): CreateProjectState {
     entityLegalForm: 'company',
     subsidiaryLegalName: '',
     subsidiaryRegisteredAddress: '',
+    gstin: '',
+    cin: '',
     parentEntityName: '',
     parentEntityAddress: '',
     clientContact: '',
@@ -181,6 +185,8 @@ export function CreateProjectForm({
     entityLegalForm,
     subsidiaryLegalName,
     subsidiaryRegisteredAddress,
+    gstin,
+    cin,
     parentEntityName,
     parentEntityAddress,
     clientContact,
@@ -380,6 +386,8 @@ export function CreateProjectForm({
     dispatch({ type: 'patch', patch: { subsidiaryLegalName: value } });
   const setSubsidiaryRegisteredAddress = (value: string) =>
     dispatch({ type: 'patch', patch: { subsidiaryRegisteredAddress: value } });
+  const setGstin = (value: string) => dispatch({ type: 'patch', patch: { gstin: value.toUpperCase() } });
+  const setCin = (value: string) => dispatch({ type: 'patch', patch: { cin: value.toUpperCase() } });
   const setParentEntityName = (value: string) =>
     dispatch({ type: 'patch', patch: { parentEntityName: value } });
   const setParentEntityAddress = (value: string) =>
@@ -508,6 +516,9 @@ export function CreateProjectForm({
         subsidiaryRegisteredAddress: needsSubsidiary
           ? subsidiaryRegisteredAddress.trim()
           : undefined,
+        // Only well-formed numbers are sent; a half-typed one is left out rather than failing the create.
+        gstin: needsSubsidiary && /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/.test(gstin.trim()) ? gstin.trim() : undefined,
+        cin: needsSubsidiary && /^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$/.test(cin.trim()) ? cin.trim() : undefined,
         ...(needsParent
           ? {
               parentEntityName: parentEntityName.trim(),
@@ -634,6 +645,10 @@ export function CreateProjectForm({
     setSubsidiaryLegalName,
     subsidiaryRegisteredAddress,
     setSubsidiaryRegisteredAddress,
+    gstin,
+    setGstin,
+    cin,
+    setCin,
     parentEntityName,
     setParentEntityName,
     parentEntityAddress,

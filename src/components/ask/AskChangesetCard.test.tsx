@@ -28,7 +28,8 @@ const { AskContext } = await import('./ask-context');
 function row(id: string, patch: Partial<ChangesetRowView> = {}): ChangesetRowView {
   return {
     id,
-    stepId: 's1',
+    // A plain card by default; the fill card tests give their rows a step.
+    stepId: null,
     stepTitle: 'Directors',
     label: `Field ${id}`,
     displayOld: '',
@@ -190,46 +191,37 @@ describe('AskChangesetCard', () => {
     expect(screen.getByText('Saved', { selector: 'span *, span' })).toBeInTheDocument();
   });
 
-  it('accepts every row it may in one press, needs-a-look rows included, saves, then starts the fill', async () => {
+  it('a fill card has one Fill now that saves the other rows, then starts the on-screen fill of every value, held ones included', async () => {
     const gate = { rule: 'gate', ok: false } as ChangesetRowView['checks'][number];
     const rows = [
-      row('a'),
-      row('b', { needsLook: true }),
-      row('c', { stepId: 's2' }),
-      row('h', { heldReason: 'Closed month', canAccept: false }),
+      row('a', { stepId: 's1', sourceFile: 'moa.pdf' }),
+      row('c', { stepId: 's2', status: 'held', checks: [gate], heldReason: 'Step 1 is not done yet', sourceFile: 'pan.pdf' }),
+      row('d1', { groupKey: 'vault', groupTitle: 'Vault', groupKind: 'vault', editable: false }),
     ];
-    const view = card(rows, [group('values', 'Checklist values', rows)]);
-    fetchChangeset.mockResolvedValue(view);
-    // The server saves a and b, holds c for the step order, and keeps h back by its rule.
-    const saved = card(
-      [
-        row('a', { status: 'applied', canDecide: false }),
-        row('b', { status: 'applied', canDecide: false }),
-        row('c', { stepId: 's2', status: 'held', checks: [gate] }),
-        row('h', { heldReason: 'Closed month', canAccept: false }),
-      ],
-      [group('values', 'Checklist values', rows)],
-      { status: 'partly_applied' },
-    );
-    decideChangeset.mockResolvedValue(saved);
+    const view = card(rows, [group('values', 'Checklist values', rows.slice(0, 2)), group('vault', 'Vault', rows.slice(2))]);
+    show(view);
     startFill.mockResolvedValue({ runId: 'run-1', mode: 'manual', view: {} });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <AskChangesetCard changesetId="cs-1" />
-      </QueryClientProvider>,
-    );
-    const buttons = await screen.findAllByRole('button', { name: 'Accept all and fill (3)' });
-    // One at the top of the card and one at the bottom.
-    expect(buttons).toHaveLength(2);
-    fireEvent.click(buttons[0]!);
+    expect(await screen.findByText('Acme: 2 values from 2 files')).toBeInTheDocument();
+    expect(screen.queryByTestId('changeset-row')).not.toBeInTheDocument();
+    expect(screen.queryByText(/held/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Accept/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'See values' }));
+    expect(screen.getAllByTestId('changeset-row')).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Fill now' }));
     await waitFor(() => expect(dispatchFillStart).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run-1' })));
-    expect(decideChangeset).toHaveBeenCalledWith('cs-1', { contentHash: 'hash-1', accept: ['a', 'b', 'c'] });
-    expect(startFill).toHaveBeenCalledWith(expect.objectContaining({ changesetId: 'cs-1' }));
-    expect(decideChangeset.mock.invocationCallOrder[0]!).toBeLessThan(startFill.mock.invocationCallOrder[0]!);
-    expect(await screen.findByRole('status')).toHaveTextContent('Accepted 3 · filling · 1 left for review (Closed month)');
-    // The held row stays on the card.
-    expect(screen.getByText('Field h')).toBeInTheDocument();
+    expect(decideChangeset).toHaveBeenCalledWith('cs-1', { contentHash: 'hash-1', accept: ['d1'] });
+    expect(startFill).toHaveBeenCalledWith(expect.objectContaining({ changesetId: 'cs-1', mode: 'manual', everything: true }));
+  });
+
+  it('a filled card says what was filled and offers Undo all', async () => {
+    const rows = [
+      row('a', { stepId: 's1', status: 'applied', canDecide: false }),
+      row('b', { stepId: 's1', status: 'skipped', error: 'Changed by you on the page.' }),
+    ];
+    show(card(rows, [group('values', 'Checklist values', rows)], { status: 'applied', canUndo: true }));
+    expect(await screen.findByTestId('changeset-done')).toHaveTextContent('Filled 1 field on 1 step.Field b: Changed by you on the page.');
+    expect(screen.getByRole('button', { name: 'Undo all' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Fill now' })).not.toBeInTheDocument();
   });
 
   it('hides Accept all and fill when the card is closed', async () => {

@@ -96,18 +96,24 @@ export function useFillSpeed(): [FillSpeed, (speed: FillSpeed) => void] {
   return [speed, set];
 }
 
-/** The speed the player uses now: always instant under reduced motion. */
+/**
+ * The speed the player uses now. The speed switch is gone (owner, 4 Dec 2026): every fill is typed
+ * in front of the person, and only reduced motion sets each page at once. A stored "instant" from the
+ * old switch is ignored, so it is still read but never changes the fill.
+ */
 export function effectiveFillSpeed(): FillSpeed {
-  return prefersReducedMotion() ? 'instant' : readFillSpeed();
+  return prefersReducedMotion() ? 'instant' : 'watch';
 }
 
 /**
- * The mode the server is asked to run. Auto with "Watch it fill" is driven by the browser player
- * (the server's Manual run, accepted by the player); only Auto with "Fill instantly" (or Auto under
- * reduced motion) runs as the background server job.
+ * The mode the server is asked to run. Always the browser-driven run (Manual on the server), so the
+ * fill is visible: "Fill all" is that run with the player saving each page itself (`autoAccept`).
+ * The background server job is no longer started from the browser. The arguments are kept so older
+ * callers still compile.
  */
-export function serverFillMode(mode: FillMode = readFillMode(), speed: FillSpeed = effectiveFillSpeed()): FillMode {
-  return mode === 'auto' && speed === 'instant' ? 'auto' : 'manual';
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function serverFillMode(_mode: FillMode = readFillMode(), _speed: FillSpeed = effectiveFillSpeed()): FillMode {
+  return 'manual';
 }
 
 /**

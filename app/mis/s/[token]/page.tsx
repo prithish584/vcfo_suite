@@ -26,7 +26,7 @@ export default async function SharedMisPage({ params }: Props) {
     return (
       <main className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center gap-2 p-6 text-center">
         <h1 className="text-[18px] font-semibold text-ink">This link does not work</h1>
-        <p className="text-[14px] text-ink-muted">It may have expired or been replaced. Ask the person who shared it for a new link.</p>
+        <p className="text-[14px] text-ink-muted">Link expired. Ask for a new one.</p>
       </main>
     );
   }

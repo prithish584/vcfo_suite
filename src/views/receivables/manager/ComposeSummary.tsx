@@ -483,7 +483,7 @@ export function ComposeSummary({
                     })}
                   </div>
                 ) : (
-                  <p className="px-3 py-2 text-[12.5px] text-ink-muted">Add a client partner, a leader or any address. Partners get their own email; the leaders share one.</p>
+                  <p className="px-3 py-2 text-[12.5px] text-ink-muted">Partners get their own email; leaders share one.</p>
                 )}
                 <div className="border-t border-line-soft px-2 [&>div]:border-b-0">
                   <RecipientRow field="to" label="Add" people={[]} contacts={contacts} onChange={addPeople} />
@@ -517,7 +517,7 @@ export function ComposeSummary({
                 <RecipientRow field="cc" label="Cc" people={current.cc} contacts={contacts.filter((c) => !partnerEmails.has(c.email.toLowerCase()))} onChange={(cc) => patch(current.key, { cc })} />
                 {current.cc.some((c) => partnerEmails.has(c.email.toLowerCase())) ? (
                   <p role="alert" className="text-[12.5px] text-danger">
-                    A client partner cannot be in Cc: they would see invoices that are not theirs. Remove them.
+                    Partners cannot be in Cc.
                   </p>
                 ) : null}
                 <div className="flex items-center gap-2">
@@ -563,13 +563,13 @@ export function ComposeSummary({
                     contentEditable
                     suppressContentEditableWarning
                     onBlur={keepBody}
-                    className="max-h-[56vh] min-h-[340px] overflow-auto rounded-md border border-line-strong bg-white p-3 pr-10 text-[13px] text-black outline-none [&_p]:my-1.5 [&_ul]:my-1.5 [&_ul]:list-disc [&_ul]:pl-6 focus:border-brand focus:ring-4 focus:ring-focus-ring/25"
+                    className="max-h-[56vh] min-h-[340px] overflow-auto rounded-md border border-line-strong bg-surface-raised p-3 pr-10 text-[13px] text-ink outline-none [&_p]:my-1.5 [&_ul]:my-1.5 [&_ul]:list-disc [&_ul]:pl-6 focus:border-brand focus:ring-4 focus:ring-focus-ring/25"
                     dangerouslySetInnerHTML={{ __html: current.html }}
                   />
                 </RemovableRows>
               </div>
             ) : (
-              <p className="p-3 text-[12.5px] text-ink-muted">A client partner gets their own email with only their clients’ invoices. The leaders share one email with the whole sheet.</p>
+              <p className="p-3 text-[12.5px] text-ink-muted">Partners get only their invoices; leaders get the sheet.</p>
             )}
           </div>
           {depositsBlocked ? (
@@ -578,7 +578,7 @@ export function ComposeSummary({
             </p>
           ) : null}
           {collections ? null : !leadersCard && savedDeposits ? (
-            <p className="border-t border-line-soft px-3 py-2 text-[12.5px] text-warning">The security deposits go on the leaders’ email only, and no leader is in this send. Click All leaders to send them.</p>
+            <p className="border-t border-line-soft px-3 py-2 text-[12.5px] text-warning">Deposits go to leaders only. Add All leaders.</p>
           ) : null}
         </div>
       ) : null}

@@ -50,6 +50,10 @@ export type CreateProjectFormViewProps = {
   setSubsidiaryLegalName: (value: string) => void;
   subsidiaryRegisteredAddress: string;
   setSubsidiaryRegisteredAddress: (value: string) => void;
+  gstin: string;
+  setGstin: (value: string) => void;
+  cin: string;
+  setCin: (value: string) => void;
   parentEntityName: string;
   setParentEntityName: (value: string) => void;
   parentEntityAddress: string;

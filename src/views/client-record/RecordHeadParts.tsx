@@ -3,7 +3,6 @@
 import { useMemo } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { RecordStat } from '@/components/incorporation/RecordHead';
 import { useApp } from '@/context/AppContext';
@@ -16,7 +15,6 @@ import { buildIncorporationModel } from '@/lib/client-portal/step-model';
 import { isIncorporated } from '@/lib/compliance/incorporation-state';
 import { internOverviewNow, internOverviewPhases } from '@/lib/intern/intern-overview-progress';
 import { daysBetween } from '@/components/timeline/timeline-model';
-import { useRecordDocuments } from '@/views/client-record/RecordDocuments';
 
 /**
  * Parts of the staff client record head (prototype `ClientRecordScreen` head), shared by the
@@ -26,7 +24,6 @@ import { useRecordDocuments } from '@/views/client-record/RecordDocuments';
  *     Changing either lives in the one actions button (`ProjectActionsMenu`).
  *   - `RecordNumbers`: "Step n of m", "n days to COI" before the certificate, "n d with <holder>"
  *     and the Now link with the step code and who holds the step.
- *   - `RecordDocumentsButton`: the outline "Documents n" button that opens the Documents tab.
  */
 
 type ManagerOption = { id: string; name: string };
@@ -170,13 +167,3 @@ export function RecordNumbers({
     </>
   );
 }
-
-export function RecordDocumentsButton({ engagement, onOpen }: { engagement: Engagement; onOpen: () => void }) {
-  const docs = useRecordDocuments(engagement.id);
-  return (
-    <Button variant="outline" onClick={onOpen} className="flex-none">
-      Documents {docs.data ? docs.data.length : ''}
-    </Button>
-  );
-}
-

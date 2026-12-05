@@ -125,7 +125,7 @@ function PanelBody({
             <ArrowLeft className="h-4 w-4" strokeWidth={1.6} />
           </button>
         ) : null}
-        <Robot color={task.colour} mood={view.kind === 'fill' ? 'working' : task.level === 'coming' ? 'blocked' : 'idle'} size={34} />
+        <Robot color={task.colour} agentId={task.taskId} mood={view.kind === 'fill' ? 'working' : task.level === 'coming' ? 'blocked' : 'idle'} size={34} />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-[15px] font-medium text-ink">{task.name}</h2>
           <p className="truncate text-[12.5px] text-ink-muted">
@@ -184,7 +184,7 @@ function Intro({
                 )}
               >
                 <input type="radio" name="card-agent-task" className="sr-only" checked={a.taskId === task.taskId} onChange={() => onPick(a.taskId)} />
-                <Robot color={a.colour} size={22} />
+                <Robot color={a.colour} agentId={a.taskId} size={22} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium text-ink">{a.name}</span>
                   <span className="block truncate text-[12px] text-ink-muted">{a.form}</span>
@@ -211,7 +211,7 @@ function Intro({
               When my recipe is built, I will fill {task.form} on {task.portalHost ?? 'the portal'} from what Suite holds for {companyName}.
               {yours.length ? ` You still ${listWords(yours)}.` : ''}
             </p>
-            <p className="mt-1.5 text-ink-muted">Today: not built yet, so there is nothing to start. Fill the form on the portal as usual.</p>
+            <p className="mt-1.5 text-ink-muted">Not built yet. Fill on the portal as usual.</p>
           </div>
         ) : (
           <>

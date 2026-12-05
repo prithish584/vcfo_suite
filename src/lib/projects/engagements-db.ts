@@ -275,6 +275,8 @@ export interface CreateProjectInput {
   health?: Engagement['health'];
   subsidiaryLegalName?: string;
   subsidiaryRegisteredAddress?: string;
+  gstin?: string;
+  cin?: string;
   /** Compliance questionnaire answers (question id → yes/no, count, or pick). */
   complianceQuestionnaire?: Record<string, boolean | number | string>;
 }

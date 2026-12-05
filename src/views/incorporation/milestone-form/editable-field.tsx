@@ -3,7 +3,6 @@ import { FieldHelpButton } from '@/components/ask/FieldHelpButton';
 import { WhatsThisButton } from '@/components/ask/WhatsThisButton';
 import { GLOSSARY } from '@/data/ask/glossary';
 import { firstGlossaryTerm } from '@/lib/ask/glossary-match';
-import { Loader2, Upload } from 'lucide-react';
 import type { ChecklistField } from '@/data/checklist';
 import { SegmentedPicker } from '@/components/admin/SegmentedPicker';
 import { RepeatGroupEditor } from '@/views/incorporation/RepeatGroupEditor';
@@ -28,6 +27,7 @@ import {
 } from '@/components/ui/select';
 import { NoirDatePicker } from '@/components/noir/NoirDatePicker';
 import { cn } from '@/lib/utils';
+import { UploadTile } from '@/components/ui/upload-tile';
 import {
   incorpDocTargetFromDraftField,
   isIncorpDraftUrlField,
@@ -337,51 +337,16 @@ export function createEditableFieldRenderer(
                 </Button>
               </div>
             ) : null}
-            <label
-              className={cn(
-                'milestone-upload-zone',
-                error && 'border-danger',
-                uploadingField === field.id && 'pointer-events-none opacity-60',
-              )}
-              onDragOver={(e) => {
-                e.preventDefault();
-                e.dataTransfer.dropEffect = 'copy';
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                const file = e.dataTransfer.files?.[0] ?? null;
-                void handleFilePick(field.id, file);
-              }}
-            >
-              {uploadingField === field.id ? (
-                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-brand-text" aria-hidden />
-              ) : (
-                <Upload className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden />
-              )}
-              <span className="inline-flex h-7 shrink-0 items-center rounded-md border border-line bg-surface-sunken px-2.5 text-xs font-medium text-ink">
-                {uploadingField === field.id
-                  ? 'Uploading…'
-                  : draft[field.id]?.trim()
-                    ? 'Replace file'
-                    : 'Choose file'}
-              </span>
-              <span className="min-w-0 truncate text-[12px] text-ink-muted">
-                PDF, DOCX, or image · max {maxUploadSizeLabel()}
-              </span>
-              <input
-                id={`${item.id}-${field.id}`}
-                type="file"
-                {...invalidProps}
-                className="sr-only"
-                accept={`${field.accept ?? '.pdf,image/*'},.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document`}
-                disabled={uploadingField === field.id}
-                onChange={(e) => {
-                  const file = e.target.files?.[0] ?? null;
-                  void handleFilePick(field.id, file);
-                  e.target.value = '';
-                }}
-              />
-            </label>
+            <UploadTile
+              label={draft[field.id]?.trim() ? 'Replace file' : 'Choose file'}
+              hint={`PDF, DOCX, or image · max ${maxUploadSizeLabel()}`}
+              busy={uploadingField === field.id}
+              inputId={`${item.id}-${field.id}`}
+              inputProps={invalidProps}
+              accept={`${field.accept ?? '.pdf,image/*'},.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document`}
+              className={cn('max-w-[320px]', error && '[&>label]:border-danger')}
+              onPick={(file) => void handleFilePick(field.id, file)}
+            />
           </div>
         ) : field.type === 'date' ? (
           item.id === 'pre-5' && field.id === 'nameApprovalExpiryDate' && !isClient ? (

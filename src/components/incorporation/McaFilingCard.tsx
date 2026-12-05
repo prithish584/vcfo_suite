@@ -113,7 +113,7 @@ function Verdict({ bundle, form }: { bundle: FilingBundle; form: FilingForm }) {
       }
     >
       {verdict.blockers.length === 0 && verdict.warnings.length === 0 && verdict.checks.length === 0 ? (
-        <p className="text-[13px] text-ink-muted">Nothing that Suite can check stops this form. Check the rest by hand on the portal.</p>
+        <p className="text-[13px] text-ink-muted">No blockers found. Check the rest on the portal.</p>
       ) : null}
       {verdict.blockers.length ? (
         <ul className="space-y-1 text-[13px] text-danger">
@@ -131,7 +131,7 @@ function Verdict({ bundle, form }: { bundle: FilingBundle; form: FilingForm }) {
       ) : null}
       {verdict.checks.length ? (
         <div className="mt-2.5">
-          <p className="text-[12.5px] text-ink-muted">MCA raised these causes more than once in the last 12 months. Check them before you file.</p>
+          <p className="text-[12.5px] text-ink-muted">Frequent MCA remarks: check before filing.</p>
           <ul className="mt-1 space-y-1 text-[13px] text-ink">
             {verdict.checks.map((c) => (
               <li key={c.cause}>
@@ -449,7 +449,7 @@ function PortalResult({ doc, engagementId }: { doc: FilingDocumentDto; engagemen
         <span className="text-ink-muted">{fmt(doc.createdAt)}</span>
       </p>
       {check.unreadable ? (
-        <p className="text-danger">The text of this PDF cannot be read, so nothing was compared. It is not a pass. Read it by hand.</p>
+        <p className="text-danger">PDF unreadable, nothing compared. Read it by hand.</p>
       ) : (
         <p className={check.missing?.length ? 'text-warning' : 'text-ink-muted'}>
           {check.found} of {check.checked} values found in the PDF.
@@ -528,7 +528,7 @@ function Pdfs({ bundle, filing, portal, signed }: { bundle: FilingBundle; filing
           {signed.slice(0, 3).map((doc) => (
             <SignedResult key={doc.id} doc={doc} engagementId={bundle.engagementId} />
           ))}
-          <p className="text-[12.5px] text-ink-muted">Suite checks that the file was not changed and that each signature matches its certificate. It does not check the chain to the CCA root. The MCA portal does that on upload.</p>
+          <p className="text-[12.5px] text-ink-muted">File unchanged and signatures match. MCA checks the chain.</p>
         </div>
       ) : null}
     </Block>

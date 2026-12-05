@@ -115,7 +115,7 @@ function GratuityBlock({ ready, latest, note }: { ready: Ready; latest: TaxCalc;
   const { result } = ready;
   const total = latest.gratuity.map((g, i) => g + latest.leave[i]);
   return (
-    <Block title="Gratuity and leave encashment" hint={`Provisions are allowed for tax only when paid, so they are added back. The budget comes from the gratuity % and leave % in Settings, applied to basic pay. ${note}`}>
+    <Block title="Gratuity and leave encashment" hint={`Provisions added back until paid.${note}`}>
       <GridScroll>
         <table className={GRID}>
           <thead>
@@ -139,7 +139,7 @@ function GratuityBlock({ ready, latest, note }: { ready: Ready; latest: TaxCalc;
 function InsuranceBlock({ ready, latest, t, set, canEdit, note }: { ready: Ready; latest: TaxCalc; t: Required<TaxSettings>; set: (p: Partial<TaxSettings>) => void; canEdit: boolean; note: string }) {
   const { result } = ready;
   return (
-    <Block title="Insurance on a prepaid basis" hint={`The premium is paid in advance, so the cost base takes the cover of each month: closing headcount × premium per employee ÷ 12, in place of the insurance as booked. Leave both premiums at 0 to use the insurance as booked. ${note}`}>
+    <Block title="Insurance on a prepaid basis" hint={`Premium spread monthly; 0 uses insurance as booked.${note}`}>
       <div className="grid gap-3 p-4 sm:grid-cols-2 lg:max-w-[560px]">
         <Field label="Group insurance, per employee per year">
           <NumberCell label="Group insurance premium" value={t.insuranceGroupPerYear} disabled={!canEdit} onChange={(v) => set({ insuranceGroupPerYear: v ?? 0 })} />
@@ -191,7 +191,7 @@ function AssetBlocks({ ready, latest, t, set, canEdit }: { ready: Ready; latest:
   return (
     <Block
       title="Fixed assets and depreciation"
-      hint="Enter the opening written-down value of each block on the first day of the year from the client's books. Income-tax Act: block written-down value at the block rate; additions from October get half the rate (used for under 180 days). Companies Act 2013: written-down value at the rate from the useful life in Schedule II with a 5% residual value, by month from the month of addition. The cost base takes the Companies Act depreciation in place of the Master Budget depreciation line, and a linked line (for example Laptops) is capitalised, not expensed."
+      hint="Opening WDV per block; half rate after October."
       footer={canEdit ? <button type="button" className="text-[13px] font-semibold text-brand hover:underline" onClick={() => set({ assetBlocks: [...blocks, { id: newId('blk'), name: '', itRatePct: 15, lifeYears: 5, openingIt: 0, openingCos: 0, linkLineId: '', additions: zero12() }] })}>Add block</button> : null}
     >
       <GridScroll>
@@ -345,7 +345,7 @@ function Computation({ budget, latest, hasActuals }: { budget: TaxCalc; latest: 
     { label: `Income tax for the year @ ${(latest.effectiveRate * 100).toFixed(3)}%`, b: b.tax, l: l.tax, strong: true },
   ];
   return (
-    <Block title="Income tax computation" hint="No marginal relief, minimum alternate tax, TDS or TCS credit, or interest for late payment is included. Confirm the figures before any payment.">
+    <Block title="Income tax computation" hint="Excludes relief, MAT, TDS, TCS and interest.">
       <GridScroll>
         <table className={GRID}>
           <thead>
@@ -378,7 +378,7 @@ function Instalments({ schedule }: { schedule: Instalment[] }) {
   const total = schedule.reduce((a, i) => a + (i.actualPaid ?? i.payable), 0);
   const paid = schedule.reduce((a, i) => a + (i.actualPaid ?? 0), 0);
   return (
-    <Block title="Advance tax instalments" hint="15% of the tax for the year by 15 June, 45% by 15 September, 75% by 15 December and 100% by 15 March. Each instalment uses the approved months up to the end of its quarter and the budget for the rest, less what was paid before.">
+    <Block title="Advance tax instalments" hint="15% by 15 Jun, 45% Sep, 75% Dec, 100% Mar.">
       <GridScroll>
         <table className={GRID}>
           <thead>

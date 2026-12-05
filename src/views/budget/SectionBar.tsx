@@ -116,7 +116,7 @@ function OwnersDialog({ ready, section, onClose, onSave }: { ready: Ready; secti
       open
       onOpenChange={(open) => !open && onClose()}
       title={`${sectionLabel(section)}: owners`}
-      sub={`This tab belongs to the ${SECTION_TEAM[section]} team. Name the people on that team. They are told by email.`}
+      sub={`${SECTION_TEAM[section]} team: name the people; they get an email.`}
       footer={
         <>
           <Button variant="outline" onClick={onClose}>

@@ -44,8 +44,7 @@ export default function ResetPassword() {
           </h1>
           <div className="my-6 h-px w-[60px] bg-side-muted" aria-hidden />
           <p className="text-sm text-side-muted leading-relaxed prose-narrow">
-            Sign in with the temporary password from your welcome email, then ask your firm
-            manager if you need a new one issued.
+            Use the password from your welcome email.
           </p>
           <TrustBadge className="mt-5">Pilot · manager-issued credentials</TrustBadge>
         </m.div>
@@ -71,9 +70,7 @@ export default function ResetPassword() {
           </h2>
           <div className="my-6 h-px w-[60px] bg-brand" aria-hidden />
           <p className="text-[13px] text-ink-muted leading-relaxed">
-            This pilot uses Auth.js email/password accounts. There is no recovery link yet.
-            Sign in with the password you were given, or contact your firm manager to have a
-            temporary password re-issued.
+            No reset link yet. Ask your manager for a temporary password.
           </p>
           <Button size="lg" className="mt-8 w-full" onClick={() => router.push('/login')}>
             Back to sign in

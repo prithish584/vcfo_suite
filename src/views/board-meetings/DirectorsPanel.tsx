@@ -119,7 +119,7 @@ export function DirectorsPanel({ engagementId, compliancesBase }: { engagementId
           <>
           {current.some((d) => !d.din) ? (
             <p className="m-0 border-b border-line-soft bg-warning-soft px-4 py-2 text-[13px] text-warning">
-              Add the DIN allotted at incorporation for each director (pencil icon). The notice prints the signing director&apos;s DIN.
+              Add each director&apos;s DIN (pencil).
             </p>
           ) : null}
           <table className="w-full text-[14px]">
@@ -141,7 +141,7 @@ export function DirectorsPanel({ engagementId, compliancesBase }: { engagementId
                   </td>
                   <td className="px-3 py-2.5 font-mono text-[13px]">
                     {d.din ?? (
-                      <span className="text-warning" title="Add the DIN allotted at incorporation (8 digits). The notice prints the signing director's DIN.">
+                      <span className="text-warning" title="8-digit DIN; printed on the notice.">
                         Missing
                       </span>
                     )}
@@ -220,7 +220,7 @@ export function DirectorsPanel({ engagementId, compliancesBase }: { engagementId
             ))}
           </ul>
         ) : (
-          <p className="m-0 px-4 py-3 text-[13px] text-ink-muted">No meetings yet. Start one from Compliances › Obligations: New meeting (lead) or New task › Meeting (admin and manager).</p>
+          <p className="m-0 px-4 py-3 text-[13px] text-ink-muted">No meetings yet</p>
         )}
       </DashSection>
     </div>

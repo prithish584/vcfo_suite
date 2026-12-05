@@ -43,16 +43,16 @@ beforeEach(() => {
 });
 
 describe('fill.start', () => {
-  it('is a T2 action for every staff role, Auto unless asked', () => {
-    expect(action.tier).toBe('T2');
+  it('is a T1 action for every staff role, Accept edits (manual) unless asked', () => {
+    expect(action.tier).toBe('T1');
     expect(action.roles).toEqual(expect.arrayContaining(['super_admin', 'admin', 'manager', 'intern']));
-    expect(input().mode).toBe('auto');
+    expect(input().mode).toBe('manual');
   });
 
   it('prepares a card for the client and starts nothing', async () => {
     const draft = await action.preview(actx(), input());
     expect(draft).toMatchObject({ tier: 'T2', engagementId: ENG, title: 'Fill Bonterra Private Limited' });
-    expect(draft!.rows[0]).toMatchObject({ action: 'fill.start', target: { engagementId: ENG, mode: 'auto' }, newValue: 'auto' });
+    expect(draft!.rows[0]).toMatchObject({ action: 'fill.start', target: { engagementId: ENG, mode: 'manual' }, newValue: 'manual' });
     expect(draft!.rows[0]!.displayNew).toMatch(/never submitted/);
     expect(startFill).not.toHaveBeenCalled();
     expect(startFetchThenFill).not.toHaveBeenCalled();
@@ -60,11 +60,11 @@ describe('fill.start', () => {
 
   it('reads the folder first when the files are missing (no card for this client in the chat)', async () => {
     const out = await action.execute(actx(), input());
-    expect(out).toEqual({ ok: true, summary: 'There was no card in this chat yet, so I am reading Bonterra first.' });
+    expect(out).toMatchObject({ ok: true, summary: expect.stringContaining('Nothing is filled yet') });
     expect(startFill).not.toHaveBeenCalled();
     const [ctx, args] = startFetchThenFill.mock.calls[0]!;
     expect(ctx).toBe(lead);
-    expect(args).toMatchObject({ conversationId: 'conv-1', mode: 'auto', implied: true, scope: null, pagePath: '/projects/bonterra' });
+    expect(args).toMatchObject({ conversationId: 'conv-1', mode: 'manual', implied: true, scope: null, pagePath: '/projects/bonterra' });
     expect(args.message).toContain('Bonterra Private Limited');
   });
 

@@ -42,7 +42,7 @@ import { ChevronRight, Download, Loader2, Search, Trash2, Upload } from 'lucide-
 /* VCFO Spectrum knowledge bank (prototype src/screens/shared/KnowledgeBankScreen.tsx, rows
    C-0107 and C-0110). A plain toolbar (folder path, search, New folder, Upload document), the
    folders drawn as shelves, the open folder's documents as clean rows with file badges, and the
-   "Upload to library" form in a side card. Every upload, folder, download and delete call is
+   "Upload to library" form in a dialog behind one Upload button (owner taste pass). Every upload, folder, download and delete call is
    the page's own; this file only draws them. */
 
 /** Plain date (R-29): "14 Oct", with the year only when it is not this year. */
@@ -57,19 +57,18 @@ function plainDate(iso: string): string {
   });
 }
 
-/* Spine colours come from the status and regulator tokens (R-25: no off-system colours). */
+/* Muted spine colours from the soft status and data tokens (R-25: no off-system colours), so
+   they hold in light and dark. One colour family per shelf (its category); books vary in height. */
 const SPINES = [
-  'bg-identity-mid',
-  'bg-brand',
-  'bg-reg-mca',
-  'bg-positive-mid',
-  'bg-reg-it',
-  'bg-warning-mid',
-  'bg-danger-mid',
-  'bg-waiting-mid',
+  'bg-brand-soft text-brand-text',
+  'bg-positive-soft text-positive',
+  'bg-identity-soft text-identity',
+  'bg-info-soft text-info',
+  'bg-warning-soft text-warning',
+  'bg-waiting-soft text-waiting',
 ];
 
-/** A stable small number from the folder id, so each shelf keeps its own spine pattern. */
+/** A stable small number from an id, so each shelf and book keeps its own look. */
 function seedOf(id: string): number {
   let n = 0;
   for (let i = 0; i < id.length; i += 1) n = (n * 31 + id.charCodeAt(i)) % 997;
@@ -78,52 +77,49 @@ function seedOf(id: string): number {
 
 const ICON_BTN = cn(buttonVariants({ variant: 'outline', size: 'icon' }), 'h-[30px] w-[30px] min-w-0 text-ink-2');
 
+/** Books shown on one shelf before a "+n" spine. */
+const SHELF_BOOKS = 12;
+
+/**
+ * One shelf of the bookcase (owner taste pass): the folder's documents as book spines with their
+ * titles written up the spine, on a wooden plank. A spine opens the document; the plate on the
+ * left opens the folder.
+ */
 function FolderShelf({
   folder,
+  books,
   count,
   canDelete,
   empty,
+  readerHref,
   onOpen,
   onDelete,
 }: {
   folder: KnowledgeBankFolder;
   /** Documents filed directly in this folder. */
+  books: KnowledgeBankFile[];
   count: number;
   canDelete: boolean;
   empty: boolean;
+  readerHref: (id: string) => string;
   onOpen: (id: string) => void;
   onDelete: (folder: KnowledgeBankFolder) => void;
 }) {
-  const seed = seedOf(folder.id);
-  const books = Array.from({ length: Math.min(count, 9) }, (_, i) => ({
-    w: 14 + ((i * 7 + seed) % 3) * 4,
-    h: 70 + ((i * 13 + seed) % 5) * 9,
-    tone: SPINES[(i + seed) % SPINES.length],
-  }));
+  const tone = SPINES[seedOf(folder.id) % SPINES.length];
+  const shown = books.slice(0, SHELF_BOOKS);
+  const more = count - shown.length;
   return (
-    <div className="group min-w-0">
-      <button
-        type="button"
-        onClick={() => onOpen(folder.id)}
-        className="block w-full rounded-md text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-focus-ring/25"
-        aria-label={`Open ${folder.name}`}
-      >
-        <span className="flex h-[112px] items-end gap-1.5 overflow-hidden px-3.5" aria-hidden>
-          {books.map((b, i) => (
-            <span key={i} className={cn('block flex-none rounded-t-bar', b.tone)} style={{ width: b.w, height: b.h }} />
-          ))}
-        </span>
-        <span className="block h-1.5 rounded-bar bg-line-strong" aria-hidden />
-      </button>
-      <div className="mt-1.5 flex items-center justify-between gap-2 px-0.5">
+    <div className="group grid min-w-0 grid-cols-[132px_minmax(0,1fr)] items-end gap-3">
+      <div className="flex min-w-0 flex-col gap-1 pb-3">
         <button
           type="button"
           onClick={() => onOpen(folder.id)}
-          className="min-w-0 truncate text-left text-[14px] font-medium text-ink hover:underline"
+          className="min-w-0 truncate text-left text-[14px] font-medium text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label={`Open ${folder.name}`}
         >
           {folder.name}
         </button>
-        <span className="flex flex-none items-center gap-1.5">
+        <span className="flex items-center gap-1.5">
           <span className="text-[12.5px] tabular-nums text-ink-muted">
             {count} {count === 1 ? 'doc' : 'docs'}
           </span>
@@ -139,6 +135,56 @@ function FolderShelf({
             </button>
           ) : null}
         </span>
+      </div>
+      <div className="min-w-0">
+        <div className="flex h-[168px] items-end gap-1 overflow-hidden px-2">
+          {shown.length === 0 ? (
+            <button
+              type="button"
+              onClick={() => onOpen(folder.id)}
+              className="mb-2 text-[12.5px] text-ink-faint hover:text-ink-muted"
+            >
+              Empty shelf
+            </button>
+          ) : null}
+          {shown.map((book) => {
+            const seed = seedOf(book.id);
+            return (
+              <Link
+                key={book.id}
+                href={readerHref(book.id)}
+                title={book.title}
+                className={cn(
+                  'relative flex flex-none origin-bottom flex-col items-center justify-between rounded-t-[3px] border border-b-0 border-line/60 px-1 py-2',
+                  'transition-transform duration-150 hover:-translate-y-1.5 focus-visible:-translate-y-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  tone,
+                )}
+                style={{ width: 30 + (seed % 3) * 5, height: 118 + (seed % 5) * 11 }}
+              >
+                <i aria-hidden className="block h-px w-full bg-current opacity-30" />
+                <span
+                  className="min-h-0 flex-1 overflow-hidden py-1.5 text-[11.5px] font-medium leading-tight [writing-mode:vertical-rl] rotate-180"
+                  style={{ textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                >
+                  {book.title}
+                </span>
+                <i aria-hidden className="block h-px w-full bg-current opacity-30" />
+              </Link>
+            );
+          })}
+          {more > 0 ? (
+            <button
+              type="button"
+              onClick={() => onOpen(folder.id)}
+              className="grid h-[118px] w-[30px] flex-none place-items-center rounded-t-[3px] border border-b-0 border-dashed border-line-strong text-[11.5px] tabular-nums text-ink-muted hover:text-ink"
+              aria-label={`${more} more in ${folder.name}`}
+            >
+              +{more}
+            </button>
+          ) : null}
+        </div>
+        {/* The plank: a warm hairline shelf with a soft shadow under it. */}
+        <div aria-hidden className="h-2.5 rounded-[2px] bg-highlight/35 shadow-[0_3px_6px_-3px_oklch(var(--shadow-ink)/0.35)]" />
       </div>
     </div>
   );
@@ -259,6 +305,14 @@ export function KnowledgeBankPageView(props: KnowledgeBankPageViewProps) {
   } = props;
 
   const [folderOpen, setFolderOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const wasUploadingRef = useRef(false);
+
+  // The page clears the form once the upload is done; close the dialog then.
+  useEffect(() => {
+    if (wasUploadingRef.current && !uploading && !selectedFile) setUploadOpen(false);
+    wasUploadingRef.current = uploading;
+  }, [uploading, selectedFile]);
   const [dragging, setDragging] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
   const wasCreatingRef = useRef(false);
@@ -272,8 +326,7 @@ export function KnowledgeBankPageView(props: KnowledgeBankPageViewProps) {
   }, [creatingFolder, folderName]);
 
   function focusUpload() {
-    titleRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    titleRef.current?.focus({ preventScroll: true });
+    setUploadOpen(true);
   }
 
   function resetUploadForm() {
@@ -350,11 +403,11 @@ export function KnowledgeBankPageView(props: KnowledgeBankPageViewProps) {
             New folder
           </Button>
           <Button type="button" onClick={focusUpload}>
-            Upload document
+            <Upload aria-hidden /> Upload
           </Button>
         </div>
 
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_330px]">
+        <div className="grid grid-cols-1 items-start gap-4">
           <div className="grid min-w-0 gap-4">
             {loading ? (
               // L1 (R-48): the shelves card keeps its place while the library loads.
@@ -363,11 +416,13 @@ export function KnowledgeBankPageView(props: KnowledgeBankPageViewProps) {
               </DashSection>
             ) : filteredFolders.length > 0 ? (
               <DashSection title={searching ? 'Matching folders' : 'Shelves'} bodyClassName="px-4 pb-4 pt-3">
-                <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-y-6">
                   {filteredFolders.map((folder) => (
                     <FolderShelf
                       key={folder.id}
                       folder={folder}
+                      books={(libraryQuery.data?.files ?? []).filter((f) => f.folderId === folder.id)}
+                      readerHref={(id) => `${basePath}/${id}`}
                       count={folderDocCount(folder.id)}
                       canDelete={canDelete}
                       empty={folderIsEmpty(folder.id)}
@@ -439,7 +494,24 @@ export function KnowledgeBankPageView(props: KnowledgeBankPageViewProps) {
             </DashSection>
           </div>
 
-          <DashSection title="Upload to library" meta={currentName ? `Into ${currentName}` : undefined}>
+        </div>
+      </div>
+
+      <Dialog
+        open={uploadOpen}
+        onOpenChange={(open) => {
+          if (open) setUploadOpen(true);
+          else if (!uploading) {
+            resetUploadForm();
+            setUploadOpen(false);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Upload to library</DialogTitle>
+            <DialogDescription>{currentName ? `Into ${currentName}` : 'Into the knowledge bank'}</DialogDescription>
+          </DialogHeader>
             <form
               onSubmit={(e) => {
                 void handleUpload(e);
@@ -527,7 +599,15 @@ export function KnowledgeBankPageView(props: KnowledgeBankPageViewProps) {
                 />
               </div>
               <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" disabled={uploading} onClick={resetUploadForm}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={uploading}
+                  onClick={() => {
+                    resetUploadForm();
+                    setUploadOpen(false);
+                  }}
+                >
                   Cancel
                 </Button>
                 <Button type="submit" disabled={uploading}>
@@ -536,9 +616,8 @@ export function KnowledgeBankPageView(props: KnowledgeBankPageViewProps) {
                 </Button>
               </div>
             </form>
-          </DashSection>
-        </div>
-      </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={folderOpen}

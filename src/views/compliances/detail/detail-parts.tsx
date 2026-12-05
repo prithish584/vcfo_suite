@@ -199,7 +199,7 @@ export function RemindersCard({
       {blocked ? <p className="border-b border-line-soft px-4 py-2.5 text-[13px] text-ink-muted md:px-5">{blocked}</p> : null}
       {shown.length === 0 ? (
         <div className="p-3">
-          <EmptyState title="No reminder is on for this item. Reminders before the due date appear here once one is turned on." className="min-h-[72px] py-4 text-[13px]" />
+          <EmptyState title="No reminder on" className="min-h-[72px] py-4 text-[13px]" />
         </div>
       ) : (
         <ul>
@@ -291,7 +291,7 @@ export function ActivityCard({ rows, now, loading }: { rows: ActivityEntry[]; no
     <DashSection title="Activity" flush loading={loading}>
       {rows.length === 0 ? (
         <div className="p-3">
-          <EmptyState title="No activity yet. Changes, uploads and filings on this item appear here as they happen." className="min-h-[72px] py-4 text-[13px]" />
+          <EmptyState title="No activity yet" className="min-h-[72px] py-4 text-[13px]" />
         </div>
       ) : (
         <ul>

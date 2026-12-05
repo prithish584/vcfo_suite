@@ -9,14 +9,13 @@ import type { DropFillAfter, DropState } from '@/lib/ask/drop/types';
 import { maskIdentityNumbers } from '@/lib/ask/mask';
 import { startSharepointDrop } from '@/lib/sharepoint/start-drop';
 import { asksToFetch } from './intent';
-import { FillRefused, fillStartedLine, startFill } from './run';
 import type { FillMode, FillScope } from './types';
 
 /**
  * "Fetch Bonterra's data and put it in name application" in a chat with no open card: the client's
  * SharePoint folder is read first, through the same drop `sharepoint.fetch` starts, and the drop
- * remembers that a fill should follow. When the drop's finish step has the card ready, it starts
- * the fill on that card (`fillAfterDrop`), so both the Inngest job and the inline fallback do it.
+ * remembers that a fill should follow. When the drop's finish step has the card ready, it says so
+ * in the chat (`fillAfterDrop`), and the person presses Fill now on the card.
  */
 
 export interface FetchThenFillStart {
@@ -29,8 +28,6 @@ export interface FetchThenFillStart {
    */
   handOver?: true;
 }
-
-const modeWord = (mode: FillMode) => (mode === 'auto' ? 'Auto' : 'Manual');
 
 /**
  * Starts the fetch for a fill request that found no card. Null when the message names no client or
@@ -86,44 +83,28 @@ export async function startFetchThenFill(
   const what = input.scope ? `${input.scope.label} into the app` : 'it into the app';
   const files = input.attachmentIds?.length ? ` with the ${input.attachmentIds.length === 1 ? 'file' : `${input.attachmentIds.length} files`} you attached` : '';
   return {
-    line: `There was no card in this chat yet, so I am reading ${started.sources.includes(started.companyName) ? `${started.sources}${files}` : `${started.sources}${files} for ${started.companyName}`} first. When the card is ready I will fill ${what} (${modeWord(input.chip ?? input.mode)}).`,
+    line: `There was no card in this chat yet, so I am reading ${started.sources.includes(started.companyName) ? `${started.sources}${files}` : `${started.sources}${files} for ${started.companyName}`} first. When the card is ready, press Fill now on it to put ${what}.`,
     runId: started.runId,
   };
 }
 
 /**
- * The fill a fetch promised, once the drop's card is ready. Posts one chat line either way: the fill
- * started, or plainly why nothing was filled. Returns the fill run id when one started, or null when
- * the drop asked for no fill. Never throws, because the drop itself already finished.
+ * The fill a fetch promised, once the drop's card is ready. It starts nothing (owner, 4 Dec 2026:
+ * one path, every value typed in front of the person): it posts one chat line pointing at the card's
+ * Fill now, or plainly why there is nothing to fill. Returns `runId: null`, or null when the drop
+ * asked for no fill. Never throws, because the drop itself already finished.
  */
 export async function fillAfterDrop(ctx: AuthContext, input: { conversationId: string | null; state: DropState }): Promise<{ runId: string | null } | null> {
   const after = input.state.fillAfter;
   if (!after || after.started) return null;
-  const scope = after.scope ?? null;
   const own = input.state.source?.engagementId;
   const group = input.state.groups.find((g) => g.engagementId === own) ?? input.state.groups[0];
-  let line: string;
-  let fill: { runId: string; mode: FillMode } | null = null;
-  if (!group) {
-    line = 'The folder gave me nothing to put on a card, so nothing was filled.';
-  } else {
-    try {
-      const started = await startFill(ctx, { changesetId: group.changesetId, mode: after.mode, ...(after.chip ? { chip: after.chip } : {}), conversationId: input.conversationId, scope, everything: true });
-      fill = { runId: started.runId, mode: started.mode };
-      line =
-        started.mode === 'manual'
-          ? `${fillStartedLine(started, scope)} Press Fill into app on the card to open the steps.`
-          : fillStartedLine(started, scope);
-    } catch (error) {
-      if (!(error instanceof FillRefused)) console.error('[ask-vcfo] fill after fetch failed', error);
-      line = error instanceof FillRefused ? error.message : 'I could not start the fill. Nothing was saved; the card is above.';
-    }
-  }
+  const line = group ? 'The card is ready. Press Fill now on the card.' : 'The folder gave me nothing to put on a card, so nothing was filled.';
   if (input.conversationId) {
-    const answer: AnswerEnvelope = { line, citations: [], actions: [], origin: 'work', depth: 'normal', ...(fill ? { fill } : {}) };
+    const answer: AnswerEnvelope = { line, citations: [], actions: [], origin: 'work', depth: 'normal' };
     await appendAskMessage(ctx, input.conversationId, { sender: 'assistant', text: line, answer, origin: 'work', path: 'fixed_workflow' }).catch((error) =>
       console.error('[ask-vcfo] fill after fetch message not written', error),
     );
   }
-  return { runId: fill?.runId ?? null };
+  return { runId: null };
 }

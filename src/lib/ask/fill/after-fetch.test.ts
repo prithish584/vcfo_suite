@@ -119,20 +119,19 @@ const dropState = (extra: Partial<DropState>): DropState => ({
 describe('fillAfterDrop', () => {
   const scope = { stepIds: ['pre-1', 'pre-2'], label: 'Phase 1 — Name Application' };
 
-  it('starts the fill on the fetched client card with the remembered mode and scope, and posts the fill answer', async () => {
+  it('starts no fill: it points at Fill now on the fetched card', async () => {
     const state = dropState({
       groups: [
         { engagementId: 'eng-k', companyName: 'Kestrel', changesetId: 'card-k' },
         { engagementId: 'eng-b', companyName: 'Bonterra', changesetId: 'card-b' },
       ],
-      fillAfter: { mode: 'manual', scope },
+      fillAfter: { mode: 'auto', scope },
     });
-    expect(await fillAfterDrop(lead, { conversationId: 'conv-1', state })).toEqual({ runId: 'fill-1' });
-    expect(startFill).toHaveBeenCalledWith(lead, { changesetId: 'card-b', mode: 'manual', conversationId: 'conv-1', scope, everything: true });
+    expect(await fillAfterDrop(lead, { conversationId: 'conv-1', state })).toEqual({ runId: null });
+    expect(startFill).not.toHaveBeenCalled();
     expect(messages).toHaveLength(1);
-    expect(messages[0]!.answer.fill).toEqual({ runId: 'fill-1', mode: 'manual' });
-    expect(messages[0]!.text).toMatch(/Name Application only/);
-    expect(messages[0]!.text).toMatch(/Fill into app on the card/);
+    expect(messages[0]!.answer.fill).toBeUndefined();
+    expect(messages[0]!.text).toBe('The card is ready. Press Fill now on the card.');
   });
 
   it('says so plainly when the fetch made no card', async () => {
@@ -140,13 +139,6 @@ describe('fillAfterDrop', () => {
     expect(startFill).not.toHaveBeenCalled();
     expect(messages[0]!.text).toBe('The folder gave me nothing to put on a card, so nothing was filled.');
     expect(messages[0]!.answer.fill).toBeUndefined();
-  });
-
-  it('passes on why the card could not be filled', async () => {
-    startFill.mockRejectedValueOnce(new FillRefused('This card has no values for Phase 1 — Name Application, so nothing was filled.'));
-    const state = dropState({ groups: [{ engagementId: 'eng-b', companyName: 'Bonterra', changesetId: 'card-b' }], fillAfter: { mode: 'manual', scope } });
-    expect(await fillAfterDrop(lead, { conversationId: 'conv-1', state })).toEqual({ runId: null });
-    expect(messages[0]!.text).toMatch(/no values for Phase 1/);
   });
 
   it('does nothing when no fill was asked for, or it was already tried', async () => {

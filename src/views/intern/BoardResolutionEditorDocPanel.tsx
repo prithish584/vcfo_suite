@@ -341,9 +341,7 @@ export function BoardResolutionEditorDocPanel(p: BoardResolutionEditorProps) {
 
                 <p className="mb-4 pl-6 text-ink-muted">
 
-                  Inline editing and client release require a `.docx` from the board resolution
-
-                  template.
+                  Needs a .docx from the template.
 
                 </p>
 

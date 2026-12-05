@@ -159,7 +159,7 @@ export default function DocPackView() {
     <PageTransition>
       <SEO
         title={`Incorporation Documents — ${eng.companyName}`}
-        description="Readiness, preview and download of the incorporation documents, director by director."
+        description="Incorporation documents, director by director."
         path={pathname}
       />
 

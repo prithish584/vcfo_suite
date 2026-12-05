@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { DashBarChart, type ChartRow } from '@/components/charts';
 import { Button } from '@/components/ui/button';
 import { EmptyState, SkeletonRows } from '@/components/ui/empty-state';
@@ -176,7 +176,7 @@ function Forecast({ data, sheetId }: { data: ReportsDto; sheetId: string }) {
           </tr>
         ))}
       </Table>
-      <p className="mt-1.5 text-[12px] text-ink-faint">Expected on the promised date, else the due date plus the client&apos;s average days late, never before today.</p>
+      <p className="mt-1.5 text-[12px] text-ink-faint">Promised date, else due date plus average delay.</p>
 
       {data.disputes.length ? (
         <div className="mt-3">
@@ -208,13 +208,14 @@ function Forecast({ data, sheetId }: { data: ReportsDto; sheetId: string }) {
 /** The FX section moved to the FX tab in Phase 10; this line points there. */
 function FxLink() {
   const params = useSearchParams();
+  const pathname = usePathname();
   const q = new URLSearchParams(params.toString());
   q.set('tab', 'fx');
   return (
     <Section title="Foreign exchange">
       <p className="rounded-md border border-line bg-surface-raised px-3 py-2.5 text-[13px] text-ink-muted">
         Rates, exposure, forward contracts, the what-if, bank spreads and rate alerts are on the{' '}
-        <Link href={`/receivables/manager?${q.toString()}`} scroll={false} className="font-medium text-brand-text underline-offset-4 hover:underline">
+        <Link href={`${pathname}?${q.toString()}`} scroll={false} className="font-medium text-brand-text underline-offset-4 hover:underline">
           FX tab
         </Link>
         .

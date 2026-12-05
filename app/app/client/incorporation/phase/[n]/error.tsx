@@ -15,7 +15,7 @@ export default function ClientIncorporationError({
       reset={reset}
       logTag="client/incorporation"
       title="Couldn't load incorporation"
-      body="A temporary error occurred. Try reloading — if it keeps happening, contact your firm."
+      body="Something went wrong. Reload the page."
       backHref="/app/client"
       backLabel="Back to home"
     />

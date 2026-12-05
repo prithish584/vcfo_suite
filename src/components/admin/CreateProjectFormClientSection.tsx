@@ -107,8 +107,7 @@ export function CreateProjectClientFields(props: Record<string, unknown>) {
             id="create-client-whatsapp-consent"
             className="text-[12.5px] leading-snug text-ink-muted"
           >
-            The client agrees to receive WhatsApp updates about this engagement on
-            this number. They can reply STOP at any time to withdraw.
+            Client agrees to WhatsApp updates; STOP withdraws.
           </span>
         </label>
       </div>

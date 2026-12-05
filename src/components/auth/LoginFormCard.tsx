@@ -350,8 +350,7 @@ export function LoginFormCard({
           <DialogHeader>
             <DialogTitle>Need a new password?</DialogTitle>
             <DialogDescription className="text-[13px] text-ink-muted">
-              Email reset links are not enabled on this pilot. Ask your firm manager for a temporary password, then
-              change it from Account settings after you sign in.
+              Ask your manager for a temporary password.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={onForgotSubmit} className="mt-2 grid gap-4">

@@ -91,7 +91,7 @@ export function NewMeetingDialog({
       <DialogContent className="max-w-[560px]">
         <DialogHeader>
           <DialogTitle>New meeting</DialogTitle>
-          <DialogDescription>The lead drafts the notice; the manager approves it; VCFO emails it to the directors.</DialogDescription>
+          <DialogDescription>Lead drafts, manager approves, VCFO emails.</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-4">
           <Field label="Company" className="col-span-2">
@@ -129,7 +129,7 @@ export function NewMeetingDialog({
               <Checkbox id="meeting-already-held" className="mt-0.5" checked={held} onCheckedChange={(c) => setHeld(c === true)} />
               <span>
                 This meeting already happened
-                <span className="block text-[12.5px] text-ink-muted">The notice went out outside VCFO. The meeting is recorded as held, so you can upload the MoM and add resolutions now. No notice is emailed.</span>
+                <span className="block text-[12.5px] text-ink-muted">Notice sent elsewhere; recorded as held.</span>
               </span>
             </label>
           ) : null}

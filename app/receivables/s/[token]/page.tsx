@@ -41,9 +41,9 @@ export default async function SharedReceivablesPage({ params }: Props) {
   const home = !viewer
     ? null
     : isReceivablesStaffRole(viewer.role)
-      ? { href: '/receivables/manager?tab=links', label: 'Back to the manager' }
+      ? { href: '/receivables/manager?tab=links', label: 'Receivables' }
       : viewer.role === 'partner'
         ? { href: '/receivables', label: 'My invoices' }
-        : { href: roleHomePath(viewer.role), label: 'Back to VCFO Suite' };
+        : { href: roleHomePath(viewer.role), label: 'Home' };
   return <SharedView view={out.view} token={token} home={home} />;
 }

@@ -9,24 +9,17 @@ export function isInternClientsListPath(pathname: string): boolean {
   return normalizeShellPathname(pathname) === INTERN_CLIENTS_HREF;
 }
 
-function internShellRole(role: string | null | undefined): boolean {
-  return role === 'intern' || role === 'super_admin';
-}
-
-/**
- * True when the desktop sidebar takes its full width beside the page (not a hover peek).
- * Pinned always does; the rail does only on the intern Clients list, so the company
- * list fits without changing the saved mode. `closed` (the old pinned-closed rail) never does.
- */
+/** True when the desktop sidebar takes its full width beside the page (not a hover peek): only when pinned. */
 export function shellDesktopNavExpanded(
   sidebarMode: SidebarMode,
   pathname: string,
   role?: string | null,
 ): boolean {
-  if (sidebarMode === 'open') return true;
-  if (sidebarMode === 'closed') return false;
-  if (role != null && !internShellRole(role)) return false;
-  return isInternClientsListPath(pathname);
+  // Owner taste pass (4 Dec 2026): the Clients list no longer pins the rail open; only the
+  // saved "pinned" mode does, so the sidebar closes again once a client is opened.
+  void pathname;
+  void role;
+  return sidebarMode === 'open';
 }
 
 /**

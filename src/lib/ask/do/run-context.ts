@@ -73,7 +73,7 @@ export interface RunContext {
   /** The provider every reader and chooser uses. Each call is metered and checked against every budget first. */
   provider: () => Promise<LlmProvider>;
   /** `rules` is what the firm taught the chat about its papers. It is filled once, when the provider is first built. */
-  deps: { provider: () => Promise<LlmProvider>; model: string; idDocReading: boolean; rules?: string };
+  deps: { provider: () => Promise<LlmProvider>; model: string; visionModel?: string; idDocReading: boolean; rules?: string };
   /** The metered provider, once a call has needed one. */
   metered: () => MeteredProvider | null;
   /** What this invocation spent. */
@@ -188,7 +188,7 @@ export function createRunContext(input: {
     return guarded;
   };
 
-  const deps: RunContext['deps'] = { provider, model: config.models.extract, idDocReading: flags.idDocReading };
+  const deps: RunContext['deps'] = { provider, model: config.models.extract, visionModel: config.models.vision, idDocReading: flags.idDocReading };
 
   const runId = run.id;
   const close: RunContext['close'] = async (status, opts = {}) => {

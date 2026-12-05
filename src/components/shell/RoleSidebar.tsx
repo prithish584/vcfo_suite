@@ -626,6 +626,10 @@ export function RoleSidebar() {
     <aside
       ref={railRef}
       {...handlers}
+      // A link picked from the peek closes it at once, so the page is not left under the sidebar.
+      onClickCapture={(e) => {
+        if (peek && (e.target as HTMLElement).closest('a[href]')) closeNow();
+      }}
       onTransitionEnd={onWidthTransitionEnd}
       className={cn(
         'shell-sidebar-skin fixed bottom-0 left-0 top-[3px] z-30 hidden flex-col overflow-hidden md:flex',

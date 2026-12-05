@@ -15,7 +15,7 @@ export default function InternEngagementError({
       reset={reset}
       logTag="intern/engagements/[id]"
       title="Couldn't load this engagement"
-      body="A temporary error occurred. Try reloading — if it keeps happening, contact your manager."
+      body="Something went wrong. Reload the page."
       backHref="/app/lead/clients"
       backLabel="Back to clients"
     />

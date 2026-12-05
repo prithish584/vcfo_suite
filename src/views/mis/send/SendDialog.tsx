@@ -172,7 +172,7 @@ export function SendDialog({
             </label>
           </fieldset>
           <p className="text-[12.5px] text-ink-muted">
-            Both files show the dashboard as your screen draws it now. The buttons open this month’s share link, which is made if there is none. Per-person salaries are never included.
+            Files match your screen; no per-person salaries.
           </p>
         </div>
         <div className="flex min-w-0 flex-col bg-surface-sunken p-3">
@@ -182,7 +182,7 @@ export function SendDialog({
           </div>
           {preview.data ? (
             // The email is a whole HTML document with its own styles, so it is shown in a frame that runs no script.
-            <iframe title="Email preview" sandbox="" srcDoc={preview.data.html} className="h-[62vh] min-h-[360px] w-full rounded-md border border-line-strong bg-white" />
+            <iframe title="Email preview" sandbox="" srcDoc={preview.data.html} className="h-[62vh] min-h-[360px] w-full rounded-md border border-line-strong bg-surface-raised" />
           ) : (
             <p role={preview.isError ? 'alert' : undefined} className={`rounded-md border border-line bg-surface-raised p-4 text-[13px] ${preview.isError ? 'text-danger' : 'text-ink-muted'}`}>
               {preview.isError ? 'The preview could not be made. You can still send the email.' : 'Drawing the preview…'}

@@ -84,9 +84,7 @@ export function AttestDialog({
 
         <div className="mx-6 my-4 rounded-[var(--lr-radius-control)] border border-[var(--lr-line)] bg-[var(--lr-canvas)] p-4">
           <p className="m-0 text-[13px] leading-relaxed text-[var(--lr-muted)]">
-            Print it, sign and seal it, and scan the signed page back here. From then on the scan is the
-            attested register and the generated file is the draft it was made from. Both stay downloadable:
-            an inspector asking what was signed should be given the thing that was signed.
+            Print, sign, seal and upload the scan. The scan becomes the record.
           </p>
 
           {downloadHref ? (
@@ -120,8 +118,7 @@ export function AttestDialog({
         </div>
 
         <p className={cn(lr.small, 'm-0 px-6 pb-1')}>
-          This cannot be undone. A correction is issued as a new register that supersedes this one, which is
-          how a statutory record is kept.
+          Cannot be undone; a correction is a new register.
         </p>
 
         {error ? (

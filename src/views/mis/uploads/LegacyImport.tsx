@@ -23,7 +23,7 @@ export function LegacyImport({ bookId, month }: { bookId: string; month: string 
         </Button>
       }
     >
-      <p className="text-[13px] text-ink-2">Upload the workbook the team uses today. Its mapping sheet gives the service lines, report heads and ledger mapping, so the first trial balance maps itself.</p>
+      <p className="text-[13px] text-ink-2">Upload today&apos;s workbook; its mapping sheet sets everything up.</p>
       <input
         ref={input}
         type="file"

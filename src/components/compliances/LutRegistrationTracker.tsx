@@ -72,7 +72,7 @@ export function LutRegistrationTracker({
   const filingTab = canEdit ? (
               <>
                 <p className="mb-3 text-[13px] text-ink-muted">
-                  The authorised signatory files Form GST RFD-11 on the GST portal. Record the dates the portal shows.
+                  Signatory files RFD-11; record the portal dates.
                 </p>
                 <Fields>
                   <Field id="lut-login-on" label="GST login created on" hint="The date the GST portal login became active.">
@@ -106,7 +106,7 @@ export function LutRegistrationTracker({
             );
   const allottedTab = canEdit ? (
               <>
-                <p className="mb-3 text-[13px] text-ink-muted">Check the acknowledgement on the GST portal, then record the allotment date and the LUT number.</p>
+                <p className="mb-3 text-[13px] text-ink-muted">Record the allotment date and LUT number.</p>
                 <Fields>
                   <Field id="lut-allotted-on" label="Date allotted by the GST portal">
                     <NoirDatePicker id="lut-allotted-on" value={allotted.draft[LUT_FIELD.allottedOn] ?? ''} onChange={(v) => allotted.set(LUT_FIELD.allottedOn, v)} />

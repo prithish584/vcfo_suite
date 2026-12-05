@@ -47,7 +47,11 @@ const isPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-w
  * The staff Vault's state, effects and derived lists (K-39). `DocumentVaultPage` keeps the JSX
  * and reads everything it renders from here.
  */
-export function useDocumentVault() {
+/**
+ * `lockedEngagementId` renders the explorer inside one client record (owner taste pass): the
+ * client is fixed and the viewer opens with `?doc=<id>` on the record page instead of the vault route.
+ */
+export function useDocumentVault({ lockedEngagementId }: { lockedEngagementId?: string } = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -87,7 +91,7 @@ export function useDocumentVault() {
     }
   };
   // `<vault>/view/<id>` opens the viewer over the explorer.
-  const viewId = viewerIdFrom(pathname);
+  const viewId = lockedEngagementId ? searchParams.get('doc') : viewerIdFrom(pathname);
   const urlClient = searchParams.get('client');
   const urlFolder = searchParams.get('folder');
 
@@ -126,6 +130,7 @@ export function useDocumentVault() {
 
   // The picked client: the one a link or the dropdown named, else the first the person can see.
   const selectedEntityId =
+    lockedEngagementId ??
     (activeEntityId && engagements.some((e) => e.id === activeEntityId) ? activeEntityId : null) ??
     engagements[0]?.id ??
     null;
@@ -255,9 +260,16 @@ export function useDocumentVault() {
     : selectedEntityId
       ? `?client=${encodeURIComponent(selectedEntityId)}`
       : '';
-  const fileLink = (docId: string) => `${viewerPath(vaultPath, docId)}${linkQuery}`;
+  const recordQuery = (docId?: string) => {
+    const next = new URLSearchParams(searchParams.toString());
+    next.set('tab', 'documents');
+    if (docId) next.set('doc', docId);
+    else next.delete('doc');
+    return `${pathname}?${next.toString()}`;
+  };
+  const fileLink = (docId: string) => (lockedEngagementId ? recordQuery(docId) : `${viewerPath(vaultPath, docId)}${linkQuery}`);
   const openViewer = (docId: string) => router.push(fileLink(docId));
-  const closeViewer = () => router.push(`${vaultPath}${linkQuery}`);
+  const closeViewer = () => router.push(lockedEngagementId ? recordQuery() : `${vaultPath}${linkQuery}`);
 
   function downloadDoc(doc: VaultDocument) {
     const ref = refFor(doc, indexFor(doc)?.id);

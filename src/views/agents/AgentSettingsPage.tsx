@@ -81,7 +81,7 @@ function PilotPicker({
   const shown = staff.filter((s) => s.name.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <div className="grid gap-2 border-t border-line-soft bg-surface-sunken px-4 py-3 md:px-5">
-      <p className="text-[12.5px] text-ink-muted">Pick the staff who may use this route while it is in pilot. Nobody picked means every staff member.</p>
+      <p className="text-[12.5px] text-ink-muted">Pilot staff. None picked means everyone.</p>
       <Input type="search" aria-label="Find a person" placeholder="Find a person" value={q} onChange={(e) => setQ(e.target.value)} className="h-control-sm max-w-[280px] text-[13px]" />
       <div className="grid max-h-48 grid-cols-1 gap-x-4 overflow-y-auto sm:grid-cols-2">
         {shown.map((s) => (
@@ -206,7 +206,7 @@ export function AgentSettingsBody({ data }: { data: AgentSettingsResponse }) {
       <DashSection title="Kill switch" flush>
         <Row
           title="Stop every agent"
-          hint="On stops every card agent at once: no new live session, no new API call, and open sessions end."
+          hint="Stops every agent and ends open sessions."
         >
           <Chip raw tone={settings.killSwitch ? 'bad' : 'idle'}>
             {settings.killSwitch ? 'On' : 'Off'}
@@ -278,8 +278,7 @@ export function AgentSettingsBody({ data }: { data: AgentSettingsResponse }) {
 
       <DashSection title="Portal packs" meta={packs.length} flush>
         <p className="border-b border-line-soft px-4 py-2.5 text-[12.5px] text-ink-muted md:px-5">
-          Read only. A pack runs on its live portal only when its legal status is CS cleared and the deployment lists it in
-          ASSIST_LIVE_PACKS. Live use on a government portal needs the CS opinion first.
+          Read only. Live only when CS cleared and listed.
         </p>
         <ul>
           {packs.map((p) => (
@@ -358,7 +357,7 @@ export function AgentSettingsBody({ data }: { data: AgentSettingsResponse }) {
               ? `${admin.recipes.recipes} recipes · ${admin.recipes.beta} beta · ${admin.recipes.live} live · ${admin.patchesWaiting} patch proposal${admin.patchesWaiting === 1 ? '' : 's'} waiting`
               : 'Recipes'
           }
-          hint="A recipe is how an agent reaches each field of a form. When an agent finds a better way, it proposes a patch for review."
+          hint="How an agent fills each field. Better ways come as patches."
         >
           <Link href={`/app/${seg}/assist-runs#recipe-fixes`} className={buttonVariants({ size: 'sm', variant: 'outline' })}>
             Review patches

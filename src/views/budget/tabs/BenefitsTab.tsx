@@ -21,7 +21,7 @@ export function BenefitsTab({ ready }: { ready: Ready }) {
       <IssueList ready={ready} section="benefits" />
       <Block
         title="Benefits and per-employee costs"
-        hint="Monthly cost = cost per employee × eligible employees × timing. Headcount comes from the hiring plan."
+        hint="Cost per employee × eligible × timing."
         footer={rows.length ? <AddRow ready={ready} kind="benefit" section="benefits" label="Add benefit" /> : null}
       >
         {!rows.length ? (

@@ -1,6 +1,5 @@
 "use client";
 
-import { DownloadDocumentsButton } from '@/components/document-downloads/DownloadDocumentsDialog';
 import { useEffect, useMemo } from 'react';
 import { useParams, useRouter, redirect } from 'next/navigation';
 import { RedirectTo } from '@/components/routing/RedirectTo';
@@ -22,7 +21,7 @@ import { RaiseEscalationButton } from '@/components/super/escalations/RaiseEscal
 import { canSetScheduleWindows } from '@/lib/projects/schedule-windows';
 import { RecordTabBar, RecordTabPanel, useRecordTab } from '@/views/client-record/RecordTabs';
 import { RecordStepsCard } from '@/views/client-record/RecordStepsCard';
-import { RecordDocumentsButton,
+import {
   RecordMetaLine, RecordNumbers, RecordStageChip, recordOverviewCount } from '@/views/client-record/RecordHeadParts';
 import { RecordTimelineCard } from '@/components/timeline';
 import { ProjectActionsMenu } from '@/components/admin/ProjectActionsMenu';
@@ -101,36 +100,26 @@ export default function ProjectDetail() {
         path={adminProjectPath(eng, staffBase)}
       />
 
-      {/* Plain record head (VCFO Spectrum C-0108): no band, no back link (R-09). */}
-      <header className="mb-5 grid gap-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
-          <div className="flex min-w-0 flex-[1_1_320px] items-start gap-3">
-            <RecordTile name={eng.companyName} identityId={eng.id} />
-            <div className="min-w-0">
-              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                <h1 className="min-w-0 text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">{eng.companyName}</h1>
-                <RecordStageChip engagement={eng} state={state} />
-              </div>
-              <RecordMetaLine engagement={eng} />
-            </div>
-          </div>
-          <div className="flex flex-none flex-wrap items-center gap-2">
-            {/* G-20: raise the client to an admin or the super admin. */}
-            <RaiseEscalationButton engagementId={eng.id} companyName={eng.companyName} size="sm" />
-            <RecordDocumentsButton engagement={eng} onOpen={() => setRecordTab('documents')} />
-            <DownloadDocumentsButton engagementId={eng.id} />
-            {/* One button for every project change: details, manager, leads, client, delete. */}
-            <ProjectActionsMenu
-              engagement={eng}
-              trigger="button"
-              onDeleted={() => router.push(`${staffBase}/projects`)}
-            />
-          </div>
+      {/* Owner taste pass: one compact identity line (the name is also in the top bar); documents live in their tab. */}
+      <header className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <RecordTile name={eng.companyName} identityId={eng.id} size={30} />
+          <h1 className="min-w-0 truncate text-[15px] font-medium text-ink">{eng.companyName}</h1>
+          <RecordStageChip engagement={eng} state={state} />
         </div>
         <RecordStats>
           <RecordNumbers engagement={eng} state={state} gates={gates} hrefFor={stepHref} />
           {incorporationDate ? <RecordStat value={formatDate(new Date(incorporationDate))} label="incorporated" /> : null}
         </RecordStats>
+        <div className="ml-auto flex flex-none items-center gap-2">
+          {/* G-20: raise the client to an admin or the super admin. */}
+          <RaiseEscalationButton engagementId={eng.id} companyName={eng.companyName} size="sm" />
+          {/* One button for every project change: details, manager, leads, client, delete. */}
+          <ProjectActionsMenu engagement={eng} trigger="button" onDeleted={() => router.push(`${staffBase}/projects`)} />
+        </div>
+        <div className="basis-full">
+          <RecordMetaLine engagement={eng} />
+        </div>
       </header>
 
       <RecordTabBar
