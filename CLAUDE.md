@@ -56,7 +56,10 @@ access, tunnels and Auth.js URLs are in `docs/context/notes/tooling.md`.
   hooks in `hooks/ask/`).
 - `scripts/` — seeds, docx template builders, `cp-css.mjs`, `design-tokens-*.mjs`.
 - `docs/` — `context/` (live memory), `specs/` (feature specs and the client portal
-  prototype), `design/` (the design system), `STATUS.md` (branch status and refactor list).
+  prototype), `design/` (the design system), `STATUS.md` (branch status and refactor list),
+  `QUESTIONS.md` (open owner decisions), `archive/`, `reference/`, `research_notes/`.
+- `loop/` — loop-engineer state (plan, progress, decisions). `extensions/vcfo-assist/` — the browser
+  extension. `tools/` — local helpers such as the Tally connector. `services/` — side services.
 - `e2e/`, `tests/ask/` — Playwright specs and Ask VCFO evals. `infra/` — Terraform.
   `public/templates/` — .docx templates. `certs/` — public RDS CA bundle (not a secret).
 
@@ -118,24 +121,45 @@ access, tunnels and Auth.js URLs are in `docs/context/notes/tooling.md`.
   data-access, demo-data, design-system, email, incorporation-docs, lead-ui, notifications, sharepoint,
   receivables, shell-ui, tooling). Append when something costs more than a minute.
 - `docs/context/AWS-DEPLOY.md` and `infra/README.md` — the deploy runbook.
-- `docs/specs/` — specs still in progress; finished specs are in git history. `QUESTIONS.md`
-  at the root lists the client portal v7 decisions the owner may still want to change.
+- `docs/specs/` — specs still in progress; finished specs are in git history. `docs/QUESTIONS.md`
+  lists the client portal v7 decisions the owner may still want to change.
 
-## Current branch: `ui/spectrum`
+## Branches and folders
 
-The branch ports the VCFO Spectrum design from the prototype's `design/spectrum` branch onto
-every portal, on top of `port/carryover-1` (which holds the design-system work and the K-01 to
-K-47 carry-over). On 2026-10-29 it was fast-forwarded to `main` (72d2d7f) and deployed; RDS is on
-migration 0026. Read `docs/ui-port/REPORT.md` first; the
-audit, decisions, gaps and the screen-agent brief sit beside it. Spectrum rules (R-01 to R-48)
-are in the prototype's `docs/RULES.md`; the shared Spectrum parts are
-`src/components/ui/{spectrum-chip,step-track,spectrum-tabs,file-badge,empty-state}.tsx`, and
-`DashHero` is the home card on the colour wash. Untracked files the owner left in the tree
-(`docs/overview/*`, `docs/specs/landing-page/lovable/`, `scripts/build-incorp-docs-er*.mjs`,
-`new_context.md`, and edits to `docker-compose.yml`, `package.json` and the landing README)
-are not part of the port and were not committed. A second pass the same day built every gap in
-`docs/ui-port/GAPS.md` and the prototype's parity pass; it adds migration `0026_gaps_backend`
-(apply on RDS before deploy) and a `developer` role that only `requireDeveloper` admits.
+- `main` is the only working copy. It matches `origin/main` and is what runs on App Runner.
+  Do not create extra checkouts in `~/Documents`. If you need a worktree, put it under
+  `.claude/worktrees/` and remove it when the work is merged.
+- Unfinished work lives on local branches (for example `feature/onboarding-agent`,
+  `audit/fixes-2026-12-01`, `loop/ask-m*`, `wip/*`). `wip/local-2026-12-07` holds edits that were
+  on `main` but never committed (receivables month moves, always-CC, Tally connector config).
+  List them with `git branch --sort=-committerdate`.
+- `docs/archive/` holds old one-off briefs and reports. Read them only when a doc links to them.
+- `docs/reference/` holds source spreadsheets (MCA SPICe+ fields and requirements).
+- `docs/research_notes/` holds research the specs cite.
+
+## How to work with the owner
+
+These rules come from the project skills in `.claude/skills/` (research-first, taste-keeper,
+design-rules, loop-engineer).
+
+- Before you build a new feature, integration, screen or tool choice, use the `research-first`
+  skill. Find who already built it and how real apps solved the UI. Skip only if the owner says
+  "skip research".
+- Use the `taste-keeper` skill. Read `TASTE.md` and `~/.claude/TASTE.md`. Say the owner's taste back
+  in 3 lines before you build. Turn corrections into rules.
+- For UI, use `frontend-design` for direction and `ui-ux-pro-max` for data. Run `design-rules`
+  before you show anything.
+- Back claims with evidence: a link for every repo or app, command output for "it works", and a
+  screenshot for UI.
+- Work in small loops: build a small piece, verify it, compare it with the references, fix, repeat.
+  For long builds, use `loop-engineer` (state in `loop/`).
+- If two fixes in a row fail, stop and suggest a fresh start with a better prompt.
+- Write simple English (ASD-STE100): 20 words or fewer per sentence, active voice.
+- When the owner asks "is it done" or "what is left", answer with one table: done, left, blocked,
+  needed from the owner, time estimate, deployed or not. "Built" and "deployed" are different.
+- When the owner says "continue", work until the task is done. Stop only for a secret, a payment,
+  a deploy approval or a destructive command.
+- Give the cost before you choose a paid tool or service. Show the free option first.
 
 ## Next steps / known issues
 

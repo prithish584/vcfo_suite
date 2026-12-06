@@ -3,13 +3,13 @@
 ## Prior work
 ```
 CODE PRIOR WORK — "<thing>"
-┌────────────────────────┬──────┬────────────┬─────────┬────────────────────┐
-│ candidate (link)       │ ★    │ last push  │ verdict │ why                │
-├────────────────────────┼──────┼────────────┼─────────┼────────────────────┤
-│ vendor official MCP    │  —   │ active     │ adopt   │ official, maintained│
-│ org/repo               │ 340  │ 2026-10    │ extend  │ good auth, no tests│
-│ org/old-repo           │ 1.2k │ 2023-02    │ skip    │ dead               │
-└────────────────────────┴──────┴────────────┴─────────┴────────────────────┘
+┌────────────────────────┬──────┬────────────┬──────────────┬─────────┬────────────────────┐
+│ candidate (link)       │ ★    │ last push  │ cost         │ verdict │ why                │
+├────────────────────────┼──────┼────────────┼──────────────┼─────────┼────────────────────┤
+│ vendor official MCP    │  —   │ active     │ free, 1k/day │ adopt   │ official, maintained│
+│ org/repo               │ 340  │ 2026-10    │ free (MIT)   │ extend  │ good auth, no tests│
+│ org/old-repo           │ 1.2k │ 2023-02    │ free         │ skip    │ dead               │
+└────────────────────────┴──────┴────────────┴──────────────┴─────────┴────────────────────┘
 Recommendation: <one line>
 ```
 

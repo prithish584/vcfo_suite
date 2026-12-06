@@ -31,7 +31,8 @@
 |  |  |
 
 ## How to talk to me
-- Simple English, short sentences
+- ASD-STE100 simple English: 20 words or fewer per sentence, active voice, one word per thing
+- Status as one table: done, left, blocked, needed from me, time estimate, deployed or not
 - Show visuals in chat (ASCII sketches, tables), not long text
 - When unsure, show 2 visual options and ask
 - No artifacts unless I ask

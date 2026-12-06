@@ -1,7 +1,7 @@
 # PRE10-LEAD-SECTION — AGILE-PRO-S / INC-33 answers in Suite
 
 Status: **draft, awaiting owner approval** (2026-10-06). No code written yet.
-Decided by: `QUESTIONS.md` Q2 answer (2026-09-29) — lead-owned answers in one new
+Decided by: `docs/QUESTIONS.md` Q2 answer (2026-09-29) — lead-owned answers in one new
 lead section on pre-10; client-owned facts in existing client steps pre-14 / pre-1.
 
 ## Goal

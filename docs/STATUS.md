@@ -48,7 +48,7 @@ About 85 source files carry the design-system work described in `docs/design/BRI
   `vcfo-client-portal-prototype-v6.html`, `-v6-preview.html`, `-v7-preview.html`, and the
   screenshot folders `final-screens/` and `v6-screens/`. They were tracked, so git now shows
   58 deletions for the owner to commit. `docs/` went from 85MB to 44MB. `FINAL.html` and
-  `prototype-v7.html` stay because `STATE.md`, `QUESTIONS.md`, `scripts/cp-css.mjs` and the
+  `prototype-v7.html` stay because `STATE.md`, `docs/QUESTIONS.md`, `scripts/cp-css.mjs` and the
   prototype's own `src/README.md` reference them; `diff-shots/`, `v7-screens/`, `final-src/`
   and `src/` stay because the inventory and diff reports link into them.
 - Removed the dev dependency `@electric-sql/pglite` (no import, script, config or doc used it;
@@ -111,7 +111,7 @@ About 85 source files carry the design-system work described in `docs/design/BRI
    can follow the other artefacts into the archive; `BUILD-INVENTORY.md` (468KB) and
    `inventory/home.md` (597KB) are machine-generated inventories that belong in git history
    rather than the tree.
-7. **Reconcile the three "what changed" files**: `QUESTIONS.md` at the repo root,
+7. **Reconcile the three "what changed" files**: `docs/QUESTIONS.md`,
    `docs/specs/client-pages/DECISIONS.md` and `BUILD-REPORT.md` overlap. Keep one decision log
    under `docs/specs/client-pages/` and link it from `STATE.md`.
 

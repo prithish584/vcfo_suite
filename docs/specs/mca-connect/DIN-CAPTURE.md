@@ -13,7 +13,7 @@ Two facts shape the answer.
 
 | Fact | Where it comes from |
 |---|---|
-| MCA publishes no filing or lookup API. | `research_notes/.../official_channels_and_data_apis.md` |
+| MCA publishes no filing or lookup API. | `docs/specs/mca-connect/research_notes/.../official_channels_and_data_apis.md` |
 | The V3 master-data pages are captcha-gated, described as being so "to prevent automated scraping". | same note, citing the cspratik guide |
 | Captcha and OTP bypass, stored third-party logins and private portal endpoints are prohibited. | owner rule 3, `HANDOFF.md` |
 | The chosen route is R1: the extension fills and reads inside the person's own logged-in session and stores no credentials. | "The chosen route", `HANDOFF.md` |

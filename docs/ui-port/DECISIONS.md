@@ -1,6 +1,6 @@
 # UI port decisions (VCFO Spectrum, 29 Oct 2026)
 
-Decisions made alone during the overnight port, as `new_context.md` asks. Each one names
+Decisions made alone during the overnight port, as `docs/archive/new_context.md` asks. Each one names
 the safer option and why it was picked. The owner can reverse any of them.
 
 | No. | Topic | Decision | Why |
@@ -18,8 +18,8 @@ the safer option and why it was picked. The owner can reverse any of them.
 | D-11 | Ask VCFO | Staff: the top-bar launcher moved to a sidebar button; ⌘J, Ctrl+J and "/" still open the panel. Client portal: the floating launcher and the Visor figure are hidden with CSS, and a sidebar button opens the same chat. The chat logic is unchanged. | R-04, R-45. Hiding with CSS keeps the tested chat code intact. |
 | D-12 | Tables | `EFilingGrid` keeps its name and API but draws Stripe T1 clean rows (no navy head, no cell lines, no zebra). | R-07 (28 Oct) replaces the 27 Oct e-Filing grid decision. Renaming the component would touch every caller for no visual gain. |
 | D-13 | Home card | `DashHero` keeps its API and draws the Spectrum home card: colour wash, date, title, actions and floating KP1 tiles. The hero skin settings still save but no longer change the card. | R-17, R-18; one component for every portal home. |
-| D-14 | Testing | The owner asked for no manual testing tonight. The repo gate (`typecheck`, `lint`, `test`) still runs before each commit, as `new_context.md` requires. No browser checks were made. | Owner instruction. |
-| D-15 | Push | The branch is pushed to `origin ui/spectrum` after each commit. Nothing is merged and nothing is deployed. | `new_context.md` rule 7. |
+| D-14 | Testing | The owner asked for no manual testing tonight. The repo gate (`typecheck`, `lint`, `test`) still runs before each commit, as `docs/archive/new_context.md` requires. No browser checks were made. | Owner instruction. |
+| D-15 | Push | The branch is pushed to `origin ui/spectrum` after each commit. Nothing is merged and nothing is deployed. | `docs/archive/new_context.md` rule 7. |
 | D-16 | Developer profile | The developer gets `/app/dev/profile`. The account profile, password and avatar routes use `requireOwnAccount`, so they admit the developer but touch only the caller's own row. Email (Outlook) stays staff-only. | Owner, 29 Oct 2026 (P-258 to P-261). |
 | D-17 | Missing data | Migration 0028 adds the columns and tables the diff rows needed (designation, membership number, reminder days, digest time, sent to client, assigned by, step holder, step field states, filing events, checklist checks, KPI snapshots). | Owner, 29 Oct 2026. |
 | D-18 | Super admin home | The "Need attention" and "Awaiting review" tiles are gone, as in the prototype. The attention count stays in the attention card head; approvals stay in the sidebar. | Owner confirmed, 29 Oct 2026. |

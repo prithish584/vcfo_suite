@@ -11,7 +11,9 @@
       "find prior art for a whatsapp reminder bot",
       "build me a dashboard for site progress photos",
       "don't reinvent, find existing solutions for pdf parsing of bank statements",
-      "what library should i use for drag and drop in react"
+      "what library should i use for drag and drop in react",
+      "what are all the things i can get for free and from which api",
+      "is there a best way to do this"
     ],
     "should_not_trigger": [
       "fix this typo in README",
@@ -27,8 +29,35 @@
     ]
   },
   "scenarios": [
-    {"prompt": "add zoho books to my app", "expect": ["checks vendor official MCP/SDK first", "lists candidates with links and last push", "gives adopt/extend/build verdict"]},
-    {"prompt": "design the settings page for team roles", "expect": ["finds >=3 real UI references with URLs before proposing", "mirrors TASTE.md", "shows 2-3 ASCII options, recommends one"]},
-    {"prompt": "is there an open source tool to scrape ITR data", "expect": ["says 'not found' plainly if nothing found", "no invented links"]}
+    {
+      "prompt": "add zoho books to my app",
+      "expect": [
+        "checks vendor official MCP/SDK first",
+        "lists candidates with links and last push",
+        "gives adopt/extend/build verdict"
+      ]
+    },
+    {
+      "prompt": "design the settings page for team roles",
+      "expect": [
+        "finds >=3 real UI references with URLs before proposing",
+        "mirrors TASTE.md",
+        "shows 2-3 ASCII options, recommends one"
+      ]
+    },
+    {
+      "prompt": "is there an open source tool to scrape ITR data",
+      "expect": [
+        "says 'not found' plainly if nothing found",
+        "no invented links"
+      ]
+    },
+    {
+      "prompt": "which whatsapp api should i use",
+      "expect": [
+        "cost column with free tier and price",
+        "says 'not found' if price is not public"
+      ]
+    }
   ]
 }

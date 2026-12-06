@@ -10,7 +10,7 @@ Per-area catalogues: `BUILD-INVENTORY.md` (one section per area).
 - Do NOT run tests, write tests, take screenshots or set up a database. The owner tests.
   `npx tsc --noEmit -p .` only to find a broken import while writing code.
 - Take your own decision at every choice. Record every decision or assumption the owner
-  may want to change as a row in `QUESTIONS.md` (repo root):
+  may want to change as a row in `docs/QUESTIONS.md`:
   `| area | question | what was decided | how to change it |`.
 - Nothing may be left out: every screen, state, pop-up, hover, animation, empty state,
   before/after variant and breakpoint in the prototype must exist in the app.

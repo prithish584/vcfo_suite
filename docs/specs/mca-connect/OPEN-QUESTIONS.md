@@ -79,9 +79,9 @@ These need written CS approval first. A person logs in. The run stops before sub
 
 | No. | Default | Reason | Where |
 |---|---|---|---|
-| Q47 | Native events only, with `both` as a setting | `both` ran each rule two times on the stand-in form. | `QUESTIONS.md` |
-| Q48 | The form record check calls only `isConnected` and `visit`, and it is off until a person ticks CS approval | `validate` can paint errors on the form. | `QUESTIONS.md` |
-| Q49 | A value aimed at a box that two map entries name goes to a person | A row added on the form moves the count. A wrong box looks correct to the read-back. | `QUESTIONS.md` |
-| Q50 | An interrupted fill continues by itself | A field that holds its value is left alone. | `QUESTIONS.md` |
+| Q47 | Native events only, with `both` as a setting | `both` ran each rule two times on the stand-in form. | `docs/QUESTIONS.md` |
+| Q48 | The form record check calls only `isConnected` and `visit`, and it is off until a person ticks CS approval | `validate` can paint errors on the form. | `docs/QUESTIONS.md` |
+| Q49 | A value aimed at a box that two map entries name goes to a person | A row added on the form moves the count. A wrong box looks correct to the read-back. | `docs/QUESTIONS.md` |
+| Q50 | An interrupted fill continues by itself | A field that holds its value is left alone. | `docs/QUESTIONS.md` |
 | D1 | Required fields left for a person lock review until the person ticks that they filled them | A skipped required field must not pass silently. | Panel 3 |
 | D2 | Extension permissions name only `*.sbctrack.in` and localhost | Less access is safer. | `manifest.json` |

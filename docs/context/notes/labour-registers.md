@@ -11,7 +11,7 @@ Read this before changing anything under `src/data/labour-registers/`,
 ## The research behind it, and how much to trust it
 
 The design follows five research threads run on 2 November 2026, whose notes are in
-`research_notes/Labour register tooling benchmark/`. **Every thread ran without access to
+`docs/research_notes/Labour register tooling benchmark/`. **Every thread ran without access to
 primary sources** — the session's network policy blocked indiacode.nic.in, labour.gov.in,
 shramsuvidha.gov.in, the state labour departments, AWS's own docs and every vendor
 documentation host. So the legal findings are web-search mediated, no gazette text or

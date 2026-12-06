@@ -16,7 +16,8 @@ and still produces something generic. This skill captures the why and keeps it.
 
 ## Files
 - `./TASTE.md` in the project: project taste. Wins when the two disagree.
-- `~/.claude/TASTE.md`: personal taste for every project.
+- `~/.claude/TASTE.md`: personal taste for every project. With a second Claude account, keep one file
+  and link it: `ln -s ~/.claude/TASTE.md ~/.claude-account2/TASTE.md`.
 - If the project has a `ui-ux-pro-max` design system (`design-system/*/MASTER.md`), TASTE.md sits beside
   it: MASTER.md holds tokens, TASTE.md holds the reasons and feelings.
 - New file: copy `templates/TASTE.md`.

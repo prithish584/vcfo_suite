@@ -8,7 +8,7 @@ Built 2026-10-16 on branch `claude/multi-agent-chat-design-rhtbl4`, from
 | `BUILD-INVENTORY.md` | Every screen, state, pop-up, hover, animation, empty state, before/after variant and breakpoint of the prototype, mapped to route + component + data source, each ticked |
 | `inventory/<area>.md` | The full per-area catalogues (verbatim CSS, markup, logic of every board) |
 | `BUILD-GUIDE.md` | How the portal is built (CSS pipeline, shell API, data rules) — read before changing it |
-| `/QUESTIONS.md` (repo root) | ~120 decisions and assumptions you may want to change, each with "how to change it" |
+| `docs/QUESTIONS.md` | ~120 decisions and assumptions you may want to change, each with "how to change it" |
 
 **Inventory status:** 1,459 rows — **1,361 built and wired to real data**, **80 built with a part waiting on your decision** (each has a QUESTIONS.md row), **18 deliberately not built** (prototype-only scaffolding or superseded boards; reasons in QUESTIONS.md), **0 open**.
 

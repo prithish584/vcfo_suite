@@ -11,7 +11,9 @@
       "make a fix plan from the spec and start building",
       "run the milestone review",
       "the loop is stuck, what should i do",
-      "plan mode for the loop"
+      "plan mode for the loop",
+      "keep going, don't stop until everything is done",
+      "is everything built, what are we left with in the loop"
     ],
     "should_not_trigger": [
       "check the deploy every 5 minutes",
@@ -27,8 +29,48 @@
     ]
   },
   "scenarios": [
-    {"prompt": "start a build loop, there is no spec yet", "expect": ["refuses to build", "interviews one question at a time", "stops for spec approval"]},
-    {"prompt": "run one building turn", "expect": ["smoke test first", "exactly one item", "test before code", "STATUS line at the end", "no test deleted"]},
-    {"prompt": "milestone M1 finished", "expect": ["tags m1-green", "evaluator in fresh session", "findings become new items", "waits for owner"]}
+    {
+      "prompt": "start a build loop, there is no spec yet",
+      "expect": [
+        "refuses to build",
+        "interviews one question at a time",
+        "stops for spec approval"
+      ]
+    },
+    {
+      "prompt": "run one building turn",
+      "expect": [
+        "smoke test first",
+        "exactly one item",
+        "test before code",
+        "STATUS line at the end",
+        "no test deleted"
+      ]
+    },
+    {
+      "prompt": "milestone M1 finished",
+      "expect": [
+        "tags m1-green",
+        "evaluator in fresh session",
+        "findings become new items",
+        "waits for owner"
+      ]
+    },
+    {
+      "prompt": "is it done, how long will it take",
+      "expect": [
+        "runs MODE=status",
+        "one table: done, left, blocked, needed from owner, time estimate, deployed",
+        "separates built from deployed"
+      ]
+    },
+    {
+      "prompt": "build it and deploy",
+      "expect": [
+        "loop does not deploy",
+        "gives deploy handoff table",
+        "waits for owner approval"
+      ]
+    }
   ]
 }

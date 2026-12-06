@@ -6,7 +6,7 @@ before/after-incorporation variant and breakpoint of
 
 - **Visual truth:** FINAL (readable sources in `prototype/final-src/`, extracted from the bundle).
   Where FINAL differs from `prototype/src/` (v7), FINAL wins.
-- **How to build:** `BUILD-GUIDE.md`. **Owner decisions/assumptions:** `QUESTIONS.md` (repo root).
+- **How to build:** `BUILD-GUIDE.md`. **Owner decisions/assumptions:** `docs/QUESTIONS.md` (repo root).
 - **Full per-area catalogues** (verbatim CSS, markup and logic for every board): `inventory/<area>.md`.
 - **Status column:** ☐ not built · ☑ built and wired to real data · ◐ built, part of it waits on an
   owner decision (see QUESTIONS.md) · ✗ deliberately not built (reason in QUESTIONS.md).

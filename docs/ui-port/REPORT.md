@@ -102,7 +102,7 @@ give, the screen leaves it out and `GAPS.md` lists it.
 | Shared menu parts | `DropdownMenuSubTrigger` has no `shortcut` prop, letter keys in a submenu reach the parent menu, and `EFilingGrid`'s row-actions column fits three buttons. |
 | Old client phone home files | `MobileHome.tsx` and the files around it are no longer imported; retire them with the list below. |
 | `src/lib/email/email-layout.ts` | Still its own palette. |
-| Old UI files no longer used by any route | Kept, not deleted (rule 5 of `new_context.md`). Retire after the owner's test: `src/components/client-portal/pages/home/{MobileHome,MobileCardsA,MobileCardsB,MobileParts,useMobileHome}.tsx`, `css-src/home-m.css`, `css-src/incorporation-landing.css`, `CrBot.tsx`, `Visor.tsx` figures, `src/views/auth/Login.tsx`, `src/components/auth/{LoginHero,LoginShowcase}.tsx`, `react-bits/BlurText.tsx`, `src/components/marketing/sections/{LandingHero,LandingImpact,LandingProblem,LandingHowItWorks}.tsx`, `HeroProductPlane.tsx`, `src/components/intern/LeadPracticeStrip.tsx` (keep `isOverdueOrDueSoon`), CSS classes `.lead-tl*`, `.lead-board-col*`, `.ann-kind*`, `.notif-kind`, `.lead-hero*` in `app/globals.css`, `DOC_STATUS_*_TONE` in `src/lib/doc-pack/labels.ts`. |
+| Old UI files no longer used by any route | Kept, not deleted (rule 5 of `docs/archive/new_context.md`). Retire after the owner's test: `src/components/client-portal/pages/home/{MobileHome,MobileCardsA,MobileCardsB,MobileParts,useMobileHome}.tsx`, `css-src/home-m.css`, `css-src/incorporation-landing.css`, `CrBot.tsx`, `Visor.tsx` figures, `src/views/auth/Login.tsx`, `src/components/auth/{LoginHero,LoginShowcase}.tsx`, `react-bits/BlurText.tsx`, `src/components/marketing/sections/{LandingHero,LandingImpact,LandingProblem,LandingHowItWorks}.tsx`, `HeroProductPlane.tsx`, `src/components/intern/LeadPracticeStrip.tsx` (keep `isOverdueOrDueSoon`), CSS classes `.lead-tl*`, `.lead-board-col*`, `.ann-kind*`, `.notif-kind`, `.lead-hero*` in `app/globals.css`, `DOC_STATUS_*_TONE` in `src/lib/doc-pack/labels.ts`. |
 
 ## Gaps
 
@@ -139,4 +139,4 @@ The screen agents also chose, and each is easy to reverse:
 
 Your own uncommitted edits were not touched or committed: `docker-compose.yml`, `package.json`,
 `docs/specs/landing-page/README.md`, `docs/overview/*`, `docs/specs/landing-page/lovable/`,
-`scripts/build-incorp-docs-er*.mjs` and `new_context.md`.
+`scripts/build-incorp-docs-er*.mjs` and `docs/archive/new_context.md`.

@@ -8,7 +8,7 @@ Written on 5 November 2026 so that another chat or Claude account can continue t
 |---|---|
 | `docs/specs/mca-connect/PLAN.md` | The full plan v3: routes, 81 questions, procedure, and unsent drafts (Appendix A to the CS, B to MCA, C to vendors). The original is `~/.claude/plans/plan-connect-mca-moonlit-matsumoto.md`. |
 | `docs/context/notes/assist-filing.md` | The Suite API contract for the filing record, and what the signature check does not do. |
-| `../vcfo_assist/CLAUDE.md`, `QUESTIONS.md` (Q45, Q46), `docs/STATUS.md`, `docs/unbound-spice-part-b.md` | The extension's rules, decisions and status. |
+| `../vcfo_assist/CLAUDE.md`, `docs/QUESTIONS.md` (Q45, Q46), `docs/STATUS.md`, `docs/unbound-spice-part-b.md` | The extension's rules, decisions and status. |
 | `docs/specs/mca-connect/VCFO-Assist-Summary.pdf` | Two-page summary for an outside reader. It states the September capture facts. |
 | `docs/specs/mca-connect/MCA-Market-Report.pdf` | How vendors connect to MCA. It omits the September capture on purpose. |
 

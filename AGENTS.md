@@ -1,9 +1,9 @@
-# How to build and test this project (loop/ask-general)
+# How to build and test this project (VCFO Suite)
 
 Read `CLAUDE.md` first: golden rules (only `src/db/repositories/*` import `db`; every repository takes an AuthContext; plain full-sentence comments; reuse before writing).
 
 ## Run
-- `node_modules` is a symlink to the main checkout. Never `git add -A`; stage only files you changed by path.
+- Stage only files you changed, by path. Never `git add -A`.
 - Dev server: `npm run dev` (needs `npm run infra:up` Docker Postgres + MinIO; `.env.local` is present). Use port 3200 if 3000 is busy: `PORT=3200 npm run dev`.
 
 ## Gate (must pass before every commit)

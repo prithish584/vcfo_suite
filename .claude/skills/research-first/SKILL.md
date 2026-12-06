@@ -1,6 +1,6 @@
 ---
 name: research-first
-description: Researches prior work before anything is built. Finds open-source repos, official SDKs and MCP servers, community experience, and how real apps solved the same UI, then plans with the user's taste. Use at the start of any new feature, integration, screen, product idea or tool choice, and whenever the user says "research first", "prior art", "existing solutions", "who already built this", "is there an MCP for X", "add Zoho (or any service) to my app", "how do other apps do this", "find references" or "don't reinvent". Use it even when the user only says "build X" and X is something others have likely built.
+description: Researches prior work before anything is built. Finds open-source repos, official SDKs and MCP servers, community experience, and how real apps solved the same UI, then plans with the user's taste. Use at the start of any new feature, integration, screen, product idea or tool choice, and whenever the user says "research first", "prior art", "existing solutions", "who already built this", "is there an MCP for X", "add Zoho (or any service) to my app", "how do other apps do this", "find references", "what can I get for free", "is there a best way to do this" or "don't reinvent". Use it even when the user only says "build X" and X is something others have likely built.
 ---
 
 # Research first
@@ -36,6 +36,9 @@ Exact URLs and query recipes: `references/sources.md`.
 
 Check each candidate is alive: last push date, open issue count, license. A dead repo with many stars
 is a trap.
+
+Check the cost of each candidate: free tier and its limits, price per month, and the cost to host it.
+Write "not found" if the price is not public.
 
 Give each candidate a verdict:
 - **adopt**: use as-is

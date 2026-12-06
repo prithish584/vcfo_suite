@@ -1,6 +1,6 @@
 ---
 name: loop-engineer
-description: Builds a product from a frozen spec with an agent that works in a loop, one small verified item per turn, fresh context each turn, all state in files, cost and safety limits, and a human review at each milestone. Use when the user says "loop engineer", "run a build loop", "Ralph loop", "build this unattended", "keep building until done", "overnight build", or asks to turn a prototype, spec or plan into a product step by step. Not for repeating one prompt on a timer (that is the built-in /loop) and not for a single small edit.
+description: Builds a product from a frozen spec with an agent that works in a loop, one small verified item per turn, fresh context each turn, all state in files, cost and safety limits, and a human review at each milestone. Use when the user says "loop engineer", "run a build loop", "Ralph loop", "build this unattended", "keep building until done", "keep going, do not stop until everything is done", "overnight build", or asks to turn a prototype, spec or plan into a product step by step. Not for repeating one prompt on a timer (that is the built-in /loop) and not for a single small edit.
 ---
 
 # Loop engineer
@@ -84,6 +84,35 @@ When a milestone's items all pass, the loop stops and tags it (`git tag m1-green
 2. Evaluator findings become new items.
 3. The owner reviews and sets the milestone `reviewed: true`. Only then does the loop continue.
 
+## Status answers
+The owner often asks "is it done", "what is left", "how long" and "what do you need from me".
+Answer from the files, not from memory. Run `MODE=status ./loop/loop.sh` (no agent call, no cost).
+Then give one table and nothing else:
+
+| Field | Source |
+|---|---|
+| Done / left | Count of `passes` in fix_plan.json |
+| Next item | First item with `passes: false` |
+| Blocked | Open items that have `notes` |
+| Needed from owner | `owner_must_choose`, secrets, approvals, a milestone review |
+| Time left | Items left × average turn time from PROGRESS.md. Label it "estimate". |
+| Deployed | Commit on the live server compared with the last green tag. Write "not checked" if you did not check. |
+
+"Built" and "deployed" are two different answers. Give each one with its evidence.
+
+## Deploy handoff
+The loop does not deploy. After the owner sets `reviewed: true`, give the owner this table:
+
+| Field | Content |
+|---|---|
+| Tag to deploy | For example `m1-green` |
+| Database changes | Migrations in this tag, and if each one can be undone |
+| Secrets needed | Names only, never values |
+| Command | The deploy command from AGENTS.md |
+| Undo | The command that returns to the last deployed tag |
+
+The owner deploys, or approves the deploy in an interactive session. Then add the deployed tag to PROGRESS.md.
+
 ## Automatic stops (breakers)
 | Condition | Why |
 |---|---|
@@ -102,6 +131,8 @@ DONE is trusted only when every item in fix_plan.json has `passes: true` too. On
 - Prefer `--permission-mode auto` over skipping permissions; skipping lets the agent run anything you could.
 - The loop never deploys, never migrates a shared database, never pushes to main.
 - Set `MAX_TURNS`, `MAX_BUDGET_USD` (per turn) and `TOTAL_BUDGET_USD` in loop.sh.
+- A loop on a laptop stops when the laptop sleeps. For a run that must continue with the lid closed,
+  use a cloud session or a server. The same breakers apply there.
 
 ## Autonomy is a slider
 Start with a review after every turn. Move to review per milestone once the gate has caught real
@@ -109,13 +140,14 @@ mistakes and let none through. Move back the moment it misses one.
 
 ## Set up in a repo
 ```bash
-SK=~/.claude/skills/loop-engineer/templates
+SK=~/.claude/skills/loop-engineer/templates      # second account: ~/.claude-account2/skills/...
 mkdir -p loop specs && cp $SK/* loop/ && mv loop/AGENTS.md . && chmod +x loop/loop.sh
 echo "loop/logs/" >> .gitignore      # turn logs stay out of commits
 # Edit AGENTS.md (how to build and test) and set SPEC_PATH in loop/PROMPT.*.md
 GATE="npm run check" MODE=plan  ./loop/loop.sh                 # writes loop/fix_plan.json
 GATE="npm run check" MODE=build MAX_TURNS=5 ./loop/loop.sh     # up to 5 items
 MODE=review ./loop/loop.sh                                     # evaluator at a milestone
+MODE=status ./loop/loop.sh                                     # done / left table, no agent call
 ```
 In an interactive session, follow "Building mode" by hand for one item and stop.
 
@@ -123,3 +155,4 @@ In an interactive session, follow "Building mode" by hand for one item and stop.
 - `references/failure-modes.md`: read before the first turn and at every milestone.
 - `references/playbook.md`: practitioners' reasoning and sources.
 - Output to the user: visual and short. Progress as a table, plan as a table, no long text.
+  Write ASD-STE100 simple English: 20 words or fewer per sentence, active voice, one word per thing.

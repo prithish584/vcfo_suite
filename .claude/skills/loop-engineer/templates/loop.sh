@@ -4,6 +4,7 @@
 #   GATE="npm run check" MODE=plan  ./loop/loop.sh
 #   GATE="npm run check" MODE=build MAX_TURNS=5 ./loop/loop.sh
 #   MODE=review ./loop/loop.sh
+#   MODE=status ./loop/loop.sh        (prints done / left per milestone; no agent call, no cost)
 #
 # Stops when: turn limit, total budget, loop/STOP exists, all items pass (and agent says DONE),
 # agent says BLOCKED or NEEDS_OWNER, 2 red gates in a row, or 3 turns with no new commit.
@@ -19,6 +20,35 @@ AGENT="${AGENT:-claude}"
 # Safer than skipping permissions. Run unattended loops in a worktree or sandbox regardless.
 AGENT_FLAGS="${AGENT_FLAGS:---permission-mode auto}"
 LOG_DIR="$LOOP_DIR/logs"; mkdir -p "$LOG_DIR"
+
+if [ "$MODE" = "status" ]; then
+  python3 - "$LOOP_DIR/fix_plan.json" <<'PY'
+import json, sys
+try:
+    p = json.load(open(sys.argv[1]))
+except Exception as e:
+    print(f"Cannot read fix_plan.json: {e}"); sys.exit(1)
+ms = p.get("milestones", [])
+print(f"{'Milestone':<28} {'Done':>5} {'Left':>5}  {'Reviewed':<8}  Next item")
+td = tl = 0
+for m in ms:
+    items = m.get("items", [])
+    done = sum(1 for i in items if i.get("passes"))
+    left = len(items) - done
+    td += done; tl += left
+    nxt = next((f"{i.get('id', '')} {i.get('item', '')}" for i in items if not i.get("passes")), "-")
+    name = f"{m.get('id', '')} {m.get('name', '')}"[:28]
+    print(f"{name:<28} {done:>5} {left:>5}  {'yes' if m.get('reviewed') else 'no':<8}  {nxt[:60]}")
+print(f"{'TOTAL':<28} {td:>5} {tl:>5}")
+for m in ms:
+    for i in m.get("items", []):
+        if not i.get("passes") and i.get("notes"):
+            print(f"BLOCKED {i.get('id', '')}: {str(i['notes'])[:100]}")
+for c in p.get("owner_must_choose", []):
+    print(f"OWNER MUST CHOOSE: {str(c)[:100]}")
+PY
+  exit $?
+fi
 
 PROMPT="$LOOP_DIR/PROMPT.$MODE.md"
 [ -f "$PROMPT" ] || { echo "Missing $PROMPT"; exit 1; }

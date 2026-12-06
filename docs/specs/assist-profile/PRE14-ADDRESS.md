@@ -1,7 +1,7 @@
 # PRE14-ADDRESS — structured registered-office address on pre-14
 
 Status: **draft, awaiting owner approval** (2026-10-06). No code written yet.
-Decided by: `QUESTIONS.md` Q4 answer (2026-09-29).
+Decided by: `docs/QUESTIONS.md` Q4 answer (2026-09-29).
 
 ## Goal
 
