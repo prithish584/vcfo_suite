@@ -4,7 +4,7 @@ import { usePathname } from 'next/navigation';
 import { StatCard } from '@/components/dash/StatCard';
 import { useDraftMonth } from '@/hooks/use-mis';
 import { useMisViews } from '@/hooks/use-mis-views';
-import type { MisSnapshot } from '@/lib/mis/model';
+import { sbcLook, type MisSnapshot } from '@/lib/mis/model';
 import { compactTable, sectionModel, type SectionModel } from '@/lib/mis/section-views';
 import type { MisSectionKey } from '@/lib/mis/views';
 import { cn } from '@/lib/utils';
@@ -84,7 +84,7 @@ export function DashboardView({ snapshot, expandHref }: { snapshot: MisSnapshot;
     lines: sectionModel(snapshot, 'lines', views.lines, charts.lines),
   };
   const padTo = alignedRowCount(Object.values(models));
-  const sbc = snapshot.dashboardStyle === 'sbc';
+  const sbc = sbcLook(snapshot);
   return (
     <div className={cn('flex flex-col', sbc ? 'gap-3' : 'gap-2')} style={sbc ? SBC_CHART_VARS : undefined}>
       {sbc ? <SbcKpiStrip snapshot={snapshot} /> : <KpiStrip snapshot={snapshot} />}

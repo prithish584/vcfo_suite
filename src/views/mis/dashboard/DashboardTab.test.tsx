@@ -9,6 +9,8 @@ import { splitNote } from './SectionPanel';
 
 const snapshot = {
   orgName: 'Acme',
+  // These tests read the standard look; every book has the SBC look unless it chose this one (7 Dec 2026).
+  dashboardStyle: 'standard' as const,
   month: '2026-04',
   periodText: '1-Apr-26 to 30-Apr-26',
   currency: 'INR',
@@ -70,6 +72,12 @@ describe('DashboardView', () => {
     } catch {
       // no storage
     }
+  });
+
+  it('draws the SBC look for a book that chose no look', () => {
+    const { container } = wrap(<DashboardView snapshot={{ ...snapshot, dashboardStyle: undefined } as never} />);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.getAttribute('style') ?? '').toContain('--');
   });
 
   it('splits the month into three sections, each with its own Chart view menu and an Expand link', () => {

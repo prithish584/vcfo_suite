@@ -4,6 +4,8 @@ import { db } from '@/db/client';
 import { misCfoNotes, misMonths, misTbLines, misTimesheetHours, misTimesheetRows, misVersions } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
 import type { NoteCategory, NoteFlag, Statement, TbLine, TimesheetRow } from '@/lib/mis/model';
+import { closeDayLabel, closeRuleApplies, closesAt, reportState } from '@/lib/mis/close';
+import type { MonthCloseDto } from '@/lib/mis/wire';
 import { clientRows } from '@/lib/mis/sections';
 import { assembleDraft, type Draft, type DraftInput } from '@/lib/mis/snapshot';
 import { fyStart, type YtdPart } from '@/lib/mis/ytd';
@@ -11,6 +13,7 @@ import { splitRow, type PreviousMonth } from '@/lib/mis/timesheet/split';
 import { columnsOf, masterOf } from './master';
 import { ledgerMapOf, ohAllocationOf, reportHeadsOf, serviceLinesOf } from './setup';
 import { ensureMonth, num, scopedBook, type BookRow, type MonthRow } from './shared';
+import { ensureClosed, ensurePreviousClosed } from './late-entries';
 import { appliedUpload, type UploadRow } from './uploads';
 
 /**
@@ -26,6 +29,7 @@ export type DraftMonth = Omit<Draft, 'splits'> & {
   splits: Draft['splits'] | null;
   uploads: { tb: UploadRow | null; timesheet: UploadRow | null; sales: UploadRow | null };
   publishedVersionId: string | null;
+  close: MonthCloseDto | null;
 };
 
 /** Hides per-employee salaries from anyone who does not manage the book. */
@@ -97,7 +101,8 @@ async function priorMonthsOf(book: BookRow, month: string): Promise<YtdPart[]> {
   const parts: YtdPart[] = [];
   for (const pm of rows) {
     const key = pm.month.slice(0, 7);
-    if (pm.publishedVersionId) {
+    // A month under the close counts as it stands now, late entries included (owner, 7 Dec 2026).
+    if (pm.publishedVersionId && !closeRuleApplies(key)) {
       const [v] = await db.select({ snapshot: misVersions.snapshot }).from(misVersions).where(eq(misVersions.id, pm.publishedVersionId)).limit(1);
       if (v) {
         parts.push({ month: key, statement: v.snapshot.statement, clients: clientRows(v.snapshot) });
@@ -183,6 +188,9 @@ export async function loadDraftInput(book: BookRow, m: MonthRow, opts: { ytd?: b
 export async function getDraftMonth(ctx: AuthContext, bookId: string, month: string): Promise<DraftMonth> {
   const { book, manages } = await scopedBook(ctx, bookId);
   const m = await ensureMonth(book.id, month);
+  // Opening a month freezes it, and the month before, when their close has passed (src/lib/mis/close.ts).
+  await ensureClosed(book, m);
+  await ensurePreviousClosed(book, month);
   const input = await loadDraftInput(book, m);
   const draft = assembleDraft(input);
   const uploads = { tb: await appliedUpload(m.id, 'tb'), timesheet: await appliedUpload(m.id, 'timesheet'), sales: await appliedUpload(m.id, 'sales') };
@@ -193,7 +201,14 @@ export async function getDraftMonth(ctx: AuthContext, bookId: string, month: str
     manages,
     uploads,
     publishedVersionId: m.publishedVersionId,
+    close: monthClose(month),
   };
+}
+
+/** Where the month stands under the close, or null before the rule (src/lib/mis/close.ts). */
+export function monthClose(month: string, now: Date = new Date()): MonthCloseDto | null {
+  const state = reportState(month, now);
+  return state ? { state, closesAt: closesAt(month).toISOString(), closeDay: closeDayLabel(month) } : null;
 }
 
 /** Saves the month's Tally net profit (for the cross-check) and the notes that explain checks. */

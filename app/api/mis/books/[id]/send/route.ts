@@ -1,16 +1,18 @@
 import { after, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { assertOutlookReady } from '@/db/repositories/outlook-connections';
-import { cleanMisRecipients, createShareLink, getMisSendStatus, getShareLink, getVersion, managedBook, recordMisSend } from '@/db/repositories/mis';
+import { cleanMisRecipients, createShareLink, getMisSendStatus, getShareLink, managedBook, recordMisSend, resolveReport } from '@/db/repositories/mis';
 import { misEmailLinks, misEmailSubject } from '@/lib/mis/email';
 import { deliverMisSend } from '@/lib/mis/send';
 import { parseCharts, parseViews } from '@/lib/mis/views';
 import { outlookErrorCode } from '@/lib/receivables/summary-send';
-import { body, denied, guardMis, misError, uuid, type RouteContext } from '../../../_respond';
+import { body, denied, guardMis, misError, month, uuid, type RouteContext } from '../../../_respond';
 
 const person = z.object({ email: z.string().max(200), name: z.string().max(120).optional() });
 const schema = z.object({
-  versionId: uuid,
+  /** A published version, or `month` for a month under the close (sent as it stands). */
+  versionId: uuid.optional(),
+  month: month.optional(),
   to: z.array(person).max(50),
   cc: z.array(person).max(50).default([]),
   bcc: z.array(person).max(50).default([]),
@@ -42,8 +44,8 @@ export async function POST(request: Request, context: RouteContext) {
     // Editors are refused before anything else is checked: only the manager or an admin sends.
     await managedBook(guard.ctx, id);
     const recipients = cleanMisRecipients({ to: input.to, cc: input.cc, bcc: input.bcc });
-    const version = await getVersion(guard.ctx, input.versionId);
-    if (version.bookId !== id) return NextResponse.json({ error: 'version_required' }, { status: 400 });
+    if (!input.versionId && !input.month) return NextResponse.json({ error: 'version_required' }, { status: 400 });
+    const version = await resolveReport(guard.ctx, id, { versionId: input.versionId, month: input.month });
     const snapshot = version.snapshot;
     const subject = input.subject?.trim() || misEmailSubject(snapshot);
     const { msEmail } = await assertOutlookReady(guard.ctx);
@@ -51,7 +53,7 @@ export async function POST(request: Request, context: RouteContext) {
     const link = (await getShareLink(ctx, id, snapshot.month)) ?? (await createShareLink(ctx, id, snapshot.month));
     const views = parseViews(input.views);
     const charts = parseCharts(input.charts);
-    const send = await recordMisSend(ctx, id, { versionId: version.id, subject, ...recipients });
+    const send = await recordMisSend(ctx, id, { versionId: version.versionId, subject, ...recipients });
     after(() =>
       deliverMisSend(ctx, send.id, snapshot, {
         ...recipients,

@@ -40,12 +40,15 @@ export function cleanMisRecipients(r: Recipients): Recipients {
 export async function recordMisSend(
   ctx: AuthContext,
   bookId: string,
-  input: { versionId: string; subject: string } & Recipients,
+  input: { versionId: string | null; subject: string } & Recipients,
 ): Promise<SendRow> {
   const book = await managedBook(ctx, bookId);
-  if (!UUID.test(input.versionId ?? '')) throw invalid('version_required');
-  const [v] = await db.select({ bookId: misVersions.bookId }).from(misVersions).where(eq(misVersions.id, input.versionId)).limit(1);
-  if (!v || v.bookId !== book.id) throw invalid('version_required');
+  // A month under the close is sent as it stands, not as a version (owner, 7 Dec 2026): no version id then.
+  if (input.versionId !== null) {
+    if (!UUID.test(input.versionId ?? '')) throw invalid('version_required');
+    const [v] = await db.select({ bookId: misVersions.bookId }).from(misVersions).where(eq(misVersions.id, input.versionId)).limit(1);
+    if (!v || v.bookId !== book.id) throw invalid('version_required');
+  }
   const subject = input.subject?.trim().replace(/\s+/g, ' ');
   if (!subject) throw invalid('subject_required');
   const r = cleanMisRecipients(input);

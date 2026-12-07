@@ -20,7 +20,8 @@ const DATE = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', 
 export function ShareLinkButton({ bookId, month }: { bookId: string; month: string }) {
   const [open, setOpen] = useState(false);
   const draft = useDraftMonth(bookId, month);
-  const published = Boolean(draft.data?.publishedVersionId);
+  // A month under the close is shared as it stands, so it needs no Update first (owner, 7 Dec 2026).
+  const published = Boolean(draft.data?.publishedVersionId || draft.data?.close);
   const { link, create, revoke } = useShareLink(bookId, month, open);
   const current = link.data?.link ?? null;
   const url = current ? `${typeof window === 'undefined' ? '' : window.location.origin}/mis/s/${current.token}` : '';

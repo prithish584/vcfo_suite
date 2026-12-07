@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import ExcelJS from 'exceljs';
 import { exact, hours, monthLabel, monthLong, pct } from '../format';
+import { lateEntriesNote, lateEntriesTitle, reportStatusLabel } from '../close';
 import { paise, type MisSnapshot, type SalarySplit } from '../model';
 import { padToTotals, sectionModel, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
 import { orgPnl } from '../sections';
@@ -900,7 +901,8 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   const titleEnd = blocks[1].table[4];
   put(ROW.title, titleCol, titleEnd, 'Monthly MIS Dashboard', { size: 20, bold: true, color: REPORT.navy });
   put(ROW.client, titleCol, titleEnd, s.orgName, { size: 12, bold: true, color: REPORT.navyMid });
-  if (opts.version) put(ROW.version, titleCol, titleEnd, opts.version, { size: 8.5, color: REPORT.muted });
+  const status = opts.version ?? reportStatusLabel(s.month, s.report);
+  if (status) put(ROW.version, titleCol, titleEnd, status, { size: 8.5, bold: Boolean(s.report), color: s.report && s.report.state !== 'closed' ? REPORT.orange : REPORT.muted });
   const ytd = s.ytd;
   const infoCol = blocks[2].table[3];
   put(ROW.title, infoCol, right, monthLong(s.month), { size: 14, bold: true, color: REPORT.navy });
@@ -1469,6 +1471,38 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       row = top + span + 1;
     });
     for (let c = SHEET_DATA; c < helperCol; c++) sh.getColumn(c).hidden = true;
+  }
+
+  // Late entries for last month (owner, 7 Dec 2026): changes made after its close, on their own sheet.
+  const late = s.lateEntries?.items.length ? s.lateEntries : null;
+  if (late) {
+    const le = wb.addWorksheet('Late entries', { views: [{ showGridLines: false }] });
+    le.getCell(1, 1).value = lateEntriesTitle(late.month);
+    le.getCell(1, 1).font = font(14, REPORT.navy, true);
+    le.getCell(2, 1).value = lateEntriesNote(late);
+    le.getCell(2, 1).font = font(9, REPORT.muted);
+    le.addRow([]);
+    le.addRow(['Item', 'Head', 'In the closed report', 'Now', 'Change']).eachCell((c) => {
+      c.font = font(10, 'FFFFFF', true);
+      c.fill = solid(REPORT.navy);
+    });
+    const money = '#,##0.00;[Red]-#,##0.00';
+    for (const i of late.items) {
+      const row = le.addRow([i.label, i.group, i.before, i.after, i.change]);
+      row.eachCell((c, n) => {
+        c.font = font(10, REPORT.ink);
+        if (n >= 3) c.numFmt = money;
+      });
+    }
+    for (const [label, value] of [['Net effect on EBITDA', late.ebitda], ['Net effect on PAT', late.pat]] as const) {
+      const row = le.addRow([label, '', '', '', value]);
+      row.eachCell((c, n) => {
+        c.font = font(10, REPORT.navy, true);
+        c.border = { top: { style: 'thin', color: { argb: argbOf(REPORT.navy) } } };
+        if (n === 5) c.numFmt = money;
+      });
+    }
+    le.columns.forEach((c, i) => (c.width = i === 0 ? 34 : i === 1 ? 18 : 20));
   }
 
   // Salary detail: the manager's download only.

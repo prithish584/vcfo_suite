@@ -10,7 +10,7 @@ import { monthLabel } from '@/lib/mis/format';
 import type { StaffKind, TimesheetColumnKind } from '@/lib/mis/model';
 import type { MisSnapshot } from '@/lib/mis/model';
 import type { EmailRecipient, NoteCategory, NoteFlag } from '@/lib/mis/model';
-import type { ShareLinkDto } from '@/lib/mis/wire';
+import type { LateEntriesDto, LateRequestDto, ShareLinkDto } from '@/lib/mis/wire';
 import type { BookDto, DraftMonthDto, EmployeeDto, NoteDto, NotesJobDto, SendDto, SetupDto, StagedUploadDto, UploadDto, VersionSummaryDto } from '@/lib/mis/wire';
 
 const ERROR_TEXT: Record<string, string> = {
@@ -77,6 +77,9 @@ const ERROR_TEXT: Record<string, string> = {
   outlook_reconnect: 'Reconnect your Outlook, then send again.',
   no_account: 'Nobody signs in with this email yet. Invite them first (Firm people), then add them here.',
   not_staff: 'Only staff logins can be on the MIS team.',
+  not_closed: 'This month has not closed yet, so it has no late entries.',
+  nothing_chosen: 'Tick at least one late entry.',
+  reason_required: 'Write why these entries are late.',
 };
 
 export class MisApiError extends Error {
@@ -130,7 +133,26 @@ export const misKeys = {
   notes: (bookId: string, month: string) => ['mis', 'notes', bookId, month] as const,
   sends: (bookId: string) => ['mis', 'sends', bookId] as const,
   share: (bookId: string, month: string) => ['mis', 'share', bookId, month] as const,
+  late: (bookId: string, month: string) => ['mis', 'late', bookId, month] as const,
 };
+
+/** A closed month's late entries, and asking for or deciding their approval (owner, 7 Dec 2026). */
+export function useLateEntries(bookId: string, month: string, enabled = true) {
+  const qc = useQueryClient();
+  const key = misKeys.late(bookId, month);
+  const late = useQuery({ queryKey: key, enabled, queryFn: () => misCall<LateEntriesDto>(`/api/mis/books/${bookId}/months/${month}/late`) });
+  const done = () => qc.invalidateQueries({ queryKey: key });
+  const request = useMutation({
+    mutationFn: (input: { keys: string[]; reason: string }) => misCall<{ request: LateRequestDto }>(`/api/mis/books/${bookId}/months/${month}/late`, json('POST', input)),
+    onSuccess: done,
+  });
+  const decide = useMutation({
+    mutationFn: (input: { requestId: string; decisions: Record<string, 'approved' | 'rejected'> }) =>
+      misCall<{ request: LateRequestDto }>(`/api/mis/late-requests/${input.requestId}`, json('PATCH', { decisions: input.decisions })),
+    onSuccess: done,
+  });
+  return { late, request, decide };
+}
 
 /** The Sent tab, and the recipients of the last successful send for "Same as last time". */
 export function useMisSends(bookId: string | null) {
@@ -142,7 +164,9 @@ export function useMisSends(bookId: string | null) {
 }
 
 export type MisSendInput = {
-  versionId: string;
+  /** A published version; a month under the close sends `month` instead. */
+  versionId?: string;
+  month?: string;
   to: EmailRecipient[];
   cc: EmailRecipient[];
   bcc: EmailRecipient[];
@@ -155,7 +179,7 @@ export type MisSendInput = {
   attachExcel: boolean;
 };
 
-export type MisSendPreviewInput = { versionId: string; message?: string; views?: string; charts?: string; attached?: boolean };
+export type MisSendPreviewInput = { versionId?: string; month?: string; message?: string; views?: string; charts?: string; attached?: boolean };
 
 /** The email as it will be sent (POST …/send/preview). Null input waits. */
 export function useMisSendPreview(bookId: string, input: MisSendPreviewInput | null) {

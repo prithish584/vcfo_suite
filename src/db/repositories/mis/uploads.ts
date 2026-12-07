@@ -3,6 +3,7 @@ import { and, desc, eq, ne } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { misMonths, misTbLines, misTimesheetHours, misTimesheetRows, misUploads, type MisUploadStats } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
+import { reportState } from '@/lib/mis/close';
 import { ledgerKey } from '@/lib/mis/model';
 import { parseTallyTrialBalance, TbImportError } from '@/lib/mis/tb/parse-tally-tb';
 import { parseZohoTrialBalance } from '@/lib/mis/tb/parse-zoho-tb';
@@ -16,6 +17,7 @@ import { stageSortedFiles, type SkippedFile } from '@/lib/mis/uploads/sort-files
 import { MAX_ZIP_FILES } from '@/lib/mis/uploads/unzip';
 import { parseEntomoTimesheet, TimesheetImportError, type EntomoTimesheet } from '@/lib/mis/timesheet/parse-entomo';
 import { putObject } from '@/storage/s3';
+import { freezeIfClosed } from './late-entries';
 import { columnsOf, masterOf } from './master';
 import { ledgerMapOf } from './setup';
 import { ensureMonth, invalid, MisError, MONTH, notFound, scopedBook, UUID, type BookRow } from './shared';
@@ -363,10 +365,15 @@ export async function scopedUpload(ctx: AuthContext, uploadId: string): Promise<
   return upload;
 }
 
+/** True when the upload's month has passed its close; the month is in the storage key (`storageKey`). */
+const closedMonth = (u: UploadRow) => reportState(u.storageKey?.split('/')[2] ?? '') === 'closed';
+
 /** Makes the upload the month's file of its kind; the one before is set aside. */
 export async function applyUpload(ctx: AuthContext, uploadId: string): Promise<UploadRow> {
   const upload = await scopedUpload(ctx, uploadId);
   if (upload.status === 'discarded') throw invalid('discarded');
+  // A closed month is frozen as it stood before this file changes it (src/lib/mis/close.ts).
+  if (closedMonth(upload)) await freezeIfClosed(upload.monthId);
   return db.transaction(async (tx) => {
     await tx
       .update(misUploads)
@@ -381,6 +388,7 @@ export async function applyUpload(ctx: AuthContext, uploadId: string): Promise<U
 /** Sets an upload aside. Discarding the applied one leaves the month without a file of that kind. */
 export async function discardUpload(ctx: AuthContext, uploadId: string): Promise<void> {
   const upload = await scopedUpload(ctx, uploadId);
+  if (upload.status === 'applied' && closedMonth(upload)) await freezeIfClosed(upload.monthId);
   await db.update(misUploads).set({ status: 'discarded' }).where(eq(misUploads.id, upload.id));
 }
 

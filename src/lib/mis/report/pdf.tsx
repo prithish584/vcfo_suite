@@ -6,7 +6,8 @@ import { Fragment, type ComponentType, type ReactNode } from 'react';
 import { Circle, Document, Font, G, Image, Line, Link, Page, Path, Polygon, Rect, StyleSheet, Svg, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { niceTicks, profitLine } from '@/components/charts/chart-math';
 import { exact, hours, monthLabel, monthLong, pct } from '../format';
-import type { MisSnapshot } from '../model';
+import { lateEntriesNote, lateEntriesTitle, reportStatusLabel } from '../close';
+import { sbcLook, type MisLateEntries, type MisSnapshot } from '../model';
 import { padToTotals, sectionModel, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
 import { orgPnl, type ChartItem } from '../sections';
 import { DEFAULT_VIEWS, SECTION_KEYS, VIEW_OPTIONS, visibleViewOptions, type MisCharts, type MisSectionKey, type MisViews } from '../views';
@@ -86,7 +87,7 @@ const INNER = PAGE_W - PAD_X * 2;
 const COL_W = [Math.floor((INNER - GAP * 2) * 0.31), Math.floor((INNER - GAP * 2) * 0.31), Math.floor((INNER - GAP * 2) * 0.38)];
 /** The branded trial look (dashboardStyle 'sbc', owner, 3 Dec 2026: the demo books) gives the three columns one width. */
 const EQUAL_W = Array.from({ length: 3 }, () => Math.floor((INNER - GAP * 2) / 3));
-const colWidths = (snap: MisSnapshot) => (snap.dashboardStyle === 'sbc' ? EQUAL_W : COL_W);
+const colWidths = (snap: MisSnapshot) => (sbcLook(snap) ? EQUAL_W : COL_W);
 const CHART_H = 138;
 /** Body rows a page-1 table keeps before the rest are added up as "Others". */
 const MAX_ROWS = 8;
@@ -146,7 +147,7 @@ const C = {
  * a light tile. Text stays full-strength navy and ink; the charts keep their colours. Passed as a
  * prop: React context cannot be used here, because Next.js loads this module as server code.
  */
-const calmOf = (snap: MisSnapshot) => snap.dashboardStyle === 'sbc';
+const calmOf = (snap: MisSnapshot) => sbcLook(snap);
 const HEAD_GREY = '#E9EEF5';
 const K = {
   band: { backgroundColor: C.white, borderBottom: `0.8pt solid ${C.line}` },
@@ -175,7 +176,7 @@ const tone = (n: number, palette?: readonly string[]) => hexOf(palette ? palette
 type PdfModel = SectionModel & { tight?: boolean; palette?: readonly string[] };
 
 function pdfModel(snap: MisSnapshot, section: MisSectionKey, view: string, chosen?: MisCharts[MisSectionKey] | null): PdfModel {
-  if (snap.dashboardStyle !== 'sbc') return sectionModel(snap, section, view, chosen);
+  if (!sbcLook(snap)) return sectionModel(snap, section, view, chosen);
   const m: PdfModel = { ...sectionModel(snap, section, view, 'donut'), tight: true, palette: SBC_SERIES };
   if (m.empty || m.chart.kind !== 'pair') return m;
   const p = snap.ytd?.pnl ?? orgPnl(snap.statement);
@@ -1028,7 +1029,7 @@ export function sectionPagePlan(snap: MisSnapshot, section: MisSectionKey, chart
   const height = cellHeight(last);
   const chartH = sectionChartH(last);
   // The trial look (demo books) stacks a section of two views one above the other at full width (owner, 3 Dec 2026), instead of two cells side by side over an empty row.
-  const stacked = models.length <= 2 && snap.dashboardStyle === 'sbc';
+  const stacked = models.length <= 2 && sbcLook(snap);
   const cellW = stacked ? CELL_W * 2 + GAP : CELL_W;
   const width = cellW - CELL_EDGE;
   const plans = stacked
@@ -1092,6 +1093,69 @@ export function summaryPlan(snap: MisSnapshot, views: MisViews, charts: Partial<
   return { models, plans };
 }
 
+/**
+ * "Late entries for <month>" (owner, 7 Dec 2026): last month's changes made after its close, on a
+ * page of their own after the sections. One row per item: what it was in the closed report, what
+ * it is now and the change, then the net effect on EBITDA and PAT (AS 5: prior-period items are
+ * shown separately, with their nature and amount).
+ */
+const L = StyleSheet.create({
+  wrap: { backgroundColor: C.white, border: `0.8pt solid ${C.line}`, borderRadius: 5, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', borderBottom: `0.4pt solid ${C.line}`, minHeight: 14, fontSize: 7.4 },
+  head: { backgroundColor: HEAD_GREY, color: C.navy, fontWeight: 700 },
+  total: { fontWeight: 700, borderTop: `0.9pt solid ${C.navy}`, borderBottom: 0 },
+  item: { flex: 3, paddingHorizontal: 6 },
+  group: { flex: 1.6, paddingHorizontal: 6, color: C.muted },
+  num: { flex: 1.4, paddingHorizontal: 6, textAlign: 'right' },
+  note: { fontSize: 6.8, color: C.muted, marginTop: 6 },
+});
+
+function LateEntriesPage({ late, money }: { late: MisLateEntries; money: Money }) {
+  const signed = (n: number) => `${n > 0 ? '+' : ''}${money(n)}`;
+  return (
+    <Page size="A4" orientation="landscape" style={s.page}>
+      <View style={[s.band, K.band, { borderRadius: 4, marginBottom: 8 }]}>
+        <Text style={[s.bandTitle, K.bandTitle, { paddingVertical: 6 }]}>{lateEntriesTitle(late.month)}</Text>
+        <Text style={[s.secSub, { color: C.navy }]}>{`${late.items.length} ${late.items.length === 1 ? 'change' : 'changes'} after the close`}</Text>
+      </View>
+      <View style={L.wrap}>
+        <View style={[L.row, L.head]}>
+          <Text style={L.item}>Item</Text>
+          <Text style={L.group}>Head</Text>
+          <Text style={L.num}>In the closed report</Text>
+          <Text style={L.num}>Now</Text>
+          <Text style={L.num}>Change</Text>
+        </View>
+        {late.items.map((i) => (
+          <View key={i.key} style={L.row} wrap={false}>
+            <Text style={L.item}>{pdfText(i.label)}</Text>
+            <Text style={L.group}>{i.group}</Text>
+            <Text style={L.num}>{money(i.before)}</Text>
+            <Text style={L.num}>{money(i.after)}</Text>
+            <Text style={[L.num, i.change < 0 ? s.neg : {}]}>{signed(i.change)}</Text>
+          </View>
+        ))}
+        <View style={[L.row, L.total]} wrap={false}>
+          <Text style={L.item}>Net effect on EBITDA</Text>
+          <Text style={L.group} />
+          <Text style={L.num} />
+          <Text style={L.num} />
+          <Text style={[L.num, late.ebitda < 0 ? s.neg : {}]}>{signed(late.ebitda)}</Text>
+        </View>
+        <View style={[L.row, { fontWeight: 700, borderBottom: 0 }]} wrap={false}>
+          <Text style={L.item}>Net effect on PAT</Text>
+          <Text style={L.group} />
+          <Text style={L.num} />
+          <Text style={L.num} />
+          <Text style={[L.num, late.pat < 0 ? s.neg : {}]}>{signed(late.pat)}</Text>
+        </View>
+      </View>
+      <Text style={L.note}>{lateEntriesNote(late)}</Text>
+      <Footer last />
+    </Page>
+  );
+}
+
 function MisPdf({ snap, views, charts, versionSeq }: { snap: MisSnapshot; views: MisViews; charts: Partial<MisCharts>; versionSeq: number | null }) {
   const calm = calmOf(snap);
   const money: Money = exact;
@@ -1101,6 +1165,7 @@ function MisPdf({ snap, views, charts, versionSeq }: { snap: MisSnapshot; views:
   const every = SECTION_KEYS.flatMap((k) => visibleViewOptions(k, snap.hiddenViews).map((o) => pdfModel(snap, k, o.key, charts[k])));
   const method = methodNotes(every, ytdText);
   const title = `${snap.orgName} · Monthly MIS · ${monthLong(snap.month)}`;
+  const late = snap.lateEntries?.items.length ? snap.lateEntries : null;
   return (
     <Document title={title} author="SBC · VCFO Suite" creator="VCFO Suite" producer="VCFO Suite">
       <Page size="A4" orientation="landscape" style={s.page}>
@@ -1126,6 +1191,7 @@ function MisPdf({ snap, views, charts, versionSeq }: { snap: MisSnapshot; views:
             <View>
               <Text style={s.month}>{monthLong(snap.month)}</Text>
               <Text style={s.periodLine}>{`Period: ${periodRange(snap.month)}${versionSeq ? ` · Version v${versionSeq}` : ''}`}</Text>
+              {snap.report ? <Text style={[s.periodLine, { fontWeight: 700, color: snap.report.state === 'closed' ? C.navy : C.orange }]}>{reportStatusLabel(snap.month, snap.report)}</Text> : null}
               <Text style={s.periodLine}>{`${ytd ? `YTD: ${periodRange(ytd.from, ytd.to)}  |  ` : ''}Currency: INR (₹)`}</Text>
               {ytdText ? <Text style={[s.periodLine, { color: ytd ? C.danger : C.muted }]}>{ytdText}</Text> : null}
             </View>
@@ -1159,8 +1225,9 @@ function MisPdf({ snap, views, charts, versionSeq }: { snap: MisSnapshot; views:
         <Footer last={false} />
       </Page>
       {SECTION_KEYS.map((key, i) => (
-        <SectionPage key={key} snap={snap} section={key} charts={charts} money={money} last={i === SECTION_KEYS.length - 1} method={method} />
+        <SectionPage key={key} snap={snap} section={key} charts={charts} money={money} last={i === SECTION_KEYS.length - 1 && !late} method={method} />
       ))}
+      {late ? <LateEntriesPage late={late} money={money} /> : null}
     </Document>
   );
 }

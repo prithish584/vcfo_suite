@@ -28,6 +28,7 @@ export const NOTIFICATION_KIND_LABEL: Record<NotificationKind, string> = {
   'compliance.task': 'Task',
   'board.meeting': 'Meeting',
   'budget.update': 'Budget',
+  'mis.late_entries': 'MIS',
   'watch.update': 'Update',
   'watch.alert': 'Source',
   'team.assigned': 'Assigned',

@@ -43,7 +43,6 @@ const NEGATED = new Set(['revenue', 'other_income']);
 
 export function computeStatement(input: StatementInput): Statement {
   const headById = new Map(input.heads.map((h) => [h.id, h]));
-  const lineById = new Map(input.serviceLines.map((l) => [l.id, l]));
   const amountByHead = new Map<string, number>();
   const closingByHead = new Map<string, number>();
   const unmapped: Statement['unmapped'] = [];
@@ -72,6 +71,17 @@ export function computeStatement(input: StatementInput): Statement {
       };
     });
 
+  return statementFromHeads(heads, input.serviceLines, input.ohAllocation, unmapped);
+}
+
+/**
+ * The statement from the report heads' totals alone (the second half of `computeStatement`). The
+ * month close (`src/lib/mis/close.ts`) uses it to rebuild a closed month after an approved late
+ * entry changes some heads, without the trial balance behind them.
+ */
+export function statementFromHeads(heads: HeadTotal[], serviceLines: ServiceLine[], ohAllocation: OhAllocation, unmapped: Statement['unmapped'] = []): Statement {
+  const input = { serviceLines, ohAllocation };
+  const lineById = new Map(serviceLines.map((l) => [l.id, l]));
   const sumType = (type: string, pred: (h: HeadTotal) => boolean = () => true) =>
     heads.filter((h) => h.type === type && pred(h)).reduce((s, h) => s + h.amount, 0);
   const onPool = (h: HeadTotal) => {

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const guard = vi.fn();
 vi.mock('@/auth/guards', () => ({ requireAnyRole: () => guard() }));
-const repo = { getVersion: vi.fn(), getDraftMonth: vi.fn() };
+const repo = { resolveReport: vi.fn(), getDraftMonth: vi.fn() };
 vi.mock('@/db/repositories/mis', async () => {
   const { MisError } = await vi.importActual<typeof import('@/db/repositories/mis/shared')>('@/db/repositories/mis/shared');
   return { ...repo, MisError };
@@ -17,6 +17,16 @@ const workbook = vi.fn(async () => new Uint8Array([80, 75]));
 vi.mock('@/lib/mis/report/workbook', () => ({ misReportWorkbook: workbook, reportFileName: () => 'MIS Report Acme Nov-26.xlsx' }));
 
 const route = await import('../../app/api/mis/books/[id]/export/route');
+
+describe('a month under the close', () => {
+  it('asks for the month report by month, with no version', async () => {
+    repo.resolveReport.mockResolvedValue({ versionId: null, seq: null, snapshot });
+    const res = await route.GET(new Request('http://x/api/mis/books/b1/export?kind=pdf&month=2026-12'), params);
+    expect(res.status).toBe(200);
+    expect(repo.resolveReport).toHaveBeenCalledWith(ctx, 'b1', { versionId: null, month: '2026-12' });
+    expect(pdf).toHaveBeenCalledWith(snapshot, expect.objectContaining({ versionSeq: null }));
+  });
+});
 const ctx = { userId: 'u1', role: 'manager', email: 'x', name: 'X' };
 const snapshot = { orgName: 'Acme', month: '2026-11', serviceLines: [] };
 const params = { params: Promise.resolve({ id: 'b1' }) };
@@ -24,7 +34,7 @@ const params = { params: Promise.resolve({ id: 'b1' }) };
 beforeEach(() => {
   vi.clearAllMocks();
   guard.mockResolvedValue({ ok: true, ctx });
-  repo.getVersion.mockResolvedValue({ id: 'v1', bookId: 'b1', seq: 3, snapshot });
+  repo.resolveReport.mockResolvedValue({ versionId: 'v1', seq: 3, snapshot });
   repo.getDraftMonth.mockResolvedValue({ manages: false, splits: null, snapshot });
 });
 
@@ -51,7 +61,8 @@ describe('GET /api/mis/books/:id/export', () => {
   });
 
   it('a version of another book is 404', async () => {
-    repo.getVersion.mockResolvedValue({ id: 'v1', bookId: 'other', seq: 1, snapshot });
+    const { MisError } = await import('@/db/repositories/mis/shared');
+    repo.resolveReport.mockRejectedValue(new MisError(404, 'not_found'));
     const res = await route.GET(new Request('http://x/api/mis/books/b1/export?kind=pdf&version=v1'), params);
     expect(res.status).toBe(404);
     expect(pdf).not.toHaveBeenCalled();

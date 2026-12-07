@@ -47,19 +47,24 @@ export interface ExportDialogProps {
   saving: boolean;
   onDownload: (format: ExportFormat, query: string) => void;
   onSave: (format: ExportFormat, query: string, note: string) => void;
+  /**
+   * A month under the close (owner, 7 Dec 2026): the files draw the month report, with no version
+   * to save, so the panel offers one Download. The line says where the month stands.
+   */
+  report?: { status: string } | null;
 }
 
 /**
  * Rendered only while open (PublishBar mounts it on "Export"), so every opening starts again from
  * the dashboard's current choices.
  */
-export function ExportDialog({ onOpenChange, monthName, initialViews, initialCharts, latestSeq, next, why, saving, onDownload, onSave }: ExportDialogProps) {
+export function ExportDialog({ onOpenChange, monthName, initialViews, initialCharts, latestSeq, next, why, saving, onDownload, onSave, report = null }: ExportDialogProps) {
   const [views, setViews] = useState<MisViews>(initialViews);
   const [charts, setCharts] = useState<MisCharts>(() => fullCharts(initialViews, initialCharts));
   const [format, setFormat] = useState<ExportFormat>('pdf');
   const [note, setNote] = useState('');
-  const canPublish = !why;
-  const hasLatest = latestSeq !== undefined;
+  const canPublish = !why && !report;
+  const hasLatest = latestSeq !== undefined && !report;
   const query = exportQuery(views, charts);
 
   const changeView = <K extends MisSectionKey>(section: K, view: MisViews[K]) => {
@@ -74,7 +79,9 @@ export function ExportDialog({ onOpenChange, monthName, initialViews, initialCha
       onOpenChange={onOpenChange}
       title={`Export ${monthName}`}
       sub={
-        canPublish
+        report
+          ? report.status
+          : canPublish
           ? `Save as v${next} freezes this month and downloads it.${hasLatest ? ` Download v${latestSeq} gives the latest version as it is.` : ''}`
           : hasLatest
             ? `Downloads v${latestSeq}, the latest published version.`
@@ -82,6 +89,7 @@ export function ExportDialog({ onOpenChange, monthName, initialViews, initialCha
       }
       footer={
         <>
+          {report ? <Button onClick={() => onDownload(format, query)}>Download</Button> : null}
           {hasLatest ? (
             <Button variant={canPublish ? 'secondary' : 'default'} onClick={() => onDownload(format, query)} disabled={saving}>
               {`Download v${latestSeq}`}
@@ -119,7 +127,7 @@ export function ExportDialog({ onOpenChange, monthName, initialViews, initialCha
             ))}
           </RadioGroup>
         </div>
-        {canPublish ? (
+        {report ? null : canPublish ? (
           <label className="flex flex-col gap-1 text-[13px] font-medium text-ink">
             What changed (optional)
             <input value={note} onChange={(e) => setNote(e.target.value)} className="h-control-md rounded-md border-1.5 border-line-strong bg-surface-raised px-2.5 text-[14px]" />

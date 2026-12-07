@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getDraftMonth, getVersion } from '@/db/repositories/mis';
+import { getDraftMonth, resolveReport } from '@/db/repositories/mis';
 import { monthLabel } from '@/lib/mis/format';
 import { misReportPdf, reportPdfFileName } from '@/lib/mis/report/pdf';
 import { misReportWorkbook, reportFileName } from '@/lib/mis/report/workbook';
@@ -22,8 +22,8 @@ function attachment(bytes: Uint8Array, fileName: string, type: string) {
 const xlsx = (bytes: Uint8Array, fileName: string) => attachment(bytes, fileName, XLSX_TYPE);
 
 /**
- * GET /api/mis/books/:id/export?kind=report&version=<id>&views=<views> — the Excel report of a
- * published version (`src/lib/mis/report/workbook.ts`). The book's manager or an admin also gets
+ * GET /api/mis/books/:id/export?kind=report&version=<id>|month=<YYYY-MM>&views=<views> — the Excel report of a
+ * published version, or of the month report for a month under the close (`resolveReport`) (`src/lib/mis/report/workbook.ts`). The book's manager or an admin also gets
  * the Salary detail sheet; anyone else who can read the book gets the report without it.
  * `kind=pack` is the old name.
  * GET /api/mis/books/:id/export?kind=pdf&version=<id>&views=<views> — the same version as a PDF
@@ -49,15 +49,15 @@ export async function GET(request: Request, context: RouteContext) {
       const lineName = (lineId: string | null) => draft.snapshot.serviceLines.find((l) => l.id === lineId)?.code ?? '–';
       return xlsx(await salariesWorkbook(draft.splits, lineName, m), `Salaries ${draft.snapshot.orgName} ${monthLabel(m)}.xlsx`);
     }
-    const version = await getVersion(guard.ctx, q.get('version') ?? '');
-    if (version.bookId !== id) return NextResponse.json({ error: 'not_found' }, { status: 404 });
+    // A month under the close draws its month report (src/lib/mis/close.ts); an earlier month its version.
+    const report = await resolveReport(guard.ctx, id, { versionId: q.get('version'), month: q.get('month') });
     const views = parseViews(q.get('views'));
     const charts = parseCharts(q.get('charts'));
-    const snapshot = version.snapshot;
+    const snapshot = report.snapshot;
     if (q.get('kind') === 'pdf') {
-      return attachment(await misReportPdf(snapshot, { views, charts, versionSeq: version.seq }), reportPdfFileName(snapshot), 'application/pdf');
+      return attachment(await misReportPdf(snapshot, { views, charts, versionSeq: report.seq }), reportPdfFileName(snapshot), 'application/pdf');
     }
-    const draft = await getDraftMonth(guard.ctx, id, version.snapshot.month);
+    const draft = await getDraftMonth(guard.ctx, id, snapshot.month);
     const lineName = (lineId: string | null) => draft.snapshot.serviceLines.find((l) => l.id === lineId)?.name ?? '–';
     const splits = draft.manages ? draft.splits : null;
     return xlsx(await misReportWorkbook(snapshot, { splits, lineName, views, charts }), reportFileName(snapshot));

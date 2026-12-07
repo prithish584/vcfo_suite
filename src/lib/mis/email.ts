@@ -2,7 +2,8 @@ import { emailButton, emailColor, emailHeading, emailMuted, emailParagraph, esca
 import { SPECTRUM_EMAIL_BORDER, SPECTRUM_EMAIL_FONTS, SPECTRUM_EMAIL_RADIUS } from '@/lib/email/spectrum-email-tokens';
 import { siteUrl } from '@/lib/site-url';
 import { exact, misEmailSubject, monthLong, pct } from './format';
-import type { MisSnapshot } from './model';
+import { lateEntriesNote, lateEntriesTitle, reportStatusLabel } from './close';
+import type { MisLateEntries, MisSnapshot } from './model';
 import { exportQuery, type MisCharts, type MisViews } from './views';
 
 export { misEmailSubject };
@@ -129,6 +130,22 @@ function buttons(links: MisEmailLinks): string {
   return `<div style="margin:20px 0 0;">${emailButton('Open the full MIS', links.page, { size: 'lg', margin: '0 8px 8px 0' })}${emailButton('PDF', links.pdf, { variant: 'secondary', size: 'lg', margin: '0 8px 8px 0' })}${emailButton('Excel', links.excel, { variant: 'secondary', size: 'lg', margin: '0 0 8px 0' })}</div>`;
 }
 
+/** At most this many late entries are listed in the email; the files carry all of them. */
+export const MIS_EMAIL_MAX_LATE = 5;
+
+/** "Late entries for <month>": the biggest changes, then the net effect (owner, 7 Dec 2026). */
+function lateBlock(late: MisLateEntries | null | undefined): string {
+  if (!late?.items.length) return '';
+  const shown = [...late.items].sort((a, b) => Math.abs(b.change) - Math.abs(a.change)).slice(0, MIS_EMAIL_MAX_LATE);
+  const signed = (n: number) => `${n > 0 ? '+' : ''}${exact(n)}`;
+  const cell = (text: string, opts: { right?: boolean; bold?: boolean; bad?: boolean } = {}) =>
+    `<td style="padding:6px 0;border-bottom:${HAIRLINE} solid ${emailColor('line')};font-family:${SANS};font-size:14px;line-height:20px;${opts.right ? 'text-align:right;white-space:nowrap;' : ''}${opts.bold ? 'font-weight:700;' : ''}color:${emailColor(opts.bad ? 'danger' : 'ink')};">${escapeHtml(text)}</td>`;
+  const rows = shown.map((i) => `<tr>${cell(`${i.label} · ${i.group}`)}${cell(signed(i.change), { right: true, bad: i.change < 0 })}</tr>`).join('');
+  const net = `<tr>${cell('Net effect on EBITDA', { bold: true })}${cell(signed(late.ebitda), { right: true, bold: true, bad: late.ebitda < 0 })}</tr>`;
+  const more = late.items.length - shown.length;
+  return `${emailHeading(lateEntriesTitle(late.month))}${table('width="100%" style="width:100%;border-collapse:collapse;"')}${rows}${net}</table>${emailMuted(escapeHtml(`${more ? `${more} more in the files. ` : ''}${lateEntriesNote(late)}`))}`;
+}
+
 /** On a phone the tiles stand one under the other, full width. */
 const HEAD_CSS = '@media screen and (max-width:520px){.mis-tile{display:block !important;width:100% !important;padding:0 0 8px 0 !important;}}';
 
@@ -141,6 +158,7 @@ export function buildMisEmail(s: MisSnapshot, opts: MisEmailInput = {}): BuiltMi
   const shown = decide.slice(0, MIS_EMAIL_MAX_DECISIONS);
   const more = decide.length - shown.length;
   const links = opts.links ?? null;
+  const status = reportStatusLabel(s.month, s.report);
   const footer = `Sent by the MIS team via VCFO Suite. Figures are exact and match the ${opts.attached === false ? 'PDF and Excel downloads' : 'attached files'}.`;
 
   const messageHtml = message
@@ -152,8 +170,10 @@ export function buildMisEmail(s: MisSnapshot, opts: MisEmailInput = {}): BuiltMi
   const bodyHtml = [
     `<p class="sp-muted" style="margin:0 0 14px;font-family:${SANS};font-size:15px;line-height:23px;color:${emailColor('ink-muted')};">${escapeHtml(headline)}</p>`,
     messageHtml,
+    status ? `<p style="margin:0 0 6px;">${emailMuted(escapeHtml(status))}</p>` : '',
     tiles(s),
     decisions(shown, more),
+    lateBlock(s.lateEntries),
     links ? buttons(links) : '',
   ].join('\n');
 
@@ -162,6 +182,8 @@ export function buildMisEmail(s: MisSnapshot, opts: MisEmailInput = {}): BuiltMi
   const text: string[] = [title, '', headline, ''];
   if (message) text.push(message, '');
   text.push(...misEmailTiles(s).map((t) => `${t.label}: ${t.text}`), '');
+  if (status) text.splice(3, 0, status, '');
+  if (s.lateEntries?.items.length) text.push(lateEntriesTitle(s.lateEntries.month).toUpperCase(), ...s.lateEntries.items.map((i) => `- ${i.label} (${i.group}): ${i.change > 0 ? '+' : ''}${exact(i.change)}`), `Net effect on EBITDA: ${exact(s.lateEntries.ebitda)}`, '');
   if (shown.length) text.push('NEEDS YOUR DECISION', ...shown.map((n) => `- ${n.text}`), ...(more ? [moreLine(more)] : []), '');
   if (links) text.push(`Open the full MIS: ${links.page}`, `PDF: ${links.pdf}`, `Excel: ${links.excel}`, '');
   text.push(footer);
