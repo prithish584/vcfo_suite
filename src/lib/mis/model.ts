@@ -254,7 +254,54 @@ export type MisSnapshot = {
   hiddenViews?: MisSettings['hiddenViews'];
   /** The book's dashboard look when this month was put together (MisSettings.dashboardStyle). */
   dashboardStyle?: MisSettings['dashboardStyle'];
+  /**
+   * Where the month stands under the month close (owner, 7 Dec 2026, `src/lib/mis/close.ts`): a
+   * draft while the month runs, open until the 5th of the next month, then closed. Set only on the
+   * report the exports draw; absent on versions and on months before the rule.
+   */
+  report?: MisReportStatus;
+  /** Last month's changes made after its close, shown as "Late entries for <month>" in the exports. */
+  lateEntries?: MisLateEntries | null;
 };
+
+/** Pure-data twins of `src/lib/mis/close.ts`, kept here so the snapshot type has no imports. */
+export type MisReportState = 'draft' | 'open' | 'closed';
+export type MisReportStatus = {
+  state: MisReportState;
+  /** ISO time of the close: 11:59 pm IST on the 5th of the next month. */
+  closesAt: string;
+  /** Late entries of this month that an admin approved into its report. */
+  approved: number;
+};
+export type LateItemKind = 'head' | 'client_revenue' | 'client_cost';
+export type LateItem = {
+  /** `head:<headId>`, `client_revenue:<party key>` or `client_cost:<party key>`. */
+  key: string;
+  kind: LateItemKind;
+  label: string;
+  /** "Overhead", "Client revenue" …, for grouping. */
+  group: string;
+  /** The amount in the closed report, and now. */
+  before: number;
+  after: number;
+  change: number;
+  /** For a head: what `statementFromHeads` needs to place it. */
+  head?: { type: HeadType; serviceLineId: string | null };
+};
+export type MisLateEntries = {
+  /** YYYY-MM of the month the entries belong to. */
+  month: string;
+  closedAt: string;
+  items: LateItem[];
+  /** Net effect on that month's EBITDA and PAT, had they been in. */
+  ebitda: number;
+  pat: number;
+};
+
+/** True for the branded SBC look, which every book uses unless it chose the standard one (owner, 7 Dec 2026). */
+export function sbcLook(s: { dashboardStyle?: MisSettings['dashboardStyle'] } | null | undefined): boolean {
+  return s?.dashboardStyle !== 'standard';
+}
 
 /** The organisation's P&L headlines (src/lib/mis/sections.ts, `orgPnl`). */
 export type OrgPnl = { revenue: number; direct: number; overheads: number; ebitda: number; otherIncome: number; depInt: number; tax: number; pat: number };
@@ -305,8 +352,11 @@ export type MisSettings = {
    * trial changes are tried on the demo books first), e.g. `{ org: ['contribution'] }`.
    */
   hiddenViews?: Partial<Record<'org' | 'clients' | 'lines', string[]>>;
-  /** The dashboard's look: 'sbc' is the branded trial style (owner, 3 Dec 2026, demo books only); absent = the standard look. */
-  dashboardStyle?: 'sbc';
+  /**
+   * The dashboard's look. The branded SBC style was tried on the demo books (3 Dec 2026) and is every
+   * book's look from 7 Dec 2026 (owner), so absent = 'sbc'; 'standard' keeps the older look.
+   */
+  dashboardStyle?: 'sbc' | 'standard';
 };
 
 export type EmailRecipient = { email: string; name?: string };

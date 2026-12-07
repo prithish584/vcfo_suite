@@ -1,6 +1,7 @@
 'use client';
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { reportStatusLabel } from '@/lib/mis/close';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useDraftMonth } from '@/hooks/use-mis';
@@ -50,16 +51,18 @@ export function MisViewPage() {
   };
   const versionId = draft.data.publishedVersionId;
   const query = exportQuery({ ...DEFAULT_VIEWS, ...views, [section]: view } as MisViews, charts);
-  const href = (kind: 'pdf' | 'report') => `/api/mis/books/${bookId}/export?kind=${kind}&version=${versionId}&${query}`;
+  // A month under the close downloads its month report (owner, 7 Dec 2026); an earlier month its version.
+  const close = draft.data.close;
+  const href = (kind: 'pdf' | 'report') => `/api/mis/books/${bookId}/export?kind=${kind}&${close ? `month=${month}` : `version=${versionId}`}&${query}`;
 
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6 print:p-0">
       <MisHeader orgName={snap.orgName} month={snap.month} ytd={snap.ytd}>
         <div className="flex w-full flex-wrap items-center gap-2 print:hidden">
           <span className="text-[13px] text-ink-muted">
-            {draft.data.publishedVersionId ? 'Published' : 'Draft'} · {monthLabel(snap.month)}
+            {close ? (reportStatusLabel(snap.month, { state: close.state, closesAt: close.closesAt, approved: 0 }) ?? 'Draft') : draft.data.publishedVersionId ? 'Published' : 'Draft'} · {monthLabel(snap.month)}
           </span>
-          {versionId ? (
+          {versionId || close ? (
             <>
               <Button asChild variant="quiet" size="sm">
                 <a href={href('pdf')}>PDF</a>

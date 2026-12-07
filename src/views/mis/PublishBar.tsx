@@ -9,7 +9,9 @@ import { useMisViews } from '@/hooks/use-mis-views';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import { ExportDialog, type ExportFormat } from './ExportDialog';
 import { monthLabel } from './format';
+import { MonthCloseChip } from './late/LateEntriesDialog';
 import { SendDialog } from './send/SendDialog';
+import { reportStatusLabel } from '@/lib/mis/close';
 
 /**
  * The page header's status and Export button (wireframe 1): Draft or Published vN, and "Export".
@@ -27,9 +29,13 @@ const DOWNLOADING: Record<ExportFormat, string> = {
   both: 'The PDF and the Excel report are downloading.',
 };
 
-/** The export route's address for one file of a version. */
-function exportHref(bookId: string, versionId: string, kind: 'pdf' | 'report', query: string): string {
-  return `/api/mis/books/${bookId}/export?kind=${kind}&version=${versionId}&${query}`;
+/** What the files are made from: a published version, or the month report of a month under the close. */
+type Source = { versionId: string } | { month: string };
+
+/** The export route's address for one file. */
+function exportHref(bookId: string, source: Source, kind: 'pdf' | 'report', query: string): string {
+  const from = 'versionId' in source ? `version=${source.versionId}` : `month=${source.month}`;
+  return `/api/mis/books/${bookId}/export?kind=${kind}&${from}&${query}`;
 }
 
 /**
@@ -37,10 +43,10 @@ function exportHref(bookId: string, versionId: string, kind: 'pdf' | 'report', q
  * Plain link clicks would navigate the page, and a second click within a moment cancels the first,
  * so "both" lost the PDF; fetching also lets a failure show as a message, not as a page of JSON.
  */
-async function downloadVersion(bookId: string, versionId: string, format: ExportFormat, query: string): Promise<void> {
+async function downloadVersion(bookId: string, source: Source, format: ExportFormat, query: string): Promise<void> {
   const kinds: Array<'pdf' | 'report'> = format === 'both' ? ['pdf', 'report'] : [format === 'pdf' ? 'pdf' : 'report'];
   for (const kind of kinds) {
-    const res = await fetch(exportHref(bookId, versionId, kind, query));
+    const res = await fetch(exportHref(bookId, source, kind, query));
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       throw new Error(`The ${kind === 'pdf' ? 'PDF' : 'Excel report'} could not be made (${body.error ?? res.status}).`);
@@ -65,7 +71,7 @@ export function PublishBar({ bookId, month }: { bookId: string; month: string })
   const next = latest ? latest.seq + 1 : 1;
   const downloadLatest = (format: ExportFormat, query: string) => {
     if (!latest) return;
-    downloadVersion(bookId, latest.id, format, query).catch((e: Error) => toastError('Download failed', e.message));
+    downloadVersion(bookId, { versionId: latest.id }, format, query).catch((e: Error) => toastError('Download failed', e.message));
     toastSuccess(`Downloading ${monthLabel(month)} v${latest.seq}`, DOWNLOADING[format]);
     setExporting(false);
   };
@@ -74,12 +80,40 @@ export function PublishBar({ bookId, month }: { bookId: string; month: string })
       onSuccess: (v) => {
         setExporting(false);
         toastSuccess(`Exported ${monthLabel(month)} v${v.seq}`, DOWNLOADING[format]);
-        downloadVersion(bookId, v.id, format, query).catch((e: Error) => toastError('Download failed', e.message));
+        downloadVersion(bookId, { versionId: v.id }, format, query).catch((e: Error) => toastError('Download failed', e.message));
       },
       onError: (e) => toastError('Could not export', e.message),
     });
   };
   const nothingToExport = !latest && !canPublish;
+
+  // A month under the close (owner, 7 Dec 2026): Export and Send draw the month as the close says,
+  // with no Update; anyone who can read the book exports, the manager sends.
+  if (d.close) {
+    const status = reportStatusLabel(month, { state: d.close.state, closesAt: d.close.closesAt, approved: 0 }) ?? '';
+    const downloadReport = (format: ExportFormat, query: string) => {
+      downloadVersion(bookId, { month }, format, query).catch((e: Error) => toastError('Download failed', e.message));
+      toastSuccess(`Downloading ${monthLabel(month)}`, DOWNLOADING[format]);
+      setExporting(false);
+    };
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <MonthCloseChip bookId={bookId} month={month} close={d.close} />
+        <Button size="sm" onClick={() => setExporting(true)}>
+          Export
+        </Button>
+        {d.manages ? (
+          <Button size="sm" variant="secondary" onClick={() => setSending(true)}>
+            Send email
+          </Button>
+        ) : null}
+        <SendDialog bookId={bookId} month={month} report open={sending} onOpenChange={setSending} />
+        {exporting ? (
+          <ExportDialog onOpenChange={setExporting} monthName={monthLabel(month)} initialViews={views} initialCharts={charts} next={1} why={null} saving={false} onDownload={downloadReport} onSave={downloadReport} report={{ status }} />
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-2">

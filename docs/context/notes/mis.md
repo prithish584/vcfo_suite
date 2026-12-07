@@ -241,3 +241,19 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
   published, so a published version keeps the look it was published with.
 - The PDF passes the calm look down as a prop, not React context: Next.js loads `pdf.tsx` as server
   code, and `createContext` there breaks the build for every page.
+
+## Month close and late entries (7 Dec 2026)
+
+- `reportState` is draft / open / closed from `closesAt` (11:59 pm IST on the 5th of the next month).
+  There is no timer: `ensureClosed` freezes a month on first use after the close (opening the month or
+  the next one, applying or discarding an upload, any export). Uploads find the month from the storage
+  key so months before the rule cost no extra query.
+- `resolveReport` is the one place the exports pick a snapshot: a month under the rule always gives
+  `systemMonthReport`, even when an old link asks for a version id.
+- Late entries are `diffLate(closed + approved, live)`; a change under ₹0.50 is rounding. An approved
+  item stores its amount at the time of the request, so a later change shows again as a new late entry.
+- `applyLate` rebuilds the statement from head totals (`statementFromHeads`), reads the overhead split
+  back from the closed lines, and moves the YTD by the same change.
+- View tests that read the older look set `dashboardStyle: 'standard'` on their fixture.
+- On this Windows machine about 18 view tests fail before and after this change (`localStorage` is
+  undefined under jsdom here); compare against a stash before blaming a change.

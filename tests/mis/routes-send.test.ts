@@ -5,7 +5,7 @@ const guard = vi.fn();
 vi.mock('@/auth/guards', () => ({ requireAnyRole: () => guard() }));
 const repo = {
   managedBook: vi.fn(),
-  getVersion: vi.fn(),
+  resolveReport: vi.fn(),
   recordMisSend: vi.fn(),
   getMisSendStatus: vi.fn(),
   finishMisSend: vi.fn(),
@@ -73,7 +73,7 @@ beforeEach(() => {
   afterQueue.length = 0;
   guard.mockResolvedValue({ ok: true, ctx });
   repo.managedBook.mockResolvedValue({ id: BOOK });
-  repo.getVersion.mockResolvedValue({ id: VERSION, bookId: BOOK, seq: 3, snapshot });
+  repo.resolveReport.mockResolvedValue({ versionId: VERSION, seq: 3, snapshot });
   repo.getShareLink.mockResolvedValue({ token: TOKEN });
   repo.createShareLink.mockResolvedValue({ token: 'made_token_1234567890abcd' });
   report.misReportPdf.mockResolvedValue(new Uint8Array([37, 80, 68, 70]));
@@ -156,8 +156,9 @@ describe('send route', () => {
     expect((await send.POST(post({ versionId: VERSION, to: [{ email: 'a@acme.example' }] }), params)).status).toBe(403);
     const bad = await send.POST(post({ versionId: VERSION, to: [{ email: 'not an email' }] }), params);
     expect([bad.status, (await bad.json()).error]).toEqual([400, 'bad_email']);
-    repo.getVersion.mockResolvedValueOnce({ id: VERSION, bookId: 'other', snapshot });
-    expect((await send.POST(post({ versionId: VERSION, to: [{ email: 'a@acme.example' }] }), params)).status).toBe(400);
+    repo.resolveReport.mockRejectedValueOnce(new MisError(404, 'not_found'));
+    expect((await send.POST(post({ versionId: VERSION, to: [{ email: 'a@acme.example' }] }), params)).status).toBe(404);
+    expect((await send.POST(post({ to: [{ email: 'a@acme.example' }] }), params)).status).toBe(400);
     outlook.assertOutlookReady.mockRejectedValueOnce(new Error('outlook_not_connected'));
     const unlinked = await send.POST(post({ versionId: VERSION, to: [{ email: 'a@acme.example' }] }), params);
     expect([unlinked.status, (await unlinked.json()).error]).toEqual([409, 'outlook_not_connected']);
@@ -185,8 +186,8 @@ describe('send preview route', () => {
   it('refuses an editor and another book’s version', async () => {
     repo.managedBook.mockRejectedValueOnce(new MisError(403, 'manager_only'));
     expect((await preview.POST(post({ versionId: VERSION }), params)).status).toBe(403);
-    repo.getVersion.mockResolvedValueOnce({ id: VERSION, bookId: 'other', snapshot });
-    expect((await preview.POST(post({ versionId: VERSION }), params)).status).toBe(400);
+    repo.resolveReport.mockRejectedValueOnce(new MisError(404, 'not_found'));
+    expect((await preview.POST(post({ versionId: VERSION }), params)).status).toBe(404);
   });
 });
 

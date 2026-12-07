@@ -218,6 +218,23 @@ Last updated: 2026-11-09 (GST registration (`reg-4`) rebuilt as the GST portal's
 | Receivables Send email unblocked | on `main` 23 Nov 2026, **deployed** with the security deposits section (84e515de): image `vcfo-suite:cf91c3b2` (= `:latest`), App Runner deploy SUCCEEDED 18:22 to 18:25 IST, `/login` answers 200; rollback image `vcfo-suite:rollback-f3cbcf0f`. The leaders' email was blocked on its second send of a week, because a received invoice goes to a person once and each one had to be removed by hand. The pop-up now leaves those invoices out when it opens, says how many, and lists them under "Removed from this send"; the warning is one line per invoice. The team's WhatsApp update for emails that wait for approval now says nothing is sent until someone presses Approve in Email log (WhatsApp never approves; a member with "can approve" does, in the tool). Checked in a browser on the local demo sheet with the deposits section; no email was sent. Gate: typecheck and lint clean; `src/jobs/receivables-fx-rates.test.ts` still fails (not touched), and `src/lib/ask/capabilities.test.ts` failed once under load and passes alone. No migration. |
 | Receivables security deposits section | on branch `receivables/sd-section` 23 Nov 2026 (owner's request), **not yet deployed**. The receivables update (Send email on the Sheet tab, leaders only) can carry a separate section, "Security deposits" by default: Client, Status, ETA for closure, Total SD (₹) and SD due now / post signing, with its own heading, its own orange-headed table and its own total row (sum and crore figure), after the receivables total box. The rows are typed or pasted (from Excel, Outlook or a chat) in a folding block at the bottom of the Send email pop-up (`src/views/receivables/manager/compose/DepositsSection.tsx`, state in `use-deposits-draft.ts`); the parser and amount reader are `src/lib/receivables/deposits.ts`. They are not saved on the server: they travel with the send request as `deposits`, and this browser remembers the last rows per sheet. The send route checks them (`checkDeposits` in `summary-send.ts`: title up to 80 characters, up to 50 rows, cells up to 200 characters and the due column 300, amount 0 to 1e13 or null; 400 `deposits_*`), refuses them on the Collections report (`deposits_summary_only`) and draws the section again from the checked rows (`depositsSectionHtml`, `withDepositsSection` in `summary-email.ts`). A partner's email never gets it; the leaders-only check is unchanged. Without deposits the email is byte for byte what it was. The weekly leadership digest and the Templates tab are unchanged. No migration. |
 
+## MIS month close and late entries (7 Dec 2026, uncommitted on `main`, not deployed)
+
+Owner's rule: month M may change until 11:59 pm IST on the 5th of M+1. Rules in `src/lib/mis/close.ts`;
+repository `src/db/repositories/mis/late-entries.ts`; dialog `src/views/mis/late/LateEntriesDialog.tsx`.
+
+- Starts with December 2026 (`FIRST_CLOSED_MONTH`); November and earlier keep the publish-a-version flow.
+- Exports (PDF, Excel, email, share link) need no Update: "Draft" while M runs, "Open until 5 <M+1>" to the
+  5th, then the month freezes on first use after the close (`mis_months.closed_snapshot`). The dashboard
+  always shows the live month.
+- Changes after the close are late entries (per P&L head and per client figure). They show in M+1's exports
+  as "Late entries for <M>" with the net effect on EBITDA and PAT. YTD counts them.
+- A lead ticks items and gives a reason; the firm-wide admins and the MIS team approve or reject each
+  item (bell + email). Approved items go into M's exports and leave M+1's section.
+- Every book now has the SBC dashboard look (`sbcLook`; `dashboardStyle: 'standard'` opts out).
+- Needs migration `0080_mis_month_close` (additive: two columns, one table) on RDS in both databases
+  before deploy. Verified locally with Playwright (rule moved to Oct-26 for the check, then put back).
+
 ## Ask VCFO general assistant (deployed 2 Dec 2026 as cd15084e, RDS on 0077 in both databases)
 
 PR #87 merged the unattended loop build (`loop/fix_plan.json` items 1.1 to 4.9; report `loop/TRACK-F.md`). Staff messages go to the agent first, which can plan, batch writes across many clients and use the new tools (SharePoint client folders, findClient, queryRecords, calculate, web search, Zoho MCP, Tally outstanding). Settings > Connections lists every connector with a Connect button. `ASK_AGENT_LOOP_ENABLED=true` is set on App Runner. Not done: `WEB_SEARCH_API_KEY` and the Zoho keys are not set, so web search and Zoho show as not connected; the owner's live run (fix_plan 5.1) is still to do. Snapshot `vcfo-suite-db-before-ask-general-2026-12-02`; rollback image `vcfo-suite:4d4e3efe`.

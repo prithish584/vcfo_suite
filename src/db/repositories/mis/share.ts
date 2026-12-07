@@ -5,6 +5,8 @@ import { db } from '@/db/client';
 import { misBooks, misMonths, misShareLinks, misShareViews, misVersions } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
 import type { MisSnapshot } from '@/lib/mis/model';
+import { closeRuleApplies } from '@/lib/mis/close';
+import { systemMonthReport } from './late-entries';
 import { conflict, ensureMonth, MONTH, invalid, scopedBook, UUID } from './shared';
 
 /**
@@ -56,7 +58,8 @@ export async function getShareLink(ctx: AuthContext, bookId: string, month: stri
 /** Makes the month's link (409 `not_published` until the month has a published version), revoking any earlier one. */
 export async function createShareLink(ctx: AuthContext, bookId: string, month: string): Promise<ShareLinkDto> {
   const m = await monthRow(ctx, bookId, month);
-  if (!m.publishedVersionId) throw conflict('not_published');
+  // A month under the close is shared as it stands (owner, 7 Dec 2026), so it needs no published version.
+  if (!m.publishedVersionId && !closeRuleApplies(month)) throw conflict('not_published');
   const now = new Date();
   return db.transaction(async (tx) => {
     await tx
@@ -92,14 +95,22 @@ export async function systemOpenShareLink(token: string, opts: { log?: boolean }
   const [link] = await db.select().from(misShareLinks).where(eq(misShareLinks.token, token)).limit(1);
   if (!link || !live(link)) return null;
   const [row] = await db
-    .select({ month: misMonths.month, versionId: misMonths.publishedVersionId, orgName: misBooks.orgName })
+    .select({ month: misMonths.month, versionId: misMonths.publishedVersionId, orgName: misBooks.orgName, book: misBooks })
     .from(misMonths)
     .innerJoin(misBooks, eq(misBooks.id, misMonths.bookId))
     .where(eq(misMonths.id, link.monthId))
     .limit(1);
-  if (!row?.versionId || !UUID.test(row.versionId)) return null;
-  const [v] = await db.select().from(misVersions).where(eq(misVersions.id, row.versionId)).limit(1);
-  if (!v) return null;
+  if (!row) return null;
+  const monthKey = String(row.month).slice(0, 7);
+  // A month under the close shows its month report (src/lib/mis/close.ts); an earlier one its latest version.
+  const report = closeRuleApplies(monthKey) ? await systemMonthReport(row.book, monthKey) : null;
+  let v: { snapshot: MisSnapshot; seq: number; publishedAt: Date } | null = report ? { snapshot: report, seq: 0, publishedAt: new Date() } : null;
+  if (!v) {
+    if (!row.versionId || !UUID.test(row.versionId)) return null;
+    const [found] = await db.select().from(misVersions).where(eq(misVersions.id, row.versionId)).limit(1);
+    if (!found) return null;
+    v = found;
+  }
   if (opts.log) {
     const now = new Date();
     await db
@@ -111,7 +122,7 @@ export async function systemOpenShareLink(token: string, opts: { log?: boolean }
   return {
     snapshot: v.snapshot,
     orgName: row.orgName,
-    month: String(row.month).slice(0, 7),
+    month: monthKey,
     seq: v.seq,
     publishedAt: v.publishedAt.toISOString(),
     expiresAt: link.expiresAt ? link.expiresAt.toISOString() : null,

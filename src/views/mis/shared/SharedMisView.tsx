@@ -2,7 +2,8 @@
 
 import { useMisViews } from '@/hooks/use-mis-views';
 import { exact, hours, monthLabel, monthLong, pct } from '@/lib/mis/format';
-import type { MisSnapshot } from '@/lib/mis/model';
+import { lateEntriesNote, lateEntriesTitle, reportStatusLabel } from '@/lib/mis/close';
+import type { MisLateEntries, MisSnapshot } from '@/lib/mis/model';
 import { hexOf, REPORT } from '@/lib/mis/report/brand';
 import { sectionModel, ytdNote, type SectionModel, type TableCell } from '@/lib/mis/section-views';
 import { chartKindsFor, exportQuery, SECTION_KEYS, type MisChartKind, type MisSectionKey, type MisViews } from '@/lib/mis/views';
@@ -228,6 +229,64 @@ function Section<K extends MisSectionKey>({
   );
 }
 
+/** "Late entries for <month>": last month's changes after its close, as in the PDF's last page. */
+function LateEntries({ late }: { late: MisLateEntries }) {
+  const signed = (n: number) => `${n > 0 ? '+' : ''}${exact(n)}`;
+  const th = 'px-3 py-1.5 text-left text-[12px] font-bold';
+  const td = 'px-3 py-1.5 text-[13px]';
+  return (
+    <section className="overflow-hidden rounded-md bg-white" style={{ border: `1px solid ${C.line}` }}>
+      <h2 className="px-3 py-2 text-[14px] font-bold" style={{ color: C.navy, borderBottom: `2px solid ${C.orange}` }}>
+        {lateEntriesTitle(late.month)}
+      </h2>
+      <table className="w-full border-collapse">
+        <thead style={{ background: '#E9EEF5', color: C.navy }}>
+          <tr>
+            <th className={th}>Item</th>
+            <th className={th}>Head</th>
+            <th className={`${th} text-right`}>In the closed report</th>
+            <th className={`${th} text-right`}>Now</th>
+            <th className={`${th} text-right`}>Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          {late.items.map((i) => (
+            <tr key={i.key} style={{ borderTop: `1px solid ${C.line}` }}>
+              <td className={td}>{i.label}</td>
+              <td className={td} style={{ color: C.muted }}>
+                {i.group}
+              </td>
+              <td className={`${td} text-right tabular-nums`}>{exact(i.before)}</td>
+              <td className={`${td} text-right tabular-nums`}>{exact(i.after)}</td>
+              <td className={`${td} text-right font-semibold tabular-nums`} style={{ color: i.change < 0 ? C.down : C.ink }}>
+                {signed(i.change)}
+              </td>
+            </tr>
+          ))}
+          {(
+            [
+              ['Net effect on EBITDA', late.ebitda],
+              ['Net effect on PAT', late.pat],
+            ] as const
+          ).map(([label, value]) => (
+            <tr key={label} style={{ borderTop: `1px solid ${C.navy}` }}>
+              <td className={`${td} font-bold`} colSpan={4} style={{ color: C.navy }}>
+                {label}
+              </td>
+              <td className={`${td} text-right font-bold tabular-nums`} style={{ color: value < 0 ? C.down : C.navy }}>
+                {signed(value)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="px-3 py-2 text-[11px]" style={{ color: C.muted }}>
+        {lateEntriesNote(late)}
+      </p>
+    </section>
+  );
+}
+
 function Notes({ notes }: { notes: MisSnapshot['notes'] }) {
   const ordered = [...notes.filter((n) => n.flag === 'needs_decision'), ...notes.filter((n) => n.flag !== 'needs_decision')];
   const tone = (flag: string, i: number) => (flag === 'needs_decision' ? C.down : [C.info, C.up, C.orange][i % 3]);
@@ -284,7 +343,12 @@ export function SharedMisView({ shared, token }: { shared: SharedMisProps; token
               <b className="block text-[16px]" style={{ color: C.navy }}>
                 {monthLong(shared.month)}
               </b>
-              Period: {periodRange(shared.month)} · Version v{shared.seq}, published {DATE.format(new Date(shared.publishedAt))}
+              Period: {periodRange(shared.month)} ·{' '}
+              {snap.report ? (
+                <b style={{ color: snap.report.state === 'closed' ? C.navy : C.orange }}>{reportStatusLabel(shared.month, snap.report)}</b>
+              ) : (
+                `Version v${shared.seq}, published ${DATE.format(new Date(shared.publishedAt))}`
+              )}
               <br />
               {ytd ? `YTD: ${periodRange(ytd.from, ytd.to)}  |  ` : ''}Currency: INR (₹)
               {missing ? (
@@ -332,6 +396,7 @@ export function SharedMisView({ shared, token }: { shared: SharedMisProps; token
         </div>
 
         <Notes notes={snap.notes} />
+        {snap.lateEntries?.items.length ? <LateEntries late={snap.lateEntries} /> : null}
         <p className="text-[11px]" style={{ color: C.muted }}>
           Shared by SBC from VCFO Suite · read-only · every amount exact · changing a chart here changes it only for you, and the downloads follow your choices
           {shared.expiresAt ? ` · link works until ${DATE.format(new Date(shared.expiresAt))}` : ''}

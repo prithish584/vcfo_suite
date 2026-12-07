@@ -1,4 +1,4 @@
-import type { Check, EmailRecipient, HeadType, MisSnapshot, NoteCategory, NoteFlag, ReportHead, SalarySplit, ServiceLine, ServiceLineKind, TimesheetColumnKind, TimesheetRow } from './model';
+import type { Check, EmailRecipient, HeadType, LateItem, MisReportState, MisSnapshot, NoteCategory, NoteFlag, ReportHead, SalarySplit, ServiceLine, ServiceLineKind, TimesheetColumnKind, TimesheetRow } from './model';
 
 /**
  * MIS — the JSON the /api/mis routes answer, as the browser sees it (dates are ISO strings).
@@ -49,7 +49,12 @@ export type DraftMonthDto = {
   newColumns: string[];
   uploads: { tb: UploadDto | null; timesheet: UploadDto | null; sales?: UploadDto | null };
   publishedVersionId: string | null;
+  /** The month close (owner, 7 Dec 2026), or null for a month before the rule. */
+  close?: MonthCloseDto | null;
 };
+
+/** Where a month stands under the close: its exports need no version, and late entries follow the close. */
+export type MonthCloseDto = { state: MisReportState; closesAt: string; closeDay: string };
 
 /** A file of an import that could not be used, with the refusal's code (`misErrorText` gives the words). */
 export type SkippedFileDto = { fileName: string; error: string };
@@ -134,3 +139,31 @@ export type MisZohoDto = {
   orgs: Array<{ id: string; name: string }>;
   canChoose: boolean;
 };
+
+/* Month close: a closed month's late entries and their approval requests (src/db/repositories/mis/late-entries.ts). */
+export type LateItemStatus = 'new' | 'pending' | 'rejected';
+export type LateRequestDto = {
+  id: string;
+  status: 'pending' | 'decided';
+  reason: string;
+  items: Array<LateItem & { status: 'pending' | 'approved' | 'rejected' }>;
+  requestedByName: string;
+  requestedAt: string;
+  decidedByName: string;
+  decidedAt: string | null;
+};
+export type LateEntriesDto = {
+  month: string;
+  state: MisReportState | null;
+  closesAt: string | null;
+  /** "5 Jan 2027". */
+  closeDay: string | null;
+  items: Array<LateItem & { status: LateItemStatus }>;
+  ebitda: number;
+  pat: number;
+  approved: number;
+  requests: LateRequestDto[];
+  canRequest: boolean;
+  canApprove: boolean;
+};
+

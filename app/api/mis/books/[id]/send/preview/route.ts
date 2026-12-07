@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getShareLink, getVersion, managedBook } from '@/db/repositories/mis';
+import { getShareLink, managedBook, resolveReport } from '@/db/repositories/mis';
 import { buildMisEmail, misEmailLinks } from '@/lib/mis/email';
 import { parseCharts, parseViews } from '@/lib/mis/views';
-import { body, denied, guardMis, misError, uuid, type RouteContext } from '../../../../_respond';
+import { body, denied, guardMis, misError, month, uuid, type RouteContext } from '../../../../_respond';
 
 const schema = z.object({
-  versionId: uuid,
+  versionId: uuid.optional(),
+  month: month.optional(),
   message: z.string().max(4000).optional(),
   views: z.string().max(200).optional(),
   charts: z.string().max(200).optional(),
@@ -29,9 +30,8 @@ export async function POST(request: Request, context: RouteContext) {
   try {
     const input = await body(request, schema);
     await managedBook(guard.ctx, id);
-    const version = await getVersion(guard.ctx, input.versionId);
-    if (version.bookId !== id) return NextResponse.json({ error: 'version_required' }, { status: 400 });
-    const snapshot = version.snapshot;
+    if (!input.versionId && !input.month) return NextResponse.json({ error: 'version_required' }, { status: 400 });
+    const snapshot = (await resolveReport(guard.ctx, id, { versionId: input.versionId, month: input.month })).snapshot;
     const link = await getShareLink(guard.ctx, id, snapshot.month);
     const links = misEmailLinks(link?.token ?? 'preview', parseViews(input.views), parseCharts(input.charts));
     const built = buildMisEmail(snapshot, { message: input.message, links, attached: input.attached });

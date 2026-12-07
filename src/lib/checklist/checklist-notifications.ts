@@ -24,6 +24,8 @@ const NOTIFICATION_KINDS = [
   'compliance.task',
   /** A board meeting notice, reply, MoM or resolution needs someone (board-meetings). */
   'board.meeting',
+  /** Late entries of a closed MIS month were asked for or decided (MIS month close). */
+  'mis.late_entries',
   /** A budget tab, publish, approval or overspend needs someone (budgets). */
   'budget.update',
   /** A reviewed official update, or the day's summary of them (Watch). */

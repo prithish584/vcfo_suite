@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { RecipientRow, type Recipient } from '@/components/email/RecipientRow';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
-import { useMisActions, useMisSendPreview, useMisSends, useMisVersion, waitForMisSend } from '@/hooks/use-mis';
+import { useDraftMonth, useMisActions, useMisSendPreview, useMisSends, useMisVersion, waitForMisSend } from '@/hooks/use-mis';
 import { useMisViews } from '@/hooks/use-mis-views';
 import { misEmailSubject } from '@/lib/mis/format';
 import type { EmailRecipient } from '@/lib/mis/model';
@@ -38,20 +38,26 @@ export function SendDialog({
   month,
   versionId,
   seq,
+  report = false,
   open,
   onOpenChange,
   preset,
 }: {
   bookId: string;
   month: string;
-  versionId: string;
-  seq: number;
+  /** A published version; or `report` for a month under the close, sent as it stands (owner, 7 Dec 2026). */
+  versionId?: string;
+  seq?: number;
+  report?: boolean;
   open: boolean;
   onOpenChange: (v: boolean) => void;
   preset?: { to: EmailRecipient[]; cc: EmailRecipient[]; bcc: EmailRecipient[] } | null;
 }) {
   const sends = useMisSends(open ? bookId : null);
-  const version = useMisVersion(open ? versionId : null);
+  const version = useMisVersion(open && versionId ? versionId : null);
+  const draft = useDraftMonth(open && report ? bookId : null, month);
+  const source = report ? { month } : { versionId };
+  const snapshot = report ? draft.data?.snapshot : version.data?.snapshot;
   const actions = useMisActions(bookId, month);
   const { views, charts } = useMisViews();
   const [to, setTo] = useState<Recipient[]>([]);
@@ -72,8 +78,8 @@ export function SendDialog({
     setNeedsOutlook(false);
   }, [open, preset]);
   useEffect(() => {
-    if (version.data) setSubject(misEmailSubject(version.data.snapshot));
-  }, [version.data]);
+    if (snapshot) setSubject(misEmailSubject(snapshot));
+  }, [snapshot]);
 
   const last = sends.data?.last ?? null;
   const contacts = useMemo(() => {
@@ -84,12 +90,12 @@ export function SendDialog({
 
   const drawn = { views: viewsParam(views), charts: chartsParam(charts) || undefined };
   const settledMessage = useSettled(message.trim());
-  const preview = useMisSendPreview(bookId, open ? { versionId, message: settledMessage || undefined, ...drawn, attached: attachPdf || attachExcel } : null);
+  const preview = useMisSendPreview(bookId, open ? { ...source, message: settledMessage || undefined, ...drawn, attached: attachPdf || attachExcel } : null);
 
   const send = async () => {
     setBusy(true);
     try {
-      const { sendId } = await actions.sendMis.mutateAsync({ versionId, to, cc, bcc, subject: subject.trim() || undefined, message: message.trim() || undefined, ...drawn, attachPdf, attachExcel });
+      const { sendId } = await actions.sendMis.mutateAsync({ ...source, to, cc, bcc, subject: subject.trim() || undefined, message: message.trim() || undefined, ...drawn, attachPdf, attachExcel });
       const outcome = await waitForMisSend(bookId, sendId);
       if (outcome.status === 'failed') toastError('The email was not sent', outcome.error ?? undefined);
       else {
@@ -112,12 +118,12 @@ export function SendDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Send MIS email"
-      sub={`Version ${seq}, from your Outlook`}
+      sub={report ? 'This month as it stands, from your Outlook' : `Version ${seq}, from your Outlook`}
       size="xl"
       flush
       className="max-w-[1180px]"
       footer={
-        <Button onClick={send} disabled={busy || to.length === 0 || !version.data}>
+        <Button onClick={send} disabled={busy || to.length === 0 || !snapshot}>
           {busy ? 'Sending…' : 'Send'}
         </Button>
       }

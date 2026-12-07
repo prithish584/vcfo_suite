@@ -31,10 +31,11 @@
  *  - mis_email_sends        — each MIS email sent (the Sent tab).
  *  - mis_share_links        — the read-only link to a month's published MIS, for the user's seniors.
  *  - mis_share_views        — each opening of a share link.
+ *  - mis_late_requests      — a lead's request to fold late entries into a closed month.
  */
 import { boolean, date, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import * as base from './schema';
-import type { EmailRecipient, MisSettings, MisSnapshot } from '@/lib/mis/model';
+import type { EmailRecipient, LateItem, MisSettings, MisSnapshot } from '@/lib/mis/model';
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
@@ -170,6 +171,12 @@ export const misMonths = pgTable(
     checkNotes: jsonb('check_notes').$type<Record<string, string>>().notNull().default({}),
     /** The last "Generate notes" run, for the card's progress. */
     notesJob: jsonb('notes_job').$type<MisNotesJob>(),
+    /**
+     * The month as it stood at its close, 11:59 pm IST on the 5th of the next month (owner, 7 Dec
+     * 2026, `src/lib/mis/close.ts`). Frozen on first use after the close; its exports draw this.
+     */
+    closedSnapshot: jsonb('closed_snapshot').$type<MisSnapshot>(),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -502,6 +509,40 @@ export const misShareLinks = pgTable(
   (t) => ({
     tokenIdx: uniqueIndex('mis_share_links_token_idx').on(t.token),
     monthIdx: index('mis_share_links_month_idx').on(t.monthId),
+  }),
+);
+
+/** One late item in an approval request, with the admin's decision. */
+export type MisLateRequestItem = LateItem & { status: 'pending' | 'approved' | 'rejected' };
+
+/**
+ * A lead's request to fold chosen late entries into a closed month's own report (owner, 7 Dec
+ * 2026). The items are kept as they were when asked, with each one's decision; an approved item
+ * goes into the month's exports and leaves the next month's "Late entries" section.
+ */
+export const misLateRequests = pgTable(
+  'mis_late_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    bookId: uuid('book_id')
+      .notNull()
+      .references(() => misBooks.id, { onDelete: 'cascade' }),
+    monthId: uuid('month_id')
+      .notNull()
+      .references(() => misMonths.id, { onDelete: 'cascade' }),
+    items: jsonb('items').$type<MisLateRequestItem[]>().notNull().default([]),
+    reason: text('reason').notNull().default(''),
+    /** pending until every item is decided, then decided. */
+    status: text('status').notNull().default('pending'),
+    requestedBy: uuid('requested_by').references(() => base.profiles.id, { onDelete: 'set null' }),
+    requestedByName: text('requested_by_name').notNull().default(''),
+    requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
+    decidedBy: uuid('decided_by').references(() => base.profiles.id, { onDelete: 'set null' }),
+    decidedByName: text('decided_by_name').notNull().default(''),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+  },
+  (t) => ({
+    monthIdx: index('mis_late_requests_month_idx').on(t.monthId, t.status),
   }),
 );
 
