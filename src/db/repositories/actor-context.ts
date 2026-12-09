@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { AuthContext } from '@/auth/guards';
 import { db } from '@/db/client';
 import { profiles } from '@/db/schema';
@@ -59,5 +59,20 @@ export const ACTOR_PROFILE_COLUMNS = {
 export async function systemActorContext(profileId: string | null | undefined): Promise<AuthContext | null> {
   if (!profileId) return null;
   const [person] = await db.select(ACTOR_PROFILE_COLUMNS).from(profiles).where(eq(profiles.id, profileId)).limit(1);
+  return person ? actorContextOf(person) : null;
+}
+
+/**
+ * The AuthContext of the person with this login email (case ignored), or null. For operator
+ * scripts that act as a named person, such as the onboarding loader (`scripts/onboarding-load.ts`).
+ */
+export async function systemActorContextByEmail(email: string): Promise<AuthContext | null> {
+  const wanted = email.trim().toLowerCase();
+  if (!wanted) return null;
+  const [person] = await db
+    .select(ACTOR_PROFILE_COLUMNS)
+    .from(profiles)
+    .where(eq(sql`lower(${profiles.email})`, wanted))
+    .limit(1);
   return person ? actorContextOf(person) : null;
 }

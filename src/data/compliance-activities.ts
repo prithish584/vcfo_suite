@@ -182,4 +182,12 @@ export const OBLIGATION_ACTIVITY: Record<string, string> = {
   'mca-pas-6': 'ACT-028',
   'dgft-iec-update': 'ACT-M06',
   'posh-annual': 'ACT-021',
+  // From WebPT's tracker (owner answers, 9 Dec 2026).
+  'it-gratuity-trust-itr': 'ACT-018',
+  'it-tp-3cefa': 'ACT-019',
+  'pt-annual': 'ACT-025',
+  'labour-integrated-annual-return': 'ACT-026',
+  'labour-esi-payment': 'ACT-027',
+  'lwf-annual': 'ACT-027',
+  'labour-holiday-list': 'ACT-026',
 };

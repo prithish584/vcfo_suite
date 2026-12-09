@@ -18,6 +18,10 @@ vi.mock('@/auth/guards', () => ({
 
 const recordAuditEvent = vi.fn(async () => undefined);
 vi.mock('@/db/repositories/audit-events', () => ({ recordAuditEvent: (...a: unknown[]) => recordAuditEvent(...(a as [])) }));
+// The profile that follows the registrations has its own tests; here nothing changes.
+vi.mock('@/db/repositories/engagement-obligations', () => ({
+  applyRegistrationsHeldProfile: async () => ({ changed: false, written: 0, removed: 0, keptManual: [] }),
+}));
 
 const state = { engagementId: 'eng-1', companyName: 'Acme India', onboarding: null, canEdit: true, canPublish: false };
 const repo = {

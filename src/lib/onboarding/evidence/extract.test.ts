@@ -4,6 +4,7 @@ import {
   extractChallanCin,
   extractDepositDate,
   extractEvidenceFacts,
+  extractFiledDate,
   extractFromPdf,
   extractGstArn,
   extractTracesToken,
@@ -130,6 +131,21 @@ describe('return acknowledgements', () => {
   });
 });
 
+describe('filing dates', () => {
+  it('reads a labelled filing date', () => {
+    expect(extractFiledDate(GST_ACK)).toBe('2026-05-20');
+    expect(extractFiledDate('Filed on : 11-Jun-2026')).toBe('2026-06-11');
+    expect(extractFiledDate('Date of submission: 2026-07-15')).toBe('2026-07-15');
+  });
+
+  it('reads the bare Date line of a receipt, and nothing from a challan', () => {
+    expect(extractFiledDate(TDS_RETURN_ACK)).toBe('2026-05-28');
+    expect(extractFiledDate(TDS_CHALLAN)).toBeNull();
+    expect(extractFiledDate(PF_CHALLAN)).toBeNull();
+    expect(extractFiledDate('Invoice\nDate : 01-05-2026')).toBeNull();
+  });
+});
+
 describe('extractEvidenceFacts', () => {
   it('collects every fact of a TDS challan', () => {
     expect(extractEvidenceFacts(TDS_CHALLAN)).toEqual({
@@ -144,8 +160,8 @@ describe('extractEvidenceFacts', () => {
   });
 
   it('collects the GST and TDS return facts', () => {
-    expect(extractEvidenceFacts(GST_ACK)).toEqual({ arn: 'AA290526000123X' });
-    expect(extractEvidenceFacts(TDS_RETURN_ACK)).toEqual({ tracesToken: '123456789012345' });
+    expect(extractEvidenceFacts(GST_ACK)).toEqual({ arn: 'AA290526000123X', filedDate: '2026-05-20' });
+    expect(extractEvidenceFacts(TDS_RETURN_ACK)).toEqual({ tracesToken: '123456789012345', filedDate: '2026-05-28' });
   });
 
   it('gives nothing for empty text, as from a scan', () => {

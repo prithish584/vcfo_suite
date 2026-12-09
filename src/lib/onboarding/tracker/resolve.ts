@@ -60,6 +60,15 @@ export const PLANNED_OBLIGATION_SHAPES: Readonly<Record<string, PeriodShape>> = 
   'mca-pas-6': 'half',
   'dgft-iec-update': 'due-fy',
   'posh-annual': 'due-fy',
+  // Owner answers (9 Dec 2026).
+  'it-gratuity-trust-itr': 'fy-end',
+  'it-tp-3cefa': 'fy-end',
+  'apr-annual': 'fy-end',
+  'pt-annual': 'due-fy',
+  'labour-integrated-annual-return': 'due-fy',
+  'labour-esi-payment': 'month',
+  'lwf-annual': 'due-fy',
+  'labour-holiday-list': 'due-fy',
 };
 
 /** Period shapes of the activity master rows the default aliases use. */

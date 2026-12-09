@@ -38,6 +38,13 @@
  * db:remove-demo-from-main:prod): a dry run of deleting the old `is_demo` rows from the main
  * database; add `--yes` to delete, which first takes a manual RDS snapshot and waits for it.
  *
+ * `--onboard-load` runs scripts/onboarding-load.ts (npm run onboarding:load:prod -- …): onboards one
+ * existing project from its SharePoint folder as a named admin (client onboarding). Every argument
+ * after `--onboard-load` goes to that script; it is a dry run unless `--apply` is among them. It also
+ * reads, from the App Runner service, the SharePoint and Microsoft 365 settings and the AUTH_SECRET
+ * values the app seals Microsoft 365 tokens with, so the script can read SharePoint as that person.
+ * Those values go to the child process only; nothing is printed. CLIENT_MESSAGES is forced off.
+ *
  * `--reset-clients` runs scripts/reset-client-data.ts instead of the demo seed
  * (npm run clients:reset:prod). It only counts unless `--yes` is also given; with
  * `--yes` it first takes a manual RDS snapshot and waits for it, so the deleted
@@ -59,6 +66,11 @@ const migrate = process.argv.includes('--migrate');
 const demoLogins = process.argv.includes('--demo-logins');
 const migrateDemo = process.argv.includes('--migrate-demo');
 const removeDemoFromMain = process.argv.includes('--remove-demo-from-main');
+const onboardLoad = process.argv.includes('--onboard-load');
+// `--migration-status` runs scripts/migration-status.ts (npm run db:migration-status:prod): read-only,
+// the migrations each database holds against this checkout.
+const migrationStatus = process.argv.includes('--migration-status');
+const onboardArgs = onboardLoad ? process.argv.slice(process.argv.indexOf('--onboard-load') + 1) : [];
 const confirmed = process.argv.includes('--yes');
 const dbId = arg('db', 'vcfo-suite-db');
 const region = arg('region', process.env.AWS_REGION || 'ap-south-1');
@@ -148,6 +160,7 @@ if ((resetClients || removeDemoFromMain) && confirmed) {
 /* ---- 2. Storage, from the running service's own configuration ---- */
 
 const storageEnv = {};
+const onboardEnv = {};
 try {
   const services = aws(['apprunner', 'list-services'], { quiet: true }).ServiceSummaryList ?? [];
   const match = serviceName
@@ -162,6 +175,35 @@ try {
         ?.RuntimeEnvironmentVariables ?? {};
     for (const key of ['S3_BUCKET', 'S3_REGION', 'DEMO_DB_NAME']) {
       if (vars[key]) storageEnv[key] = vars[key];
+    }
+    if (onboardLoad) {
+      // The loader reads SharePoint as a person, through their stored Microsoft 365 connection.
+      for (const key of [
+        'SHAREPOINT_SITE_URL',
+        'SHAREPOINT_CLIENTS_PATH',
+        'AZURE_AD_CLIENT_ID',
+        'AZURE_AD_TENANT_ID',
+        'AZURE_AD_CLIENT_SECRET_SECRET_ID',
+        'FIRM_EMAIL_DOMAINS',
+        'OUTBOUND_EXEMPT_PURPOSES',
+      ]) {
+        if (vars[key]) onboardEnv[key] = vars[key];
+      }
+      const secrets =
+        described.Service?.SourceConfiguration?.ImageRepository?.ImageConfiguration
+          ?.RuntimeEnvironmentSecrets ?? {};
+      for (const key of ['AUTH_SECRET', 'AUTH_SECRET_PREVIOUS']) {
+        if (!secrets[key]) continue;
+        onboardEnv[key] = execFileSync(
+          'aws',
+          ['secretsmanager', 'get-secret-value', '--secret-id', secrets[key], '--query', 'SecretString', '--output', 'text', '--region', region],
+          { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+        ).trim();
+      }
+      console.log(
+        `Onboarding loader: SharePoint ${onboardEnv.SHAREPOINT_SITE_URL ? 'configured' : 'NOT configured'}, ` +
+          `token key ${onboardEnv.AUTH_SECRET ? 'read' : 'NOT read'}.`,
+      );
     }
     console.log(
       `App Runner service ${match.ServiceName}: ` +
@@ -237,6 +279,10 @@ const seed = spawn(
         ? ['scripts/remove-demo-from-main.ts', ...(confirmed ? ['--yes'] : [])]
       : migrateDemo
         ? ['scripts/migrate-demo.ts']
+      : onboardLoad
+        ? ['scripts/onboarding-load.ts', ...onboardArgs]
+      : migrationStatus
+        ? ['scripts/migration-status.ts']
       : demoLogins
         ? ['scripts/seed-demo-logins.ts']
         : ['scripts/seed-demo-clients.ts', ...(remove ? ['--remove'] : [])]),
@@ -263,6 +309,9 @@ const seed = spawn(
       S3_REGION: storageEnv.S3_REGION ?? region,
       ...(storageEnv.S3_BUCKET ? { S3_BUCKET: storageEnv.S3_BUCKET } : {}),
       ...(storageEnv.DEMO_DB_NAME ? { DEMO_DB_NAME: storageEnv.DEMO_DB_NAME } : {}),
+      ...onboardEnv,
+      // The loader sends nothing, and the gate stays shut for anything it might reach.
+      ...(onboardLoad ? { CLIENT_MESSAGES: 'off' } : {}),
     },
   },
 );

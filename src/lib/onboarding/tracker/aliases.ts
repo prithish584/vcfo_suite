@@ -95,6 +95,13 @@ const LABOUR_REGISTER_ACTS = /labourregister|payrollregister|equalremuneration|i
  */
 export const DEFAULT_ALIAS_RULES: readonly DefaultAliasRule[] = [
   // ---- Rows that are not the client's own filings ----
+  // Owner answers (9 Dec 2026): the gratuity trust's ITR-5 is tracked on the employer's calendar.
+  {
+    id: 'it-gratuity-trust-itr',
+    description: "The gratuity trust's income tax return (ITR-5)",
+    when: (r) => /gratuity/.test(r.act) && /trust/.test(r.act),
+    target: obligation('it-gratuity-trust-itr'),
+  },
   {
     id: 'trust-return',
     description: 'A gratuity or other trust return',
@@ -117,6 +124,16 @@ export const DEFAULT_ALIAS_RULES: readonly DefaultAliasRule[] = [
     target: IGNORE,
     note: 'Bank work, not a filing.',
   },
+
+  // ---- Yearly labour returns that sit beside the registers (owner answers, 9 Dec 2026) ----
+  {
+    id: 'labour-integrated-annual-return',
+    description: 'Integrated annual return (Form 1)',
+    when: (r) => /integratedannualreturn/.test(r.act),
+    target: obligation('labour-integrated-annual-return'),
+  },
+  { id: 'labour-holiday-list', description: 'Yearly holiday list', when: (r) => /holidaylist|listofholidays/.test(r.text), target: obligation('labour-holiday-list') },
+  { id: 'lwf-annual', description: 'Labour welfare fund', when: (r) => /^lwf|labourwelfare/.test(r.act), target: obligation('lwf-annual') },
 
   // ---- Labour registers: the whole block is one monthly row ----
   {
@@ -146,12 +163,17 @@ export const DEFAULT_ALIAS_RULES: readonly DefaultAliasRule[] = [
   { id: 'it-tds-24q', description: 'TDS return 24Q', when: (r) => /24q/.test(r.text), target: obligation('it-tds-24q') },
   { id: 'it-tds-26q', description: 'TDS return 26Q', when: (r) => /26q/.test(r.text), target: obligation('it-tds-26q') },
   { id: 'it-tds-27q', description: 'TDS return 27Q', when: (r) => /27q/.test(r.text), target: obligation('it-tds-27q') },
+  // Income-tax Act 2025 numbers (owner answers, 9 Dec 2026): 138 = 24Q, 144 = 27Q, 143 = 27EQ, 130 = Form 16.
+  { id: 'it-tds-form-138', description: 'TDS return Form 138 (Income-tax Act 2025)', when: (r) => /form138/.test(r.text), target: obligation('it-tds-24q') },
+  { id: 'it-tds-form-144', description: 'TDS return Form 144 (Income-tax Act 2025)', when: (r) => /form144/.test(r.text), target: obligation('it-tds-27q') },
+  { id: 'it-tcs-form-143', description: 'TCS return Form 143 (Income-tax Act 2025)', when: (r) => /form143/.test(r.text), target: obligation('it-tcs-27eq') },
+  { id: 'it-form-130', description: 'Salary TDS certificate Form 130 (Income-tax Act 2025)', when: (r) => /form130/.test(r.text), target: obligation('it-form-16') },
   {
     id: 'it-tds-form-140',
     description: 'TDS return Form 140 (Income-tax Act 2025)',
     when: (r) => /form140/.test(r.text),
     target: obligation('it-tds-26q'),
-    note: 'Form 140 is taken as the new number of Form 26Q. The owner is asked to confirm this.',
+    note: 'Form 140 is the new number of Form 26Q (owner answers, 9 Dec 2026).',
   },
   {
     id: 'it-tds-cert-16a',
@@ -162,6 +184,7 @@ export const DEFAULT_ALIAS_RULES: readonly DefaultAliasRule[] = [
   { id: 'it-form-16', description: 'Form 16', when: (r) => /form16(?![0-9a])/.test(r.text), target: obligation('it-form-16') },
   { id: 'it-advance-tax', description: 'Advance tax', when: (r) => /advancetax|itns280/.test(r.text), target: obligation(ADVANCE_TAX_FAMILY) },
   { id: 'it-tax-audit', description: 'Tax audit report (Form 3CA/3CB/3CD)', when: (r) => /taxaudit|3ca|3cb(?!e)|3cd/.test(r.text), target: obligation('it-tax-audit') },
+  { id: 'it-tp-3cefa', description: 'Transfer pricing safe harbour (Form 3CEFA)', when: (r) => /3cefa|safeharbour/.test(r.text), target: obligation('it-tp-3cefa') },
   { id: 'it-tp-3ceaa', description: 'Transfer pricing master file (Form 3CEAA)', when: (r) => /3ceaa/.test(r.text), target: obligation('it-tp-3ceaa') },
   { id: 'it-tp-3ceb', description: 'Transfer pricing report (Form 3CEB)', when: (r) => /3ceb/.test(r.text), target: obligation('it-tp-3ceb') },
   { id: 'it-sft', description: 'SFT', when: (r) => /sft|specifiedfinancialtransaction/.test(r.text), target: obligation('it-sft') },
@@ -179,15 +202,13 @@ export const DEFAULT_ALIAS_RULES: readonly DefaultAliasRule[] = [
     id: 'labour-esi-monthly',
     description: 'Monthly ESI',
     when: (r) => /^esi|employeestateinsurance/.test(r.act),
-    target: NONE,
-    note: 'Monthly ESI has no calendar row yet; only the half-yearly ESI return does.',
+    target: obligation('labour-esi-payment'),
   },
   {
     id: 'pt-annual',
     description: 'Professional tax, yearly',
     when: (r) => /professionaltax|^pt/.test(r.act) && /annual|yearly/.test(r.text),
-    target: NONE,
-    note: 'There is no yearly professional tax row in the catalogue yet.',
+    target: obligation('pt-annual'),
   },
   { id: 'pt-monthly', description: 'Professional tax, monthly', when: (r) => /professionaltax|^ptmonthly/.test(r.act), target: obligation('pt-monthly') },
   { id: 'payroll-nps', description: 'NPS deposit', when: (r) => /^nps|nationalpension/.test(r.act), target: obligation('payroll-nps') },
@@ -209,7 +230,7 @@ export const DEFAULT_ALIAS_RULES: readonly DefaultAliasRule[] = [
   // ---- FEMA, DGFT, POSH and licences ----
   { id: 'fema-fla', description: 'FLA return', when: (r) => /(^|\|)(form)?fla/.test(r.text), target: obligation('fema-fla') },
   { id: 'dgft-iec-update', description: 'IEC update', when: (r) => /^iec|importexportcode/.test(r.act), target: obligation('dgft-iec-update') },
-  { id: 'apr', description: 'Annual performance report (APR)', when: (r) => /^apr(?!il)|annualperformancereport/.test(r.act), target: activity(ACTIVITY.apr) },
+  { id: 'apr', description: 'Annual performance report (APR)', when: (r) => /^apr(?!il)|annualperformancereport/.test(r.act), target: obligation('apr-annual') },
   { id: 'posh-annual', description: 'POSH annual return', when: (r) => /posh/.test(r.text) && /annual/.test(r.text), target: obligation('posh-annual') },
   { id: 'posh-meeting', description: 'POSH committee meeting', when: (r) => /posh/.test(r.text) && /meeting|quarter/.test(r.text), target: activity(ACTIVITY.poshMeeting) },
   {

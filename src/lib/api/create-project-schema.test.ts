@@ -35,9 +35,9 @@ describe('createProjectBodySchema: start point', () => {
     const { incorporationDate: _date, ...noDate } = laterStart;
     expect(issues(noDate)).toContain('incorporation_date_required');
     expect(issues({ ...noDate, startPoint: 'registrations' })).toContain('incorporation_date_required');
-    // A legacy body that names only the stage is held to the same rule.
+    // A body that names only the stage (the older form, the Ask card) keeps the old flow.
     const { startPoint: _sp, ...stageOnly } = noDate;
-    expect(issues({ ...stageOnly, stage: 'Operational Readiness' })).toContain('incorporation_date_required');
+    expect(issues({ ...stageOnly, stage: 'Operational Readiness' })).not.toContain('incorporation_date_required');
     expect(issues(laterStart)).toEqual([]);
   });
 

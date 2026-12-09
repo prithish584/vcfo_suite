@@ -40,6 +40,8 @@ function chain(result: unknown, rec: Rec) {
 }
 
 vi.mock('server-only', () => ({}));
+// The compliance profile has its own tests; here no project has one.
+vi.mock('./engagement-obligations', () => ({ systemObligationProfiles: async () => new Map() }));
 vi.mock('@/db/client', () => ({
   db: {
     select: () => {

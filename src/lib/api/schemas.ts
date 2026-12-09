@@ -10,7 +10,6 @@ import {
   START_POINTS,
   START_POINT_STAGE,
   monthStartOf,
-  startPointOfStage,
 } from '@/lib/projects/start-point';
 
 /** Normalized work email for auth and welcome flows. */
@@ -214,8 +213,8 @@ export const createProjectBodySchema = z
   )
   .superRefine((d, ctx) => {
     // A later start joins a company that already exists, so its date of incorporation is known.
-    const start = d.startPoint ?? startPointOfStage(d.stage);
-    if (start !== 'incorporation' && !d.incorporationDate) {
+    // Only an explicit start point asks for it; a stage alone keeps the older create flow working.
+    if (d.startPoint && d.startPoint !== 'incorporation' && !d.incorporationDate) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'incorporation_date_required', path: ['incorporationDate'] });
     }
     if (d.registrations && new Set(d.registrations.map((r) => r.kind)).size !== d.registrations.length) {

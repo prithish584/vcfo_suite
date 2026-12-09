@@ -1,4 +1,5 @@
 import { CalendarStep } from '@/views/onboarding/steps/CalendarStep';
+import { EvidenceStep } from '@/views/onboarding/steps/EvidenceStep';
 import { ImportStep } from '@/views/onboarding/steps/ImportStep';
 import { LiveStep } from '@/views/onboarding/steps/LiveStep';
 import { ProfileStep } from '@/views/onboarding/steps/ProfileStep';
@@ -17,6 +18,6 @@ export const ONBOARDING_STEPS: readonly OnboardingStepDef[] = [
   { key: 'profile', title: 'Compliance profile', Component: ProfileStep },
   { key: 'calendar', title: 'Build calendar', Component: CalendarStep },
   { key: 'import', title: 'Import tracker', Component: ImportStep },
-  // The SharePoint evidence step goes here (M4): { key: 'evidence', title: 'Evidence', Component: EvidenceStep }.
+  { key: 'evidence', title: 'Attach evidence', Component: EvidenceStep },
   { key: 'live', title: 'Mark live', Component: LiveStep },
 ];

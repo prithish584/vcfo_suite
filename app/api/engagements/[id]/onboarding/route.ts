@@ -93,7 +93,7 @@ export async function PUT(request: Request, context: RouteContext) {
         // already asked for a rebuild, so the calendar is rebuilt again only when the profile changed.
         const profile = await applyRegistrationsHeldProfile(guard.ctx, id, {
           startPoint: state.startPoint,
-          held: state.registrations.map((r) => r.kind),
+          held: (state.registrations ?? []).map((r) => r.kind),
         });
         if (profile.changed) {
           const { requestComplianceRegenerate } = await import('@/lib/compliance/regenerate-event');

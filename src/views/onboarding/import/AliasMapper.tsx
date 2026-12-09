@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { FilterSelect } from '@/components/ui/native-select';
@@ -38,6 +38,7 @@ function MappingRow({ pair, importId, engagementId, canMap }: { pair: Unmapped; 
   const options = useTargetOptions();
   const [value, setValue] = useState('');
   const [wholeAct, setWholeAct] = useState(false);
+  const wholeActId = useId();
   const choice = choiceOf(pair, value, wholeAct);
 
   const save = () => {
@@ -66,8 +67,8 @@ function MappingRow({ pair, importId, engagementId, canMap }: { pair: Unmapped; 
         <div className="flex flex-wrap items-center gap-2">
           <FilterSelect aria-label={`What "${pair.act} ${pair.form}" is`} options={options} value={value} onChange={(e) => setValue(e.target.value)} className="max-w-full" />
           {pair.form ? (
-            <label className="flex items-center gap-1.5 text-[12.5px] text-ink-muted">
-              <Checkbox checked={wholeAct} onCheckedChange={(v) => setWholeAct(v === true)} />
+            <label htmlFor={wholeActId} className="flex items-center gap-1.5 text-[12.5px] text-ink-muted">
+              <Checkbox id={wholeActId} checked={wholeAct} onCheckedChange={(v) => setWholeAct(v === true)} />
               Every form under this act
             </label>
           ) : null}

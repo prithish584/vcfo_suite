@@ -9,6 +9,7 @@ import type { ChallanCin, EvidenceFacts } from './types';
  *   - the challan identification number (CIN) of an income-tax challan: the 7-digit BSR code, the
  *     deposit date and the 5-digit challan serial, from labelled fields or from a 20-digit number labelled CIN;
  *   - the deposit or payment date and the amount paid;
+ *   - the filing date of a return, from its acknowledgement or receipt;
  *   - a GST acknowledgement reference number (ARN), such as "AA360526012345X";
  *   - a TRACES token or provisional receipt number of a TDS or TCS return (15 digits);
  *   - an EPFO TRRN of a PF challan (13 digits).
@@ -83,6 +84,24 @@ export function extractDepositDate(text: string): string | null {
   const t = tidy(text);
   const raw = afterLabel(t, DEPOSIT_DATE_LABEL, DATE_IN_TEXT);
   return raw ? parseDocumentDate(raw) : null;
+}
+
+const FILED_DATE_LABEL =
+  /(?:date\s+of\s+(?:filing|submission|acceptance|acknowledge?ment)|filing\s+date|filed\s+on|submission\s+date|submitted\s+on|acknowledge?ment\s+date|arn\s+date)/;
+
+/**
+ * The date a return was filed. A labelled filing date wins ("Date of filing", "Filed on",
+ * "Date of submission"). A receipt or acknowledgement that has only a bare "Date :" line at the
+ * start of a line, as a TDS provisional receipt does, gives that date. Any other text gives none.
+ */
+export function extractFiledDate(text: string): string | null {
+  const t = tidy(text);
+  const raw = afterLabel(t, FILED_DATE_LABEL, DATE_IN_TEXT);
+  if (raw) return parseDocumentDate(raw);
+  if (!/provisional\s+receipt|acknowledge?ment/i.test(t)) return null;
+  const line = /^\s*date\s*[:\-–]\s*(.+)$/im.exec(t);
+  const found = line ? DATE_IN_TEXT.exec(line[1]!) : null;
+  return found ? parseDocumentDate(found[1]!) : null;
 }
 
 /** The 7-digit BSR code of the bank branch. */
@@ -180,6 +199,8 @@ export function extractEvidenceFacts(text: string): EvidenceFacts {
   if (challanCin) facts.challanCin = challanCin;
   const depositDate = challanCin?.depositDate ?? extractDepositDate(text);
   if (depositDate) facts.depositDate = depositDate;
+  const filedDate = extractFiledDate(text);
+  if (filedDate) facts.filedDate = filedDate;
   const amount = extractAmount(text);
   if (amount) facts.amount = amount;
   const arn = extractGstArn(text);

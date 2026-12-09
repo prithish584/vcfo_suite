@@ -107,9 +107,9 @@ beforeEach(() => {
 describe('publishImportRow', () => {
   it('marks an open filing filed on the tracker date, as the actor, with the file and row in the note', async () => {
     markFilingFiled.mockResolvedValue(undefined as never);
-    const result = await publishImportRow(manager, row(), open, { fileName: 'WebPT Tracker.xlsx' });
+    const result = await publishImportRow(manager, row(), open, { fileName: 'Nimbus Tracker.xlsx' });
     expect(result).toMatchObject({ outcome: 'filed', instanceId: 'inst-1' });
-    expect(markFilingFiled).toHaveBeenCalledWith(manager, 'inst-1', { filedOn: '2026-05-10', note: "Imported from WebPT Tracker.xlsx · Apr'26 row 7" });
+    expect(markFilingFiled).toHaveBeenCalledWith(manager, 'inst-1', { filedOn: '2026-05-10', note: "Imported from Nimbus Tracker.xlsx · Apr'26 row 7" });
     expect(upsertFilingDetails).not.toHaveBeenCalled();
   });
 

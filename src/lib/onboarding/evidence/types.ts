@@ -137,6 +137,8 @@ export interface EvidenceFacts {
   challanCin?: ChallanCin;
   /** The date the tax was deposited or paid, as an ISO date. */
   depositDate?: string;
+  /** The date a return was filed, as its acknowledgement or receipt gives it, as an ISO date. */
+  filedDate?: string;
   /** The amount paid, in rupees, as a plain decimal string such as "12345.00". */
   amount?: string;
   /** A GST acknowledgement reference number (ARN). */

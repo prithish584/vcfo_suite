@@ -1,0 +1,74 @@
+# Client onboarding
+
+Existing clients join VCFO Suite at the phase where SBC's work starts: Incorporation, Registrations or Compliances.
+The onboarding page (`src/views/onboarding/`, one view for admin, manager and lead) walks one project through seven steps:
+start point, registrations held, compliance profile, build calendar, import tracker, attach evidence and mark live.
+
+- **Start point.** A Registrations or Compliances start closes the skipped checklist steps as "Done before onboarding".
+  A Compliances start records each held registration as completed with its number and date.
+- **Calendar.** `engagements.compliance_start_on` (track-from) replaces the 12-month look-back. Monthly rows start at the
+  track-from month; other rows start where the due date is on or after the first day of the next month.
+- **Compliance profile.** `engagement_obligations` holds include and exclude rows per project. Opt-in obligations (PT, NPS,
+  Softex, MPR, 24Q, 26Q, Form 16A and others) are generated only with an include row. The generator reads the profile
+  through `systemObligationProfiles`.
+- **Tracker import.** The firm's monthly tracker workbook (`Compliance_<client>_….xlsx`) is previewed, then published by
+  a manager or admin. Filed dates go through `markFilingFiled`; a filing already filed with another date is a conflict and
+  is never overwritten. Unmapped rows save a firm-wide alias.
+- **Evidence.** A crawl lists the files under `<client>/*- VCFO/Statutory Payments & Filings` from the track-from month.
+  A manager approves the list; apply copies each proof to S3 with its SharePoint link, stores the ARN or challan details,
+  and fills a filed date only where the tracker left it blank. Runs act as the person whose Microsoft 365 connection reads
+  SharePoint.
+- **Mark the rest filed on the due date** (owner answer 6). For a chosen month range, open filings with no tracker date
+  and no proof get filedOn = due date (never a future date) and the note "Assumed filed on the due date at onboarding; no
+  proof found. Correct this if the real date differs." It never touches a filed row.
+- **Client messages.** `CLIENT_MESSAGES` unset or `off` blocks every email and WhatsApp to a non-firm address
+  (`src/lib/notify/outbound-gate.ts`). Firm domains (`FIRM_EMAIL_DOMAINS`, default `sbcllp.in`) and the exempt purposes
+  (`OUTBOUND_EXEMPT_PURPOSES`, default `receivables,invoices,mis`) still send. While it is off, client sign-in emails and
+  WhatsApp codes to client addresses are blocked too; use firm plus addresses such as `name+client@sbcllp.in` for testing.
+
+
+## Onboarding loader (one project, from the command line)
+
+`scripts/onboarding-load.ts` onboards one existing project from its SharePoint folder without anyone clicking through the
+page. It runs the page's repository functions in the page's order, as a named admin or manager:
+
+1. Start point and registrations held, and the compliance profile they imply.
+2. Profile exclusions from the input file (for example ESI when the client files none).
+3. Build the calendar from the track-from month.
+4. Import the tracker, switch on every filing it names, and publish its filed dates.
+5. Crawl the evidence folder, approve the list and attach the proofs (copied to S3, with the SharePoint link).
+6. Mark the rest of a month range filed on their due date (owner answer 6), with a note.
+7. Mark the project live when nothing is in conflict (or with `--mark-live`).
+
+It never overwrites work, sends nothing, and a second run changes nothing already done. Without `--apply` it only reads.
+
+```bash
+npm run onboarding:load -- --as admin@vcfo.local --input client.json --tracker tracker.xlsx         # local
+AWS_PROFILE=vcfo npm run onboarding:load:prod -- --as <admin email> --input client.json             # production, dry run
+AWS_PROFILE=vcfo npm run onboarding:load:prod -- --as <admin email> --input client.json --apply     # production, writes
+```
+
+The input file holds client data, so keep it outside the repository:
+
+```json
+{
+  "project": "<part of the project name, or its slug>",
+  "startPoint": "compliances",
+  "trackFrom": "2026-04-01",
+  "incorporationDate": "YYYY-MM-DD", "cin": "…", "pan": "…",
+  "registrations": [{ "kind": "gst", "number": "…", "date": "YYYY-MM-DD" }],
+  "exclude": [{ "obligationId": "labour-esi-return", "note": "…" }],
+  "dueDateFallback": { "from": "2026-04", "to": "2026-05" }
+}
+```
+
+- Registration kinds: `gst`, `tan`, `pf`, `esi`, `pt`, `se`, `iec`, `stpi`. Numbers already recorded on the project win.
+- SharePoint is read with a person's own Microsoft 365 connection. The `--as` person's is used when it may read
+  files; otherwise the first admin or manager whose connection may. `--graph-as <email>` names the person, and
+  `--tracker <file.xlsx>` reads the tracker from disk instead.
+- In production, `scripts/demo-prod.mjs --onboard-load` opens the SSM tunnel and reads, from the App Runner service,
+  the SharePoint and Microsoft 365 settings and the AUTH_SECRET values the app seals tokens with. They go to the child
+  process only and are never printed. CLIENT_MESSAGES is forced off.
+
+`npm run db:migration-status:prod` (read-only) prints, for the main and the demo database, the migrations applied
+and the ones still to apply.

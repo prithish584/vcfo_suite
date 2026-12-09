@@ -188,17 +188,17 @@ describe('resolveTrackerRows', () => {
 
   it('reports unmapped and ignored rows, and lets firm aliases answer them', () => {
     const rows = [
-      row("Oct'26", '2026-10', 'TP Filing - Safe Harbour Application', 'Form 3CEFA', '2026-11-30', '2026-11-24'),
-      row("Nov'26", '2026-11', 'TP Filing - Safe Harbour Application', 'Form 3CEFA', '2026-11-30', '2026-11-24'),
+      row("Oct'26", '2026-10', 'Pollution Board Consent', 'Form XIII', '2026-11-30', '2026-11-24'),
+      row("Nov'26", '2026-11', 'Pollution Board Consent', 'Form XIII', '2026-11-30', '2026-11-24'),
       row("Jul'26", '2026-07', 'Employee Termination', '', null, '2026-08-19'),
       row("Mar'26", '2026-03', 'Holiday List', '', null, null),
     ];
     const before = resolve(rows);
     expect(before.rows.map((r) => r.outcome)).toEqual(['unmapped', 'unmapped', 'ignored', 'before_start']);
     expect(before.summary.unmapped).toEqual([
-      { actKey: 'tpfilingsafeharbourapplication', formKey: 'form3cefa', act: 'TP Filing - Safe Harbour Application', form: 'Form 3CEFA', rows: 2 },
+      { actKey: 'pollutionboardconsent', formKey: 'formxiii', act: 'Pollution Board Consent', form: 'Form XIII', rows: 2 },
     ]);
-    const after = resolve(rows, { firmAliases: [{ actKey: 'tpfilingsafeharbourapplication', formKey: 'form3cefa', target: 'obligation', obligationId: 'it-tp-3ceb' }] });
+    const after = resolve(rows, { firmAliases: [{ actKey: 'pollutionboardconsent', formKey: 'formxiii', target: 'obligation', obligationId: 'it-tp-3ceb' }] });
     expect(after.rows.slice(0, 2).map(pick)).toEqual([
       ['matched', 'it-tp-3ceb|p|2026-03-31', '2026-11-24'],
       ['duplicate', 'it-tp-3ceb|p|2026-03-31', '2026-11-24'],
@@ -206,7 +206,7 @@ describe('resolveTrackerRows', () => {
     expect(after.rows[0]!.aliasSource).toBe('firm');
     expect(after.summary.unmapped).toEqual([]);
 
-    const unknown = resolve(rows.slice(0, 1), { firmAliases: [{ actKey: '*', formKey: 'form3cefa', target: 'obligation', obligationId: 'it-made-up' }] });
+    const unknown = resolve(rows.slice(0, 1), { firmAliases: [{ actKey: '*', formKey: 'formxiii', target: 'obligation', obligationId: 'it-made-up' }] });
     expect(unknown.rows[0]!.outcome).toBe('error');
   });
 

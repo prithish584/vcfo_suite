@@ -234,8 +234,11 @@ export async function createProjectWithClient(
   }
   const primaryLeadId = resolvedLeadIds[0];
 
-  // The start point, when given, decides the stage; otherwise the stage stands for one.
-  const startPoint: StartPoint = input.startPoint ?? startPointOfStage(input.stage);
+  // The start point, when given, decides the stage; otherwise the stage stands for one. A caller
+  // that sends a later stage with no start point and no incorporation date (the older form, the
+  // Ask card) keeps the old behaviour: the stage is stored and the checklist stays as it is.
+  const startPoint: StartPoint =
+    input.startPoint ?? (input.incorporationDate?.trim() ? startPointOfStage(input.stage) : 'incorporation');
   const stage: Engagement['stage'] = input.startPoint ? START_POINT_STAGE[input.startPoint] : (input.stage ?? 'Pre-Incorporation');
   const laterStart = startPoint !== 'incorporation';
   const incorporationDate = input.incorporationDate?.trim() || null;

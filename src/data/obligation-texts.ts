@@ -287,6 +287,47 @@ export const OBLIGATION_TEXTS: Record<string, ObligationText> = {
     whyItApplies: 'Every employer with 10 or more employees that has an internal committee files the report for the calendar year.',
     ifLate: 'A fine of up to Rs 50,000 can be levied, and repeated failure can lead to a higher fine or the cancellation of the business licence.',
   },
+  // From WebPT's tracker (owner answers, 9 Dec 2026).
+  'it-gratuity-trust-itr': {
+    about: 'The income tax return (ITR-5) of the trust that holds the employees’ gratuity fund, for the financial year that ended.',
+    whyItApplies: 'A company that runs its gratuity through its own trust tracks the trust’s yearly return beside its own filings.',
+    ifLate: 'A late fee under the Income-tax Act and interest on any tax due, and the trust can lose the benefit of carrying losses forward.',
+  },
+  'it-tp-3cefa': {
+    about: 'The application (Form 3CEFA) to use the transfer pricing safe harbour rules for international transactions with group companies.',
+    whyItApplies: 'An entity that opts for the safe harbour margins files the form by the due date of its income tax return.',
+    ifLate: 'The safe harbour cannot be used for the year, so the transactions are tested under the normal transfer pricing rules.',
+  },
+  'apr-annual': {
+    about: 'The APR (annual performance report) for the financial year that ended, as the firm’s master lists it.',
+    whyItApplies: 'The firm’s master tracks it for entities that must report their yearly performance; it is due by 30 June.',
+    ifLate: 'The authority that receives the report can treat the entity as non-compliant until it is filed, with a late submission fee.',
+  },
+  'pt-annual': {
+    about: 'The employer’s own professional tax for the year, paid on its enrolment certificate.',
+    whyItApplies: 'Every employer enrolled under the state’s professional tax law pays this once a year; the date depends on the state.',
+    ifLate: 'Interest and a penalty under the state’s professional tax law.',
+  },
+  'labour-integrated-annual-return': {
+    about: 'The integrated annual return (Form 1) that covers several labour laws in one filing for the year.',
+    whyItApplies: 'Employers in states with an integrated return file it once a year instead of a separate return under each Act.',
+    ifLate: 'Penalties under each labour law the return covers, and notices at an inspection.',
+  },
+  'labour-esi-payment': {
+    about: 'The monthly employees’ state insurance contribution for the wages of the month, paid on the ESIC portal.',
+    whyItApplies: 'Every employer registered with ESIC pays the employer and employee shares by the 15th of the next month.',
+    ifLate: 'Interest at 12% a year and damages of up to 25% of the amount due.',
+  },
+  'lwf-annual': {
+    about: 'The yearly labour welfare fund contribution of the employer and its employees.',
+    whyItApplies: 'Employers in states with a labour welfare fund pay it once a year; the date depends on the state.',
+    ifLate: 'Interest and a penalty under the state’s labour welfare fund law.',
+  },
+  'labour-holiday-list': {
+    about: 'The yearly list of paid holidays the establishment gives, as the Shops and Establishments Act asks.',
+    whyItApplies: 'Establishments under the state’s Shops and Establishments Act notify their holidays for the year.',
+    ifLate: 'A fine at an inspection under the Shops and Establishments Act.',
+  },
 };
 
 export function obligationText(obligationId: string): ObligationText | null {

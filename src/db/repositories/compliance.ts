@@ -19,6 +19,7 @@ import type { AuthContext } from '@/auth/guards';
 import { isAdminOrManager } from '@/lib/auth';
 import { generateComplianceInstances, generationWindow } from '@/lib/compliance/generate-instances';
 import { engagementGeneratorInput } from '@/lib/compliance/engagement-generator-input';
+import { systemObligationProfiles } from './engagement-obligations';
 import { extractTriggersFromChecklist } from '@/lib/compliance/extract-triggers';
 import type { ChecklistItemStateSlice } from '@/lib/checklist/checklist-state-key';
 import { COMPLIANCE_OBLIGATIONS } from '@/lib/compliance/obligations-seed';
@@ -266,6 +267,8 @@ export async function systemGenerateComplianceInstances(
     rows.push({ trigger: null, engagement: eng });
   }
 
+  // Each project's compliance profile (opt-in filings switched on, others switched off).
+  const obligationProfiles = await systemObligationProfiles(only ? [only.engagementDbId] : undefined);
   const changes = await systemApprovedCalendarChanges();
   const existing = await existingPeriodKeys(changes);
   const digest: SystemGenerateResult['digest'] = [];
@@ -290,6 +293,7 @@ export async function systemGenerateComplianceInstances(
         expectedCoiOn: engagement.expectedCoiOn,
         complianceStartOn: engagement.complianceStartOn,
         complianceQuestionnaire: engagement.complianceQuestionnaire as Record<string, unknown> | null,
+        obligationProfile: obligationProfiles.get(engagement.id) ?? null,
       },
       checklistState: engagement.checklistState,
       storedTriggers: trigger ? triggersFromRow(trigger) : null,

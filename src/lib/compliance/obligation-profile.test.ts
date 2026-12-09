@@ -167,6 +167,15 @@ describe('the opt-in catalogue additions (plan M2)', () => {
     'dgft-iec-update',
     'gst-gstr-9c',
     'posh-annual',
+    // Owner answers (9 Dec 2026), from WebPT's tracker.
+    'it-gratuity-trust-itr',
+    'it-tp-3cefa',
+    'apr-annual',
+    'pt-annual',
+    'labour-integrated-annual-return',
+    'labour-esi-payment',
+    'lwf-annual',
+    'labour-holiday-list',
   ];
 
   it('adds every obligation in the plan, each one opt-in', () => {
@@ -175,8 +184,8 @@ describe('the opt-in catalogue additions (plan M2)', () => {
     expect(new Set(COMPLIANCE_OBLIGATIONS.map((o) => o.id)).size).toBe(COMPLIANCE_OBLIGATIONS.length);
   });
 
-  it('links each one to an activity, except SFT and GSTR-9C, which the master does not have', () => {
-    for (const id of added.filter((i) => i !== 'it-sft' && i !== 'gst-gstr-9c')) expect(OBLIGATION_ACTIVITY[id], id).toBeTruthy();
+  it('links each one to an activity, except SFT, GSTR-9C and APR, which have no statutory row in the master', () => {
+    for (const id of added.filter((i) => !['it-sft', 'gst-gstr-9c', 'apr-annual'].includes(i))) expect(OBLIGATION_ACTIVITY[id], id).toBeTruthy();
   });
 
   it('periods each one as the tracker importer expects', () => {

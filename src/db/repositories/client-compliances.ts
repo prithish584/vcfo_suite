@@ -318,14 +318,72 @@ export async function getFilingProofUrl(
 const MAX_PROOF_BYTES = 15 * 1024 * 1024;
 const PROOF_KINDS = new Set(['acknowledgement', 'challan', 'certificate', 'other']);
 
+/**
+ * Where a copied proof came from, when a person did not upload it from their computer: the
+ * onboarding evidence step copies a client's SharePoint file (client onboarding M4), and keeps the
+ * file's drive and item ids, its address and its content tag beside the copy.
+ */
+export interface FilingProofOrigin {
+  source: 'sharepoint' | 'gstzen';
+  sharepointDriveId?: string | null;
+  sharepointItemId?: string | null;
+  sharepointWebUrl?: string | null;
+  sourceCTag?: string | null;
+}
+
+/** A proof just added, or the one already there when the same SharePoint file was copied before. */
+export type AddedFilingProof = FilingProof & { existing?: boolean };
+
+async function sharepointProofOf(instanceId: string, itemId: string) {
+  const [row] = await db
+    .select({
+      id: complianceInstanceProofs.id,
+      fileName: complianceInstanceProofs.fileName,
+      mime: complianceInstanceProofs.mime,
+      sizeBytes: complianceInstanceProofs.sizeBytes,
+      kind: complianceInstanceProofs.kind,
+      isPrimary: complianceInstanceProofs.isPrimary,
+      uploadedAt: complianceInstanceProofs.uploadedAt,
+      uploadedBy: profiles.name,
+    })
+    .from(complianceInstanceProofs)
+    .leftJoin(profiles, eq(profiles.id, complianceInstanceProofs.uploadedBy))
+    .where(and(eq(complianceInstanceProofs.instanceId, instanceId), eq(complianceInstanceProofs.sharepointItemId, itemId)))
+    .limit(1);
+  if (!row) return null;
+  return {
+    id: row.id,
+    fileName: row.fileName,
+    mime: row.mime ?? null,
+    sizeBytes: row.sizeBytes ?? null,
+    kind: row.kind,
+    isPrimary: row.isPrimary,
+    uploadedAt: row.uploadedAt.toISOString(),
+    uploadedBy: row.uploadedBy ?? null,
+    existing: true,
+  } satisfies AddedFilingProof;
+}
+
+/**
+ * Staff add a proof file to a filing. With an `origin`, the file is a copy of a SharePoint file
+ * (or a GSTZen download) and the source is recorded beside it. One SharePoint file is copied to
+ * one filing once: when that file is already attached, the existing proof comes back with
+ * `existing: true` and nothing is uploaded, so a second run of the evidence step is safe.
+ */
 export async function addFilingProof(
   ctx: AuthContext,
   instanceId: string,
   file: { name: string; type: string; bytes: Uint8Array },
   kind = 'acknowledgement',
-): Promise<FilingProof> {
+  origin?: FilingProofOrigin,
+): Promise<AddedFilingProof> {
   if (!STAFF.has(ctx.role)) throw new ComplianceForbiddenError();
   const inst = await scopedInstance(ctx, instanceId);
+  const sharepointItemId = origin?.sharepointItemId?.trim() || null;
+  if (sharepointItemId) {
+    const already = await sharepointProofOf(inst.id, sharepointItemId);
+    if (already) return already;
+  }
   if (file.bytes.byteLength === 0 || file.bytes.byteLength > MAX_PROOF_BYTES) throw new Error('File must be 1 byte – 15 MB');
   const safe = file.name.replace(/[^\w.\- ()]+/g, '_').slice(0, 120) || 'proof';
   const storagePath = `${inst.engagementId}/compliance-proofs/${inst.id}/${Date.now()}-${safe}`;
@@ -346,17 +404,34 @@ export async function addFilingProof(
       kind: PROOF_KINDS.has(kind) ? kind : 'other',
       isPrimary: Number(n) === 0,
       uploadedBy: ctx.userId,
+      ...(origin
+        ? {
+            source: origin.source,
+            sharepointDriveId: origin.sharepointDriveId?.trim() || null,
+            sharepointItemId,
+            sharepointWebUrl: origin.sharepointWebUrl?.trim() || null,
+            sourceCTag: origin.sourceCTag?.trim() || null,
+          }
+        : {}),
     })
+    // Two runs copying the same SharePoint file at once meet on the (instance, item) index.
+    .onConflictDoNothing()
     .returning();
-  void recordFilingEvent(ctx, { instanceId: inst.id, side: 'sbc', label: 'Proof uploaded' });
+  if (!row) {
+    await deleteObject(bucketKey('engagement-documents', storagePath)).catch(() => undefined);
+    const already = sharepointItemId ? await sharepointProofOf(inst.id, sharepointItemId) : null;
+    if (already) return already;
+    throw new Error('Could not save the file');
+  }
+  void recordFilingEvent(ctx, { instanceId: inst.id, side: 'sbc', label: origin?.source === 'sharepoint' ? 'Proof copied from SharePoint' : 'Proof uploaded' });
   return {
-    id: row!.id,
-    fileName: row!.fileName,
-    mime: row!.mime,
-    sizeBytes: row!.sizeBytes,
-    kind: row!.kind,
-    isPrimary: row!.isPrimary,
-    uploadedAt: row!.uploadedAt.toISOString(),
+    id: row.id,
+    fileName: row.fileName,
+    mime: row.mime,
+    sizeBytes: row.sizeBytes,
+    kind: row.kind,
+    isPrimary: row.isPrimary,
+    uploadedAt: row.uploadedAt.toISOString(),
     uploadedBy: ctx.name,
   };
 }

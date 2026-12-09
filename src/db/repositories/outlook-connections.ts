@@ -358,3 +358,13 @@ export async function systemTeamsMeeting(
     return null;
   }
 }
+
+/**
+ * SYSTEM — the profile ids of people whose Microsoft 365 connection may read SharePoint files.
+ * For the onboarding loader (`scripts/onboarding-load.ts`), which reads a client's folder as a
+ * named person and needs to say who can. Ids only; no token leaves this file.
+ */
+export async function systemProfileIdsWithFileAccess(): Promise<string[]> {
+  const rows = await db.select({ userId: outlookConnections.userId, scopes: outlookConnections.scopes }).from(outlookConnections);
+  return rows.filter((r) => hasFileScope(r.scopes)).map((r) => r.userId);
+}
