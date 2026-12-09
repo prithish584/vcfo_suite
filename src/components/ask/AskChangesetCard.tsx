@@ -5,7 +5,7 @@ import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
-import { decideChangeset, editChangesetRow, fetchChangeset, startFill, undoChangeset } from '@/hooks/ask/ask-api';
+import { decideChangeset, editChangesetRow, fetchChangeset, skipChangesetRow, startFill, undoChangeset, updateFinishedChangesetRow } from '@/hooks/ask/ask-api';
 import type { ChangesetRowView, ChangesetView } from '@/lib/ask/changeset/view-types';
 import { ChangesetGroup } from './changeset/ChangesetGroup';
 import { ChangesetRow, heldOnlyByOrder } from './changeset/ChangesetRow';
@@ -184,6 +184,8 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
       onEdit={() => setEditing(row.id)}
       onCancelEdit={() => setEditing(null)}
       onSaveEdit={(value) => change.mutate(() => editChangesetRow(card.id, row.id, value))}
+      onRemove={() => change.mutate(() => skipChangesetRow(card.id, row.id))}
+      onUpdateFinished={() => change.mutate(() => updateFinishedChangesetRow(card.id, row.id))}
     />
   );
 

@@ -75,6 +75,11 @@ export interface AssembleInput {
    * earlier fetch read. They are already where they belong, so no file row is made for them.
    */
   valuesOnly?: ReadonlySet<string>;
+  /**
+   * SharePoint files an earlier fetch read, copied again only so they can be attached: each is offered
+   * only for an upload field that holds no file yet; otherwise only its values go on the card.
+   */
+  attachIfEmpty?: ReadonlySet<string>;
 }
 
 export interface AssembleResult {
@@ -348,6 +353,10 @@ export async function assembleDrop(input: AssembleInput): Promise<AssembleResult
         if (destination.copy) return { kind: 'copy', destination: 'Checklist: director\'s copy' };
         const field = fieldOf.get(read.attachment.id);
         if (field?.group) return { kind: 'copy', destination: `Checklist: ${field.entryLabel ?? 'person'}'s copy` };
+        // A file read before and copied again only to attach it: a field that already holds a file keeps it.
+        if (field && input.attachIfEmpty?.has(read.attachment.id) && state[field.stepId]?.responses?.[field.fieldId]?.trim()) {
+          return { kind: 'values', destination: 'Values only (a file is already attached)' };
+        }
         if (field) {
           return {
             kind: 'row',
@@ -397,7 +406,13 @@ export async function assembleDrop(input: AssembleInput): Promise<AssembleResult
       // Every read's values go through the data router, whatever slot the file fills
       // (`FileClassification.values`): a labour sheet has none, and a tax notice's values are the
       // department's, which never belong on the client's checklist.
-      if (found.values.length > 0 || plan.kind === 'copy') valueReads.push({ result: read.result, attachment: read.attachment });
+      if (found.values.length > 0 || plan.kind === 'copy') {
+        valueReads.push({
+          result: read.result,
+          attachment: { ...read.attachment, path: read.path },
+          ...(input.attachIfEmpty?.has(read.attachment.id) ? { onlyIfEmpty: true } : {}),
+        });
+      }
     }
     if (placedHere.length === 0) continue;
 

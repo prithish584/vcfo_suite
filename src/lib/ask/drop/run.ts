@@ -29,6 +29,10 @@ import { DEFAULT_UNZIP_LIMITS, unzipDrop, UnzipRefused } from './unzip';
 import { COPY_LABEL, pullSharepointFiles } from './sharepoint-pull';
 import { APP_COPY_LABEL, pullAppDocuments } from './app-docs-pull';
 import { findCachedSharepointRead, markSharepointFileRead } from '@/db/repositories/sharepoint-files-seen';
+import { checklistStateFromRow, getEngagementById } from '@/db/repositories/engagements';
+import { byFetchPriority } from '@/lib/sharepoint/priority';
+import { coerceOwnershipType } from '@/data/engagements';
+import { coveredBy, everyTargetCovered, fillTargets } from './fill-targets';
 
 /**
  * The drop job's work, one function per step: unpack the ZIPs, read each file, sort them into cards,
@@ -105,12 +109,23 @@ export async function dropPullStep(runId: string): Promise<{ copied: number; ski
   };
   let copied = 0;
   let skipped = 0;
+  // A whole-folder fill notes what the checklist still lacks, so the read can stop once it has it all.
+  if (source.wholeFolder && !state.fillTargets) {
+    const project = await getEngagementById(ctx, source.engagementId).catch(() => null);
+    if (project) state = { ...state, fillTargets: fillTargets(checklistStateFromRow(project), { subsidiary: coerceOwnershipType(project.ownershipType) === 'subsidiary' }) };
+  }
   if (readsSharepoint) {
     const result = await pullSharepointFiles(ctx, run, source, async (done, total) => {
       await updateAskRun(ctx, runId, { state: asJson({ ...state, progress: { done, total, label: COPY_LABEL } }) });
     });
     const notes = result.note ? [...(state.notes ?? []), maskIdentityNumbers(result.note)] : state.notes;
-    state = { ...state, files: addFiles([...(result.stored ?? []), ...result.skipped]), ...(notes ? { notes } : {}), source: { ...source, pulled: true } };
+    state = {
+      ...state,
+      files: addFiles([...(result.stored ?? []), ...result.skipped]),
+      ...(notes ? { notes } : {}),
+      ...(result.recopied?.length ? { attachIfEmpty: result.recopied } : {}),
+      source: { ...source, pulled: true },
+    };
     copied = result.copied;
     skipped = result.skipped.length;
     await appendAskRunStep(ctx, runId, { kind: 'tool', name: 'sharepoint', label: 'Fetching from SharePoint', output: { copied: result.copied, reused: result.stored?.length ?? 0, skipped: result.skipped.length } });
@@ -224,7 +239,11 @@ export async function dropUnpackStep(runId: string): Promise<string[] | null> {
   const listed = new Set(files.map(keyOf));
   for (const before of state.files) if (!listed.has(keyOf(before))) files.push(before);
 
-  const toRead = files.filter((f) => f.status === 'queued').map((f) => f.attachmentId);
+  // A whole-folder fill reads the free files first (reads stored from an earlier fetch), then the
+  // most useful by name and folder (KYC, Basic Data, Incorporation, Foreign Entity Docs).
+  const queued = files.filter((f) => f.status === 'queued');
+  const ordered = whole ? [...queued.filter((f) => f.origin), ...byFetchPriority(queued.filter((f) => !f.origin))] : queued;
+  const toRead = ordered.map((f) => f.attachmentId);
   const total = files.filter((f) => f.status !== 'skipped' && f.status !== 'failed').length;
   const next: DropState = { ...state, files, progress: { done: total - toRead.length, total, label: toRead.length > 0 ? 'Reading…' : 'Sorting…' } };
   await updateAskRun(ctx, runId, { state: asJson(next) });
@@ -247,6 +266,9 @@ async function cachedSharepointRead(ctx: AuthContext, engagementId: string, atta
     return null;
   }
 }
+
+/** Why a whole-folder fill left a file unread. */
+export const ALL_FOUND = 'Left out: the files read first already gave every empty field a value.';
 
 /** At most this many files of a drop are read at once (PLAN M10). */
 export const DROP_READ_PARALLEL = 3;
@@ -311,6 +333,11 @@ export async function dropReadBatch(runId: string, attachmentIds: readonly strin
       await record(file, { status: 'skipped', reason: NOT_READ_BUDGET }, { overBudget: true });
       return 'skipped';
     }
+    // A whole-folder fill stops reading once every fact it lacked has a value from the files read first.
+    if (everyTargetCovered(state.fillTargets, state.covered)) {
+      await record(file, { status: 'skipped', reason: ALL_FOUND });
+      return 'skipped';
+    }
     const attachment = rows.find((r) => r.id === attachmentId);
     try {
       if (!attachment) throw new ReadRefused('That file is no longer available. Please drop it again.');
@@ -328,7 +355,8 @@ export async function dropReadBatch(runId: string, attachmentIds: readonly strin
       if (project && attachment.kind === 'file' && result.values.length > 0) await markSharepointFileRead(ctx, project, attachmentId, key);
       await updateOwnAskAttachment(ctx, attachmentId, { status: 'read', docType: result.docType, sensitive: result.sensitive });
       await appendAskRunStep(ctx, runId, { kind: result.usedModel ? 'model' : 'tool', name: 'read', label: cached ? 'Reading (stored)' : 'Reading', output: { path: file.path, docType: result.docType, values: result.values.length, ms: Date.now() - started } });
-      await record(file, { status: 'read', docType: result.docType, ms: Date.now() - started, values: result.values.length }, {}, { values: result.values.length, docType: result.docType });
+      const found = state.fillTargets ? { covered: coveredBy(state.covered, result.values) } : {};
+      await record(file, { status: 'read', docType: result.docType, ms: Date.now() - started, values: result.values.length }, found, { values: result.values.length, docType: result.docType });
       return 'read';
     } catch (error) {
       if (error instanceof RunOverBudget) {
@@ -409,6 +437,7 @@ export async function dropAssembleStep(runId: string): Promise<{ groups: number;
       now: new Date(),
       ...(seeded.length > 0 ? { groups: seeded } : {}),
       ...(valuesOnly.size > 0 ? { valuesOnly } : {}),
+      ...(state.attachIfEmpty?.length ? { attachIfEmpty: new Set(state.attachIfEmpty) } : {}),
       ...(overrides.size > 0 ? { overrides } : {}),
     });
     next = {

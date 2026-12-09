@@ -1,3 +1,4 @@
+import type { Covered, FillTargets } from './fill-targets';
 /**
  * The shapes of an Ask VCFO drop. A drop is an `ask_runs` row with `workflow: 'drop'`; everything the
  * job knows about it lives in that row's `state` column as a `DropState`. The files link to the run
@@ -89,6 +90,17 @@ export interface DropState {
    * put it in name application"): once the card is ready, the finish step starts the fill on it.
    */
   fillAfter?: DropFillAfter;
+  /**
+   * SharePoint files an earlier fetch read, copied again only so they can be attached: each is offered
+   * only for an upload field that holds no file yet (`AssembleInput.attachIfEmpty`).
+   */
+  attachIfEmpty?: string[];
+  /**
+   * A whole-folder fill only: the facts the checklist still lacks when the fetch began, and the keys
+   * the files read so far settled on. Once every target has a value, the other files are left out.
+   */
+  fillTargets?: FillTargets;
+  covered?: Covered;
 }
 
 export interface DropFillAfter {

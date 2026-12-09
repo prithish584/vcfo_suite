@@ -72,6 +72,8 @@ const FIELD_IDS_BY_DOC: Readonly<Record<string, readonly string[]>> = {
   // A director's passport copy, or the KYC of the person signing the board resolution (pre-1).
   passport: ['passportCopyUrl', 'passportUrl'],
   driving_licence: ['drivingLicenceCopyUrl'],
+  // A director's recent passport-size photograph.
+  photo: ['recentPhotographUrl'],
   utility_bill: ['utilityBillCopyUrl', 'registeredOfficeUtilityBillCopyUrl'],
   incorporation_certificate: ['certificateOfIncorporationFinalUrl', 'certificateOfIncorporationUrl'],
   board_resolution: ['signedBoardResolutionUrl'],

@@ -110,3 +110,54 @@ person accepts. Built 24 Nov 2026 on `feat/sharepoint`.
   Generate. A Manual run never renders the .docx (that is slow work for the job).
 - Suggested rows are appended to the card with `appendAskChangesetRows`, which needs the card still
   `proposed`; the ladder runs before the fill starts, and only for a new run.
+
+## Fill gaps (feature/ask-fill-gaps, 9 Dec 2026)
+
+Found while filling a real client from its SharePoint folder. Not merged, not deployed. No migration
+and no new env var.
+
+- Client Details director slots. A director's name, gender and residency now also fill the matching
+  `pre-1` slot (`director{n}FirstName` …), not only Proposed Directors (`pre-15`). `slotTargeter` in
+  `src/lib/ask/data-router/plan.ts` finds the slot by name in any word order, or through the `pre-15`
+  entry a PAN, DIN or passport number matched. A new person takes the first empty slot (or the slot
+  their "Director 2" heading names), and a row raises `directorCount` when the slots pass it.
+- One person, one entry. `samePerson` matches names in any word order and case ("Kiran Mehta
+  Prakash" is "Kiran Prakash Mehta"). `personTargeter` matches by PAN, then DIN, then passport
+  number, then name, then number, before it adds an entry. Two spellings in one run share one entry.
+- Foreign mobiles. A director's or subscriber's mobile may be E.164 (`+1 …`, `00 44 …`), stored as
+  `+<digits>`. With no country code, or with +91, the Indian ten-digit check still applies
+  (`checkMobile` in `formats.ts`).
+- Workflow fields. Catalog rules (`filing.*` in `field-catalog/rules.ts`) now cover the SRNs and
+  dates a filing answers: name application and approval, SPICe+ and AGILE-PRO-S, DIN allotment,
+  PF and ESI codes, ADT-1, INC-20A, INC-22, FC-GPR and MGT-4/5/6. A new document type,
+  `filing_record`, covers MCA receipts, approval letters, filed e-forms and EPFO, ESIC or RBI letters.
+  The catalog build used to read the digits of a form name as a slot (`mgt4Srn` became `mgt#Srn`), so
+  those fields were not writable and MGT-4/5/6 shared one entry; `slotlessFieldId` fixes that.
+- A sheet with one column per director ("Particulars | Director 1 | Director 2", or the people's
+  names as headings) is read column by column (`parseColumnTable` in `read.ts`), one person a column.
+- Attaching files from SharePoint. The fetch already copies each file into our S3 store and the card
+  makes `checklist.attachFile` rows. Two gaps are closed: a file an earlier fetch read was joined as a
+  stored read with no bytes, so it could never be attached; now a file whose name looks like a
+  document an upload field takes (`ATTACHABLE_NAME` in `sharepoint-pull.ts`: PAN, Aadhaar, passport,
+  licence, utility bill, photo, COI, NOC, resolution, KYC) is copied again. Its stored read is reused
+  by its bytes, so it costs no model call. Such a file (`attachIfEmpty` on the drop) is offered only
+  for a field that holds no file yet. A new `photo` document type fills the director's photograph
+  (`recentPhotographUrl`). A copy whose read names nobody is matched to a known director by its file
+  name or folders (`personInFileName`). The agent's SharePoint tools stay read only; attaching goes
+  through the fetch and the card, so every attach is a card row the person accepts.
+- A faster whole-folder fill. The pull and the read both go in `byFetchPriority` order
+  (`src/lib/sharepoint/priority.ts`): KYC, Basic Data, Incorporation and Foreign Entity Docs first;
+  payroll, invoices, returns and archives last. Stored reads go before new files, because they are
+  free. Before reading, the fill notes the facts the checklist lacks (`fillTargets` in
+  `src/lib/ask/drop/fill-targets.ts`: pre-incorporation facts a document can answer, fields that always
+  show, a parent's facts only for a subsidiary). Once every target has a value (a director fact for
+  every director), the files not read yet are left out with `ALL_FOUND`. Files are still downloaded
+  before reading, so the saving is in model calls, not in downloads. A file's tag is its `cTag`, or its
+  `eTag` when Graph gives no `cTag`.
+- The fill card. In full-screen Ask with no step page, Fill all (Watch it fill) used to stop with
+  "closed before it was accepted". The runner now asks the server to save the step
+  (`POST /api/ask/fill/:runId/step` with `action: 'server'`, `saveManualStepOnServer`). Check each page
+  still asks the person to open the page. Every open row has Remove (`skipChangesetRow`, status
+  `skipped`). A row held because its step is finished says so; an admin or a manager gets Update anyway
+  (`updateFinishedRow`), which sets `updateFinished` on the row's target, checks it again and writes
+  an `ask.changeset.update_finished` audit line. The row is still saved only when accepted.

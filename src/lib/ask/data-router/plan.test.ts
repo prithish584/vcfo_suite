@@ -38,10 +38,11 @@ describe('planRows', () => {
   it('turns a new person into rows on one new entry, nothing saved', () => {
     const { draft } = planRows(input([place('director.name', 'Asha K Rao'), place('director.pan', 'abcde1234f'), place('director.dob', '03/04/1985')], openAt('pre-15')));
     expect(draft.engagementId).toBe('eng-acme');
-    const fields = draft.rows.map((r) => target(r).fieldId);
+    const listRows = draft.rows.filter((r) => target(r).stepId === 'pre-15');
+    const fields = listRows.map((r) => target(r).fieldId);
     expect(fields).toEqual(expect.arrayContaining(['firstName', 'middleName', 'lastName', 'panNumber', 'dob']));
-    expect(new Set(draft.rows.map((r) => target(r).entryId)).size).toBe(1);
-    expect(draft.rows.every((r) => target(r).newEntry === true && target(r).group === 'directors')).toBe(true);
+    expect(new Set(listRows.map((r) => target(r).entryId)).size).toBe(1);
+    expect(listRows.every((r) => target(r).newEntry === true && target(r).group === 'directors')).toBe(true);
     const pan = draft.rows.find((r) => target(r).fieldId === 'panNumber')!;
     expect(pan.newValue).toBe('ABCDE1234F');
     expect(pan.displayNew).not.toContain('ABCDE');
@@ -162,5 +163,102 @@ describe('planRows', () => {
     expect(target(copy).fieldId).toBe('panCopyUrl');
     expect(target(copy).entryId).toBe(target(draft.rows[0]!).entryId);
     expect(copy.displayNew).toBe('pan.pdf');
+  });
+
+  describe('Client Details director slots (pre-1)', () => {
+    const slotRows = <T extends { target: Record<string, unknown> }>(rows: T[]) => rows.filter((r) => target(r).stepId === 'pre-1');
+
+    it('fills the first empty slot with a new director, and the count reaches it', () => {
+      const { draft } = planRows(input([place('director.name', 'Asha K Rao'), place('director.gender', 'Female')], openAt('pre-1')));
+      const slots = slotRows(draft.rows);
+      expect(slots.map((r) => target(r).fieldId)).toEqual(['directorCount', 'director1FirstName', 'director1MiddleName', 'director1LastName', 'director1Gender']);
+      expect(slots[0]!.newValue).toBe('2');
+      expect(slots[1]!.newValue).toBe('Asha');
+      expect(slots[1]!.label).toBe('Client Details · Director 1 · Director first name');
+      expect(slots.every((r) => !r.heldReason)).toBe(true);
+    });
+
+    it('fills the slot that already names the person, by name in any word order, and adds no new slot', () => {
+      const pre1 = { responses: { directorCount: '3', director1FirstName: 'Ravi', director1LastName: 'Menon', director2FirstName: 'Kiran', director2MiddleName: 'Prakash', director2LastName: 'Mehta' } } as unknown as ChecklistItemStateSlice;
+      const { draft } = planRows(input([place('director.gender', 'Male', 'Kiran Mehta Prakash')], openAt('pre-1', { 'pre-1': pre1 })));
+      const slots = slotRows(draft.rows);
+      expect(slots.map((r) => target(r).fieldId)).toEqual(['director2Gender']);
+    });
+
+    it('puts two new directors on two slots and raises the count to 3 when slot 1 is taken', () => {
+      const pre1 = { responses: { directorCount: '2', director1FirstName: 'Ravi', director1LastName: 'Menon' } } as unknown as ChecklistItemStateSlice;
+      const { draft } = planRows(input([place('director.name', 'Asha Rao', 'Asha Rao'), place('director.name', 'Lena Park', 'Lena Park')], openAt('pre-1', { 'pre-1': pre1 })));
+      const slots = slotRows(draft.rows);
+      expect(slots[0]).toMatchObject({ newValue: '3' });
+      expect(slots.filter((r) => target(r).fieldId.endsWith('FirstName')).map((r) => [target(r).fieldId, r.newValue])).toEqual([
+        ['director2FirstName', 'Asha'],
+        ['director3FirstName', 'Lena'],
+      ]);
+    });
+
+    it('finds the slot through the Proposed Directors entry a PAN matched', () => {
+      const pre1 = { responses: { directorCount: '2', director1FirstName: 'Ravi', director1LastName: 'Menon', director2FirstName: 'Asha', director2LastName: 'Rao' } } as unknown as ChecklistItemStateSlice;
+      const pre15 = { responses: { directors: 'e1', 'directors.e1.firstName': 'Asha', 'directors.e1.lastName': 'Rao', 'directors.e1.panNumber': 'ABCDE1234F' } } as unknown as ChecklistItemStateSlice;
+      const { draft } = planRows(input([place('director.pan', 'ABCDE1234F', 'A. Rao'), place('director.gender', 'Female', 'A. Rao')], openAt('pre-1', { 'pre-1': pre1, 'pre-15': pre15 })));
+      expect(slotRows(draft.rows).map((r) => target(r).fieldId)).toEqual(['director2Gender']);
+    });
+  });
+
+  it("takes a foreign director's mobile with its country code", () => {
+    const { draft } = planRows(input([place('director.mobile', '+1 415 555 0134')], openAt('pre-15')));
+    const mobile = draft.rows.find((r) => target(r).fieldId === 'mobileNumber')!;
+    expect(mobile.newValue).toBe('+14155550134');
+    expect(mobile.checks).toContainEqual(expect.objectContaining({ rule: 'format', ok: true }));
+    expect(mobile.heldReason).toBeUndefined();
+  });
+
+  describe('attaching files (SharePoint copies)', () => {
+    const files = (extra: Partial<import('./plan').AttachedFile> = {}) => [{ attachmentId: 'file-2', fileName: 'photo.jpg', docType: 'photo', person: null, ...extra }];
+    const withAsha = { 'pre-15': { responses: { directors: 'e1,e2', 'directors.e1.firstName': 'Ravi', 'directors.e1.lastName': 'Menon', 'directors.e2.firstName': 'Asha', 'directors.e2.lastName': 'Rao' } } as unknown as ChecklistItemStateSlice };
+
+    it("attaches a director's photograph, finding the director by the file's folder", () => {
+      const { draft } = planRows(input([], openAt('pre-15', withAsha), { files: files({ path: 'Acme/KYC/Asha Rao/photo.jpg' }) }));
+      const row = draft.rows.find((r) => r.action === 'checklist.attachFile')!;
+      expect(target(row)).toMatchObject({ fieldId: 'recentPhotographUrl', entryId: 'e2' });
+      expect(row.label).toContain('Director 2');
+    });
+
+    it('asks nothing and attaches nothing when the file names no known director', () => {
+      const { draft } = planRows(input([], openAt('pre-15', withAsha), { files: files({ path: 'Acme/KYC/photo.jpg' }) }));
+      expect(draft.rows).toEqual([]);
+    });
+
+    it('does not offer a file copied again only to attach it when the field already holds a file', () => {
+      const filled = { 'pre-15': { responses: { ...(withAsha['pre-15'].responses as Record<string, string>), 'directors.e2.recentPhotographUrl': 's3://old.jpg' } } as unknown as ChecklistItemStateSlice };
+      const again = planRows(input([], openAt('pre-15', filled), { files: files({ path: 'KYC/Asha Rao/photo.jpg', onlyIfEmpty: true }) }));
+      expect(again.draft.rows).toEqual([]);
+      const dropped = planRows(input([], openAt('pre-15', filled), { files: files({ path: 'KYC/Asha Rao/photo.jpg' }) }));
+      expect(dropped.draft.rows).toHaveLength(1);
+    });
+  });
+
+  describe('one person, never two entries', () => {
+    const pre15 = (values: Record<string, string>) =>
+      ({ 'pre-15': { responses: { directors: 'e1,e2', 'directors.e1.firstName': 'Ravi', 'directors.e1.lastName': 'Menon', ...values } } as unknown as ChecklistItemStateSlice });
+
+    it('matches a name written in another word order and case', () => {
+      const state = openAt('pre-15', pre15({ 'directors.e2.firstName': 'Kiran', 'directors.e2.middleName': 'Prakash', 'directors.e2.lastName': 'Mehta' }));
+      const row = planRows(input([place('director.dob', '01/02/1980', 'KIRAN mehta Prakash')], state)).draft.rows.find((r) => target(r).stepId === 'pre-15')!;
+      expect(target(row)).toMatchObject({ entryId: 'e2' });
+      expect(target(row).newEntry).toBeUndefined();
+    });
+
+    it('matches by DIN and by passport number before it makes a new entry', () => {
+      const state = openAt('pre-15', pre15({ 'directors.e2.firstName': 'Lena', 'directors.e2.din': '01234567', 'directors.e2.passportNumber': 'Z1234567' }));
+      const byDin = planRows(input([place('director.din', '01234567', 'L. Park'), place('director.dob', '01/02/1980', 'L. Park')], state)).draft.rows;
+      expect(byDin.filter((r) => target(r).stepId === 'pre-15').every((r) => target(r).entryId === 'e2')).toBe(true);
+      const byPassport = planRows(input([place('director.passport', 'z1234567', 'Park Lena Jane'), place('director.dob', '01/02/1980', 'Park Lena Jane')], state)).draft.rows;
+      expect(byPassport.filter((r) => target(r).stepId === 'pre-15').every((r) => target(r).entryId === 'e2')).toBe(true);
+    });
+
+    it('keeps two spellings of one new person on one new entry', () => {
+      const { draft } = planRows(input([place('director.dob', '01/02/1980', 'Kiran Prakash Mehta'), place('director.din', '01234567', 'Mehta Kiran Prakash')], openAt('pre-15')));
+      expect(new Set(draft.rows.filter((r) => target(r).stepId === 'pre-15').map((r) => target(r).entryId)).size).toBe(1);
+    });
   });
 });

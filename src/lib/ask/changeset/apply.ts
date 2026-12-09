@@ -19,6 +19,7 @@ import { agentMayExecute, type ActionContext, type AnyAction } from '@/lib/actio
 import { askFlags } from '@/lib/ask/config';
 import { maskIdentityNumbers } from '@/lib/ask/mask';
 import { captureEdit } from '@/lib/ask/memory/capture';
+import { isAdminOrManager } from '@/lib/auth';
 import { changesetHash } from './hash';
 import type { JsonValue } from './types';
 
@@ -223,6 +224,61 @@ export async function editChangesetRow(ctx: AuthContext, id: string, rowId: stri
       sensitive: row.sensitive,
       engagementId: found.changeset.engagementId,
       messageId: found.changeset.messageId,
+    });
+  }
+}
+
+/**
+ * "Remove" on one row: the row is skipped, so it is never saved and a fill passes it over. Its value
+ * stays on the card, marked as removed. The card's other rows stay as they are.
+ */
+export async function skipChangesetRow(ctx: AuthContext, id: string, rowId: string): Promise<void> {
+  const found = await loadOpen(ctx, id, new Date());
+  const row = found.rows.find((r) => r.id === rowId);
+  if (!row || !canDecideRow(found, row)) throw new ChangesetRefused('This row is not yours to change.', 403);
+  if (!OPEN_ROW.has(row.status)) throw new ChangesetRefused('This row is already decided.');
+  await updateAskChangesetRows(ctx, found, [{ id: rowId, patch: { status: 'skipped', error: 'Removed by you.' } }]);
+}
+
+/** The rows "Update anyway" may change: a checklist answer or a checklist upload. */
+const FINISHED_UPDATE_ACTIONS: ReadonlySet<string> = new Set(['checklist.setResponse', 'checklist.attachFile']);
+
+/** A row held only because its step is finished (submitted), so an admin or a manager may update it anyway. */
+export function heldByFinishedStep(row: Pick<AskChangesetRowRow, 'action' | 'checks'>): boolean {
+  if (!FINISHED_UPDATE_ACTIONS.has(row.action)) return false;
+  const failed = (row.checks ?? []).filter((check) => !check.ok && check.rule !== 'conflict' && check.rule !== 'other_step' && check.rule !== 'documents_differ');
+  return failed.length > 0 && failed.every((check) => check.rule === 'gate' && check.finished === true);
+}
+
+/**
+ * "Update anyway" on a row held by a finished step: an admin or a manager marks the row so it may
+ * change the submitted step. The row is checked again; it is still saved only when the person accepts
+ * it, and the audit line names the override.
+ */
+export async function updateFinishedRow(ctx: AuthContext, id: string, rowId: string): Promise<void> {
+  if (!isAdminOrManager(ctx.role)) throw new ChangesetRefused('Only an admin or a manager can update a finished step.', 403);
+  const now = new Date();
+  const found = await loadOpen(ctx, id, now);
+  const row = found.rows.find((r) => r.id === rowId);
+  if (!row || !canDecideRow(found, row)) throw new ChangesetRefused('This row is not yours to change.', 403);
+  if (!OPEN_ROW.has(row.status) || !heldByFinishedStep(row)) throw new ChangesetRefused('This row is not held by a finished step.');
+  const target = { ...row.target, updateFinished: true };
+  const edited = found.rows.map((r) => (r.id === rowId ? { ...r, target } : r));
+  const updates = await recheckRows(actionContext(ctx, found, now), edited);
+  await updateAskChangesetRows(
+    ctx,
+    found,
+    updates.map((update) => (update.id === rowId ? { ...update, patch: { ...update.patch, target } } : update)),
+    changesetHash(edited.map((r) => ({ action: r.action, target: r.target, newValue: r.newValue as JsonValue }))),
+  );
+  const engagementId = rowEngagementId(row) ?? found.changeset.engagementId;
+  if (engagementId) {
+    await recordAuditEvent(ctx, {
+      engagementId,
+      action: 'ask.changeset.update_finished',
+      summary: `Chose Update anyway on a finished step: ${row.label}`,
+      metadata: { via: 'ask', changesetId: id, rowId, stepId: typeof row.target.stepId === 'string' ? row.target.stepId : null },
+      result: 'ok',
     });
   }
 }

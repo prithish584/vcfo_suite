@@ -123,6 +123,44 @@ describe('pullSharepointFiles', () => {
     expect(recordCopied.mock.calls[1]![2].sha256).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it('copies a KYC document again even when it was read before, so the card can attach it', async () => {
+    children.root = [
+      { id: 'a', name: 'Notes.pdf', size: 8, file: {}, cTag: 'c1' },
+      { id: 'p', name: 'Asha Rao PAN.pdf', size: 8, file: {}, cTag: 'c2' },
+      { id: 'q', name: 'photo.jpg', size: 8, file: {}, cTag: 'c3' },
+    ];
+    listSeen.mockResolvedValue(new Map([
+      ['a', { itemId: 'a', cTag: 'c1', sha256: 'x', readKey: 'k' }],
+      ['p', { itemId: 'p', cTag: 'c2', sha256: 'y', readKey: 'k' }],
+      ['q', { itemId: 'q', cTag: 'c3', sha256: 'z', readKey: 'k' }],
+    ]));
+    const result = await pullSharepointFiles(lead, run, source);
+    // The plain file joins with its stored read only; the two KYC files are copied into storage.
+    expect(result.stored?.map((f) => f.path)).toEqual(['Kestrel Analytics/Notes.pdf']);
+    expect(result.copied).toBe(2);
+    expect(putObject).toHaveBeenCalledTimes(2);
+    expect(result.recopied).toEqual(['att:Kestrel Analytics/Asha Rao PAN.pdf', 'att:Kestrel Analytics/photo.jpg']);
+  });
+
+  it('copies the most useful files first on a whole-folder fill', async () => {
+    children.root = [
+      { id: 'p', name: 'Payroll', size: 0, folder: {} },
+      { id: 'k', name: 'KYC', size: 0, folder: {} },
+    ];
+    children.p = [{ id: 'p1', name: 'paysheet.xlsx', size: 8, file: {}, cTag: 'p1' }];
+    children.k = [{ id: 'k1', name: 'scan.pdf', size: 8, file: {}, cTag: 'k1' }];
+    await pullSharepointFiles(lead, run, { ...source, wholeFolder: true });
+    expect(createAskAttachment.mock.calls.map((c) => c[1].relativePath)).toEqual(['Kestrel Analytics/KYC/scan.pdf', 'Kestrel Analytics/Payroll/paysheet.xlsx']);
+  });
+
+  it('uses the entity tag when Graph gives no content tag', async () => {
+    children.root = [{ id: 'a', name: 'A.pdf', size: 8, file: {}, eTag: 'e1' }];
+    listSeen.mockResolvedValue(new Map([['a', { itemId: 'a', cTag: 'e1', sha256: 'x', readKey: 'k' }]]));
+    const result = await pullSharepointFiles(lead, run, source);
+    expect(result.copied).toBe(0);
+    expect(result.stored).toHaveLength(1);
+  });
+
   it('says nothing is new when every file was read before', async () => {
     children.root = [{ id: 'a', name: 'A.pdf', size: 8, file: {}, cTag: 'c1' }];
     listSeen.mockResolvedValue(new Map([['a', { itemId: 'a', cTag: 'c1', sha256: 'x', readKey: 'k' }]]));

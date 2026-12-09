@@ -2,7 +2,7 @@ import { getItem } from '@/data/checklist';
 import { subjectInputs } from '@/data/compliance-inputs';
 import { GST_FIELD, GST_STEP_ID } from '@/lib/registrations/gst-tracker';
 import generated from './catalog.generated.json';
-import { NOT_WRITABLE } from './rules';
+import { NOT_WRITABLE, slotlessFieldId } from './rules';
 import type { CatalogEntry, FieldUse } from './types';
 
 /** The written catalog (`npm run ask:catalog`). Reading it costs nothing per request. */
@@ -59,7 +59,7 @@ export function writableUses(entry: CatalogEntry): FieldUse[] {
 }
 
 export function entryForField(stepId: string, fieldId: string, repeat?: string): CatalogEntry | undefined {
-  const slotless = fieldId.replace(/\d+(?=[A-Z])/, '#');
+  const slotless = slotlessFieldId(fieldId);
   return FIELD_CATALOG.find((entry) =>
     entry.uses.some((use) => use.source === 'checklist' && use.ref === stepId && (use.field === fieldId || use.field === slotless) && use.repeat === repeat),
   );

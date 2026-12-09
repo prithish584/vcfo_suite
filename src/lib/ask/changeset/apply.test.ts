@@ -40,7 +40,7 @@ vi.mock('@/db/repositories/audit-events', () => ({ recordAuditEvent: (...a: unkn
 const captureEdit = vi.fn(async (..._a: unknown[]) => 'mem-1');
 vi.mock('@/lib/ask/memory/capture', () => ({ captureEdit: (...a: unknown[]) => captureEdit(...a) }));
 
-const { ChangesetRefused, decideChangeset, editChangesetRow, recheckRows, undoChangeset } = await import('./apply');
+const { ChangesetRefused, decideChangeset, editChangesetRow, recheckRows, skipChangesetRow, undoChangeset, updateFinishedRow } = await import('./apply');
 
 const makeRow = (id: string, patch: Record<string, unknown> = {}) => ({
   id,
@@ -166,6 +166,42 @@ describe('decideChangeset', () => {
     const result = await decideChangeset(lead, 'cs-1', { contentHash: hash, accept: ['a', 'b'] });
     expect(result).toEqual({ applied: 1, failed: 1, held: 0 });
     expect(setStatus.mock.calls[0]![2]).toBe('partly_applied');
+  });
+});
+
+describe('Remove and Update anyway on one row', () => {
+  const finishedHold = { rule: 'gate', ok: false, finished: true, message: 'Held: "Proposed Directors" is finished (submitted).' };
+
+  it('Remove skips an open row and saves nothing', async () => {
+    setCard([makeRow('a'), makeRow('b')]);
+    await skipChangesetRow(lead, 'cs-1', 'a');
+    expect(updateRows).toHaveBeenCalledWith(lead, expect.anything(), [{ id: 'a', patch: { status: 'skipped', error: 'Removed by you.' } }]);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('Remove refuses a row already saved, and a row that is not yours', async () => {
+    setCard([makeRow('a', { status: 'applied' }), makeRow('b', { target: { stepId: 'pre-2', fieldId: 'b', needsManager: true } })]);
+    await expect(skipChangesetRow(lead, 'cs-1', 'a')).rejects.toThrow(/already decided/);
+    await expect(skipChangesetRow(lead, 'cs-1', 'b')).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('Update anyway marks a row held by a finished step, checks it again and records the override', async () => {
+    const managerCard = { owner: true, manager: true };
+    setCard([makeRow('a', { status: 'held', checks: [finishedHold] })], managerCard);
+    await updateFinishedRow(manager, 'cs-1', 'a');
+    expect(recheck).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ fieldId: 'a', updateFinished: true }), expect.anything());
+    const [, , updates, hash] = updateRows.mock.calls[0]!;
+    expect(updates[0].patch.target).toEqual({ stepId: 'pre-15', fieldId: 'a', updateFinished: true });
+    expect(hash).toBe(changesetHash([{ action: 'checklist.setResponse', target: { stepId: 'pre-15', fieldId: 'a', updateFinished: true }, newValue: 'value-a' }]));
+    expect(audit).toHaveBeenCalledWith(manager, expect.objectContaining({ action: 'ask.changeset.update_finished', engagementId: 'eng-1' }));
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('Update anyway is for admins and managers only, and only on a finished-step hold', async () => {
+    setCard([makeRow('a', { status: 'held', checks: [finishedHold] }), makeRow('b', { status: 'held', checks: [{ rule: 'owner', ok: false, message: 'Held: the client fills this field.' }] })], { manager: true });
+    await expect(updateFinishedRow(lead, 'cs-1', 'a')).rejects.toMatchObject({ status: 403 });
+    await expect(updateFinishedRow(manager, 'cs-1', 'b')).rejects.toThrow(/not held by a finished step/);
+    expect(updateRows).not.toHaveBeenCalled();
   });
 });
 

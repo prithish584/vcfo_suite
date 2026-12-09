@@ -20,6 +20,10 @@ export interface ChangesetRowView {
   /** A saved value differs, so "Accept all" leaves this row for its own click. */
   needsLook: boolean;
   editable: boolean;
+  /** "Remove" is offered: the row is still open, so it can be skipped and never saved. */
+  removable?: boolean;
+  /** "Update anyway" is offered: an admin or a manager, on a row held only by a finished step. */
+  canUpdateFinished?: boolean;
   options?: Array<{ value: string; label: string }>;
   /** What the editor starts on when it is not the shown value, for example a labour sheet's state code. */
   editValue?: string;

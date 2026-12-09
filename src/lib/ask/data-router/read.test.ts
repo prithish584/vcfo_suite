@@ -56,6 +56,42 @@ describe('reading with code alone', () => {
     expect(result.values.map((v) => v.person)).toEqual(['Asha Rao', 'Asha Rao', 'Director 2']);
   });
 
+  it('reads an xlsx with one column per director as one block per person, with no model', async () => {
+    const wb = new ExcelJS.Workbook();
+    const sheet = wb.addWorksheet('Basic Data');
+    sheet.addRow(['Company name', 'Acme Robotics Private Limited']);
+    sheet.addRow(['Particulars', 'Director 1', 'Director 2', 'Director 3']);
+    sheet.addRow(['First name', 'Asha', 'Ravi', 'Lena']);
+    sheet.addRow(['Last name', 'Rao', 'Menon', 'Park']);
+    sheet.addRow(['PAN', 'ABCDE1234F', 'PQRSX6789K', '']);
+    sheet.addRow(['Mobile', '9876543210', '9123456780', '+1 415 555 0134']);
+    const data = Buffer.from(await wb.xlsx.writeBuffer());
+    const result = await readFile({ fileName: 'Acme Basic Data.xlsx', data }, deps());
+    expect(result.usedModel).toBe(false);
+    const by = (person: string) => result.values.filter((v) => v.person === person).map((v) => `${v.label}=${v.value}`);
+    expect(by('Asha Rao')).toEqual(['First name=Asha', 'Last name=Rao', 'PAN=ABCDE1234F', 'Mobile=9876543210']);
+    expect(by('Ravi Menon')).toEqual(['First name=Ravi', 'Last name=Menon', 'PAN=PQRSX6789K', 'Mobile=9123456780']);
+    expect(by('Lena Park')).toEqual(['First name=Lena', 'Last name=Park', 'Mobile=+1 415 555 0134']);
+    expect(result.values.find((v) => v.label === 'Company name')).toMatchObject({ value: 'Acme Robotics Private Limited', person: null });
+  });
+
+  it('reads a sheet whose columns are headed by the people\'s names, and keeps an empty first heading in line', async () => {
+    const sheet = ['\tAsha Rao\tRavi Menon', 'PAN\tABCDE1234F\tPQRSX6789K', 'DIN\t01234567\t07654321', 'Date of birth\t03/04/1985\t'].join('\n');
+    const result = await readPaste(sheet, deps());
+    expect(result.values.map((v) => `${v.person}|${v.label}=${v.value}`)).toEqual([
+      'Asha Rao|PAN=ABCDE1234F',
+      'Asha Rao|DIN=01234567',
+      'Asha Rao|Date of birth=03/04/1985',
+      'Ravi Menon|PAN=PQRSX6789K',
+      'Ravi Menon|DIN=07654321',
+    ]);
+  });
+
+  it('uses the column heading when a director column has no name', async () => {
+    const result = await readPaste('Particulars\tDirector 1\tDirector 2\nDIN\t01234567\t07654321', deps());
+    expect(result.values.map((v) => v.person)).toEqual(['Director 1', 'Director 2']);
+  });
+
   it('reads a table row by row', async () => {
     const result = await readPaste('Name,PAN,DIN\nAsha Rao,ABCDE1234F,01234567\nRavi Menon,PQRSX6789K,07654321', deps());
     expect(result.values).toHaveLength(6);

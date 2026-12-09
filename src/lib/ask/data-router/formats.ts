@@ -1,4 +1,4 @@
-import type { CatalogEntry, FieldFormat } from '@/lib/ask/field-catalog/types';
+import type { CatalogEntry, FieldFormat, FieldSubject } from '@/lib/ask/field-catalog/types';
 
 /**
  * Exact format checks. Code decides whether a value has the right shape, and it never repairs one:
@@ -46,7 +46,28 @@ function toIsoDate(raw: string): string | null {
   return date.toISOString().slice(0, 10);
 }
 
-export function checkFormat(entry: Pick<CatalogEntry, 'format' | 'options'>, raw: string): FormatResult {
+/** People whose mobile may be abroad: a foreign director or subscriber gives an international number. */
+const INTERNATIONAL_MOBILE: ReadonlySet<FieldSubject> = new Set(['director', 'subscriber']);
+
+/**
+ * A mobile number. With no country code it must be an Indian mobile (ten digits, starting 6 to 9),
+ * stored as the ten digits. With a country code other than +91 (written `+1 …` or `001 …`) it must be
+ * an E.164 number: a plus sign and 8 to 15 digits, stored as `+<digits>`. Only a person's own
+ * number (`international`) may be foreign.
+ */
+function checkMobile(trimmed: string, international: boolean): FormatResult {
+  const compact = trimmed.replace(/[\s().-]/g, '').replace(/^00(?=[1-9])/, '+');
+  const indian = compact.replace(/^(\+?91|0)(?=\d{10}$)/, '');
+  if (/^[6-9]\d{9}$/.test(indian)) return { ok: true, value: indian };
+  if (international && compact.startsWith('+') && !compact.startsWith('+91') && /^\+[1-9]\d{7,14}$/.test(compact)) return { ok: true, value: compact };
+  return {
+    ok: false,
+    value: trimmed,
+    message: international ? 'A mobile number has ten digits, or a country code such as +1 and the number.' : 'An Indian mobile number has ten digits.',
+  };
+}
+
+export function checkFormat(entry: Pick<CatalogEntry, 'format' | 'options'> & { subject?: FieldSubject }, raw: string): FormatResult {
   const trimmed = raw.trim();
   const { format } = entry;
   const fail = (message: string): FormatResult => ({ ok: false, value: trimmed, message });
@@ -64,10 +85,8 @@ export function checkFormat(entry: Pick<CatalogEntry, 'format' | 'options'>, raw
     }
     case 'email':
       return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed) ? { ok: true, value: trimmed } : fail('This is not an e-mail address.');
-    case 'mobile': {
-      const digits = trimmed.replace(/[\s()-]/g, '').replace(/^(\+?91|0)(?=\d{10}$)/, '');
-      return /^[6-9]\d{9}$/.test(digits) ? { ok: true, value: digits } : fail('An Indian mobile number has ten digits.');
-    }
+    case 'mobile':
+      return checkMobile(trimmed, entry.subject !== undefined && INTERNATIONAL_MOBILE.has(entry.subject));
     case 'amount': {
       const value = trimmed.replace(/^(₹|rs\.?|inr)\s*/i, '').replace(/,/g, '').replace(/\/-$/, '');
       return /^\d+(\.\d{1,2})?$/.test(value) ? { ok: true, value } : fail('This is not an amount.');

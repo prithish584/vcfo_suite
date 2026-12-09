@@ -4,7 +4,7 @@ import { QUESTIONNAIRE_SECTIONS } from '@/data/compliance-questionnaire';
 import { registrationRule, RULED_REGISTRATIONS } from '@/data/registration-rules';
 import { COMPLIANCE_OBLIGATIONS } from '@/lib/compliance/obligations-seed';
 import { CLIENT_RESPONSE_FIELDS } from '@/lib/checklist/checklist-responses';
-import { CANONICAL_RULES, normalizeLabel, FORMAT_BY_FIELD_ID, type CanonicalRule } from './rules';
+import { CANONICAL_RULES, normalizeLabel, FORMAT_BY_FIELD_ID, slotlessFieldId, type CanonicalRule } from './rules';
 import type { CatalogEntry, FieldFormat, FieldUse } from './types';
 
 /**
@@ -53,7 +53,7 @@ export function buildFieldCatalog(): CatalogEntry[] {
   const addField = (stepId: string, field: ChecklistField, repeat?: string) => {
     const spec = `${stepId}/${repeat ? `${repeat}.` : ''}${field.id}`;
     const hit = rules.find(({ patterns }) => patterns.some((p) => p.test(spec)));
-    const use: FieldUse = { source: 'checklist', ref: stepId, field: field.id.replace(/\d+(?=[A-Z])/, '#'), ...(repeat ? { repeat } : {}) };
+    const use: FieldUse = { source: 'checklist', ref: stepId, field: slotlessFieldId(field.id), ...(repeat ? { repeat } : {}) };
     if (hit) {
       const seen = entries.get(hit.rule.key)!;
       const merged = seen.uses.length === 0 ? fromRule(hit.rule, field) : seen;

@@ -16,6 +16,8 @@ vi.mock('./apply', () => ({
   canDecideRow: () => true,
   rowEditable: (action: string) => action === 'checklist.setResponse' || action === 'labour.uploadSheet',
   rowStateEditable: (action: string) => action === 'labour.uploadSheet',
+  heldByFinishedStep: () => false,
+  OPEN_ROW: new Set(['proposed', 'edited', 'accepted', 'held', 'failed']),
 }));
 
 const { loadChangesetView, rowSourceText } = await import('./view');

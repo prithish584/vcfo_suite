@@ -103,7 +103,7 @@ export async function walkFolder(
       }
       if (isSeen(child)) {
         alreadySeen += 1;
-        seen.push({ itemId: child.id, name: child.name, path, size, cTag: child.cTag ?? null });
+        seen.push({ itemId: child.id, name: child.name, path, size, cTag: child.cTag ?? child.eTag ?? null });
         continue;
       }
       if (files.length >= limits.maxFiles) {
@@ -114,7 +114,7 @@ export async function walkFolder(
         skipped.push({ itemId: child.id, path, size, reason: limits.maxTotalBytes > DROP_MAX_BYTES ? TOO_LARGE_TOTAL_WHOLE : TOO_LARGE_TOTAL });
         continue;
       }
-      files.push({ itemId: child.id, name: child.name, path, size, cTag: child.cTag ?? null });
+      files.push({ itemId: child.id, name: child.name, path, size, cTag: child.cTag ?? child.eTag ?? null });
       bytes += size;
     }
   }

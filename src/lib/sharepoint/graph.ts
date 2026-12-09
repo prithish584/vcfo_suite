@@ -20,6 +20,8 @@ export interface DriveItem {
   package?: { type?: string };
   /** Content tag: changes only when the file's bytes change, not on a rename or a move. */
   cTag?: string;
+  /** Entity tag: changes on any change to the item. Used as the file's tag when Graph gives no `cTag`. */
+  eTag?: string;
   /** When the item last changed (ISO), for the chat's folder search. */
   lastModifiedDateTime?: string;
   /** The item's address in SharePoint, for the person to open it there. */
@@ -77,7 +79,7 @@ export async function graphItem(access: string, driveId: string, itemId: string)
 /** Every child of a folder, following Graph's pages. */
 export async function graphListChildren(access: string, driveId: string, itemId: string): Promise<DriveItem[]> {
   const items: DriveItem[] = [];
-  let url: string | undefined = `${GRAPH}/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/children?$select=id,name,size,folder,file,package,cTag,lastModifiedDateTime,webUrl&$top=200`;
+  let url: string | undefined = `${GRAPH}/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/children?$select=id,name,size,folder,file,package,cTag,eTag,lastModifiedDateTime,webUrl&$top=200`;
   let pages = 0;
   while (url && pages < 50) {
     const page: { value: DriveItem[]; '@odata.nextLink'?: string } = await getJson(access, url);

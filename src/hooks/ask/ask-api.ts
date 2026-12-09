@@ -395,6 +395,16 @@ export async function editChangesetRow(id: string, rowId: string, value: string)
   return json(await sendChangeset(changesetUrl(id), 'PATCH', { rowId, value }), 'Could not change this value.');
 }
 
+/** "Remove" on one row: it is skipped and never saved. */
+export async function skipChangesetRow(id: string, rowId: string): Promise<ChangesetView> {
+  return json(await sendChangeset(changesetUrl(id), 'PATCH', { rowId, skip: true }), 'Could not remove this row.');
+}
+
+/** "Update anyway" on a row held by a finished step (admins and managers). */
+export async function updateFinishedChangesetRow(id: string, rowId: string): Promise<ChangesetView> {
+  return json(await sendChangeset(changesetUrl(id), 'PATCH', { rowId, updateFinished: true }), 'Could not update this finished step.');
+}
+
 export async function decideChangeset(id: string, body: { contentHash: string; accept: string[] } | { reject: true }): Promise<ChangesetView> {
   return json(await sendChangeset(`${changesetUrl(id)}/decide`, 'POST', body), 'Could not save these values.');
 }
@@ -415,7 +425,8 @@ export async function getFill(runId: string): Promise<FillRunView> {
 }
 
 /** Manual mode: the page was saved as a draft ('accepted'), or the person pressed Stop. */
-export async function stepFill(runId: string, body: { stepId: string; action: 'accepted' | 'stop' }): Promise<FillRunView> {
+/** `server` saves the step on the server when its page is not open (Fill all from full-screen Ask). */
+export async function stepFill(runId: string, body: { stepId: string; action: 'accepted' | 'stop' | 'server' }): Promise<FillRunView> {
   return json(await sendChangeset(`${fillUrl(runId)}/step`, 'POST', body), 'Could not move the fill on.');
 }
 

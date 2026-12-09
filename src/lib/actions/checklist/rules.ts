@@ -10,6 +10,7 @@ import type { ChecklistItemStateSlice } from '@/lib/checklist/checklist-state-ke
 import { checklistGateViewerFrom, gateActiveCatalog, getStepGate } from '@/lib/checklist/checklist-step-gate';
 import { validateStepAgainstState } from '@/lib/checklist/checklist-step-validation';
 import { canRoleEditField, isClientOnlyField, MANAGER_APPROVAL_STEP_ID } from '@/lib/incorporation/pre-inc-direct-flow';
+import { isAdminOrManager } from '@/lib/auth';
 
 /**
  * The checks one checklist row goes through, when it is proposed, when it is edited and again at
@@ -30,6 +31,8 @@ export interface ResponseTarget {
   needsManager?: boolean;
   /** `checklist.attachFile` only: the chat attachment to copy to the step. */
   attachmentId?: string;
+  /** An admin or a manager pressed "Update anyway": the row may change a finished (submitted) step. */
+  updateFinished?: boolean;
 }
 
 type StepState = Record<string, ChecklistItemStateSlice | undefined>;
@@ -148,7 +151,13 @@ export function checkResponseRow(input: {
     // the order steps are submitted in (and every approval) is unchanged.
     checks.push({ rule: 'gate', ok: true, message: gate.blockedByTitle ? `Saved as a draft: "${title}" opens after "${gate.blockedByTitle}".` : `Saved as a draft: "${title}" is not open yet.` });
   } else if (gate.kind === 'done') {
-    checks.push({ rule: 'gate', ok: false, message: `Held: "${title}" is finished. It has to be reopened first.` });
+    if (target.updateFinished && isAdminOrManager(role)) {
+      checks.push({ rule: 'gate', ok: true, message: `"${title}" is finished; this changes it because you chose Update anyway.` });
+    } else {
+      // Say why it is held, and that an admin or a manager may still change it.
+      const anyway = isAdminOrManager(role) ? ' You can also press Update anyway.' : ' An admin or a manager can update it anyway.';
+      checks.push({ rule: 'gate', ok: false, finished: true, message: `Held: "${title}" is finished (submitted), so a fill does not change it. It has to be reopened first.${anyway}` });
+    }
   } else if (gate.kind === 'waiting' && !target.needsManager) {
     checks.push({ rule: 'gate', ok: false, message: `Held: ${gate.message ?? `"${title}" is waiting on someone.`}` });
   } else {

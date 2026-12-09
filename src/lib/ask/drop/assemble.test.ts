@@ -149,6 +149,25 @@ describe('assembleDrop', () => {
     ]);
   });
 
+  it('attaches a SharePoint file copied again only when its upload field holds no file yet', async () => {
+    const { reads, files } = drop([['noc-1', 'Acme/KYC/NOC.pdf', { docType: 'noc' }]]);
+    const first = await assembleDrop({ runCtx, conversationId: 'conv-1', instruction: 'fill', reads, files, now: new Date(), attachIfEmpty: new Set(['noc-1']) });
+    expect(cardCalls[0]!.fileRows.map((r) => [r.action, r.target.fieldId])).toEqual([['checklist.attachFile', 'registeredOfficeNocUrl']]);
+    expect(first.files[0]!.destination).toMatch(/^Checklist: /);
+
+    cardCalls = [];
+    officeState = {};
+    const original = (await import('@/db/repositories/engagements')).getEngagementById;
+    const spy = vi.spyOn(await import('@/db/repositories/engagements'), 'getEngagementById').mockImplementation(async (ctx, id) => {
+      const row = (await original(ctx, id)) as unknown as { state: Record<string, { responses: Record<string, string> }> };
+      return { ...row, state: { ...row.state, 'pre-14': { responses: { ...row.state['pre-14']!.responses, registeredOfficeNocUrl: 's3://kept.pdf' } } } } as never;
+    });
+    const again = await assembleDrop({ runCtx, conversationId: 'conv-1', instruction: 'fill', reads, files, now: new Date(), attachIfEmpty: new Set(['noc-1']) });
+    spy.mockRestore();
+    expect(cardCalls.flatMap((c) => c.fileRows)).toEqual([]);
+    expect(again.files[0]!.destination).toBe('Values only (a file is already attached)');
+  });
+
   it('lists the files it cannot place, each with its reason', async () => {
     const { reads, files } = drop([
       ['x-1', 'scan.pdf', {}],

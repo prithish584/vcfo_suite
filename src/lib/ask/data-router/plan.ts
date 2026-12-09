@@ -6,7 +6,7 @@ import type { ChangesetDraft, ChangesetRowDraft, RowCheck, RowSource } from '@/l
 import { catalogEntry, writableUses } from '@/lib/ask/field-catalog';
 import { COPY_FIELD_BY_DOC } from '@/lib/ask/field-catalog/upload-fields';
 import { normalizeLabel } from '@/lib/ask/field-catalog/rules';
-import type { CatalogEntry, FieldUse } from '@/lib/ask/field-catalog/types';
+import type { CatalogEntry, FieldFormat, FieldUse } from '@/lib/ask/field-catalog/types';
 import { maskIdentityValue } from '@/lib/ask/mask';
 import { isRepeatField, repeatEntries, type RepeatEntry } from '@/lib/checklist/checklist-repeat';
 import { getClientResponseFields } from '@/lib/checklist/checklist-responses';
@@ -31,6 +31,26 @@ export interface AttachedFile {
   fileName: string;
   docType: string;
   person: string | null;
+  /** The folder path and file name, when the file came in a folder; used only to find its person. */
+  path?: string;
+  /**
+   * A SharePoint file read in an earlier fetch and copied again only so it can be attached: it is
+   * offered only for a field that holds no file yet, so asking again does not offer it twice.
+   */
+  onlyIfEmpty?: boolean;
+}
+
+/**
+ * The director a file is about when its read names nobody (a photograph, a scan with no text): the
+ * one known director whose every name word is in the file's name or folders ("KYC/Asha Rao/photo.jpg").
+ */
+export function personInFileName(fileName: string, names: readonly string[]): string | null {
+  const words = new Set(normalizeLabel(fileName.replace(/\.[a-z0-9]{1,5}$/i, '')).split(' ').filter(Boolean));
+  const hits = [...new Set(names.map((name) => name.trim()).filter(Boolean))].filter((name) => {
+    const parts = normalizeLabel(name).split(' ').filter(Boolean);
+    return parts.length >= 2 && parts.every((part) => words.has(part));
+  });
+  return hits.length === 1 ? hits[0]! : null;
 }
 
 export interface PlanInput {
@@ -60,8 +80,8 @@ export interface PlanResult {
 
 /** The lists a person's facts live on, and the field that names them. */
 const PERSON_LISTS = {
-  director: { noun: 'Director', step: 'pre-15', group: 'directors', pan: 'panNumber' },
-  subscriber: { noun: 'Subscriber', step: 'pre-16', group: 'subscribers', pan: null },
+  director: { noun: 'Director', step: 'pre-15', group: 'directors' },
+  subscriber: { noun: 'Subscriber', step: 'pre-16', group: 'subscribers' },
 } as const;
 type PersonSubject = keyof typeof PERSON_LISTS;
 
@@ -75,11 +95,33 @@ const listOf = (subject: PersonSubject, state: PlanInput['state']): RepeatEntry[
 const nameOfEntry = (entry: RepeatEntry) =>
   normalizeLabel(entry.values.name || [entry.values.firstName, entry.values.middleName, entry.values.lastName].filter(Boolean).join(' '));
 
-/** Two spellings are one person when first and last names agree: "Asha Rao", "Asha K Rao". */
-function samePerson(a: string, b: string): boolean {
-  const [x, y] = [a.split(' ').filter(Boolean), b.split(' ').filter(Boolean)];
-  return x.length > 0 && y.length > 0 && x[0] === y[0] && x.at(-1) === y.at(-1);
+/**
+ * Two spellings are one person when first and last names agree ("Asha Rao", "Asha K Rao"), or when
+ * they hold the same words in another order ("Kiran Mehta Prakash", "Kiran Prakash Mehta").
+ * Case and punctuation never count: both sides go through `normalizeLabel` first.
+ */
+export function samePerson(a: string, b: string): boolean {
+  const [x, y] = [normalizeLabel(a).split(' ').filter(Boolean), normalizeLabel(b).split(' ').filter(Boolean)];
+  if (x.length === 0 || y.length === 0) return false;
+  if (x[0] === y[0] && x.at(-1) === y.at(-1)) return true;
+  const [wordsX, wordsY] = [new Set(x), new Set(y)];
+  return wordsX.size >= 2 && wordsX.size === wordsY.size && [...wordsX].every((word) => wordsY.has(word));
 }
+
+/**
+ * The numbers that name one person on a list, in the order they are trusted: a PAN, a DIN, then a
+ * passport number. A value with one of these formats finds the entry that holds the same number.
+ */
+const IDENTITY_FIELDS: Record<PersonSubject, ReadonlyArray<readonly [FieldFormat, string]>> = {
+  director: [
+    ['pan', 'panNumber'],
+    ['din', 'din'],
+    ['passport', 'passportNumber'],
+  ],
+  subscriber: [],
+};
+
+const compactId = (value: string | undefined): string => (value ?? '').replace(/[\s.-]/g, '').toUpperCase();
 
 const HEADING_NUMBER = /\b(?:director|subscriber|shareholder|promoter)\s*(?:no\.?\s*)?(\d+)\b/i;
 
@@ -87,12 +129,18 @@ interface PersonTarget {
   entryId: string;
   newEntry: boolean;
   position: number;
+  /** The name saved on the matched entry, so a Client Details slot can be found by it too. */
+  savedName?: string;
 }
 
-/** Finds one person's entry on a list: by PAN, by name, then by "director 2"; else a new entry. */
+/**
+ * Finds one person's entry on a list: by PAN, DIN or passport number, by name (any word order), then by
+ * "director 2"; else a new entry. Two people in one run with the same number or name share one entry.
+ */
 function personTargeter(subject: PersonSubject, input: PlanInput) {
   const entries = listOf(subject, input.state);
   const groups = new Map<string, PersonTarget>();
+  const byIdentity = new Map<string, PersonTarget>();
   let added = 0;
   const askedNumber = Number(HEADING_NUMBER.exec(input.instruction)?.[1] ?? 0);
   const fresh = (): PersonTarget => {
@@ -103,22 +151,68 @@ function personTargeter(subject: PersonSubject, input: PlanInput) {
     const name = person && !HEADING_NUMBER.test(person) ? normalizeLabel(person) : '';
     const numbered = Number(person ? HEADING_NUMBER.exec(person)?.[1] ?? 0 : 0) || askedNumber;
     const groupKey = name || (person ? normalizeLabel(person) : '') || '-';
-    const known = [...groups.entries()].find(([key]) => key === groupKey || (name && samePerson(key, name)))?.[1];
-    if (known) return known;
-    const panField = PERSON_LISTS[subject].pan;
-    const pan = panField ? values.find((v) => v.entry.format === 'pan')?.value.value.toUpperCase() : undefined;
-    const byPan = pan ? entries.find((e) => e.values[panField!]?.toUpperCase() === pan) : undefined;
-    const byName = name ? entries.find((e) => samePerson(nameOfEntry(e), name)) : undefined;
-    const byNumber = numbered ? entries[numbered - 1] : undefined;
-    const match = byPan ?? byName ?? byNumber;
+    const ids = IDENTITY_FIELDS[subject]
+      .map(([format, field]) => {
+        const id = compactId(values.find((v) => v.entry.format === format)?.value.value);
+        return id ? { key: `${format}:${id}`, field, id } : null;
+      })
+      .filter((id): id is { key: string; field: string; id: string } => id !== null);
+    const known =
+      [...groups.entries()].find(([key]) => key === groupKey || (name && samePerson(key, name)))?.[1] ??
+      ids.map((id) => byIdentity.get(id.key)).find(Boolean);
     let target: PersonTarget | null;
-    if (match) target = { entryId: match.id, newEntry: false, position: match.index };
-    else if (name || numbered || entries.length === 0) target = fresh();
-    else target = null; // A value with no name, on a list that already has people: ask.
-    if (target) groups.set(groupKey, target);
+    if (known) target = known;
+    else {
+      const byIdentityNumber = ids.map((id) => entries.find((e) => compactId(e.values[id.field]) === id.id)).find(Boolean);
+      const byName = name ? entries.find((e) => samePerson(nameOfEntry(e), name)) : undefined;
+      const byNumber = numbered ? entries[numbered - 1] : undefined;
+      const match = byIdentityNumber ?? byName ?? byNumber;
+      if (match) target = { entryId: match.id, newEntry: false, position: match.index, savedName: nameOfEntry(match) || undefined };
+      else if (name || numbered || entries.length === 0) target = fresh();
+      else target = null; // A value with no name, on a list that already has people: ask.
+    }
+    if (target) {
+      groups.set(groupKey, target);
+      for (const id of ids) if (!byIdentity.has(id.key)) byIdentity.set(id.key, target);
+    }
     return target;
   };
 }
+
+/**
+ * Client Details (`pre-1`) keeps up to four proposed directors in fixed slots (`director1FirstName` …).
+ * A director's name, gender and residency fill the slot that already holds the same person (by name,
+ * in any word order); a person on no slot takes the first empty one, or the slot their heading names.
+ */
+const SLOT_STEP = 'pre-1';
+const SLOT_COUNT_FIELD = 'directorCount';
+const MAX_SLOTS = 4;
+
+const slotName = (responses: Record<string, string | undefined>, n: number) =>
+  normalizeLabel([responses[`director${n}FirstName`], responses[`director${n}MiddleName`], responses[`director${n}LastName`]].filter(Boolean).join(' '));
+
+function slotTargeter(input: PlanInput) {
+  const responses = (input.state[SLOT_STEP]?.responses ?? {}) as Record<string, string | undefined>;
+  const takenThisRun = new Map<number, string[]>();
+  const isEmpty = (n: number) => !slotName(responses, n) && !takenThisRun.has(n);
+  return (names: string[], numbered: number): number | null => {
+    const wanted = names.map(normalizeLabel).filter(Boolean);
+    const sameAs = (other: string) => wanted.some((name) => samePerson(other, name));
+    for (let n = 1; n <= MAX_SLOTS; n += 1) {
+      const saved = slotName(responses, n);
+      if (saved && sameAs(saved)) return n;
+    }
+    for (const [n, taken] of takenThisRun) if (taken.some(sameAs)) return n;
+    const pick = numbered >= 1 && numbered <= MAX_SLOTS && isEmpty(numbered) ? numbered : [1, 2, 3, 4].find(isEmpty);
+    if (!pick) return null;
+    takenThisRun.set(pick, wanted);
+    return pick;
+  };
+}
+
+/** The Client Details slot field a director fact fills (`director#FirstName`), if it has one. */
+const slotUseOf = (entry: CatalogEntry): FieldUse | undefined =>
+  entry.subject === 'director' ? entry.uses.find((use) => use.source === 'checklist' && use.ref === SLOT_STEP && use.field.includes('#')) : undefined;
 
 /** A whole name fills first, middle and last name. */
 function expandValue(placed: PlacedValue): PlacedValue[] {
@@ -186,9 +280,15 @@ export function planRows(input: PlanInput): PlanResult {
   const rows: ChangesetRowDraft[] = [];
   const seen = new Map<string, ChangesetRowDraft>();
 
-  const makeRow = (target: ResponseTarget, value: string, label: string, source: RowSource | null, extra: { action?: string; isFile?: boolean } = {}): ChangesetRowDraft | null => {
+  const makeRow = (
+    target: ResponseTarget,
+    value: string,
+    label: string,
+    source: RowSource | null,
+    extra: { action?: string; isFile?: boolean; pending?: Record<string, string> } = {},
+  ): ChangesetRowDraft | null => {
     const fullTarget: ResponseTarget = { ...target, ...(needsManagerApproval(target.stepId) ? { needsManager: true } : {}) };
-    const checked = checkResponseRow({ role: input.role, target: fullTarget, value, state: input.state, engagement: input.engagement, isFile: extra.isFile });
+    const checked = checkResponseRow({ role: input.role, target: fullTarget, value, state: input.state, engagement: input.engagement, isFile: extra.isFile, pending: extra.pending });
     // The same value is already there, so there is nothing to review.
     if (checked.oldValue && checked.oldValue === checked.value) return null;
     const field = fieldOf(fullTarget);
@@ -301,6 +401,47 @@ export function planRows(input: PlanInput): PlanResult {
     return personTargets.get(key)!;
   };
 
+  // Client Details slots: one per director in this run, found by the names the run knows for them.
+  const slots = slotTargeter(input);
+  const slotFor = new Map<string, number | null>();
+  const slotOf = (person: string | null, target: PersonTarget): number | null => {
+    const key = person ?? '';
+    if (!slotFor.has(key)) {
+      const theirs = placed.filter((p) => p.entry.subject === 'director' && p.value.person === person);
+      const piece = (suffix: string) => theirs.find((p) => p.entry.key === `director.${suffix}`)?.value.value ?? '';
+      const typed = [piece('first_name'), piece('middle_name'), piece('last_name')].filter(Boolean).join(' ');
+      const names = [person && !HEADING_NUMBER.test(person) ? person : '', target.savedName ?? '', typed].filter(Boolean);
+      const numbered = Number(person ? HEADING_NUMBER.exec(person)?.[1] ?? 0 : 0) || (names.length ? 0 : target.position);
+      slotFor.set(key, slots(names, numbered));
+    }
+    return slotFor.get(key)!;
+  };
+  const savedCount = Number(input.state[SLOT_STEP]?.responses?.[SLOT_COUNT_FIELD] ?? 0) || 0;
+  let slotsNeeded = 0;
+  let firstSlotRow: ChangesetRowDraft | null = null;
+
+  /** The same fact on the director's Client Details slot, as its own row after the Proposed Directors one. */
+  const addSlotRow = (entry: CatalogEntry, value: PlacedValue['value'], source: RowSource, person: PersonTarget) => {
+    const use = slotUseOf(entry);
+    const n = use ? slotOf(value.person, person) : null;
+    if (!use || !n) return;
+    const target: ResponseTarget = { engagementId: input.engagementId, stepId: SLOT_STEP, fieldId: use.field.replace('#', String(n)) };
+    const key = `${SLOT_STEP}/${target.fieldId}`;
+    // The slot shows only while the count reaches it, so the row is read with the count it will have.
+    const count = String(Math.max(savedCount, n, 2));
+    const row = makeRow(target, value.value, `Client Details · Director ${n} · ${entry.label}`, source, { pending: { [SLOT_COUNT_FIELD]: count } });
+    const earlier = seen.get(key);
+    if (earlier) {
+      settleConflict(entry, earlier, { value: value.value, source, replacement: row });
+      return;
+    }
+    slotsNeeded = Math.max(slotsNeeded, n);
+    if (!row) return;
+    seen.set(key, row);
+    rows.push(row);
+    firstSlotRow ??= row;
+  };
+
   for (const item of placed) {
     const { entry, value, source } = item;
     const subject = entry.subject === 'director' || entry.subject === 'subscriber' ? entry.subject : null;
@@ -355,6 +496,17 @@ export function planRows(input: PlanInput): PlanResult {
     }
     seen.set(key, row);
     rows.push(row);
+    if (subject === 'director' && person) addSlotRow(entry, value, source, person);
+  }
+
+  // A director on a slot the saved count does not reach raises the count, in a row before the slots.
+  if (slotsNeeded > savedCount && savedCount < MAX_SLOTS && firstSlotRow) {
+    const count = String(Math.max(slotsNeeded, 2));
+    const countRow = makeRow({ engagementId: input.engagementId, stepId: SLOT_STEP, fieldId: SLOT_COUNT_FIELD }, count, 'Client Details · Proposed directors', null);
+    if (countRow) {
+      seen.set(`${SLOT_STEP}/${SLOT_COUNT_FIELD}`, countRow);
+      rows.splice(rows.indexOf(firstSlotRow), 0, countRow);
+    }
   }
 
   // A row whose field depends on an empty answer gets a row asking for it, placed before it.
@@ -376,10 +528,16 @@ export function planRows(input: PlanInput): PlanResult {
     rows.splice(rows.indexOf(row), 0, question);
   }
 
-  // The copy of an identity document goes on the same person's entry, as its own row.
+  // The copy of an identity document (or a photograph) goes on the same person's entry, as its own row.
+  // A file whose read names nobody is matched to a known director by its file name.
+  const knownDirectors = [
+    ...listOf('director', input.state).map((entry) => nameOfEntry(entry)),
+    ...placed.filter((p) => p.entry.subject === 'director' && p.value.person && !HEADING_NUMBER.test(p.value.person)).map((p) => p.value.person!),
+  ];
   for (const file of input.files ?? []) {
     const fieldId = COPY_FIELD_BY_DOC[file.docType];
-    const person = fieldId ? targetFor('director', file.person) : null;
+    const who = file.person ?? personInFileName(file.path ?? file.fileName, knownDirectors);
+    const person = fieldId ? targetFor('director', who) : null;
     if (!fieldId || !person) continue;
     const target: ResponseTarget = {
       engagementId: input.engagementId,
@@ -391,7 +549,8 @@ export function planRows(input: PlanInput): PlanResult {
       attachmentId: file.attachmentId,
     };
     const field = fieldOf(target);
-    const row = makeRow(target, file.fileName, displayLabel('director', person, file.person, field?.label ?? 'Copy'), { kind: 'attachment', attachmentId: file.attachmentId }, { action: 'checklist.attachFile', isFile: true });
+    const row = makeRow(target, file.fileName, displayLabel('director', person, who, field?.label ?? 'Copy'), { kind: 'attachment', attachmentId: file.attachmentId }, { action: 'checklist.attachFile', isFile: true });
+    if (row && file.onlyIfEmpty && row.oldValue) continue;
     if (row) rows.push({ ...row, displayNew: file.fileName, displayOld: row.oldValue ? 'A file is already attached' : '', sensitive: false });
   }
 

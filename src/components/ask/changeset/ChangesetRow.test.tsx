@@ -43,3 +43,36 @@ describe('ChangesetRow, two documents differ (PLAN M)', () => {
     expect(screen.queryByRole('button', { name: 'Use this' })).toBeNull();
   });
 });
+
+describe('ChangesetRow, held rows (Remove and Update anyway)', () => {
+  const finished = 'Held: "Client Details" is finished (submitted), so a fill does not change it. It has to be reopened first. You can also press Update anyway.';
+  const held: ChangesetRowView = {
+    ...base,
+    checks: [{ rule: 'gate', ok: false, finished: true, message: finished }],
+    heldReason: finished,
+    status: 'held',
+    canAccept: false,
+    removable: true,
+  };
+
+  it('says why the row is held and offers Remove, which skips it', () => {
+    const onRemove = vi.fn();
+    render(<ChangesetRow {...props(held)} pickable={false} onRemove={onRemove} />);
+    expect(screen.getByText(finished)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Business description' }));
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Update anyway' })).toBeNull();
+  });
+
+  it('offers Update anyway only when the server allows it (an admin or a manager)', () => {
+    const onUpdateFinished = vi.fn();
+    render(<ChangesetRow {...props({ ...held, canUpdateFinished: true })} pickable={false} onUpdateFinished={onUpdateFinished} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Update anyway' }));
+    expect(onUpdateFinished).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers no Remove on a decided row', () => {
+    render(<ChangesetRow {...props({ ...held, status: 'applied', removable: false })} onRemove={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull();
+  });
+});

@@ -109,6 +109,11 @@ vi.mock('@/db/repositories/sharepoint-files-seen', () => ({
   markSharepointFileRead: (...a: unknown[]) => markRead(...a),
 }));
 
+vi.mock('@/db/repositories/engagements', () => ({
+  getEngagementById: async () => ({ id: 'eng-1', ownershipType: 'independent', state: {} }),
+  checklistStateFromRow: () => ({}),
+}));
+
 const fillAfterDrop = vi.fn(async (..._a: unknown[]) => ({ runId: 'fill-1' as string | null }));
 vi.mock('@/lib/ask/fill/after-fetch', () => ({ fillAfterDrop: (...a: unknown[]) => fillAfterDrop(...a) }));
 
@@ -191,6 +196,42 @@ describe('runAskDrop from SharePoint', () => {
     expect(markRead.mock.calls.map((c) => [c[1], c[2]])).toEqual([['eng-1', 'sp-1'], ['eng-1', 'sp-2']]);
     const state = run.state as { files: Array<{ path: string; docType?: string }> };
     expect(state.files.find((f) => f.path === 'Acme/KYC/pan.pdf')?.docType).toBe('pan_card');
+  });
+
+  it('a whole-folder fill notes what the checklist is missing before it reads', async () => {
+    rows = [];
+    run.state = { ...(run.state as object), source: { kind: 'sharepoint', engagementId: 'eng-1', folderName: 'Acme', wholeFolder: true } };
+    pullSharepointFiles.mockImplementation(async (ctx: AuthContext) => {
+      rows.push(file('sp-1', 'paysheet.xlsx', Buffer.from('x'), { relativePath: 'Acme/Payroll/paysheet.xlsx', profileId: ctx.userId }));
+      rows.push(file('sp-2', 'scan.pdf', Buffer.from('%PDF'), { relativePath: 'Acme/KYC/scan.pdf', profileId: ctx.userId }));
+      return { copied: 2, skipped: [] };
+    });
+    await runAskDrop('run-1');
+    const state = run.state as { files: Array<{ path: string; status: string }>; fillTargets?: { keys: string[] } };
+    expect(state.fillTargets?.keys).toContain('company.proposed_name_1');
+    // Nothing here fills every gap, so both files are read (their order is tested in priority.test.ts).
+    expect(modelSaw).toHaveLength(2);
+  });
+
+  it('leaves the other files unread once every missing fact has a value', async () => {
+    const { dropReadBatch, ALL_FOUND } = await import('./run');
+    rows = [file('sp-1', 'a.pdf', Buffer.from('%PDF')), file('sp-2', 'b.pdf', Buffer.from('%PDF'))];
+    run.status = 'running';
+    run.state = {
+      ...(run.state as object),
+      source: { kind: 'sharepoint', engagementId: 'eng-1', folderName: 'Acme', wholeFolder: true, pulled: true },
+      files: [
+        { attachmentId: 'sp-1', path: 'Acme/a.pdf', size: 4, status: 'queued' },
+        { attachmentId: 'sp-2', path: 'Acme/b.pdf', size: 4, status: 'queued' },
+      ],
+      progress: { done: 0, total: 2, label: '' },
+      fillTargets: { keys: ['company.nic_code'], people: 1 },
+      covered: { 'company.nic_code': ['-'] },
+    };
+    expect(await dropReadBatch('run-1', ['sp-1', 'sp-2'])).toEqual(['skipped', 'skipped']);
+    expect(modelSaw).toHaveLength(0);
+    const state = run.state as { files: Array<{ reason?: string }> };
+    expect(state.files.map((f) => f.reason)).toEqual([ALL_FOUND, ALL_FOUND]);
   });
 
   it('reads SharePoint and the documents in the app in one fetch, reusing stored reads and taking only their values (PLAN M3-M5)', async () => {

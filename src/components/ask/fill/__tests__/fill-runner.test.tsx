@@ -235,6 +235,25 @@ describe('Fill speed', () => {
     expect(getFillState()?.phase).toBe('done');
   }, 15000);
 
+  it('Fill all with no step page open (full-screen Ask) saves the step through the server', async () => {
+    const navigate = vi.fn();
+    const runner = new FillRunner('run-1', 'manual', { navigate, autoAccept: true, bridgeTimeoutMs: 50 });
+    await runner.start();
+    expect(navigate).toHaveBeenCalledWith('eng-1', 'pre-1');
+    expect(stepFill).toHaveBeenCalledWith('run-1', { stepId: 'pre-1', action: 'server' });
+    expect(stepFill).not.toHaveBeenCalledWith('run-1', expect.objectContaining({ action: 'accepted' }));
+    expect(getFillState()?.phase).toBe('done');
+  }, 15000);
+
+  it('Check each page still asks the person to open the page when it does not open', async () => {
+    const runner = new FillRunner('run-1', 'manual', { navigate: vi.fn(), bridgeTimeoutMs: 50 });
+    const done = runner.start();
+    await vi.waitFor(() => expect(getFillState()?.phase).toBe('error'));
+    expect(stepFill).not.toHaveBeenCalled();
+    fillActions().stop?.();
+    await done;
+  }, 15000);
+
   it('never asks the server for its background job: every fill runs in the browser', () => {
     expect(serverFillMode('manual', 'watch')).toBe('manual');
     expect(serverFillMode('auto', 'instant')).toBe('manual');

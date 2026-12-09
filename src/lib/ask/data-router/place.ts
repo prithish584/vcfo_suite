@@ -18,7 +18,9 @@ import type { CatalogEntry } from '@/lib/ask/field-catalog/types';
 export interface SourceRead {
   result: ReadResult;
   /** The file it came from; null for a paste, and a stored paste counts as one. */
-  attachment: { id: string; kind: string; fileName: string } | null;
+  attachment: { id: string; kind: string; fileName: string; path?: string } | null;
+  /** Drop only: offer this file only for an upload field that holds no file yet (`AttachedFile.onlyIfEmpty`). */
+  onlyIfEmpty?: boolean;
 }
 
 const MIN_CONFIDENCE = 0.6;
@@ -137,8 +139,19 @@ export async function placeValues(
       for (const item of toChoose) unplace(item.value);
     }
   }
-  const files: AttachedFile[] = reads.flatMap(({ result, attachment }) =>
-    attachment?.kind === 'file' ? [{ attachmentId: attachment.id, fileName: attachment.fileName, docType: result.docType, person: result.values.find((v) => v.person)?.person ?? asked }] : [],
+  const files: AttachedFile[] = reads.flatMap(({ result, attachment, onlyIfEmpty }) =>
+    attachment?.kind === 'file'
+      ? [
+          {
+            attachmentId: attachment.id,
+            fileName: attachment.fileName,
+            docType: result.docType,
+            person: result.values.find((v) => v.person)?.person ?? asked,
+            ...(attachment.path ? { path: attachment.path } : {}),
+            ...(onlyIfEmpty ? { onlyIfEmpty: true } : {}),
+          },
+        ]
+      : [],
   );
   // A fact read for its own field comes before one that only fills it (the main objects fill the
   // business description), so the card keeps the description and offers the main objects beside it.

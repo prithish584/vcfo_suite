@@ -8,7 +8,8 @@ import { fieldOf, rowCanApply, type ResponseTarget } from '@/lib/actions/checkli
 import { SLOT_LABEL } from '@/lib/actions/labour/upload-sheet';
 import { statesForPicker } from '@/data/labour-registers/states';
 import { catalogEntry } from '@/lib/ask/field-catalog';
-import { canDecideRow, rowEditable, rowStateEditable } from './apply';
+import { canDecideRow, heldByFinishedStep, OPEN_ROW, rowEditable, rowStateEditable } from './apply';
+import { isAdminOrManager } from '@/lib/auth';
 import { groupChangesetRows, rowClient, rowPlace, type ClientRef } from './view-groups';
 import type { ChangesetRowStatus, ChangesetStatus } from './types';
 import type { ChangesetRowView, ChangesetView } from './view-types';
@@ -75,6 +76,8 @@ export async function loadChangesetView(ctx: AuthContext, id: string): Promise<C
       canAccept: open && rowCanApply(row.checks),
       needsLook: row.checks.some((check) => !check.ok),
       editable: open && rowEditable(row.action),
+      removable: open && OPEN_ROW.has(row.status),
+      canUpdateFinished: open && OPEN_ROW.has(row.status) && isAdminOrManager(ctx.role) && heldByFinishedStep(row),
       ...(options?.length ? { options } : {}),
       ...(stateEdit && typeof row.target.stateCode === 'string' ? { editValue: row.target.stateCode, editLabel: `State for ${place.label}` } : {}),
       inputType: options?.length ? 'choice' : field?.type === 'date' || entry?.format === 'date' ? 'date' : 'text',

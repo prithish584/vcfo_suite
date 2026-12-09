@@ -32,6 +32,7 @@ const targetInput = z.object({
   entryId: z.string().min(1).optional(),
   newEntry: z.boolean().optional(),
   needsManager: z.boolean().optional(),
+  updateFinished: z.boolean().optional(),
 });
 const setInput = targetInput.extend({ value: z.string() });
 const attachInput = targetInput.extend({ attachmentId: z.string().uuid(), value: z.string() });

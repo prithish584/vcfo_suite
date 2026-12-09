@@ -27,6 +27,17 @@ describe('checkResponseRow gate', () => {
     expect(rowCanApply(result.checks)).toBe(false);
   });
 
+  it('says why a finished step holds the row, and lets an admin or a manager update it anyway', () => {
+    const state = { 'pre-1': done, 'pre-2': done, 'pre-3': done, 'pre-4': done };
+    const target = { engagementId: 'e', stepId: 'pre-4', fieldId: 'acknowledgementNumber' };
+    const lead = checkResponseRow({ role: 'intern', target: { ...target, updateFinished: true }, value: 'AB1234567', state, engagement });
+    expect(gate(lead.checks)).toMatchObject({ ok: false, finished: true, message: expect.stringMatching(/finished \(submitted\).*An admin or a manager can update it anyway/) });
+    const manager = checkResponseRow({ role: 'manager', target, value: 'AB1234567', state, engagement });
+    expect(manager.heldReason).toMatch(/You can also press Update anyway/);
+    const anyway = checkResponseRow({ role: 'manager', target: { ...target, updateFinished: true }, value: 'AB1234567', state, engagement });
+    expect(gate(anyway.checks)).toMatchObject({ ok: true, message: expect.stringMatching(/Update anyway/) });
+  });
+
   it("still holds a field another role owns, on a step not open yet", () => {
     // Capital Structure answers are the client's; a manager may not write them (DR-02/DR-04).
     const result = checkResponseRow({ role: 'manager', target: { engagementId: 'e', stepId: 'pre-13', fieldId: 'equityShares' }, value: 'Yes', state: {}, engagement });

@@ -8,6 +8,7 @@ import { listSeenSharepointFiles, recordSharepointFileCopied } from '@/db/reposi
 import { openClientsRoot, projectFolderLink, SharepointRefused } from '@/lib/sharepoint/client-folder';
 import { DEFAULT_WALK_LIMITS, walkFolder, WHOLE_FOLDER_LIMITS } from '@/lib/sharepoint/folder';
 import { graphDownload, graphListChildren } from '@/lib/sharepoint/graph';
+import { byFetchPriority } from '@/lib/sharepoint/priority';
 import { DROP_MAX_BYTES } from '@/lib/upload-limits';
 import { putObject } from '@/storage/s3';
 import { dropContentType, isZipName, safeFileName } from './extensions';
@@ -34,8 +35,18 @@ export const COPY_LABEL = 'Copying files from SharePoint';
 /** Called before the first download and after each file, so the chat can show "12 of 50". */
 export type PullProgress = (done: number, total: number) => Promise<void> | void;
 
+/**
+ * File names of documents a checklist upload field takes (KYC, the certificate, the resolution, the
+ * NOC, a photograph). Such a file is copied again even when an earlier fetch read it, so the card can
+ * attach it; its stored read is still reused by its bytes, so it costs no model call.
+ */
+export const ATTACHABLE_NAME =
+  /(?:^|[^a-z])(?:pan|aadhaa?r|passport|driving|licen[cs]e|dl|utility|electricity|bill|photo|photograph|coi|certificate|incorporation|noc|no[ _-]*objection|resolution|br|kyc)(?:[^a-z]|$)/i;
+
 export interface PullResult {
   copied: number;
+  /** Attachments of files an earlier fetch read, copied again only so they can be attached (`ATTACHABLE_NAME`). */
+  recopied?: string[];
   skipped: DropFile[];
   /** Files read in an earlier fetch, unchanged: their stored reads are used again. */
   stored?: DropFile[];
@@ -59,10 +70,14 @@ export async function pullSharepointFiles(ctx: AuthContext, run: Pick<AskRunRow,
   const folderName = link.folderName || source.folderName;
   // A file an earlier fetch read, unchanged, is left out, so asking again moves on to the next files.
   const seen = await listSeenSharepointFiles(ctx, source.engagementId);
-  const isSeen = (item: { id: string; cTag?: string }) => {
+  // A file's tag is its content tag, or its entity tag when Graph gives no content tag.
+  const readBefore = (item: { id: string; cTag?: string | null; eTag?: string | null }) => {
     const before = seen.get(item.id);
-    return Boolean(before?.readKey && item.cTag && before.cTag === item.cTag);
+    const tag = item.cTag ?? item.eTag;
+    return Boolean(before?.readKey && tag && before.cTag === tag);
   };
+  // A document an upload field takes is copied again, so it can be attached (`ATTACHABLE_NAME`).
+  const isSeen = (item: { id: string; name: string; cTag?: string }) => readBefore(item) && !ATTACHABLE_NAME.test(item.name.replace(/\.[a-z0-9]{1,5}$/i, ''));
   // A fill reads the whole folder at once; a plain fetch keeps the drop's 50 files.
   const limits = source.wholeFolder ? WHOLE_FOLDER_LIMITS : DEFAULT_WALK_LIMITS;
   const walked = await walkFolder((itemId) => graphListChildren(access, driveId, itemId), link.folderId, limits, isSeen);
@@ -104,11 +119,14 @@ export async function pullSharepointFiles(ctx: AuthContext, run: Pick<AskRunRow,
   }
 
   let copied = 0;
+  const recopied: string[] = [];
   const total = walked.files.length;
   // A retry starts at the files an earlier try already copied.
   let handled = walked.files.filter((f) => done.has(`${folderName}/${f.path}`)).length;
   await onProgress?.(handled, total);
-  for (const file of walked.files) {
+  // A fill copies the most useful files first (KYC, Basic Data, Incorporation, Foreign Entity Docs).
+  const inOrder = source.wholeFolder ? byFetchPriority(walked.files) : walked.files;
+  for (const file of inOrder) {
     const relativePath = `${folderName}/${file.path}`;
     if (done.has(relativePath)) continue;
     let bytes: Buffer;
@@ -138,10 +156,11 @@ export async function pullSharepointFiles(ctx: AuthContext, run: Pick<AskRunRow,
     if (attachment?.id) {
       const sha256 = createHash('sha256').update(bytes).digest('hex');
       await recordSharepointFileCopied(ctx, source.engagementId, { itemId: file.itemId, cTag: file.cTag, sha256, path: relativePath, attachmentId: attachment.id });
+      if (readBefore({ id: file.itemId, cTag: file.cTag })) recopied.push(attachment.id);
     }
     copied += 1;
     handled += 1;
     await onProgress?.(handled, total);
   }
-  return { copied, skipped, stored, ...(seenNote ? { note: seenNote } : {}) };
+  return { copied, skipped, stored, ...(recopied.length > 0 ? { recopied } : {}), ...(seenNote ? { note: seenNote } : {}) };
 }

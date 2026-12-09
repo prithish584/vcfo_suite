@@ -123,7 +123,7 @@ vi.mock('@/lib/projects/legacy-engagement-ids', () => ({ engagementDbId: (id: st
 const send = vi.fn(async () => undefined);
 vi.mock('@/jobs/client', () => ({ inngest: { send: (...a: unknown[]) => send(...(a as [])) } }));
 
-const { acceptManualStep, FillRefused, fillStartedLine, fillStep, fillSummary, startFill, stopFill, submitReadySteps } = await import('./run');
+const { acceptManualStep, FillRefused, fillStartedLine, fillStep, fillSummary, saveManualStepOnServer, startFill, stopFill, submitReadySteps } = await import('./run');
 const { planFill } = await import('./plan');
 
 const makeRow = (id: string, stepId: string, patch: Partial<Row> = {}): Row => ({
@@ -307,6 +307,18 @@ describe('manual mode', () => {
     checklist['pre-1'] = { responses: { capital: '1500000' } };
     await acceptManualStep(lead, 'run-1', 'pre-1');
     expect(rowOf('capital').status).toBe('applied');
+  });
+
+  it('saves the step on the server when its page is not open (Fill all from full-screen Ask), then opens the next', async () => {
+    setCard([makeRow('name', 'pre-1'), makeRow('held', 'pre-1', { target: { engagementId: 'eng-1', stepId: 'pre-1', fieldId: 'held', owner: 'client' } }), makeRow('later', 'pre-4')]);
+    await startFill(lead, { changesetId: 'cs-1', mode: 'manual' });
+    const view = await saveManualStepOnServer(lead, 'run-1', 'pre-1');
+    expect(applyRow).toHaveBeenCalledTimes(1);
+    expect(rowOf('name').status).toBe('applied');
+    expect(rowOf('held').status).toBe('held');
+    expect(view.current).toBe('pre-4');
+    expect(submit).not.toHaveBeenCalled();
+    await expect(saveManualStepOnServer(lead, 'run-1', 'pre-1')).rejects.toThrow(/not the step/);
   });
 
   it('Stop marks only the current step and keeps the rest of the card', async () => {

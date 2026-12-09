@@ -379,6 +379,49 @@ async function submitStep(ctx: AuthContext, engagementId: string, stepId: string
   return null;
 }
 
+/**
+ * Checks one step's open rows again and applies every clear row through the card's own `applyRow`, as
+ * a draft. A value that did not save stays on the card with its error; the step is never submitted
+ * here. Returns the card's rows as they are now.
+ */
+async function applyStepRows(ctx: AuthContext, found: ChangesetAccess, state: FillState, stepId: string, now: Date): Promise<AskChangesetRowRow[]> {
+  const actx = actionContext(ctx, found, now);
+  const updates = await recheckRows(actx, openRowsOf(stepRowsOf(found, stepId)));
+  if (updates.length > 0) await updateAskChangesetRows(ctx, found, updates);
+  let rows = patched(found.rows, updates);
+  const fields: string[] = [];
+  const failed: string[] = [];
+  for (const row of openRowsOf(stepRowsOf({ ...found, rows }, stepId))) {
+    if (!isClear(row.checks)) continue;
+    const outcome = await applyRow(actx, row);
+    await updateAskChangesetRows(ctx, found, [{ id: row.id, patch: outcome.patch }]);
+    rows = patched(rows, [{ id: row.id, patch: outcome.patch as Partial<AskChangesetRowRow> }]);
+    if (outcome.patch.status === 'applied') fields.push(responseKey(row.target as never));
+    else if (outcome.patch.status === 'failed') failed.push(row.label);
+  }
+  await auditStep(ctx, state, stepId, fields, failed.length > 0 ? { failed } : {});
+  return rows;
+}
+
+/**
+ * A browser-driven run whose step page is not open (full-screen Ask, or the page closed before it
+ * saved): the server saves the step's clear rows itself, as a draft, the way Auto does, and opens
+ * the next step. Nothing is submitted. Only the step the run is on can be saved this way.
+ */
+export async function saveManualStepOnServer(ctx: AuthContext, runId: string, stepId: string): Promise<FillRunView> {
+  const { run, state } = await loadRun(ctx, runId);
+  if (state.mode !== 'manual') throw new FillRefused('This fill runs by itself.');
+  if ((run.status !== 'waiting_user' && run.status !== 'running') || state.current !== stepId) throw new FillRefused('This is not the step the fill is on.');
+  const found = await loadCard(ctx, state.changesetId);
+  const now = new Date();
+  const rows = await applyStepRows(ctx, found, state, stepId, now);
+  await settleCard(ctx, found, rows, now);
+  const steps = state.steps.map((s) => (s.stepId === stepId ? { ...s, status: 'done' as const, stopReason: undefined } : s));
+  const moved = await moveOn(ctx, { ...state, steps }, { ...found, rows }, now);
+  const next = await saveRun(ctx, run, moved.state, moved.rows);
+  return buildFillView({ ...run, status: runStatusOf(next) }, next, { ...found, rows: moved.rows }, await loadProject(ctx, state.engagementId));
+}
+
 export interface FillStepResult {
   /** The step the run moved on to, or null when it settled. */
   next: string | null;
@@ -421,22 +464,7 @@ export async function fillStep(ctx: AuthContext, runId: string, stepId: string):
       return { next: saved.current, status: runStatusOf(saved), stopReason: saved.stopReason };
     }
 
-    const actx = actionContext(ctx, found, now);
-    const updates = await recheckRows(actx, openRowsOf(own));
-    if (updates.length > 0) await updateAskChangesetRows(ctx, found, updates);
-    rows = patched(rows, updates);
-    const fields: string[] = [];
-    const failed: string[] = [];
-    for (const row of openRowsOf(stepRowsOf({ ...found, rows }, stepId))) {
-      if (!isClear(row.checks)) continue;
-      const outcome = await applyRow(actx, row);
-      await updateAskChangesetRows(ctx, found, [{ id: row.id, patch: outcome.patch }]);
-      rows = patched(rows, [{ id: row.id, patch: outcome.patch as Partial<AskChangesetRowRow> }]);
-      if (outcome.patch.status === 'applied') fields.push(responseKey(row.target as never));
-      else if (outcome.patch.status === 'failed') failed.push(row.label);
-    }
-    // A value that did not save stays on the card with its error; the step is never submitted here.
-    await auditStep(ctx, { ...state, steps }, stepId, fields, failed.length > 0 ? { failed } : {});
+    rows = await applyStepRows(ctx, found, { ...state, steps }, stepId, now);
   }
   step.status = 'done';
   step.stopReason = undefined;

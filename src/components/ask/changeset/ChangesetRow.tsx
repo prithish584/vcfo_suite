@@ -90,9 +90,13 @@ export interface ChangesetRowProps {
   onSaveEdit: (value: string) => void;
   /** A row on a fill card: the step order is not shown as a hold, because Fill now types in that order. */
   fillCard?: boolean;
+  /** "Remove": skips the row, so it is never saved. */
+  onRemove?: () => void;
+  /** "Update anyway": an admin or a manager lets a row held by a finished step change it. */
+  onUpdateFinished?: () => void;
 }
 
-export function ChangesetRow({ row, open, pickable, accepted, editing, pending, onToggle, onEdit, onCancelEdit, onSaveEdit, fillCard = false }: ChangesetRowProps) {
+export function ChangesetRow({ row, open, pickable, accepted, editing, pending, onToggle, onEdit, onCancelEdit, onSaveEdit, fillCard = false, onRemove, onUpdateFinished }: ChangesetRowProps) {
   const chip = rowChip(row, fillCard);
   // A failed check, and the note of two documents that differ (code chose one; the other is offered).
   const failed = row.checks.filter((check) => (!check.ok || check.rule === 'documents_chosen') && check.message && !(fillCard && check.rule === 'gate'));
@@ -141,9 +145,19 @@ export function ChangesetRow({ row, open, pickable, accepted, editing, pending, 
               {accepted ? 'Accepted' : 'Accept'}
             </Button>
           ) : null}
+          {row.canUpdateFinished && onUpdateFinished ? (
+            <Button type="button" size="sm" variant="outline" disabled={pending} onClick={onUpdateFinished}>
+              Update anyway
+            </Button>
+          ) : null}
           {row.editable ? (
             <Button type="button" size="sm" variant="ghost" onClick={onEdit}>
               Edit
+            </Button>
+          ) : null}
+          {row.removable && onRemove ? (
+            <Button type="button" size="sm" variant="quiet" disabled={pending} aria-label={`Remove ${row.label}`} onClick={onRemove}>
+              Remove
             </Button>
           ) : null}
         </div>

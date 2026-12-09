@@ -27,7 +27,22 @@ describe('upload fields', () => {
       aadhaar_card: 'aadhaarCopyUrl',
       passport: 'passportCopyUrl',
       driving_licence: 'drivingLicenceCopyUrl',
+      photo: 'recentPhotographUrl',
       utility_bill: 'utilityBillCopyUrl',
     });
+  });
+});
+
+describe('photo', () => {
+  it("maps a photograph to the director's photograph field, as a copy on the person's entry", async () => {
+    const { COPY_FIELD_BY_DOC, UPLOAD_FIELD_BY_DOC } = await import('./upload-fields');
+    expect(UPLOAD_FIELD_BY_DOC.photo?.map((f) => `${f.stepId}/${f.fieldId}`)).toEqual(['pre-15/recentPhotographUrl']);
+    expect(COPY_FIELD_BY_DOC.photo).toBe('recentPhotographUrl');
+  });
+
+  it('types a photograph by its file name', async () => {
+    const { guessDocType } = await import('@/lib/ask/data-router/read');
+    expect(guessDocType('', 'Asha Rao photo.jpg')).toBe('photo');
+    expect(guessDocType('', 'passport size photograph.png')).toBe('photo');
   });
 });

@@ -40,6 +40,11 @@ export interface RowCheck {
    * Never set for a sensitive field, whose values are shown masked.
    */
   choice?: string;
+  /**
+   * `gate` only: the row is held because its step is finished (submitted). An admin or a manager may
+   * still save it with "Update anyway" (`updateFinished` on the row's target).
+   */
+  finished?: boolean;
 }
 
 /** Where a proposed value came from, so the reviewer can check it. */

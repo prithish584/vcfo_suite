@@ -48,6 +48,25 @@ describe('checkFormat', () => {
     expect(checkFormat({ format: 'mobile' }, '+91 98765 43210').value).toBe('9876543210');
     expect(checkFormat({ format: 'mobile' }, '12345').ok).toBe(false);
   });
+
+  it("accepts a director's or subscriber's foreign mobile with a country code, as E.164", () => {
+    const director = { format: 'mobile' as const, subject: 'director' as const };
+    expect(checkFormat(director, '+1 (415) 555-0134')).toEqual({ ok: true, value: '+14155550134' });
+    expect(checkFormat(director, '0044 7700 900123')).toEqual({ ok: true, value: '+447700900123' });
+    expect(checkFormat({ format: 'mobile', subject: 'subscriber' }, '+65 8123 4567').value).toBe('+6581234567');
+    // An Indian number with or without +91 keeps the ten-digit check.
+    expect(checkFormat(director, '+91 98765 43210')).toEqual({ ok: true, value: '9876543210' });
+    expect(checkFormat(director, '+91 12345 67890').ok).toBe(false);
+    // No country code: the Indian check, so a bare foreign number is refused.
+    expect(checkFormat(director, '4155550134').ok).toBe(false);
+    expect(checkFormat(director, '+1 555').ok).toBe(false);
+    expect(checkFormat(director, '+1 555').message).toMatch(/country code/);
+  });
+
+  it('keeps the Indian check for a mobile that is not a person\'s own', () => {
+    expect(checkFormat({ format: 'mobile', subject: 'company' }, '+1 415 555 0134').ok).toBe(false);
+    expect(checkFormat({ format: 'mobile' }, '+1 415 555 0134').ok).toBe(false);
+  });
 });
 
 describe('formatOfValue', () => {

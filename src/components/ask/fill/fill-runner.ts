@@ -163,6 +163,13 @@ export class FillRunner {
         });
       }
       if (this.cancelled) return;
+      if (!bridge && this.deps.autoAccept && !this.stopRequested) {
+        // Fill all with no step page to type into (full-screen Ask): the server saves the step.
+        const saved = await this.saveOnServer(step);
+        if (!saved) return;
+        view = saved;
+        continue;
+      }
       if (!bridge) {
         if (this.stopRequested) return this.stopStep(step);
         patchFillState({ phase: 'error', message: `${step.title} did not open for editing. Open it, then press Try again.` });
@@ -194,6 +201,13 @@ export class FillRunner {
 
       patchFillState({ phase: 'saving', message: null });
       const live = getLiveFillBridge(view.engagementId, step.stepId);
+      if (!live && this.deps.autoAccept) {
+        // Fill all: the page closed before it saved, so the server saves the card's values instead.
+        const saved = await this.saveOnServer(step);
+        if (!saved) return;
+        view = saved;
+        continue;
+      }
       if (!live) {
         patchFillState({ phase: 'error', message: `${step.title} was closed before it was accepted, so nothing was saved. Press Try again to fill it again.` });
         if ((await this.waitDecision()) === 'stop') return this.stopStep(step);
@@ -213,6 +227,28 @@ export class FillRunner {
         patchFillState({ phase: 'error', message: errorText(error, `${step.title} could not be saved.`) });
         if ((await this.waitDecision()) === 'stop') return this.stopStep(step);
       }
+    }
+  }
+
+  /**
+   * Saves the step through the server (`action: 'server'`): its clear rows are applied as a draft and
+   * the run moves on. Returns the new view, or null when the run should end here.
+   */
+  private async saveOnServer(step: FillStep): Promise<FillRunView | null> {
+    patchFillState({ phase: 'saving', message: `Saving ${step.title} on the server, as its page is not open` });
+    try {
+      const view = await stepFill(this.runId, { stepId: step.stepId, action: 'server' });
+      if (this.cancelled) return null;
+      this.typedOver.clear();
+      this.setView(view);
+      return view;
+    } catch (error) {
+      patchFillState({ phase: 'error', message: errorText(error, `${step.title} could not be saved.`) });
+      if ((await this.waitDecision()) === 'stop') {
+        await this.stopStep(step);
+        return null;
+      }
+      return getFill(this.runId);
     }
   }
 
