@@ -90,8 +90,8 @@ export function LandingScreen({ fontClass = "" }: { fontClass?: string }) {
       <header className={`nav${scrolled ? " scrolled" : ""}${menu ? " open" : ""}`} id="top">
         <div className="container nav-row">
           <a className="nav-logo" href="#top" aria-label="VCFO Suite by SBC, home">
-            <img className="logo-light" src="/landing/vcfo-logo-on-white.webp" alt="VCFO Suite by SBC" width="138" height="30" />
-            <img className="logo-dark" src="/landing/vcfo-logo-on-black.webp" alt="VCFO Suite by SBC" width="138" height="30" />
+            <img className="logo-light" src="/landing/vcfo-logo-on-white.webp" alt="VCFO Suite by SBC" width="130" height="40" />
+            <img className="logo-dark" src="/landing/vcfo-logo-on-black.webp" alt="VCFO Suite by SBC" width="130" height="40" />
           </a>
           <nav className="nav-links" aria-label="Primary">
             <a href="#journey">How it works</a>
@@ -534,8 +534,8 @@ export function LandingScreen({ fontClass = "" }: { fontClass?: string }) {
         <div className="container">
           <div className="footer-grid">
             <div className="footer-logo">
-              <img className="logo-light" src="/landing/vcfo-logo-on-white.webp" alt="VCFO Suite by SBC" width="156" height="34" />
-              <img className="logo-dark" src="/landing/vcfo-logo-on-black.webp" alt="VCFO Suite by SBC" width="156" height="34" />
+              <img className="logo-light" src="/landing/vcfo-logo-on-white.webp" alt="VCFO Suite by SBC" width="156" height="48" />
+              <img className="logo-dark" src="/landing/vcfo-logo-on-black.webp" alt="VCFO Suite by SBC" width="156" height="48" />
               <p>Company secretarial, incorporation and compliance for India companies, on one record.</p>
             </div>
             <div>

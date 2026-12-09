@@ -33,7 +33,7 @@
   --lp-facts-fade: rgba(227, 237, 251, 0.6);
   --lp-glow-brand: rgba(31, 95, 191, 0.10); --lp-glow-info: rgba(11, 110, 138, 0.06);
   --lp-cmp-card: #ffffff; --lp-cmp-head: #eef2f7; --lp-cmp-v: #eaf1fc; --lp-cmp-v-line: #c9daf4;
-  --lp-logo-light: inline; --lp-logo-dark: none; }
+  --lp-logo-light: inline; --lp-logo-dark: none; --lp-logo-ink: #011243; }
 html[data-lp-theme="dark"] .lp { --lp-surface: #0b1521; --lp-raised: #111d2c; --lp-sunken: #070e18;
   --lp-line: #1f2d40; --lp-line-strong: #56698a; --lp-line-soft: rgba(233, 239, 246, 0.07);
   --lp-ink: #e9eff6; --lp-ink-muted: #a5b4c6; --lp-ink-faint: #8394aa;
@@ -51,7 +51,7 @@ html[data-lp-theme="dark"] .lp { --lp-surface: #0b1521; --lp-raised: #111d2c; --
   --lp-facts-fade: rgba(17, 29, 44, 0.6);
   --lp-glow-brand: rgba(106, 162, 232, 0.16); --lp-glow-info: rgba(92, 192, 220, 0.10);
   --lp-cmp-card: #0e1a28; --lp-cmp-head: #111d2c; --lp-cmp-v: #122741; --lp-cmp-v-line: #24456b;
-  --lp-logo-light: none; --lp-logo-dark: inline; }
+  --lp-logo-light: none; --lp-logo-dark: inline; --lp-logo-ink: #ffffff; }
 .lp * { box-sizing: border-box; }
 html:has(.lp) { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; overflow-x: clip; }
 .lp { margin: 0; background: var(--lp-surface); color: var(--lp-ink); font-family: var(--lp-font); font-size: 16px; line-height: 1.6; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
@@ -114,7 +114,7 @@ html:has(.lp) { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; overflo
 .lp .nav { position: sticky; top: 0; z-index: 30; background: var(--lp-nav-bg); border-bottom: 1px solid var(--lp-line-soft); transition: box-shadow 200ms ease, border-color 200ms ease; }
 .lp .nav.scrolled { border-bottom-color: var(--lp-line); box-shadow: 0 10px 30px -20px var(--lp-nav-shadow); }
 .lp .nav-row { display: flex; align-items: center; justify-content: space-between; height: 68px; gap: 16px; }
-.lp .nav-logo img { height: 30px; width: auto; }
+.lp .nav-logo img { height: 40px; width: auto; }
 .lp .nav-links { display: flex; align-items: center; gap: 2px; }
 .lp .nav-links a { padding: 8px 12px; border-radius: var(--lp-r-md); font-size: 14px; font-weight: 500; color: var(--lp-ink-muted); transition: color 150ms ease, background-color 150ms ease; }
 .lp .nav-links a:hover { color: var(--lp-ink); background: var(--lp-brand-soft); }
@@ -340,7 +340,6 @@ html:has(.lp) { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; overflo
 .lp #reveal.glide svg { transition: transform 720ms cubic-bezier(0.65, 0, 0.35, 1); }
 .lp #reveal.fast svg { transition-duration: 320ms; }
 .lp #reveal.gone { opacity: 0; transition: opacity 180ms ease; }
-.lp #reveal svg text { font-family: var(--lp-poppins), Poppins, system-ui, sans-serif; }
 /* Click-through items (prototype [data-app] rules): each opens the Book a demo dialog. */
 .lp [data-app] { cursor: pointer; }
 .lp .frame[data-app], .lp .panel[data-app], .lp .ring-wrap[data-app] { position: relative; }
@@ -482,7 +481,7 @@ html:has(.lp) { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; overflo
 .lp .cta .cta-actions { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 44px; position: relative; }
 .lp .footer { border-top: 1px solid var(--lp-line); padding: 56px 0 32px; }
 .lp .footer-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 32px; }
-.lp .footer-logo img { height: 34px; width: auto; }
+.lp .footer-logo img { height: 48px; width: auto; }
 .lp .footer-logo p { margin-top: 16px; font-size: 14px; color: var(--lp-ink-muted); max-width: 28ch; }
 .lp .footer .mono { display: block; margin-bottom: 12px; }
 .lp .footer ul { display: grid; gap: 10px; }
@@ -614,14 +613,9 @@ html:has(.lp) { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; overflo
 .lp .ring-wrap .s-mca { fill: var(--lp-d5); }
 .lp .ring-wrap .s-lab { fill: var(--lp-d4); }
 .lp .ring-wrap .s-rbi { fill: var(--lp-d2); }
-/* Logo reveal colours: the three stage cards and the word mark */
-.lp #reveal .c0 { fill: #ffc517; }
-.lp #reveal .c1 { fill: #f08a21; }
-.lp #reveal .c2 { fill: #e76028; }
-.lp #reveal .n0 { fill: #3d2a00; }
-.lp #reveal .n1, .lp #reveal .n2, .lp #reveal .vee { fill: #ffffff; }
-.lp #reveal .w1, .lp #reveal .by { fill: var(--lp-ink); }
-.lp #reveal .w2 { fill: #e76028; }
+/* Logo reveal colours: the orange bars and tick, and the wing in the theme's logo ink */
+.lp #reveal .or { fill: #f65f00; }
+.lp #reveal .nv { fill: var(--lp-logo-ink); }
 @media (prefers-reduced-motion: reduce) {
   .lp.pre-reveal .hero-grid { visibility: visible; }
   .lp.reveal-logo .nav-logo img { opacity: 1; }
@@ -642,7 +636,7 @@ html:has(.lp) { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; overflo
 .lp .cmp-table th, .lp .cmp-table td { padding: 0; text-align: center; vertical-align: middle; height: 62px; border-bottom: 1px solid var(--lp-line-soft); }
 .lp .cmp-table thead th, .lp .cmp-table thead td { height: 72px; border-bottom: 1px solid var(--lp-line); background: var(--lp-cmp-head); }
 .lp .cmp-table thead .cmp-vh { background: #1d4f86; }
-.lp .cmp-vh img { display: block; height: 42px; width: auto; max-width: calc(100% - 16px); object-fit: contain; margin: 0 auto; }
+.lp .cmp-vh img { display: block; height: 48px; width: auto; max-width: calc(100% - 16px); object-fit: contain; margin: 0 auto; }
 .lp .cmp-oh { padding: 0 8px; font-size: 16px; font-weight: 600; color: var(--lp-ink-muted); }
 .lp .cmp-table tbody th { padding: 0 28px; text-align: left; font-size: 15.5px; line-height: 1.4; font-weight: 400; color: var(--lp-ink); }
 .lp .cmp-table tbody .cmp-v { background: var(--lp-cmp-v); border-bottom-color: var(--lp-cmp-v-line); }
@@ -670,7 +664,7 @@ html:has(.lp) { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; overflo
   .lp .cmp-table thead th, .lp .cmp-table thead td { height: 64px; }
   .lp .cmp-table th, .lp .cmp-table td { height: 64px; }
   .lp .cmp-oh { font-size: 13px; }
-  .lp .cmp-vh img { height: auto; max-height: 30px; }
+  .lp .cmp-vh img { height: auto; max-height: 36px; }
   .lp .cmp-table tbody th { padding: 12px 14px; font-size: 13.5px; }
 }
 

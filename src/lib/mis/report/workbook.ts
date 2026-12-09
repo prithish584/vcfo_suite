@@ -896,7 +896,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   const sbc = logoPng('sbc-logo-light.png');
   const vcfo = logoPng('client-portal', 'vcfo-logo-on-white.png');
   if (sbc) images.push({ sheet: MIS, png: sbc, from: anchorAt(22, 1, 4), width: 132, height: 39, name: 'SBC' });
-  if (vcfo) images.push({ sheet: MIS, png: vcfo, from: anchorAt(22 + 132 + 26, 1, 8), width: 160, height: 35, name: 'VCFO Suite' });
+  if (vcfo) images.push({ sheet: MIS, png: vcfo, from: anchorAt(22 + 132 + 26, 1, 8), width: 127, height: 39, name: 'VCFO Suite' });
   const titleCol = blocks[0].table[3];
   const titleEnd = blocks[1].table[4];
   put(ROW.title, titleCol, titleEnd, 'Monthly MIS Dashboard', { size: 20, bold: true, color: REPORT.navy });

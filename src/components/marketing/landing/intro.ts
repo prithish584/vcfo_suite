@@ -1,32 +1,49 @@
 /**
- * The landing's logo reveal, ported from the prototype (design/spectrum, src/screens/public/LandingParts.tsx).
- * It builds one fixed SVG overlay from static markup (no script tags) and removes it when it ends.
+ * The landing's logo reveal. It builds one SVG overlay from static markup (no script tags) and
+ * removes it when it ends. The SVG uses the logo file's own coordinates (2000 x 615), so the
+ * finished lockup lines up with the nav logo image it glides into.
  */
 
+/** The VCFO Suite mark, traced from public/landing/vcfo-logo-on-white.webp. */
+const BARS = [
+  { d: "M429,158 L334,224 L334,326 L378,381 L429,344Z", base: 381 },
+  { d: "M544,79 L449,144 L449,333 L544,272Z", base: 333 },
+  { d: "M664,1 L565,65 L565,260 L664,199Z", base: 260 },
+];
+const WING = "M286,598 L370,395 C292,275 142,209 1,226 C104,344 193,473 286,598Z";
+const TICK = "M774,150 L378,403 L371,397 L288,599 L297,612 L300,613Z";
+/** The tick runs from its foot (293, 606) up to its tip (774, 150): 663 units at -43.5 degrees. */
+const TICK_FOOT = "293 606";
+const TICK_ANGLE = -43.5;
+/** Where the mark sits inside the logo, and how much bigger it starts in the middle of the stage. */
+const MARK_CX = 388, MARK_CY = 307, LOGO_CX = 1000, MARK_START = 1.25;
+
 /**
- * The opening beat of the old landing: the three stage cards stack into the VCFO mark,
- * the word mark is drawn, then the lockup glides into the nav logo. About 3.5 s; any input skips it.
- * Returns a cleanup that stops it at once.
+ * The opening beat of the landing: the three bars rise, the navy wing sweeps in, the orange tick
+ * is drawn, then the word mark and the tagline appear and the lockup glides into the nav logo.
+ * About 3.5 s; any input skips it. Returns a cleanup that stops it at once.
  */
 export function playIntro(opts: { root: HTMLElement; hero: HTMLElement; navImg: HTMLElement; release: () => void; finish: () => void }) {
   const { root, hero, navImg, release, finish } = opts;
   const NS = "http://www.w3.org/2000/svg";
+  // The nav shows the logo file that suits the current theme (LP-01); the intro draws the same one.
+  const src = navImg.getAttribute("src") || "/landing/vcfo-logo-on-white.webp";
   const wrap = document.createElement("div");
   wrap.id = "reveal";
   wrap.setAttribute("aria-hidden", "true");
   wrap.innerHTML =
-    '<svg id="rv-svg" viewBox="72 50 1000 400" xmlns="' + NS + '">' +
-    '<defs><clipPath id="rv-wordClip"><rect id="rv-wordClipRect" x="0" y="0" width="0" height="1000"/></clipPath>' +
-    '<clipPath id="rv-vClip"><rect id="rv-vClipRect" x="0" y="0" width="0" height="0"/></clipPath></defs>' +
-    '<g id="rv-lockup"><g id="rv-stack">' +
-    '<g id="rv-card0" opacity="0"><polygon class="shape c0"/><text class="cname n0" text-anchor="middle" font-weight="700">Incorporation</text></g>' +
-    '<g id="rv-card1" opacity="0"><polygon class="shape c1"/><text class="cname n1" text-anchor="middle" font-weight="700">Registrations</text></g>' +
-    '<g id="rv-card2" opacity="0"><polygon class="shape c2"/><text class="cname n2" text-anchor="middle" font-weight="700">Compliances</text>' +
-    '<g clip-path="url(#rv-vClip)"><text id="rv-vee" class="vee" text-anchor="middle" font-weight="700">V</text></g></g>' +
-    '</g><g id="rv-word" clip-path="url(#rv-wordClip)"><text id="rv-wordText" font-size="100" letter-spacing="-2">' +
-    '<tspan class="w1" font-weight="700">VCFO</tspan><tspan class="w2" font-weight="400"> Suite</tspan></text></g>' +
-    '<g id="rv-byline" opacity="0"><text id="rv-byText" class="by" font-size="18" font-weight="700" letter-spacing="3.5">BY</text>' +
-    '<image id="rv-sbc" href="/landing/sbc-mark.webp" width="72" height="21.3"/></g></g></svg>';
+    '<svg id="rv-svg" viewBox="-60 -100 2120 815" xmlns="' + NS + '">' +
+    '<defs><clipPath id="rv-wingClip"><rect id="rv-wingClipRect" x="-10" y="200" width="0" height="420"/></clipPath>' +
+    '<clipPath id="rv-tickClip"><rect id="rv-tickClipRect" x="-20" y="-130" width="0" height="170" transform="translate(' + TICK_FOOT + ") rotate(" + TICK_ANGLE + ')"/></clipPath>' +
+    '<clipPath id="rv-wordClip"><rect id="rv-wordClipRect" x="730" y="200" width="0" height="215"/></clipPath>' +
+    '<clipPath id="rv-tagClip"><rect x="680" y="435" width="1320" height="70"/></clipPath></defs>' +
+    '<g id="rv-lockup"><rect width="2000" height="615" fill="none"/><g id="rv-mark">' +
+    BARS.map((b, i) => '<path id="rv-bar' + i + '" class="or" opacity="0" d="' + b.d + '"/>').join("") +
+    '<path class="nv" clip-path="url(#rv-wingClip)" d="' + WING + '"/>' +
+    '<path class="or" clip-path="url(#rv-tickClip)" d="' + TICK + '"/></g>' +
+    '<image id="rv-word" clip-path="url(#rv-wordClip)" width="2000" height="615"/>' +
+    '<g id="rv-tag" opacity="0"><image id="rv-tagImg" clip-path="url(#rv-tagClip)" width="2000" height="615"/></g>' +
+    "</g></svg>";
   root.appendChild(wrap);
   // The intro is placed in the landing root's coordinates (it is absolute, not fixed), so it sits
   // over the hero only and never shows further down the page, for example in a full-page capture.
@@ -43,44 +60,15 @@ export function playIntro(opts: { root: HTMLElement; hero: HTMLElement; navImg: 
   place();
   const $ = (id: string) => wrap.querySelector("#rv-" + id) as SVGElement;
   const svg = $("svg") as SVGSVGElement;
-  const stack = $("stack");
   const lockup = $("lockup");
-  const cards = [0, 1, 2].map((i) => $("card" + i));
-  const names = Array.from(wrap.querySelectorAll<SVGTextElement>(".cname"));
-  const vClipRect = $("vClipRect");
+  const mark = $("mark");
+  const bars = BARS.map((_, i) => $("bar" + i));
+  const wingClipRect = $("wingClipRect");
+  const tickClipRect = $("tickClipRect");
   const wordClipRect = $("wordClipRect");
-  const wordText = $("wordText");
-  const byline = $("byline");
-  const byText = $("byText");
-  const sbc = $("sbc");
-  const vee = $("vee");
-  const W = 215, DX = 37, DH = 62, LH = 75, RISE = 135, FULL = LH + RISE + 2 * DH;
-  const MARK_H = 220, K = MARK_H / FULL, MARK_W = (W + 2 * DX) * K, NAME_FS = 15;
-  const GEO = [0, 1, 2].map((i) => {
-    const n = 2 - i;
-    const x0 = DX * n * K, lh = (LH + DH * n) * K, rh = (LH + RISE + DH * n) * K, w = W * K;
-    return { x0, w, lh, rh, cx: x0 + w / 2 };
-  });
-  GEO.forEach((g, i) => {
-    cards[i].querySelector(".shape")!.setAttribute("points", `${g.x0},0 ${g.x0},${-g.lh} ${g.x0 + g.w},${-g.rh} ${g.x0 + g.w},0`);
-    const t = names[i];
-    t.setAttribute("x", String(g.cx));
-    t.setAttribute("y", (-Math.min(g.lh, 60) * 0.55).toFixed(1));
-    t.setAttribute("font-size", String(NAME_FS));
-  });
-  const F = GEO[2], vx = F.x0 + F.w * 0.52, vbase = -22 * K, vsize = 115 * K;
-  vee.setAttribute("x", String(vx));
-  vee.setAttribute("y", String(vbase));
-  vee.setAttribute("font-size", String(vsize));
-  vClipRect.setAttribute("x", String(vx - vsize));
-  vClipRect.setAttribute("width", String(vsize * 2));
-  type Layout = { vb: number[]; cx: number; cy: number; fs: number; fo: number[]; wx: number; wy: number; by: number; anchor: string; s1: number };
-  const LAYOUTS: Record<"wide" | "square", Layout> = {
-    wide: { vb: [72, 50, 1000, 400], cx: 600, cy: 250, fs: 0.72, fo: [220, 340], wx: 371, wy: 287, by: 327, anchor: "start", s1: 1.55 },
-    square: { vb: [40, 160, 720, 540], cx: 400, cy: 400, fs: 0.9, fo: [400 - MARK_W * 0.45, 440], wx: 400, wy: 570, by: 616, anchor: "middle", s1: 1.8 },
-  };
-  let L = LAYOUTS.wide;
-  let s0 = 1;
+  const tag = $("tag");
+  $("word").setAttribute("href", src);
+  $("tagImg").setAttribute("href", src);
   let cur = 0;
   const DUR = 7.0, SPEED = 1.6;
   const clamp = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -94,50 +82,26 @@ export function playIntro(opts: { root: HTMLElement; hero: HTMLElement; navImg: 
   const lerp = (a: number, b: number, p: number) => a + (b - a) * p;
   const renderAt = (t: number) => {
     cur = t;
-    const gx = L.cx - (MARK_W * s0) / 2, gy = L.cy + (MARK_H * s0) / 2;
-    const mv = easeInOut(seg(t, 3.7, 4.5)), sc = lerp(s0, L.fs, mv);
-    const ox = lerp(gx, L.fo[0], mv), oy = lerp(gy, L.fo[1], mv);
-    const pulse = 1 + Math.sin(Math.PI * seg(t, 3.15, 3.6)) * 0.04;
-    stack.setAttribute("transform", `translate(${ox.toFixed(2)} ${oy.toFixed(2)}) scale(${(sc * pulse).toFixed(4)})`);
-    const arr: number[] = [];
-    for (let i = 0; i < 3; i++) {
-      const a = 0.35 + i * 0.7, p = seg(t, a, a + 0.75);
-      cards[i].setAttribute("transform", `scale(1 ${Math.max(0.001, easeBack(p)).toFixed(4)})`);
-      cards[i].setAttribute("opacity", clamp(p * 8).toFixed(3));
-      arr.push(easeOut(p));
-    }
-    const nameFade = 1 - seg(t, 2.85, 3.1);
-    for (let j = 0; j < 3; j++) {
-      const shown = clamp(seg(t, 0.35 + j * 0.5, 0.75 + j * 0.5) * 3), covered = j < 2 ? arr[j + 1] : 0;
-      names[j].setAttribute("opacity", (nameFade * (1 - covered) * Math.min(1, shown)).toFixed(3));
-    }
-    const vp = easeOut(seg(t, 3.05, 3.5));
-    vClipRect.setAttribute("y", (vbase - vsize).toFixed(2));
-    vClipRect.setAttribute("height", (vsize * 1.1 * vp).toFixed(2));
-    const wp = easeInOut(seg(t, 4.1, 5.0)), ww = 640 * wp;
-    wordClipRect.setAttribute("x", L.anchor === "middle" ? (L.wx - ww / 2).toFixed(2) : String(L.wx - 10));
-    wordClipRect.setAttribute("width", (wp > 0 ? ww + 20 : 0).toFixed(2));
-    const bp = easeOut(seg(t, 4.8, 5.4));
-    byline.setAttribute("opacity", bp.toFixed(3));
-    byline.setAttribute("transform", `translate(0 ${((1 - bp) * 8).toFixed(2)})`);
+    // The mark is built large in the middle of the stage, then moves to its place in the lockup.
+    const mv = easeInOut(seg(t, 2.9, 3.6));
+    const pulse = 1 + Math.sin(Math.PI * seg(t, 2.45, 2.85)) * 0.04;
+    const sc = lerp(MARK_START, 1, mv) * pulse;
+    const tx = lerp(LOGO_CX - MARK_CX * MARK_START, 0, mv) + MARK_CX * (lerp(MARK_START, 1, mv) - sc);
+    const ty = MARK_CY - MARK_CY * sc;
+    mark.setAttribute("transform", `translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${sc.toFixed(4)})`);
+    BARS.forEach((b, i) => {
+      const a = 0.3 + i * 0.4, p = seg(t, a, a + 0.7);
+      bars[i].setAttribute("transform", `translate(0 ${b.base}) scale(1 ${Math.max(0.001, easeBack(p)).toFixed(4)}) translate(0 ${-b.base})`);
+      bars[i].setAttribute("opacity", clamp(p * 8).toFixed(3));
+    });
+    wingClipRect.setAttribute("width", (390 * easeInOut(seg(t, 1.4, 2.1))).toFixed(2));
+    tickClipRect.setAttribute("width", (700 * easeOut(seg(t, 1.9, 2.5))).toFixed(2));
+    wordClipRect.setAttribute("width", (1280 * easeInOut(seg(t, 3.3, 4.2))).toFixed(2));
+    const bp = easeOut(seg(t, 4.0, 4.6));
+    tag.setAttribute("opacity", bp.toFixed(3));
+    tag.setAttribute("transform", `translate(0 ${((1 - bp) * 16).toFixed(2)})`);
   };
-  const setLayout = () => {
-    L = LAYOUTS[wrap.clientWidth / Math.max(1, wrap.clientHeight) < 1.05 ? "square" : "wide"];
-    svg.setAttribute("viewBox", L.vb.join(" "));
-    wordText.setAttribute("x", String(L.wx));
-    wordText.setAttribute("y", String(L.wy));
-    wordText.setAttribute("text-anchor", L.anchor);
-    const bx = L.anchor === "middle" ? L.wx - 57 : L.wx + 6;
-    byText.setAttribute("x", String(bx));
-    byText.setAttribute("y", String(L.by));
-    sbc.setAttribute("x", String(bx + 36));
-    sbc.setAttribute("y", (L.by - 0.707 * 21.3).toFixed(2));
-    const r = svg.getBoundingClientRect();
-    const ppu = Math.min(r.width / L.vb[2], r.height / L.vb[3]) || 1;
-    s0 = Math.max(1, Math.min(L.s1, 11.5 / (NAME_FS * ppu)));
-    renderAt(cur);
-  };
-  setLayout();
+  renderAt(cur);
   let raf = 0;
   let last = -1;
   let t = 0;
@@ -147,10 +111,7 @@ export function playIntro(opts: { root: HTMLElement; hero: HTMLElement; navImg: 
   const later = (f: () => void, ms: number) => timers.push(setTimeout(f, ms));
   const EVENTS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
   const skip = () => glide(true);
-  const onResize = () => {
-    place();
-    setLayout();
-  };
+  const onResize = () => place();
   const unlisten = () => {
     EVENTS.forEach((ev) => removeEventListener(ev, skip, true));
     removeEventListener("resize", onResize);
@@ -184,7 +145,7 @@ export function playIntro(opts: { root: HTMLElement; hero: HTMLElement; navImg: 
     if (cancelled) return;
     if (last >= 0) t += (Math.min(50, Math.max(0, now - last)) / 1000) * SPEED;
     last = now;
-    if (t >= 5.6) {
+    if (t >= 5.0) {
       renderAt(DUR);
       later(() => glide(false), 280);
       return;
@@ -199,8 +160,10 @@ export function playIntro(opts: { root: HTMLElement; hero: HTMLElement; navImg: 
     renderAt(0);
     raf = requestAnimationFrame(tick);
   };
-  const family = getComputedStyle(root).getPropertyValue("--lp-poppins").trim() || "Poppins";
-  Promise.race([Promise.all([document.fonts.load(`700 20px ${family}`), document.fonts.load(`400 20px ${family}`)]), new Promise((r) => setTimeout(r, 400))])
+  // The word mark is the nav logo file, so it is usually cached; wait at most 400 ms for it.
+  const img = new Image();
+  img.src = src;
+  Promise.race([img.decode(), new Promise((r) => setTimeout(r, 400))])
     .catch(() => undefined)
     .then(go);
   return () => {

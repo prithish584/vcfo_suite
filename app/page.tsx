@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import localFont from 'next/font/local';
 import { LandingPage } from '@/components/marketing/LandingPage';
 
-// The landing keeps the old v6 type: Public Sans for text, IBM Plex Mono for labels, Poppins for the logo reveal only.
+// The landing keeps the old v6 type: Public Sans for text, IBM Plex Mono for labels.
 // The variables are scoped to the landing root; the portals keep Roboto from app/layout.tsx.
 // Public Sans is the file the v6 landing embedded: the current Google build sets about 3% wider and moves line breaks.
 const sans = localFont({
@@ -18,14 +18,6 @@ const mono = localFont({
     { path: '../public/fonts/ibm-plex-mono-500-latin.woff2', weight: '500', style: 'normal' },
   ],
   variable: '--lp-mono',
-  display: 'swap',
-});
-const poppins = localFont({
-  src: [
-    { path: '../public/fonts/poppins-400-latin.woff2', weight: '400', style: 'normal' },
-    { path: '../public/fonts/poppins-700-latin.woff2', weight: '700', style: 'normal' },
-  ],
-  variable: '--lp-poppins',
   display: 'swap',
 });
 
@@ -49,7 +41,7 @@ export default function HomePage() {
   return (
     <>
       <script dangerouslySetInnerHTML={{ __html: THEME_BEFORE_PAINT }} />
-      <LandingPage fontClass={`${sans.variable} ${mono.variable} ${poppins.variable}`} />
+      <LandingPage fontClass={`${sans.variable} ${mono.variable}`} />
     </>
   );
 }

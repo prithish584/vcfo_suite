@@ -200,7 +200,7 @@ function SidebarNavBody({
 
   return (
     <>
-      {/* F-278 and F-305: a 56 px head. Open, the VCFO wordmark at 26 px; on the rail, the
+      {/* F-278 and F-305: a 56 px head. Open, the VCFO wordmark at 34 px; on the rail, the
           26 px VCFO mark. The white skin takes the wordmark drawn for light surfaces. */}
       <div
         className={cn(
@@ -223,11 +223,15 @@ function SidebarNavBody({
             <img
               src={ink === 'light' ? '/client-portal/vcfo-logo-on-black.webp' : '/client-portal/vcfo-logo-on-white.webp'}
               alt="VCFO Suite by SBC"
-              className="block h-[26px] w-auto max-w-full object-contain object-left"
+              className="block h-[34px] w-auto max-w-full object-contain object-left"
             />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src="/client-portal/vcfo-mark.webp" alt="" className="h-[26px] w-[26px] object-contain" />
+            <img
+              src={ink === 'light' ? '/client-portal/vcfo-mark-on-dark.webp' : '/client-portal/vcfo-mark.webp'}
+              alt=""
+              className="h-[26px] w-[26px] object-contain"
+            />
           )}
         </Link>
         {/* R-49: the pin button sits in the sidebar head; the rail keeps it at its foot. */}

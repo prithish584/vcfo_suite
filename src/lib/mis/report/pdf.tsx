@@ -1173,7 +1173,7 @@ function MisPdf({ snap, views, charts, versionSeq }: { snap: MisSnapshot; views:
           <View style={s.logos}>
             <Image src={logo('sbc')} style={{ height: 26 }} />
             <View style={s.divider} />
-            <Image src={logo('vcfo')} style={{ height: 22 }} />
+            <Image src={logo('vcfo')} style={{ height: 30 }} />
           </View>
           <View style={s.titleBox}>
             <Text style={s.title}>Monthly MIS Dashboard</Text>

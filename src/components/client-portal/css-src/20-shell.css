@@ -10,7 +10,7 @@
 .vps :focus-visible{outline:2px solid #8fb4ff;outline-offset:2px;border-radius:6px}
 #vp-side{left:0;width:var(--vp-side-w,248px)}
 .vps .vps-logo{flex:0 0 auto;height:64px;display:flex;align-items:center;padding:0 16px;border-bottom:1px solid oklch(var(--side-line))}
-.vps .vps-logo img{display:block;height:34px;width:auto;max-width:100%;object-fit:contain;object-position:left center}
+.vps .vps-logo img{display:block;height:44px;width:auto;max-width:100%;object-fit:contain;object-position:left center}
 .vps .vps-nav{position:relative;display:flex;flex-direction:column;gap:2px;padding:12px 8px}
 .vps .vps-pill{position:absolute;left:8px;right:8px;top:0;height:34px;border-radius:6px;background:oklch(var(--side-active));box-shadow:none;pointer-events:none;will-change:transform;transition:transform .42s cubic-bezier(.22,1.2,.36,1),height .3s cubic-bezier(.22,1,.36,1),opacity .2s}
 .vps .vps-rail{position:absolute;left:8px;top:0;width:3px;height:20px;border-radius:6px;background:transparent;display:none;pointer-events:none;will-change:transform;transition:transform .42s cubic-bezier(.22,1.2,.36,1)}
@@ -126,7 +126,7 @@
 #vp-drawer.on{transform:none;visibility:visible;transition:transform .32s cubic-bezier(.22,1,.36,1),visibility 0s}
 #vp-drawer .vps-hd{flex:0 0 auto;display:flex;align-items:center;gap:8px;height:60px;padding:0 10px 0 0;border-bottom:1px solid rgba(255,255,255,.08)}
 #vp-drawer .vps-hd .vps-logo{flex:1;min-width:0;height:100%;padding:0 0 0 16px;border:0}
-#vp-drawer .vps-hd .vps-logo img{height:30px}
+#vp-drawer .vps-hd .vps-logo img{height:40px}
 #vp-drawer .vps-x{flex:none;width:40px;height:40px;border-radius:6px;display:grid;place-items:center;background:rgba(255,255,255,.08)}
 #vp-drawer .vps-nav{padding:10px 8px}
 #vp-drawer .vps-i{height:44px;font-size:14px}
@@ -148,6 +148,10 @@ html[data-vp-menu-fallback] [data-vp="top"]{top:var(--vp-menu-offset,56px)!impor
 body:has(#vp-side) #vp-mini{left:calc(var(--vps-w,248px) + 16px)}
 body:has(#vp-side) [data-vp="side"]:not(.vps){visibility:hidden}
 .vp-mlogo{display:block;height:26px;width:auto;max-width:44px;object-fit:contain;margin:0 2px 0 0;flex:0 0 auto}
+/* The mark has a navy wing: the dark top bar takes the copy with a white wing. */
+.vp-mlogo-d{display:none}
+html[data-theme="dark"] .vp-mlogo-l{display:none}
+html[data-theme="dark"] .vp-mlogo-d{display:block}
 @media (prefers-reduced-motion: reduce){.vps-pill,.vps-rail,.vps-sub,.vps-cv,#vp-drawer,.vps-menu,.vp-ba-th,.vp-ba button,.vps-tip{transition:none!important}.vps-fly{animation:none!important}}
 
 /* VCFO Spectrum (R-45): the Ask VCFO sidebar button above the account row */
