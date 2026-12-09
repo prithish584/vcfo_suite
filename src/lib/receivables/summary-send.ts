@@ -108,7 +108,7 @@ export async function deliverSummary(ctx: AuthContext, sheetId: string, sendId: 
   try {
     // The firm never sends an Excel file attached to an email (owner, 17 Nov 2026).
     for (const mail of job.mails) {
-      await sendMailViaOutlook(ctx, mail);
+      await sendMailViaOutlook(ctx, { ...mail, purpose: 'receivables.summary' });
       done += 1;
       if (mail.logId) await systemFinishEmailLog(mail.logId, { status: 'sent' }).catch(() => undefined);
       // The received invoices in it are never sent to these people again (owner, 18 Nov 2026).

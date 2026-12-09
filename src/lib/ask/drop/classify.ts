@@ -5,7 +5,7 @@ import { normalizeLabel } from '@/lib/ask/field-catalog/rules';
 import { isEmailName } from './email';
 import { COPY_FIELD_BY_DOC, UPLOAD_FIELD_BY_DOC, UPLOAD_FIELDS, type UploadField } from '@/lib/ask/field-catalog/upload-fields';
 import type { UploadSlot } from '@/lib/labour-registers/parse';
-import { parsePeriodHint, type PeriodHint } from '@/lib/labour-registers/period-hint';
+import { parsePeriodHint, type PeriodHint } from '@/lib/dates/period-hint';
 
 /**
  * Sorting one dropped file: which client it is for and where in the app it goes. This file is plain

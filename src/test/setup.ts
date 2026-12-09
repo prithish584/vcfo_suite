@@ -39,3 +39,10 @@ if (!('IntersectionObserver' in globalThis)) {
     value: NoopIntersectionObserver,
   });
 }
+
+/**
+ * The client messages gate (src/lib/notify/outbound-gate.ts) blocks every client address unless
+ * `CLIENT_MESSAGES=on`. Transport tests predate it and send to made-up client addresses, so the
+ * gate is open by default here. The gate's own tests switch it off with `vi.stubEnv`.
+ */
+if (process.env.CLIENT_MESSAGES === undefined) process.env.CLIENT_MESSAGES = 'on';

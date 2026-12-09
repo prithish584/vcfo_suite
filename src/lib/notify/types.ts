@@ -54,7 +54,9 @@ export type SkipReason =
   /** The person switched this event's WhatsApp category off (G-25). */
   | 'muted'
   /** Inside the person's quiet hours; the background job waits instead (G-25). */
-  | 'quiet_hours';
+  | 'quiet_hours'
+  /** The client messages gate held it: CLIENT_MESSAGES is off (src/lib/notify/outbound-gate.ts). */
+  | 'client_messages_off';
 
 /**
  * The slice of a person the WhatsApp guards need.

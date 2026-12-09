@@ -19,6 +19,7 @@ import {
   type GraphTeamsEventInput,
 } from '@/lib/outlook/oauth';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
+import { OutboundBlockedError } from '@/lib/notify/outbound-gate';
 
 function assertStaff(ctx: AuthContext) {
   if (ctx.role === 'client' || ctx.role === 'developer' || ctx.role === 'partner') {
@@ -242,7 +243,7 @@ export async function assertOutlookReady(ctx: AuthContext): Promise<{ msEmail: s
 }
 
 /** Receivables v2: the signed-in person's send that also returns the email's Outlook on the web link. */
-export async function sendMailViaOutlookWithLink(ctx: AuthContext, input: { to: string[]; cc?: string[]; subject: string; html: string }): Promise<{ msEmail: string; webLink: string | null }> {
+export async function sendMailViaOutlookWithLink(ctx: AuthContext, input: { to: string[]; cc?: string[]; subject: string; html: string; purpose?: string }): Promise<{ msEmail: string; webLink: string | null }> {
   const { access, msEmail } = await validAccessToken(ctx);
   const { webLink } = await graphSendMailWithLink(access, input);
   return { msEmail, webLink };
@@ -258,6 +259,8 @@ export async function sendMailViaOutlook(
     html: string;
     text?: string;
     attachments?: GraphFileAttachment[];
+    /** The caller's tag for the client messages gate (src/lib/notify/outbound-gate.ts). */
+    purpose?: string;
   },
 ): Promise<{ msEmail: string }> {
   const { access, msEmail } = await validAccessToken(ctx);
@@ -304,7 +307,7 @@ async function systemAccessToken(userId: string): Promise<string | null> {
  */
 export async function systemSendMailAs(
   userId: string,
-  input: { to: string[]; cc?: string[]; subject: string; html: string; text?: string },
+  input: { to: string[]; cc?: string[]; subject: string; html: string; text?: string; purpose?: string },
 ): Promise<{ msEmail: string } | null> {
   const res = await systemSendMailAsResult(userId, input);
   return res.ok ? { msEmail: res.msEmail } : null;
@@ -316,9 +319,9 @@ export async function systemSendMailAs(
  */
 export async function systemSendMailAsResult(
   userId: string,
-  input: { to: string[]; cc?: string[]; subject: string; html: string; text?: string },
+  input: { to: string[]; cc?: string[]; subject: string; html: string; text?: string; purpose?: string },
   opts: { withLink?: boolean } = {},
-): Promise<{ ok: true; msEmail: string; webLink: string | null } | { ok: false; code: 'outlook_not_connected' | 'outlook_reconnect' | 'send_failed' }> {
+): Promise<{ ok: true; msEmail: string; webLink: string | null } | { ok: false; code: 'outlook_not_connected' | 'outlook_reconnect' | 'send_failed' | 'client_messages_off' }> {
   const [row] = await db.select({ msEmail: outlookConnections.msEmail }).from(outlookConnections).where(eq(outlookConnections.userId, userId)).limit(1);
   if (!row) return { ok: false, code: 'outlook_not_connected' };
   const access = await systemAccessToken(userId);
@@ -331,6 +334,7 @@ export async function systemSendMailAsResult(
     await graphSendMail(access, input);
     return { ok: true, msEmail: row.msEmail, webLink: null };
   } catch (err) {
+    if (err instanceof OutboundBlockedError) return { ok: false, code: 'client_messages_off' };
     console.error('[outlook] system send failed', err instanceof Error ? err.message.slice(0, 200) : err);
     return { ok: false, code: 'send_failed' };
   }

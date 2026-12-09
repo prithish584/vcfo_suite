@@ -5,9 +5,12 @@
  * (client portal v7, rule 15): upload / remove proofs (acknowledgement,
  * challan, certificate) and set ARN, tax paid and the focus-track dates of
  * one filing. Shown in the staff Filings register next to the window control.
+ * An open filing can also be marked filed here, on a date the person picks
+ * (today by default, never later than today).
  *
  * Data: /api/client/compliances?id=, /[id]/proofs, /[id]/proofs/[proofId],
- * /[id]/details (repository `client-compliances.ts`; writes are staff-only).
+ * /[id]/details (repository `client-compliances.ts`; writes are staff-only),
+ * and PATCH /api/filings/[id]/status for Mark filed.
  */
 import { useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,6 +20,7 @@ import { Paperclip } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { todayIST } from "@/lib/compliance/filings";
 
 interface Proof {
   id: string;
@@ -27,6 +31,8 @@ interface Proof {
 }
 
 interface Details {
+  /** Read only here: set through Mark filed, never through the details save. */
+  filedOn?: string | null;
   acknowledgementNo?: string | null;
   amountPaid?: string | null;
   dataReceivedOn?: string | null;
@@ -65,6 +71,8 @@ export function FilingProofEditorDialog({ instanceId, label, onClose }: { instan
   const [kind, setKind] = useState("acknowledgement");
   const fid = useId();
   const [draft, setDraft] = useState<Details | null>(null);
+  const today = todayIST();
+  const [filedOn, setFiledOn] = useState(today);
 
   const proofs = useQuery({
     queryKey: ["filing-proofs", instanceId],
@@ -130,7 +138,28 @@ export function FilingProofEditorDialog({ instanceId, label, onClose }: { instan
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const markFiled = useMutation({
+    mutationFn: async () => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(filedOn) || filedOn > todayIST()) throw new Error("The filed-on date cannot be later than today");
+      const res = await fetch(`/api/filings/${encodeURIComponent(instanceId)}/status`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "file", filedOn }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? "Could not mark the filing filed");
+      }
+    },
+    onSuccess: () => {
+      toastSaved("Marked filed", { kind: "filed", sub: label });
+      void qc.invalidateQueries();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   const set = (k: keyof Details, v: string) => setDraft({ ...d, [k]: v });
+  const filedOnSaved = details.data?.filedOn ?? null;
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -175,6 +204,26 @@ export function FilingProofEditorDialog({ instanceId, label, onClose }: { instan
               Upload proof
             </Button>
           </div>
+        </section>
+        <section className="mt-4 flex flex-wrap items-end gap-2">
+          {filedOnSaved ? (
+            <p className="text-sm text-ink">
+              Filed on{" "}
+              <span className="tabular-nums">
+                {new Date(`${filedOnSaved}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}
+              </span>
+            </p>
+          ) : (
+            <>
+              <label htmlFor={`${fid}-filed`} className="flex flex-col gap-1 text-xs font-medium">
+                Filed on
+                <Input id={`${fid}-filed`} type="date" className="w-[170px]" value={filedOn} max={today} onChange={(e) => setFiledOn(e.target.value)} />
+              </label>
+              <Button size="sm" variant="outline" onClick={() => markFiled.mutate()} disabled={markFiled.isPending || details.isPending || !filedOn}>
+                Mark filed
+              </Button>
+            </>
+          )}
         </section>
         <section className="mt-4 grid grid-cols-2 gap-3">
           <label htmlFor={`${fid}-ack`} className="flex flex-col gap-1 text-xs font-medium">

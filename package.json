@@ -59,6 +59,7 @@
     "clients:reset": "node --conditions=react-server --import tsx scripts/reset-client-data.ts",
     "clients:reset:prod": "node scripts/demo-prod.mjs --reset-clients",
     "compliance:generate": "node --conditions=react-server --import tsx scripts/compliance-generate.ts",
+    "onboarding:dry-run": "node --conditions=react-server --import tsx scripts/onboarding-tracker-dry-run.ts",
     "totp:reencrypt": "node --conditions=react-server --import tsx scripts/reencrypt-totp.ts",
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down",

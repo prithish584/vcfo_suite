@@ -10,6 +10,7 @@ import type { SixWord } from '@/components/ui/status-menu';
 import { toastSaved } from '@/components/ui/toast-saved';
 import { toastUndo } from '@/components/ui/undo-toast';
 import { errorMessage, toastError } from '@/lib/toast-errors';
+import { todayIST } from '@/lib/compliance/filings';
 import { workItemKeyFor } from '@/lib/work/work-item-key';
 import type { WorkCompletionDto } from '@/components/work/use-work';
 
@@ -188,15 +189,24 @@ export interface DoneTarget {
 /** Roles that may reopen a filing, so a Mark filed can be undone. */
 const MAY_REOPEN = new Set(['super_admin', 'admin', 'manager']);
 
-/** Marks filings filed (`file`) or reopens them (`reopen`); returns the ids that changed. */
-async function setFilingStatus(ids: string[], action: 'file' | 'reopen'): Promise<string[]> {
+/** Options of a bulk Mark done. */
+export interface MarkDoneOptions {
+  /**
+   * The date the filings among the rows were filed (YYYY-MM-DD). It defaults to today in India and
+   * may not be later than today, the same rule the status route applies.
+   */
+  filedOn?: string;
+}
+
+/** Marks filings filed (`file`) on `filedOn`, or reopens them (`reopen`); returns the ids that changed. */
+async function setFilingStatus(ids: string[], action: 'file' | 'reopen', filedOn?: string): Promise<string[]> {
   const changed: string[] = [];
   for (const id of ids) {
     try {
       const res = await fetch(`/api/filings/${encodeURIComponent(id)}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify(action === 'file' && filedOn ? { action, filedOn } : { action }),
       });
       if (res.ok) changed.push(id);
     } catch {
@@ -209,12 +219,19 @@ async function setFilingStatus(ids: string[], action: 'file' | 'reopen'): Promis
 /**
  * Mark done for many rows, through the drawer's own completion paths only. Rows with no path
  * (a filing, a step that needs its form) are counted and named in the toast, never forced.
+ * Filings are marked filed on `options.filedOn`, or on today when the caller gives no date.
  */
 export function useMarkDoneMany() {
   const { approveDoc, submitDirectStep, updateTask, user } = useApp();
   const queryClient = useQueryClient();
   return useCallback(
-    async (targets: DoneTarget[]) => {
+    async (targets: DoneTarget[], options: MarkDoneOptions = {}) => {
+      const today = todayIST();
+      const filedOn = options.filedOn ?? today;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(filedOn) || filedOn > today) {
+        toastError('Pick a filed-on date', 'The date cannot be later than today.');
+        return 0;
+      }
       let done = 0;
       let skipped = 0;
       let other = 0;
@@ -263,7 +280,7 @@ export function useMarkDoneMany() {
           skipped += 1;
         }
       }
-      const filed = filingIds.length ? await setFilingStatus(filingIds, 'file') : [];
+      const filed = filingIds.length ? await setFilingStatus(filingIds, 'file', filedOn) : [];
       skipped += filingIds.length - filed.length;
       done += filed.length;
       if (filed.length > 0) void queryClient.invalidateQueries();

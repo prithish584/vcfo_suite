@@ -9,6 +9,13 @@ import {
 import type { QuestionnaireAnswers } from '@/data/compliance-questionnaire';
 import { ENTITY_LEGAL_FORM_LABEL } from '@/lib/compliance/types';
 import type { Stage } from '@/lib/projects/stage';
+import {
+  HELD_REGISTRATION_KINDS,
+  startPointOfStage,
+  type HeldRegistration,
+  type HeldRegistrationKind,
+  type StartPoint,
+} from '@/lib/projects/start-point';
 
 export const PHASE_ORDER: Stage[] = [
   'Pre-Incorporation',
@@ -132,6 +139,12 @@ export type CreateProjectState = {
   /** Project managers; first is primary. */
   managerIds: string[];
   stage: Stage;
+  /** Registration or Compliance start: the date of incorporation (YYYY-MM-DD). Required for those starts. */
+  incorporationDate: string;
+  /** Registration or Compliance start: the month the calendar tracks from (YYYY-MM); empty = 1 April of this financial year. */
+  trackFrom: string;
+  /** Registration or Compliance start: the registrations the company already holds. */
+  registrations: HeldRegistration[];
   health: 'on-track' | 'at-risk' | 'overdue';
   questionnaire: QuestionnaireAnswers;
   submitting: boolean;
@@ -171,6 +184,9 @@ export function createProjectReducer(state: CreateProjectState, action: CreatePr
         internIds: action.internIds,
         managerIds: action.managerIds ?? state.managerIds,
         stage: 'Pre-Incorporation',
+        incorporationDate: '',
+        trackFrom: '',
+        registrations: [],
         health: 'on-track',
         questionnaire: {},
         submitting: false,
@@ -229,6 +245,9 @@ export function saveCreateProjectDraft(state: CreateProjectState): void {
     internIds: state.internIds,
     managerIds: state.managerIds,
     stage: state.stage,
+    incorporationDate: state.incorporationDate,
+    trackFrom: state.trackFrom,
+    registrations: state.registrations,
     health: state.health,
     questionnaire: state.questionnaire,
   };
@@ -290,12 +309,83 @@ export function loadCreateProjectDraft(): CreateProjectDraftPayload | null {
         parsed.stage === 'Post-Incorporation' || parsed.stage === 'Operational Readiness'
           ? parsed.stage
           : 'Pre-Incorporation',
+      incorporationDate:
+        typeof parsed.incorporationDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.incorporationDate)
+          ? parsed.incorporationDate
+          : '',
+      trackFrom: typeof parsed.trackFrom === 'string' && /^\d{4}-\d{2}$/.test(parsed.trackFrom) ? parsed.trackFrom : '',
+      registrations: draftRegistrations(parsed.registrations),
       health:
         parsed.health === 'at-risk' || parsed.health === 'overdue' ? parsed.health : 'on-track',
     };
   } catch {
     return null;
   }
+}
+
+/** Registrations held from a saved draft; anything malformed is dropped. */
+function draftRegistrations(value: unknown): HeldRegistration[] {
+  if (!Array.isArray(value)) return [];
+  const out: HeldRegistration[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue;
+    const { kind, number, date } = item as Record<string, unknown>;
+    if (!(HELD_REGISTRATION_KINDS as readonly unknown[]).includes(kind)) continue;
+    if (out.some((r) => r.kind === kind)) continue;
+    out.push({
+      kind: kind as HeldRegistrationKind,
+      ...(typeof number === 'string' && number ? { number } : {}),
+      ...(typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { date } : {}),
+    });
+  }
+  return out;
+}
+
+/** The registration of one kind changed in place, added when it was not held, or removed. */
+export function withHeldRegistration(
+  list: HeldRegistration[],
+  kind: HeldRegistrationKind,
+  change: { held?: boolean; number?: string; date?: string },
+): HeldRegistration[] {
+  const current = list.find((r) => r.kind === kind);
+  if (change.held === false) return list.filter((r) => r.kind !== kind);
+  const next: HeldRegistration = { ...(current ?? { kind }) };
+  if (change.number !== undefined) next.number = change.number;
+  if (change.date !== undefined) next.date = change.date;
+  return current ? list.map((r) => (r.kind === kind ? next : r)) : [...list, next];
+}
+
+/** True when the form cannot submit because a Registration or Compliance start has no incorporation date. */
+export function incorporationDateMissing(state: Pick<CreateProjectState, 'stage' | 'incorporationDate'>): boolean {
+  return state.stage !== 'Pre-Incorporation' && !/^\d{4}-\d{2}-\d{2}$/.test(state.incorporationDate);
+}
+
+/**
+ * The start point fields to send on create (`createProjectBodySchema`): nothing for an
+ * Incorporation start, else the start point, the date of incorporation, the track-from month and
+ * the registrations held with their numbers trimmed.
+ */
+export function startPointFieldsForSubmit(
+  state: Pick<CreateProjectState, 'stage' | 'incorporationDate' | 'trackFrom' | 'registrations'>,
+): {
+  startPoint?: StartPoint;
+  incorporationDate?: string;
+  trackFrom?: string;
+  registrations?: HeldRegistration[];
+} {
+  const startPoint = startPointOfStage(state.stage);
+  if (startPoint === 'incorporation') return {};
+  const registrations = state.registrations.map((r) => ({
+    kind: r.kind,
+    ...(r.number?.trim() ? { number: r.number.trim() } : {}),
+    ...(r.date ? { date: r.date } : {}),
+  }));
+  return {
+    startPoint,
+    ...(state.incorporationDate ? { incorporationDate: state.incorporationDate } : {}),
+    ...(/^\d{4}-\d{2}$/.test(state.trackFrom) ? { trackFrom: `${state.trackFrom}-01` } : {}),
+    registrations,
+  };
 }
 
 export function clearCreateProjectDraft(): void {

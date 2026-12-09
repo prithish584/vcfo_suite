@@ -21,7 +21,7 @@ import type { UploadField } from '@/lib/ask/field-catalog/upload-fields';
 import { maskIdentityNumbers } from '@/lib/ask/mask';
 import type { LlmProvider } from '@/lib/ask/provider';
 import { REGISTERED_OFFICE_STATE_FIELD_ID, resolveRegisteredOfficeResponses } from '@/lib/checklist/registered-office-responses';
-import type { PeriodHint } from '@/lib/labour-registers/period-hint';
+import type { PeriodHint } from '@/lib/dates/period-hint';
 import { periodLabel } from '@/lib/labour-registers/storage';
 import { classifyDrop, matchTask, stateCodeOfName, type ClassifyInput, type DropDestination, type FileClassification } from './classify';
 import { NOT_SORTED_BUDGET } from './summary';

@@ -18,6 +18,7 @@ import {
   parentEntityNameSchema,
   subsidiaryLegalNameSchema,
   subsidiaryRegisteredAddressSchema,
+  trackFromSchema,
 } from '@/lib/api/schemas';
 import {
   getEngagementById,
@@ -62,6 +63,8 @@ const patchBodySchema = z.object({
   stage: engagementStageSchema.optional(),
   health: engagementHealthSchema.optional(),
   incorporationDate: z.string().trim().nullable().optional(),
+  /** The first month the compliance calendar tracks (stored as the 1st); null tracks from the trigger dates. */
+  complianceStartOn: trackFromSchema.nullable().optional(),
   entityLegalForm: entityLegalFormSchema.optional(),
   /** null clears them — the company was made independent. */
   parentEntityName: z.union([parentEntityNameSchema, z.null()]).optional(),
@@ -131,6 +134,9 @@ export async function PATCH(request: Request, context: RouteContext) {
     if (body.data.incorporationDate !== undefined) {
       patch.incorporationDate = body.data.incorporationDate;
     }
+    if (body.data.complianceStartOn !== undefined) {
+      patch.complianceStartOn = body.data.complianceStartOn;
+    }
     if (body.data.companyType !== undefined) patch.companyType = body.data.companyType;
     if (body.data.ownershipType !== undefined) patch.ownershipType = body.data.ownershipType;
     if (body.data.parentIndianRelationship !== undefined) {
@@ -157,8 +163,14 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
 
     const row = await updateEngagement(guard.ctx, engagementDbId(id), patch);
-    // The questionnaire decides which statutory obligations apply; an empty one means all of them.
-    if (body.data.complianceQuestionnaire !== undefined) await requestComplianceRegenerate(row.id);
+    // The questionnaire decides which statutory obligations apply (an empty one means all of them);
+    // the stage, the incorporation date and the track-from month decide which periods exist.
+    const calendarChanged =
+      body.data.complianceQuestionnaire !== undefined ||
+      (row.stage ?? null) !== (before.stage ?? null) ||
+      (row.incorporationDate ?? null) !== (before.incorporationDate ?? null) ||
+      (row.complianceStartOn ?? null) !== (before.complianceStartOn ?? null);
+    if (calendarChanged) await requestComplianceRegenerate(row.id);
     const engagement = toAppEngagement(row);
     const email = emptyEmailDispatch();
 

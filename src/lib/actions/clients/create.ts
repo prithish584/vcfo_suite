@@ -6,11 +6,22 @@ import { recordAuditEvent } from '@/db/repositories/audit-events';
 import { createProjectWithClient, listEngagements } from '@/db/repositories/engagements';
 import { listInternOptions, listManagerOptions, listStaffPeople } from '@/db/repositories/profiles';
 import { ROLE_UI_LABEL } from '@/lib/auth';
-import { companyNameSchema, companyTypeSchema, emailSchema, ownershipTypeSchema, parentIndianRelationshipSchema } from '@/lib/api/schemas';
+import {
+  companyNameSchema,
+  companyTypeSchema,
+  emailSchema,
+  heldRegistrationSchema,
+  isoDateSchema,
+  ownershipTypeSchema,
+  parentIndianRelationshipSchema,
+  startPointSchema,
+  trackFromSchema,
+} from '@/lib/api/schemas';
 import { requestComplianceRegenerate } from '@/lib/compliance/regenerate-event';
 import { resolvePortalUrl, sendWelcomeEmail } from '@/lib/email/welcome-email';
 import { engagementDbId } from '@/lib/projects/legacy-engagement-ids';
 import { projectPathForRole } from '@/lib/projects/project-step-path';
+import { HELD_REGISTRATIONS, START_POINT_LABEL, START_POINT_STAGE } from '@/lib/projects/start-point';
 import type { RowCheck } from '@/lib/ask/changeset/types';
 import { jsonTarget, recheckOf, STAFF_ROLES } from '../shared';
 import { defineAction, type ActionContext, type ActionRecheck } from '../types';
@@ -22,6 +33,10 @@ import { defineAction, type ActionContext, type ActionRecheck } from '../types';
  * they report to). The client's email is the row's value, so the person can correct it on the card.
  * The welcome email is off unless the card says it goes; with it off, the client signs in later with
  * a reset or a resent welcome, because the password made here is never stored or shown.
+ *
+ * An existing company starts later (client onboarding): at Registrations or Compliances, with its
+ * date of incorporation, the month the calendar tracks from and the registrations it already holds.
+ * The repository then closes the steps done before onboarding and builds the calendar.
  */
 export const createInput = z.object({
   companyName: companyNameSchema,
@@ -36,6 +51,19 @@ export const createInput = z.object({
   lead: z.string().trim().min(1).max(200).optional(),
   /** The project manager, by name, email or id. A manager manages it themselves; a lead's manager is the one they report to. */
   manager: z.string().trim().min(1).max(200).optional(),
+  /** Where SBC's work starts: incorporation (a new company), registrations or compliances (an existing one). */
+  startPoint: startPointSchema.default('incorporation'),
+  /** Date of incorporation, YYYY-MM-DD. Required for a registrations or compliances start. */
+  incorporationDate: isoDateSchema.optional(),
+  /** The first month the calendar tracks, YYYY-MM-DD (stored as the 1st). Missing = 1 April of this financial year. */
+  trackFrom: trackFromSchema.optional(),
+  /** Registrations the company already holds, each with its number and date of registration. */
+  registrations: z.array(heldRegistrationSchema).max(8).optional(),
+  cin: z.string().trim().toUpperCase().regex(/^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$/, 'invalid_cin').optional(),
+  gstin: z.string().trim().toUpperCase().regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/, 'invalid_gstin').optional(),
+  /** A subsidiary that starts later: its legal name (the company name when not given) and registered address. */
+  subsidiaryLegalName: z.string().trim().max(240).optional(),
+  subsidiaryRegisteredAddress: z.string().trim().max(2000).optional(),
   /** Send the welcome email with the sign-in details. Off unless the person asked for it. */
   sendWelcomeEmail: z.boolean().default(false),
   /** The client's email, which becomes their sign-in. */
@@ -102,11 +130,22 @@ async function check(actx: ActionContext, input: CreateInput): Promise<ActionRec
   const name = input.companyName.trim().toLowerCase();
   const existing = (await listEngagements(actx.auth)).some((e) => !e.deletedAt && e.companyName.trim().toLowerCase() === name);
   const indianSubsidiary = input.ownershipType === 'subsidiary' && input.companyType === 'domestic';
+  const laterStart = input.startPoint !== 'incorporation';
+  const kinds = (input.registrations ?? []).map((r) => r.kind);
   const checks: RowCheck[] = [
     existing ? { rule: 'duplicate', ok: false, message: `${input.companyName} is already a client.` } : { rule: 'duplicate', ok: true },
     indianSubsidiary && !input.parentIndianRelationship
       ? { rule: 'parent', ok: false, message: 'Say whether the Indian parent invests or lends its name only.' }
       : { rule: 'parent', ok: true },
+    laterStart && !input.incorporationDate
+      ? { rule: 'incorporation_date', ok: false, message: `Give the date of incorporation for a ${START_POINT_LABEL[input.startPoint]} start.` }
+      : { rule: 'incorporation_date', ok: true },
+    laterStart && input.ownershipType === 'subsidiary' && !input.subsidiaryRegisteredAddress
+      ? { rule: 'subsidiary_address', ok: false, message: 'Give the company’s registered address; a subsidiary that starts later needs it.' }
+      : { rule: 'subsidiary_address', ok: true },
+    new Set(kinds).size !== kinds.length
+      ? { rule: 'registrations', ok: false, message: 'Name each registration held once.' }
+      : { rule: 'registrations', ok: true },
     ...team.checks,
   ];
   const kind = input.ownershipType === 'independent' ? 'standalone company' : `${input.companyType} subsidiary`;
@@ -114,6 +153,12 @@ async function check(actx: ActionContext, input: CreateInput): Promise<ActionRec
     input.value,
     `${input.companyName} (${kind})`,
     `led by ${team.leadLabel}, managed by ${team.managerLabel}`,
+    ...(laterStart
+      ? [
+          `starts at ${START_POINT_LABEL[input.startPoint]}${input.incorporationDate ? `, incorporated ${input.incorporationDate}` : ''}`,
+          ...(kinds.length ? [`holds ${kinds.map((k) => HELD_REGISTRATIONS[k].label).join(', ')}`] : []),
+        ]
+      : []),
     input.sendWelcomeEmail ? 'welcome email goes' : 'no welcome email',
   ].join(' · ');
   return { ...recheckOf(checks, { oldValue: '', value: input.value, displayOld: '', displayNew: shown }), team };
@@ -122,7 +167,7 @@ async function check(actx: ActionContext, input: CreateInput): Promise<ActionRec
 export const createProjectWithClientAction = defineAction({
   name: 'clients.createProjectWithClient',
   description:
-    'Create a new client and its incorporation project (the client portal sign-in and the project), for a company that is not a client yet. The value is the client contact\'s email. Name the project lead and, for an admin, the manager, by name or email; an email is matched to the existing account. When the person gives a lead or manager email that has no account and asks to add them, a firm admin prepares do_users_invite for it first (it answers with the role when the account already exists), waits for that decision, and only then prepares this card. Leave sendWelcomeEmail false unless the person asked for the welcome email.',
+    'Create a new client and its incorporation project (the client portal sign-in and the project), for a company that is not a client yet. The value is the client contact\'s email. Name the project lead and, for an admin, the manager, by name or email; an email is matched to the existing account. When the person gives a lead or manager email that has no account and asks to add them, a firm admin prepares do_users_invite for it first (it answers with the role when the account already exists), waits for that decision, and only then prepares this card. Leave sendWelcomeEmail false unless the person asked for the welcome email. For an existing company that SBC takes over later, set startPoint to registrations or compliances and give incorporationDate, and trackFrom and the registrations held (gst, tan, pf, esi, pt, se, iec, stpi with number and date) when the person gives them.',
   capability: 'Create a new client and project',
   input: createInput,
   tier: 'T2',
@@ -173,6 +218,19 @@ export const createProjectWithClientAction = defineAction({
           clientEmail: input.value,
           clientPassword: password,
           clientName: input.clientName,
+          startPoint: input.startPoint,
+          stage: START_POINT_STAGE[input.startPoint],
+          ...(input.startPoint !== 'incorporation'
+            ? {
+                incorporationDate: input.incorporationDate,
+                trackFrom: input.trackFrom,
+                registrations: input.registrations,
+                cin: input.cin,
+                gstin: input.gstin,
+                subsidiaryLegalName: input.subsidiaryLegalName || input.companyName,
+                subsidiaryRegisteredAddress: input.subsidiaryRegisteredAddress,
+              }
+            : {}),
           ...(team.leadId ? { internIds: [team.leadId] } : {}),
           ...(team.managerId ? { managerId: team.managerId } : {}),
         },
@@ -181,13 +239,15 @@ export const createProjectWithClientAction = defineAction({
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
       if (message === 'email_already_registered') return { ok: false, error: 'That email already has an account. Change the email on the card.' };
+      if (message === 'incorporation_date_required') return { ok: false, error: 'Give the date of incorporation and prepare it again.' };
       if (message.includes('managerId')) return { ok: false, error: 'The project needs a manager. Name one and prepare it again.' };
       if (message.includes('internId')) return { ok: false, error: 'The project needs a project lead. Name one and prepare it again.' };
       throw error;
     }
     const engagement = created.engagement;
-    // Every statutory compliance applies to a new company until its questionnaire says otherwise.
-    await requestComplianceRegenerate(engagementDbId(engagement.id));
+    // Every statutory compliance applies to a new company until its questionnaire says otherwise. A
+    // later start already asked for its calendar inside createProjectWithClient.
+    if (input.startPoint === 'incorporation') await requestComplianceRegenerate(engagementDbId(engagement.id));
     let welcome = 'No welcome email was sent.';
     if (input.sendWelcomeEmail) {
       const sent = await sendWelcomeEmail({
@@ -209,7 +269,13 @@ export const createProjectWithClientAction = defineAction({
       engagementId: engagement.id,
       action: 'engagement.create',
       summary: `Created project ${engagement.companyName}`,
-      metadata: { via: 'ask', clientId: created.clientId, clientUserId: created.clientUserId, welcomeEmailRequested: input.sendWelcomeEmail },
+      metadata: {
+        via: 'ask',
+        clientId: created.clientId,
+        clientUserId: created.clientUserId,
+        welcomeEmailRequested: input.sendWelcomeEmail,
+        startPoint: input.startPoint,
+      },
       result: 'ok',
     });
     return { ok: true, summary: `Created the client ${engagement.companyName} and its project. ${welcome}`, href: projectPathForRole(actx.auth.role, engagement) };

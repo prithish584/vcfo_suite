@@ -126,6 +126,7 @@ export function toAppEngagement(
     expectedCoiOn: row.expectedCoiOn ?? null,
     entityLegalForm: (row.entityLegalForm ?? 'company') as Engagement['entityLegalForm'],
     incorporationDate: row.incorporationDate ?? null,
+    complianceStartOn: row.complianceStartOn ?? null,
     parentEntityName: row.parentEntityName,
     parentEntityAddress: row.parentEntityAddress,
     parentEntityRegistrationNumber: row.parentEntityRegistrationNumber,

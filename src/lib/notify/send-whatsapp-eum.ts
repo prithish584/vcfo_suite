@@ -1,4 +1,5 @@
 import 'server-only';
+import { gateOutbound } from '@/lib/notify/outbound-gate';
 
 import type { WhatsAppConfig } from '@/lib/notify/channels';
 import { toMetaPhone } from '@/lib/notify/phone';
@@ -94,6 +95,10 @@ export async function sendViaEum(input: {
     console.log('[whatsapp:eum] skipped — no origination phone number id', input.event);
     return { ok: false, status: 'skipped', skipReason: 'disabled', templateRef, toPhone };
   }
+
+  // Client messages gate (owner, 9 Dec 2026): only staff phones get WhatsApp while it is off.
+  const gate = await gateOutbound({ channel: 'whatsapp', to: [toPhone], purpose: `notify.${input.event}` });
+  if (!gate.send) return { ok: false, status: 'skipped', skipReason: 'client_messages_off', templateRef, toPhone };
 
   try {
     const send =

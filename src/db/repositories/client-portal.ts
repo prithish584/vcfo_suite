@@ -14,7 +14,8 @@ import {
 import { resolveEngagementRecipients } from '@/db/repositories/engagement-recipients';
 import { getNotificationInboxHead } from '@/db/repositories/notifications';
 import { appEngagementId } from '@/lib/projects/legacy-engagement-ids';
-import { buildProgress, identifiersFromState } from '@/lib/client/client-overview';
+import { buildProgress } from '@/lib/client/client-overview';
+import { isIncorporated } from '@/lib/compliance/incorporation-state';
 import {
   CLIENT_PORTAL_DEFAULT_PREFS,
   normalizePortalPrefsPatch,
@@ -133,8 +134,10 @@ export async function getClientPortalShell(ctx: AuthContext, engagementId?: stri
   );
   const spiceDone = spicePhases.reduce((n, p) => n + p.done, 0);
   const spiceTotal = spicePhases.reduce((n, p) => n + p.total, 0);
-  const identifiers = identifiersFromState(state);
-  const incorporated = Boolean(identifiers.cin || row.incorporationDate?.trim());
+  // The one shared "is incorporated" rule (incorporation date, a later start stage, or a terminal
+  // Certificate of Incorporation step), so the portal agrees with the calendar and the registers.
+  // It reads the full checklist state, because the viewer's redacted copy is only for display.
+  const incorporated = isIncorporated({ incorporationDate: row.incorporationDate, stage: row.stage }, checklistStateFromRow(row));
 
   const [recipients, inbox, prefs, openRequests] = await Promise.all([
     resolveEngagementRecipients(dbId),

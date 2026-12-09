@@ -19,6 +19,15 @@ import { ensureEngagementManager } from '@/db/repositories/engagement-managers-m
 import { scopeFor } from './scope';
 import { toAppEngagement } from './read';
 import { createEngagement } from './write';
+import { recordOnboardingStart } from '@/db/repositories/engagement-onboarding';
+import {
+  START_POINT_STAGE,
+  defaultTrackFrom,
+  startPointChecklistState,
+  startPointOfStage,
+  type HeldRegistration,
+  type StartPoint,
+} from '@/lib/projects/start-point';
 
 /** Client provisioning: the client profile lookup for welcome-email resend and the create-project flow. */
 
@@ -84,13 +93,47 @@ export interface CreateProjectWithClientInput {
   /** Already incorporated: seeded into the GST registration (reg-4) and certificate (pre-12) answers. */
   gstin?: string;
   cin?: string;
+  /** Already incorporated: the company's PAN, kept on the certificate step (pre-12). */
+  pan?: string;
   complianceQuestionnaire?: Record<string, boolean | number | string>;
+  /**
+   * Where SBC's work starts (client onboarding). It decides the stage, closes the checklist steps
+   * done before onboarding and starts the project's onboarding. Missing = the start `stage` stands for.
+   */
+  startPoint?: StartPoint;
+  /** ISO date; required for a Registrations or Compliances start. */
+  incorporationDate?: string;
+  /** "Track compliances from" (1st of a month). Defaults to 1 April of the current financial year. */
+  trackFrom?: string;
+  /** Registrations already held, recorded as completed steps with their number and date. */
+  registrations?: HeldRegistration[];
+  /**
+   * One client login for several projects: the project joins this existing client profile and no
+   * new login is made. `clientEmail` and `clientPassword` are then ignored.
+   */
+  existingClientUserId?: string;
 }
 
 export interface CreateProjectWithClientResult {
   engagement: Engagement;
   clientId: string;
   clientUserId: string;
+  /** True when the project joined an existing client login; there is no new password to send. */
+  existingClient: boolean;
+}
+
+/** India time today, `YYYY-MM-DD`. */
+const todayIst = (now = new Date()) => new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+
+/**
+ * The existing client login a new project joins. Admins may pick any client; a manager only a
+ * client already on one of their projects (the rule `getClientProfileForEngagement` applies).
+ */
+async function existingClientFor(ctx: AuthContext, clientUserId: string) {
+  const profile = await getClientProfileForEngagement(ctx, clientUserId);
+  if (!profile) throw new Error('client_not_found');
+  const [row] = await db.select({ clientId: profiles.clientId }).from(profiles).where(eq(profiles.id, clientUserId)).limit(1);
+  return { userId: profile.id, clientId: row?.clientId ?? '', email: profile.email, name: profile.name ?? profile.email };
 }
 
 /** A project lead creating from a card leads the project, under the manager they report to unless named. */
@@ -126,7 +169,14 @@ async function uniqueEngagementSlug(companyName: string): Promise<string> {
  * Admin or manager: create client profile + engagement in one flow. A project lead may too, but only
  * when `opts.origin` is `ask_card` (a card they accepted in Ask VCFO); the lead then leads the new
  * project and its manager defaults to the manager they report to.
- * Caller sends welcome email separately (password is one-time, never logged here).
+ *
+ * This function never emails or messages anyone. The caller decides whether the welcome email goes
+ * (the password is one-time, never logged here), so a bulk onboarding run simply does not send it.
+ *
+ * A later start (Registrations or Compliances, client onboarding M1) also sets the incorporation
+ * date and the track-from month, closes the checklist steps done before onboarding
+ * (`startPointChecklistState`), records the registrations held, starts the project's onboarding
+ * and asks for the compliance calendar to be built.
  */
 export async function createProjectWithClient(
   ctx: AuthContext,
@@ -184,21 +234,15 @@ export async function createProjectWithClient(
   }
   const primaryLeadId = resolvedLeadIds[0];
 
-  const clientName =
-    input.clientName?.trim() || input.companyName.trim() || input.clientEmail.trim();
+  // The start point, when given, decides the stage; otherwise the stage stands for one.
+  const startPoint: StartPoint = input.startPoint ?? startPointOfStage(input.stage);
+  const stage: Engagement['stage'] = input.startPoint ? START_POINT_STAGE[input.startPoint] : (input.stage ?? 'Pre-Incorporation');
+  const laterStart = startPoint !== 'incorporation';
+  const incorporationDate = input.incorporationDate?.trim() || null;
+  if (laterStart && !incorporationDate) {
+    throw new Error('incorporation_date_required');
+  }
 
-  const client = await createClientProfile(ctx, {
-    email: input.clientEmail,
-    password: input.clientPassword,
-    fullName: clientName,
-    phoneE164: input.clientPhoneE164,
-    // Consent only counts when a number was actually given.
-    whatsappConsent: Boolean(input.clientWhatsappConsent && input.clientPhoneE164?.trim()),
-  }, { origin: opts.origin });
-
-  const slug = await uniqueEngagementSlug(input.companyName);
-  const stage = input.stage ?? 'Pre-Incorporation';
-  const health = input.health ?? 'on-track';
   const needsSubsidiary =
     (stage === 'Post-Incorporation' || stage === 'Operational Readiness') &&
     coerceOwnershipType(input.ownershipType) !== 'independent';
@@ -213,6 +257,49 @@ export async function createProjectWithClient(
     }
   }
 
+  const existingClient = input.existingClientUserId ? await existingClientFor(ctx, input.existingClientUserId) : null;
+  const clientName =
+    input.clientName?.trim() || input.companyName.trim() || existingClient?.name || input.clientEmail.trim();
+
+  const client =
+    existingClient ??
+    (await createClientProfile(ctx, {
+      email: input.clientEmail,
+      password: input.clientPassword,
+      fullName: clientName,
+      phoneE164: input.clientPhoneE164,
+      // Consent only counts when a number was actually given.
+      whatsappConsent: Boolean(input.clientWhatsappConsent && input.clientPhoneE164?.trim()),
+    }, { origin: opts.origin }));
+
+  const slug = await uniqueEngagementSlug(input.companyName);
+  const health = input.health ?? 'on-track';
+
+  // No parent board → no board resolution to draft or sign. Marking the two steps N/A up front
+  // keeps the sequential gate flowing past them.
+  const baseChecklist = independent
+    ? Object.fromEntries(PARENT_ENTITY_ONLY_STEP_IDS.map((id) => [id, { status: 'not-applicable' as const }]))
+    : {};
+  // A later start closes what was done before onboarding and records the facts typed on the form:
+  // the CIN and PAN on the certificate step, the GSTIN with the other registrations held.
+  const registrations: HeldRegistration[] = [...(input.registrations ?? [])];
+  if (input.gstin?.trim() && !registrations.some((r) => r.kind === 'gst')) {
+    registrations.push({ kind: 'gst', number: input.gstin.trim() });
+  }
+  const checklistState = laterStart
+    ? startPointChecklistState(
+        {
+          startPoint,
+          incorporationDate,
+          companyName: (needsSubsidiary ? subsidiaryLegalName : null) || input.companyName.trim(),
+          cin: input.cin,
+          pan: input.pan,
+          registrations,
+        },
+        baseChecklist,
+      )
+    : baseChecklist;
+  const complianceStartOn = laterStart ? input.trackFrom?.trim() || defaultTrackFrom(todayIst()) : null;
 
   try {
     const row = await createEngagement(ctx, {
@@ -238,16 +325,8 @@ export async function createProjectWithClient(
       clientName,
       stage,
       health,
-      // No parent board → no board resolution to draft or sign. Marking the
-      // two steps N/A up front keeps the sequential gate flowing past them.
-      checklistState: {
-        ...(independent
-          ? Object.fromEntries(PARENT_ENTITY_ONLY_STEP_IDS.map((id) => [id, { status: 'not-applicable' }]))
-          : {}),
-        // Numbers typed (or looked up) on the create form for a company that is already incorporated.
-        ...(stage !== 'Pre-Incorporation' && input.cin?.trim() ? { 'pre-12': { responses: { cin: input.cin.trim() } } } : {}),
-        ...(stage !== 'Pre-Incorporation' && input.gstin?.trim() ? { 'reg-4': { responses: { gstinNumber: input.gstin.trim() } } } : {}),
-      },
+      checklistState,
+      ...(laterStart ? { incorporationDate, complianceStartOn } : {}),
       complianceQuestionnaire: input.complianceQuestionnaire ?? {},
     }, { origin: opts.origin });
 
@@ -266,14 +345,22 @@ export async function createProjectWithClient(
       });
     }
 
+    if (laterStart) {
+      await recordOnboardingStart(ctx, row.id, { startPhase: startPoint, registrationsRecorded: registrations.length > 0 });
+      // The calendar runs from the track-from month; build it now rather than at 06:00.
+      const { requestComplianceRegenerate } = await import('@/lib/compliance/regenerate-event');
+      await requestComplianceRegenerate(row.id);
+    }
+
     return {
       engagement: toAppEngagement(row, { email: client.email, name: client.name }),
       clientId: client.clientId,
       clientUserId: client.userId,
+      existingClient: Boolean(existingClient),
     };
   } catch (err) {
-    // Best-effort cleanup of the orphaned client profile.
-    await db.delete(profiles).where(eq(profiles.id, client.userId));
+    // Best-effort cleanup of the orphaned client profile; an existing client is never removed.
+    if (!existingClient) await db.delete(profiles).where(eq(profiles.id, client.userId));
     throw err;
   }
 }

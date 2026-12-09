@@ -152,6 +152,12 @@ export const engagements = pgTable(
     // SQL type is `date`, not timestamptz — compliance trigger math treats this
     // as a calendar date (see src/lib/compliance/fy-periods.ts).
     incorporationDate: date('incorporation_date'),
+    /**
+     * The first month the compliance calendar tracks, set when an existing client is onboarded
+     * (0081). Earlier periods stay out of the app. WebPT tracks from 2026-04-01. Null means the
+     * old behaviour: the generator works from the trigger dates alone.
+     */
+    complianceStartOn: date('compliance_start_on'),
     parentEntityName: text('parent_entity_name'),
     parentEntityAddress: text('parent_entity_address'),
     parentEntityRegistrationNumber: text('parent_entity_registration_number'),
@@ -1383,3 +1389,4 @@ export * from './schema-din';
 export * from './schema-integrations';
 export * from './schema-agents';
 export * from './schema-mis';
+export * from './schema-onboarding';

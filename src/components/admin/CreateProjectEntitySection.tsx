@@ -5,7 +5,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/admin/create-project-form-shared';
 import { SegmentedPicker } from '@/components/admin/SegmentedPicker';
-import { CreateProjectStartingPhasePicker } from '@/components/admin/CreateProjectPhasePath';
+import { CreateProjectStartPointFields, CreateProjectStartingPhasePicker } from '@/components/admin/CreateProjectPhasePath';
 import { CreateProjectNumbersLookup } from '@/components/admin/CreateProjectNumbersLookup';
 import {
   COMPANY_TYPES,
@@ -132,6 +132,20 @@ export function renderEntitySection(ctx: CreateProjectFormViewProps & CreateProj
     {nocVariant ? <NocTemplateLine variant={nocVariant} /> : null}
 
     <CreateProjectStartingPhasePicker stage={stage} onChange={setStage} />
+
+    {/* A new project that starts later (an existing company) asks for its dates and registrations; editing does not. */}
+    {ctx.editMode ? null : (
+      <CreateProjectStartPointFields
+        stage={stage}
+        incorporationDate={ctx.incorporationDate}
+        setIncorporationDate={ctx.setIncorporationDate}
+        trackFrom={ctx.trackFrom}
+        setTrackFrom={ctx.setTrackFrom}
+        registrations={ctx.registrations}
+        setRegistrations={ctx.setRegistrations}
+        incorporationDateError={fieldError('incorporationDate')}
+      />
+    )}
 
     {needsParent ? (
       <div className="space-y-5 rounded-xl border border-brand/20 bg-brand-soft/50 p-4 sm:p-5">

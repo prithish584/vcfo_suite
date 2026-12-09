@@ -196,6 +196,97 @@ export const OBLIGATION_TEXTS: Record<string, ObligationText> = {
     ifLate:
       'A late return is a contravention of FEMA. The RBI can levy a penalty under FEMA, or the company can settle it by compounding the contravention.',
   },
+
+  // ---- Opt-in obligations (client onboarding M2) ----
+  'it-tds-24q': {
+    about: 'The quarterly TDS statement for salaries (Form 24Q): the tax deducted from each employee in the quarter and the challans that paid it. The Q4 statement also carries the salary details for the whole year.',
+    ...TDS_RETURN,
+  },
+  'it-tds-26q': {
+    about: 'The quarterly TDS statement for payments to residents other than salary (Form 26Q): rent, professional fees, contractor payments, interest and similar, with the challans that paid the tax.',
+    ...TDS_RETURN,
+  },
+  'it-tds-27q': {
+    about: 'The quarterly TDS statement for payments to non-residents (Form 27Q): the tax deducted on fees, royalties, interest and other sums paid abroad, with the challans that paid it.',
+    ...TDS_RETURN,
+  },
+  'it-tcs-27eq': {
+    about: 'The quarterly statement of tax collected at source (Form 27EQ): the tax the business collected from its buyers in the quarter and the challans that paid it.',
+    whyItApplies:
+      'Every business with a TAN that collected tax at source in the quarter, such as a seller of specified goods or a business above the turnover limit for TCS on sales.',
+    ifLate:
+      'A late fee of Rs 200 a day runs until the statement is filed, capped at the tax collected. A penalty of Rs 10,000 to Rs 1,00,000 can also be levied when the statement is more than a year late or wrong.',
+  },
+  'it-tds-cert-16a': {
+    about: 'The quarterly TDS certificate for payments other than salary (Form 16A, Form 131 under the Income-tax Act, 2025), downloaded from TRACES and given to each payee.',
+    whyItApplies: 'Every business that deducted tax from a payment other than salary in the quarter issues the certificate within 15 days of the statement’s due date.',
+    ifLate: 'A penalty of Rs 100 a day can be levied for as long as the certificate is not issued, up to the tax deducted.',
+  },
+  'it-sft': {
+    about: 'The statement of specified financial transactions (Form 61A): large cash receipts, share issues and buy-backs and other transactions the rules list, reported for the financial year.',
+    whyItApplies: 'Every reporting entity that recorded a specified transaction above its limit in the year, such as a company that issued shares for Rs 10 lakh or more to one person.',
+    ifLate: 'A penalty of Rs 500 a day can be levied for each day the statement is late, and Rs 1,000 a day once a notice to file it has been served.',
+  },
+  'it-tp-3ceaa': {
+    about: 'The master file of an international group (Form 3CEAA): its structure, business, intangibles, financing and transfer pricing policies, filed by the Indian member.',
+    whyItApplies: 'Every Indian constituent entity of an international group files Part A; Part B is needed when the group’s revenue and the entity’s international transactions are above the limits.',
+    ifLate: 'A penalty of Rs 5,00,000 can be levied for not furnishing the master file.',
+  },
+  'it-tp-3ceb': {
+    about: 'The accountant’s report on international and specified domestic transactions (Form 3CEB), filed before the income tax return.',
+    whyItApplies: 'Every business that entered into an international transaction with an associated enterprise, or a specified domestic transaction, during the year.',
+    ifLate: 'A penalty of Rs 1,00,000 can be levied for not furnishing the report, and the transfer pricing documentation can be questioned in assessment.',
+  },
+  'it-tax-audit': {
+    about: 'The tax audit report by a chartered accountant on the books for the financial year, filed before the income tax return. Where transfer pricing applies it is due on 31 October.',
+    whyItApplies: 'Every business whose turnover is above the audit limit (Rs 1 crore, or Rs 10 crore when almost all receipts and payments are digital), and every company that must file Form 3CEB.',
+    ifLate: 'A penalty of 0.5% of the turnover can be levied, up to Rs 1,50,000.',
+  },
+  'pt-monthly': {
+    about: 'The professional tax deducted from salaries in the month, paid to the state with its return. The due day and the return form depend on the state; the profile records both.',
+    whyItApplies: 'Every employer registered for professional tax in a state that levies it, for each employee whose salary is above the state’s limit.',
+    ifLate: 'Interest, usually 1% to 2% a month, runs on the tax paid late, and the state can add a penalty for the late return.',
+  },
+  'payroll-nps': {
+    about: 'The employer’s and the employees’ contributions to the National Pension System for the month, remitted through the employer’s point of presence.',
+    whyItApplies: 'Every employer that has registered under the corporate NPS model and offers it to its employees.',
+    ifLate: 'The employee loses the market return for the days of delay, and the employer’s contribution may not be allowed as an expense when it is paid late.',
+  },
+  'labour-registers': {
+    about: 'The monthly update of the registers the labour laws require: wages, attendance, leave, overtime, fines and advances. The labour registers module holds each register.',
+    whyItApplies: 'Every establishment with employees keeps the registers its state and its type of establishment require, and shows them on an inspection.',
+    ifLate: 'An inspector can fine the employer for each register that is missing or not up to date; the amount depends on the state and the law.',
+  },
+  'stpi-mpr': {
+    about: 'The monthly progress report of an STPI unit to the Software Technology Parks of India: its exports, imports, employment and foreign exchange for the month.',
+    whyItApplies: 'Every unit registered under the STPI scheme files the report each month on the STPI portal.',
+    ifLate: 'STPI can hold back the unit’s Softex certification and other services, and repeated delay can put the unit’s registration at risk.',
+  },
+  'stpi-softex': {
+    about: 'The Softex form that declares the software exported in the month, certified by STPI so the bank can close the export entries.',
+    whyItApplies: 'Every exporter of software in non-physical form files the form within 30 days of the last invoice of the month.',
+    ifLate: 'The export proceeds stay open with the bank, which can lead to a caution listing and a frozen bank account until the forms are filed.',
+  },
+  'mca-pas-6': {
+    about: 'The half-yearly reconciliation of the company’s share capital (Form PAS-6): the shares held in demat and in physical form, certified by a company secretary or chartered accountant.',
+    whyItApplies: 'Every unlisted public company files it within 60 days of the end of each half-year, and private companies once the rule on dematerialised shares applies to them.',
+    ifLate: 'The MCA charges an additional fee for each day of delay, and the company and its officers in default can be fined under the Companies Act.',
+  },
+  'dgft-iec-update': {
+    about: 'The annual update of the Importer-Exporter Code with the DGFT, confirming or correcting its details, even when nothing has changed.',
+    whyItApplies: 'Every holder of an IEC updates it between April and June each year.',
+    ifLate: 'The DGFT deactivates the IEC, so the business cannot import or export until it is updated and reactivated.',
+  },
+  'gst-gstr-9c': {
+    about: 'The reconciliation statement (GSTR-9C) between the annual GST return and the audited accounts, self-certified and filed with GSTR-9.',
+    whyItApplies: 'Every regular GST taxpayer whose aggregate turnover for the year is above Rs 5 crore files it with the annual return.',
+    ifLate: 'A late fee is charged for each day of delay of the annual return, and a general penalty can be levied for not furnishing the reconciliation.',
+  },
+  'posh-annual': {
+    about: 'The annual report of the internal committee under the POSH Act: the complaints received and disposed of in the calendar year, filed with the District Officer.',
+    whyItApplies: 'Every employer with 10 or more employees that has an internal committee files the report for the calendar year.',
+    ifLate: 'A fine of up to Rs 50,000 can be levied, and repeated failure can lead to a higher fine or the cancellation of the business licence.',
+  },
 };
 
 export function obligationText(obligationId: string): ObligationText | null {

@@ -74,6 +74,7 @@ export async function notifyTeam(
         variables,
         text: `VCFO Suite receivables update: ${what}\nFrom: ${from}\nTo: ${to}\nOpen: ${link}`,
         config,
+        purpose: 'receivables.team',
       });
       if (res.ok) sent += 1;
       else console.warn('[receivables] team WhatsApp not sent', 'error' in res ? res.error : '');

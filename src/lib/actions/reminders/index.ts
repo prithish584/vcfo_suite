@@ -3,7 +3,7 @@ import 'server-only';
 import { z } from 'zod';
 import { lastReminderWithinWindow, resolveReminderTarget } from '@/db/repositories/client-reminders';
 import { sendClientReminder } from '@/lib/reminders/send-client-reminder';
-import { clientRecipients, jsonTarget, loadEngagement, oneRow, recheckOf, STAFF_ROLES, unavailable } from '../shared';
+import { clientMessagesCheck, clientRecipients, jsonTarget, loadEngagement, oneRow, recheckOf, STAFF_ROLES, unavailable } from '../shared';
 import { defineAction, type ActionContext, type AnyAction } from '../types';
 
 /**
@@ -31,11 +31,13 @@ async function check(actx: ActionContext, input: RemindInput) {
   if (resolved.ok === false) return unavailable(resolved.reason === 'invalid_item' ? 'This step cannot be reminded.' : undefined);
   const last = await lastReminderWithinWindow(actx.auth, resolved.target, actx.now);
   const recipients = await clientRecipients(loaded.row.id);
+  const gate = await clientMessagesCheck('email', recipients.map((r) => r.email).filter((e): e is string => Boolean(e)), { purpose: 'reminder.client' });
   return recheckOf(
     [
       { rule: 'scope', ok: true },
       last ? { rule: 'rate', ok: false, message: 'A reminder for this step went out in the last 24 hours.' } : { rule: 'rate', ok: true },
       recipients.length === 0 ? { rule: 'recipients', ok: false, message: 'No client email on this project.' } : { rule: 'recipients', ok: true },
+      gate,
     ],
     {
       oldValue: '',
