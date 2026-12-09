@@ -25,6 +25,8 @@ describe('dueRuleSentence', () => {
     expect(dueRuleSentence({ kind: 'quarterly-calendar', quarters: [{ month: 6, day: 31, label: 'Q1' }] })).toBe(
       'Due each quarter: 31 Jul (Q1).',
     );
+    expect(dueRuleSentence({ kind: 'days-after-period-end', days: 30 })).toBe('Due 30 days after the period ends.');
+    expect(dueRuleSentence({ kind: 'end-of-next-month' })).toBe('Due by the last day of the following month.');
   });
 
   it('returns null for a missing or unknown rule', () => {

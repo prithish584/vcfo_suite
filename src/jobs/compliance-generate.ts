@@ -104,8 +104,10 @@ export const complianceGenerate = inngest.createFunction(
 
 /**
  * On demand: regenerate one engagement's compliance periods right after it changes (created, the
- * questionnaire saved or cleared, the expected COI date set), so the Obligations tab and the
- * calendar do not wait for the 06:00 run. It writes periods only; it sends no messages.
+ * questionnaire saved or cleared, the expected COI date or the track-from month set), so the
+ * Obligations tab and the calendar do not wait for the 06:00 run. It writes periods only; it sends
+ * no messages. Without Inngest keys (production today) `requestComplianceRegenerate` runs the same
+ * call inline instead (`src/lib/compliance/regenerate-event.ts`).
  */
 export const complianceRegenerate = inngest.createFunction(
   { id: 'compliance-regenerate', concurrency: { limit: 1, key: 'event.data.engagementDbId' } },

@@ -34,8 +34,11 @@ import {
   parentIndianRelationshipMissing,
   parentIndianRelationshipForSubmit,
   PARENT_INDIAN_RELATIONSHIP_REQUIRED_MESSAGE,
+  incorporationDateMissing,
+  startPointFieldsForSubmit,
   type CreateProjectState,
 } from '@/components/admin/create-project-form-utils';
+import type { HeldRegistration } from '@/lib/projects/start-point';
 import { isAdminOrManager, isFirmWideAdmin } from '@/lib/auth';
 import { normalizeToE164 } from '@/lib/notify/phone';
 import { prunedAnswers, type QuestionnaireAnswers } from '@/data/compliance-questionnaire';
@@ -83,6 +86,10 @@ function stateFromEngagement(eng: Engagement): CreateProjectState {
           : [],
     managerIds: eng.managerId ? [eng.managerId] : [],
     stage: (eng.stage ?? 'Pre-Incorporation') as CreateProjectState['stage'],
+    // Editing changes the start point on the onboarding page, so these stay unsent.
+    incorporationDate: eng.incorporationDate?.slice(0, 10) ?? '',
+    trackFrom: '',
+    registrations: [],
     health: (eng.health ?? 'on-track') as CreateProjectState['health'],
     questionnaire: eng.complianceQuestionnaire ?? {},
     submitting: false,
@@ -112,6 +119,9 @@ function initialCreateProjectState(internIds: string[]): CreateProjectState {
     internIds,
     managerIds: [],
     stage: 'Pre-Incorporation',
+    incorporationDate: '',
+    trackFrom: '',
+    registrations: [],
     health: 'on-track',
     questionnaire: {},
     submitting: false,
@@ -197,6 +207,9 @@ export function CreateProjectForm({
     internIds,
     managerIds,
     stage,
+    incorporationDate,
+    trackFrom,
+    registrations,
     questionnaire,
     submitting,
     showValidation,
@@ -255,6 +268,8 @@ export function CreateProjectForm({
   const parentAddressValid = !needsParent
     ? true
     : parentEntityAddressSchema.safeParse(parentEntityAddress).success;
+  // A Registration or Compliance start needs the date of incorporation (new projects only).
+  const incorporationDateValid = isEdit || !incorporationDateMissing({ stage, incorporationDate });
   const leadsValid = internIds.some((id) => owners.some((o) => o.id === id));
   const managersValid = isFirmAdmin
     ? managerIds.some((id) => (managersQuery.data ?? []).some((m) => m.id === id))
@@ -268,6 +283,7 @@ export function CreateProjectForm({
     subsidiaryAddressValid &&
     parentNameValid &&
     parentAddressValid &&
+    incorporationDateValid &&
     emailValid &&
     passwordValid &&
     leadsValid &&
@@ -309,6 +325,7 @@ export function CreateProjectForm({
             ? 'Address must be 2,000 characters or fewer.'
             : ''
         : '',
+      incorporationDate: incorporationDateValid ? '' : 'Enter the date of incorporation.',
       clientEmail: isEdit
         ? ''
         : !clientEmail.trim()
@@ -352,6 +369,7 @@ export function CreateProjectForm({
       parentNameValid,
       parentEntityAddress,
       parentAddressValid,
+      incorporationDateValid,
       clientEmail,
       emailValid,
       clientPassword,
@@ -423,6 +441,9 @@ export function CreateProjectForm({
     });
   };
   const setStage = (value: typeof stage) => dispatch({ type: 'patch', patch: { stage: value } });
+  const setIncorporationDate = (value: string) => dispatch({ type: 'patch', patch: { incorporationDate: value } });
+  const setTrackFrom = (value: string) => dispatch({ type: 'patch', patch: { trackFrom: value } });
+  const setRegistrations = (value: HeldRegistration[]) => dispatch({ type: 'patch', patch: { registrations: value } });
   const setQuestionnaire = (value: QuestionnaireAnswers) =>
     dispatch({ type: 'patch', patch: { questionnaire: value } });
   const setShowPassword = (value: boolean) => dispatch({ type: 'patch', patch: { showPassword: value } });
@@ -506,7 +527,12 @@ export function CreateProjectForm({
             ? Boolean(id)
             : managerRoster.some((m) => m.id === id),
       );
+      // Registration or Compliance start (an existing company): the start point, the date of
+      // incorporation, the track-from month and the registrations held. Spread from a variable
+      // because `CreateProjectInput` does not list these fields yet; the client sends the whole input.
+      const startPointFields = startPointFieldsForSubmit(state);
       const result = await createProjectWithClient({
+        ...startPointFields,
         companyName: name,
         ownershipType,
         companyType: independent ? 'domestic' : companyType,
@@ -674,6 +700,12 @@ export function CreateProjectForm({
     managersLoading: managersQuery.isLoading,
     stage,
     setStage,
+    incorporationDate,
+    setIncorporationDate,
+    trackFrom,
+    setTrackFrom,
+    registrations,
+    setRegistrations,
     questionnaire,
     setQuestionnaire,
     showPassword,

@@ -27,6 +27,7 @@ const AREA_LOADERS = {
   users: () => import('./users'),
   fill: () => import('./fill'),
   records: () => import('./records'),
+  onboarding: () => import('./onboarding'),
   // One folder, two areas: the action names are email.send and whatsapp.send (SPEC Changes 6).
   email: async () => ({ actions: (await import('./messaging')).emailActions }),
   whatsapp: async () => ({ actions: (await import('./messaging')).whatsappActions }),

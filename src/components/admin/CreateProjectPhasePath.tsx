@@ -4,8 +4,18 @@ import { Building2, Check, ClipboardList, KeyRound, User } from 'lucide-react';
 import { m as motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { SegmentedPicker } from '@/components/admin/SegmentedPicker';
-import { PHASE_ORDER } from '@/components/admin/create-project-form-utils';
+import { FieldError } from '@/components/admin/create-project-form-shared';
+import { PHASE_ORDER, withHeldRegistration } from '@/components/admin/create-project-form-utils';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { STAGE_LABEL, type Stage } from '@/lib/projects/stage';
+import {
+  HELD_REGISTRATIONS,
+  HELD_REGISTRATION_KINDS,
+  defaultTrackFrom,
+  type HeldRegistration,
+} from '@/lib/projects/start-point';
 
 export type FormFlowSection = 'entity' | 'team' | 'client' | 'questionnaire';
 
@@ -248,6 +258,135 @@ export function CreateProjectStartingPhasePicker({ stage, onChange }: PhasePicke
         labelledBy={labelId}
         className="mt-2 max-w-md"
       />
+    </div>
+  );
+}
+
+type StartPointFieldsProps = {
+  stage: Stage;
+  incorporationDate: string;
+  setIncorporationDate: (value: string) => void;
+  trackFrom: string;
+  setTrackFrom: (value: string) => void;
+  registrations: HeldRegistration[];
+  setRegistrations: (value: HeldRegistration[]) => void;
+  incorporationDateError?: string;
+};
+
+const todayIst = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+
+/** "April 2026" for a YYYY-MM-DD or YYYY-MM value. */
+function monthWord(iso: string): string {
+  const [y, m] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, (m || 1) - 1, 1)).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+/**
+ * The start point fields of a Registration or Compliance start (client onboarding): the date of
+ * incorporation, the month the compliance calendar tracks from, and the registrations the company
+ * already holds, each with its number and date. An Incorporation start shows none of them.
+ */
+export function CreateProjectStartPointFields({
+  stage,
+  incorporationDate,
+  setIncorporationDate,
+  trackFrom,
+  setTrackFrom,
+  registrations,
+  setRegistrations,
+  incorporationDateError,
+}: StartPointFieldsProps) {
+  if (stage === 'Pre-Incorporation') return null;
+  const today = todayIst();
+  const defaultMonth = defaultTrackFrom(today).slice(0, 7);
+  const compliance = stage === 'Operational Readiness';
+  const change = (kind: (typeof HELD_REGISTRATION_KINDS)[number], patch: { held?: boolean; number?: string; date?: string }) =>
+    setRegistrations(withHeldRegistration(registrations, kind, patch));
+
+  return (
+    <div id="create-start-point-fields" className="space-y-5 rounded-xl border border-brand/20 bg-brand-soft/50 p-4 sm:p-5">
+      <div>
+        <p className="text-[13px] font-medium text-ink">Existing company</p>
+        <p className="mt-1 text-[11.5px] text-ink-muted">
+          {compliance
+            ? 'Incorporation, post-incorporation and registration steps close as done before onboarding.'
+            : 'Incorporation and post-incorporation steps close as done before onboarding.'}
+        </p>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <Label htmlFor="create-incorporation-date" className="text-[12px] text-ink-muted">
+            Date of incorporation <span className="font-normal text-danger">*</span>
+          </Label>
+          <Input
+            id="create-incorporation-date"
+            type="date"
+            value={incorporationDate}
+            max={today}
+            onChange={(e) => setIncorporationDate(e.target.value)}
+            className={cn('mt-2 h-11 text-[14px]', incorporationDateError && 'border-danger focus-visible:ring-danger/30')}
+            aria-invalid={!!incorporationDateError}
+            aria-describedby={incorporationDateError ? 'create-incorporation-date-error' : undefined}
+          />
+          <FieldError id="create-incorporation-date-error" message={incorporationDateError} />
+        </div>
+        <div>
+          <Label htmlFor="create-track-from" className="text-[12px] text-ink-muted">
+            Track compliances from
+          </Label>
+          <Input
+            id="create-track-from"
+            type="month"
+            value={trackFrom || defaultMonth}
+            onChange={(e) => setTrackFrom(e.target.value)}
+            className="mt-2 h-11 text-[14px]"
+          />
+          <p className="mt-1 text-[11px] text-ink-muted">
+            Monthly returns start in {monthWord(trackFrom || defaultMonth)}; nothing earlier is added to the calendar.
+          </p>
+        </div>
+      </div>
+      <fieldset>
+        <legend className="text-[12px] text-ink-muted">Registrations held</legend>
+        <ul className="mt-2 divide-y divide-line-soft">
+          {HELD_REGISTRATION_KINDS.map((kind) => {
+            const reg = registrations.find((r) => r.kind === kind);
+            const label = HELD_REGISTRATIONS[kind].label;
+            return (
+              <li key={kind} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 py-2 sm:grid-cols-[auto_10rem_minmax(0,1fr)_10rem]">
+                <Checkbox
+                  id={`create-reg-${kind}`}
+                  checked={Boolean(reg)}
+                  onCheckedChange={(v) => change(kind, { held: v === true })}
+                />
+                <label htmlFor={`create-reg-${kind}`} className="text-[13px] text-ink">
+                  {label}
+                </label>
+                {reg ? (
+                  <>
+                    <Input
+                      value={reg.number ?? ''}
+                      onChange={(e) => change(kind, { number: e.target.value })}
+                      placeholder="Number"
+                      aria-label={`${label} number`}
+                      maxLength={64}
+                      className="col-span-2 h-9 font-mono text-[13px] sm:col-span-1"
+                    />
+                    <Input
+                      type="date"
+                      value={reg.date ?? ''}
+                      max={today}
+                      onChange={(e) => change(kind, { date: e.target.value })}
+                      aria-label={`${label} date of registration`}
+                      className="col-span-2 h-9 text-[13px] sm:col-span-1"
+                    />
+                  </>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      </fieldset>
     </div>
   );
 }

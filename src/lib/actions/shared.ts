@@ -8,6 +8,7 @@ import { resolveEngagementRecipients } from '@/db/repositories/engagement-recipi
 import { checklistStateFromRow, getEngagementById } from '@/db/repositories/engagements';
 import type { ChangesetDraft, ChangesetRecipient, JsonValue, RowCheck, RowSource } from '@/lib/ask/changeset/types';
 import { engagementDbId } from '@/lib/projects/legacy-engagement-ids';
+import { gateOutbound, type OutboundChannel } from '@/lib/notify/outbound-gate';
 import { getObjectBuffer } from '@/storage/s3';
 import type { ActionContext, ActionRecheck } from './types';
 
@@ -32,6 +33,26 @@ export async function clientRecipients(engagementId: string): Promise<ChangesetR
   if (!found) return [];
   const parties = found.clients.length > 0 ? found.clients : found.client ? [found.client] : [];
   return parties.map((p) => ({ name: p.name || p.email, email: p.email, role: 'client' }));
+}
+
+/**
+ * The client messages gate as a card check (src/lib/notify/outbound-gate.ts). While
+ * CLIENT_MESSAGES is off, a card that would email or WhatsApp a client is held before anyone
+ * accepts it, so the person sees why nothing would go. Phone numbers are never named in the message.
+ */
+export async function clientMessagesCheck(channel: OutboundChannel, to: string[], opts: { cc?: string[]; purpose?: string } = {}): Promise<RowCheck> {
+  const ok: RowCheck = { rule: 'client_messages', ok: true };
+  if (to.length === 0 && !opts.cc?.length) return ok;
+  const gate = await gateOutbound({ channel, to, cc: opts.cc, purpose: opts.purpose });
+  if (gate.blocked.length === 0) return ok;
+  const n = gate.blocked.length;
+  const who = n === 1 ? 'One recipient is' : `${n} recipients are`;
+  const named = channel === 'email' ? `: ${gate.blocked.join(', ')}` : '';
+  return {
+    rule: 'client_messages',
+    ok: false,
+    message: `Client messages are off. ${who} not firm staff and would get nothing${named}. Use firm addresses while testing.`,
+  };
 }
 
 export const stepTitle = (stepId: string | undefined) => (stepId ? (getItem(stepId)?.title ?? stepId) : null);

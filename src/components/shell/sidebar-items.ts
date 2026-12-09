@@ -19,6 +19,7 @@ import {
   Database,
   FileText,
   FolderClosed,
+  FolderInput,
   FolderOpen,
   History as HistoryIcon,
   IndianRupee,
@@ -231,6 +232,14 @@ function requestsItem(base: string): NavItem {
   return { to: `${base}/requests`, label: 'Requests', icon: ClipboardList, iconTone: TONE.queue };
 }
 
+/**
+ * The onboarding register (client onboarding M5): every SharePoint client folder next to its
+ * project. Firm admins and managers open it; admins also create projects there from a CSV.
+ */
+function onboardingItem(base: string): NavItem {
+  return { to: `${base}/onboarding`, label: 'Onboarding', icon: FolderInput, iconTone: TONE.work };
+}
+
 function receivablesItem(base: string): NavItem {
   return { to: `${base}/receivables`, label: 'Receivables', icon: IndianRupee, iconTone: TONE.work };
 }
@@ -240,6 +249,7 @@ function receivablesItem(base: string): NavItem {
 const firmAdminItems: NavEntry[] = [
   { to: '/app/admin/dashboard', label: 'Today', icon: LayoutDashboard, iconTone: TONE.home },
   { to: '/app/admin/projects', label: 'Projects', icon: Briefcase, iconTone: TONE.work },
+  onboardingItem('/app/admin'),
   { to: '/app/admin/approvals', label: 'Approvals', icon: ClipboardCheck, iconTone: TONE.queue },
   requestsItem('/app/admin'),
   { to: '/app/admin/people', label: 'People', icon: Users, iconTone: TONE.people },
@@ -280,6 +290,7 @@ const superAdminItems: NavEntry[] = [
   { to: '/app/super/risks', label: 'Risks', icon: TriangleAlert, iconTone: TONE.queue },
   requestsItem('/app/super'),
   { to: '/app/super/projects', label: 'Clients', icon: Building2, iconTone: TONE.work },
+  onboardingItem('/app/super'),
   ...practiceBlock('super_admin', '/app/super'),
   labourRegistersItem('/app/super/practice'),
   budgetsItem('/app/super/practice'),
@@ -319,6 +330,7 @@ function managerItems(staffBase: string): NavEntry[] {
     { to: `${staffBase}/dashboard`, label: 'Today', icon: LayoutDashboard, iconTone: TONE.home },
     { to: `${staffBase}/work`, label: 'Work', icon: ListChecks, iconTone: TONE.work },
     { to: `${staffBase}/projects`, label: 'Projects', icon: Briefcase, iconTone: TONE.work },
+    onboardingItem(staffBase),
     { to: `${staffBase}/approvals`, label: 'Approvals', icon: ClipboardCheck, iconTone: TONE.queue },
     requestsItem(staffBase),
     { to: `${staffBase}/people`, label: 'People', icon: Users, iconTone: TONE.people },

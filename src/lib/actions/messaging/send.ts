@@ -7,10 +7,11 @@ import { resolveEngagementRecipients, type EngagementParty, type EngagementRecip
 import type { ChangesetRecipient } from '@/lib/ask/changeset/types';
 import { emailParagraph, emailSignature, escapeHtml, renderEmailDocument } from '@/lib/email/email-layout';
 import { formatReplyTo, sendEmail } from '@/lib/email/send-email';
+import { CLIENT_MESSAGES_OFF } from '@/lib/notify/outbound-gate';
 import { queueWhatsAppSends } from '@/lib/notify/send-whatsapp';
 import { firstNameOf } from '@/lib/notify/templates';
 import { whatsappConsentOf } from '@/lib/reminders/reminder-rules';
-import { jsonTarget, loadEngagement, oneRow, recheckOf, STAFF_ROLES, unavailable } from '../shared';
+import { clientMessagesCheck, jsonTarget, loadEngagement, oneRow, recheckOf, STAFF_ROLES, unavailable } from '../shared';
 import { defineAction, type ActionContext, type ActionRecheck } from '../types';
 
 /**
@@ -84,6 +85,7 @@ async function checkEmail(actx: ActionContext, input: EmailInput): Promise<Email
   const strangers = addresses.filter((e) => !byEmail.has(e) && e !== self);
   const recipients = [...input.to.map((e) => named(e, 'to')), ...(input.cc ?? []).map((e) => named(e, 'cc'))];
   const preview = input.value.length > 160 ? `${input.value.slice(0, 157)}…` : input.value;
+  const gate = await clientMessagesCheck('email', input.to, { cc: input.cc, purpose: 'ask.email.send' });
   return {
     ...recheckOf(
       [
@@ -91,6 +93,7 @@ async function checkEmail(actx: ActionContext, input: EmailInput): Promise<Email
         strangers.length
           ? { rule: 'recipients', ok: false, message: `${strangers.join(', ')} ${strangers.length === 1 ? 'is' : 'are'} not on this project. Chat may only email the project's clients, leads, managers and admins, or you.` }
           : { rule: 'recipients', ok: true },
+        gate,
       ],
       { oldValue: '', value: input.value, displayOld: '', displayNew: `“${input.subject}” · ${preview}${input.whatsappNudge ? ' · with a WhatsApp nudge' : ''}` },
     ),
@@ -164,7 +167,10 @@ export const sendEmailAction = defineAction({
       ...(actx.auth.email ? { replyTo: formatReplyTo({ name: actx.auth.name, email: actx.auth.email }) } : {}),
       purpose: 'ask.email.send',
     });
-    if (!sent.ok) return { ok: false, error: sent.skipped ? 'Email is not set up here, so nothing was sent.' : 'The email could not be sent.' };
+    if (!sent.ok) {
+      if (sent.error === CLIENT_MESSAGES_OFF) return { ok: false, error: 'Client messages are off, so nothing was sent to a client.' };
+      return { ok: false, error: sent.skipped ? 'Email is not set up here, so nothing was sent.' : 'The email could not be sent.' };
+    }
     await recordAuditEvent(actx.auth, {
       engagementId: checked.dbId,
       action: 'ask.email.sent',
@@ -198,11 +204,13 @@ async function checkWhatsapp(actx: ActionContext, input: WhatsappInput): Promise
   if (!loaded || !found) return { ...unavailable(), recipients: [], company: 'the client', found: null };
   const reachable = whatsappClients(found);
   const recipients = reachable.map((p) => ({ name: p.name || p.email, email: p.email, role: 'client · WhatsApp' }));
+  const gate = await clientMessagesCheck('whatsapp', reachable.map((p) => p.phoneE164 ?? '').filter(Boolean), { purpose: 'notify.client_reminder' });
   return {
     ...recheckOf(
       [
         { rule: 'scope', ok: true },
         reachable.length ? { rule: 'recipients', ok: true } : { rule: 'recipients', ok: false, message: 'No client on this project has agreed to WhatsApp messages.' },
+        gate,
       ],
       { oldValue: '', value: input.value, displayOld: '', displayNew: `WhatsApp reminder: ${loaded.companyName} · ${input.value}` },
     ),

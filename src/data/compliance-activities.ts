@@ -163,4 +163,31 @@ export const OBLIGATION_ACTIVITY: Record<string, string> = {
   'labour-pf-payment': 'ACT-024',
   'labour-esi-return': 'ACT-027',
   'fema-fla': 'ACT-017',
+  // The opt-in obligations of client onboarding M2. SFT and GSTR-9C have no row in the master, like
+  // GSTR-9. The master's own MPR row (ACT-009, "EDF and MPR reporting") is non-statutory, so the STPI
+  // MPR sits with the Softex form under the STPI statutory row, and NPS with the PF and PT payments.
+  'it-tds-24q': 'ACT-012',
+  'it-tds-26q': 'ACT-012',
+  'it-tds-27q': 'ACT-012',
+  'it-tcs-27eq': 'ACT-012',
+  'it-tds-cert-16a': 'ACT-012',
+  'it-tp-3ceaa': 'ACT-M04',
+  'it-tp-3ceb': 'ACT-019',
+  'it-tax-audit': 'ACT-029',
+  'pt-monthly': 'ACT-025',
+  'payroll-nps': 'ACT-027',
+  'labour-registers': 'ACT-026',
+  'stpi-mpr': 'ACT-M02',
+  'stpi-softex': 'ACT-M02',
+  'mca-pas-6': 'ACT-028',
+  'dgft-iec-update': 'ACT-M06',
+  'posh-annual': 'ACT-021',
+  // From WebPT's tracker (owner answers, 9 Dec 2026).
+  'it-gratuity-trust-itr': 'ACT-018',
+  'it-tp-3cefa': 'ACT-019',
+  'pt-annual': 'ACT-025',
+  'labour-integrated-annual-return': 'ACT-026',
+  'labour-esi-payment': 'ACT-027',
+  'lwf-annual': 'ACT-027',
+  'labour-holiday-list': 'ACT-026',
 };

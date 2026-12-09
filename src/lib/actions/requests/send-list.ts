@@ -9,7 +9,7 @@ import { recordEmailSent } from '@/lib/email/record-email-sent';
 import { composeRequestListEmail } from '@/lib/request-lists/emails';
 import { isItemDone } from '@/lib/request-lists/model';
 import type { ChangesetDraft } from '@/lib/ask/changeset/types';
-import { clientRecipients, jsonTarget, oneRow, recheckOf, STAFF_ROLES, unavailable } from '../shared';
+import { clientMessagesCheck, clientRecipients, jsonTarget, oneRow, recheckOf, STAFF_ROLES, unavailable } from '../shared';
 import { defineAction, type ActionContext, type ActionRecheck } from '../types';
 
 /**
@@ -41,6 +41,7 @@ async function check(actx: ActionContext, value: Input): Promise<{ checked: Acti
   if (!list) return { checked: unavailable('This list is not available.'), list: null };
   const recipients = await clientRecipients(list.engagementId);
   const today = actx.now.toISOString().slice(0, 10);
+  const gate = await clientMessagesCheck('email', recipients.map((r) => r.email).filter((e): e is string => Boolean(e)), { purpose: 'request-list.sent' });
   const checked = recheckOf(
     [
       { rule: 'scope', ok: true },
@@ -48,6 +49,7 @@ async function check(actx: ActionContext, value: Input): Promise<{ checked: Acti
       list.items.length > 0 ? { rule: 'items', ok: true } : { rule: 'items', ok: false, message: 'The list has no items.' },
       recipients.length > 0 ? { rule: 'recipients', ok: true } : { rule: 'recipients', ok: false, message: 'This client has no portal user to send the list to.' },
       list.dueOn && list.dueOn < today ? { rule: 'date', ok: false, message: 'The due date is in the past.' } : { rule: 'date', ok: true },
+      gate,
     ],
     {
       oldValue: list.status,

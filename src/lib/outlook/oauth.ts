@@ -3,6 +3,7 @@ import { siteUrl } from '@/lib/site-url';
 import { authSecrets } from '@/auth/secrets';
 import { azureClientSecret, isInvalidClient } from '@/lib/secrets/app-secrets';
 import { withSecretRetry } from '@/lib/secrets/runtime-secret';
+import { gateOutbound, OutboundBlockedError } from '@/lib/notify/outbound-gate';
 
 /**
  * The scopes asked for on connect. Calendars.ReadWrite (2 Nov 2026) is for board meeting Teams
@@ -268,10 +269,14 @@ export async function graphSendMail(
     html: string;
     text?: string;
     attachments?: GraphFileAttachment[];
+    /** The caller's tag for the client messages gate, such as `mis.send` (outbound-gate.ts). */
+    purpose?: string;
   },
 ): Promise<void> {
-  const cc = [...new Set((input.cc ?? []).map((a) => a.trim()).filter(Boolean))];
-  const bcc = [...new Set((input.bcc ?? []).map((a) => a.trim()).filter(Boolean))];
+  const gate = await gateOutbound({ channel: 'email', to: input.to, cc: input.cc, bcc: input.bcc, purpose: input.purpose });
+  if (!gate.send) throw new OutboundBlockedError();
+  const cc = [...new Set(gate.cc)];
+  const bcc = [...new Set(gate.bcc)];
   const attachments = input.attachments ?? [];
   const res = await fetch('https://graph.microsoft.com/v1.0/me/sendMail', {
     method: 'POST',
@@ -328,10 +333,12 @@ export async function graphSendMail(
  */
 export async function graphSendMailWithLink(
   accessToken: string,
-  input: { to: string[]; cc?: string[]; subject: string; html: string },
+  input: { to: string[]; cc?: string[]; subject: string; html: string; purpose?: string },
 ): Promise<{ webLink: string | null }> {
+  const gate = await gateOutbound({ channel: 'email', to: input.to, cc: input.cc, purpose: input.purpose });
+  if (!gate.send) throw new OutboundBlockedError();
   const headers = { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', Prefer: 'IdType="ImmutableId"' };
-  const cc = [...new Set((input.cc ?? []).map((a) => a.trim()).filter(Boolean))];
+  const cc = [...new Set(gate.cc)];
   const draft = await fetch('https://graph.microsoft.com/v1.0/me/messages', {
     method: 'POST',
     headers,

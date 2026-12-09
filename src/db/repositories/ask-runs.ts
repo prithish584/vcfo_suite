@@ -3,10 +3,10 @@ import 'server-only';
 import { and, desc, eq, gt, inArray, isNull, max, ne, or, sql } from 'drizzle-orm';
 import type { AuthContext } from '@/auth/guards';
 import { db } from '@/db/client';
+import { ACTOR_PROFILE_COLUMNS, actorContextOf } from '@/db/repositories/actor-context';
 import { assertEngagementAccess } from '@/db/repositories/engagements';
 import { profiles } from '@/db/schema';
 import { askRuns, askRunSteps } from '@/db/schema-ask';
-import { isValidDbRole } from '@/lib/auth';
 import { AskForbiddenError, assertAskRole } from '@/lib/ask/access';
 import type { JsonValue } from '@/lib/ask/changeset/types';
 import { maskIdentityNumbers } from '@/lib/ask/mask';
@@ -84,40 +84,19 @@ export async function startQueuedAskRun(ctx: AuthContext, runId: string, patch: 
  * Rebuilds the AuthContext of the person who owns a run, for a background job. The profile is read
  * again, so a person who was disabled or changed role since does not keep their old reach: an
  * inactive profile, an unknown role or a lead without an intern id gets null, as the request guard
- * would give. System-level on purpose: the job has no session, and the run id is all it carries.
+ * would give (`actorContextOf`). System-level on purpose: the job has no session, and the run id is
+ * all it carries.
  */
 export async function askRunActor(runId: string): Promise<{ ctx: AuthContext; run: AskRunRow } | null> {
   const [found] = await db
-    .select({
-      run: askRuns,
-      person: {
-        id: profiles.id,
-        email: profiles.email,
-        name: profiles.name,
-        role: profiles.role,
-        internId: profiles.internId,
-        clientId: profiles.clientId,
-        status: profiles.status,
-      },
-    })
+    .select({ run: askRuns, person: ACTOR_PROFILE_COLUMNS })
     .from(askRuns)
     .innerJoin(profiles, eq(profiles.id, askRuns.profileId))
     .where(eq(askRuns.id, runId))
     .limit(1);
   if (!found) return null;
-  const { run, person } = found;
-  if (person.status !== 'active' || !isValidDbRole(person.role)) return null;
-  if (person.role === 'developer' || person.role === 'partner') return null;
-  if (person.role === 'intern' && !person.internId?.trim()) return null;
-  const ctx: AuthContext = {
-    userId: person.id,
-    email: person.email ?? '',
-    name: person.name?.trim() || person.email?.split('@')[0] || 'User',
-    role: person.role,
-    internId: person.internId ?? undefined,
-    clientId: person.clientId ?? undefined,
-  };
-  return { ctx, run };
+  const ctx = actorContextOf(found.person);
+  return ctx ? { ctx, run: found.run } : null;
 }
 
 /** How long a queued or running drop counts as active; an older one is treated as stuck. */

@@ -56,6 +56,7 @@ export async function deliverMisSend(ctx: AuthContext, sendId: string, snapshot:
       html: built.html,
       text: built.text,
       attachments: attachments.length ? attachments : undefined,
+      purpose: 'mis.send',
     });
     await finishMisSend(sendId, { status: 'sent' });
   } catch (error) {

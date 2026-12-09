@@ -70,7 +70,7 @@ export async function deliverLoggedEmail(logId: string, via: { ctx: AuthContext 
   try {
     const log = await systemGetEmailLog(logId);
     if (!log) return 'failed';
-    const mail = { to: log.to, cc: log.cc, subject: log.subject, html: log.html, text: log.text };
+    const mail = { to: log.to, cc: log.cc, subject: log.subject, html: log.html, text: log.text, purpose: 'receivables.email' };
     let code: string | null = null;
     let webLink: string | null = null;
     if ('ctx' in via) {
@@ -142,6 +142,7 @@ export async function pingSender(logId: string): Promise<WhatsAppPingStatus> {
         variables: [vars.subject, vars.name, vars.email, vars.link],
         text: senderPingText(vars),
         config,
+        purpose: 'receivables.ping',
       });
       status = res.ok ? 'sent' : 'failed';
       if (res.ok === false) console.warn('[receivables] WhatsApp ping not sent', res.error);

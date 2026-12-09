@@ -1,5 +1,6 @@
 import 'server-only';
 import { isDemoRequest } from '@/lib/demo-request';
+import { CLIENT_MESSAGES_OFF, gateOutbound } from '@/lib/notify/outbound-gate';
 
 /**
  * DOUBLETICK WhatsApp transport (receivables v2, docs/specs/receivables/V2.md).
@@ -103,6 +104,8 @@ export async function sendDoubleTickMessage(input: {
   variables?: string[];
   config?: DoubleTickConfig;
   fetchImpl?: typeof fetch;
+  /** The caller's tag for the client messages gate, such as `receivables.ping` (outbound-gate.ts). */
+  purpose?: string;
 }): Promise<DoubleTickResult> {
   const config = input.config ?? readDoubleTickConfig();
   if (!isDoubleTickConfigured(config)) return { ok: false, error: 'doubletick_not_configured', permanent: true };
@@ -113,6 +116,9 @@ export async function sendDoubleTickMessage(input: {
   }
   const to = doubleTickNumber(input.to);
   if (to.length < 9) return { ok: false, error: 'no_phone', permanent: true };
+  // Client messages gate (owner, 9 Dec 2026): only staff phones, or an exempt purpose, while it is off.
+  const gate = await gateOutbound({ channel: 'whatsapp', to: [input.to], purpose: input.purpose });
+  if (!gate.send) return { ok: false, error: CLIENT_MESSAGES_OFF, permanent: true };
   const from = doubleTickNumber(config.fromNumber);
   const name = input.templateName?.trim();
   let path: string;

@@ -10,9 +10,10 @@ import type { ChecklistItem } from '@/data/checklist';
 import type { Engagement } from '@/data/engagements';
 import type { ChecklistItemStateSlice } from '@/lib/checklist/checklist-state-key';
 import type { ChecklistStepGate } from '@/lib/checklist/checklist-step-gate';
-import { isAdminOrManager } from '@/lib/auth';
+import { isAdminOrManager, isStaffRole } from '@/lib/auth';
 import { buildIncorporationModel } from '@/lib/client-portal/step-model';
 import { isIncorporated } from '@/lib/compliance/incorporation-state';
+import { projectPathForRole } from '@/lib/projects/project-step-path';
 import { internOverviewNow, internOverviewPhases } from '@/lib/intern/intern-overview-progress';
 import { daysBetween } from '@/components/timeline/timeline-model';
 
@@ -126,6 +127,7 @@ export function RecordNumbers({
   gates: Record<string, ChecklistStepGate>;
   hrefFor: (item: ChecklistItem) => string;
 }) {
+  const { user } = useApp();
   const today = new Date().toISOString().slice(0, 10);
   const now = useMemo(() => internOverviewNow(gates), [gates]);
   const model = useMemo(() => buildIncorporationModel(state, engagement.schedule ?? null, today), [state, engagement.schedule, today]);
@@ -162,6 +164,12 @@ export function RecordNumbers({
           <Chip tone={HOLDER_TONE[holder]} fixed>
             {HOLDER_CHIP[holder]}
           </Chip>
+        </Link>
+      ) : null}
+      {/* Staff open the project's onboarding page: start point, registrations held, calendar, live. */}
+      {user && isStaffRole(user.role) ? (
+        <Link href={`${projectPathForRole(user.role, engagement)}/onboarding`} className="text-[13.5px] text-ink-muted hover:text-ink hover:underline">
+          Onboarding
         </Link>
       ) : null}
     </>

@@ -1,6 +1,7 @@
 import { checklist, StatusCode } from './checklist';
 import type { EntityLegalForm } from '@/lib/compliance/types';
 import type { EngagementSchedule } from '@/lib/projects/schedule-windows';
+import type { ObligationProfile } from '@/lib/compliance/obligation-profile';
 
 export type CompanyType = 'domestic' | 'foreign';
 /**
@@ -94,6 +95,16 @@ export interface Engagement {
   entityLegalForm?: EntityLegalForm;
   /** Synced from checklist pre-12 */
   incorporationDate?: string | null;
+  /**
+   * The first month the compliance calendar tracks (YYYY-MM-DD, `engagements.compliance_start_on`),
+   * set when an existing client is onboarded. Null keeps the 12-month look-back.
+   */
+  complianceStartOn?: string | null;
+  /**
+   * The project's compliance profile (`engagement_obligations`): filings switched on or off, so the
+   * calendar the page projects matches the one the server builds. Missing keeps the defaults.
+   */
+  obligationProfile?: ObligationProfile | null;
   /** Full legal name of the parent entity (overseas or group parent). */
   parentEntityName?: string | null;
   /** Full registered address of the parent entity. */

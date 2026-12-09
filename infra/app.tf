@@ -191,6 +191,11 @@ locals {
       EMAIL_FROM                = var.email_from
       NEXT_PUBLIC_MAX_UPLOAD_MB = "50"
       WHATSAPP_ENABLED          = "false"
+      # Client messages gate (src/lib/notify/outbound-gate.ts, owner 9 Dec 2026): no email or
+      # WhatsApp reaches a client until this is "on". Firm staff, receivables, invoices and MIS still go.
+      CLIENT_MESSAGES          = "off"
+      FIRM_EMAIL_DOMAINS       = "sbcllp.in"
+      OUTBOUND_EXEMPT_PURPOSES = "receivables,invoices,mis"
     },
     var.site_url == "" ? {} : {
       SITE_URL             = var.site_url

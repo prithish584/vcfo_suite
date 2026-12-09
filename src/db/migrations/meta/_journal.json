@@ -568,6 +568,13 @@
       "when": 1796624711581,
       "tag": "0080_mis_month_close",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796850581834,
+      "tag": "0081_client_onboarding",
+      "breakpoints": true
     }
   ]
 }

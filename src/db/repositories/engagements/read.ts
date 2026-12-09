@@ -126,6 +126,7 @@ export function toAppEngagement(
     expectedCoiOn: row.expectedCoiOn ?? null,
     entityLegalForm: (row.entityLegalForm ?? 'company') as Engagement['entityLegalForm'],
     incorporationDate: row.incorporationDate ?? null,
+    complianceStartOn: row.complianceStartOn ?? null,
     parentEntityName: row.parentEntityName,
     parentEntityAddress: row.parentEntityAddress,
     parentEntityRegistrationNumber: row.parentEntityRegistrationNumber,
@@ -156,8 +157,15 @@ export function toAppEngagement(
 export async function toAppEngagementsWithLeads(
   rows: Array<EngagementListRow | EngagementDbRow>,
 ): Promise<Engagement[]> {
-  const leadMap = await listLeadIdsByEngagementIds(rows.map((r) => r.id));
-  return rows.map((row) => toAppEngagement(row, null, leadMap.get(row.id)));
+  const ids = rows.map((r) => r.id);
+  // Loaded on demand: engagement-obligations reads engagements through this file.
+  const { systemObligationProfiles } = await import('../engagement-obligations');
+  const [leadMap, profiles] = await Promise.all([listLeadIdsByEngagementIds(ids), ids.length ? systemObligationProfiles(ids) : new Map()]);
+  return rows.map((row) => {
+    const app = toAppEngagement(row, null, leadMap.get(row.id));
+    const profile = profiles.get(row.id);
+    return profile?.length ? { ...app, obligationProfile: profile } : app;
+  });
 }
 
 /** Any uuid-shaped id (the seeded demo ids are not RFC 4122, so `isUuid` is too strict here). */

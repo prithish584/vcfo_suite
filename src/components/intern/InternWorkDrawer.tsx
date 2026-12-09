@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { SidePanel } from '@/components/ui/side-panel';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Chip, OwnerChip, Tag } from '@/components/ui/spectrum-chip';
 import { InternWorkCtaButton } from '@/components/intern/InternWorkCtaButton';
 import { LeadCompanyChip } from '@/components/intern/LeadCompanyChip';
@@ -20,6 +21,7 @@ import {
 import { useWorkItemDetail, type WorkCompletionDto } from '@/components/work/use-work';
 import { useApp } from '@/context/AppContext';
 import { formatDueLabel, internWorkCta, type InternWorkItem } from '@/lib/intern/intern-work';
+import { todayIST } from '@/lib/compliance/filings';
 import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
 import { toastSaved } from '@/components/ui/toast-saved';
 import { toastUndo } from '@/components/ui/undo-toast';
@@ -42,11 +44,12 @@ function filingInstanceId(item: InternWorkItem, workKey: string | null | undefin
 /** Roles that may reopen a filing, so Mark filed can be undone. */
 const MAY_REOPEN = new Set(['super_admin', 'admin', 'manager']);
 
-async function setFilingStatus(id: string, action: 'file' | 'reopen'): Promise<void> {
+/** Marks a filing filed on `filedOn` (the route defaults to today without it), or reopens it. */
+async function setFilingStatus(id: string, action: 'file' | 'reopen', filedOn?: string): Promise<void> {
   const res = await fetch(`/api/filings/${encodeURIComponent(id)}/status`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action }),
+    body: JSON.stringify(action === 'file' && filedOn ? { action, filedOn } : { action }),
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -102,12 +105,19 @@ export function InternWorkDrawer({
   const key = item ? (workKey ?? null) : null;
   const detail = useWorkItemDetail(key);
   const [completing, setCompleting] = useState(false);
+  // The filed-on date typed for one filing. It applies only to the item it was typed for, so the
+  // next filing opens on today again.
+  const [filedOnFor, setFiledOnFor] = useState<{ key: string | null; value: string } | null>(null);
+  const today = todayIST();
+  const filedOn = filedOnFor && filedOnFor.key === key ? filedOnFor.value : today;
 
   const status = item ? internKindStatus(item) : null;
   const owner = item ? internKindOwner(item.kind) : undefined;
   const cta = item ? internWorkCta(item) : null;
   const completion = detail.data?.completion;
   const markDone = item ? canMarkDone(item, completion, key) : false;
+  const fileInstanceId = item ? filingInstanceId(item, key) : null;
+  const asksFiledOn = Boolean(fileInstanceId && markDone);
 
   const facts: Array<{ k: string; v: ReactNode }> = item
     ? [
@@ -131,6 +141,23 @@ export function InternWorkDrawer({
           ? [{ k: 'To finish', v: `${completion.missing} ${completion.missing === 1 ? 'field' : 'fields'} in the step form` }]
           : []),
         ...(completion?.mode === 'locked' ? [{ k: 'Locked', v: completion.message }] : []),
+        ...(asksFiledOn
+          ? [
+              {
+                k: 'Filed on',
+                v: (
+                  <Input
+                    type="date"
+                    aria-label="Filed on"
+                    className="h-8 w-[160px]"
+                    value={filedOn}
+                    max={today}
+                    onChange={(e) => setFiledOnFor({ key, value: e.target.value })}
+                  />
+                ),
+              },
+            ]
+          : []),
       ]
     : [];
 
@@ -141,7 +168,11 @@ export function InternWorkDrawer({
     setCompleting(true);
     try {
       if (instanceId) {
-        await setFilingStatus(instanceId, 'file');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(filedOn) || filedOn > today) {
+          toastError('Pick a filed-on date', 'The date cannot be later than today.');
+          return;
+        }
+        await setFilingStatus(instanceId, 'file', filedOn);
         void queryClient.invalidateQueries();
         if (MAY_REOPEN.has(user?.role ?? '')) {
           toastUndo(`Marked filed · ${item.title}`, () => {

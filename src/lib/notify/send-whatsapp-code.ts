@@ -1,4 +1,5 @@
 import 'server-only';
+import { gateOutbound } from '@/lib/notify/outbound-gate';
 
 import { isWhatsAppConfigured, readWhatsAppConfig, type WhatsAppConfig } from '@/lib/notify/channels';
 import { toMetaPhone } from '@/lib/notify/phone';
@@ -42,13 +43,16 @@ function verifyCodePayload(input: { toPhone: string; code: string; template: str
   };
 }
 
-export type WhatsAppCodeResult = { ok: boolean; reason?: 'not_set_up' | 'failed' };
+export type WhatsAppCodeResult = { ok: boolean; reason?: 'not_set_up' | 'failed' | 'client_messages_off' };
 
 export async function sendWhatsAppCode(input: { toPhone: string; code: string; deps?: SendWhatsAppDeps; env?: NodeJS.ProcessEnv }): Promise<WhatsAppCodeResult> {
   const env = input.env ?? process.env;
   const config = input.deps?.config ?? readWhatsAppConfig(env);
   const template = verifyTemplateName(env);
   if (!isWhatsAppConfigured(config) || !template) return { ok: false, reason: 'not_set_up' };
+  // Client messages gate (owner, 9 Dec 2026): the code goes only to a staff phone while it is off.
+  const gate = await gateOutbound({ channel: 'whatsapp', to: [input.toPhone], purpose: 'auth.whatsapp_code' });
+  if (!gate.send) return { ok: false, reason: 'client_messages_off' };
   try {
     const send =
       (await input.deps?.createEumClient?.(config)) ??

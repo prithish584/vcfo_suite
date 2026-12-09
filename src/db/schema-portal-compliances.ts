@@ -28,6 +28,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { complianceInstances, engagements, profiles } from './schema';
 
 export const complianceInstanceProofs = pgTable(
@@ -52,12 +53,30 @@ export const complianceInstanceProofs = pgTable(
     isPrimary: boolean('is_primary').notNull().default(false),
     uploadedBy: uuid('uploaded_by').references(() => profiles.id, { onDelete: 'set null' }),
     uploadedAt: timestamp('uploaded_at', { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * Where the proof came from (0081): 'upload' (a person uploaded it), 'sharepoint' (the
+     * onboarding evidence crawl copied it from the client's SharePoint folder) or 'gstzen'.
+     */
+    source: text('source').$type<ProofSource>().notNull().default('upload'),
+    /** The SharePoint source of a copied proof. Graph ids; the web URL is for people to open. */
+    sharepointDriveId: text('sharepoint_drive_id'),
+    sharepointItemId: text('sharepoint_item_id'),
+    sharepointWebUrl: text('sharepoint_web_url'),
+    /** The Graph cTag when the file was copied, so a re-crawl can tell a changed file. */
+    sourceCTag: text('source_c_tag'),
   },
   (t) => ({
     instanceIdx: index('compliance_instance_proofs_instance_idx').on(t.instanceId),
     engagementIdx: index('compliance_instance_proofs_engagement_idx').on(t.engagementId),
+    // One copy of a SharePoint file per filing, so a re-crawl never attaches it twice.
+    sharepointItemIdx: uniqueIndex('compliance_instance_proofs_sharepoint_item_idx')
+      .on(t.instanceId, t.sharepointItemId)
+      .where(sql`${t.sharepointItemId} IS NOT NULL`),
   }),
 );
+
+/** The origin of a proof file. */
+export type ProofSource = 'upload' | 'sharepoint' | 'gstzen';
 
 export const complianceInstanceDetails = pgTable('compliance_instance_details', {
   instanceId: uuid('instance_id')

@@ -13,6 +13,7 @@ import { EFilingGrid, type EFilingColumn } from '@/components/dash/EFilingGrid';
 import { DashDonut, DashSection } from '@/components/dash/DashSection';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Modal } from '@/components/ui/modal';
 import { AreaPill } from '@/components/ui/spectrum-chip';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { SkeletonRows } from '@/components/ui/empty-state';
@@ -388,18 +389,21 @@ export function FilingsView({
     else if (failed) toastError('Could not send the reminders', rest);
     else toastInfo('Already reminded today', rest);
   };
-  // E-01: Mark filed through PATCH /api/filings/:id/status (today's date). A manager or
-  // admin may undo it, which reopens the same filings.
+  // E-01: Mark filed through PATCH /api/filings/:id/status. The person picks the filed-on date
+  // first (today by default, never later than today), because a filing is often recorded days
+  // after it was made. A manager or admin may undo it, which reopens the same filings.
   const queryClient = useQueryClient();
   const [filing, setFiling] = useState(false);
-  const setFiled = async (ids: string[], action: 'file' | 'reopen') => {
+  const [fileAsk, setFileAsk] = useState<FilingRow[] | null>(null);
+  const [filedOnDraft, setFiledOnDraft] = useState('');
+  const setFiled = async (ids: string[], action: 'file' | 'reopen', filedOn?: string) => {
     let done = 0;
     for (const id of ids) {
       try {
         const res = await fetch(`/api/filings/${encodeURIComponent(id)}/status`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action }),
+          body: JSON.stringify(action === 'file' && filedOn ? { action, filedOn } : { action }),
         });
         if (res.ok) done += 1;
       } catch {
@@ -409,15 +413,27 @@ export function FilingsView({
     await queryClient.invalidateQueries();
     return done;
   };
-  const markFiledRows = async (rows: FilingRow[]) => {
+  const markFiledRows = (rows: FilingRow[]) => {
     const open = rows.filter((row) => !row.filedOn);
     if (open.length === 0) {
       toastInfo(rows.length === 1 ? 'Already filed' : 'These filings are already filed');
       return;
     }
+    setFiledOnDraft(todayIST());
+    setFileAsk(open);
+  };
+  const confirmMarkFiled = async () => {
+    const open = fileAsk ?? [];
+    const filedOn = filedOnDraft;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(filedOn) || filedOn > todayIST()) {
+      toastError('Pick a filed-on date', 'The date cannot be later than today.');
+      return;
+    }
+    setFileAsk(null);
+    if (open.length === 0) return;
     setFiling(true);
     const ids = open.map((row) => row.id);
-    const done = await setFiled(ids, 'file');
+    const done = await setFiled(ids, 'file', filedOn);
     setFiling(false);
     if (!done) {
       toastError('Could not mark the filings filed');
@@ -435,7 +451,7 @@ export function FilingsView({
   const bulkFor = (rows: FilingRow[], picked: FilingRow[]): BulkAction[] => [
     ...(mayRemind ? [{ key: 'remind', label: 'Remind', icon: BellRing, disabled: reminding, onClick: () => void remindRows(rows) }] : []),
     ...(mayRemind
-      ? [{ key: 'filed', label: 'Mark filed', icon: CircleCheck, disabled: filing, onClick: () => void markFiledRows(rows) }]
+      ? [{ key: 'filed', label: 'Mark filed', icon: CircleCheck, disabled: filing, onClick: () => markFiledRows(rows) }]
       : []),
     {
       key: 'export',
@@ -913,6 +929,29 @@ export function FilingsView({
           </div>
         </div>
       </div>
+      <Modal
+        open={fileAsk !== null}
+        onOpenChange={(open) => (!open ? setFileAsk(null) : undefined)}
+        size="sm"
+        title={fileAsk && fileAsk.length === 1 ? `Mark filed · ${fileAsk[0]!.particular}` : `Mark ${fileAsk?.length ?? 0} filings filed`}
+        description="Choose the date the filing was made."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setFileAsk(null)}>
+              Cancel
+            </Button>
+            <Button onClick={() => void confirmMarkFiled()} disabled={filing || !filedOnDraft}>
+              Mark filed
+            </Button>
+          </>
+        }
+      >
+        <label htmlFor="filings-mark-filed-on" className="flex flex-col gap-1 text-[13px] font-medium text-ink">
+          Filed on
+          <Input id="filings-mark-filed-on" type="date" value={filedOnDraft} max={todayIST()} onChange={(e) => setFiledOnDraft(e.target.value)} />
+        </label>
+        <p className="mt-2 text-[12.5px] text-ink-muted">The date cannot be later than today.</p>
+      </Modal>
     </PageTransition>
   );
 }

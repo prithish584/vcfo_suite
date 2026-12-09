@@ -31,6 +31,7 @@ export async function POST(_request: Request, context: RouteContext) {
       variables: ['Test message (no email was sent)', me.name || 'you', me.email, 'nothing to open, this is a test'],
       text: 'Test from VCFO Suite receivables: WhatsApp messages about emails sent from your Outlook will reach this number.',
       config,
+      purpose: 'receivables.whatsapp_test',
     });
     if (res.ok === false) console.warn('[receivables] WhatsApp test not sent', res.error);
     if (res.ok === false) return NextResponse.json({ error: 'whatsapp_failed', detail: res.error }, { status: 502 });

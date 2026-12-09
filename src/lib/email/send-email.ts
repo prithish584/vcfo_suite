@@ -9,6 +9,7 @@ import { sendViaResend } from '@/lib/email/send-via-resend';
 import { sendViaSes } from '@/lib/email/send-via-ses';
 import { isDemoEmail } from '@/lib/demo-logins';
 import { isDemoRequest } from '@/lib/demo-request';
+import { CLIENT_MESSAGES_OFF, gateOutbound } from '@/lib/notify/outbound-gate';
 
 export type {
   EmailAttachment,
@@ -49,9 +50,16 @@ export async function sendEmailNoLog(input: SendEmailInput): Promise<SendEmailRe
     console.log(`[email] demo, not sent (${demo})`, { purpose: input.purpose ?? null, to: list(input.to), cc: input.cc ?? [], subject: input.subject });
     return { ok: false, skipped: true, error: 'demo_login' };
   }
+  // Client messages gate (owner, 9 Dec 2026): no mail reaches a client while CLIENT_MESSAGES is off.
+  const gate = await gateOutbound({ channel: 'email', to: list(input.to), cc: input.cc, purpose: input.purpose });
+  if (!gate.send) {
+    console.log('[email] client messages are off, not sent', { purpose: input.purpose ?? null, subject: input.subject });
+    return { ok: false, skipped: true, error: CLIENT_MESSAGES_OFF };
+  }
+  const gated: SendEmailInput = gate.cc.length === (input.cc?.length ?? 0) ? input : { ...input, cc: gate.cc };
   const provider = resolveEmailProvider();
-  if (provider === 'ses') return sendViaSes(input);
-  return sendViaResend(input);
+  if (provider === 'ses') return sendViaSes(gated);
+  return sendViaResend(gated);
 }
 
 const list = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []);

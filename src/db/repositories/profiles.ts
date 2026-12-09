@@ -1034,6 +1034,30 @@ export async function systemGetNotifyRecipient(profileId: string): Promise<{
   };
 }
 
+/**
+ * SYSTEM READER — the outbound gate (`src/lib/notify/outbound-gate.ts`).
+ *
+ * The gate runs inside every email and WhatsApp transport, often with no session (jobs, Ask
+ * runs, sign-in codes). It reads only the emails and phone numbers of active staff and
+ * developers, so a message to firm staff still goes while client messages are off.
+ */
+export async function systemStaffContactSet(): Promise<{ emails: string[]; phones: string[] }> {
+  const rows = await db
+    .select({ email: profiles.email, phoneE164: profiles.phoneE164 })
+    .from(profiles)
+    .where(
+      and(
+        inArray(profiles.role, ['super_admin', 'admin', 'manager', 'intern', 'developer']),
+        eq(profiles.status, 'active'),
+        isNull(profiles.removedAt),
+      ),
+    );
+  return {
+    emails: rows.map((r) => r.email?.trim()).filter((e): e is string => !!e),
+    phones: rows.map((r) => r.phoneE164?.trim()).filter((p): p is string => !!p),
+  };
+}
+
 /* ------------------------------------------------------------------------ */
 /* Sign-in check and two-step sign-in (G-25)                                 */
 /* ------------------------------------------------------------------------ */

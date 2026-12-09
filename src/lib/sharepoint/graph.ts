@@ -4,6 +4,10 @@ import 'server-only';
  * The few Microsoft Graph calls that read a SharePoint folder, as the signed-in person (delegated
  * Files.Read.All / Sites.Read.All). Read only: nothing here writes to SharePoint. The token comes
  * from `getGraphFileAccess` in the Outlook connection repository and never leaves the server.
+ *
+ * Every call goes through `graphFetch`, which keeps Graph's throttling rules: at most four requests
+ * run at once in this server process, and a 429 or 503 answer is tried again after the wait that
+ * Graph's Retry-After header asks for (three tries in all, at most 30 seconds before each retry).
  */
 
 const GRAPH = 'https://graph.microsoft.com/v1.0';
@@ -38,10 +42,88 @@ export class GraphError extends Error {
   }
 }
 
+/** How many Graph requests may run at once in this process. */
+export const GRAPH_MAX_CONCURRENT = 4;
+/** How many times one request is tried in all, the first try included. */
+export const GRAPH_MAX_TRIES = 3;
+/** The longest wait before a retry, whatever Retry-After asks for. */
+export const GRAPH_MAX_RETRY_WAIT_MS = 30_000;
+/** The wait before a retry when Graph sends no Retry-After header: 1 second, then 2. */
+const GRAPH_DEFAULT_WAIT_MS = 1_000;
+
+/** Answers that mean "too many requests" or "busy, try again", which Graph asks callers to retry. */
+const RETRYABLE = new Set([429, 503]);
+
+let running = 0;
+const waiting: Array<() => void> = [];
+
+/** Waits for one of the request slots. Each `acquire` must be paired with one `release`. */
+function acquire(): Promise<void> {
+  if (running < GRAPH_MAX_CONCURRENT) {
+    running += 1;
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => waiting.push(resolve));
+}
+
+/** Frees a slot, handing it straight to the next waiting request when there is one. */
+function release(): void {
+  const next = waiting.shift();
+  if (next) next();
+  else running -= 1;
+}
+
+/** The requests running now and waiting now, for tests and logs. */
+export function graphLoad(): { running: number; waiting: number } {
+  return { running, waiting: waiting.length };
+}
+
+/**
+ * The wait Retry-After asks for, in milliseconds, capped at 30 seconds. The header holds either a
+ * number of seconds or an HTTP date. Without a usable header the wait doubles from one second.
+ */
+export function retryWaitMs(header: string | null, attempt: number, now: number = Date.now()): number {
+  const raw = header?.trim();
+  let wait = GRAPH_DEFAULT_WAIT_MS * 2 ** (attempt - 1);
+  if (raw) {
+    if (/^\d+(\.\d+)?$/.test(raw)) wait = Number(raw) * 1000;
+    else {
+      const at = Date.parse(raw);
+      if (Number.isFinite(at)) wait = at - now;
+    }
+  }
+  return Math.min(Math.max(0, Math.round(wait)), GRAPH_MAX_RETRY_WAIT_MS);
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * One Graph request with the throttling rules above. `read` turns a successful answer into the
+ * result and runs while the request still holds its slot, so a download's bytes count against the
+ * four as well. A failed answer that is not retried, or the last 429 or 503, becomes a GraphError
+ * named `<prefix>_<status>`. A retry waits outside the slot, so a throttled request does not block
+ * the others.
+ */
+async function graphFetch<T>(url: string, access: string, prefix: string, read: (res: Response) => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    await acquire();
+    let retryAfter: string | null;
+    try {
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${access}` } });
+      if (res.ok) return await read(res);
+      if (!RETRYABLE.has(res.status) || attempt >= GRAPH_MAX_TRIES) throw new GraphError(`${prefix}_${res.status}`, res.status);
+      retryAfter = res.headers.get('retry-after');
+      // The body is not needed; dropping it lets the connection be reused.
+      await res.body?.cancel().catch(() => undefined);
+    } finally {
+      release();
+    }
+    await sleep(retryWaitMs(retryAfter, attempt));
+  }
+}
+
 async function getJson<T>(access: string, url: string): Promise<T> {
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${access}` } });
-  if (!res.ok) throw new GraphError(`graph_${res.status}`, res.status);
-  return (await res.json()) as T;
+  return graphFetch(url, access, 'graph', async (res) => (await res.json()) as T);
 }
 
 const encodePath = (path: string) => path.split('/').filter(Boolean).map(encodeURIComponent).join('/');
@@ -108,11 +190,8 @@ export async function graphSearchFolder(access: string, driveId: string, itemId:
  * fetch drops the Authorization header when the redirect leaves graph.microsoft.com.
  */
 export async function graphDownload(access: string, driveId: string, itemId: string, maxBytes: number): Promise<Buffer> {
-  const res = await fetch(`${GRAPH}/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/content`, {
-    headers: { Authorization: `Bearer ${access}` },
-  });
-  if (!res.ok) throw new GraphError(`graph_download_${res.status}`, res.status);
-  const bytes = Buffer.from(await res.arrayBuffer());
+  const url = `${GRAPH}/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/content`;
+  const bytes = await graphFetch(url, access, 'graph_download', async (res) => Buffer.from(await res.arrayBuffer()));
   if (bytes.length > maxBytes) throw new GraphError('graph_download_too_large', 413);
   return bytes;
 }

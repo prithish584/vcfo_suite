@@ -5,6 +5,12 @@ import {
   engagementStageSchema,
   internIdSchema,
 } from '@/lib/api/engagement-schemas';
+import {
+  HELD_REGISTRATION_KINDS,
+  START_POINTS,
+  START_POINT_STAGE,
+  monthStartOf,
+} from '@/lib/projects/start-point';
 
 /** Normalized work email for auth and welcome flows. */
 export const emailSchema = z
@@ -118,6 +124,29 @@ export const createInternBodySchema = z.object({
   phone: staffPhoneSchema.optional(),
 });
 
+/** A calendar date `YYYY-MM-DD` that exists (no 31 June). */
+export const isoDateSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'invalid_date')
+  .refine((v) => {
+    const d = new Date(`${v}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+  }, 'invalid_date');
+
+/** Where SBC's work starts for the client (`src/lib/projects/start-point.ts`). */
+export const startPointSchema = z.enum(START_POINTS);
+
+/** One registration the company already holds when it joins: kind, number and date of registration. */
+export const heldRegistrationSchema = z.object({
+  kind: z.enum(HELD_REGISTRATION_KINDS),
+  number: z.string().trim().max(64).optional(),
+  date: isoDateSchema.optional(),
+});
+
+/** The first month the compliance calendar tracks, stored as the 1st of that month. */
+export const trackFromSchema = isoDateSchema.transform(monthStartOf);
+
 export const createProjectBodySchema = z
   .object({
     companyName: companyNameSchema,
@@ -156,15 +185,42 @@ export const createProjectBodySchema = z
     /** Already incorporated: GSTIN and CIN, seeded into the registration and certificate steps. */
     gstin: z.string().trim().toUpperCase().regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/, 'invalid_gstin').optional(),
     cin: z.string().trim().toUpperCase().regex(/^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$/, 'invalid_cin').optional(),
+    /** The company's PAN, kept on the certificate step (pre-12) for a later start. */
+    pan: z.string().trim().toUpperCase().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'invalid_pan').optional(),
     /** Compliance questionnaire answers (question id → yes/no, count, or pick). */
     complianceQuestionnaire: z
       .record(z.string(), z.union([z.boolean(), z.number(), z.string()]))
       .optional(),
+    /**
+     * Where SBC's work starts (client onboarding). It sets the stage and closes the checklist steps
+     * done before onboarding. Missing = the start the stage stands for.
+     */
+    startPoint: startPointSchema.optional(),
+    /** Required for a Registrations or Compliances start: the company already exists. */
+    incorporationDate: isoDateSchema.optional(),
+    /** "Track compliances from": earlier periods stay out of the app. Defaults to 1 April of this financial year. */
+    trackFrom: trackFromSchema.optional(),
+    /** Registrations already held, recorded as completed steps with their number and date. */
+    registrations: z.array(heldRegistrationSchema).max(HELD_REGISTRATION_KINDS.length).optional(),
+    /** One client login for several projects: the project joins this existing client instead of creating one. */
+    existingClientUserId: z.string().uuid().optional(),
+    /** Send the client the welcome email (default). Bulk onboarding turns it off. */
+    sendWelcomeEmail: z.boolean().optional(),
   })
   .refine(
     (d) => Boolean(d.internId?.trim()) || (d.internIds?.some((id) => id.trim()) ?? false),
     { message: 'intern_required', path: ['internId'] },
   )
+  .superRefine((d, ctx) => {
+    // A later start joins a company that already exists, so its date of incorporation is known.
+    // Only an explicit start point asks for it; a stage alone keeps the older create flow working.
+    if (d.startPoint && d.startPoint !== 'incorporation' && !d.incorporationDate) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'incorporation_date_required', path: ['incorporationDate'] });
+    }
+    if (d.registrations && new Set(d.registrations.map((r) => r.kind)).size !== d.registrations.length) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'duplicate_registration', path: ['registrations'] });
+    }
+  })
   .superRefine((d, ctx) => {
     const independent = d.ownershipType === 'independent';
     if (!independent && d.companyType === 'domestic' && !d.parentIndianRelationship) {
@@ -190,7 +246,8 @@ export const createProjectBodySchema = z
         path: ['parentEntityAddress'],
       });
     }
-    const stage = d.stage ?? 'Pre-Incorporation';
+    // The start point, when given, decides the stage (the repository does the same).
+    const stage = d.startPoint ? START_POINT_STAGE[d.startPoint] : (d.stage ?? 'Pre-Incorporation');
     if (stage === 'Pre-Incorporation') return;
     const name = d.subsidiaryLegalName?.trim() ?? '';
     const address = d.subsidiaryRegisteredAddress?.trim() ?? '';

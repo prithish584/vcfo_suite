@@ -69,6 +69,11 @@ export function dueRuleSentence(rule: unknown, opts: { fyEnd?: boolean } = {}): 
     case 'days-after-event':
       if (typeof rule.days !== 'number') return null;
       return `Due within ${rule.days} days of the event that triggers it.`;
+    case 'days-after-period-end':
+      if (typeof rule.days !== 'number') return null;
+      return `Due ${rule.days} days after the period ends.`;
+    case 'end-of-next-month':
+      return 'Due by the last day of the following month.';
     case 'monthly-from-anchor':
       return 'Due every month from the date the obligation starts.';
     default:

@@ -1,6 +1,7 @@
 /** Props, option types and shared field classes for the create / edit project form view. */
 import type { QuestionnaireAnswers } from '@/data/compliance-questionnaire';
 import type { Stage } from '@/lib/projects/stage';
+import type { HeldRegistration } from '@/lib/projects/start-point';
 import type {
   CompanyType,
   EntityLegalForm,
@@ -23,6 +24,7 @@ export type CreateProjectFieldErrorKey =
   | 'subsidiaryRegisteredAddress'
   | 'parentEntityName'
   | 'parentEntityAddress'
+  | 'incorporationDate'
   | 'clientEmail'
   | 'clientPassword'
   | 'managerId'
@@ -76,6 +78,15 @@ export type CreateProjectFormViewProps = {
   managersLoading: boolean;
   stage: Stage;
   setStage: (value: Stage) => void;
+  /** Registration or Compliance start: the date of incorporation (YYYY-MM-DD). */
+  incorporationDate: string;
+  setIncorporationDate: (value: string) => void;
+  /** Registration or Compliance start: the month the calendar tracks from (YYYY-MM); empty = the default. */
+  trackFrom: string;
+  setTrackFrom: (value: string) => void;
+  /** Registration or Compliance start: the registrations the company already holds. */
+  registrations: HeldRegistration[];
+  setRegistrations: (value: HeldRegistration[]) => void;
   questionnaire: QuestionnaireAnswers;
   setQuestionnaire: (value: QuestionnaireAnswers) => void;
   showPassword: boolean;
