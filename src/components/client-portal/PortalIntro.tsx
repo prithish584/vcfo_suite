@@ -1,10 +1,12 @@
 'use client';
 
 /**
- * Intro / splash (owner change 2) — the three-card reveal into "VCFO Suite by
- * SBC", ported from prototype `final-src/outer-shell.html` (`#vi`). The timing
- * math (7.0 s timeline, fade from 6.4 s, 50 ms frame-clock cap, wide / square
- * layouts, small-screen start scale) is kept verbatim.
+ * Intro / splash (owner change 2): the VCFO Suite logo is built on a white stage.
+ * The three bars rise, the navy wing sweeps in, the orange tick is drawn, then the
+ * word mark and the tagline "Connect. Control. Comply." appear. The mark comes from
+ * `@/components/brand/vcfo-mark-shapes`, as on the landing. The timing frame of the
+ * prototype `final-src/outer-shell.html` (`#vi`) is kept: a 7.0 s timeline, the fade
+ * from 6.4 s and the 50 ms frame-clock cap.
  *
  * Shown ONCE per client: it plays when the portal shell has loaded and
  * `prefs.introSeen` is false, then `savePrefs({ introSeen: true })`
@@ -14,6 +16,7 @@
  * `aria-hidden` until the intro leaves; Skip / Esc jump to the finished logo.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { LOGO_H, LOGO_W, MARK_BARS, MARK_CX, MARK_CY, MARK_NAVY, MARK_ORANGE, MARK_TICK, MARK_WING, TAG_BOX, TICK_ANGLE, TICK_FOOT, WORD_BOX } from '@/components/brand/vcfo-mark-shapes';
 import { usePortal } from './PortalProvider';
 import './css/credentials-intro.css';
 
@@ -130,64 +133,17 @@ function IntroStage({ onDone, onGone }: { onDone: () => void; onGone: () => void
 
     const DUR = 7.0;
     const END = 6.4; // the artifact's 7 s timeline; the fade starts at 6.4 s so the app is showing by ~7 s
-    // Card shape from the sketch (units): each card is 215 wide, the next one 37 right and 62 taller.
-    const W = 215;
-    const DX = 37;
-    const DH = 62;
-    const LH = 75;
-    const RISE = 135;
-    const FULL = LH + RISE + 2 * DH;
-    const MARK_H = 220;
-    const K = MARK_H / FULL;
-    const MARK_W = (W + 2 * DX) * K;
-    const NAME_FS = 15;
+    /** The mark is built in the middle of the logo, larger, then moves to its place in the lockup. */
+    const LOGO_CX = LOGO_W / 2;
+    const MARK_START = 1.25;
     const $ = <T extends Element = SVGElement>(id: string) => I.querySelector<T>(`#vi-${id}`)!;
-    const svg = $<SVGSVGElement>('svg');
-    const stack = $('stack');
     const skipBtn = $<HTMLButtonElement>('skip');
-    const cards = [0, 1, 2].map((i) => $(`card${i}`));
-    const names = Array.from(I.querySelectorAll<SVGTextElement>('.cname'));
-    const vClipRect = $('vClipRect');
+    const mark = $('mark');
+    const bars = MARK_BARS.map((_, i) => $(`bar${i}`));
+    const wingClipRect = $('wingClipRect');
+    const tickClipRect = $('tickClipRect');
     const wordClipRect = $('wordClipRect');
-    const wordText = $('wordText');
-    const byline = $('byline');
-    const byText = $('byText');
-    const sbc = $('sbc');
-
-    const GEO = [0, 1, 2].map((i) => {
-      const n = 2 - i;
-      const x0 = DX * n * K;
-      const lh = (LH + DH * n) * K;
-      const rh = (LH + RISE + DH * n) * K;
-      const w = W * K;
-      return { x0, w, lh, rh, cx: x0 + w / 2 };
-    });
-    GEO.forEach((g, i) => {
-      cards[i]!.querySelector('.shape')!.setAttribute('points', `${g.x0},0 ${g.x0},${-g.lh} ${g.x0 + g.w},${-g.rh} ${g.x0 + g.w},0`);
-      const t = names[i]!;
-      t.setAttribute('x', String(g.cx));
-      t.setAttribute('y', (-Math.min(g.lh, 60) * 0.55).toFixed(1));
-      t.setAttribute('font-size', String(NAME_FS));
-    });
-    const F = GEO[2]!;
-    const vee = $('vee');
-    const vx = F.x0 + F.w * 0.52;
-    const vbase = -22 * K;
-    const vsize = 115 * K;
-    vee.setAttribute('x', String(vx));
-    vee.setAttribute('y', String(vbase));
-    vee.setAttribute('font-size', String(vsize));
-    vClipRect.setAttribute('x', String(vx - vsize));
-    vClipRect.setAttribute('width', String(vsize * 2));
-
-    // wide = the artifact's wide format (landscape screens); square = its square format (portrait screens).
-    type Layout = { vb: number[]; cx: number; cy: number; fs: number; fo: number[]; wx: number; wy: number; by: number; anchor: 'start' | 'middle'; s1: number };
-    const LAYOUTS: Record<'wide' | 'square', Layout> = {
-      wide: { vb: [72, 50, 1000, 400], cx: 600, cy: 250, fs: 0.72, fo: [220, 340], wx: 371, wy: 287, by: 327, anchor: 'start', s1: 1.55 },
-      square: { vb: [40, 160, 720, 540], cx: 400, cy: 400, fs: 0.9, fo: [400 - MARK_W * 0.45, 440], wx: 400, wy: 570, by: 616, anchor: 'middle', s1: 1.8 },
-    };
-    let L: Layout | null = null;
-    let s0 = 1;
+    const tag = $('tag');
     let cur = 0;
 
     const clamp = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -202,63 +158,36 @@ function IntroStage({ onDone, onGone }: { onDone: () => void; onGone: () => void
     const lerp = (a: number, b: number, p: number) => a + (b - a) * p;
 
     function renderAt(t: number) {
-      if (!L) return;
       cur = t;
-      // on small screens the cards start larger so their names stay readable (>= 11.5 px), then settle into the logo
-      const gx = L.cx - (MARK_W * s0) / 2;
-      const gy = L.cy + (MARK_H * s0) / 2;
-      const mv = easeInOut(seg(t, 3.7, 4.5));
-      const sc = lerp(s0, L.fs, mv);
-      const ox = lerp(gx, L.fo[0]!, mv);
-      const oy = lerp(gy, L.fo[1]!, mv);
-      const pulse = 1 + Math.sin(Math.PI * seg(t, 3.15, 3.6)) * 0.04;
-      stack.setAttribute('transform', `translate(${ox.toFixed(2)} ${oy.toFixed(2)}) scale(${(sc * pulse).toFixed(4)})`);
-      // A · Build up: each card grows up from the baseline like a rising bar, one stage after another
-      const arr: number[] = [];
-      for (let i = 0; i < 3; i++) {
-        const a = 0.35 + i * 0.7;
+      const mv = easeInOut(seg(t, 3.9, 4.6));
+      const pulse = 1 + Math.sin(Math.PI * seg(t, 3.45, 3.85)) * 0.04;
+      const base = lerp(MARK_START, 1, mv);
+      const sc = base * pulse;
+      const tx = lerp(LOGO_CX - MARK_CX * MARK_START, 0, mv) + MARK_CX * (base - sc);
+      const ty = MARK_CY - MARK_CY * sc;
+      mark.setAttribute('transform', `translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${sc.toFixed(4)})`);
+      // A · Build up: each bar grows up from its foot, one after another
+      MARK_BARS.forEach((b, i) => {
+        const a = 0.35 + i * 0.6;
         const p = seg(t, a, a + 0.75);
-        cards[i]!.setAttribute('transform', `scale(1 ${Math.max(0.001, easeBack(p)).toFixed(4)})`);
-        cards[i]!.setAttribute('opacity', clamp(p * 8).toFixed(3));
-        arr.push(easeOut(p));
-      }
-      const nameFade = 1 - seg(t, 2.85, 3.1);
-      for (let j = 0; j < 3; j++) {
-        const shown = clamp(seg(t, 0.35 + j * 0.5, 0.75 + j * 0.5) * 3);
-        const covered = j < 2 ? arr[j + 1]! : 0;
-        names[j]!.setAttribute('opacity', (nameFade * (1 - covered) * Math.min(1, shown)).toFixed(3));
-      }
-      const vp = easeOut(seg(t, 3.05, 3.5));
-      vClipRect.setAttribute('y', (vbase - vsize).toFixed(2));
-      vClipRect.setAttribute('height', (vsize * 1.1 * vp).toFixed(2));
-      const wp = easeInOut(seg(t, 4.1, 5.0));
-      const ww = 640 * wp;
-      wordClipRect.setAttribute('x', L.anchor === 'middle' ? (L.wx - ww / 2).toFixed(2) : String(L.wx - 10));
-      wordClipRect.setAttribute('width', (wp > 0 ? ww + 20 : 0).toFixed(2));
-      const bp = easeOut(seg(t, 4.8, 5.4));
-      byline.setAttribute('opacity', bp.toFixed(3));
-      byline.setAttribute('transform', `translate(0 ${((1 - bp) * 8).toFixed(2)})`);
+        bars[i]!.setAttribute('transform', `translate(0 ${b.base}) scale(1 ${Math.max(0.001, easeBack(p)).toFixed(4)}) translate(0 ${-b.base})`);
+        bars[i]!.setAttribute('opacity', clamp(p * 8).toFixed(3));
+      });
+      // B · the navy wing sweeps in from the left, then the orange tick is drawn up to its tip
+      wingClipRect.setAttribute('width', (390 * easeInOut(seg(t, 2.2, 3.0))).toFixed(2));
+      tickClipRect.setAttribute('width', (700 * easeOut(seg(t, 2.8, 3.45))).toFixed(2));
+      // C · the word mark, then the tagline
+      wordClipRect.setAttribute('width', (WORD_BOX.w * easeInOut(seg(t, 4.3, 5.2))).toFixed(2));
+      const bp = easeOut(seg(t, 5.0, 5.6));
+      tag.setAttribute('opacity', bp.toFixed(3));
+      tag.setAttribute('transform', `translate(0 ${((1 - bp) * 16).toFixed(2)})`);
     }
 
+    // wide = landscape screens; square = portrait screens (the CSS sizes the stage for each).
     function setLayout() {
       const name = innerWidth / Math.max(1, innerHeight) < 1.05 ? 'square' : 'wide';
-      if (!L || L !== LAYOUTS[name]) {
-        L = LAYOUTS[name];
-        I!.classList.remove('wide', 'square');
-        I!.classList.add(name);
-        svg.setAttribute('viewBox', L.vb.join(' '));
-        wordText.setAttribute('x', String(L.wx));
-        wordText.setAttribute('y', String(L.wy));
-        wordText.setAttribute('text-anchor', L.anchor);
-        const bx = L.anchor === 'middle' ? L.wx - 57 : L.wx + 6;
-        byText.setAttribute('x', String(bx));
-        byText.setAttribute('y', String(L.by));
-        sbc.setAttribute('x', String(bx + 36));
-        sbc.setAttribute('y', (L.by - 0.707 * 21.2).toFixed(2));
-      }
-      const r = svg.getBoundingClientRect();
-      const ppu = Math.min(r.width / L.vb[2]!, r.height / L.vb[3]!) || 1; // CSS px per SVG unit
-      s0 = Math.max(1, Math.min(L.s1, 11.5 / (NAME_FS * ppu)));
+      I!.classList.remove('wide', 'square');
+      I!.classList.add(name);
       renderAt(cur);
     }
 
@@ -336,12 +265,6 @@ function IntroStage({ onDone, onGone }: { onDone: () => void; onGone: () => void
     addEventListener('resize', setLayout);
     setLayout();
     renderAt(0);
-    try {
-      /* The intro draws in the app face (Public Sans via next/font); wait for it like any other font. */
-      void document.fonts?.ready;
-    } catch {
-      /* no font loading API */
-    }
     raf = requestAnimationFrame(tick);
     // "ready" = the portal shell's first data has settled (the intro mounts only after it) → +150 ms
     timers.push(
@@ -364,60 +287,37 @@ function IntroStage({ onDone, onGone }: { onDone: () => void; onGone: () => void
   return (
     <div className="cp-intro" ref={hostRef}>
       <div id="vi" className="wide">
-        <svg id="vi-svg" viewBox="72 50 1000 400" role="img" aria-labelledby="vi-t vi-d">
-          <title id="vi-t">VCFO Suite by SBC</title>
+        <svg id="vi-svg" viewBox="-60 -100 2120 815" role="img" aria-labelledby="vi-t vi-d">
+          <title id="vi-t">VCFO Suite</title>
           <desc id="vi-d">
-            Three sloped cards for Incorporation, Registrations and Compliances come together into one stack. A V appears on the front card, then the VCFO
-            Suite by SBC name.
+            Three orange bars rise, a navy wing and an orange tick join them into the VCFO Suite mark, then the name VCFO Suite and the line Connect.
+            Control. Comply.
           </desc>
           <defs>
-            <clipPath id="vi-wordClip">
-              <rect id="vi-wordClipRect" x="0" y="0" width="0" height="1000" />
+            <clipPath id="vi-wingClip">
+              <rect id="vi-wingClipRect" x="-10" y="200" width="0" height="420" />
             </clipPath>
-            <clipPath id="vi-vClip">
-              <rect id="vi-vClipRect" x="0" y="0" width="0" height="0" />
+            <clipPath id="vi-tickClip">
+              <rect id="vi-tickClipRect" x="-20" y="-130" width="0" height="170" transform={`translate(${TICK_FOOT.x} ${TICK_FOOT.y}) rotate(${TICK_ANGLE})`} />
+            </clipPath>
+            <clipPath id="vi-wordClip">
+              <rect id="vi-wordClipRect" x={WORD_BOX.x} y={WORD_BOX.y} width="0" height={WORD_BOX.h} />
+            </clipPath>
+            <clipPath id="vi-tagClip">
+              <rect x={TAG_BOX.x} y={TAG_BOX.y} width={TAG_BOX.w} height={TAG_BOX.h} />
             </clipPath>
           </defs>
-          <g id="vi-stack">
-            <g id="vi-card0" opacity="0">
-              <polygon className="shape" style={{ fill: 'var(--yellow)' }} />
-              <text className="cname" textAnchor="middle" fontFamily="var(--font-sans), system-ui, sans-serif" fontWeight="600" fill="#3D2A00">
-                Incorporation
-              </text>
-            </g>
-            <g id="vi-card1" opacity="0">
-              <polygon className="shape" style={{ fill: 'var(--orange)' }} />
-              <text className="cname" textAnchor="middle" fontFamily="var(--font-sans), system-ui, sans-serif" fontWeight="600" fill="#FFFFFF">
-                Registrations
-              </text>
-            </g>
-            <g id="vi-card2" opacity="0">
-              <polygon className="shape" style={{ fill: 'var(--deep)' }} />
-              <text className="cname" textAnchor="middle" fontFamily="var(--font-sans), system-ui, sans-serif" fontWeight="600" fill="#FFFFFF">
-                Compliances
-              </text>
-              <g clipPath="url(#vi-vClip)">
-                <text id="vi-vee" textAnchor="middle" fontFamily="var(--font-sans), system-ui, sans-serif" fontWeight="700" fill="#FFFFFF">
-                  V
-                </text>
-              </g>
-            </g>
+          <g id="vi-mark">
+            {MARK_BARS.map((b, i) => (
+              <path key={b.d} id={`vi-bar${i}`} d={b.d} fill={MARK_ORANGE} opacity="0" />
+            ))}
+            <path d={MARK_WING} fill={MARK_NAVY} clipPath="url(#vi-wingClip)" />
+            <path d={MARK_TICK} fill={MARK_ORANGE} clipPath="url(#vi-tickClip)" />
           </g>
-          <g id="vi-word" clipPath="url(#vi-wordClip)">
-            <text id="vi-wordText" fontFamily="var(--font-sans), system-ui, sans-serif" fontSize="100" letterSpacing="-2">
-              <tspan fontWeight="700" style={{ fill: 'var(--ink)' }}>
-                VCFO
-              </tspan>
-              <tspan fontWeight="400" style={{ fill: 'var(--deep)' }}>
-                {' Suite'}
-              </tspan>
-            </text>
-          </g>
-          <g id="vi-byline" opacity="0">
-            <text id="vi-byText" fontFamily="var(--font-sans), system-ui, sans-serif" fontSize="18" fontWeight="700" letterSpacing="3.5" style={{ fill: 'var(--ink)' }}>
-              BY
-            </text>
-            <image id="vi-sbc" href="/sbc-logo-light.png" width="72" height="21.2" />
+          {/* The word mark and tagline come from the logo file itself, revealed through clips. */}
+          <image href="/client-portal/vcfo-logo-on-white.webp" width={LOGO_W} height={LOGO_H} clipPath="url(#vi-wordClip)" />
+          <g id="vi-tag" opacity="0">
+            <image href="/client-portal/vcfo-logo-on-white.webp" width={LOGO_W} height={LOGO_H} clipPath="url(#vi-tagClip)" />
           </g>
         </svg>
         <button id="vi-skip" type="button" aria-label="Skip intro">

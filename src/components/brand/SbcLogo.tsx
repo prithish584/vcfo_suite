@@ -31,46 +31,35 @@ type SbcLogoProps = {
   size?: number;
 };
 
-/** Shared VCFO Suite mark — keep in sync with app/icon.svg and public/logo-mark.svg */
+/** The VCFO Suite mark (bars, wing and tick), cut from the logo files in `public/client-portal/`. */
+export const VCFO_MARK_SRC = '/client-portal/vcfo-mark.webp';
+/** The same mark with a white wing, for dark surfaces. */
+export const VCFO_MARK_ON_DARK_SRC = '/client-portal/vcfo-mark-on-dark.webp';
+
+/** The VCFO Suite mark; the copy with a white wing shows when `html.dark` is set. */
 function SbcLogoMark({
   size = 32,
   className,
-  gradientId = 'vcfo-logo-mark-grad',
   decorative = true,
 }: {
   size?: number;
   className?: string;
-  gradientId?: string;
   decorative?: boolean;
 }) {
+  const img = (src: string, cls: string) => (
+    // eslint-disable-next-line @next/next/no-img-element -- a small static brand mark
+    <img src={src} alt="" width={size} height={size} className={cls} style={{ width: size, height: size }} decoding="async" draggable={false} />
+  );
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 32 32"
-      fill="none"
-      width={size}
-      height={size}
-      className={cn('shrink-0', className)}
+    <span
+      className={cn('inline-flex shrink-0', className)}
       role={decorative ? undefined : 'img'}
       aria-hidden={decorative ? true : undefined}
       aria-label={decorative ? undefined : 'VCFO Suite'}
     >
-      <defs>
-        {/* var() is invalid in SVG presentation attributes — stop colors go through style */}
-        <linearGradient id={gradientId} x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
-          <stop style={{ stopColor: 'oklch(var(--gold))' }} />
-          <stop offset="1" style={{ stopColor: 'oklch(var(--gold-deep))' }} />
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="6" fill={`url(#${gradientId})`} />
-      <path d="M10 9v14" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" opacity="0.3" />
-      <circle cx="10" cy="9.5" r="2.6" fill="#fff" />
-      <circle cx="10" cy="16" r="2.6" fill="#fff" fillOpacity="0.8" />
-      <circle cx="10" cy="22.5" r="2.6" fill="#fff" fillOpacity="0.4" />
-      <path d="M15 9.5h9" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" />
-      <path d="M15 16h6.5" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeOpacity="0.8" />
-      <path d="M15 22.5h4" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeOpacity="0.4" />
-    </svg>
+      {img(VCFO_MARK_SRC, 'block object-contain dark:hidden')}
+      {img(VCFO_MARK_ON_DARK_SRC, 'hidden object-contain dark:block')}
+    </span>
   );
 }
 
@@ -161,8 +150,6 @@ export function SbcLogo({
   markClassName,
   size = 32,
 }: SbcLogoProps) {
-  const gradientId = `vcfo-logo-mark-grad-${variant}-${tone}-${size}`;
-
   if (variant === 'lockup') {
     return (
       <SbcThemeLockup
@@ -221,12 +208,7 @@ export function SbcLogo({
 
   if (variant === 'mark') {
     return (
-      <SbcLogoMark
-        size={size}
-        className={className}
-        gradientId={gradientId}
-        decorative={decorative}
-      />
+      <SbcLogoMark size={size} className={className} decorative={decorative} />
     );
   }
 
@@ -234,7 +216,7 @@ export function SbcLogo({
 
   return (
     <div className={cn('flex items-center gap-2.5', className)} role="img" aria-label="VCFO Suite">
-      <SbcLogoMark size={markSize} className={markClassName} gradientId={`${gradientId}-m`} decorative />
+      <SbcLogoMark size={markSize} className={markClassName} decorative />
       <span
         className={cn(
           'font-medium tracking-tight leading-none',

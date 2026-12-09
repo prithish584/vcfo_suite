@@ -4,19 +4,10 @@
  * finished lockup lines up with the nav logo image it glides into.
  */
 
-/** The VCFO Suite mark, traced from public/landing/vcfo-logo-on-white.webp. */
-const BARS = [
-  { d: "M429,158 L334,224 L334,326 L378,381 L429,344Z", base: 381 },
-  { d: "M544,79 L449,144 L449,333 L544,272Z", base: 333 },
-  { d: "M664,1 L565,65 L565,260 L664,199Z", base: 260 },
-];
-const WING = "M286,598 L370,395 C292,275 142,209 1,226 C104,344 193,473 286,598Z";
-const TICK = "M774,150 L378,403 L371,397 L288,599 L297,612 L300,613Z";
-/** The tick runs from its foot (293, 606) up to its tip (774, 150): 663 units at -43.5 degrees. */
-const TICK_FOOT = "293 606";
-const TICK_ANGLE = -43.5;
-/** Where the mark sits inside the logo, and how much bigger it starts in the middle of the stage. */
-const MARK_CX = 388, MARK_CY = 307, LOGO_CX = 1000, MARK_START = 1.25;
+import { MARK_BARS as BARS, MARK_CX, MARK_CY, MARK_TICK as TICK, MARK_WING as WING, TAG_BOX, TICK_ANGLE, TICK_FOOT, WORD_BOX } from "@/components/brand/vcfo-mark-shapes";
+
+/** How much bigger the mark starts in the middle of the stage, and the logo's centre it starts on. */
+const LOGO_CX = 1000, MARK_START = 1.25;
 
 /**
  * The opening beat of the landing: the three bars rise, the navy wing sweeps in, the orange tick
@@ -34,9 +25,9 @@ export function playIntro(opts: { root: HTMLElement; hero: HTMLElement; navImg: 
   wrap.innerHTML =
     '<svg id="rv-svg" viewBox="-60 -100 2120 815" xmlns="' + NS + '">' +
     '<defs><clipPath id="rv-wingClip"><rect id="rv-wingClipRect" x="-10" y="200" width="0" height="420"/></clipPath>' +
-    '<clipPath id="rv-tickClip"><rect id="rv-tickClipRect" x="-20" y="-130" width="0" height="170" transform="translate(' + TICK_FOOT + ") rotate(" + TICK_ANGLE + ')"/></clipPath>' +
-    '<clipPath id="rv-wordClip"><rect id="rv-wordClipRect" x="730" y="200" width="0" height="215"/></clipPath>' +
-    '<clipPath id="rv-tagClip"><rect x="680" y="435" width="1320" height="70"/></clipPath></defs>' +
+    '<clipPath id="rv-tickClip"><rect id="rv-tickClipRect" x="-20" y="-130" width="0" height="170" transform="translate(' + TICK_FOOT.x + " " + TICK_FOOT.y + ") rotate(" + TICK_ANGLE + ')"/></clipPath>' +
+    '<clipPath id="rv-wordClip"><rect id="rv-wordClipRect" x="' + WORD_BOX.x + '" y="' + WORD_BOX.y + '" width="0" height="' + WORD_BOX.h + '"/></clipPath>' +
+    '<clipPath id="rv-tagClip"><rect x="' + TAG_BOX.x + '" y="' + TAG_BOX.y + '" width="' + TAG_BOX.w + '" height="' + TAG_BOX.h + '"/></clipPath></defs>' +
     '<g id="rv-lockup"><rect width="2000" height="615" fill="none"/><g id="rv-mark">' +
     BARS.map((b, i) => '<path id="rv-bar' + i + '" class="or" opacity="0" d="' + b.d + '"/>').join("") +
     '<path class="nv" clip-path="url(#rv-wingClip)" d="' + WING + '"/>' +
@@ -96,7 +87,7 @@ export function playIntro(opts: { root: HTMLElement; hero: HTMLElement; navImg: 
     });
     wingClipRect.setAttribute("width", (390 * easeInOut(seg(t, 1.4, 2.1))).toFixed(2));
     tickClipRect.setAttribute("width", (700 * easeOut(seg(t, 1.9, 2.5))).toFixed(2));
-    wordClipRect.setAttribute("width", (1280 * easeInOut(seg(t, 3.3, 4.2))).toFixed(2));
+    wordClipRect.setAttribute("width", (WORD_BOX.w * easeInOut(seg(t, 3.3, 4.2))).toFixed(2));
     const bp = easeOut(seg(t, 4.0, 4.6));
     tag.setAttribute("opacity", bp.toFixed(3));
     tag.setAttribute("transform", `translate(0 ${((1 - bp) * 16).toFixed(2)})`);
