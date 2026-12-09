@@ -329,7 +329,7 @@ export function SharedMisView({ shared, token }: { shared: SharedMisProps; token
           <SbcLogo variant="lockup" surface="light" size={34} decorative={false} />
           <span className="h-9 w-px" style={{ background: C.line }} aria-hidden />
           {/* eslint-disable-next-line @next/next/no-img-element -- a static brand lockup, as the PDF shows it */}
-          <img src="/client-portal/vcfo-logo-on-white.webp" alt="VCFO Suite" className="h-7 w-auto" />
+          <img src="/client-portal/vcfo-logo-on-white.webp" alt="VCFO Suite" className="h-9 w-auto" />
           <div className="ml-3">
             <h1 className="text-[24px] font-bold leading-tight" style={{ color: C.navy }}>
               Monthly MIS Dashboard

@@ -101,9 +101,9 @@ export function MisHeader({ orgName, month, ytd, children }: { orgName: string; 
           <SbcLogo variant="lockup" size={28} decorative={false} />
           <span className="h-7 w-px bg-line" aria-hidden />
           {/* eslint-disable-next-line @next/next/no-img-element -- a static brand lockup, as the sidebar shows it */}
-          <img src="/client-portal/vcfo-logo-on-white.webp" alt="VCFO Suite" className="h-6 w-auto dark:hidden" />
+          <img src="/client-portal/vcfo-logo-on-white.webp" alt="VCFO Suite" className="h-8 w-auto dark:hidden" />
           {/* eslint-disable-next-line @next/next/no-img-element -- the same lockup for the dark theme */}
-          <img src="/client-portal/vcfo-logo-on-black.webp" alt="VCFO Suite" className="hidden h-6 w-auto dark:block" />
+          <img src="/client-portal/vcfo-logo-on-black.webp" alt="VCFO Suite" className="hidden h-8 w-auto dark:block" />
         </div>
         <div className="min-w-0">
           <h1 className="text-[18px] font-semibold leading-tight text-ink">Monthly MIS Dashboard</h1>

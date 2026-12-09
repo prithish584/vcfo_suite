@@ -139,7 +139,7 @@ export function CompareSection({ onDemo }: { onDemo: () => void }) {
                 <td className="cmp-corner" />
                 <th scope="col" className="cmp-vh">
                   {/* eslint-disable-next-line @next/next/no-img-element -- a fixed logo at its own size, as on the old landing */}
-                  <img src="/landing/vcfo-logo-on-black.webp" alt={COMPARE_COLS[0]} width="1104" height="240" />
+                  <img src="/landing/vcfo-logo-on-black.webp" alt={COMPARE_COLS[0]} width="2000" height="615" />
                 </th>
                 <th scope="col" className="cmp-oh c-tool">
                   {COMPARE_COLS[1]}

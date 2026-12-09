@@ -621,7 +621,7 @@ function LogoLink({ rail }: { rail?: boolean }) {
     >
       {rail ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src="/client-portal/vcfo-mark.webp" alt="VCFO Suite" />
+        <img src="/client-portal/vcfo-mark-on-dark.webp" alt="VCFO Suite" />
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
         <img src="/client-portal/vcfo-logo-on-black.webp" alt="VCFO Suite by SBC" height={34} />

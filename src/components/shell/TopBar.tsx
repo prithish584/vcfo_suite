@@ -120,7 +120,9 @@ export function TopBar() {
       </button>
       <Link href={homeHref} aria-label="VCFO Suite home" className="flex-none sm:hidden">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/client-portal/vcfo-mark.webp" alt="VCFO Suite" className="block h-[26px] w-auto" />
+        <img src="/client-portal/vcfo-mark.webp" alt="VCFO Suite" className="block h-[26px] w-auto dark:hidden" />
+        {/* eslint-disable-next-line @next/next/no-img-element -- the same mark with a white wing for the dark theme */}
+        <img src="/client-portal/vcfo-mark-on-dark.webp" alt="VCFO Suite" className="hidden h-[26px] w-auto dark:block" />
       </Link>
 
       {/* F-318: the 26 px SBC logo with a 1 px line and 12 px gap after it; dark mode takes the

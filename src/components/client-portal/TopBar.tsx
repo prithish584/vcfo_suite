@@ -49,7 +49,9 @@ export function PortalTopBar({ onSearch, hasAnnouncements }: { onSearch: () => v
           </button>
           {/* the VCFO mark next to the hamburger on phones (shell.js mobileLogo) */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="vp-mlogo" src="/client-portal/vcfo-mark.webp" alt="VCFO Suite" />
+          <img className="vp-mlogo vp-mlogo-l" src="/client-portal/vcfo-mark.webp" alt="VCFO Suite" />
+          {/* eslint-disable-next-line @next/next/no-img-element -- the same mark with a white wing for the dark top bar */}
+          <img className="vp-mlogo vp-mlogo-d" src="/client-portal/vcfo-mark-on-dark.webp" alt="VCFO Suite" />
         </span>
         <a
           href={portalHref('home')}
