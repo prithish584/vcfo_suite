@@ -95,8 +95,8 @@ describe('links', () => {
     const k = newPublicKey();
     expect(isPublicKeyShape(k)).toBe(true);
     // Phase 8: the key link is retired; every partner signs in at the plain address.
-    expect(publicPageUrl('https://app.sbctrack.in/', { publicKey: 'abcdefghijkl', requireKey: true }, 'yash')).toBe('https://app.sbctrack.in/receivables');
-    expect(publicPageUrl('https://app.sbctrack.in', { publicKey: 'abcdefghijkl', requireKey: false })).toBe('https://app.sbctrack.in/receivables');
+    expect(publicPageUrl('https://vcfosuite.com/', { publicKey: 'abcdefghijkl', requireKey: true }, 'yash')).toBe('https://vcfosuite.com/receivables');
+    expect(publicPageUrl('https://vcfosuite.com', { publicKey: 'abcdefghijkl', requireKey: false })).toBe('https://vcfosuite.com/receivables');
   });
 
   it('makes free partner slugs', () => {

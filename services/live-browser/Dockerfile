@@ -4,7 +4,7 @@
 # extensions/vcfo-assist/src and the Suite contract from src/lib/live-browser/contract.ts:
 #
 #   docker build -f services/live-browser/Dockerfile -t vcfo-suite-live-browser .
-#   docker run -p 8091:8091 -e LIVE_BROWSER_SHARED_SECRET=… -e SUITE_URL=https://app.sbctrack.in vcfo-suite-live-browser
+#   docker run -p 8091:8091 -e LIVE_BROWSER_SHARED_SECRET=… -e SUITE_URL=https://vcfosuite.com vcfo-suite-live-browser
 #
 # The Playwright image carries Node and the Chromium build that matches playwright 1.62.1.
 

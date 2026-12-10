@@ -39,7 +39,7 @@ None of this is set up yet. The steps below are what must be true **before the f
   base64 DER. `wxt.config.ts` reads it from `VCFO_ASSIST_MANIFEST_KEY` at release time only, and
   no key is committed (`src/manifest.test.ts` fails if key material appears in the config).
 - The **update URL** in the manifest comes from `VCFO_ASSIST_UPDATE_URL` at release time. The
-  committed default, `https://app.sbctrack.in/extensions/vcfo-assist/updates.xml`, is a
+  committed default, `https://vcfosuite.com/extensions/vcfo-assist/updates.xml`, is a
   **placeholder**: no such file is served yet. The host that serves `updates.xml` and the `.crx`
   must be the firm's own (an S3 bucket behind HTTPS, for example), with write access limited to the
   release role. `src/manifest.test.ts` fails if the update URL is not HTTPS or points at Google's

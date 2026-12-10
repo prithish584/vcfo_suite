@@ -335,7 +335,7 @@ resource "aws_apprunner_service" "app" {
   depends_on = [aws_iam_role_policy.app, aws_iam_role_policy.app_console_soc_read, aws_iam_role_policy_attachment.apprunner_access_ecr]
 }
 
-# Custom domain (e.g. app.sbctrack.in). Apply once to get the DNS records
+# Custom domain (e.g. vcfosuite.com). Apply once to get the DNS records
 # (output custom_domain_dns), add them at the registrar, wait for ACTIVE,
 # then set site_url = "https://<app_domain>" and apply again.
 resource "aws_apprunner_custom_domain_association" "app" {

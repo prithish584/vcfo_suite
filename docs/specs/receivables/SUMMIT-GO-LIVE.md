@@ -1,4 +1,4 @@
-# Receivables: putting Summit Consulting live on app.sbctrack.in
+# Receivables: putting Summit Consulting live on vcfosuite.com
 
 Written 13 Nov 2026 for whoever holds the AWS login (a person or a local Claude Code session with
 the AWS CLI). The cloud session that built this could not reach the production database, which is
@@ -68,9 +68,9 @@ depends on the new table and the new rule.
    ```
 
    It prints a temporary password for each new login once, at the end. Give each person theirs
-   privately. They sign in at `https://app.sbctrack.in/login` and change it under Account
+   privately. They sign in at `https://vcfosuite.com/login` and change it under Account
    settings. There is no email reset for staff yet.
-7. **Check**: sign in as each person and open `https://app.sbctrack.in/receivables/manager`. The
+7. **Check**: sign in as each person and open `https://vcfosuite.com/receivables/manager`. The
    Sheet tab should show 43 invoices in October and November blocks.
 
 ## What the two of them should do first

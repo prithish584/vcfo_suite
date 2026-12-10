@@ -123,7 +123,7 @@ approval in the Email log, and the team gets a WhatsApp.
   `openssl rand -hex 32`, so it is not in Terraform state). App Runner reads it as `CRON_SECRET`.
 - Made with the AWS CLI because they hold the same value: connection `vcfo-receivables-cron`
   (API key header `x-cron-secret`), API destination `vcfo-receivables-cron`
-  (POST https://app.sbctrack.in/api/cron/receivables, 1 call a second at most), IAM role
+  (POST https://vcfosuite.com/api/cron/receivables, 1 call a second at most), IAM role
   `vcfo-receivables-cron` (only `events:InvokeApiDestination` on that destination), rule
   `vcfo-receivables-cron` with `cron(35 * * * ? *)` (UTC, so :05 IST).
 - To rotate the secret: put a new value in `vcfo-suite/CRON_SECRET`, redeploy App Runner, then

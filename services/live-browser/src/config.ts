@@ -4,7 +4,7 @@
  *
  *   PORT                        HTTP and WebSocket port (default 8091)
  *   LIVE_BROWSER_SHARED_SECRET  HMAC key shared with Suite (required; Secrets Manager on AWS)
- *   SUITE_URL                   Suite's base URL for callbacks, for example https://app.sbctrack.in (required)
+ *   SUITE_URL                   Suite's base URL for callbacks, for example https://vcfosuite.com (required)
  *   LIVE_BROWSER_POOL_MAX       most sessions at once on this node (default 4)
  *   LIVE_BROWSER_WARM           Chromium processes kept warm for a fast start (default 1; 0 turns it off)
  *   LIVE_BROWSER_WARM_IDLE_SECONDS  a warm browser nobody takes is closed after this (default 120)
@@ -85,6 +85,6 @@ export function readConfig(env: Env = process.env): BrokerConfig {
 export function configProblems(c: BrokerConfig): string[] {
   const out: string[] = [];
   if (c.secret.length < 32) out.push('LIVE_BROWSER_SHARED_SECRET must be set (at least 32 characters)');
-  if (!/^https?:\/\//.test(c.suiteUrl)) out.push('SUITE_URL must be set, for example https://app.sbctrack.in');
+  if (!/^https?:\/\//.test(c.suiteUrl)) out.push('SUITE_URL must be set, for example https://vcfosuite.com');
   return out;
 }

@@ -11,7 +11,7 @@
 import type { AttestationStatus, ResolveContext, RunCreate, RunUpdate, SuitePort } from '../engine/ports';
 import type { Catalog, CatalogNode, CatalogPack, CatalogSubAgent, EngagementSummary, PatchProposal, ProfileResult, ResolvePayload, ResolveResponse, SignedRecipe } from '../shared/types';
 
-export const DEFAULT_SUITE_ORIGINS: readonly string[] = ['http://localhost:3000', 'https://app.sbctrack.in'];
+export const DEFAULT_SUITE_ORIGINS: readonly string[] = ['http://localhost:3000', 'https://vcfosuite.com'];
 
 const enc = encodeURIComponent;
 

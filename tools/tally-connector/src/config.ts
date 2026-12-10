@@ -10,7 +10,7 @@ export interface Config {
   pairedAt?: string;
 }
 
-export const DEFAULT_URL = 'https://app.sbctrack.in';
+export const DEFAULT_URL = 'https://vcfosuite.com';
 export const DEFAULT_TALLY_PORT = 9000;
 
 /** %APPDATA%\VCFO Tally Connector on Windows, ~/.config/vcfo-tally-connector elsewhere (dev). */

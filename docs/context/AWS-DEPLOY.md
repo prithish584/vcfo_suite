@@ -98,7 +98,7 @@ There is no connection string in production. The app gets `DB_SECRET_ARN`, `DB_H
 - [ ] Build → push to ECR
 - [ ] Create **App Runner** service from that image (or Lightsail)
 - [ ] Attach instance role with S3 (+ Secrets read) — prefer role over long-lived access keys
-- [x] Map custom domain — `app.sbctrack.in` via `var.app_domain` (GoDaddy CNAME; apex not possible without ALIAS)
+- [x] Map custom domain — `vcfosuite.com` (main domain since 1 Dec 2026; its App Runner association was added by hand, outside Terraform)
 
 ### 3.5 Secrets
 
@@ -198,7 +198,7 @@ Until then, console provisioning is acceptable for one pilot environment.
 
 ## 7. Domain + HTTPS
 
-- [x] App Runner custom domain `app.sbctrack.in` (Terraform `aws_apprunner_custom_domain_association`, ACM cert auto-issued)
+- [x] App Runner custom domain `vcfosuite.com` (association added by hand on App Runner, outside Terraform; ACM cert auto-issued)
 - [ ] `AUTH_URL` and `NEXT_PUBLIC_SITE_URL` must match the browser URL exactly (scheme + host)
 - [ ] After domain change, re-login (cookies / Auth.js)
 
