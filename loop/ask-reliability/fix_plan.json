@@ -98,7 +98,7 @@
       "title": "Docs: stale notes, STATE.md, Inngest go-live steps",
       "done_means": "ask-agent.md, CLAUDE.md users.invite line, STATE.md updated",
       "test": "n/a",
-      "passes": false
+      "passes": true
     }
   ]
 }
