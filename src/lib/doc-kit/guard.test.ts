@@ -45,16 +45,9 @@ export const READER_ALLOWLIST = [
  * the file onto the kit (this test fails if an entry is stale, so the list can only shrink).
  */
 export const NOT_YET_MIGRATED = [
-  'src/lib/ask/pdf-brief-document.tsx',
-  'src/lib/ask/pdf-brief.ts',
-  'src/lib/ask/pdf-status-brief-document.tsx',
-  'src/lib/budget/pdf.tsx',
-  'src/lib/budget/xlsx.ts',
   'src/lib/exports/table-xlsx.ts',
   'src/lib/receivables/statement-xlsx.ts',
   'src/lib/receivables/xlsx.ts',
-  'src/lib/reports/partner-report-document.tsx',
-  'src/lib/reports/render-partner-report.ts',
   'src/lib/statutory-calendar/template.ts',
 ] as const;
 

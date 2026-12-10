@@ -18,6 +18,7 @@ import { PageTransition } from "@/components/shell/PageTransition";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { DashSection } from "@/components/dash/DashSection";
 import { SEO } from "@/components/SEO";
+import { PrintDocFooter, PrintDocHeader } from "@/components/print/PrintDocFrame";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -371,15 +372,13 @@ export default function McaLookupView() {
 
       {d && (
         <div className="space-y-4">
-          {/* The printed copy carries its own heading, because the shell's does not print. */}
-          <div className="hidden print:mb-4 print:block">
-            <h2 className="text-[16px] font-semibold text-ink">Director / designated partner details</h2>
-            <p className="text-[12px] text-ink-muted">
-              DIN/DPIN {d.din}
-              {d.name ? ` · ${d.name}` : ""} · {SOURCE_LABEL[result.source]} · read{" "}
-              {new Date(result.fetchedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
-            </p>
-          </div>
+          {/* The printed copy carries its own heading and footer, because the shell's do not print. */}
+          <PrintDocHeader
+            title="Director / designated partner details"
+            subtitle={`DIN/DPIN ${d.din}${d.name ? ` · ${d.name}` : ""} · ${SOURCE_LABEL[result.source]} · read ${new Date(result.fetchedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}`}
+            on={result.fetchedAt}
+          />
+          <PrintDocFooter />
 
           <ResultsRow data={d} />
 

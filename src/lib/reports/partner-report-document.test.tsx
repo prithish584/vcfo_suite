@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { renderToBuffer } from '@react-pdf/renderer';
 import { PartnerReportDocument } from './partner-report-document';
+import { renderDocPdf } from '@/lib/doc-kit/pdf';
 import type { PartnerReportData } from './partner-report';
 
-/** The partner report PDF renders to a real PDF file from the report data. */
+/** The partner report PDF renders to a real PDF file from the report data, on the SBC kit. */
 const data: PartnerReportData = {
   monthKey: '2026-10',
   monthLabel: 'October 2026',
@@ -22,8 +22,13 @@ const data: PartnerReportData = {
 
 describe('PartnerReportDocument', () => {
   it('renders a PDF', async () => {
-    const pdf = await renderToBuffer(<PartnerReportDocument data={data} firmName="SBC" logo={null} preparedOn="29 Oct" />);
+    const pdf = await renderDocPdf(<PartnerReportDocument data={data} firmName="SBC" preparedOn="29-Oct-2026" />);
     expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
     expect(pdf.length).toBeGreaterThan(1000);
+  }, 20_000);
+
+  it('renders when there is no manager and no risk', async () => {
+    const pdf = await renderDocPdf(<PartnerReportDocument data={{ ...data, managers: [], risks: [] }} firmName="SBC" preparedOn="29-Oct-2026" />);
+    expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
   }, 20_000);
 });

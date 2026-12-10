@@ -2,6 +2,7 @@ import type { AnswerEnvelope } from '@/data/ask/schema';
 import { isAiAnswer } from '@/lib/ask/ai-review';
 import { AiNotice } from '@/components/ask/AiNotice';
 import { BlockRenderer } from '@/components/ask/visuals/blocks/BlockRenderer';
+import { PrintDocFooter, PrintDocHeader } from '@/components/print/PrintDocFrame';
 import { PrintNow } from '@/views/receivables/manager/PrintNow';
 
 const dateOf = (when: Date) =>
@@ -17,6 +18,7 @@ export function AskAnswerPage({ answer, question, createdAt }: { answer: AnswerE
   return (
     <main className="ask-print-page min-h-screen bg-surface text-ink print:bg-white">
       <div className="mx-auto grid max-w-[860px] gap-4 px-4 py-6 print:max-w-none print:p-0">
+        <PrintDocHeader title="Ask VCFO answer" on={createdAt} />
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3">
           <div className="grid gap-0.5">
             <p className="text-[12px] font-medium text-ink-muted">Ask VCFO · {dateOf(createdAt)}</p>
@@ -47,6 +49,7 @@ export function AskAnswerPage({ answer, question, createdAt }: { answer: AnswerE
           </section>
         )}
       </div>
+      <PrintDocFooter />
     </main>
   );
 }
