@@ -59,6 +59,9 @@ export async function runFillCase(fill: FillCase, provider: LlmProvider, model: 
     // A value that failed its format check is a question on the card, not a value on offer.
     if (row.action !== 'checklist.setResponse' || row.newValue === '' || row.checks.some((c) => c.rule === 'format' && !c.ok)) continue;
     const target = row.target as { stepId: string; fieldId: string };
+    // Client Details (pre-1) also keeps up to four proposed directors in name slots, mirrored from the
+    // Proposed Directors cards (pre-15). Those mirror rows are not what the cases list, so they are not counted.
+    if (target.stepId === 'pre-1' && /^(directorCount|director\d(First|Middle|Last)Name|director\dGender)$/.test(target.fieldId)) continue;
     const field = `${target.stepId}/${target.fieldId}`;
     const value = String(row.newValue);
     const index = left.findIndex(([f, v]) => f === field && same(v, value));

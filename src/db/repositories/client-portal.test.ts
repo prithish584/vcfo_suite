@@ -13,6 +13,7 @@ function chain(): unknown {
   const c: Record<string, unknown> = {
     from: () => c,
     where: () => c,
+    orderBy: () => c,
     limit: () => c,
     then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => Promise.resolve(results.shift() ?? []).then(res, rej),
   };
@@ -52,8 +53,8 @@ beforeEach(() => {
 
 describe('getClientPortalShell', () => {
   it('a client gets the own engagement and ignores a named one', async () => {
-    // Requests count, prefs row, staff phones, me.
-    results = [[{ n: 0 }], [], [{ id: 'pm-1', avatarKey: 'k/photo.png' }], [{ name: 'Asha' }]];
+    // Requests count, prefs row, firm admins, staff phones, me.
+    results = [[{ n: 0 }], [], [], [{ id: 'pm-1', avatarKey: 'k/photo.png' }], [{ name: 'Asha' }]];
     const shell = await getClientPortalShell(ctx('client'), 'other-slug');
     expect(assertEngagementAccess).toHaveBeenCalledWith(expect.anything(), 'own-slug');
     expect(shell?.viewer).toBe('client');
@@ -74,7 +75,8 @@ describe('getClientPortalShell', () => {
   });
 
   it('staff with access get the staff shell without the client inbox, prefs or photos', async () => {
-    results = [[{ n: 2 }], [{ id: 'pm-1', avatarKey: 'k/photo.png' }], [{ name: 'Anita' }]];
+    // Requests count, firm admins, staff phones, me.
+    results = [[{ n: 2 }], [], [{ id: 'pm-1', avatarKey: 'k/photo.png' }], [{ name: 'Anita' }]];
     const shell = await getClientPortalShell(ctx('manager'), 'own-slug');
     expect(getMyEngagement).not.toHaveBeenCalled();
     expect(getNotificationInboxHead).not.toHaveBeenCalled();

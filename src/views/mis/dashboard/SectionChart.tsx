@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { CHART_DATA, DashDonutChart, DashProfitLine } from '@/components/charts';
 import type { ViewChart } from '@/lib/mis/section-views';
-import { BAND_ORDER, bandHex, bandRuleText, type BandRule } from '@/lib/mis/bands';
+import { BAND_ORDER, BAND_TEXT, bandHex, bandRuleText, type BandRule } from '@/lib/mis/bands';
 import type { ChartItem } from '@/lib/mis/sections';
 import { CHART_KIND_LABELS, visibleViewOptions, type MisChartKind, type MisSectionKey, type MisViews } from '@/lib/mis/views';
 import { INPUT } from '../ui';
@@ -34,11 +34,12 @@ const share1 = (_value: number, share: number) => `${(share * 100).toFixed(1)}%`
 /** `bare` (the branded trial look, demo books): the donut's centre shows the amount only, without its caption. */
 export function SectionChart({ chart, bands, large = false, compact = false, money = exact, bare = false }: { chart: ViewChart; bands?: BandRule; large?: boolean; compact?: boolean; money?: (n: number) => string; bare?: boolean }) {
   const drawn = <SectionChartBody chart={chart} bands={bands} large={large} compact={compact} money={money} bare={bare} />;
-  if (!bands || chart.kind === 'line' || chart.kind === 'pair') return drawn;
+  // The band key sits under bars only: donuts carry no band colours (owner, 10 Dec 2026).
+  if (!bands || chart.kind !== 'bar') return drawn;
   return (
     <div className="flex flex-col gap-2">
       {drawn}
-      <BandKey bands={bands} dashed={chart.kind === 'bar' && chart.format === 'pct' && bands.average > 0} />
+      <BandKey bands={bands} dashed={chart.format === 'pct' && bands.average > 0} />
     </div>
   );
 }
@@ -77,8 +78,11 @@ function SectionChartBody({ chart, bands, large, compact, money, bare }: { chart
     // The ring carries a label only on slices of 5% or more (owner, 3 Dec 2026); the legend keeps
     // every item with its exact share (or margin), to one decimal as on the ring.
     const margins = chart.format === 'pct';
-    // A donut of client counts (a banded EBITDA or margin view drawn as a donut) shows whole numbers.
-    const fmt = margins ? (v: number) => pct(v, 2) : chart.format === 'count' ? (v: number) => String(Math.round(v)) : money;
+    // A donut of counts (a Profitability % view drawn as margin ranges) shows whole numbers.
+    const formatOf = (f: 'money' | 'pct' | 'count' | undefined) => (f === 'pct' ? (v: number) => pct(v, 2) : f === 'count' ? (v: number) => String(Math.round(v)) : money);
+    const fmt = formatOf(chart.format);
+    // The centre may be written another way, e.g. the firm's margin in the middle of a donut of margin ranges.
+    const centreFmt = formatOf(chart.centreFormat ?? chart.format);
     return (
       <DashDonutChart
         items={chart.items.map((i, n) => ({
@@ -87,17 +91,18 @@ function SectionChartBody({ chart, bands, large, compact, money, bare }: { chart
           color: itemColour(i, n),
           note: i.note,
           title: i.members?.length ? `${i.label}: ${i.members.join(', ')}` : undefined,
-          textColor: i.band === 'none' ? '#1d2433' : undefined,
+          textColor: i.band ? `#${BAND_TEXT[i.band]}` : undefined,
         }))}
         valueFormatter={fmt}
         hideValues={compact || margins}
         legendValue={margins ? (v) => pct(v, 2) : share1}
-        ringLabel={margins ? (v) => pct(v, 1) : share1}
+        // A donut of margin ranges writes each range's count on the ring; the legend keeps its share.
+        ringLabel={margins ? (v) => pct(v, 1) : chart.format === 'count' ? (v) => String(Math.round(v)) : share1}
         size={large ? 220 : 152}
         centre={
           <span className="flex flex-col items-center px-2 text-center">
             {bare ? null : <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-ink-muted">{chart.centreLabel}</span>}
-            <b className="text-[12px] font-semibold tabular-nums text-ink">{fmt(chart.centre)}</b>
+            <b className="text-[12px] font-semibold tabular-nums text-ink">{centreFmt(chart.centre)}</b>
           </span>
         }
       />
@@ -131,7 +136,7 @@ function SectionChartBody({ chart, bands, large, compact, money, bare }: { chart
               aria-hidden
             />
             {signed ? <i className="pointer-events-none absolute -bottom-1 -top-1 border-l border-ink-muted" style={{ left: `${zero}%` }} aria-hidden /> : null}
-            {average !== null ? <i className="pointer-events-none absolute -bottom-1 -top-1 border-l-[1.5px] border-dashed border-ink-muted/70" style={{ left: `${average}%` }} aria-hidden /> : null}
+            {average !== null ? <i className="pointer-events-none absolute -bottom-1 -top-1 border-l-[1.5px] border-ink-muted/70" style={{ left: `${average}%` }} aria-hidden /> : null}
             <b className={`shrink-0 font-mono text-[12px] font-semibold tabular-nums ${i.value < 0 ? 'text-danger' : 'text-ink'}`}>{fmt(i.value)}</b>
           </span>
         </li>

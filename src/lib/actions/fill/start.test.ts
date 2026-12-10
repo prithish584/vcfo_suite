@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContext } from '@/auth/guards';
 
 /**
- * `fill.start` (item 2.4): preparing makes a card and starts nothing; applying fills from this chat's
- * card for that client when there is one (`startFill`), and otherwise reads the client's folder first
+ * `fill.start` (item 2.4): preparing makes a card and starts nothing. Applying never fills by itself
+ * (PR #103): with this chat's card for that client it points to Fill now, and otherwise it reads the client's folder first
  * (`startFetchThenFill`), because its files are missing.
  */
 
@@ -75,19 +75,18 @@ describe('fill.start', () => {
     expect(startFill).not.toHaveBeenCalled();
   });
 
-  it('fills from the chat\'s card when it holds this client\'s values', async () => {
+  it('points to Fill now on the chat\'s card when it holds this client\'s values, and fills nothing', async () => {
     findOpenFillCardDetails.mockResolvedValue({ id: 'card-1', engagementId: ENG, createdAt: new Date() });
     const out = await action.execute(actx(), input({ mode: 'manual' }));
-    expect(out).toEqual({ ok: true, summary: 'I am filling Bonterra Private Limited (Auto) in the background.' });
-    expect(startFill).toHaveBeenCalledWith(lead, { changesetId: 'card-1', mode: 'manual', conversationId: 'conv-1', everything: true });
+    expect(out).toEqual({
+      ok: true,
+      summary: "The card with Bonterra Private Limited's values is in this chat. Press Fill now on the card to type them into each step; nothing is filled until then.",
+    });
+    expect(startFill).not.toHaveBeenCalled();
     expect(startFetchThenFill).not.toHaveBeenCalled();
   });
 
-  it('says why when the fill is refused or the folder cannot be read', async () => {
-    findOpenFillCardDetails.mockResolvedValue({ id: 'card-1', engagementId: ENG, createdAt: new Date() });
-    startFill.mockRejectedValueOnce(new FillRefused('This card has no checklist values to fill.'));
-    expect(await action.execute(actx(), input())).toEqual({ ok: false, error: 'This card has no checklist values to fill.' });
-    findOpenFillCardDetails.mockResolvedValue(null);
+  it('says why when the folder cannot be read', async () => {
     startFetchThenFill.mockResolvedValueOnce({ line: 'SharePoint is not connected. Nothing was filled.' });
     expect(await action.execute(actx(), input())).toEqual({ ok: false, error: 'SharePoint is not connected. Nothing was filled.' });
   });

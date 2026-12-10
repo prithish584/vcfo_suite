@@ -274,11 +274,39 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
   When the group makes a loss, Good is any profit and Average a loss smaller than the group's.
 - Colours: Good is the banner navy `#0B2A5B`, Average the banner orange `#F58220`, Bad the report red
   `#C0182F`, and rows with no margin of their own (Unallocated, other overheads, the middle group) grey.
-- Client level: Revenue and Cost by Client are donuts of three band slices. EBITDA by Client and
-  Profitability % are bars, best first, with the top 5 and bottom 5 clients and the rest as one grey
-  bar; losses go left of a zero line, and margin bars carry a dashed line at the average. Drawn as a
-  donut, those two views count clients per band (`format: 'count'`). Every table keeps every client,
-  with a band dot before its name.
-- Service line level: one slice or bar per line in its band colour, since there are only a few lines.
+- Client level: EBITDA by Client and Profitability % are bars, best first, with the top 5 and bottom
+  5 clients and the rest as one grey bar; losses go left of a zero line, and margin bars carry a
+  dashed line at the average. Every table keeps every client, with a band dot before its name.
+- Service line level: the EBITDA and Profitability % bars take each line's band colour.
+- Bands colour bars and table dots only. Donuts follow the donut rules below (owner, 10 Dec 2026,
+  after the band donuts were tried on the Summit book), and the band key sits under bars only.
+
+## Donut rules (10 Dec 2026)
+
+- The owner found the band donuts hard to use: Cost by Client showed only "Good · 9 clients" and
+  "Bad · 16 clients", and the Profitability % donuts drew one slice per margin, which do not add up to
+  a whole. The rule now: **a slice is always a share of one whole, and a donut has at most 7 slices.**
+- Amount views (Revenue, Cost and EBITDA by client; Revenue and Cost by service line):
+  `shareSlices` in `section-views.ts` keeps the 6 biggest items by name (`DONUT_NAMED`), biggest
+  first, in the palette, and adds the rest up as one grey "Others (n)" slice whose legend line names
+  them. A single item left over keeps its name, in grey. EBITDA's losses are not slices; they follow
+  the slices and the donut lists them under the ring. Summit's seven service lines show six in colour
+  and the seventh in grey.
+- Percentage views (Client Profitability %, Service line Profitability %): `rangeSlices` groups the
+  clients or lines into fixed 10-point margin ranges (`MARGIN_RANGES` in `bands.ts`: 50% and above,
+  40–50%, 30–40%, 20–30%, 0–20%, Loss). A slice is the number in its range ("40% – 50% · 6
+  clients"), the ring shows the count, the legend the share, and the centre the firm's margin
+  (`centreFormat: 'pct'`). Empty ranges have no slice. A service line with revenue but no cost is
+  "No cost allocated" in grey, not 100%.
+- Range colours (owner chose fixed ranges over Good/Average/Bad): one navy hue from `0B2A5B` (50%+)
+  down to `C9D6EA` (0–20%), and the report red for a loss. They are extra keys of `Band` so the three
+  renderers colour them like a band; they never mark a table row.
+- Colour rule, confirmed by the owner (10 Dec 2026, "keep it as it is"): different colours when the
+  slices are different things (clients, lines); one hue in shades when the slices have an order
+  (margin ranges, darker = better), with red for a loss.
+- A view whose Donut is not its own chart turned round carries it in `SectionModel.donut` (EBITDA's
+  share of the profit, the margin ranges); `withChartKind` draws it when Donut is picked. The Excel
+  MIS sheet and section sheets feed it to their Donut and Pie layers as `uses` / `slices`, so a range
+  donut's slices are labelled with shares there (the counts are in the legend names).
 - The Organisation level has no bands: a cost head has no margin of its own.
 - Without a sales file there is no margin, so the client views keep the old palette.

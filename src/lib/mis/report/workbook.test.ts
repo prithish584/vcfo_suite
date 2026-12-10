@@ -463,20 +463,20 @@ describe('misReportWorkbook', () => {
   });
 
   it('labels only the slices of 5% or more on every client donut, the MIS sheet’s and the Clients sheet’s', async () => {
-    // With bands the client donut has one slice per band (owner, 10 Dec 2026). Client 8 brings in 1%
-    // of revenue at a loss, so it is the only Bad client: its slice has no label on the ring, and its
-    // share stays in the legend.
-    const small: ClientRevenue = { ...withSales, rows: [...withSales.rows, { customer: 'Client 8', revenue: 45000, hours: 10, cost: 200000, margin: -155000 }] };
+    // The client donut is each client's share, biggest first (owner, 10 Dec 2026). Client 8 brings in
+    // about 1% of revenue, so its slice, the last of six, has no label on the ring, and its share stays
+    // in the legend.
+    const small: ClientRevenue = { ...withSales, rows: [...withSales.rows.slice(0, 5), { customer: 'Client 8', revenue: 45000, hours: 10, cost: 200000, margin: -155000 }] };
     const bytes = await misReportWorkbook(snap({ clients: { ...small, revenue: small.rows.reduce((t, r) => t + (r.revenue ?? 0), 0) } }), { views: { org: 'composition', clients: 'revenue', lines: 'revenue' } });
     const files = unzipSync(bytes);
     const donuts = Object.keys(files)
       .filter((f) => /^xl\/charts\/chart\d+\.xml$/.test(f))
       .map((f) => strFromU8(files[f]))
-      .filter((x) => /<c:(doughnut|pie)Chart>/.test(x) && x.includes('<c:v>Bad · 1 client</c:v>') && x.includes('<c:v>45000</c:v>'));
+      .filter((x) => /<c:(doughnut|pie)Chart>/.test(x) && x.includes('<c:v>Client 8</c:v>') && x.includes('<c:v>45000</c:v>'));
     expect(donuts.length).toBeGreaterThanOrEqual(2);
     for (const x of donuts) {
-      expect(x).toContain('<c:dLbl><c:idx val="2"/><c:delete val="1"/></c:dLbl>');
-      expect(x).not.toMatch(/<c:idx val="[01]"\/><c:delete val="1"\/>/);
+      expect(x).toContain('<c:dLbl><c:idx val="5"/><c:delete val="1"/></c:dLbl>');
+      expect(x).not.toMatch(/<c:idx val="[0-4]"\/><c:delete val="1"\/>/);
     }
   });
 
@@ -489,13 +489,13 @@ describe('misReportWorkbook', () => {
       .filter((f) => /^xl\/charts\/chart\d+\.xml$/.test(f))
       .map((f) => strFromU8(files[f]));
     const fillOf = (x: string, idx: number) => new RegExp(`<c:dPt><c:idx val="${idx}"/>(?:<c:invertIfNegative val="0"/>)?<c:bubble3D val="0"/><c:spPr><a:solidFill><a:srgbClr val="([0-9A-F]{6})"/>`).exec(x)?.[1];
-    // Client Revenue's donut (and the bar version every other type of the same view draws): Good navy, Average orange, Bad red.
-    const bandDonuts = charts.filter((x) => /<c:(doughnut|pie)Chart>/.test(x) && x.includes('<c:v>Good · '));
-    expect(bandDonuts.length).toBeGreaterThanOrEqual(2);
-    for (const x of bandDonuts) {
-      expect([0, 1, 2].map((i) => fillOf(x, i))).toEqual(['0B2A5B', 'F58220', 'C0182F']);
-      // A slice's label sits on its slice, so it is white on the band colour.
-      expect(x).toMatch(/<c:dLbl><c:idx val="0"\/>.*?<a:srgbClr val="FFFFFF"\/>/);
+    // Client Revenue's donut has no band colours (owner, 10 Dec 2026): the six biggest clients in the
+    // palette, then the two smallest as one grey "Others (2)" slice.
+    const shareDonuts = charts.filter((x) => /<c:(doughnut|pie)Chart>/.test(x) && x.includes('<c:v>Others (2)</c:v>'));
+    expect(shareDonuts.length).toBeGreaterThanOrEqual(2);
+    for (const x of shareDonuts) {
+      expect(fillOf(x, 0)).not.toBe('0B2A5B');
+      expect(fillOf(x, 6)).toBe('B8BFCC');
     }
     // EBITDA by client: every bar in its client's band colour, the loss-making Client 8 in red.
     const ebitdaBars = charts.filter((x) => x.includes('<c:barChart>') && x.includes('<c:v>Client 8</c:v>') && x.includes('<c:v>Client 1</c:v>') && x.includes('<c:dPt>'));
@@ -543,17 +543,20 @@ describe('misReportWorkbook', () => {
     expect(banded.length).toBe(4);
     for (const cf of banded) expect(cf.rules.find((r) => r.formulae[0].endsWith('="bad"'))?.style?.font?.color?.argb).toBe('FFC0182F');
 
-    // The app draws a banded EBITDA or margin view asked for as a donut as counts of clients per band;
-    // the workbook plots the view's own figures instead, so every type of its chart shows amounts or
-    // margins per client, in band colours, and no count is ever written as money.
+    // Asked for as donuts (owner, 10 Dec 2026), EBITDA by client draws each client's share of the
+    // profit in the palette, and Profitability % the margin ranges in their navy-to-red colours.
     const asDonut = unzipSync(await misReportWorkbook(s, { views: { org: 'composition', clients: 'ebitda', lines: 'pct' }, charts: { clients: 'donut', lines: 'donut' } }));
     const parts = Object.keys(asDonut)
       .filter((f) => /^xl\/charts\/chart\d+\.xml$/.test(f))
       .map((f) => strFromU8(asDonut[f]));
-    expect(parts.some((x) => /<c:v>(Good|Average|Bad) · \d+ clients?<\/c:v>/.test(x) && x.includes('<c:v>Client 1</c:v>'))).toBe(false);
+    expect(parts.some((x) => /<c:v>(Good|Average|Bad) · \d+ clients?<\/c:v>/.test(x))).toBe(false);
     const clientDonuts = parts.filter((x) => x.includes('<c:doughnutChart>') && x.includes('<c:v>Client 1</c:v>'));
     expect(clientDonuts.length).toBeGreaterThan(0);
-    for (const x of clientDonuts) expect(fillOf(x, 0)).toBe('0B2A5B');
+    for (const x of clientDonuts) expect(fillOf(x, 0)).not.toBe('0B2A5B');
+    const rangeDonuts = parts.filter((x) => x.includes('<c:doughnutChart>') && /<c:v>(50% and above|\d+% – \d+%|Loss) · \d+ (clients?|lines?)<\/c:v>/.test(x));
+    expect(rangeDonuts.length).toBeGreaterThan(0);
+    const RANGE = ['0B2A5B', '2F5D9E', '4A78B5', '93ADD3', 'C9D6EA', 'C0182F', 'B8BFCC'];
+    for (const x of rangeDonuts) expect(RANGE).toContain(fillOf(x, 0));
   });
 
   it('has no cell notes anywhere, keeps every input message inside Excel’s limits, and keeps the pickers’ lists', async () => {

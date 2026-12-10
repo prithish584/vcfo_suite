@@ -10,7 +10,7 @@ export default tseslint.config(
   // supabase/functions are Deno (own runtime + type-checking); don't lint them
   // with the browser/Next config.
   // extensions/* and services/* are separate packages (own package.json, tsconfig and tests); don't lint them here.
-  { ignores: ["dist", ".next", "supabase/functions", "extensions", "services", "tools"] },
+  { ignores: ["dist", ".next", "supabase/functions", "extensions", "services", "tools", ".claude"] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx}"],

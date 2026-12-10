@@ -17,8 +17,15 @@
  * Excel report all read the colours from here.
  */
 
-export type Band = 'good' | 'average' | 'bad' | 'none';
-export type RankedBand = Exclude<Band, 'none'>;
+export type RankedBand = 'good' | 'average' | 'bad';
+/**
+ * The fixed margin ranges a Profitability % donut groups clients and service lines by (owner,
+ * 10 Dec 2026, "percentage-wise separation"): 50% and above, then 10-point steps down to 0%, then a
+ * loss. They are a slice's colour key like a band, so the dashboard, the PDF and the Excel colour a
+ * range slice the same way they colour a band; they never mark a table row.
+ */
+export type MarginRange = 'm50' | 'm40' | 'm30' | 'm20' | 'm0' | 'loss';
+export type Band = RankedBand | 'none' | MarginRange;
 
 /** The thresholds for one section this month, as fractions (0.2427 = 24.27%). */
 export type BandRule = {
@@ -39,6 +46,12 @@ export const BAND_LABELS: Record<Band, string> = {
   average: 'Average',
   bad: 'Bad',
   none: 'No margin of its own',
+  m50: '50% and above',
+  m40: '40% – 50%',
+  m30: '30% – 40%',
+  m20: '20% – 30%',
+  m0: '0% – 20%',
+  loss: 'Loss',
 };
 
 /**
@@ -51,6 +64,13 @@ export const BAND_COLOURS: Record<Band, string> = {
   average: 'F58220',
   bad: 'C0182F',
   none: 'B8BFCC',
+  // The margin ranges: one navy hue from dark (the best margins) to light, and the report red for a loss.
+  m50: '0B2A5B',
+  m40: '2F5D9E',
+  m30: '4A78B5',
+  m20: '93ADD3',
+  m0: 'C9D6EA',
+  loss: 'C0182F',
 };
 
 /** The text colour that reads on each band's fill (a ring label inside its slice). */
@@ -59,6 +79,12 @@ export const BAND_TEXT: Record<Band, string> = {
   average: 'FFFFFF',
   bad: 'FFFFFF',
   none: '1D2433',
+  m50: 'FFFFFF',
+  m40: 'FFFFFF',
+  m30: 'FFFFFF',
+  m20: '1D2433',
+  m0: '1D2433',
+  loss: 'FFFFFF',
 };
 
 export const bandHex = (band: Band): string => `#${BAND_COLOURS[band]}`;
@@ -99,4 +125,19 @@ export function bandRuleText(rule: BandRule): string {
 export function bandMembersLine(names: string[], show = 3): string {
   if (names.length <= show) return names.join(', ');
   return `${names.slice(0, show).join(', ')} +${names.length - show} more`;
+}
+
+/** The margin ranges, best first, each with its lowest margin (a fraction). */
+export const MARGIN_RANGES: Array<{ key: MarginRange; min: number }> = [
+  { key: 'm50', min: 0.5 },
+  { key: 'm40', min: 0.4 },
+  { key: 'm30', min: 0.3 },
+  { key: 'm20', min: 0.2 },
+  { key: 'm0', min: 0 },
+  { key: 'loss', min: -Infinity },
+];
+
+/** The range a margin falls in. A margin of exactly 0 is 0% – 20%; anything below 0 is a loss. */
+export function marginRangeOf(margin: number): MarginRange {
+  return MARGIN_RANGES.find((r) => margin >= r.min)!.key;
 }

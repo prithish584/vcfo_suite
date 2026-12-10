@@ -29,7 +29,7 @@ vi.mock('@/db/repositories/ask-runs', () => ({
   lockAskRun: vi.fn(async () => true),
   updateAskRun: vi.fn(async () => undefined),
 }));
-vi.mock('@/db/repositories/ask-messages', () => ({ appendAskMessage: vi.fn(async () => ({ id: 'msg-1' })) }));
+vi.mock('@/db/repositories/ask-messages', () => ({ appendAskMessage: vi.fn(async () => ({ id: 'msg-1' })), listRecentAskMessages: vi.fn(async () => []) }));
 vi.mock('@/db/repositories/ask-changesets', () => ({ getAskChangesetSummary: vi.fn() }));
 vi.mock('@/db/repositories/ask-usage', () => ({ systemRecordAskUsage: vi.fn(async () => undefined) }));
 vi.mock('@/lib/ask/do/run-context', () => ({

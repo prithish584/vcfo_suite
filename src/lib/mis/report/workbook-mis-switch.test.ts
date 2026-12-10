@@ -188,10 +188,11 @@ describe('MIS sheet: switchable charts', () => {
     // The slices are stacked last, on top.
     const firstRound = org.findIndex((l) => /· (Donut|Pie)$/.test(l.name));
     expect(org.slice(firstRound).every((l) => /· (Donut|Pie)$/.test(l.name))).toBe(true);
-    // The client card has a stack for the margin view of its own, whose slices are labelled with each margin.
+    // The client card has a stack for the margin view of its own, whose Donut draws the margin ranges
+    // (owner, 10 Dec 2026), so its slices are labelled with their share, not a margin.
     const pct = layers.find((l) => l.name === 'Client level · Client Profitability % · Donut')!;
-    expect(pct.xml).toContain('<c:showVal val="1"/>');
-    expect(pct.xml).toContain('0.00&quot;%&quot;');
+    expect(pct.xml).toContain('<c:showPercent val="1"/>');
+    expect(pct.xml).not.toContain('<c:showVal val="1"/>');
     expect(layers.some((l) => l.name.startsWith('Client level · EBITDA by Client · '))).toBe(true);
   });
 
@@ -272,9 +273,10 @@ describe('MIS sheet: switchable charts', () => {
     // The client card opens as a donut of client EBITDA, one of which is below zero.
     const client = formulaOf(ws, 'O13');
     expect(client.result).toBe('EBITDA by client (after other overheads) · positive items only');
-    // Per view, whether Donut and Pie leave an item out: EBITDA by client and the margins (third and fourth views) do.
+    // Per view, whether Donut and Pie leave an item out: only EBITDA by client (the third view), whose
+    // losses are listed rather than drawn; the margins' Donut counts every client in a range.
     expect(client.formula).toContain('AND($V$13="Donut",CHOOSE(');
-    expect(client.formula).toMatch(/CHOOSE\(\$[A-Z]+\$1,FALSE,FALSE,TRUE,TRUE\)/);
+    expect(client.formula).toMatch(/CHOOSE\(\$[A-Z]+\$1,FALSE,FALSE,TRUE,FALSE\)/);
   });
 
   it('draws the legend in cells beside Donut and Pie, with margins and both rings’ shares, and Monthly vs YTD’s key on the last row', async () => {
@@ -296,12 +298,12 @@ describe('MIS sheet: switchable charts', () => {
     // On a margin view it shows the margin; on Monthly vs YTD's two rings, both shares.
     expect(org[0].figure.formula).toMatch(/IF\(\$[A-Z]+\$1=2,/);
     expect(org[0].figure.formula).toContain('TEXT(');
-    // The service line card (legend in AI and AK) opens as a margin donut: each row names a line and gives its margin.
-    const lines = legend('AI', 'AK');
-    expect(lines.slice(0, 2).map((l) => [l.name.result, l.figure.result])).toEqual([
-      ['● Talent Acquisition', 0.6],
-      ['● Advisory', 0.55],
-    ]);
+    // The service line card (legend in AI and AK) opens as a donut of margin ranges: each row names a
+    // range with its lines' count and gives its share of the lines.
+    const lines = legend('AI', 'AK').filter((l) => l.name.result);
+    expect(lines[0].name.result).toBe('● 50% and above · 2 lines');
+    expect(lines.every((l) => / · \d+ lines?$/.test(String(l.name.result)))).toBe(true);
+    expect(lines.reduce((t, l) => t + (l.figure.result as number), 0)).toBeCloseTo(1, 6);
     // Monthly vs YTD is on screen in Column: the key names the month and the YTD average in their colours.
     expect(formulaOf(ws, 'C30').result).toBe('■ Nov-26');
     expect(formulaOf(ws, 'C30').formula).toContain('"● Inner ring: Nov-26"');

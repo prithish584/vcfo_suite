@@ -528,17 +528,18 @@ describe('performance bands', () => {
     expect(bandKeyText(rule, true).endsWith(' · The dashed line is the average.')).toBe(true);
   });
 
-  it('gives the band key one line in a section-page block and two in a page-1 column, and none without bands', () => {
-    const m = sectionModel(snap(), 'clients', 'revenue');
+  it('gives the band key one line in a section-page block and two in a page-1 column, and none without bands or under a donut', () => {
+    const m = sectionModel(snap(), 'clients', 'ebitda', 'bar');
     const wide = bandKeyPlan(m, 384, 96)!;
     const narrow = bandKeyPlan(m, 247, 138)!;
     expect(wide.lines).toBe(1);
     expect(narrow.lines).toBe(2);
     expect(narrow.height).toBeGreaterThan(wide.height);
     expect(bandKeyPlan(sectionModel(snap(), 'org', 'composition'), 384, 96)).toBeNull();
-    // A margin bar chart says the dashed line is the average; a donut does not.
+    // A margin bar chart says the dashed line is the average; a donut carries no band colours, so no key (owner, 10 Dec 2026).
     expect(bandKeyPlan(sectionModel(snap(), 'clients', 'pct', 'bar'), 384, 96)!.text).toContain('The dashed line is the average.');
-    expect(bandKeyPlan(sectionModel(snap(), 'clients', 'pct', 'donut'), 384, 96)!.text).not.toContain('dashed');
+    expect(bandKeyPlan(sectionModel(snap(), 'clients', 'pct', 'donut'), 384, 96)).toBeNull();
+    expect(bandKeyPlan(sectionModel(snap(), 'clients', 'revenue'), 384, 96)).toBeNull();
   });
 
   it('draws the dashed average line only on banded margin bars whose scale reaches the average', () => {
@@ -585,15 +586,17 @@ describe('performance bands', () => {
     }
   }, 60_000);
 
-  it('draws a banded EBITDA view in the trial look as a count donut: clients per band, shares in the legend', async () => {
+  it('draws the trial look’s donuts by the donut rules: EBITDA as shares of the profit, Profitability % as margin ranges', async () => {
     const book = crowded();
-    const m = sectionPagePlan(book, 'clients', {}, false).models.find((x) => x.view === 'ebitda')!;
-    expect(m.chart).toMatchObject({ kind: 'donut', format: 'count', centreLabel: 'Clients' });
-    const c = m.chart as Extract<SectionModel['chart'], { kind: 'donut' }>;
-    expect(c.centre).toBe(c.items.reduce((t, i) => t + i.value, 0));
-    expect(c.items.every((i) => i.band && Number.isInteger(i.value))).toBe(true);
-    // The legend shows each band's share of the clients, never an amount.
-    const { slices } = donutPlan(c.items, 96, false);
+    const plan = sectionPagePlan(book, 'clients', {}, false).models;
+    const e = plan.find((x) => x.view === 'ebitda')!.chart as Extract<SectionModel['chart'], { kind: 'donut' }>;
+    expect(e).toMatchObject({ kind: 'donut', centreLabel: 'Clients in profit' });
+    expect(e.items.filter((i) => i.value > 0).length).toBeLessThanOrEqual(7);
+    const r = plan.find((x) => x.view === 'pct')!.chart as Extract<SectionModel['chart'], { kind: 'donut' }>;
+    expect(r).toMatchObject({ kind: 'donut', format: 'count', centreFormat: 'pct' });
+    expect(r.items.every((i) => i.band && Number.isInteger(i.value))).toBe(true);
+    // The legend shows each range's share of the clients, never an amount.
+    const { slices } = donutPlan(r.items, 96, false);
     expect(slices.every((x) => /^\d+\.\d%$/.test(x.figure))).toBe(true);
     const bytes = await misReportPdf(book, { views: { org: 'composition', clients: 'ebitda', lines: 'pct' } });
     expect(pageCount(bytes)).toBe(4);

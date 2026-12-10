@@ -493,7 +493,7 @@ type SheetChart = {
 type SheetLegend = { col: number; firstRow: number; lastRow: number };
 
 /** The slices a view's Donut and Pie draw instead of its own points (the profit walk: how revenue and other income were used). */
-type SheetSlices = Array<{ label: string; value: number; tone: number }>;
+type SheetSlices = Array<{ label: string; value: number; tone: number; band?: Band }>;
 /** The bars a view's Bar and Column draw instead of its own points (the profit walk: each step's own signed amount). */
 type SheetBars = Array<{ label: string; value: number }>;
 
@@ -520,7 +520,7 @@ function sectionSheetChart(
   m: SectionModel,
   src: SectionModel,
   col: number,
-  sw: { typeCell: string; chosen: SwitchType; helperCol: number; legend: SheetLegend; slices?: SheetSlices | null; bars?: SheetBars | null },
+  sw: { typeCell: string; chosen: SwitchType; helperCol: number; legend: SheetLegend; slices?: SheetSlices | null; slicesTitle?: string; bars?: SheetBars | null },
 ): SheetChart | null {
   const c = src.chart;
   const title = chartTitleOf(m);
@@ -567,12 +567,20 @@ function sectionSheetChart(
   const fmtOf = (v: number) => (margin ? MARGIN_FMT : moneyFormat(v));
 
   // The slices Donut and Pie draw: the view's own first series, or the slices given (written here).
-  const own = { labels, values: values[0], colours: legendColours, labelCells: labels.map((_, i) => absRef(3 + i, col)), valueCells: labels.map((_, i) => absRef(3 + i, col + 1)) };
+  const own = {
+    labels,
+    values: values[0],
+    colours: legendColours,
+    fills: pointColors,
+    texts: pointTextColors,
+    labelCells: labels.map((_, i) => absRef(3 + i, col)),
+    valueCells: labels.map((_, i) => absRef(3 + i, col + 1)),
+  };
   let at = sw.helperCol;
   let slices = own;
   if (sw.slices?.length) {
     const given = sw.slices;
-    sh.getCell(2, at).value = 'How revenue and other income were used';
+    sh.getCell(2, at).value = sw.slicesTitle ?? 'How revenue and other income were used';
     sh.getCell(2, at + 1).value = 'Amount';
     given.forEach((x, i) => {
       sh.getCell(3 + i, at).value = x.label;
@@ -581,7 +589,9 @@ function sectionSheetChart(
     slices = {
       labels: given.map((x) => x.label),
       values: given.map((x) => paise(x.value)),
-      colours: given.map((x) => seriesColour(x.tone)),
+      colours: given.map((x) => (x.band ? legendColour(x.band) : seriesColour(x.tone))),
+      fills: given.map((x) => (x.band ? BAND_COLOURS[x.band] : seriesColour(x.tone))),
+      texts: given.map((x) => pointText(x.band)),
       labelCells: given.map((_, i) => absRef(3 + i, at)),
       valueCells: given.map((_, i) => absRef(3 + i, at + 1)),
     };
@@ -638,9 +648,10 @@ function sectionSheetChart(
     numFmt: margin ? MARGIN_FMT : moneyFormat(0),
     labelsFromCells: true,
     negativePoints: barValues.map((vs) => vs.flatMap((v, i) => (v < 0 ? [i] : []))),
-    ...(roundSource ? { roundCategories: slices.labels, roundPointColors: slices.colours } : {}),
+    ...(roundSource ? { roundCategories: slices.labels, roundPointColors: slices.fills, roundPointTextColors: slices.texts } : {}),
     sliceValues: slices.values,
-    valueLabelsOnSlices: margin,
+    // A margin view's own points are labelled with their margins; slices of its own (margin ranges) with their shares.
+    valueLabelsOnSlices: margin && slices === own,
     topDown: true,
   });
 
@@ -716,7 +727,7 @@ function sectionSheetChart(
       const drawn = roundPicked && slices.values[i] > 0;
       const shows = (then: string) => `IF(AND(${roundWhen},ISNUMBER(${v})),IF(${v}>0,${then},""),"")`;
       legendCell(first + i, false, { formula: shows(`"● "&${slices.labelCells[i]}`), result: drawn ? `● ${slices.labels[i]}` : '' }, slices.colours[i], { bold: true });
-      if (margin) legendCell(first + i, true, { formula: shows(v), result: (drawn ? slices.values[i] : '') as never }, REPORT.muted, { fmt: MARGIN_FMT });
+      if (margin && slices === own) legendCell(first + i, true, { formula: shows(v), result: (drawn ? slices.values[i] : '') as never }, REPORT.muted, { fmt: MARGIN_FMT });
       else legendCell(first + i, true, { formula: shows(`${v}/SUMIF(${range},">0")`), result: (drawn ? slices.values[i] / positives : '') as never }, REPORT.muted, { fmt: '0.00%' });
     }
   }
@@ -774,8 +785,12 @@ type CardPlot = {
   colours: string[];
   /** Per point, its performance band on a banded section (undefined elsewhere), which sets its colour. */
   bands: Array<Band | undefined>;
-  /** The profit walk's uses of revenue, which its Donut and Pie draw instead of the walk. */
-  uses: { labels: string[]; values: number[] } | null;
+  /**
+   * What Donut and Pie draw instead of the view's points: the profit walk's uses of revenue, or on the
+   * Client and Service line sections the view's own donut (each item's share, the six biggest and
+   * Others; the margin ranges of a Profitability % view), with each slice's colour key.
+   */
+  uses: { labels: string[]; values: number[]; bands?: Array<Band | undefined> } | null;
   /** The profit walk's own signed step amounts, which its Bar and Column draw; `a` is its running total. */
   steps: number[] | null;
 };
@@ -809,6 +824,9 @@ function cardPlot(s: MisSnapshot, key: MisSectionKey, view: string, m: SectionMo
   const named = (label: string) => USE_NAMES[label] ?? label;
   const uses =
     steps && last ? [...steps.filter((st) => st.kind !== 'total' && st.value < 0).map((st) => ({ label: named(st.label), value: -st.value })), { label: last.label, value: last.value }] : null;
+  // The Client and Service line views: Donut and Pie draw the view's own donut (owner, 10 Dec 2026).
+  const ring = key === 'org' ? null : sectionModel(s, key, view, 'donut').chart;
+  const own = ring?.kind === 'donut' && ring.items.length ? ring.items : null;
   return {
     labels: pts.map((p) => p.label),
     a: pts.map((p) => paise(p.value)),
@@ -817,13 +835,20 @@ function cardPlot(s: MisSnapshot, key: MisSectionKey, view: string, m: SectionMo
     margin: (c.kind === 'bar' || c.kind === 'line') && c.format === 'pct',
     colours: pts.map(pointColour),
     bands: pts.map((p) => p.band),
-    uses: uses ? { labels: uses.map((u) => u.label), values: uses.map((u) => paise(u.value)) } : null,
+    uses: uses
+      ? { labels: uses.map((u) => u.label), values: uses.map((u) => paise(u.value)) }
+      : own
+        ? { labels: own.map((i) => i.label), values: own.map((i) => paise(i.value)), bands: own.map((i) => i.band) }
+        : null,
     steps: steps ? steps.map((st) => paise(st.value)) : null,
   };
 }
 
 /** What a view's Donut and Pie draw on an MIS card: the walk's uses of revenue, or the view's own points (with their bands). */
-const roundOf = (p: CardPlot): { labels: string[]; values: number[]; bands: Array<Band | undefined> } => (p.uses ? { ...p.uses, bands: [] } : { labels: p.labels, values: p.a, bands: p.bands });
+const roundOf = (p: CardPlot): { labels: string[]; values: number[]; bands: Array<Band | undefined> } =>
+  p.uses ? { labels: p.uses.labels, values: p.uses.values, bands: p.uses.bands ?? [] } : { labels: p.labels, values: p.a, bands: p.bands };
+/** True when Donut and Pie label each slice with its own margin: a margin view drawn from its own points, not from slices of its own. */
+const marginSlices = (p: CardPlot) => p.margin && !p.uses;
 
 /** Reads a logo for the header; a missing file leaves the logo out rather than failing the export. */
 function logoBytes(which: LogoName): Uint8Array | null {
@@ -869,7 +894,7 @@ const headOf = (m: SectionModel): string[] => (m.empty ? [] : spread(m.head));
  * row with no band the band grey (`legend`: the muted ink, since a name in light grey is hard to read).
  */
 function bandFontRules(bandRef: string, legend = false): ExcelJS.ConditionalFormattingRule[] {
-  return (['good', 'average', 'bad', 'none'] as const).map((b, i) => ({
+  return (Object.keys(BAND_COLOURS) as Band[]).map((b, i) => ({
     type: 'expression',
     priority: i + 1,
     formulae: [`${bandRef}="${b}"`],
@@ -878,7 +903,7 @@ function bandFontRules(bandRef: string, legend = false): ExcelJS.ConditionalForm
 }
 
 /** A band's colour for a legend's text: the band's own, but the muted ink for 'none', whose light grey is hard to read as text. */
-const legendColour = (band: Band) => (band === 'none' ? REPORT.muted : BAND_COLOURS[band]);
+const legendColour = (band: Band) => (BAND_TEXT[band] === 'FFFFFF' ? BAND_COLOURS[band] : REPORT.muted);
 
 /** The small white glyph on each band's orange icon cell, standing in for the PDF's icons. */
 const BAND_GLYPH: Record<MisSectionKey, string> = { org: '▮▮▮', clients: '●', lines: '◆' };
@@ -1145,7 +1170,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     const T = ref(ROW.chart, table[5]);
 
     // Which kind of view is on screen: 1 an amount view, 2 a margin view, 3 the paired Monthly vs YTD.
-    const kindOf = (v: number) => (plots[v].b ? 3 : plots[v].margin ? 2 : 1);
+    const kindOf = (v: number) => (plots[v].b ? 3 : marginSlices(plots[v]) ? 2 : 1);
     const flag = ref(1, sw + 4);
     ws.getCell(1, sw + 4).value = { formula: `CHOOSE(${idx},${options.map((_, v) => kindOf(v)).join(',')})`, result: kindOf(cur) };
     const pair = plots.find((p) => p.b) ?? null;
@@ -1266,7 +1291,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         sliceValues: r.values,
         numFmt: p.margin ? MARGIN_FMT : moneyFormat(0),
         labelsFromCells: !p.margin,
-        valueLabelsOnSlices: p.margin,
+        valueLabelsOnSlices: marginSlices(p),
         negativePoints: (p.steps ? [p.steps] : series).map((xs) => xs.flatMap((x, i) => (x < 0 ? [i] : []))),
         topDown: true,
       });
@@ -1306,7 +1331,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       const drawn = (type === 'Donut' || type === 'Pie') && x !== undefined && x > 0;
       const cached = !drawn
         ? ''
-        : now.margin
+        : marginSlices(now)
           ? x / 100
           : type === 'Donut' && now.b
             ? `${pct1(x / sumOf(nowRound.values))} / ${pct1(Math.max(now.b[i] ?? 0, 0) / sumOf(now.b))}`
@@ -1568,8 +1593,15 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
             { label: 'Tax', value: pnl.tax, tone: 4 },
             { label: 'PAT', value: pnl.pat, tone: 0 },
           ]
-        : null;
-      const chart = sectionSheetChart(sh, name, m, src, SHEET_DATA + v * 3, { typeCell: absRef(top, cardEnd), chosen: type, helperCol, legend, slices, bars });
+        : key === 'org'
+          ? null
+          : (() => {
+              // The Client and Service line views: Donut and Pie draw the view's own donut (owner, 10 Dec 2026).
+              const ring = sectionModel(s, key, o.key, 'donut').chart;
+              return ring.kind === 'donut' && ring.items.length ? ring.items.map((i, n) => ({ label: i.label, value: i.value, tone: n, ...(i.band ? { band: i.band } : {}) })) : null;
+            })();
+      const slicesTitle = walk ? undefined : `${m.viewLabel} · donut`;
+      const chart = sectionSheetChart(sh, name, m, src, SHEET_DATA + v * 3, { typeCell: absRef(top, cardEnd), chosen: type, helperCol, legend, slices, slicesTitle, bars });
       if (chart) {
         helperCol += chart.width;
         // The card: its title bar on the heading row, with the chart's title (which says what the

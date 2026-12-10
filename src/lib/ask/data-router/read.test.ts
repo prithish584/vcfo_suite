@@ -183,7 +183,14 @@ describe('reading with the model', () => {
 
 describe('ASK_ID_DOC_READING off', () => {
   it('refuses an image before any model call, because its type cannot be known', async () => {
-    await expect(readFile({ fileName: 'card.png', data: Buffer.from([1, 2, 3]) }, deps(noModel, false))).rejects.toThrow(/identity documents is switched off/);
+    // A real one-pixel PNG: the picture is opened first (an unreadable one is refused for that
+    // reason), and only then does the switch stop it before any model call.
+    const onePixelPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    await expect(readFile({ fileName: 'card.png', data: onePixelPng }, deps(noModel, false))).rejects.toThrow(/identity documents is switched off/);
+  });
+
+  it('says a picture could not be opened when it is not an image at all', async () => {
+    await expect(readFile({ fileName: 'card.png', data: Buffer.from([1, 2, 3]) }, deps(noModel, false))).rejects.toThrow(/could not be opened/);
   });
 
   it('refuses a text document that names an identity document', async () => {

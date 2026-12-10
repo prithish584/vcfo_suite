@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MisSnapshot, Statement } from './model';
 import { resolveCalc, type CalcContext } from './report/calc';
-import { clientHealth, clientView, compactTable, lineView, orgView, sectionModel, sectionView, sectionViews, withChartKind, withoutCycles, ytdNote, type SectionModel } from './section-views';
+import { clientHealth, clientView, compactTable, DONUT_NAMED, rangeSlices, shareSlices, lineView, orgView, sectionModel, sectionView, sectionViews, withChartKind, withoutCycles, ytdNote, type SectionModel } from './section-views';
 import { chartKindFor, chartKindsFor, DEFAULT_VIEWS, exportQuery, parseCharts, parseViews, VIEW_OPTIONS, viewsParam, visibleViewOptions, visibleViews } from './views';
 import type { MisYtd } from './ytd';
 
@@ -551,16 +551,14 @@ describe('performance bands (owner, 10 Dec 2026)', () => {
 
   const bandsByName = (m: SectionModel) => new Map(m.rows.filter((r) => r.band).map((r) => [r.cells[0].value, r.band]));
 
-  it('draws Revenue and Cost by Client as one slice per band, whatever the number of clients', () => {
+  it('draws Revenue and Cost by Client as each client’s share, with no band colours (owner, 10 Dec 2026)', () => {
     for (const v of ['revenue', 'cost'] as const) {
       const m = clientView(snap, v);
       expect(m.bands?.over).toBe('clients');
       const c = m.chart as Extract<SectionModel['chart'], { kind: 'donut' }>;
-      expect(c.items.length).toBeLessThanOrEqual(4);
-      for (const i of c.items) {
-        expect(i.label).toMatch(/^(Good|Average|Bad|Not judged) · \d+ clients?$/);
-        expect(i.members?.length).toBeGreaterThan(0);
-      }
+      expect(c.items.length).toBeLessThanOrEqual(DONUT_NAMED + 1);
+      expect(c.items.filter((i) => i.band && i.band !== 'none')).toEqual([]);
+      for (let i = 1; i < c.items.length; i++) if (!c.items[i].label.startsWith('Others')) expect(c.items[i - 1].value).toBeGreaterThanOrEqual(c.items[i].value);
       const total = c.items.reduce((t, i) => t + i.value, 0);
       const want = clients.reduce((t, x) => t + (v === 'revenue' ? x.revenue : x.cost), 0);
       expect(Math.round(total * 100)).toBe(Math.round(want * 100));
@@ -583,14 +581,17 @@ describe('performance bands (owner, 10 Dec 2026)', () => {
     for (const b of bars) expect(b.band).toBe(want.get(b.label));
   });
 
-  it('keeps one slice per service line, each coloured by its band against the lines’ average', () => {
+  it('draws Revenue by service line as each line’s share, the bands staying on the table and the bars', () => {
     const m = lineView(snap, 'revenue');
     const totalRevenue = lines.reduce((t, l) => t + l.revenue, 0);
     const totalEbitda = lines.reduce((t, l) => t + l.ebitda, 0);
     expect(m.bands?.average).toBeCloseTo(totalEbitda / totalRevenue, 10);
     const items = (m.chart as Extract<SectionModel['chart'], { kind: 'donut' }>).items;
-    expect(items.map((i) => i.label)).toEqual(lines.map((l) => l.name));
-    for (const i of items) {
+    expect(items.map((i) => i.label)).toEqual([...lines].sort((a, b) => b.revenue - a.revenue).map((l) => l.name));
+    expect(items.every((i) => !i.band)).toBe(true);
+    expect(m.rows.filter((r) => r.band && r.band !== 'none').length).toBe(lines.length);
+    const bars = (lineView(snap, 'pct').chart as Extract<SectionModel['chart'], { kind: 'bar' }>).items;
+    for (const i of bars) {
       const l = lines.find((x) => x.name === i.label)!;
       expect(i.band).toBe(l.ebitda / l.revenue >= m.bands!.good ? 'good' : l.ebitda / l.revenue >= m.bands!.floor ? 'average' : 'bad');
       expect(i.note).toMatch(/^(Good|Average|Bad) · EBITDA \d+\.\d%$/);
@@ -608,10 +609,11 @@ describe('performance bands (owner, 10 Dec 2026)', () => {
     expect(orgView(snap, 'composition').bands).toBeUndefined();
   });
 
-  it('keeps the bands when the view is drawn as another chart type', () => {
-    const m = withChartKind(clientView(snap, 'revenue'), 'bar');
+  it('keeps the bands on the bars when a margin view is drawn as another chart type', () => {
+    const m = withChartKind(clientView(snap, 'pct'), 'line');
     expect(m.bands).toBeTruthy();
-    expect((m.chart as Extract<SectionModel['chart'], { kind: 'bar' }>).items.every((i) => i.band)).toBe(true);
+    const bar = withChartKind(clientView(snap, 'ebitda'), 'bar');
+    expect((bar.chart as Extract<SectionModel['chart'], { kind: 'bar' }>).items.every((i) => i.band)).toBe(true);
   });
 });
 
@@ -630,12 +632,86 @@ describe('banded client bars: top five and bottom five (owner, 10 Dec 2026)', ()
     }
   });
 
-  it('still counts every client when the view is drawn as a donut', () => {
-    const m = withChartKind(clientView(crowd, 'ebitda'), 'donut');
-    expect((m.chart as Extract<SectionModel['chart'], { kind: 'donut' }>).centre).toBe(16);
+  it('draws EBITDA as a donut of the profit: the six biggest, Others, and the losses listed after', () => {
+    const shifted = { ...crowd, clients: { ...crowd.clients!, rows: many.map((x, i) => (i > 12 ? { ...x, revenue: 1000 } : x)) } } as MisSnapshot;
+    const m = clientView(shifted, 'ebitda');
+    const c = withChartKind(m, 'donut').chart as Extract<SectionModel['chart'], { kind: 'donut' }>;
+    const profit = m.rows.filter((r) => !r.kind).map((r) => r.cells[5].value as number);
+    expect(c.items.slice(0, DONUT_NAMED).every((i) => i.value > 0 && !i.band)).toBe(true);
+    expect(c.items[DONUT_NAMED]).toMatchObject({ band: 'none' });
+    expect(c.items[DONUT_NAMED].label).toMatch(/^Others \(\d+\)$/);
+    const losses = c.items.filter((i) => i.value < 0);
+    expect(losses.length).toBe(profit.filter((x) => x < -0.5).length);
+    expect(losses.length).toBeGreaterThan(0);
+    expect(c.items.slice(-losses.length)).toEqual(losses);
+    expect(c.centre).toBeCloseTo(c.items.reduce((t, i) => t + Math.max(0, i.value), 0), 6);
+  });
+
+  it('draws Profitability % as a donut of margin ranges that counts every client', () => {
+    const c = withChartKind(clientView(crowd, 'pct'), 'donut').chart as Extract<SectionModel['chart'], { kind: 'donut' }>;
+    expect(c).toMatchObject({ format: 'count', centreFormat: 'pct', centreLabel: 'Firm margin' });
+    expect(c.items.reduce((t, i) => t + i.value, 0)).toBe(16);
+    for (const i of c.items) expect(i.label).toMatch(/^(50% and above|\d+% – \d+%|Loss) · \d+ clients?$/);
   });
 
   it('keeps every client in the table', () => {
     expect(clientView(crowd, 'pct').rows.filter((r) => r.band).length).toBe(16);
+  });
+});
+
+describe('donut slices (owner, 10 Dec 2026)', () => {
+  const items = (n: number) => Array.from({ length: n }, (_, i) => ({ label: `C${i + 1}`, value: 100 - i, band: 'good' as const }));
+
+  it('names the six biggest and adds the rest up as one grey Others slice that names them', () => {
+    const out = shareSlices(items(10));
+    expect(out.map((i) => i.label)).toEqual(['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'Others (4)']);
+    expect(out[6]).toMatchObject({ value: 94 + 93 + 92 + 91, band: 'none', members: ['C7', 'C8', 'C9', 'C10'] });
+    expect(out.slice(0, 6).every((i) => !i.band)).toBe(true);
+  });
+
+  it('keeps a single left-over item by name, in grey, and lists losses after the slices', () => {
+    const out = shareSlices([...items(7), { label: 'Down', value: -40, band: 'bad' as const }]);
+    expect(out.map((i) => i.label)).toEqual(['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'Down']);
+    expect(out[6].band).toBe('none');
+    expect(out[7]).toEqual({ label: 'Down', value: -40 });
+  });
+
+  it('sorts the slices by size and keeps a row with no margin of its own grey', () => {
+    const out = shareSlices([
+      { label: 'A', value: 10 },
+      { label: 'Unallocated', value: 30, band: 'none' },
+      { label: 'B', value: 20 },
+    ]);
+    expect(out).toEqual([{ label: 'Unallocated', value: 30, band: 'none' }, { label: 'B', value: 20 }, { label: 'A', value: 10 }]);
+  });
+
+  it('groups margins into fixed 10-point ranges, best first, with no empty range', () => {
+    const out = rangeSlices(
+      [
+        { name: 'A', margin: 0.62 },
+        { name: 'B', margin: 0.5 },
+        { name: 'C', margin: 0.41 },
+        { name: 'D', margin: 0.2 },
+        { name: 'E', margin: 0 },
+        { name: 'F', margin: -0.1 },
+        { name: 'G', margin: 1, noCost: true },
+      ],
+      ['line', 'lines'],
+    );
+    expect(out.map((i) => [i.label, i.value, i.band])).toEqual([
+      ['50% and above · 2 lines', 2, 'm50'],
+      ['40% – 50% · 1 line', 1, 'm40'],
+      ['20% – 30% · 1 line', 1, 'm20'],
+      ['0% – 20% · 1 line', 1, 'm0'],
+      ['Loss · 1 line', 1, 'loss'],
+      ['No cost allocated · 1 line', 1, 'none'],
+    ]);
+    expect(out[0].members).toEqual(['A', 'B']);
+  });
+
+  it('shows a service line with revenue and no cost as No cost allocated, not 100%', () => {
+    const c = withChartKind(lineView(snap, 'pct'), 'donut').chart as Extract<SectionModel['chart'], { kind: 'donut' }>;
+    expect(c.format).toBe('count');
+    expect(c.items.reduce((t, i) => t + i.value, 0)).toBe(lines.filter((l) => Math.abs(l.revenue) >= 0.5 || Math.abs(l.revenue - l.ebitda) >= 0.5).length);
   });
 });

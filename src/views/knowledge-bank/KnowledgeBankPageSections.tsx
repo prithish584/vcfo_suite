@@ -176,7 +176,7 @@ function FolderShelf({
             <button
               type="button"
               onClick={() => onOpen(folder.id)}
-              className="grid h-[118px] w-[30px] flex-none place-items-center rounded-t-[3px] border border-b-0 border-dashed border-line-strong text-[11.5px] tabular-nums text-ink-muted hover:text-ink"
+              className="grid h-[118px] w-[30px] flex-none place-items-center rounded-t-[3px] border border-b-0 border-line-strong text-[11.5px] tabular-nums text-ink-muted hover:text-ink"
               aria-label={`${more} more in ${folder.name}`}
             >
               +{more}

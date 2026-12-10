@@ -41,6 +41,8 @@ vi.mock('@/db/repositories/ask-messages', () => ({
     messages.push(input);
     return { id: `m${messages.length}` };
   },
+  // The run reads the earlier chat turns; this test has none.
+  listRecentAskMessages: async () => [],
 }));
 vi.mock('@/db/repositories/ask-changesets', () => ({
   getAskChangesetSummary: async (_ctx: AuthContext, id: string) => {

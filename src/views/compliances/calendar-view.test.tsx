@@ -17,6 +17,8 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/app/manager/compliances/calendar',
 }));
 vi.mock('@/components/SEO', () => ({ SEO: () => null }));
+// The calendar reads the signed-in role to build a link into the client record.
+vi.mock('@/context/AppContext', () => ({ useApp: () => ({ role: 'manager' }) }));
 // The SBC statutory calendar of the year in view (the imported file): shown to every role on Month and Year.
 let canImport = false;
 let sbcDeadlines: { id: string; date: string; act: string; title: string; note?: string }[] = [];
@@ -173,10 +175,11 @@ describe('ComplianceCalendarView bar', () => {
   it('opens the day on the month grid with links to each filing record', () => {
     search = new URLSearchParams('date=2099-10-20');
     render(<ComplianceCalendarView basePath="/app/manager/compliances" scope={scope} />);
-    // The date in the URL opens that day's popover; a filing opens its period's statutory page.
+    // The date in the URL opens that day's popover. One filing due for two clients is one grouped row
+    // (the clients show on hover) that opens the obligation's page.
     expect(screen.getByRole('button', { name: /^20 October/, hidden: true })).toHaveAttribute('aria-pressed', 'true');
-    expect(document.querySelector('a[href="/app/manager/compliances/obligations/gst-3b/b"]')).not.toBeNull();
-    expect(document.querySelector('a[href="/app/manager/compliances/obligations/gst-3b/a"]')).not.toBeNull();
+    expect(document.querySelector('a[href="/app/manager/compliances/obligations/gst-3b"]')).not.toBeNull();
+    expect(screen.getByText('2 clients')).toBeInTheDocument();
   });
 
   it('fills Month with every deadline of the SBC statutory calendar, beside the filings', () => {
@@ -340,6 +343,6 @@ describe('ComplianceCalendarView embedded on a client record (Calendar tab)', ()
   it('shows the pre-incorporation notice instead of a blank grid before incorporation', () => {
     search = new URLSearchParams('tab=calendar');
     render(<ComplianceCalendarView basePath="/app/admin/compliances" scope={one(true)} embedded />);
-    expect(screen.getByText('Compliance begins after incorporation')).toBeInTheDocument();
+    expect(screen.getByText('Starts after incorporation')).toBeInTheDocument();
   });
 });
