@@ -285,13 +285,23 @@ export async function driveAgent(
 }
 
 /** What the person did with the card, as the paused tool's result. Read from the card itself, never from the event. */
-export function describeDecision(summary: { changeset: { status: string }; rows: ReadonlyArray<{ status: string }> } | null): string {
+type DecidedRow = { status: string; label?: string | null; error?: string | null; heldReason?: string | null };
+
+/** One line per row that failed or was held, so the agent can say why instead of "no reason". */
+function rowReasons(rows: ReadonlyArray<DecidedRow>): string {
+  const lines = rows
+    .filter((r) => (r.status === 'failed' && r.error) || (r.status === 'held' && r.heldReason))
+    .map((r) => `${r.label || 'A row'} ${r.status}: ${r.status === 'failed' ? r.error : r.heldReason}`);
+  return lines.length ? ` Reasons: ${lines.join(' | ')} Tell the person this reason in plain words and what to change.` : '';
+}
+
+export function describeDecision(summary: { changeset: { status: string }; rows: ReadonlyArray<DecidedRow> } | null): string {
   if (!summary) return 'The card is no longer available. Nothing was changed. Do not prepare it again unless the person asks.';
   const count = (status: string) => summary.rows.filter((r) => r.status === status).length;
   const { status } = summary.changeset;
   if (status === 'rejected') return 'The person turned the card down. Nothing was changed. Do not prepare it again unless the person asks.';
   if (status === 'expired') return 'The card expired before anyone decided it. Nothing was changed.';
-  return `The person decided the card (${status}). Applied: ${count('applied')}. Held: ${count('held')}. Failed: ${count('failed')}. Not accepted yet: ${count('proposed') + count('edited')}.`;
+  return `The person decided the card (${status}). Applied: ${count('applied')}. Held: ${count('held')}. Failed: ${count('failed')}. Not accepted yet: ${count('proposed') + count('edited')}.${rowReasons(summary.rows)}`;
 }
 
 /** The card was decided: its outcome becomes the paused tool's result and the run carries on. */
