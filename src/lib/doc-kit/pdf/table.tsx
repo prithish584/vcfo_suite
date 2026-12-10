@@ -21,10 +21,11 @@ export type DataTableProps = {
 };
 
 const s = StyleSheet.create({
-  table: { backgroundColor: COLOR.card, border: `0.8pt solid ${COLOR.line}`, borderRadius: 4, overflow: 'hidden', marginBottom: 8 },
+  table: { backgroundColor: COLOR.card, border: `0.8pt solid ${COLOR.line}`, borderRadius: 4, overflow: 'hidden' },
   row: { flexDirection: 'row', borderBottom: `0.4pt solid ${COLOR.line}` },
   cell: { paddingHorizontal: 5, justifyContent: 'center' },
   group: { backgroundColor: COLOR.subtotal, borderLeft: `2.5pt solid ${COLOR.orange}`, borderBottom: `0.4pt solid ${COLOR.line}`, paddingHorizontal: 6 },
+  gap: { height: 8 },
   empty: { color: COLOR.muted, textAlign: 'center', paddingVertical: 14 },
 });
 
@@ -90,26 +91,31 @@ export function DataTable({ columns, rows, head = 'orange', density = 'normal', 
   const z = sizes[density];
   const headFill = head === 'navy' ? COLOR.navy : COLOR.orange;
   let dataIndex = 0;
+  // The gap under the table is a spacer, not a margin: the layout ignores a margin when it checks that
+  // a section band has room for the table under it, which left bands alone at the foot of a page.
   return (
-    <View style={s.table}>
-      <View fixed style={[s.row, { backgroundColor: headFill, borderBottom: 'none', paddingVertical: z.padV + 1 }]}>
-        {columns.map((c) => {
-          const a = alignOf(c);
-          return (
-            <View key={c.key} style={[s.cell, { flexGrow: weightOf(c), flexBasis: 0, minWidth: 0 }]}>
-              <Text style={{ fontSize: z.head, fontWeight: 700, color: COLOR.white, textAlign: a }}>{c.label}</Text>
-            </View>
-          );
+    <>
+      <View style={s.table}>
+        <View fixed style={[s.row, { backgroundColor: headFill, borderBottom: 'none', paddingVertical: z.padV + 1 }]}>
+          {columns.map((c) => {
+            const a = alignOf(c);
+            return (
+              <View key={c.key} style={[s.cell, { flexGrow: weightOf(c), flexBasis: 0, minWidth: 0 }]}>
+                <Text style={{ fontSize: z.head, fontWeight: 700, color: COLOR.white, textAlign: a }}>{c.label}</Text>
+              </View>
+            );
+          })}
+        </View>
+        {rows.length === 0 ? <Text style={[s.empty, { fontSize: z.body }]}>{emptyText}</Text> : null}
+        {rows.map((r, i) => {
+          const isData = r.type === undefined || r.type === 'data';
+          const shade = zebra && isData && dataIndex % 2 === 1;
+          if (isData) dataIndex += 1;
+          if (r.type === 'group') dataIndex = 0;
+          return <Row key={i} row={r} columns={columns} size={z.body} padV={z.padV} shade={shade} />;
         })}
       </View>
-      {rows.length === 0 ? <Text style={[s.empty, { fontSize: z.body }]}>{emptyText}</Text> : null}
-      {rows.map((r, i) => {
-        const isData = r.type === undefined || r.type === 'data';
-        const shade = zebra && isData && dataIndex % 2 === 1;
-        if (isData) dataIndex += 1;
-        if (r.type === 'group') dataIndex = 0;
-        return <Row key={i} row={r} columns={columns} size={z.body} padV={z.padV} shade={shade} />;
-      })}
-    </View>
+      <View style={s.gap} />
+    </>
   );
 }
