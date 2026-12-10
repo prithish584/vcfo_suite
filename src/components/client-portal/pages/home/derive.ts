@@ -774,6 +774,13 @@ export function docGroup(today: string, iso?: string): 'This week' | 'Last week'
   return 'Earlier';
 }
 
+/** Same-origin route that sends one home document as an attachment (the page stays). */
+export function docDownloadPath(d: DocItem): string {
+  return d.kind === 'doc'
+    ? `/api/documents/${encodeURIComponent(d.ref)}/preview?download=1`
+    : `/api/documents/preview?path=${encodeURIComponent(d.ref)}&download=1`;
+}
+
 export async function docUrl(d: DocItem): Promise<string> {
   const res = await fetch(
     d.kind === 'doc' ? `/api/documents/${encodeURIComponent(d.ref)}/signed-url` : `/api/milestone-documents/signed-url?path=${encodeURIComponent(d.ref)}`,

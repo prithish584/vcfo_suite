@@ -263,12 +263,18 @@ export async function systemMarkFinalSent(docId: string, directorIds: string[]):
 }
 
 /** A short-lived link to the uploaded file or the signed copy. Clients: signed copies only. */
-export async function documentFileUrl(ctx: AuthContext, docId: string, which: 'file' | 'signed'): Promise<{ url: string; fileName: string }> {
+export async function documentFileUrl(
+  ctx: AuthContext,
+  docId: string,
+  which: 'file' | 'signed',
+  disposition: 'attachment' | 'inline' = 'attachment',
+): Promise<{ url: string; fileName: string }> {
   const { doc } = await scopedDocument(ctx, docId);
   if (ctx.role === 'client' && which !== 'signed') throw notFound();
   const key = which === 'signed' ? doc.signedKey : doc.fileKey;
   if (!key) throw notFound();
-  return { url: await signedDownloadUrl(bucketKey('engagement-documents', key)), fileName: (which === 'signed' ? doc.signedName : doc.fileName) ?? 'document.pdf' };
+  const fileName = (which === 'signed' ? doc.signedName : doc.fileName) ?? 'document.pdf';
+  return { url: await signedDownloadUrl(bucketKey('engagement-documents', key), 300, { disposition, fileName }), fileName };
 }
 
 /** For emails: the document row after an access check by the caller. */

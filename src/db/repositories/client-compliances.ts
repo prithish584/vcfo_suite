@@ -298,12 +298,14 @@ export async function getFilingProofUrl(
   download = false,
 ): Promise<{ url: string; fileName: string }> {
   const inst = await scopedInstance(ctx, instanceId);
+  // A download is served as an attachment by storage, so following the link never leaves the page.
+  const as = (fileName: string) => ({ disposition: download ? ('attachment' as const) : ('inline' as const), fileName });
   if (proofId === LEGACY_PROOF_ID) {
     const path = inst.evidenceUrl?.trim();
     if (!path) throw new ComplianceNotFoundError();
     const fileName = decodeURIComponent(path.split('?')[0]!.split('/').pop() || 'Proof');
     if (/^https?:\/\//i.test(path)) return { url: path, fileName };
-    return { url: await signedDownloadUrl(bucketKey('engagement-documents', path)), fileName };
+    return { url: await signedDownloadUrl(bucketKey('engagement-documents', path), 300, as(fileName)), fileName };
   }
   const [p] = await db
     .select({ storagePath: complianceInstanceProofs.storagePath, fileName: complianceInstanceProofs.fileName })
@@ -311,8 +313,54 @@ export async function getFilingProofUrl(
     .where(and(eq(complianceInstanceProofs.id, proofId), eq(complianceInstanceProofs.instanceId, inst.id)))
     .limit(1);
   if (!p) throw new ComplianceNotFoundError();
-  void download;
-  return { url: await signedDownloadUrl(bucketKey('engagement-documents', p.storagePath)), fileName: p.fileName };
+  return { url: await signedDownloadUrl(bucketKey('engagement-documents', p.storagePath), 300, as(p.fileName)), fileName: p.fileName };
+}
+
+/** One stored proof file of a filing, for the ZIP of all proofs. Server only. */
+export interface FilingProofFile {
+  fileName: string;
+  storageKey: string;
+  sizeBytes: number | null;
+  uploadedAt: string;
+}
+
+/**
+ * The stored proof files of one filing the caller may read (the same scope as
+ * `listFilingProofs`: a client reaches only its own engagements, staff their scope), with the
+ * client's name for the archive. An external legacy link is left out: it is not in storage.
+ */
+export async function listFilingProofFiles(
+  ctx: AuthContext,
+  instanceId: string,
+): Promise<{ companyName: string | null; files: FilingProofFile[] }> {
+  const inst = await scopedInstance(ctx, instanceId);
+  const rows = await db
+    .select({
+      fileName: complianceInstanceProofs.fileName,
+      storagePath: complianceInstanceProofs.storagePath,
+      sizeBytes: complianceInstanceProofs.sizeBytes,
+      uploadedAt: complianceInstanceProofs.uploadedAt,
+    })
+    .from(complianceInstanceProofs)
+    .where(eq(complianceInstanceProofs.instanceId, inst.id))
+    .orderBy(asc(complianceInstanceProofs.uploadedAt));
+  const [eng] = await db.select({ companyName: engagements.companyName }).from(engagements).where(eq(engagements.id, inst.engagementId)).limit(1);
+  const files: FilingProofFile[] = rows.map((r) => ({
+    fileName: r.fileName,
+    storageKey: bucketKey('engagement-documents', r.storagePath),
+    sizeBytes: r.sizeBytes ?? null,
+    uploadedAt: r.uploadedAt.toISOString(),
+  }));
+  const legacy = inst.evidenceUrl?.trim();
+  if (legacy && !/^https?:\/\//i.test(legacy)) {
+    files.push({
+      fileName: decodeURIComponent(legacy.split('?')[0]!.split('/').pop() || 'Proof'),
+      storageKey: bucketKey('engagement-documents', legacy),
+      sizeBytes: null,
+      uploadedAt: inst.filedOn ? `${inst.filedOn}T00:00:00.000Z` : new Date().toISOString(),
+    });
+  }
+  return { companyName: eng?.companyName ?? null, files };
 }
 
 const MAX_PROOF_BYTES = 15 * 1024 * 1024;

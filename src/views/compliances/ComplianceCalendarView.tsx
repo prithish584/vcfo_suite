@@ -1,5 +1,6 @@
 'use client';
 
+import { FilingProofDownloadButton } from '@/components/documents/record-documents';
 import { WhatsThisButton } from '@/components/ask/WhatsThisButton';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -765,11 +766,14 @@ function PopGroupRow({ rows, now, href }: { rows: FilingRow[]; now: Date; href: 
   );
 }
 
-/** One filing of a day popover: area short tag, the filing, the client with its dot, and the status chip. */
+/**
+ * One filing of a day popover: area short tag, the filing, the client with its dot, the status
+ * chip, and Download (the filing's proof, without leaving the page) beside the link.
+ */
 function PopRow({ row, now, href }: { row: FilingRow; now: Date; href: string }) {
   return (
-    <li className="border-t border-line-soft first:border-t-0">
-      <Link href={href} className="flex items-center gap-2 px-4 py-2 hover:bg-surface-sunken">
+    <li className="flex items-center border-t border-line-soft pr-2 first:border-t-0 hover:bg-surface-sunken">
+      <Link href={href} className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-4 pr-1">
         <AreaShort area={areaLabel(row.compliance)} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13.5px] font-medium text-ink">
@@ -783,6 +787,7 @@ function PopRow({ row, now, href }: { row: FilingRow; now: Date; href: string })
         </span>
         <WordChip filing word={filingWord(row, now)} />
       </Link>
+      <FilingProofDownloadButton instanceId={row.id} label={`${row.particular}${row.periodLabel ? ` · ${row.periodLabel}` : ''}, ${row.companyName}`} />
     </li>
   );
 }

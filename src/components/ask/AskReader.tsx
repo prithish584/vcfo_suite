@@ -147,7 +147,7 @@ export function AskReader({
           </button>
         )}
         {exportHref && (
-          <a href={exportHref} className={secondary}>
+          <a download href={exportHref} className={secondary}>
             <Download className="h-4 w-4" aria-hidden /> Download PDF brief
           </a>
         )}

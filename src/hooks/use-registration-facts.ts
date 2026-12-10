@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { RegistrationFacts, RegistrationFactsMap } from '@/lib/registrations/registration-facts';
+import { openFile } from '@/lib/open-file';
 
 export type { RegistrationFacts, RegistrationFactsMap };
 
@@ -57,20 +58,18 @@ export function useSetRegistrationDates() {
   });
 }
 
-/** Open one registration's certificate in a new tab through a short-lived signed URL. */
-export async function openRegistrationCertificate(stepId: string, engagementId?: string | null): Promise<void> {
+/** The signed link of one registration's certificate: inline for a new tab, or as a download. */
+async function certificateUrl(stepId: string, engagementId?: string | null, download = false): Promise<string> {
   const q = new URLSearchParams({ stepId });
   if (engagementId) q.set('engagementId', engagementId);
-  // Open the tab first, inside the click, so a pop-up blocker lets it through; cut its
-  // link back to this page before the signed URL loads.
-  const tab = typeof window !== 'undefined' ? window.open('', '_blank') : null;
-  if (tab) tab.opener = null;
+  if (download) q.set('download', '1');
   const res = await fetch(`/api/registrations/certificate?${q.toString()}`, { cache: 'no-store' });
   const out = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
-  if (!res.ok || !out.url) {
-    tab?.close();
-    throw new Error(out.error ?? String(res.status));
-  }
-  if (tab) tab.location.href = out.url;
-  else window.location.assign(out.url);
+  if (!res.ok || !out.url) throw new Error(out.error === 'not_found' ? 'The certificate is not uploaded yet.' : 'The certificate could not be opened.');
+  return out.url;
+}
+
+/** Open one registration's certificate in a new tab (the app tab stays). A failure is a toast. */
+export async function openRegistrationCertificate(stepId: string, engagementId?: string | null): Promise<void> {
+  await openFile(() => certificateUrl(stepId, engagementId));
 }

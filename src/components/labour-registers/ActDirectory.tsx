@@ -147,7 +147,7 @@ export function ActDirectory({
                       ) : null}
 
                       {file.signedHref ? (
-                        <a href={file.signedHref} className="text-[12px] font-semibold text-[var(--lr-primary)] hover:underline">
+                        <a download href={file.signedHref} className="text-[12px] font-semibold text-[var(--lr-primary)] hover:underline">
                           The signed copy
                         </a>
                       ) : null}

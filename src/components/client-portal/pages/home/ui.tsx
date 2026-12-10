@@ -8,7 +8,8 @@ import { daysUntil, exactDate, relativeDue } from '@/lib/relative-due';
 import { cn } from '@/lib/utils';
 import { HOME_QUERY_KEY } from './useHome';
 import type { DocItem } from './derive';
-import { docUrl } from './derive';
+import { docDownloadPath } from './derive';
+import { downloadFile } from '@/lib/open-file';
 
 ;
 
@@ -121,24 +122,12 @@ export function useNeedUpload({ tray = true }: { tray?: boolean } = {}) {
   return { pick, sendTo, field, rows: up.rows, busy: up.busy, cancel: up.cancel, clear: up.clear, target: trayTitle };
 }
 
-/** ⬇ Download: resolve the signed URL, then save. */
+/** ⬇ Download: save from our own origin without leaving the page (a failure is a toast). */
 export function useDownload() {
   const { toast } = usePortal();
   return useCallback(
     async (d: DocItem) => {
-      try {
-        const url = await docUrl(d);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = d.name;
-        a.rel = 'noopener';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        toast(`Download started · ${d.name}`);
-      } catch {
-        toast('Could not download that file');
-      }
+      if (await downloadFile(docDownloadPath(d), d.name)) toast(`Download started · ${d.name}`);
     },
     [toast],
   );

@@ -23,6 +23,7 @@ import { AppliesCard, StaffFromClientCard, StaffSbcFieldsCard, StartsCard } from
 import { registrationChecklist } from '@/data/before-filing';
 import { CertificateButton, RegistrationDatesDialog, renewalLine } from '@/views/compliances/registration-renewal';
 import { useRegistrationFacts } from '@/hooks/use-registration-facts';
+import { RegistrationDocuments } from '@/components/documents/record-documents';
 import { useCardAgent } from '@/hooks/use-card-agent';
 import { InfoButton } from '@/components/ui/info-button';
 import { canRecordRegistrationTracker } from '@/lib/registrations/tracker-access';
@@ -245,6 +246,9 @@ export function RegistrationView({
               </div>
             </DashSection>
             )}
+
+            {/* Every document of the registration: certificate, each file and version, the client's files. */}
+            <RegistrationDocuments stepId={item.id} engagementId={engagement.id} />
 
             {/* S-809: VCFO Assist on the registration's portal form. Not on GST: firm policy SBC-STD-AI-02
                 keeps agents off statutory portals (browser block-list); a person files in their own session. */}

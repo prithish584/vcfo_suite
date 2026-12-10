@@ -1,5 +1,6 @@
 'use client';
 
+import { RegistrationDocuments } from '@/components/documents/record-documents';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -304,6 +305,9 @@ function PortalLogin({ box, hrefOf }: { box: RegBox; hrefOf: (row: RegistrationR
       )}
       {/* Keyed by client, so switching clients starts from that client's saved login. */}
       <LoginForm key={row.key} box={box} row={row} hrefOf={hrefOf} id={id} />
+      <div className="overflow-hidden rounded-2xl border-1.5 border-line">
+        <RegistrationDocuments key={`docs-${row.key}`} stepId={box.id} engagementId={row.engagement.id} variant="plain" />
+      </div>
     </div>
   );
 }

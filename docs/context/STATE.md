@@ -231,6 +231,22 @@ Last updated: 2026-11-09 (GST registration (`reg-4`) rebuilt as the GST portal's
 | Receivables Send email unblocked | on `main` 23 Nov 2026, **deployed** with the security deposits section (84e515de): image `vcfo-suite:cf91c3b2` (= `:latest`), App Runner deploy SUCCEEDED 18:22 to 18:25 IST, `/login` answers 200; rollback image `vcfo-suite:rollback-f3cbcf0f`. The leaders' email was blocked on its second send of a week, because a received invoice goes to a person once and each one had to be removed by hand. The pop-up now leaves those invoices out when it opens, says how many, and lists them under "Removed from this send"; the warning is one line per invoice. The team's WhatsApp update for emails that wait for approval now says nothing is sent until someone presses Approve in Email log (WhatsApp never approves; a member with "can approve" does, in the tool). Checked in a browser on the local demo sheet with the deposits section; no email was sent. Gate: typecheck and lint clean; `src/jobs/receivables-fx-rates.test.ts` still fails (not touched), and `src/lib/ask/capabilities.test.ts` failed once under load and passes alone. No migration. |
 | Receivables security deposits section | on branch `receivables/sd-section` 23 Nov 2026 (owner's request), **not yet deployed**. The receivables update (Send email on the Sheet tab, leaders only) can carry a separate section, "Security deposits" by default: Client, Status, ETA for closure, Total SD (₹) and SD due now / post signing, with its own heading, its own orange-headed table and its own total row (sum and crore figure), after the receivables total box. The rows are typed or pasted (from Excel, Outlook or a chat) in a folding block at the bottom of the Send email pop-up (`src/views/receivables/manager/compose/DepositsSection.tsx`, state in `use-deposits-draft.ts`); the parser and amount reader are `src/lib/receivables/deposits.ts`. They are not saved on the server: they travel with the send request as `deposits`, and this browser remembers the last rows per sheet. The send route checks them (`checkDeposits` in `summary-send.ts`: title up to 80 characters, up to 50 rows, cells up to 200 characters and the due column 300, amount 0 to 1e13 or null; 400 `deposits_*`), refuses them on the Collections report (`deposits_summary_only`) and draws the section again from the checked rows (`depositsSectionHtml`, `withDepositsSection` in `summary-email.ts`). A partner's email never gets it; the leaders-only check is unchanged. Without deposits the email is byte for byte what it was. The weekly leadership digest and the Templates tab are unchanged. No migration. |
 
+## Record documents and tab-safe downloads (10 Dec 2026, branch `feat/record-documents`, not deployed)
+
+- Owner rule: a download never replaces the app tab. `src/lib/open-file.ts` holds the only two ways to hand
+  a file to the browser: `openFile` (a new tab, cut off from the app) and `downloadFile` (saved in place).
+  Both check the answer first and show a toast on failure. `src/lib/open-file-guard.test.ts` fails when code
+  sets `location` by hand or links to a file route without `download` or `target`; its allowlists are small.
+- Storage redirects (filing proofs, board-meeting papers, registration certificates) now carry
+  `ResponseContentDisposition` (attachment by default; `?open=1` inline for a new tab). The Assist filing
+  file route sends the PDF itself with `?disposition=inline|attachment`.
+- New routes: `GET /api/registrations/[stepId]/documents` (every file and version of a registration,
+  client files included, scoped like `/api/registrations`), `.../documents/zip`, and
+  `GET /api/client/compliances/[id]/proofs/zip` (at most 100 files or 250 MB).
+- One `DocumentsBlock` (`src/components/documents/`) on the registration record, list, boxes and client tab,
+  the client portal registrations, filing proofs (staff and client), board-meeting papers, and a Download
+  button on every compliance calendar day row. No migration.
+
 ## MIS month close and late entries (7 Dec 2026, uncommitted on `main`, not deployed)
 
 Owner's rule: month M may change until 11:59 pm IST on the 5th of M+1. Rules in `src/lib/mis/close.ts`;

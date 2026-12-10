@@ -1,5 +1,6 @@
 'use client';
 
+import { RegistrationDocumentsButton } from '@/components/documents/record-documents';
 import Link from 'next/link';
 import { useMemo, useRef } from 'react';
 import { AlertCircle, AlertTriangle, CalendarClock, Check, CircleCheck, CircleDashed, Clock, MoreVertical, User } from 'lucide-react';
@@ -209,6 +210,12 @@ export function RegistrationsView({
         ) : (
           <WordChip word={r.word} />
         ),
+    },
+    {
+      key: 'docs',
+      label: 'Documents',
+      width: 120,
+      render: (r) => <RegistrationDocumentsButton stepId={r.item.id} engagementId={r.engagement.id} title={`${r.name} · ${r.engagement.companyName}`} />,
     },
     {
       key: 'date',

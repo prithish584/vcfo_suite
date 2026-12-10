@@ -74,7 +74,7 @@ export function SalariesTab({ bookId, month }: { bookId: string; month: string }
           />
         ) : null}
         {splits ? (
-          <a className="text-[12.5px] font-medium text-brand-text underline-offset-2 hover:underline" href={`/api/mis/books/${bookId}/export?kind=salaries&month=${month}`}>
+          <a download className="text-[12.5px] font-medium text-brand-text underline-offset-2 hover:underline" href={`/api/mis/books/${bookId}/export?kind=salaries&month=${month}`}>
             Excel, sheet layout
           </a>
         ) : null}

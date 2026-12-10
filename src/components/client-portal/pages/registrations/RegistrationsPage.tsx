@@ -13,6 +13,7 @@
  * renewed once an expiry is stored, with Due soon 30 days before and Overdue after it, and
  * a Renewals card lists those rows.
  */
+import { RegistrationDocumentsButton } from '@/components/documents/record-documents';
 import { useMemo, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -130,8 +131,14 @@ export function RegistrationsList() {
             {open ? (
               <ul className={`grid grid-cols-1 gap-3 px-4 py-4 sm:grid-cols-2 md:px-5 2xl:grid-cols-3${g.id === 'na' ? ' [&_a]:opacity-60' : ''}`}>
                 {g.rows.map((r) => (
-                  <li key={r.stepId} className="min-w-0">
+                  <li key={r.stepId} className="relative min-w-0">
                     <RegTileCard r={r} today={today} />
+                    {/* The registration's documents, beside the tile link (a button may not sit inside a link). */}
+                    {r.notNeeded ? null : (
+                      <span className="absolute bottom-2 right-2">
+                        <RegistrationDocumentsButton stepId={r.stepId} title={r.name} size="iconSm" />
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -246,7 +253,7 @@ function RegTileCard({ r, today }: { r: RegItem; today: string }) {
     <GoLink
       href={registrationHref(r.id)}
       label={`${r.name} · ${r.notNeeded ? 'Not needed' : regWord(r.status)}`}
-      className="grid h-full min-w-0 gap-2 rounded-md border-1.5 border-line bg-surface-raised px-3.5 py-3 text-ink hover:border-line-strong hover:bg-surface-sunken"
+      className="grid h-full min-w-0 gap-2 rounded-md border-1.5 border-line bg-surface-raised py-3 pl-3.5 pr-11 text-ink hover:border-line-strong hover:bg-surface-sunken"
     >
       <span className="flex min-w-0 items-center gap-1">
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{r.name}</span>

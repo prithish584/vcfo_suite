@@ -256,7 +256,7 @@ export function BatchPage({
                   Reopen inputs
                 </button>
               ) : null}
-              <a href={`/api/labour-registers/zip?batch=${view.batchId}`} className={lr.primary}>
+              <a download href={`/api/labour-registers/zip?batch=${view.batchId}`} className={lr.primary}>
                 <Download className="size-4" strokeWidth={1.8} aria-hidden="true" />
                 Download all
               </a>

@@ -4,11 +4,11 @@
  * Filing record (prototype comp-parts.tsx FilingBody): the Calendar opens it in a centred dialog
  * (EventDialog), Filings and the Obligation record in a side panel at the right edge (FilingPanel).
  * Both show the four workflow steps (ST5), the facts, SBC's draft date, the VCFO Assist state
- * with its steps and replay, and the proof files with Preview and Download. The side panel also takes the client's own proof files (G-03), Remind me
+ * with its steps and replay, and the proof files with Download and Open in new tab (the shared Documents block). The side panel also takes the client's own proof files (G-03), Remind me
  * and "Open obligation". Phones: the dialog is a bottom sheet and the panel takes the full width.
  */
 import { useRef, useState, type ReactNode } from 'react';
-import { Bell, CalendarPlus, Download, Eye, Paperclip } from 'lucide-react';
+import { Bell, CalendarPlus, Paperclip } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { usePortal } from '../../PortalProvider';
 import { portalHref } from '../../routes';
@@ -29,9 +29,10 @@ import {
 import { AssistPanelBlock } from '@/components/compliances/AssistParts';
 import { Button } from '@/components/ui/button';
 import { Chip as SChip, type ChipTone } from '@/components/ui/spectrum-chip';
-import { FileBadge } from '@/components/ui/file-badge';
+import { DocumentsBlock } from '@/components/documents/DocumentsBlock';
+import { proofItems, proofsZipPath } from '@/components/documents/record-documents';
 import { toastSaved } from '@/components/ui/toast-saved';
-import { proofHref, useAddProof, useProofs, type ProofMeta } from './api';
+import { useAddProof, useProofs } from './api';
 import { FocusTrack } from './bits';
 import { useComp } from './ctx';
 import { CpModal, CpSidePanel, KeyValue, PanelSection } from './overlay';
@@ -75,19 +76,6 @@ function inr(v: string): string {
   return `₹ ${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
 
-function kb(n: number | null | undefined): string {
-  if (n == null) return '';
-  return n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
-
-function fileExt(name: string, mime: string | null): string {
-  const e = /\.([a-z0-9]{2,4})$/i.exec(name)?.[1]?.toUpperCase();
-  if (e) return e;
-  if (mime?.includes('pdf')) return 'PDF';
-  if (mime?.startsWith('image/')) return 'IMG';
-  return 'FILE';
-}
-
 function FilingTitle({ f }: { f: PortalFiling }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
@@ -107,32 +95,9 @@ function FilingChips({ f, today }: { f: PortalFiling; today: string }) {
   );
 }
 
-/** One proof file row: the type badge, name, size and date, Preview and Download. */
-function ProofRow({ f, p, first, onPreview }: { f: PortalFiling; p: ProofMeta; first?: boolean; onPreview: () => void }) {
-  return (
-    <li className={cn('flex items-center gap-3 border-t border-line-soft px-5 py-2.5 first:border-t-0', first && 'bg-surface-sunken')}>
-      <FileBadge name={p.fileName} type={fileExt(p.fileName, p.mime) === 'PDF' ? 'PDF' : undefined} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-medium text-ink">{p.fileName}</span>
-        <span className="block truncate text-[12px] text-ink-muted">
-          {[p.byClient ? 'From you · SBC checks it' : null, kb(p.sizeBytes), fmtDM(p.uploadedAt.slice(0, 10))].filter(Boolean).join(' · ')}
-        </span>
-      </span>
-      <Button size="iconSm" variant="quiet" aria-label={`Preview ${p.fileName}`} title="Preview" onClick={onPreview}>
-        <Eye size={16} strokeWidth={1.6} aria-hidden />
-      </Button>
-      <Button asChild size="iconSm" variant="quiet">
-        <a href={proofHref(f.id, p.id)} download aria-label={`Download ${p.fileName}`} title="Download">
-          <Download size={16} strokeWidth={1.6} aria-hidden />
-        </a>
-      </Button>
-    </li>
-  );
-}
-
 /** Steps, facts, SBC's draft date and the proof files of one filing. `upload` adds the client's own files. */
 function FilingBody({ f, upload }: { f: PortalFiling; upload?: boolean }) {
-  const { today, companyShort, openProof } = useComp();
+  const { today, companyShort } = useComp();
   const { toast } = usePortal();
   const proofs = useProofs(f.id);
   const addProof = useAddProof();
@@ -235,11 +200,7 @@ function FilingBody({ f, upload }: { f: PortalFiling; upload?: boolean }) {
             <span className="block h-11 animate-pulse rounded-md bg-surface-sunken" />
           </div>
         ) : list.length ? (
-          <ul>
-            {list.map((p, i) => (
-              <ProofRow key={p.id} f={f} p={p} first={i === 0} onPreview={() => openProof(f, p.id)} />
-            ))}
-          </ul>
+          <DocumentsBlock variant="plain" title="Proof" items={proofItems(f.id, list, true)} zipUrl={proofsZipPath(f.id)} />
         ) : f.filedOn ? (
           <div className="px-5 pb-4">
             <SChip tone="warn">Proof pending</SChip>

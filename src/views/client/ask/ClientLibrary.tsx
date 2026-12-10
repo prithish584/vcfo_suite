@@ -48,7 +48,7 @@ export default function ClientLibrary() {
           <div className="flex flex-wrap items-center gap-2">
             <StatusBriefButton />
             {shown.length > 0 ? (
-            <a
+            <a download
               href={`/api/ask/library/export?${new URLSearchParams({ ids: shown.map((i) => i.id).join(',') })}`}
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--radius-md)] border border-line px-3 text-[13px] font-medium text-ink hover:bg-surface-sunken"
             >
