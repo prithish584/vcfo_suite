@@ -251,7 +251,7 @@ Last updated: 2026-11-09 (GST registration (`reg-4`) rebuilt as the GST portal's
   the client portal registrations, filing proofs (staff and client), board-meeting papers, and a Download
   button on every compliance calendar day row. No migration.
 
-## Forced password change, audit I-058 (10 Dec 2026, branch `feat/force-password-change`, not deployed)
+## Forced password change, audit I-058 (10 Dec 2026, #119, deployed)
 
 - Migration `0082_force_password_change` adds `profiles.must_change_password`. It sets the flag only on
   real accounts whose password is still the shared temporary password (checked in SQL with

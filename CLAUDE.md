@@ -163,6 +163,10 @@ design-rules, loop-engineer).
 
 ## Next steps / known issues
 
+- Deployed 10 Dec 2026 (evening): `main` at 343fcf06 (audit fixes: CI gate #110, invite is T4 #113, portal agent security
+  #114 #120 #121, forced password change #119; also #116-#118). RDS on 0082 in both databases; snapshot
+  `vcfo-suite-db-before-audit-fixes-2026-12-10`; rollback image `vcfo-suite:9f6236f7`. The live-browser reaper EventBridge
+  timer is on (`live_browser_reaper_cron_enabled`, applied with -target). The broker itself is still not deployed.
 - Deployed 10 Dec 2026: `main` at 77054ac (client onboarding, via 885113da). RDS on 0081 in both databases; snapshot
   `vcfo-suite-db-before-onboarding-2026-12-09`; rollback image `vcfo-suite:rollback-before-onboarding`. `CLIENT_MESSAGES` is
   unset, so nothing reaches a client address. WebPT India loaded with `npm run onboarding:load:prod` (Compliances from
@@ -227,8 +231,8 @@ design-rules, loop-engineer).
   lack cross-tenant tests.
 - Checked 10 Dec 2026: the main database has no demo or `@vcfo.local` accounts, and `vcfo_demo` uses no seed
   password. But 13 of 14 password accounts on production (staff and clients) still use the shared temporary
-  password from `src/views/admin/firm-people/types.ts`. Branch `feat/force-password-change` (migration 0082)
-  forces a change at the next sign-in; see `docs/context/STATE.md`, "Forced password change". Not deployed.
+  password from `src/views/admin/firm-people/types.ts`. Since 10 Dec 2026 (#119, migration 0082) they
+  must change it at the next sign-in; see `docs/context/STATE.md`, "Forced password change". Deployed.
 - `docs/STATUS.md` holds the prioritised list of deeper refactors not yet done.
 
 <!-- BEGIN:nextjs-agent-rules -->

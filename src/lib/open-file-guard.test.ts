@@ -30,6 +30,8 @@ const NAVIGATION_ALLOWED: Record<string, string> = {
   'src/views/intern/BoardResolutionEditorView.tsx': 'A mailto: link that opens the mail app.',
   'src/components/client/overview/ClientTeamCard.tsx': 'A mailto: link that opens the mail app.',
   'src/components/client-portal/Sidebar.tsx': 'A mailto: or tel: link that opens the mail or phone app.',
+  'src/components/auth/PasswordChangeGate.tsx': 'Sends a person who must change their password to /change-password (full load, so the session refreshes).',
+  'src/views/auth/ChangePasswordPage.tsx': 'After a password change, a full load to the same-site page the person asked for (checked by afterPasswordChangePath).',
 };
 
 /** Links to `/api/...` that are sign-in pages, not files: `file` + a piece of the href. */
