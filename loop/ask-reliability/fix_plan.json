@@ -2,18 +2,96 @@
   "spec": "docs/specs/ask-reliability/SPEC.md",
   "gate": "npm run typecheck && npm run lint && npm run test",
   "items": [
-    {"id": "R1", "title": "describeDecision carries each failed or held row's reason", "done_means": "The agent sees row label + error/heldReason after a card decision", "test": "src/lib/ask/agent/describe-decision.test.ts", "passes": false},
-    {"id": "R2", "title": "create-client check() flags a client email that already has an account", "done_means": "Card row is held before Save with the duplicate-email message", "test": "src/lib/actions/clients/create.test.ts", "passes": false},
-    {"id": "R3", "title": "users.invite is a T2 card the agent can prepare; create-client tells it to invite missing staff first", "done_means": "agentActions includes users.invite for admins; tool text no longer says do not create", "test": "src/lib/actions/users/invite.test.ts", "passes": false},
-    {"id": "R4", "title": "create-client describes companyType and parentIndianRelationship", "done_means": "Tool description names both fields and accepted values", "test": "src/lib/actions/clients/create.test.ts", "passes": false},
-    {"id": "R5", "title": "Question or blocker first in answers", "done_means": "Agent prompt rule + render_answer 'needs' field rendered at the top of the answer card", "test": "src/lib/ask/agent/prompt.test.ts + AskAnswerCard test", "passes": false},
-    {"id": "R6", "title": "Copy chat, Copy on answers, visible Copy on own messages, drag selection fix", "done_means": "Header button copies the whole thread as text; selection restored on unmount", "test": "src/components/ask/*copy*.test.tsx", "passes": false},
-    {"id": "R7", "title": "Progress poll survives a failed check; panel follows the drop run after the agent hands off", "done_means": "One failed poll retries; settled only on a final status", "test": "src/hooks/ask/use-ask-run.test.ts", "passes": false},
-    {"id": "R8", "title": "Inline whole-folder read is capped; ZIP unpack capped at drop size", "done_means": "Without Inngest a whole-folder fetch reads at most INLINE cap files", "test": "src/lib/ask/drop/*.test.ts", "passes": false},
-    {"id": "R9", "title": "One inline background run per person", "done_means": "A second inline drop or agent run for the same person waits or is refused with a clear line", "test": "src/lib/ask/drop/*.test.ts", "passes": false},
-    {"id": "R10", "title": "Stuck-run reaper", "done_means": "Runs left running > 30 min are marked failed with a chat line; callable from the existing cron route", "test": "src/lib/ask/*reaper*.test.ts", "passes": false},
-    {"id": "R11", "title": "Graph request timeout", "done_means": "Each Microsoft Graph fetch aborts after a timeout and is retried by the existing retry", "test": "src/lib/sharepoint/graph.test.ts", "passes": false},
-    {"id": "R12", "title": "Inngest scheduled jobs off by default (allow-list) so keys can be added safely", "done_means": "Cron-triggered functions are only registered when listed in INNGEST_CRON_ALLOW; Ask event jobs always registered", "test": "src/jobs/*.test.ts", "passes": false},
-    {"id": "R13", "title": "Docs: stale notes, STATE.md, Inngest go-live steps", "done_means": "ask-agent.md, CLAUDE.md users.invite line, STATE.md updated", "test": "n/a", "passes": false}
+    {
+      "id": "R1",
+      "title": "describeDecision carries each failed or held row's reason",
+      "done_means": "The agent sees row label + error/heldReason after a card decision",
+      "test": "src/lib/ask/agent/describe-decision.test.ts",
+      "passes": true
+    },
+    {
+      "id": "R2",
+      "title": "create-client check() flags a client email that already has an account",
+      "done_means": "Card row is held before Save with the duplicate-email message",
+      "test": "src/lib/actions/clients/create.test.ts",
+      "passes": true
+    },
+    {
+      "id": "R3",
+      "title": "users.invite is a T2 card the agent can prepare; create-client tells it to invite missing staff first",
+      "done_means": "agentActions includes users.invite for admins; tool text no longer says do not create",
+      "test": "src/lib/actions/users/invite.test.ts",
+      "passes": true
+    },
+    {
+      "id": "R4",
+      "title": "create-client describes companyType and parentIndianRelationship",
+      "done_means": "Tool description names both fields and accepted values",
+      "test": "src/lib/actions/clients/create.test.ts",
+      "passes": true
+    },
+    {
+      "id": "R5",
+      "title": "Question or blocker first in answers",
+      "done_means": "Agent prompt rule + render_answer 'needs' field rendered at the top of the answer card",
+      "test": "src/lib/ask/agent/prompt.test.ts + AskAnswerCard test",
+      "passes": false
+    },
+    {
+      "id": "R6",
+      "title": "Copy chat, Copy on answers, visible Copy on own messages, drag selection fix",
+      "done_means": "Header button copies the whole thread as text; selection restored on unmount",
+      "test": "src/components/ask/*copy*.test.tsx",
+      "passes": false
+    },
+    {
+      "id": "R7",
+      "title": "Progress poll survives a failed check; panel follows the drop run after the agent hands off",
+      "done_means": "One failed poll retries; settled only on a final status",
+      "test": "src/hooks/ask/use-ask-run.test.ts",
+      "passes": false
+    },
+    {
+      "id": "R8",
+      "title": "Inline whole-folder read is capped; ZIP unpack capped at drop size",
+      "done_means": "Without Inngest a whole-folder fetch reads at most INLINE cap files",
+      "test": "src/lib/ask/drop/*.test.ts",
+      "passes": false
+    },
+    {
+      "id": "R9",
+      "title": "One inline background run per person",
+      "done_means": "A second inline drop or agent run for the same person waits or is refused with a clear line",
+      "test": "src/lib/ask/drop/*.test.ts",
+      "passes": false
+    },
+    {
+      "id": "R10",
+      "title": "Stuck-run reaper",
+      "done_means": "Runs left running > 30 min are marked failed with a chat line; callable from the existing cron route",
+      "test": "src/lib/ask/*reaper*.test.ts",
+      "passes": false
+    },
+    {
+      "id": "R11",
+      "title": "Graph request timeout",
+      "done_means": "Each Microsoft Graph fetch aborts after a timeout and is retried by the existing retry",
+      "test": "src/lib/sharepoint/graph.test.ts",
+      "passes": false
+    },
+    {
+      "id": "R12",
+      "title": "Inngest scheduled jobs off by default (allow-list) so keys can be added safely",
+      "done_means": "Cron-triggered functions are only registered when listed in INNGEST_CRON_ALLOW; Ask event jobs always registered",
+      "test": "src/jobs/*.test.ts",
+      "passes": false
+    },
+    {
+      "id": "R13",
+      "title": "Docs: stale notes, STATE.md, Inngest go-live steps",
+      "done_means": "ask-agent.md, CLAUDE.md users.invite line, STATE.md updated",
+      "test": "n/a",
+      "passes": false
+    }
   ]
 }

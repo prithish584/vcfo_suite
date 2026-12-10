@@ -4,8 +4,8 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
 import { createProjectWithClient, listEngagements } from '@/db/repositories/engagements';
-import { listInternOptions, listManagerOptions, listStaffPeople } from '@/db/repositories/profiles';
-import { ROLE_UI_LABEL } from '@/lib/auth';
+import { isEmailRegistered, listInternOptions, listManagerOptions, listStaffPeople } from '@/db/repositories/profiles';
+import { isFirmWideAdmin, ROLE_UI_LABEL } from '@/lib/auth';
 import {
   companyNameSchema,
   companyTypeSchema,
@@ -96,7 +96,9 @@ async function noAccountHint(actx: ActionContext, key: string | undefined, wante
   if (found) {
     return ` ${key} belongs to ${found.name || key}, who is a ${label(found.role)}, not a ${label(wanted)}${found.status === 'active' ? '' : ` (${found.status})`}. Name a ${label(wanted)} instead, or change their role on the People page.`;
   }
-  return ` ${key} has no account yet. Ask a firm admin to add them as a ${label(wanted)} on the Firm people page, then prepare this card again.`;
+  return isFirmWideAdmin(actx.auth.role)
+    ? ` ${key} has no account yet. Prepare a users.invite card for them as a ${label(wanted)} first, then prepare this card again.`
+    : ` ${key} has no account yet. Ask a firm admin to add them as a ${label(wanted)} on the Firm people page, then prepare this card again.`;
 }
 
 interface Team {
@@ -128,11 +130,15 @@ async function check(actx: ActionContext, input: CreateInput): Promise<ActionRec
   const team = await resolveTeam(actx, input);
   const name = input.companyName.trim().toLowerCase();
   const existing = (await listEngagements(actx.auth)).some((e) => !e.deletedAt && e.companyName.trim().toLowerCase() === name);
+  const emailTaken = await isEmailRegistered(actx.auth, input.value).catch(() => false);
   const indianSubsidiary = input.ownershipType === 'subsidiary' && input.companyType === 'domestic';
   const laterStart = input.startPoint !== 'incorporation';
   const kinds = (input.registrations ?? []).map((r) => r.kind);
   const checks: RowCheck[] = [
     existing ? { rule: 'duplicate', ok: false, message: `${input.companyName} is already a client.` } : { rule: 'duplicate', ok: true },
+    emailTaken
+      ? { rule: 'client_email', ok: false, message: `${input.value} already has an account. Use a different client email.` }
+      : { rule: 'client_email', ok: true },
     indianSubsidiary && !input.parentIndianRelationship
       ? { rule: 'parent', ok: false, message: 'Say whether the Indian parent invests or lends its name only.' }
       : { rule: 'parent', ok: true },
@@ -166,7 +172,7 @@ async function check(actx: ActionContext, input: CreateInput): Promise<ActionRec
 export const createProjectWithClientAction = defineAction({
   name: 'clients.createProjectWithClient',
   description:
-    'Create a new client and its incorporation project (the client portal sign-in and the project), for a company that is not a client yet. The value is the client contact\'s email. Name the project lead and, for an admin, the manager, by name or email; an email is matched to the existing account. When a lead or manager email has no account, do not create one: tell the person that a firm admin adds staff on the Firm people page, and prepare this card after that. Leave sendWelcomeEmail false unless the person asked for the welcome email. For an existing company that SBC takes over later, set startPoint to registrations or compliances and give incorporationDate, and trackFrom and the registrations held (gst, tan, pf, esi, pt, se, iec, stpi with number and date) when the person gives them.',
+    'Create a new client and its incorporation project (the client portal sign-in and the project), for a company that is not a client yet. The value is the client contact\'s email. Name the project lead and, for an admin, the manager, by name or email; an email is matched to the existing account. When a lead or manager email has no account: if you have the users.invite tool, prepare an invite card for each missing person first (role intern for a project lead, manager for a manager), wait for the decision, then prepare this card; without that tool, say in one line that a firm admin adds them on the Firm people page. companyType is foreign (the parent is outside India) or domestic (the parent is an Indian company); ownershipType is subsidiary or independent (no parent). For a domestic subsidiary set parentIndianRelationship to investing (the Indian parent puts money in) or name_only (it only lends its name); when the person has already answered that, carry the answer and do not ask again. Keep every value the person gave earlier in the chat when you prepare this card again. Leave sendWelcomeEmail false unless the person asked for the welcome email. For an existing company that SBC takes over later, set startPoint to registrations or compliances and give incorporationDate, and trackFrom and the registrations held (gst, tan, pf, esi, pt, se, iec, stpi with number and date) when the person gives them.',
   capability: 'Create a new client and project',
   input: createInput,
   tier: 'T2',

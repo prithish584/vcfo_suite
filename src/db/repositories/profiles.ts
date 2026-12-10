@@ -347,6 +347,20 @@ export async function listStaffPeople(ctx: AuthContext): Promise<StaffPersonRow[
   }));
 }
 
+/**
+ * Whether an email already belongs to an account, so a card can say so before Save instead of
+ * failing on it. Staff only; it returns a yes or no and never the account.
+ */
+export async function isEmailRegistered(ctx: AuthContext, email: string): Promise<boolean> {
+  if (ctx.role === 'client') return false;
+  const [existing] = await db
+    .select({ id: profiles.id })
+    .from(profiles)
+    .where(eq(profiles.email, email.trim().toLowerCase()))
+    .limit(1);
+  return Boolean(existing);
+}
+
 async function assertEmailAvailable(email: string): Promise<void> {
   const [existing] = await db
     .select({ id: profiles.id })

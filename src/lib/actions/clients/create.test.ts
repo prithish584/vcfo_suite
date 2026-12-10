@@ -11,6 +11,7 @@ const createProjectWithClient = vi.fn();
 const listEngagements = vi.fn();
 const listInternOptions = vi.fn();
 const listManagerOptions = vi.fn();
+const isEmailRegistered = vi.fn();
 const sendWelcomeEmail = vi.fn();
 const requestComplianceRegenerate = vi.fn();
 const recordAuditEvent = vi.fn();
@@ -21,6 +22,8 @@ vi.mock('@/db/repositories/engagements', () => ({
 vi.mock('@/db/repositories/profiles', () => ({
   listInternOptions: (...a: unknown[]) => listInternOptions(...a),
   listManagerOptions: (...a: unknown[]) => listManagerOptions(...a),
+  isEmailRegistered: (...a: unknown[]) => isEmailRegistered(...a),
+  listStaffPeople: async () => [],
 }));
 vi.mock('@/db/repositories/audit-events', () => ({ recordAuditEvent: (...a: unknown[]) => recordAuditEvent(...a) }));
 vi.mock('@/lib/email/welcome-email', () => ({ sendWelcomeEmail: (...a: unknown[]) => sendWelcomeEmail(...a), resolvePortalUrl: () => 'https://app.test' }));
@@ -44,6 +47,7 @@ beforeEach(() => {
     clientUserId: 'cu-1',
   });
   sendWelcomeEmail.mockResolvedValue({ ok: true });
+  isEmailRegistered.mockResolvedValue(false);
 });
 
 describe('clients.createProjectWithClient', () => {
@@ -114,6 +118,13 @@ describe('clients.createProjectWithClient', () => {
       ok: false,
       error: 'That email already has an account. Change the email on the card.',
     });
+  });
+
+  it('holds the card before Save when the client email already has an account', async () => {
+    isEmailRegistered.mockResolvedValue(true);
+    const draft = await action.preview(actx(admin), parse({ companyName: 'Acumatica India Private Limited', lead: 'Lena', manager: 'mira', value: 'taken@x.test' }));
+    expect(draft!.rows[0]!.heldReason).toContain('taken@x.test already has an account');
+    expect(createProjectWithClient).not.toHaveBeenCalled();
   });
 
   it('matches a person once by id, email or name', () => {
