@@ -49,29 +49,40 @@ export const VIEW_OPTIONS: {
 };
 
 /**
- * The three cost views open by default (owner, 3 Dec 2026): Cost Structure, Cost by Client and Cost
- * by Service Line all end with the same Total cost, so the three totals can be compared at a glance.
+ * Views no book shows (owner, 10 Dec 2026): the Organisation level keeps only P&L Composition and
+ * Monthly vs YTD. They leave the dashboard menu, the PDF, the Excel and the email. A book's own
+ * MisSettings.hiddenViews is added on top of this list.
+ */
+export const FIRM_HIDDEN_VIEWS: Partial<Record<MisSectionKey, string[]>> = {
+  org: ['cost', 'contribution'],
+};
+
+/**
+ * The views each section opens in. Cost by Client and Cost by Service Line open by default (owner,
+ * 3 Dec 2026), so their Total cost rows can be compared. The Organisation level opens in P&L
+ * Composition, because Cost Structure is no longer shown (owner, 10 Dec 2026).
  */
 export const DEFAULT_VIEWS: MisViews = {
-  org: 'cost',
+  org: 'composition',
   clients: 'cost',
   lines: 'cost',
 };
 
 /**
- * A section's menu without the views the book hides (MisSettings.hiddenViews, carried on the
- * snapshot). A book that hides every view of a section still gets the full menu.
+ * A section's menu without the views no book shows (FIRM_HIDDEN_VIEWS) and the views the book hides
+ * (MisSettings.hiddenViews, carried on the snapshot). A book that hides every view of a section
+ * still gets the full menu.
  */
 export function visibleViewOptions<K extends MisSectionKey>(section: K, hidden?: Partial<Record<MisSectionKey, string[]>> | null): Array<{ key: MisViews[K]; label: string }> {
   const all = VIEW_OPTIONS[section] as Array<{ key: MisViews[K]; label: string }>;
-  const off = hidden?.[section] ?? [];
+  // Typed as strings: without strict null checks an empty `[]` fallback would make TypeScript read the list as `undefined[]`.
+  const off: string[] = [...(FIRM_HIDDEN_VIEWS[section] ?? []), ...(hidden?.[section] ?? [])];
   const left = all.filter((o) => !off.includes(o.key));
   return left.length ? left : all;
 }
 
 /** The chosen views with any hidden one swapped for the section's default (or first visible) view. */
 export function visibleViews(views: MisViews, hidden?: Partial<Record<MisSectionKey, string[]>> | null): MisViews {
-  if (!hidden) return views;
   const out = { ...views } as Record<MisSectionKey, string>;
   for (const k of SECTION_KEYS) {
     const menu = visibleViewOptions(k, hidden);

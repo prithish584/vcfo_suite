@@ -228,8 +228,12 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
   palette, CFO notes strip; in the PDF: donuts only, packed legends, equal columns, calmer colours, firmer
   boxes, tables as wide as their content, a two-view section stacked at full width); 'standard' keeps the
   older look. `sbcLook` in `src/lib/mis/model.ts` decides.
-- `settings.hiddenViews` leaves views out of every menu, the PDF and the Excel, e.g.
-  `{ org: ['contribution', 'cost'] }`. No book sets it now. Both settings are copied onto the snapshot.
+- `FIRM_HIDDEN_VIEWS` in `src/lib/mis/views.ts` hides Cost Structure and Profit Contribution for every
+  book (owner, 10 Dec 2026). The Organisation level shows only P&L Composition (the default) and
+  Monthly vs YTD, in the menu, the PDF, the Excel and the email. A saved or linked choice of a hidden
+  view falls back to P&L Composition. The browser key moved to `vcfo.mis.views.v4`.
+- `settings.hiddenViews` hides more views for one book, on top of that list. No book sets it now.
+  Both settings are copied onto the snapshot.
 - The PDF passes the calm look down as a prop, not React context: Next.js loads `pdf.tsx` as server
   code, and `createContext` there breaks the build for every page.
 

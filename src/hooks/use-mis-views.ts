@@ -12,8 +12,8 @@ import { chartsParam, DEFAULT_VIEWS, parseCharts, parseViews, viewsParam, type M
  */
 
 // v2 since 2 Dec 2026: the views are named ("P&L Composition"), not chart kinds; old values are ignored.
-// v3 (3 Dec 2026): the defaults became the three cost views; a new key lets every viewer start from them once.
-const VIEWS_KEY = 'vcfo.mis.views.v3';
+// v4 (10 Dec 2026): the Organisation level shows only P&L Composition and Monthly vs YTD, so every viewer starts again from the defaults.
+const VIEWS_KEY = 'vcfo.mis.views.v4';
 const CHARTS_KEY = 'vcfo.mis.charts';
 
 type State = { views: MisViews; charts: Partial<MisCharts> };

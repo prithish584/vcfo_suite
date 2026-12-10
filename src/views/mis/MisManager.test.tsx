@@ -73,10 +73,10 @@ describe('MisManager', () => {
     expect(screen.getByRole('button', { name: 'Start an MIS' })).toBeTruthy();
   });
 
-  it('a project lead with no book is told to ask the manager, with no start button', async () => {
+  it('a project lead with no book is told none is assigned, with no start button', async () => {
     stub({ '/api/mis/books': { books: [] } });
     renderPage('/app/lead');
-    expect(await screen.findByText(/No MIS is assigned to you/)).toBeTruthy();
+    expect(await screen.findByText(/Not assigned to you/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Start an MIS' })).toBeNull();
   });
 

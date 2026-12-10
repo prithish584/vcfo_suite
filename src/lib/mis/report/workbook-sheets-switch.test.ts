@@ -135,14 +135,14 @@ function placements(bytes: Uint8Array): Array<{ name: string; from: [number, num
 }
 
 /**
- * The Organisation sheet's profit walk (its fourth view): its heading and dropdown, and what the
+ * The Organisation sheet's P&L Composition (its second view): its heading and dropdown, and what the
  * helper cells of a type read (their labels, or their figures, in row order).
  */
-async function walkOf(s: MisSnapshot, opts: ReportOptions = {}) {
+async function compositionOf(s: MisSnapshot, opts: ReportOptions = {}) {
   const { bytes, wb } = await build(s, opts);
   const ws = wb.getWorksheet('Organisation')!;
-  const walk = viewsOf(ws)[3];
-  const t = absOf(walk.dropdown);
+  const view = viewsOf(ws)[1];
+  const t = absOf(view.dropdown);
   const reads = (type: string, labels: boolean) => {
     const out: Array<{ row: number; value: ExcelJS.CellValue; result: unknown }> = [];
     ws.eachRow((row) =>
@@ -155,7 +155,7 @@ async function walkOf(s: MisSnapshot, opts: ReportOptions = {}) {
     );
     return out.sort((a, b) => a.row - b.row);
   };
-  return { bytes, ws, walk, reads: (type: string, labels: boolean) => reads(type, labels).map((x) => x.value), cached: (type: string) => reads(type, false).map((x) => x.result) };
+  return { bytes, ws, view, reads: (type: string, labels: boolean) => reads(type, labels).map((x) => x.value), cached: (type: string) => reads(type, false).map((x) => x.result) };
 }
 
 /** The chart part placed under `name` in the drawings, by following the drawing's relationship to it. */
@@ -198,8 +198,9 @@ describe('section sheets: switchable charts', () => {
   it('gives every view a Chart type dropdown of the six types, opening in the type the export was asked for', async () => {
     const { wb } = await build(snap());
     const defaults = (name: string) => viewsOf(wb.getWorksheet(name)!).map((v) => v.dropdown.value);
-    // The paired Monthly vs YTD chart opens as columns; the other views in their natural type.
-    expect(defaults('Organisation')).toEqual(['Column', 'Donut', 'Donut', 'Line']);
+    // The paired Monthly vs YTD chart opens as columns; the other views in their natural type. The
+    // Organisation sheet holds two views (owner, 10 Dec 2026): Monthly vs YTD, then P&L Composition.
+    expect(defaults('Organisation')).toEqual(['Column', 'Donut']);
     expect(defaults('Clients')).toEqual(['Donut', 'Donut', 'Bar', 'Bar']);
     expect(defaults('Service lines')).toEqual(['Donut', 'Bar', 'Bar', 'Donut']);
     for (const name of SHEETS) {
@@ -217,7 +218,7 @@ describe('section sheets: switchable charts', () => {
     // A chart type chosen in the app is the default where it suits the view; Monthly vs YTD stays Column.
     const chosen = await build(snap(), { charts: { org: 'bar', clients: 'line', lines: 'donut' } });
     const picked = (name: string) => viewsOf(chosen.wb.getWorksheet(name)!).map((v) => v.dropdown.value);
-    expect(picked('Organisation')).toEqual(['Column', 'Bar', 'Bar', 'Bar']);
+    expect(picked('Organisation')).toEqual(['Column', 'Bar']);
     expect(picked('Clients')).toEqual(['Line', 'Line', 'Line', 'Line']);
     expect(picked('Service lines')).toEqual(['Donut', 'Donut', 'Donut', 'Donut']);
   });
@@ -356,45 +357,37 @@ describe('section sheets: switchable charts', () => {
     expect(org.getCell(first + 1, col + 1).font.color?.argb).toBe(`FF${REPORT_SERIES[2]}`);
   });
 
-  it('draws how revenue and other income were used as the profit walk’s Donut and Pie, and leaves a loss out', async () => {
-    const { walk, reads } = await walkOf(snap());
-    expect(walk.head.startsWith('Profit Contribution')).toBe(true);
-    for (const type of ['Donut', 'Pie']) {
-      expect(reads(type, true)).toEqual(['Direct costs', 'Overheads', 'Depreciation + Interest', 'Tax', 'PAT']);
-      // Direct costs, overheads, depreciation and interest, tax and PAT add up to revenue and other income.
-      expect(reads(type, false)).toEqual([1300000, 600000, 60000, 650000, 1930000]);
+  it('leaves Cost Structure and Profit Contribution off the Organisation sheet, even when the export asks for one', async () => {
+    for (const org of ['cost', 'contribution'] as const) {
+      const { bytes, wb } = await build(snap(), { views: { org, clients: 'cost', lines: 'cost' }, charts: { org: 'line' } });
+      const views = viewsOf(wb.getWorksheet('Organisation')!);
+      expect(views.map((v) => v.head)).toEqual(['Monthly vs YTD', 'P&L Composition · Organisation P&L summary']);
+      // The chart type asked for still reaches the composition, which can be drawn as a line.
+      expect(views.map((v) => v.dropdown.value)).toEqual(['Column', 'Line']);
+      const names = placements(bytes).map((p) => p.name);
+      expect(names.filter((n) => /^Organisation · (Cost Structure|Profit Contribution) · /.test(n))).toEqual([]);
+      expect(names.filter((n) => n.startsWith('Organisation · '))).toHaveLength(2 * SWITCH_TYPES.length);
     }
-    // Bar, Column, Line and Area keep the walk's eight steps.
-    for (const type of ['Bar', 'Column', 'Line', 'Area']) expect(reads(type, true)).toEqual(['Revenue', 'Direct', 'Overheads', 'EBITDA', 'Other income', 'Dep + Int', 'Tax', 'PAT']);
-
-    // At a loss PAT is below zero, and the heading's check reads the slices, so Donut and Pie say "positive items only".
-    const lossy = await walkOf(loss());
-    expect(lossy.reads('Donut', false)).toEqual([1300000, 600000, 60000, 0, -920000]);
-    const [, c1, r1, , r2] = /COUNTIF\(\$([A-Z]+)\$(\d+):\$([A-Z]+)\$(\d+),"<0"\)/.exec(lossy.walk.formula)!;
-    const checked = Array.from({ length: Number(r2) - Number(r1) + 1 }, (_, i) => lossy.ws.getCell(`${c1}${Number(r1) + i}`).value);
-    expect(checked).toEqual([1300000, 600000, 60000, 0, -920000]);
   });
 
-  it('draws the profit walk as the app does: Bar and Column of each step’s signed amount, Line and Area of the running figure', async () => {
-    const signed = [4500000, -1300000, -600000, 2600000, 40000, -60000, -650000, 1930000];
-    const running = [4500000, 3200000, 2600000, 2600000, 2640000, 2580000, 1930000, 1930000];
-    // Opened as a line (its natural type).
-    const asLine = await walkOf(snap());
-    expect(asLine.walk.dropdown.value).toBe('Line');
-    for (const type of ['Bar', 'Column']) expect(asLine.reads(type, false)).toEqual(signed);
-    for (const type of ['Line', 'Area']) expect(asLine.reads(type, false)).toEqual(running);
-    expect(asLine.cached('Line')).toEqual(running);
+  it('draws a loss as the app does: P&L Composition’s Bar and Column keep EBITDA’s signed amount, its label inside the bar', async () => {
+    const signed = [1300000, 600000, -900000];
+    // Opened as a donut (its natural type), the Bar and Column helpers already read the signed figures.
+    const asDonut = await compositionOf(loss());
+    expect(asDonut.view.dropdown.value).toBe('Donut');
+    expect(asDonut.reads('Bar', true)).toEqual(['Direct costs', 'Overheads', 'EBITDA']);
+    for (const type of ['Bar', 'Column']) expect(asDonut.reads(type, false)).toEqual(signed);
+    expect(asDonut.cached('Bar')).toEqual(signed.map(() => ({ error: '#N/A' })));
     // Opened as bars: the same cells, and Bar caches the signed amounts, each in its own format, minus-safe.
-    const asBar = await walkOf(snap(), { charts: { org: 'bar' } });
-    expect(asBar.walk.dropdown.value).toBe('Bar');
+    const asBar = await compositionOf(loss(), { charts: { org: 'bar' } });
+    expect(asBar.view.dropdown.value).toBe('Bar');
     for (const type of ['Bar', 'Column']) expect(asBar.reads(type, false)).toEqual(signed);
-    for (const type of ['Line', 'Area']) expect(asBar.reads(type, false)).toEqual(running);
     expect(asBar.cached('Bar')).toEqual(signed);
-    // The negative bars (Direct, Overheads, Dep + Int, Tax) have their labels inside the bar, near zero.
-    const bar = chartNamed(asBar.bytes, 'Organisation · Profit Contribution · Bar');
+    // The negative bar (EBITDA) has its label inside the bar, near zero.
+    const bar = chartNamed(asBar.bytes, 'Organisation · P&L Composition · Bar');
     const inside = [...bar.matchAll(/<c:dLbl><c:idx val="(\d+)"\/>((?:(?!<\/c:dLbl>).)*)<\/c:dLbl>/g)].filter((x) => x[2].includes('<c:dLblPos val="inBase"/>')).map((x) => Number(x[1]));
-    expect(inside).toEqual([1, 2, 5, 6]);
-    expect(bar).toContain('<c:pt idx="1"><c:v>-1300000</c:v></c:pt>');
+    expect(inside).toEqual([2]);
+    expect(bar).toContain('<c:pt idx="2"><c:v>-900000</c:v></c:pt>');
   });
 
   it('says in the chart card’s title what a picked type leaves out: items below zero for Donut and Pie, the YTD average for Pie on Monthly vs YTD', async () => {

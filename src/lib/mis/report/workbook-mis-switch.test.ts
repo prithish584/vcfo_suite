@@ -112,17 +112,23 @@ function typeBoxes(ws: ExcelJS.Worksheet): string[] {
 
 const TYPES = ['Donut', 'Pie', 'Bar', 'Column', 'Line', 'Area'];
 
+/** A month at a loss: costs above revenue, so EBITDA (a slice of the P&L composition) is negative. */
+const loss = () => {
+  const s = snap();
+  return snap({ statement: { ...s.statement, revenue: 1000000, direct: 1300000, corporateOverheads: 600000, ebitda: -900000, ebitdaPct: -0.9, pbt: -920000, tax: 0, pat: -920000 } });
+};
+
 describe('MIS sheet: switchable charts', () => {
   it('puts the Chart type picker in each chart card’s title bar, drawn as a button, opening in the type the export asked for', async () => {
-    const bytes = await misReportWorkbook(snap({ clients }), { views: { org: 'contribution', clients: 'revenue', lines: 'pct' }, charts: { clients: 'bar', lines: 'donut' } });
+    const bytes = await misReportWorkbook(snap({ clients }), { views: { org: 'mvy', clients: 'revenue', lines: 'pct' }, charts: { clients: 'bar', lines: 'donut' } });
     const ws = (await open(bytes)).getWorksheet('MIS')!;
     const boxes = typeBoxes(ws);
     expect(boxes).toHaveLength(3);
-    // The profit walk opens as a line (its natural type); the others as asked.
-    expect(boxes.map((a) => ws.getCell(a).value)).toEqual(['Line', 'Bar', 'Donut']);
+    // Monthly vs YTD opens as columns (its natural type); the others as asked.
+    expect(boxes.map((a) => ws.getCell(a).value)).toEqual(['Column', 'Bar', 'Donut']);
     for (const a of boxes) {
       const box = ws.getCell(a);
-      // A button: white, a medium brand-blue outline, bold brand-blue "Line ▾", with the six types in the owner's order.
+      // A button: white, a medium brand-blue outline, bold brand-blue "Column ▾", with the six types in the owner's order.
       expect(box.numFmt).toBe('@" ▾"');
       expect((box.fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FFFFFFFF');
       expect(box.border.top).toEqual({ style: 'medium', color: { argb: 'FF625BFF' } });
@@ -137,7 +143,7 @@ describe('MIS sheet: switchable charts', () => {
     }
     // The title bar starts with the chart's title, on the same pale fill.
     expect((ws.getCell('C13').fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FFEEF1F6');
-    expect(String((ws.getCell('C13').value as { result?: string }).result)).toMatch(/^Revenue to profit/);
+    expect(String((ws.getCell('C13').value as { result?: string }).result)).toMatch(/^Nov-26 against the year/);
     // Nothing on the Chart view row but the words and the view's box.
     ws.getRow(12).eachCell((c) => expect(c.value).not.toBe('Chart type'));
     // The Chart view boxes stay editable too, and the old hint is gone.
@@ -153,14 +159,13 @@ describe('MIS sheet: switchable charts', () => {
   });
 
   it('stacks each card’s layers in one box: one stack of six per view, the amount views’ Donut and Pie beside the legend', async () => {
-    // Drawn as bars, the walk plots each step's signed figure; opened as a line, it would plot the running figure, which stays above zero.
     const layers = misLayers(await misReportWorkbook(snap({ clients }), { charts: { org: 'bar' } }));
     const org = layers.filter((l) => l.name.startsWith('Organisation level · '));
-    // One stack per view, so each layer's ranges hold exactly that view's points. (This snapshot has
-    // no cost heads, so Cost Structure has nothing to chart and no stack.)
+    // One stack per view, so each layer's ranges hold exactly that view's points. The Organisation level
+    // shows two views (owner, 10 Dec 2026), so Cost Structure and Profit Contribution have no stack.
     const stacks = [...new Set(org.map((l) => l.name.split(' · ')[1]))];
-    expect(stacks.sort()).toEqual(['Monthly vs YTD', 'P&L Composition', 'Profit Contribution']);
-    expect(org).toHaveLength(18);
+    expect(stacks.sort()).toEqual(['Monthly vs YTD', 'P&L Composition']);
+    expect(org).toHaveLength(12);
     for (const st of stacks)
       expect(
         org
@@ -174,7 +179,8 @@ describe('MIS sheet: switchable charts', () => {
     // Donut and Pie stop before the legend's columns; every other layer spans the card.
     const narrow = org.filter((l) => /· (Donut|Pie)$/.test(l.name));
     // (0-based edges: the legend starts in column I, the card's last table column is K.)
-    expect(narrow.map((l) => l.to.col)).toEqual([8, 8, 8, 8, 8, 8]);
+    // (A Donut and a Pie for each of the two views.)
+    expect(narrow.map((l) => l.to.col)).toEqual([8, 8, 8, 8]);
     // The P&L composition's three points fill its layers' ranges: three rows, not the longest view's.
     const comp = layers.find((l) => l.name === 'Organisation level · P&L Composition · Column')!;
     expect(comp.xml).toMatch(/<c:val><c:numRef><c:f>&apos;MIS&apos;!\$[A-Z]+\$3:\$[A-Z]+\$5<\/c:f>/);
@@ -204,53 +210,50 @@ describe('MIS sheet: switchable charts', () => {
       if (/<c:valAx>/.test(xml)) expect(xml).toMatch(/<c:valAx><c:axId val="\d+"\/><c:scaling><c:orientation val="minMax"\/><\/c:scaling><c:delete val="1"\/>/);
     }
     // An amount view's labels take each helper cell's own format, so a negative keeps its minus sign.
-    const walkBar = layers.find((l) => l.name === 'Organisation level · Profit Contribution · Bar')!;
-    expect(walkBar.xml).toMatch(/<\/c:dLbl><c:numFmt formatCode="[^"]+" sourceLinked="1"\/>/);
+    // EBITDA by Client has one client below zero (Client Five costs more than it brings in).
+    const ebitdaBar = layers.find((l) => l.name === 'Client level · EBITDA by Client · Bar')!;
+    expect(ebitdaBar.xml).toMatch(/<\/c:dLbl><c:numFmt formatCode="[^"]+" sourceLinked="1"\/>/);
     // A negative bar's label sits inside it at its base, clear of the category names.
-    expect(walkBar.xml).toMatch(/<c:dLbl><c:idx val="1"\/><c:numFmt formatCode="[^"]+" sourceLinked="1"\/>.*?<c:dLblPos val="inBase"\/>/);
+    expect(ebitdaBar.xml).toMatch(/<c:dLbl><c:idx val="4"\/><c:numFmt formatCode="[^"]+" sourceLinked="1"\/>.*?<c:dLblPos val="inBase"\/>/);
   });
 
   it('feeds each layer from helper cells that hold figures only while its view and its type are picked', async () => {
-    const bytes = await misReportWorkbook(snap({ clients }), { views: { org: 'contribution', clients: 'cost', lines: 'revenue' }, charts: { org: 'bar' } });
+    // A month at a loss, so P&L Composition's EBITDA slice is below zero.
+    const bytes = await misReportWorkbook(loss(), { views: { org: 'composition', clients: 'cost', lines: 'revenue' }, charts: { org: 'bar' } });
     const ws = (await open(bytes)).getWorksheet('MIS')!;
     const layers = misLayers(bytes);
     const typeCell = typeBoxes(ws)[0].replace(/([A-Z]+)(\d+)/, '$$$1$$$2');
-    // The walk's Bar layer reads a helper that holds the gate cell's figure only while Bar is picked.
-    const bar = valuesOf(layers.find((l) => l.name === 'Organisation level · Profit Contribution · Bar')!.xml);
+    // The composition's Bar layer reads a helper that holds the gate cell's figure only while Bar is picked.
+    const bar = valuesOf(layers.find((l) => l.name === 'Organisation level · P&L Composition · Bar')!.xml);
     const helper = formulaOf(ws, bar);
     expect(helper.formula).toMatch(new RegExp(`^IF\\(${typeCell.replace(/\$/g, '\\$')}="Bar",\\$[A-Z]+\\$\\d+,NA\\(\\)\\)$`));
-    // The walk is on screen and opens as bars, so its Bar helpers cache the figures.
-    expect(helper.result).toBe(4500000);
-    // The gate cell holds the switched figure only while the walk (the third view) is on screen.
+    // The composition is on screen and opens as bars, so its Bar helpers cache the figures.
+    expect(helper.result).toBe(1300000);
+    // The gate cell holds the switched figure only while the composition (the first view) is on screen.
     const gate = /,(\$[A-Z]+\$\d+),NA/.exec(helper.formula)![1].replace(/\$/g, '');
-    expect(formulaOf(ws, gate).formula).toMatch(/^IF\(\$[A-Z]+\$1=3,\$[A-Z]+\$\d+,NA\(\)\)$/);
+    expect(formulaOf(ws, gate).formula).toMatch(/^IF\(\$[A-Z]+\$1=1,\$[A-Z]+\$\d+,NA\(\)\)$/);
     // Its Line helpers cache #N/A until Line is picked.
-    const line = formulaOf(ws, valuesOf(layers.find((l) => l.name === 'Organisation level · Profit Contribution · Line')!.xml));
+    const line = formulaOf(ws, valuesOf(layers.find((l) => l.name === 'Organisation level · P&L Composition · Line')!.xml));
     expect(line.result).toEqual({ error: '#N/A' });
-    // Donut and Pie take only the figures above zero, and on the walk they draw how revenue and other
-    // income were used: direct costs, overheads, depreciation and interest, tax and PAT.
-    const walkDonut = layers.find((l) => l.name === 'Organisation level · Profit Contribution · Donut')!.xml;
-    const donut = formulaOf(ws, valuesOf(walkDonut));
+    // Donut and Pie take only the figures above zero, and name the composition's three slices.
+    const compDonut = layers.find((l) => l.name === 'Organisation level · P&L Composition · Donut')!.xml;
+    const donut = formulaOf(ws, valuesOf(compDonut));
     expect(donut.formula).toContain('>0');
-    const cats = /<c:cat><c:strRef><c:f>([^<]+)<\/c:f>/.exec(walkDonut)![1].replace(/&apos;/g, "'");
+    const cats = /<c:cat><c:strRef><c:f>([^<]+)<\/c:f>/.exec(compDonut)![1].replace(/&apos;/g, "'");
     const [, catCol, catFirst, catLast] = /\$([A-Z]+)\$(\d+):\$[A-Z]+\$(\d+)/.exec(cats)!;
     const used = [];
     for (let r = Number(catFirst); r <= Number(catLast); r++) {
       const gateRef = /IF\([^,]+,(\$[A-Z]+\$\d+)&""/.exec(formulaOf(ws, `${catCol}${r}`).formula)![1].replace(/\$/g, '');
       used.push(formulaOf(ws, gateRef).result);
     }
-    expect(used).toEqual(['Direct costs', 'Overheads', 'Depreciation + Interest', 'Tax', 'PAT']);
+    expect(used).toEqual(['Direct costs', 'Overheads', 'EBITDA']);
     // A negative figure's helper cell has the plain one-section format for its size, so its label keeps the minus sign.
     const barRow = Number(/\d+$/.exec(bar)![0]);
     const barCol = /^[A-Z]+/.exec(bar)![0];
     // (exceljs reads the format back without its backslashes.)
-    expect(ws.getCell(`${barCol}${barRow + 1}`).numFmt).toBe('##,##,##0.00');
-    // The walk's Bar draws each step's own signed amount (Direct costs take 13,00,000 away), while its
-    // Line and Area draw the running total.
-    expect(formulaOf(ws, `${barCol}${barRow + 1}`).result).toBe(-1300000);
-    const lineCol = /^[A-Z]+/.exec(valuesOf(layers.find((l) => l.name === 'Organisation level · Profit Contribution · Line')!.xml))![0];
-    const lineGate = /,(\$[A-Z]+\$\d+),NA/.exec(formulaOf(ws, `${lineCol}${barRow + 1}`).formula)![1].replace(/\$/g, '');
-    expect(formulaOf(ws, lineGate).result).toBe(3200000);
+    expect(ws.getCell(`${barCol}${barRow + 2}`).numFmt).toBe('##,##,##0.00');
+    // The Bar draws EBITDA's own signed amount: the loss of 9,00,000.
+    expect(formulaOf(ws, `${barCol}${barRow + 2}`).result).toBe(-900000);
     // Monthly vs YTD's Pie draws the month only: its second series' helpers are #N/A whatever is picked.
     const pie = layers.find((l) => l.name === 'Organisation level · Monthly vs YTD · Pie')!;
     expect(pie.xml.match(/<c:ser>/g)).toHaveLength(1);

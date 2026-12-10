@@ -6,7 +6,7 @@ import { lateEntriesNote, lateEntriesTitle, reportStatusLabel } from '../close';
 import { paise, type MisSnapshot, type SalarySplit } from '../model';
 import { padToTotals, sectionModel, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
 import { orgPnl } from '../sections';
-import { DEFAULT_VIEWS, SECTION_KEYS, SECTION_TITLES, VIEW_OPTIONS, visibleViewOptions, type MisCharts, type MisSectionKey, type MisViews } from '../views';
+import { DEFAULT_VIEWS, SECTION_KEYS, SECTION_TITLES, visibleViewOptions, type MisCharts, type MisSectionKey, type MisViews } from '../views';
 import { salariesTable } from '../xlsx';
 import { REPORT, REPORT_SERIES, seriesColour } from './brand';
 import { resolveCalc } from './calc';
@@ -997,8 +997,11 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     const sw = base + SWITCH;
     options.forEach((o, v) => (ws.getCell(2 + v, sw + 3).value = o.label));
     const dropdown = ref(ROW.view, table[1]);
+    // The list holds only the section's visible views, so a section that shows two views (the
+    // Organisation level, owner, 10 Dec 2026) has no blank entries in its dropdown.
+    const listRange = `${ref(2, sw + 3)}:${ref(1 + options.length, sw + 3)}`;
     const idxCell = ws.getCell(1, sw + 3);
-    idxCell.value = { formula: `MATCH(${dropdown},${ref(2, sw + 3)}:${ref(5, sw + 3)},0)`, result: cur + 1 };
+    idxCell.value = { formula: `MATCH(${dropdown},${listRange},0)`, result: cur + 1 };
     const idx = ref(1, sw + 3);
     /** The picked view's cell. Text cells end in `&""`, so an empty one stays empty instead of showing 0. */
     const pick = (r: number, offset: number, result: ExcelJS.CellValue, text = true): ExcelJS.CellValue => ({
@@ -1035,10 +1038,10 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     dd.dataValidation = {
       type: 'list',
       allowBlank: false,
-      formulae: [`${ref(2, sw + 3)}:${ref(5, sw + 3)}`],
+      formulae: [listRange],
       showErrorMessage: true,
       errorTitle: 'Chart view',
-      error: 'Pick one of the four views.',
+      error: 'Pick one of the views in the list.',
       showInputMessage: true,
       promptTitle: 'Chart view',
       prompt: 'Click the arrow to pick another view. The chart and the table below follow it.',

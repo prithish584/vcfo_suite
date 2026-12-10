@@ -9,7 +9,9 @@ import type { MisYtd } from '../ytd';
 
 /**
  * The MIS PDF report: a one-page A4 landscape summary of the dashboard's three sections, then one
- * page per section with all four of its views, linked both ways: four pages whatever the month holds.
+ * page per section with every view it shows, linked both ways: four pages whatever the month holds.
+ * The Organisation level shows two views (P&L Composition and Monthly vs YTD, owner, 10 Dec 2026);
+ * the Client and Service line levels show four each.
  */
 
 const snap = (over: Partial<MisSnapshot> = {}) =>
@@ -84,20 +86,24 @@ describe('misReportPdf', () => {
     { org: 'contribution', clients: 'ebitda', lines: 'pct' },
     { org: 'mvy', clients: 'pct', lines: 'cost' },
   ];
+  // Sets 2 and 3 ask for an Organisation view that is no longer shown, so they also check the fallback to P&L Composition.
   ALL.forEach((views, i) => {
     it(`draws every section in view set ${i + 1} (${views.org}, ${views.clients}, ${views.lines})`, async () => {
       const bytes = await misReportPdf(snap(), { views, versionSeq: 2 });
       expect(isPdf(bytes)).toBe(true);
       expect(bytes.length).toBeGreaterThan(2000);
       if (out) writeFileSync(`${out}/mis-views-${i + 1}.pdf`, bytes);
-      // The summary is one page and each section's four views fit on one page (owner, 3 Dec 2026).
+      // The summary is one page and each section's views fit on one page (owner, 3 Dec 2026).
       expect(pageCount(bytes)).toBe(4);
-      // Three links per section on page 1 (the drawn view is a pill, not a link) and one back link per appendix page.
-      expect(linkCount(bytes)).toBe(12);
+      // Page 1 links each section's other views (the drawn view is a pill, not a link): one for the
+      // Organisation level's two views and three each for the other sections. Each appendix page adds a back link.
+      expect(linkCount(bytes)).toBe(1 + 3 + 3 + 3);
       const pdf = text(bytes);
       expect(pdf).toContain('/Dests');
       expect(pdf).toContain('(mis-summary)');
       for (const id of ['mis-org-composition', 'mis-org-mvy', 'mis-clients-cost', 'mis-clients-pct', 'mis-lines-revenue', 'mis-lines-cost']) expect(pdf).toContain(`(${id})`);
+      // Cost Structure and Profit Contribution are drawn nowhere in the report.
+      for (const id of ['mis-org-cost', 'mis-org-contribution']) expect(pdf).not.toContain(`(${id})`);
     }, 30_000);
   });
 
@@ -320,17 +326,34 @@ describe('totals of tables side by side sit on one line', () => {
     }
   });
 
-  it('pads each pair of views on a section page to one length, totals on the same row', () => {
-    for (const section of SECTION_KEYS_ALL) {
-      const { plans } = sectionPagePlan(crowded(), section, {}, section === 'lines');
-      for (const pair of [plans.slice(0, 2), plans.slice(2, 4)]) {
-        const [a, b] = pair;
-        if (!a || !b) continue;
-        expect(a.rows.length).toBe(b.rows.length);
-        expect(a.headLines).toBe(b.headLines);
-        if (totalAt(a.rows) >= 0 && totalAt(b.rows) >= 0) expect(totalAt(a.rows)).toBe(totalAt(b.rows));
+  it('pads each pair of views side by side on a section page to one length, totals on the same row', () => {
+    for (const book of [crowded(), { ...crowded(), dashboardStyle: 'standard' } as MisSnapshot])
+      for (const section of SECTION_KEYS_ALL) {
+        const { plans, stacked } = sectionPagePlan(book, section, {}, section === 'lines');
+        // A stacked section draws one view per row at full width, so there is no pair to line up.
+        for (const pair of stacked ? [] : [plans.slice(0, 2), plans.slice(2, 4)]) {
+          const [a, b] = pair;
+          if (!a || !b) continue;
+          expect(a.rows.length).toBe(b.rows.length);
+          expect(a.headLines).toBe(b.headLines);
+          if (totalAt(a.rows) >= 0 && totalAt(b.rows) >= 0) expect(totalAt(a.rows)).toBe(totalAt(b.rows));
+        }
       }
+  });
+
+  it('stacks the Organisation level’s two views at full width in the trial look, side by side in the standard look', () => {
+    const trial = sectionPagePlan(crowded(), 'org', {}, false);
+    expect(trial.models.map((m) => m.view)).toEqual(['composition', 'mvy']);
+    expect(trial).toMatchObject({ stacked: true });
+    expect(trial.plans).toHaveLength(2);
+    for (const p of trial.plans) {
+      const t = totalAt(p!.rows);
+      if (t >= 0) expect(t).toBe(p!.rows.length - 1);
     }
+    const standard = sectionPagePlan({ ...crowded(), dashboardStyle: 'standard' } as MisSnapshot, 'org', {}, false);
+    expect(standard).toMatchObject({ stacked: false });
+    expect(standard.plans).toHaveLength(2);
+    expect(standard.plans[0]!.rows.length).toBe(standard.plans[1]!.rows.length);
   });
 
   it('keeps every figure: the capped rows still add up to the total', () => {

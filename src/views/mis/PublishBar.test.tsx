@@ -53,7 +53,7 @@ beforeEach(() => {
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
   if (!URL.createObjectURL) Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined });
   try {
-    window.localStorage.setItem('vcfo.mis.views.v3', 'org:mvy,clients:ebitda,lines:pct');
+    window.localStorage.setItem('vcfo.mis.views.v4', 'org:mvy,clients:ebitda,lines:pct');
   } catch {
     // Storage missing: the defaults are used.
   }
@@ -70,7 +70,10 @@ describe('PublishBar', () => {
     expect(await screen.findByText('Published v1')).toBeTruthy();
     expect(screen.queryByText('Excel report')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
-    expect(((await screen.findByLabelText('Chart view for Organisation level')) as HTMLSelectElement).value).toBe('mvy');
+    const org = (await screen.findByLabelText('Chart view for Organisation level')) as HTMLSelectElement;
+    expect(org.value).toBe('mvy');
+    // The Organisation level offers only P&L Composition and Monthly vs YTD (owner, 10 Dec 2026).
+    expect([...org.options].map((o) => o.value)).toEqual(['composition', 'mvy']);
     expect((screen.getByLabelText('Chart view for Client level') as HTMLSelectElement).value).toBe('ebitda');
     expect((screen.getByLabelText('Chart view for Service line level') as HTMLSelectElement).value).toBe('pct');
     expect(screen.getByRole('radio', { name: 'PDF' }).getAttribute('aria-checked')).toBe('true');
@@ -118,7 +121,7 @@ describe('PublishBar', () => {
     const q = new URLSearchParams(clicked[0].split('?')[1]);
     expect(q.get('views')).toBe('org:composition,clients:ebitda,lines:pct');
     expect(q.get('charts')).toBe('org:line,clients:bar,lines:bar');
-    expect(window.localStorage.getItem('vcfo.mis.views.v3')).toBe('org:mvy,clients:ebitda,lines:pct');
+    expect(window.localStorage.getItem('vcfo.mis.views.v4')).toBe('org:mvy,clients:ebitda,lines:pct');
     expect(window.localStorage.getItem('vcfo.mis.charts')).toBeNull();
   });
 

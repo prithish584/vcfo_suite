@@ -822,7 +822,7 @@ const bandTitle = (title: string) => `Profitability – ${title.replace(' level'
 
 /** The section's four views: the one drawn is a navy pill, each other one links to its block on the section page. */
 function ViewLinks({ m }: { m: SectionModel }) {
-  const options = m.viewMenu ?? (VIEW_OPTIONS[m.section] as Array<{ key: string; label: string }>);
+  const options = m.viewMenu ?? (visibleViewOptions(m.section) as Array<{ key: string; label: string }>);
   return (
     <View style={s.viewRow}>
       {options.map((o, i) => (

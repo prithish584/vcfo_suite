@@ -61,8 +61,8 @@ const snapshot = {
 /** The view needs a query client for the US dollar rates (fetched only in USD). */
 const wrap = (ui: React.ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 
-/** The viewer's stored Chart view choice (src/hooks/use-mis-views.ts), for tests of views other than the default cost views. */
-const VIEWS_KEY = 'vcfo.mis.views.v3';
+/** The viewer's stored Chart view choice (src/hooks/use-mis-views.ts), for tests of views other than the defaults. */
+const VIEWS_KEY = 'vcfo.mis.views.v4';
 const storeViews = (param: string) => window.localStorage.setItem(VIEWS_KEY, param);
 
 describe('DashboardView', () => {
@@ -85,12 +85,16 @@ describe('DashboardView', () => {
     expect(screen.getByText('Organisation level')).toBeTruthy();
     expect(screen.getByText('Client level')).toBeTruthy();
     expect(screen.getByText('Service line level')).toBeTruthy();
-    // The three cost views open by default.
-    expect((screen.getByLabelText('Chart view for Organisation level') as HTMLSelectElement).value).toBe('cost');
+    // P&L Composition, Cost by Client and Cost by Service Line open by default.
+    const org = screen.getByLabelText('Chart view for Organisation level') as HTMLSelectElement;
+    expect(org.value).toBe('composition');
     expect((screen.getByLabelText('Chart view for Client level') as HTMLSelectElement).value).toBe('cost');
     expect((screen.getByLabelText('Chart view for Service line level') as HTMLSelectElement).value).toBe('cost');
+    // The Organisation level offers two views (owner, 10 Dec 2026); the other sections offer four.
+    expect([...org.options].map((o) => o.textContent)).toEqual(['P&L Composition', 'Monthly vs YTD']);
+    expect((screen.getByLabelText('Chart view for Client level') as HTMLSelectElement).options).toHaveLength(4);
     const expand = screen.getAllByRole('link', { name: /Expand/ });
-    expect(expand.map((a) => a.getAttribute('href'))).toEqual(['/x/view?section=org&view=cost', '/x/view?section=clients&view=cost', '/x/view?section=lines&view=cost']);
+    expect(expand.map((a) => a.getAttribute('href'))).toEqual(['/x/view?section=org&view=composition', '/x/view?section=clients&view=cost', '/x/view?section=lines&view=cost']);
     expect(expand[0].getAttribute('target')).toBe('_blank');
   });
 
@@ -120,11 +124,25 @@ describe('DashboardView', () => {
     storeViews('org:composition,clients:cost,lines:revenue');
     wrap(<DashboardView snapshot={snapshot} />);
     expect(screen.getByText('Organisation P&L summary')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Chart view for Organisation level'), { target: { value: 'contribution' } });
-    expect(screen.getByText('Profit contribution')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Chart view for Organisation level'), { target: { value: 'mvy' } });
+    // The table's title is Monthly vs YTD now (the menu's option has the same words, so it is left out).
+    const org = screen.getByRole('region', { name: 'Organisation level' });
+    expect(within(org).getAllByText('Monthly vs YTD').filter((el) => el.tagName !== 'OPTION').length).toBeGreaterThan(0);
     expect(screen.queryByText('Organisation P&L summary')).toBeNull();
     expect((screen.getByLabelText('Chart view for Service line level') as HTMLSelectElement).value).toBe('revenue');
-    expect(window.localStorage.getItem(VIEWS_KEY)).toBe('org:contribution,clients:cost,lines:revenue');
+    expect(window.localStorage.getItem(VIEWS_KEY)).toBe('org:mvy,clients:cost,lines:revenue');
+  });
+
+  it('draws a stored Cost Structure or Profit Contribution choice as P&L Composition', () => {
+    for (const view of ['cost', 'contribution']) {
+      storeViews(`org:${view}`);
+      const { unmount } = wrap(<DashboardView snapshot={snapshot} />);
+      expect((screen.getByLabelText('Chart view for Organisation level') as HTMLSelectElement).value).toBe('composition');
+      expect(screen.getByText('Organisation P&L summary')).toBeTruthy();
+      expect(screen.queryByText('Cost structure')).toBeNull();
+      expect(screen.queryByText('Profit contribution')).toBeNull();
+      unmount();
+    }
   });
 
   it('keeps the dashboard table short: main lines, this month’s columns and the total, with a link to the full table', () => {

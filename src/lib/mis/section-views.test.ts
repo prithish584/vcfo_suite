@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MisSnapshot, Statement } from './model';
 import { resolveCalc, type CalcContext } from './report/calc';
 import { clientView, compactTable, lineView, orgView, sectionModel, sectionView, sectionViews, withChartKind, withoutCycles, ytdNote, type SectionModel } from './section-views';
-import { chartKindFor, chartKindsFor, DEFAULT_VIEWS, exportQuery, parseCharts, parseViews, VIEW_OPTIONS, viewsParam } from './views';
+import { chartKindFor, chartKindsFor, DEFAULT_VIEWS, exportQuery, parseCharts, parseViews, VIEW_OPTIONS, viewsParam, visibleViewOptions, visibleViews } from './views';
 import type { MisYtd } from './ytd';
 
 /**
@@ -259,7 +259,7 @@ describe('YTD and views', () => {
   });
 
   it('draws every section in the chosen view and keeps old saved choices on the defaults', () => {
-    expect(sectionViews(snap, { org: 'cost', clients: 'ebitda', lines: 'pct' }).map((m) => m.viewLabel)).toEqual(['Cost Structure', 'EBITDA by Client', 'Profitability %']);
+    expect(sectionViews(snap, { org: 'mvy', clients: 'ebitda', lines: 'pct' }).map((m) => m.viewLabel)).toEqual(['Monthly vs YTD', 'EBITDA by Client', 'Profitability %']);
     expect(parseViews('org:line,clients:bar,lines:donut')).toEqual(DEFAULT_VIEWS);
     expect(parseViews('org:mvy,clients:pct,lines:cost')).toEqual({ org: 'mvy', clients: 'pct', lines: 'cost' });
     expect(parseViews(viewsParam({ org: 'contribution', clients: 'revenue', lines: 'ebitda' }))).toEqual({ org: 'contribution', clients: 'revenue', lines: 'ebitda' });
@@ -287,28 +287,43 @@ describe('YTD and views', () => {
 
   it('carries the views and chart types to the export route', () => {
     expect(parseCharts('org:bar,clients:pie,lines:line')).toEqual({ org: 'bar', lines: 'line' });
-    expect(exportQuery(DEFAULT_VIEWS, { org: 'bar' })).toBe('views=org%3Acost%2Cclients%3Acost%2Clines%3Acost&charts=org%3Abar');
-    expect(exportQuery(DEFAULT_VIEWS, {})).toBe('views=org%3Acost%2Cclients%3Acost%2Clines%3Acost');
+    expect(exportQuery(DEFAULT_VIEWS, { org: 'bar' })).toBe('views=org%3Acomposition%2Cclients%3Acost%2Clines%3Acost&charts=org%3Abar');
+    expect(exportQuery(DEFAULT_VIEWS, {})).toBe('views=org%3Acomposition%2Cclients%3Acost%2Clines%3Acost');
     expect(exportQuery({ org: 'composition', clients: 'ebitda', lines: 'revenue' }, {})).toBe('views=org%3Acomposition%2Cclients%3Aebitda%2Clines%3Arevenue');
   });
 
-  it('opens on the three cost views, whose Total cost rows show the same amount', () => {
-    expect(DEFAULT_VIEWS).toEqual({ org: 'cost', clients: 'cost', lines: 'cost' });
+  it('shows the Organisation level in P&L Composition and Monthly vs YTD only, for every book', () => {
+    // Owner, 10 Dec 2026: Cost Structure and Profit Contribution are hidden from every book.
+    expect(visibleViewOptions('org').map((o) => o.key)).toEqual(['composition', 'mvy']);
+    expect(visibleViewOptions('org', { org: ['mvy'] }).map((o) => o.key)).toEqual(['composition']);
+    expect(sectionModel(snap, 'org', 'composition').viewMenu!.map((o) => o.label)).toEqual(['P&L Composition', 'Monthly vs YTD']);
+    // A choice saved before the change, or asked for in a link, falls back to P&L Composition.
+    for (const v of ['cost', 'contribution'] as const) {
+      const m = sectionModel(snap, 'org', v, 'line');
+      expect(m.view).toBe('composition');
+      expect(m.viewLabel).toBe('P&L Composition');
+      expect(m.chartKind).toBe('line');
+    }
+    expect(visibleViews({ org: 'contribution', clients: 'pct', lines: 'ebitda' })).toEqual({ org: 'composition', clients: 'pct', lines: 'ebitda' });
+  });
+
+  it('opens on P&L Composition, Cost by Client and Cost by Service Line, whose two Total cost rows show the same amount', () => {
+    expect(DEFAULT_VIEWS).toEqual({ org: 'composition', clients: 'cost', lines: 'cost' });
     const [org, cli, line] = sectionViews(snap, DEFAULT_VIEWS, {});
-    expect([org.viewLabel, cli.viewLabel, line.viewLabel]).toEqual(['Cost Structure', 'Cost by Client', 'Cost by Service Line']);
+    expect([org.viewLabel, cli.viewLabel, line.viewLabel]).toEqual(['P&L Composition', 'Cost by Client', 'Cost by Service Line']);
     const total = (m: SectionModel, col: number) => {
       const row = m.rows.at(-1)!;
       expect(row.kind).toBe('total');
       expect(String(row.cells[0].value)).toMatch(/^Total cost?$/);
       return row.cells[col].value;
     };
-    // This month: Cost Structure's month column, Cost by Client's and Cost by Service Line's.
+    // This month: Cost by Client's month column and Cost by Service Line's.
     const firm = statement.direct + statement.directOverheads + statement.corporateOverheads;
-    expect([total(org, 2), total(cli, 2), total(line, 1)]).toEqual([firm, firm, firm]);
+    expect([total(cli, 2), total(line, 1)]).toEqual([firm, firm]);
     expect(firm).toBe(statement.revenue - statement.ebitda);
     // The year to date agrees too.
     const firmYtd = ytd.pnl.direct + ytd.pnl.overheads;
-    expect([total(org, 4), total(cli, 3), total(line, 3)]).toEqual([firmYtd, firmYtd, firmYtd]);
+    expect([total(cli, 3), total(line, 3)]).toEqual([firmYtd, firmYtd]);
   });
 });
 
