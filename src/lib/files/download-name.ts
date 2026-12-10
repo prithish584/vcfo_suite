@@ -67,8 +67,19 @@ export function istDay(iso: string): Date {
   return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T12:00:00+05:30`) : new Date();
 }
 
-/** A `Content-Disposition` value: the ASCII name, plus the UTF-8 name for browsers that read it. */
+/**
+ * A value for RFC 5987 `filename*`: percent-encoded UTF-8. `encodeURIComponent` leaves
+ * `'`, `(`, `)` and `*` alone, but RFC 5987 does not allow them bare, so they are encoded too.
+ */
+export function encodeRfc5987(value: string): string {
+  return encodeURIComponent(value).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+/**
+ * The one `Content-Disposition` value of the app (routes and signed storage links): the ASCII
+ * name (`file` when nothing printable is left), plus the UTF-8 name for browsers that read it.
+ */
 export function attachmentDisposition(fileName: string, kind: 'attachment' | 'inline' = 'attachment'): string {
-  const ascii = fileName.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '');
-  return `${kind}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+  const ascii = fileName.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '').trim() || 'file';
+  return `${kind}; filename="${ascii}"; filename*=UTF-8''${encodeRfc5987(fileName)}`;
 }

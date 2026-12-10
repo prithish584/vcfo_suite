@@ -9,6 +9,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { isDemoScope } from '@/db/demo-scope';
+import { attachmentDisposition } from '@/lib/files/download-name';
 
 /**
  * Object storage. Replaces Supabase Storage.
@@ -103,14 +104,33 @@ export async function objectExists(key: string): Promise<boolean> {
   }
 }
 
-/** Short-lived download URL (default 5 minutes). */
+/** How storage serves a signed link: saved as a file, or shown in the (new) tab. */
+export interface SignedUrlOptions {
+  disposition?: 'attachment' | 'inline';
+  /** The name the browser saves the file under. */
+  fileName?: string;
+}
+
+/** `Content-Disposition` for a signed link: an ASCII name plus the UTF-8 name. */
+function responseDisposition(options: SignedUrlOptions): string | undefined {
+  if (!options.disposition) return undefined;
+  const name = options.fileName?.trim();
+  if (!name) return options.disposition;
+  return attachmentDisposition(name, options.disposition);
+}
+
+/**
+ * Short-lived download URL (default 5 minutes). With `disposition: 'attachment'` storage serves
+ * the file as a download, so a browser that follows the link saves it and stays on the page.
+ */
 export async function signedDownloadUrl(
   key: string,
   expiresInSeconds = 300,
+  options: SignedUrlOptions = {},
 ): Promise<string> {
   return getSignedUrl(
     s3,
-    new GetObjectCommand({ Bucket: BUCKET, Key: await physicalKey(key) }),
+    new GetObjectCommand({ Bucket: BUCKET, Key: await physicalKey(key), ResponseContentDisposition: responseDisposition(options) }),
     { expiresIn: expiresInSeconds },
   );
 }

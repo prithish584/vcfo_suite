@@ -41,7 +41,7 @@ export function StatementCard({ sheetId }: { sheetId: string }) {
           <Link href={`/receivables/manager/statement?sheet=${sheetId}${q()}`}>Open statement</Link>
         </Button>
         <Button size="sm" variant="secondary" asChild>
-          <a href={`/api/receivables/sheets/${sheetId}/statement?${q({ format: 'xlsx' }).slice(1)}`}>
+          <a download href={`/api/receivables/sheets/${sheetId}/statement?${q({ format: 'xlsx' }).slice(1)}`}>
             <ArrowDownToLine aria-hidden /> Excel
           </a>
         </Button>

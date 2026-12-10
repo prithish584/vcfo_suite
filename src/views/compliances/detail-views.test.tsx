@@ -274,6 +274,17 @@ describe('Non-statutory task page (4.3)', () => {
     wrap(<TaskDetailView basePath="/app/manager/compliances" taskId="t9" />);
     expect(await screen.findByText('This task is not in your clients')).toBeInTheDocument();
   });
+
+  it("inside a client's record, a task of another company shows the not-in-this-client state", async () => {
+    routes = { 'GET /api/compliances/tasks/t1': () => ({ status: 200, body: { task: task() } }) };
+    const lockedTo = (id: string) => ({ audience: 'staff' as const, lockedClient: { id, name: 'X' }, engagements: [], preIncorporationIds: new Set<string>() });
+    const other = wrap(<TaskDetailView basePath="/app/admin/compliances" taskId="t1" scope={lockedTo('birch')} />);
+    expect(await screen.findByText('This task is not in this client')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Header' })).toBeNull();
+    other.unmount();
+    wrap(<TaskDetailView basePath="/app/admin/compliances" taskId="t1" scope={lockedTo('acme')} />);
+    expect(await screen.findByRole('region', { name: 'Header' })).toBeInTheDocument();
+  });
 });
 
 function stat(patch: Record<string, unknown> = {}) {
@@ -414,5 +425,32 @@ describe('Statutory detail page (4.2)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Submit for review' }));
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ action: 'submit' }));
     expect(screen.queryByRole('button', { name: 'Edit schedule' })).toBeNull();
+  });
+});
+
+describe('Pages opened inside one client record (locked scope)', () => {
+  const lockedScope = {
+    audience: 'staff' as const,
+    lockedClient: { id: 'acme', name: 'Acme Pvt Ltd' },
+    engagements: [],
+    preIncorporationIds: new Set<string>(),
+  };
+
+  it('keeps the statutory page on the client: no All clients button, previous periods stay in the record', async () => {
+    routes = { 'GET /api/compliances/statutory/i1': () => ({ status: 200, body: { detail: stat() } }) };
+    wrap(<StatDetailView basePath="/app/manager/compliances" obligationId="gst-3b" instanceId="i1" scope={lockedScope} />);
+    const head = await screen.findByRole('region', { name: 'Header' });
+    expect(within(head).queryByRole('link', { name: /All clients/ })).toBeNull();
+    const previous = screen.getByRole('region', { name: 'Previous periods' });
+    expect(within(previous).getAllByRole('link')[0]!.getAttribute('href')).toBe(
+      '/app/manager/compliances/obligations?tab=compliances&item=gst-3b~i0',
+    );
+  });
+
+  it('offers no way out to the all-clients list when the filing or task is missing', async () => {
+    routes = {};
+    wrap(<StatDetailView basePath="/app/manager/compliances" obligationId="gst-3b" instanceId="nope" scope={lockedScope} />);
+    expect(await screen.findByText('This filing is not in your clients')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).toBeNull();
   });
 });

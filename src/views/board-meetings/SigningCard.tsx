@@ -1,10 +1,11 @@
 'use client';
 
 import { useRef } from 'react';
-import { BellRing, Download, Lock, Send, Upload } from 'lucide-react';
+import { BellRing, Lock, Send, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Chip, type ChipTone } from '@/components/ui/spectrum-chip';
-import { FileBadge } from '@/components/ui/file-badge';
+import { DocumentsBlock } from '@/components/documents/DocumentsBlock';
+import { meetingPaperItems } from '@/components/documents/record-documents';
 import { toastSaved } from '@/components/ui/toast-saved';
 import { errorMessage, toastError } from '@/lib/toast-errors';
 import { cn } from '@/lib/utils';
@@ -73,22 +74,11 @@ export function SigningPanel({ meeting, doc, canAct }: { meeting: MeetingDto; do
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        {doc.hasFile ? (
-          <a className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-[13.5px] hover:bg-hover" href={`/api/board-meetings/documents/${doc.id}/file?which=file`}>
-            <FileBadge name={doc.fileName ?? 'file.pdf'} />
-            <span className="max-w-[220px] truncate">{doc.fileName ?? 'Unsigned copy'}</span>
-            <Download className="h-4 w-4 text-ink-muted" aria-hidden />
-          </a>
-        ) : null}
-        {doc.hasSigned ? (
-          <a className="inline-flex items-center gap-2 rounded-md border border-positive/40 bg-positive-soft px-3 py-2 text-[13.5px] text-positive" href={`/api/board-meetings/documents/${doc.id}/file?which=signed`}>
-            <Lock className="h-4 w-4" aria-hidden />
-            <span className="max-w-[220px] truncate">{doc.signedName ?? 'Signed copy'}</span>
-            <Download className="h-4 w-4" aria-hidden />
-          </a>
-        ) : null}
-      </div>
+      {doc.hasFile || doc.hasSigned ? (
+        <div className="overflow-hidden rounded-md border border-line">
+          <DocumentsBlock variant="plain" title="Papers" items={meetingPaperItems(doc, true)} />
+        </div>
+      ) : null}
 
       <table className="w-full text-[14px]">
         <thead>

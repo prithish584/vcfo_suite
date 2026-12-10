@@ -233,7 +233,7 @@ export function PartnerPage() {
           </Link>
         </Button>
         <Button size="sm" variant="secondary" asChild>
-          <a href={PARTNER_EXPORT_HREF}>
+          <a download href={PARTNER_EXPORT_HREF}>
             <ArrowDownToLine aria-hidden /> Download Excel
           </a>
         </Button>

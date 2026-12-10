@@ -509,7 +509,7 @@ export function BoardResolutionEditorView(p: BoardResolutionEditorProps) {
 
             </p>
 
-            <a
+            <a download
 
               href={signedDownloadHref}
 

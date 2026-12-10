@@ -477,7 +477,7 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
           <NoticePreview meeting={meeting} editBody={editable && editText} body={d.body ?? undefined} onBody={(b) => set({ body: b })} />
           <div className="flex flex-wrap gap-2 border-t border-line-soft px-5 py-3">
             <Button size="sm" variant="secondary" asChild>
-              <a href={`/api/board-meetings/${meeting.id}/notice`}>
+              <a download href={`/api/board-meetings/${meeting.id}/notice`}>
                 <Download aria-hidden /> Download Word
               </a>
             </Button>

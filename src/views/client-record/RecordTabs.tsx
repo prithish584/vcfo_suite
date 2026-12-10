@@ -11,8 +11,11 @@ import type { Engagement } from '@/data/engagements';
 import { ComplianceCalendarView } from '@/views/compliances/ComplianceCalendarView';
 import { ObligationsView } from '@/views/compliances/ObligationsView';
 import { RegistrationsView } from '@/views/compliances/RegistrationsView';
+import { RegistrationView } from '@/views/compliances/RegistrationView';
+import { TaskDetailView } from '@/views/compliances/TaskDetailView';
+import { MeetingPage } from '@/views/board-meetings/MeetingPage';
 import { useRegister } from '@/views/compliances/use-register';
-import { preIncorporationIdsOf, type ComplianceScope } from '@/views/compliances/compliance-scope';
+import { lockedClientOf, preIncorporationIdsOf, RECORD_ITEM_PARAMS, type ComplianceScope } from '@/views/compliances/compliance-scope';
 import { registrationRows } from '@/views/compliances/registration-rows';
 import { useRecordDocuments } from '@/views/client-record/RecordDocuments';
 import { RecordVaultExplorer } from '@/views/vault/DocumentVaultPage';
@@ -54,6 +57,13 @@ function parseTab(raw: string | null | undefined): RecordTabKey | null {
   return TABS.includes(key as RecordTabKey) ? (key as RecordTabKey) : null;
 }
 
+/** A copy of the record's query with the open item (`item`, `task`, `meeting`, `mtab`) removed. */
+function withoutRecordItem(params: { toString(): string }): URLSearchParams {
+  const next = new URLSearchParams(params.toString());
+  for (const key of RECORD_ITEM_PARAMS) next.delete(key);
+  return next;
+}
+
 /** Browser key for the last record tab a person opened (owner taste pass: remember where I was). */
 function lastTabKey(userId: string | undefined): string {
   return `vcfo.recordTab.${userId ?? 'anon'}`;
@@ -86,8 +96,7 @@ export function useRecordTab(): [RecordTabKey, (key: RecordTabKey) => void] {
         /* Private mode: the tab is simply not remembered. */
       }
       setRemembered(key);
-      const next = new URLSearchParams(params.toString());
-      next.delete('item');
+      const next = withoutRecordItem(params);
       if (key === 'overview') next.delete('tab');
       else next.set('tab', key);
       const q = next.toString();
@@ -151,10 +160,10 @@ export function RecordTabPanel({ tab, engagement, shellBase }: { tab: Exclude<Re
   const { getStateForEngagement } = useApp();
   const pathname = usePathname();
   const scope = useMemo<ComplianceScope>(
-    () => ({ audience: 'staff', engagements: [engagement], preIncorporationIds: preIncorporationIdsOf([engagement], getStateForEngagement) }),
+    () => ({ audience: 'staff', lockedClient: lockedClientOf(engagement), engagements: [engagement], preIncorporationIds: preIncorporationIdsOf([engagement], getStateForEngagement) }),
     [engagement, getStateForEngagement],
   );
-  if (tab === 'registrations') return <RegistrationsView shellBase={shellBase} scope={scope} embedded />;
+  if (tab === 'registrations') return <RecordRegistrations engagement={engagement} shellBase={shellBase} scope={scope} />;
   if (tab === 'compliances') return <RecordCompliances engagement={engagement} shellBase={shellBase} scope={scope} />;
   if (tab === 'filings') return <StaffClientFilings engagementId={engagement.id} projectHref={pathname} />;
   if (tab === 'calendar') return <ComplianceCalendarView basePath={`${shellBase}/compliances`} scope={scope} embedded />;
@@ -165,29 +174,70 @@ export function RecordTabPanel({ tab, engagement, shellBase }: { tab: Exclude<Re
   return <EngagementNotesPanel engagementId={engagement.id} />;
 }
 
-/**
- * The staff Compliances list for this client. `?item=<obligationId>~<instanceId>` (from the
- * calendar's hover card) opens that one filing in place, with a way back to the list.
- */
-function RecordCompliances({ engagement, shellBase, scope }: { engagement: Engagement; shellBase: string; scope: ComplianceScope }) {
+/** "Back to the list" for an item opened in place inside the record; drops every item parameter. */
+function RecordBack({ label }: { label: string }) {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const back = () => {
+    const next = withoutRecordItem(params);
+    router.replace(`${pathname}?${next.toString()}`, { scroll: false });
+  };
+  return (
+    <button type="button" onClick={back} className="inline-flex w-fit items-center gap-1 text-[13px] text-ink-muted hover:text-ink">
+      <ChevronLeft className="h-4 w-4" aria-hidden />
+      {label}
+    </button>
+  );
+}
+
+/**
+ * The Registrations tab for this client. `?item=<engagementId>~<stepId>` (from a box, a row or a
+ * grid cell) opens that one registration in place, with a way back to the list.
+ */
+function RecordRegistrations({ engagement, shellBase, scope }: { engagement: Engagement; shellBase: string; scope: ComplianceScope }) {
+  const recordKey = useSearchParams().get('item');
+  if (!recordKey) return <RegistrationsView shellBase={shellBase} scope={scope} embedded />;
+  return (
+    <div className="grid gap-3">
+      <RecordBack label={`All registrations of ${engagement.companyName}`} />
+      <RegistrationView shellBase={shellBase} scope={scope} recordKey={recordKey} />
+    </div>
+  );
+}
+
+/**
+ * The staff Compliances list for this client. `?item=<obligationId>~<instanceId>` (from the
+ * calendar's hover card or a row) opens that one filing in place, `?task=<id>` opens one
+ * non-statutory task and `?meeting=<id>` one board meeting (its own tab in `?mtab=`), each with a way back to the list.
+ */
+function RecordCompliances({ engagement, shellBase, scope }: { engagement: Engagement; shellBase: string; scope: ComplianceScope }) {
+  const params = useSearchParams();
   const basePath = `${shellBase === '/app/super' ? '/app/admin' : shellBase}/compliances`;
   const [obligationId, instanceId] = (params.get('item') ?? '').split('~');
-  if (obligationId && instanceId) {
-    const back = () => {
-      const next = new URLSearchParams(params.toString());
-      next.delete('item');
-      router.replace(`${pathname}?${next.toString()}`, { scroll: false });
-    };
+  const taskId = params.get('task');
+  const meetingId = params.get('meeting');
+  if (meetingId) {
     return (
       <div className="grid gap-3">
-        <button type="button" onClick={back} className="inline-flex w-fit items-center gap-1 text-[13px] text-ink-muted hover:text-ink">
-          <ChevronLeft className="h-4 w-4" aria-hidden />
-          All compliances of {engagement.companyName}
-        </button>
-        <StatDetailView basePath={basePath} obligationId={obligationId} instanceId={instanceId} />
+        <RecordBack label={`All compliances of ${engagement.companyName}`} />
+        <MeetingPage basePath={basePath} meetingId={meetingId} scope={scope} />
+      </div>
+    );
+  }
+  if (taskId) {
+    return (
+      <div className="grid gap-3">
+        <RecordBack label={`All compliances of ${engagement.companyName}`} />
+        <TaskDetailView basePath={basePath} taskId={taskId} scope={scope} />
+      </div>
+    );
+  }
+  if (obligationId && instanceId) {
+    return (
+      <div className="grid gap-3">
+        <RecordBack label={`All compliances of ${engagement.companyName}`} />
+        <StatDetailView basePath={basePath} obligationId={obligationId} instanceId={instanceId} scope={scope} />
       </div>
     );
   }

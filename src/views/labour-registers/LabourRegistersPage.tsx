@@ -54,6 +54,11 @@ export interface LabourRegistersPageProps {
    */
   engagements?: Array<{ id: string; name: string }>;
   /**
+   * Opened from one client's record (`?client=`): that client is preselected and the picker is
+   * not shown. Ignored unless the id is one of `engagements`, which the server already scoped.
+   */
+  lockedClientId?: string;
+  /**
    * Batches already opened, newest period first.
    *
    * Without this there was no way back to last month at all: a batch could only be reached by
@@ -116,12 +121,14 @@ export function LabourRegistersPage({
   canPrepare = true,
   relevantStates,
   engagements = [],
+  lockedClientId,
   recent = [],
   linkBase,
   embedded = false,
 }: LabourRegistersPageProps) {
   const router = useRouter();
-  const [engagementId, setEngagementId] = useState(engagements[0]?.id ?? '');
+  const lockedClient = lockedClientId ? engagements.find((e) => e.id === lockedClientId) : undefined;
+  const [engagementId, setEngagementId] = useState(lockedClient?.id ?? engagements[0]?.id ?? '');
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState('');
   const states = statesForPicker();
@@ -133,10 +140,11 @@ export function LabourRegistersPage({
   const forms = selected.configured ? formsFor(selected.code, periodRange) : [];
   const byAct = formsByAct(forms);
   const summary = regimeSummary(selected, periodRange);
+  const shownRecent = lockedClient ? recent.filter((b) => b.client === lockedClient.name) : recent;
   const closed = periodRange.to < new Date().toISOString().slice(0, 10);
   const status = formStatus(closed);
 
-  const base = linkBase ?? `${shellBase}/labour-registers`;
+  const base = linkBase ?? `${shellBase}/labour-registers${lockedClient ? `?client=${encodeURIComponent(lockedClient.id)}` : ''}`;
   const href = (code: string) =>
     `${base}${base.includes('?') ? '&' : '?'}state=${code}&period=${year}-${String(month).padStart(2, '0')}`;
 
@@ -282,6 +290,10 @@ export function LabourRegistersPage({
 
               {selected.configured && canPrepare ? (
                 <div className="mt-1 flex flex-col gap-2">
+                  {lockedClient ? (
+                    <p className="m-0 text-[14px] font-semibold text-[var(--lr-ink)]">{lockedClient.name}</p>
+                  ) : (
+                    <>
                   <label htmlFor="lr-client" className={lr.headLabel}>
                     For which client
                   </label>
@@ -298,6 +310,8 @@ export function LabourRegistersPage({
                       </option>
                     ))}
                   </select>
+                    </>
+                  )}
                   <button type="button" onClick={open} disabled={!engagementId || opening} className={lr.primary}>
                     {opening ? 'Opening…' : `Open ${selected.name} · ${periodLabel}`}
                     <ArrowRight className="size-4" strokeWidth={2} aria-hidden="true" />
@@ -315,11 +329,11 @@ export function LabourRegistersPage({
 
         {/* The side rail. */}
         <aside className="flex min-w-[260px] flex-[0_1_318px] flex-col gap-3">
-          {recent.length > 0 ? (
+          {shownRecent.length > 0 ? (
             <LrCard>
               <LrCardHead icon={History} tone="neutral" label="Recently opened" />
               <ul className="m-0 list-none p-0">
-                {recent.slice(0, 6).map((batch, i) => (
+                {shownRecent.slice(0, 6).map((batch, i) => (
                   <li key={batch.id} className={i > 0 ? 'border-t border-[var(--lr-raised)]' : undefined}>
                     <Link
                       href={`${shellBase}/labour-registers?batch=${batch.id}`}

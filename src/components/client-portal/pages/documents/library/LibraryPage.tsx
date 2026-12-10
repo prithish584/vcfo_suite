@@ -150,11 +150,11 @@ function LibraryInner() {
               </label>
               <div className="vlib-acts">
                 {engagementId && lib.data?.features?.statusBrief ? (
-                  <a className="sx-btn" href={`/api/ask/brief?engagementId=${encodeURIComponent(engagementId)}`}>
+                  <a download className="sx-btn" href={`/api/ask/brief?engagementId=${encodeURIComponent(engagementId)}`}>
                     Monthly status brief
                   </a>
                 ) : null}
-                <a className="sx-btn" href={libraryExportHref(shownIds)} aria-disabled={!shownIds.length}>
+                <a download className="sx-btn" href={libraryExportHref(shownIds)} aria-disabled={!shownIds.length}>
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M12 4v11 M7.5 10.5 12 15l4.5-4.5 M5 19.5h14" />
                   </svg>

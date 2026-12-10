@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attachmentDisposition, istDay, standardDownloadName, standardNameFromFile } from './download-name';
+import { attachmentDisposition, encodeRfc5987, istDay, standardDownloadName, standardNameFromFile } from './download-name';
 
 /** GL-08: one shared name for every download, checked with five client names. */
 describe('standardDownloadName', () => {
@@ -41,5 +41,17 @@ describe('standardDownloadName', () => {
     expect(standardDownloadName('Receivables', 'Ember', 'xlsx', istDay('2026-11-11'))).toBe('Receivables_Ember_11-11-2026.xlsx');
     expect(attachmentDisposition('A_B_11-11-2026.pdf')).toBe(`attachment; filename="A_B_11-11-2026.pdf"; filename*=UTF-8''A_B_11-11-2026.pdf`);
     expect(attachmentDisposition('x.pdf', 'inline').startsWith('inline;')).toBe(true);
+  });
+
+  it("encodes ' ( ) * in filename* as RFC 5987 asks, and keeps the ASCII name readable", () => {
+    expect(encodeRfc5987("Ravi's (copy)*.pdf")).toBe('Ravi%27s%20%28copy%29%2A.pdf');
+    expect(attachmentDisposition("Ravi's (copy).pdf")).toBe(`attachment; filename="Ravi's (copy).pdf"; filename*=UTF-8''Ravi%27s%20%28copy%29.pdf`);
+  });
+
+  it("falls back to 'file' when nothing printable is left of the ASCII name", () => {
+    expect(attachmentDisposition('"\\"')).toMatch(/^attachment; filename="file"; /);
+    expect(attachmentDisposition('')).toMatch(/^attachment; filename="file"; /);
+    // Non-ASCII letters become underscores in the fallback and stay whole in filename*.
+    expect(attachmentDisposition('पत्र.pdf')).toBe(`attachment; filename="____.pdf"; filename*=UTF-8''${encodeURIComponent('पत्र.pdf')}`);
   });
 });

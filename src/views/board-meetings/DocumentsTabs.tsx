@@ -181,7 +181,7 @@ export function ResolutionsTab({ meeting }: { meeting: MeetingDto }) {
                       </Chip>
                     )}
                     <Button size="sm" variant="secondary" asChild>
-                      <a href={`/api/board-meetings/documents/${d.id}/draft`}>
+                      <a download href={`/api/board-meetings/documents/${d.id}/draft`}>
                         <Download className="h-4 w-4" aria-hidden /> Word draft
                       </a>
                     </Button>

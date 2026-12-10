@@ -15,6 +15,7 @@ import { MEETING_MODES, MEETING_TYPES, MODE_LABEL, TYPE_LABEL, type MeetingMode,
 import { addDaysIso, todayIst } from '@/lib/board-meetings/dates';
 import { useCreateMeeting, useMeetings } from '@/hooks/use-board-meetings';
 import { Field } from './parts';
+import type { LockedClient } from '@/views/compliances/compliance-scope';
 
 export interface MeetingCompany {
   id: string;
@@ -31,7 +32,9 @@ export function NewMeetingDialog({
   onOpenChange,
   companies,
   defaultCompany,
+  lockedClient,
   basePath,
+  openHref,
   postInc = false,
   defaultType,
 }: {
@@ -39,13 +42,17 @@ export function NewMeetingDialog({
   onOpenChange: (v: boolean) => void;
   companies: MeetingCompany[];
   defaultCompany?: string;
+  /** Inside one client's record: the meeting is for that client and the dialog does not ask for one. */
+  lockedClient?: LockedClient;
   basePath: string;
+  /** Where the new meeting opens; inside a client record it stays in the record. */
+  openHref?: (meetingId: string, tab: 'mom' | 'notice') => string;
   postInc?: boolean;
   defaultType?: MeetingType;
 }) {
   const router = useRouter();
   const create = useCreateMeeting();
-  const [company, setCompany] = useState(defaultCompany ?? companies[0]?.id ?? '');
+  const [company, setCompany] = useState(lockedClient?.id ?? defaultCompany ?? companies[0]?.id ?? '');
   const [kind, setKind] = useState<'board' | 'agm' | 'egm'>('board');
   // Null until the user picks: a company with no earlier meeting gets "First board meeting".
   const [picked, setPicked] = useState<MeetingType | null>(defaultType ?? (postInc ? 'first' : null));
@@ -80,7 +87,8 @@ export function NewMeetingDialog({
         onSuccess: (m) => {
           onOpenChange(false);
           toastSaved(asHeld ? 'Meeting recorded' : 'Meeting created', { sub: asHeld ? `${m.meetingNo} · upload the MoM next` : `${m.meetingNo} · draft the notice next` });
-          router.push(`${basePath}/obligations/meetings/${m.id}?tab=${asHeld ? 'mom' : 'notice'}`);
+          const next = asHeld ? 'mom' : 'notice';
+          router.push(openHref ? openHref(m.id, next) : `${basePath}/obligations/meetings/${m.id}?tab=${next}`);
         },
         onError: (e) => toastError('Could not create the meeting', errorMessage(e)),
       },
@@ -94,9 +102,11 @@ export function NewMeetingDialog({
           <DialogDescription>Lead drafts, manager approves, VCFO emails.</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-4">
-          <Field label="Company" className="col-span-2">
-            <FilterSelect size="md" value={company} onChange={(e) => setCompany(e.target.value)} options={companies.map((c) => ({ value: c.id, label: c.name }))} />
-          </Field>
+          {lockedClient ? null : (
+            <Field label="Company" className="col-span-2">
+              <FilterSelect size="md" value={company} onChange={(e) => setCompany(e.target.value)} options={companies.map((c) => ({ value: c.id, label: c.name }))} />
+            </Field>
+          )}
           <Field label="Meeting">
             <FilterSelect
               size="md"
@@ -162,13 +172,17 @@ export function NewWorkMenu({
   onTask,
   companies,
   defaultCompany,
+  lockedClient,
   basePath,
+  openHref,
 }: {
   canCreateTask: boolean;
   onTask: () => void;
   companies: MeetingCompany[];
   defaultCompany?: string;
+  lockedClient?: LockedClient;
   basePath: string;
+  openHref?: (meetingId: string, tab: 'mom' | 'notice') => string;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -190,7 +204,7 @@ export function NewWorkMenu({
           <Plus aria-hidden /> New meeting
         </Button>
       )}
-      {open ? <NewMeetingDialog open={open} onOpenChange={setOpen} companies={companies} defaultCompany={defaultCompany} basePath={basePath} /> : null}
+      {open ? <NewMeetingDialog open={open} onOpenChange={setOpen} companies={companies} defaultCompany={defaultCompany} lockedClient={lockedClient} basePath={basePath} openHref={openHref} /> : null}
     </>
   );
 }

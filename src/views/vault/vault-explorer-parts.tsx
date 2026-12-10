@@ -499,7 +499,7 @@ export function VaultPreviewPane({
         ) : null}
         {fileRef ? (
           <Button asChild size="iconSm" variant="secondary">
-            <a href={fileUrl(fileRef, 'download')} aria-label={`Download ${doc.fileName}`} title="Download">
+            <a download href={fileUrl(fileRef, 'download')} aria-label={`Download ${doc.fileName}`} title="Download">
               <Download aria-hidden />
             </a>
           </Button>
@@ -514,7 +514,7 @@ export function VaultPreviewPane({
             <span className="text-[14px] font-medium text-ink">Preview not available for this file type</span>
             {fileRef ? (
               <Button asChild size="sm">
-                <a href={fileUrl(fileRef, 'download')}>
+                <a download href={fileUrl(fileRef, 'download')}>
                   <Download aria-hidden /> Download
                 </a>
               </Button>

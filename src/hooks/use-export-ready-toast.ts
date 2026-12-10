@@ -1,5 +1,6 @@
 'use client';
 
+import { downloadFile } from '@/lib/open-file';
 import { use, useCallback, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { toastSaved } from '@/components/ui/toast-saved';
@@ -32,7 +33,7 @@ export function useExportReadyToast() {
       if (hit.ready) {
         toastSaved(hit.notice.title, {
           sub: fileName,
-          action: { label: 'Download', onClick: () => window.location.assign(hit.notice.href) },
+          action: { label: 'Download', onClick: () => void downloadFile(hit.notice.href) },
           duration: 6000,
           id: `export:${fileName}`,
         });

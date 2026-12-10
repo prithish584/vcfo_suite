@@ -1,6 +1,8 @@
 'use client';
 
+import { RegistrationDocuments } from '@/components/documents/record-documents';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, ChevronRight, Eye, EyeOff, Globe2, KeyRound, Landmark, Lightbulb, Receipt, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
@@ -99,8 +101,11 @@ export function RegistrationBoxes({
   hrefOf,
   labourRegistersHref,
   hoverClients = false,
+  lockedClientId,
 }: {
   rows: RegistrationRow[];
+  /** Inside one client's record: only that client's rows, no client list, GST and LUT open its own tracker. */
+  lockedClientId?: string;
   /** Firm-wide page: hovering a box lists its clients. */
   hoverClients?: boolean;
   /** The registration record page (where the GST and LUT trackers live). */
@@ -108,7 +113,8 @@ export function RegistrationBoxes({
   /** The role's labour registers page; null when the role has none. */
   labourRegistersHref?: string | null;
 }) {
-  const boxes = useMemo(() => boxesOf(rows), [rows]);
+  const router = useRouter();
+  const boxes = useMemo(() => boxesOf(lockedClientId ? rows.filter((r) => r.engagement.id === lockedClientId) : rows), [rows, lockedClientId]);
   const { role } = useApp();
   const robots = useCardAgentStepLevels(
     boxes.map((b) => b.id),
@@ -120,8 +126,11 @@ export function RegistrationBoxes({
   const labourAt = Math.min(boxes.length, FIRST_STEPS.length);
 
   const tiles = boxes.map((box) => {
-    const tile = <BoxTile key={box.id} box={box} robot={robots?.[box.id]?.[0]} onOpen={() => setOpenId(box.id)} />;
-    if (!hoverClients) return tile;
+    // Locked to one client: GST and LUT go straight to that client's own tracker, no client list.
+    const own = lockedClientId && OWN_PROCESS_STEPS.has(box.id) ? box.rows[0] : undefined;
+    const onOpen = own ? () => router.push(hrefOf(own)) : () => setOpenId(box.id);
+    const tile = <BoxTile key={box.id} box={box} robot={robots?.[box.id]?.[0]} onOpen={onOpen} />;
+    if (!hoverClients || lockedClientId) return tile;
     // Owner taste pass: hover a box to see its clients; a client opens its own registration page.
     const clients = box.rows
       .filter((row) => row.word !== 'Not needed')
@@ -152,13 +161,13 @@ export function RegistrationBoxes({
                 <DialogTitle>{open.name}</DialogTitle>
                 <DialogDescription>
                   {open.authority} · {open.category}
-                  {OWN_PROCESS_STEPS.has(open.id) ? ' · open a client to follow its application step by step.' : ''}
+                  {OWN_PROCESS_STEPS.has(open.id) && !lockedClientId ? ' · open a client to follow its application step by step.' : ''}
                 </DialogDescription>
               </DialogHeader>
               {OWN_PROCESS_STEPS.has(open.id) ? (
                 <OwnProcessList box={open} hrefOf={hrefOf} />
               ) : (
-                <PortalLogin box={open} hrefOf={hrefOf} />
+                <PortalLogin box={open} hrefOf={hrefOf} locked={Boolean(lockedClientId)} />
               )}
             </>
           ) : null}
@@ -275,7 +284,7 @@ function OwnProcessList({ box, hrefOf }: { box: RegBox; hrefOf: (row: Registrati
  * `/api/engagements/[id]/registration-login`. Staff only; the client sees the same login in its
  * own workbook behind a manager-approved grant.
  */
-function PortalLogin({ box, hrefOf }: { box: RegBox; hrefOf: (row: RegistrationRow) => string }) {
+function PortalLogin({ box, hrefOf, locked }: { box: RegBox; hrefOf: (row: RegistrationRow) => string; locked: boolean }) {
   const [rowKey, setRowKey] = useState(box.rows[0]?.key ?? '');
   const row = box.rows.find((r) => r.key === rowKey) ?? box.rows[0];
   if (!row) return <p className="text-[13.5px] text-ink-muted">No client has this registration yet.</p>;
@@ -283,7 +292,7 @@ function PortalLogin({ box, hrefOf }: { box: RegBox; hrefOf: (row: RegistrationR
 
   return (
     <div className="grid gap-4">
-      {box.rows.length > 1 ? (
+      {locked ? null : box.rows.length > 1 ? (
         <div className="grid gap-1.5">
           <Label htmlFor={id('client')}>Client</Label>
           <select
@@ -304,6 +313,9 @@ function PortalLogin({ box, hrefOf }: { box: RegBox; hrefOf: (row: RegistrationR
       )}
       {/* Keyed by client, so switching clients starts from that client's saved login. */}
       <LoginForm key={row.key} box={box} row={row} hrefOf={hrefOf} id={id} />
+      <div className="overflow-hidden rounded-2xl border-1.5 border-line">
+        <RegistrationDocuments key={`docs-${row.key}`} stepId={box.id} engagementId={row.engagement.id} variant="plain" />
+      </div>
     </div>
   );
 }

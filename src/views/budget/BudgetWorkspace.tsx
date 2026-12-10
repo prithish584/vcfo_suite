@@ -1,5 +1,6 @@
 'use client';
 
+import { downloadFile } from '@/lib/open-file';
 import { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -70,15 +71,9 @@ export function BudgetWorkspace({ budgetId, shellBase }: { budgetId: string; she
   const anyEditable = view.access.editableSections.length > 0;
 
   const download = (format: string) => {
-    // A download link, so the workspace stays open (the server sends the file as an attachment).
+    // Saved without leaving the workspace; a failure is a toast.
     if (!format) return;
-    const link = document.createElement('a');
-    link.href = `/api/budgets/${view.id}/export?format=${format}`;
-    link.download = '';
-    link.rel = 'noopener noreferrer';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+    void downloadFile(`/api/budgets/${view.id}/export?format=${format}`);
   };
 
   return (

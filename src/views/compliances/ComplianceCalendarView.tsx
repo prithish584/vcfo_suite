@@ -1,5 +1,6 @@
 'use client';
 
+import { FilingProofDownloadButton } from '@/components/documents/record-documents';
 import { WhatsThisButton } from '@/components/ask/WhatsThisButton';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -47,6 +48,8 @@ import {
   ALL_COMPANIES,
   normaliseCompanyParam,
   pickedCompany,
+  recordItemHref,
+  recordTaskHref,
   soleCompany,
   type ComplianceScope,
 } from '@/views/compliances/compliance-scope';
@@ -140,6 +143,9 @@ export function ComplianceCalendarView({
   const todayIso = todayIST(now);
   const { engagements } = scope;
   const sole = soleCompany(engagements);
+  // Inside one client's record: no client names, and every link stays inside that record.
+  const locked = scope.lockedClient ?? null;
+  const pathname = usePathname();
 
   const dateParam = parseIsoDate(params.get('date'));
   const [month, setMonth] = useState<Date>(() => firstOfMonth(dateParam ?? now));
@@ -180,7 +186,7 @@ export function ComplianceCalendarView({
   // Like tasks they have no area, so an area pick hides them; the Non-statutory filter does too.
   // Only a company picked by hand narrows them: a lead whose calendar holds one incorporated
   // company still sees the DSC expiries of the projects still being incorporated.
-  const expiryCompany = !sole && companyId !== ALL_COMPANIES ? companyId : null;
+  const expiryCompany = locked ? locked.id : !sole && companyId !== ALL_COMPANIES ? companyId : null;
   const expiryQuery = useExpiries({ engagementId: expiryCompany });
   // What the calendar shows, selected as the server's Excel export selects it (GL-06).
   const sel = useMemo(
@@ -205,13 +211,14 @@ export function ComplianceCalendarView({
     (view === 'month' ? sortByDueDate(rowsInMonth(allRows, monthKey)) : allRows).length +
     (view === 'month' ? sbcCountAll.filter((d) => d.date.startsWith(monthKey)) : sbcCountAll).length;
   const taskCount = (view === 'month' ? allTasks.filter((t) => t.dueDate.startsWith(monthKey)) : allTasks).length;
-  const recordHref = (row: FilingRow) => hrefs?.record?.(row) ?? statHref(basePath, row.obligationId, row.id);
+  const recordHref = (row: FilingRow) =>
+    hrefs?.record?.(row) ??
+    (locked ? recordItemHref(pathname, 'compliances', `${row.obligationId}~${row.id}`) : statHref(basePath, row.obligationId, row.id));
   // Owner taste pass: a client picked from the hover card opens that filing inside the client's record.
   const { role } = useApp();
-  const pathname = usePathname();
   const clientRecordHref = (row: FilingRow) =>
     staffRecordPathFor(role, { id: row.engagementId, slug: engagements.find((e) => e.id === row.engagementId)?.slug }, pathname, `tab=compliances&item=${encodeURIComponent(`${row.obligationId}~${row.id}`)}`);
-  const taskLink = (t: TaskRowDto) => hrefs?.task?.(t) ?? taskHref(basePath, t.id, t.boardMeetingId);
+  const taskLink = (t: TaskRowDto) => hrefs?.task?.(t) ?? (locked ? recordTaskHref(pathname, t) : taskHref(basePath, t.id, t.boardMeetingId));
 
   const marks: CalendarMark[] = useMemo(
     () =>
@@ -281,9 +288,11 @@ export function ComplianceCalendarView({
   const late = useMemo(() => sortByDueDate(rows.filter((row) => filingStatus(row, now) === 'overdue'))[0], [rows, now]);
 
   const companyQuery = !sole && companyId !== ALL_COMPANIES ? `&company=${companyId}` : '';
-  const showCompany = companyId === ALL_COMPANIES;
+  const showCompany = !locked && companyId === ALL_COMPANIES;
   const filingsHref = (row?: FilingRow) =>
-    row
+    locked
+      ? `${pathname}?tab=filings`
+      : row
       ? `${basePath}/filings?cadence=monthly&period=${monthKeyOf(row.dueDate)}${companyQuery}`
       : `${basePath}/filings${companyQuery ? `?${companyQuery.slice(1)}` : ''}`;
 
@@ -540,8 +549,8 @@ export function ComplianceCalendarView({
                   dayBody={(day) => (
                     <ul>
                       {groupByObligation(dayRows(day)).map((group) =>
-                        group.length === 1 || embedded || hrefs?.record ? (
-                          group.map((row) => <PopRow key={row.id} row={row} now={now} href={recordHref(row)} />)
+                        group.length === 1 || embedded || locked || hrefs?.record ? (
+                          group.map((row) => <PopRow key={row.id} row={row} now={now} href={recordHref(row)} showCompany={!locked} />)
                         ) : (
                           <HoverClients
                             key={`${group[0]!.obligationId}-${group[0]!.periodLabel ?? ''}`}
@@ -560,10 +569,10 @@ export function ComplianceCalendarView({
                         ),
                       )}
                       {dayTasks(day).map((t) => (
-                        <TaskPopRow key={`task-${t.id}`} task={t} now={now} href={taskLink(t)} />
+                        <TaskPopRow key={`task-${t.id}`} task={t} now={now} href={taskLink(t)} showCompany={!locked} />
                       ))}
                       {dayExpiries(day).map((x) => (
-                        <ExpiryPopRow key={`expiry-${x.id}`} item={x} />
+                        <ExpiryPopRow key={`expiry-${x.id}`} item={x} showCompany={!locked} />
                       ))}
                       {daySbc(day).map((d) => (
                         <SbcPopRow key={`sbc-${d.id}`} deadline={d} todayIso={todayIso} />
@@ -584,6 +593,7 @@ export function ComplianceCalendarView({
                 row={next}
                 now={now}
                 showCompany={showCompany}
+                hideClient={Boolean(locked)}
                 onOpen={() => router.push(recordHref(next))}
                 dataReceivedOn={factOf(next)?.dataReceivedOn ?? null}
                 factsLoaded={Boolean(facts.data)}
@@ -601,7 +611,7 @@ export function ComplianceCalendarView({
             <div className="md:col-span-2 lg:col-span-1">
               <ExpiriesCard
                 engagementId={expiryCompany}
-                showCompany={showCompany || Boolean(sole)}
+                showCompany={!locked && (showCompany || Boolean(sole))}
                 mayRenew={scope.audience !== 'client'}
                 className="surface"
               />
@@ -765,24 +775,33 @@ function PopGroupRow({ rows, now, href }: { rows: FilingRow[]; now: Date; href: 
   );
 }
 
-/** One filing of a day popover: area short tag, the filing, the client with its dot, and the status chip. */
-function PopRow({ row, now, href }: { row: FilingRow; now: Date; href: string }) {
+/**
+ * One filing of a day popover: area short tag, the filing, the client with its dot, the status
+ * chip, and Download (the filing's proof, without leaving the page) beside the link.
+ */
+function PopRow({ row, now, href, showCompany }: { row: FilingRow; now: Date; href: string; showCompany: boolean }) {
   return (
-    <li className="border-t border-line-soft first:border-t-0">
-      <Link href={href} className="flex items-center gap-2 px-4 py-2 hover:bg-surface-sunken">
+    <li className="flex items-center border-t border-line-soft pr-2 first:border-t-0 hover:bg-surface-sunken">
+      <Link href={href} className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-4 pr-1">
         <AreaShort area={areaLabel(row.compliance)} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13.5px] font-medium text-ink">
             {row.particular}
             {row.periodLabel ? ` · ${row.periodLabel}` : ''}
           </span>
-          <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-muted">
-            <ClientDot id={row.engagementId} />
-            <span className="truncate">{row.companyName}</span>
-          </span>
+          {showCompany ? (
+            <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-muted">
+              <ClientDot id={row.engagementId} />
+              <span className="truncate">{row.companyName}</span>
+            </span>
+          ) : null}
         </span>
         <WordChip filing word={filingWord(row, now)} />
       </Link>
+      <FilingProofDownloadButton
+        instanceId={row.id}
+        label={`${row.particular}${row.periodLabel ? ` · ${row.periodLabel}` : ''}${showCompany ? `, ${row.companyName}` : ''}`}
+      />
     </li>
   );
 }
@@ -824,7 +843,7 @@ function SbcPopRow({ deadline, todayIso }: { deadline: StatutoryDeadline; todayI
 /** "DSC expires · Ravi Kumar": the calendar's name for an expiry. */
 
 /** One expiry of a day popover: what lapses, whose, and the days left. Renewal is on the Expiries card. */
-function ExpiryPopRow({ item }: { item: ExpiryItem }) {
+function ExpiryPopRow({ item, showCompany }: { item: ExpiryItem; showCompany: boolean }) {
   return (
     <li className="flex items-center gap-2 border-t border-line-soft px-4 py-2 first:border-t-0">
       <span className="grid w-[34px] flex-none place-items-center">
@@ -833,8 +852,8 @@ function ExpiryPopRow({ item }: { item: ExpiryItem }) {
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13.5px] font-medium text-ink">{expiryLabel(item)}</span>
         <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-muted">
-          <ClientDot id={item.engagementId} />
-          <span className="truncate">{[item.companyName, item.referenceLabel].filter(Boolean).join(' · ')}</span>
+          {showCompany ? <ClientDot id={item.engagementId} /> : null}
+          <span className="truncate">{[showCompany ? item.companyName : null, item.referenceLabel].filter(Boolean).join(' · ')}</span>
         </span>
       </span>
       <Chip tone={expiryTone(item.daysLeft)} className="h-5 min-w-0 gap-1.5 px-1.5 text-[11.5px]">
@@ -850,7 +869,7 @@ function TaskSquare() {
 }
 
 /** One task of a day popover: the hollow square, the task, its client, the start and urgency, and the status chip. */
-function TaskPopRow({ task, now, href }: { task: TaskRowDto; now: Date; href: string }) {
+function TaskPopRow({ task, now, href, showCompany }: { task: TaskRowDto; now: Date; href: string; showCompany: boolean }) {
   return (
     <li className="border-t border-line-soft first:border-t-0">
       <Link href={href} className="flex items-center gap-2 px-4 py-2 hover:bg-surface-sunken" title={taskHintOf(task, now)}>
@@ -860,9 +879,10 @@ function TaskPopRow({ task, now, href }: { task: TaskRowDto; now: Date; href: st
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13.5px] font-medium text-ink">{task.title}</span>
           <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-muted">
-            <ClientDot id={task.engagementId} />
+            {showCompany ? <ClientDot id={task.engagementId} /> : null}
             <span className="truncate">
-              {task.companyName} · {taskHintOf(task, now)}
+              {showCompany ? `${task.companyName} · ` : ''}
+              {taskHintOf(task, now)}
             </span>
           </span>
         </span>
@@ -964,6 +984,7 @@ function NextDeadlineCard({
   row,
   now,
   showCompany,
+  hideClient = false,
   onOpen,
   dataReceivedOn,
   factsLoaded,
@@ -977,6 +998,8 @@ function NextDeadlineCard({
   row: FilingRow;
   now: Date;
   showCompany: boolean;
+  /** Inside one client's record: the data chip does not name the client. */
+  hideClient?: boolean;
   onOpen: () => void;
   /** The day the client's data came in (filing facts), or null. */
   dataReceivedOn: string | null;
@@ -1018,7 +1041,7 @@ function NextDeadlineCard({
               <AreaShort area={areaLabel(row.compliance)} />
               {factsLoaded ? (
                 <Chip tone={received ? 'ok' : 'warn'} className="h-5 min-w-0 px-1.5 text-[11.5px]">
-                  {received ? 'Data received' : `Data from ${shortName(row.companyName)}`}
+                  {received ? 'Data received' : `Data from ${hideClient ? 'client' : shortName(row.companyName)}`}
                 </Chip>
               ) : null}
               {showCompany ? <ClientTag id={row.engagementId} name={row.companyName} /> : null}

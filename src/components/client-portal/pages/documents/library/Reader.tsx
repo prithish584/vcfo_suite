@@ -505,7 +505,7 @@ function ReaderInner({ mode }: { mode: 'saved' | 'learn' }) {
                     </button>
                   )}
                   {savedItem ? (
-                    <a className="sx-btn" href={libraryItemExportHref(savedItem.id)}>
+                    <a download className="sx-btn" href={libraryItemExportHref(savedItem.id)}>
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="M12 4v11 M7.5 10.5 12 15l4.5-4.5 M5 19.5h14" />
                       </svg>

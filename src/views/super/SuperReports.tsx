@@ -154,7 +154,7 @@ export default function SuperReports() {
           <span className="text-[12.5px] text-ink-muted">Partner report · prepared on {plainDay(insights.generatedAt)}</span>
           {month ? (
             <Button asChild className="ml-auto">
-              <a href={`/api/super/reports/pdf?month=${month.key === latestKey ? 'latest' : month.key}`}>
+              <a download href={`/api/super/reports/pdf?month=${month.key === latestKey ? 'latest' : month.key}`}>
                 <Download aria-hidden />
                 Download PDF
               </a>

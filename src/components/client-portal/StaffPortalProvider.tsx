@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import type { ClientPortalShell } from '@/lib/client-portal/types';
 import { PORTAL_SHELL_KEY, PortalContext, type PortalContextValue } from './PortalProvider';
+import { staffRecordTarget } from './staff-go';
 import { showPortalToast } from './portal-toast';
 import { RedirectTo } from '@/components/routing/RedirectTo';
 import { useStaffBasePath } from '@/hooks/use-staff-base-path';
@@ -17,8 +18,8 @@ const noop = () => undefined;
  * same components the client sees, fed by the same server reads, which give staff what their
  * role allows for an engagement they may access. The shell (company, SBC team) is that
  * engagement's, read with `?engagement=`. The portal chrome (chat, preferences, theme,
- * top bar) stays client-only, and any link that would open a client page opens the staff
- * project page (`projectHref`) instead.
+ * top bar) stays client-only, and any link that would open a client page opens the matching tab of the staff
+ * project page (`projectHref`) instead (`staffRecordTarget`).
  */
 export function StaffPortalProvider({ engagementId, projectHref, children }: { engagementId: string; projectHref: string; children: ReactNode }) {
   const router = useRouter();
@@ -52,7 +53,7 @@ export function StaffPortalProvider({ engagementId, projectHref, children }: { e
       openChat: noop,
       closeChat: noop,
       pendingQuestion: null,
-      go: () => router.push(projectHref),
+      go: (target) => router.push(staffRecordTarget(target, projectHref)),
       drawerOpen: false,
       setDrawerOpen: noop,
       crumbs: null,

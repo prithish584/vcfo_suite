@@ -71,7 +71,7 @@ export function SavedReportsCard({
             <CalendarClock aria-hidden />
           </Button>
           <Button size="icon" variant="quiet" asChild>
-            <a
+            <a download
               href={`/api/super/reports/${r.id}/${r.params.format === 'csv' ? 'csv' : 'pdf'}`}
               aria-label={`Download ${r.name}`}
               title={r.params.format === 'csv' ? 'Download Excel (CSV)' : 'Download PDF'}

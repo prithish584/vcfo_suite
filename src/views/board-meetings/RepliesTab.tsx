@@ -162,7 +162,7 @@ export function RepliesTab({ meeting }: { meeting: MeetingDto }) {
             </p>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="secondary" asChild>
-                <a href={`/api/board-meetings/${meeting.id}/ics`}>
+                <a download href={`/api/board-meetings/${meeting.id}/ics`}>
                   <CalendarPlus className="h-4 w-4" aria-hidden /> Download .ics
                 </a>
               </Button>

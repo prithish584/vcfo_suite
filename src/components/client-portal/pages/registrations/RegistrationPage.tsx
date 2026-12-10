@@ -26,6 +26,7 @@ import { useComplianceStarts } from '@/components/compliances/use-compliance-rec
 import { buildRegistrations, startsFilings, type RegItem } from './model';
 import { REGISTRATIONS_BASE, RegChip, useClientRegistrationFacts, useRegCredentials } from './parts';
 import { CertificateButton, renewalLine } from '@/views/compliances/registration-renewal';
+import { RegistrationDocuments } from '@/components/documents/record-documents';
 import { renewalOf } from '@/lib/registrations/registration-facts';
 import type { Engagement } from '@/data/engagements';
 import { GstRegistrationTracker, GstScheduleDates } from '@/components/compliances/GstRegistrationTracker';
@@ -186,6 +187,7 @@ function Record({ r, engagement, credsError, credsLoading }: { r: RegItem; engag
             </div>
           ) : null}
           {gstDates || lutDay ? null : <SbcFieldsCard kind="registration" subjectKey={r.stepId} extra={fixed} />}
+          <RegistrationDocuments stepId={r.stepId} />
         </div>
         <div className="grid min-w-0 gap-5">
           <TextCard title="About" sop info>

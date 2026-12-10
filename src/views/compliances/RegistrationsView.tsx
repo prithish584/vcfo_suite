@@ -1,6 +1,8 @@
 'use client';
 
+import { RegistrationDocumentsButton } from '@/components/documents/record-documents';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useMemo, useRef } from 'react';
 import { AlertCircle, AlertTriangle, CalendarClock, Check, CircleCheck, CircleDashed, Clock, MoreVertical, User } from 'lucide-react';
 import { PageTransition } from '@/components/shell/PageTransition';
@@ -14,7 +16,7 @@ import { useApp } from '@/context/AppContext';
 import type { Engagement } from '@/data/engagements';
 import { REG_SHORT } from '@/lib/client-portal/credentials';
 import { cn } from '@/lib/utils';
-import { ALL_COMPANIES, normaliseCompanyParam, soleCompany, type ComplianceScope } from '@/views/compliances/compliance-scope';
+import { ALL_COMPANIES, normaliseCompanyParam, recordItemHref, soleCompany, type ComplianceScope } from '@/views/compliances/compliance-scope';
 import { isIdentifier, plainDate } from '@/lib/compliance/spectrum-status';
 import { FilterStrip, FlowCard, RailCard, WordChip, type StripItem } from '@/views/compliances/spectrum-parts';
 import { useViewParams } from '@/views/compliances/view-params';
@@ -113,17 +115,22 @@ export function RegistrationsView({
     () => scope.engagements.filter((e) => !scope.preIncorporationIds.has(e.id)),
     [scope.engagements, scope.preIncorporationIds],
   );
-  const sole = soleCompany(engagements);
-  const companyId = sole ? sole.id : normaliseCompanyParam(params.get('company'), engagements);
+  // Locked to one client (inside its record): no picker, no client column, links stay in the record.
+  const locked = scope.lockedClient ?? null;
+  const pathname = usePathname();
+  const sole = locked ? (engagements.find((e) => e.id === locked.id) ?? null) : soleCompany(engagements);
+  const companyId = locked ? locked.id : sole ? sole.id : normaliseCompanyParam(params.get('company'), engagements);
   // Boxes is the default view (owner, 12 November 2026); `?view=list` and `?view=grid` keep the others.
   const viewParam = params.get('view');
   const view: 'boxes' | 'list' | 'grid' = viewParam === 'grid' ? 'grid' : viewParam === 'list' ? 'list' : 'boxes';
-  const labourRegistersHref =
+  const labourRegistersBase =
     shellBase === '/app/admin' || shellBase === '/app/lead'
       ? `${shellBase}/labour-registers`
       : shellBase === '/app/super'
         ? '/app/admin/labour-registers'
         : null;
+  // Inside a client's record the page opens with that client chosen and its picker hidden.
+  const labourRegistersHref = labourRegistersBase && locked ? `${labourRegistersBase}?client=${encodeURIComponent(locked.id)}` : labourRegistersBase;
   const stateParam = params.get('state') ?? '';
   const filter: RegFilter = stateParam in FILTER_WORD || stateParam === 'renewals' ? (stateParam as RegFilter) : '';
 
@@ -151,7 +158,9 @@ export function RegistrationsView({
   const count = (f: Exclude<RegFilter, ''>) => live.filter((r) => match(r, f)).length;
 
   const setParams = params.set;
-  const hrefOf = (r: RegistrationRow) => `${recordBase}/${encodeURIComponent(r.key)}`;
+  const hrefOf = (r: RegistrationRow) => (locked ? recordItemHref(pathname, 'registrations', r.key) : `${recordBase}/${encodeURIComponent(r.key)}`);
+  /** A row's "client" line: the company on firm-wide pages, nothing inside one client's record. */
+  const clientLine = (r: RegistrationRow, tail?: string) => (locked ? tail : tail ? `${r.engagement.companyName} · ${tail}` : r.engagement.companyName);
 
   // Prototype strip: Granted, In progress, Waiting, Not started, Renewals in 60 days.
   const strip: StripItem[] = [
@@ -178,7 +187,7 @@ export function RegistrationsView({
       render: (r) => (
         <span className="block min-w-0">
           <b className="block truncate text-[14px] font-medium text-ink">{r.name}</b>
-          <span className="block truncate text-[12.5px] text-ink-muted">{r.engagement.companyName}</span>
+          {locked ? null : <span className="block truncate text-[12.5px] text-ink-muted">{r.engagement.companyName}</span>}
         </span>
       ),
     },
@@ -211,6 +220,12 @@ export function RegistrationsView({
         ),
     },
     {
+      key: 'docs',
+      label: 'Documents',
+      width: 120,
+      render: (r) => <RegistrationDocumentsButton stepId={r.item.id} engagementId={r.engagement.id} title={locked ? r.name : `${r.name} · ${r.engagement.companyName}`} />,
+    },
+    {
       key: 'date',
       label: 'Date',
       width: 120,
@@ -225,7 +240,7 @@ export function RegistrationsView({
   const types = useMemo(() => (items.length ? [...new Map(items.map((r) => [r.item.id, r.item])).values()] : []), [items]);
   const byKey = new Map(items.map((r) => [r.key, r]));
   const gridCols: EFilingColumn<Engagement>[] = [
-    { key: 'client', header: 'Client', width: '200px', render: (e) => <b className="font-medium text-ink">{e.companyName}</b> },
+    ...(locked ? [] : [{ key: 'client', header: 'Client', width: '200px', render: (e: Engagement) => <b className="font-medium text-ink">{e.companyName}</b> } satisfies EFilingColumn<Engagement>]),
     ...types.map(
       (item): EFilingColumn<Engagement> => ({
         key: item.id,
@@ -269,7 +284,7 @@ export function RegistrationsView({
 
   const head = (
     <span ref={filterRef} className="contents">
-      {sole ? null : (
+      {locked || sole ? null : (
         <FilterSelect
           aria-label="Client"
           options={[{ value: ALL_COMPANIES, label: 'All my clients' }, ...engagements.map((e) => ({ value: e.id, label: e.companyName }))]}
@@ -287,7 +302,7 @@ export function RegistrationsView({
         value={view}
         onChange={(v) => setParams({ view: v === 'grid' || v === 'list' ? v : null })}
       />
-      {filter || (!sole && companyId !== ALL_COMPANIES) ? (
+      {filter || (!locked && !sole && companyId !== ALL_COMPANIES) ? (
         <Button size="sm" variant="ghost" onClick={() => setParams({ state: null, company: null })}>
           Clear
         </Button>
@@ -312,18 +327,19 @@ export function RegistrationsView({
                     hrefOf={hrefOf}
                     labourRegistersHref={labourRegistersHref}
                     hoverClients={!embedded}
+                    lockedClientId={locked?.id}
                   />
                 </div>
               </HeadCard>
             ) : view === 'grid' ? (
               <HeadCard title={embedded ? '' : 'Registrations'} count={inView.length} right={head}>
                 <EFilingGrid
-                  caption="Registrations by client"
+                  caption={locked ? 'Registrations' : 'Registrations by client'}
                   columns={gridCols}
                   rows={inView}
                   rowKey={(e) => e.id}
                   pageSize={10}
-                  minWidth={200 + types.length * 64}
+                  minWidth={(locked ? 0 : 200) + types.length * 64}
                   empty="No clients"
                 />
                 <div className="hidden flex-wrap items-center gap-3 border-t border-line-soft px-4 py-2 text-[12.5px] text-ink-muted md:flex">
@@ -352,7 +368,7 @@ export function RegistrationsView({
                 empty="No registrations in view"
                 footer={
                   <>
-                    {companyId === ALL_COMPANIES ? <span>{inView.length} clients</span> : null}
+                    {companyId === ALL_COMPANIES && !locked ? <span>{inView.length} clients</span> : null}
                     {embedded ? null : <KeyHint />}
                   </>
                 }
@@ -375,7 +391,7 @@ export function RegistrationsView({
               items={renewals.map(({ r, renewal }) => ({
                 key: r.key,
                 title: r.name,
-                sub: renewal!.word === 'Overdue' ? `${r.engagement.companyName} · Expired` : r.engagement.companyName,
+                sub: clientLine(r, renewal!.word === 'Overdue' ? 'Expired' : undefined),
                 right: plainDate(renewal!.renewBy, now),
                 rightClass:
                   renewal!.word === 'Overdue' ? 'font-medium text-danger' : renewal!.word === 'Due soon' ? 'font-medium text-warning' : undefined,
@@ -388,7 +404,7 @@ export function RegistrationsView({
               items={waiting.map((r) => ({
                 key: r.key,
                 title: r.name,
-                sub: r.engagement.companyName,
+                sub: clientLine(r),
                 right: regDateLabel(r, now).text,
                 rightClass: 'font-medium text-waiting',
                 href: hrefOf(r),
@@ -400,7 +416,7 @@ export function RegistrationsView({
               items={done.map((r) => ({
                 key: r.key,
                 title: r.name,
-                sub: numberOf(r) ? `${r.engagement.companyName} · ${numberOf(r)}` : r.engagement.companyName,
+                sub: clientLine(r, numberOf(r)),
                 right: plainDate(r.registrationDate ?? r.completedOn, now),
                 href: hrefOf(r),
               }))}
@@ -411,7 +427,7 @@ export function RegistrationsView({
               items={nextToStart.map((r) => ({
                 key: r.key,
                 title: r.name,
-                sub: r.engagement.companyName,
+                sub: clientLine(r),
                 right: regDateLabel(r, now).text,
                 href: hrefOf(r),
               }))}

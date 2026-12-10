@@ -237,7 +237,7 @@ function storageOf(objectKey: string): { bucket: StorageBucket; path: string } {
  */
 export async function getRegistrationCertificateUrl(
   ctx: AuthContext,
-  input: { engagementId?: string | null; stepId: string },
+  input: { engagementId?: string | null; stepId: string; download?: boolean },
 ): Promise<{ url: string; fileName: string }> {
   if (!READERS.has(ctx.role)) throw new CredentialsError('forbidden', 403);
   if (!isRegistrationStep(input.stepId)) throw new CredentialsError('invalid_step', 400);
@@ -246,7 +246,7 @@ export async function getRegistrationCertificateUrl(
   const src = built.get(acc.dbId)?.certificates[input.stepId];
   if (!src) throw new CredentialsError('not_found', 404);
   const { bucket, path } = src.kind === 'step' ? { bucket: MILESTONE_DOCUMENTS_BUCKET as StorageBucket, path: src.path } : storageOf(src.objectKey);
-  const url = await signedDownloadUrl(bucketKey(bucket, path), 900);
+  const url = await signedDownloadUrl(bucketKey(bucket, path), 900, { disposition: input.download ? 'attachment' : 'inline', fileName: src.name });
   void recordAuditEvent(ctx, {
     engagementId: acc.dbId,
     action: 'registrations.certificate_downloaded',

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import type { ComplianceScope } from '@/views/compliances/compliance-scope';
 import { useMemo, useRef, useState } from 'react';
 import { Lock, Pencil, Trash2, Upload } from 'lucide-react';
 import { InlineConfirm } from '@/components/ui/inline-confirm';
@@ -58,7 +59,7 @@ const focusOnMount = (el: HTMLInputElement | null) => el?.focus();
 const LEAD_STAGES: WorkflowStage[] = ['not-started', 'ready', 'in-progress', 'waiting'];
 const MANAGER_STAGES: WorkflowStage[] = [...LEAD_STAGES, 'completed', 'not-applicable'];
 
-export function TaskDetailView({ basePath, taskId }: { basePath: string; taskId: string }) {
+export function TaskDetailView({ basePath, taskId, scope }: { basePath: string; taskId: string; scope?: ComplianceScope }) {
   const q = useTask(taskId);
   const now = useMemo(() => new Date(), []);
   if (q.isPending) {
@@ -74,12 +75,18 @@ export function TaskDetailView({ basePath, taskId }: { basePath: string; taskId:
       <EmptyState
         title={missing ? 'This task is not in your clients' : 'Could not load the task'}
         action={
-          <Button size="sm" variant="secondary" asChild>
-            <Link href={`${basePath}/obligations?cat=ns`}>Open obligations</Link>
-          </Button>
+          scope?.lockedClient ? undefined : (
+            <Button size="sm" variant="secondary" asChild>
+              <Link href={`${basePath}/obligations?cat=ns`}>Open obligations</Link>
+            </Button>
+          )
         }
       />
     );
+  }
+  // Inside one client's record, a task of another company is not shown (a stale or edited link).
+  if (scope?.lockedClient && q.data.engagementId !== scope.lockedClient.id) {
+    return <EmptyState title="This task is not in this client" />;
   }
   return <TaskDetailBody basePath={basePath} task={q.data} now={now} />;
 }

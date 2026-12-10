@@ -6,7 +6,9 @@
  * attend, and the signed MoM and resolutions once locked. Data: GET /api/board-meetings/:id,
  * which answers 404 to a client until the notice is sent and hides staff-only fields.
  */
-import { CalendarPlus, Download, Lock, Video } from 'lucide-react';
+import { CalendarPlus, Download, Video } from 'lucide-react';
+import { DocumentsBlock } from '@/components/documents/DocumentsBlock';
+import { meetingPaperItems } from '@/components/documents/record-documents';
 import { Button } from '@/components/ui/button';
 import { SkeletonRows } from '@/components/ui/empty-state';
 import { Chip, Tag } from '@/components/ui/spectrum-chip';
@@ -124,7 +126,7 @@ function MeetingRecord({ m, back }: { m: MeetingDto; back: React.ReactNode }) {
               </Button>
             ) : null}
             <Button size="sm" variant="secondary" asChild>
-              <a href={`/api/board-meetings/${m.id}/ics`}>
+              <a download href={`/api/board-meetings/${m.id}/ics`}>
                 <CalendarPlus className="h-4 w-4" aria-hidden /> Add to calendar
               </a>
             </Button>
@@ -148,7 +150,7 @@ function MeetingRecord({ m, back }: { m: MeetingDto; back: React.ReactNode }) {
           meta={`${m.notice.agenda.length} items`}
           right={
             <Button size="sm" variant="secondary" asChild>
-              <a href={`/api/board-meetings/${m.id}/notice`}>
+              <a href={`/api/board-meetings/${m.id}/notice`} download>
                 <Download className="h-4 w-4" aria-hidden /> Notice (Word)
               </a>
             </Button>
@@ -184,17 +186,7 @@ function MeetingRecord({ m, back }: { m: MeetingDto; back: React.ReactNode }) {
           </SCard>
           <SCard title="Signed documents" meta={signed.length || undefined} flush>
             {signed.length ? (
-              <ul className="m-0 list-none p-0">
-                {signed.map((d) => (
-                  <li key={d.id} className="border-t border-line-soft first:border-t-0">
-                    <a href={`/api/board-meetings/documents/${d.id}/file?which=signed`} className="flex items-center gap-2 px-4 py-2.5 text-[14px] hover:bg-hover md:px-5">
-                      <Lock className="h-4 w-4 flex-none text-positive" aria-hidden />
-                      <span className="min-w-0 flex-1 truncate">{d.kind === 'mom' ? 'Minutes of meeting (signed)' : d.title}</span>
-                      <Download className="h-4 w-4 text-ink-muted" aria-hidden />
-                    </a>
-                  </li>
-                ))}
-              </ul>
+              <DocumentsBlock variant="plain" title="Signed documents" items={signed.flatMap((d) => meetingPaperItems(d, false))} />
             ) : (
               <p className="m-0 px-4 py-3 text-[13px] text-ink-muted md:px-5">The signed minutes appear here after the meeting.</p>
             )}

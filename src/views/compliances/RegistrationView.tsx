@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, BookOpen } from 'lucide-react';
 import { PageTransition } from '@/components/shell/PageTransition';
@@ -23,6 +24,7 @@ import { AppliesCard, StaffFromClientCard, StaffSbcFieldsCard, StartsCard } from
 import { registrationChecklist } from '@/data/before-filing';
 import { CertificateButton, RegistrationDatesDialog, renewalLine } from '@/views/compliances/registration-renewal';
 import { useRegistrationFacts } from '@/hooks/use-registration-facts';
+import { RegistrationDocuments } from '@/components/documents/record-documents';
 import { useCardAgent } from '@/hooks/use-card-agent';
 import { InfoButton } from '@/components/ui/info-button';
 import { canRecordRegistrationTracker } from '@/lib/registrations/tracker-access';
@@ -99,7 +101,9 @@ export function RegistrationView({
   const factsQ = useRegistrationFacts({ engagementId, enabled: Boolean(engagementId) });
   const facts = engagementId && item ? factsQ.data?.[engagementId]?.[item.id] : undefined;
   const [editing, setEditing] = useState(false);
-  const basePath = `${shellBase}/registrations`;
+  const pathname = usePathname();
+  // Inside a client's record the way back is that client's Registrations tab, never the firm list.
+  const backHref = scope.lockedClient ? `${pathname}?tab=registrations` : `${shellBase}/registrations`;
   // The card robot beside Ask VCFO (staff shell only; nothing for a registration that is not needed).
   useCardAgent({ engagementId, stepId: row && row.word !== 'Not needed' ? item?.id : null });
 
@@ -109,7 +113,7 @@ export function RegistrationView({
         title="This registration is not in your clients"
         action={
           <Button size="sm" variant="secondary" asChild>
-            <Link href={basePath}>Open registrations</Link>
+            <Link href={backHref}>Open registrations</Link>
           </Button>
         }
       />
@@ -148,7 +152,7 @@ export function RegistrationView({
 
   return (
     <PageTransition>
-      <SEO title={`${row.name} · ${engagement.companyName} — VCFO Suite`} description={`${row.name} for ${engagement.companyName}.`} path={`${basePath}/${recordKey}`} />
+      <SEO title={`${row.name} · ${engagement.companyName} — VCFO Suite`} description={`${row.name} for ${engagement.companyName}.`} path={`${shellBase}/registrations/${recordKey}`} />
       <div className="reg-soft grid grid-cols-[minmax(0,1fr)] gap-4">
         {/* R-02 plain head: the name, a muted meta line, the chips, the facts and the one main button. */}
         <header className="grid gap-3" aria-label="Registration">
@@ -246,6 +250,9 @@ export function RegistrationView({
             </DashSection>
             )}
 
+            {/* Every document of the registration: certificate, each file and version, the client's files. */}
+            <RegistrationDocuments stepId={item.id} engagementId={engagement.id} />
+
             {/* S-809: VCFO Assist on the registration's portal form. Not on GST: firm policy SBC-STD-AI-02
                 keeps agents off statutory portals (browser block-list); a person files in their own session. */}
             {row.word === 'Not needed' || isGst || isLut ? null : (
@@ -289,7 +296,12 @@ export function RegistrationView({
               </Link>
             </DashSection>
             <AppliesCard engagementId={engagement.id} stepId={item.id} companyName={engagement.companyName} notNeeded={row.word === 'Not needed'} />
-            <StartsCard engagementId={engagement.id} stepId={item.id} obligationsBase={`${shellBase}/compliances/obligations`} />
+            <StartsCard
+              engagementId={engagement.id}
+              stepId={item.id}
+              obligationsBase={`${shellBase}/compliances/obligations`}
+              hrefOf={scope.lockedClient ? () => `${pathname}?tab=compliances` : undefined}
+            />
             <DashSection
               title="Renewal"
               right={

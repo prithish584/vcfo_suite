@@ -88,7 +88,7 @@ export function AttestDialog({
           </p>
 
           {downloadHref ? (
-            <a href={downloadHref} className={cn(lr.secondary, 'mt-3 text-[14px]')}>
+            <a download href={downloadHref} className={cn(lr.secondary, 'mt-3 text-[14px]')}>
               <Download className="size-4" strokeWidth={1.8} aria-hidden="true" />
               Download the printout
             </a>
