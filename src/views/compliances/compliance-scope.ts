@@ -63,6 +63,22 @@ export function recordItemHref(
   return `${pathname}?tab=${tab}&${param}=${encodeURIComponent(item)}`;
 }
 
+/**
+ * The query parameters that open one item inside a record tab. Switching tabs or going back to
+ * the list clears all of them, so no stale item opens on the next tab.
+ */
+export const RECORD_ITEM_PARAMS = ['item', 'task', 'meeting', 'mtab'] as const;
+
+/**
+ * A non-statutory task inside a client's record: its board meeting (`?meeting=`) when it has
+ * one, else the task itself (`?task=`), both on the Compliances tab.
+ */
+export function recordTaskHref(pathname: string, task: { id: string; boardMeetingId?: string | null }): string {
+  return task.boardMeetingId
+    ? recordItemHref(pathname, 'compliances', task.boardMeetingId, 'meeting')
+    : recordItemHref(pathname, 'compliances', task.id, 'task');
+}
+
 /** One company in scope means no picker and no "All companies" state. */
 export function soleCompany(engagements: readonly Engagement[]): Engagement | null {
   return engagements.length === 1 ? engagements[0]! : null;

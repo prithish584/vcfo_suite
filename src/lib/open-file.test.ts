@@ -55,6 +55,19 @@ describe('downloadFile', () => {
     expect(window.location.href).toBe(startHref);
   });
 
+  it('refuses a javascript: link with a toast and clicks nothing', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click');
+    expect(await downloadFile('javascript:alert(1)')).toBe(false);
+    expect(click).not.toHaveBeenCalled();
+    expect(toastError).toHaveBeenCalledWith('The download did not start', 'This link is not a web address, so it was not opened.');
+  });
+
+  it('still saves a cross-origin https link (a signed storage link)', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    expect(await downloadFile('https://bucket.example.com/f.pdf?sig=1', 'f.pdf')).toBe(true);
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
   it('shows a toast when the network fails', async () => {
     fetchMock.mockRejectedValue(new Error('Failed to fetch'));
     expect(await downloadFile('/api/x')).toBe(false);
@@ -93,6 +106,18 @@ describe('openFile', () => {
     expect(await openFile('/api/x')).toBe(false);
     expect(tab.location.replace).not.toHaveBeenCalled();
     expect(tab.close).toHaveBeenCalled();
+  });
+
+  it('never sends the tab to a javascript: or data: link', async () => {
+    for (const bad of ['javascript:alert(1)', 'data:text/html,<script>1</script>']) {
+      const tab = fakeTab();
+      vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+      toastError.mockClear();
+      expect(await openFile(async () => bad)).toBe(false);
+      expect(tab.location.replace).not.toHaveBeenCalled();
+      expect(tab.close).toHaveBeenCalled();
+      expect(toastError).toHaveBeenCalledWith('The file did not open', 'This link is not a web address, so it was not opened.');
+    }
   });
 
   it('says so when a pop-up blocker stops the tab', async () => {

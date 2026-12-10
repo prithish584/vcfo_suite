@@ -387,6 +387,10 @@ describe('views locked to one client (inside the client record)', () => {
     const rail = screen.getByRole('heading', { name: 'Renewals and expiry' }).closest('section')!;
     expect(within(rail).queryByText(/Acme/)).toBeNull();
     for (const a of screen.getAllByRole('link')) expect(a.getAttribute('href') ?? '').not.toMatch(/\/registrations\//);
+    // The Documents buttons do not name the client either (no aria-label or title with it).
+    const docButtons = screen.getAllByRole('button', { name: /^Documents of / });
+    expect(docButtons.length).toBeGreaterThan(0);
+    for (const b of docButtons) expect(b.getAttribute('aria-label') ?? '').not.toMatch(/Acme/);
 
     act(() => screen.getByRole('tab', { name: 'Grid' }).click());
     expect(screen.queryByRole('columnheader', { name: 'Client' })).toBeNull();
@@ -448,6 +452,27 @@ describe('views locked to one client (inside the client record)', () => {
       for (const a of within(card).queryAllByRole('link')) expect(a.getAttribute('href') ?? '').toMatch(/\?tab=compliances/);
     }
     unlock();
+  });
+
+  it('Calendar: no client names, and filing, task and Filings links stay inside the record', () => {
+    lock();
+    search = new URLSearchParams('date=2099-10-20');
+    const meeting = taskRow({ id: 't9', title: 'Board meeting BM-1', boardMeetingId: 'm1', dueDate: '2099-10-25' });
+    tasksData.tasks.push(meeting);
+    try {
+      render(<ComplianceCalendarView basePath="/app/admin/compliances" scope={locked} embedded />);
+      expect(clientPickers()).toHaveLength(0);
+      expect(document.body.textContent ?? '').not.toMatch(/Acme Pvt Ltd|Birch LLP/);
+      const hrefs = screen.getAllByRole('link', { hidden: true }).map((a) => a.getAttribute('href') ?? '');
+      expect(hrefs).toContain(`${RECORD}?tab=compliances&item=gst-3b~a`);
+      expect(hrefs).toContain(`${RECORD}?tab=compliances&task=t1`);
+      expect(hrefs).toContain(`${RECORD}?tab=compliances&meeting=m1`);
+      expect(hrefs).toContain(`${RECORD}?tab=filings`);
+      for (const href of hrefs.filter((h) => h.startsWith('/'))) expect(href).toMatch(/^\/app\/admin\/projects\/acme\?tab=/);
+    } finally {
+      tasksData.tasks.pop();
+      unlock();
+    }
   });
 
   it('firm-wide pages keep their client list and links to the client pages', () => {

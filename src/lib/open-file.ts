@@ -42,6 +42,19 @@ function isSameOrigin(url: string): boolean {
   }
 }
 
+const UNSAFE_LINK = 'This link is not a web address, so it was not opened.';
+
+/** Only web addresses (http or https, resolved against this page) may reach a tab or a link. */
+function isWebUrl(url: string): boolean {
+  try {
+    const base = typeof window === 'undefined' ? undefined : window.location.href;
+    const { protocol } = new URL(url, base);
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 /** The last path segment, as a fallback file name. */
 function nameFromUrl(url: string): string {
   try {
@@ -84,6 +97,7 @@ export async function downloadFile(url: string, name?: string): Promise<boolean>
   if (!url) return false;
   try {
     if (!isSameOrigin(url)) {
+      if (!isWebUrl(url)) throw new Error(UNSAFE_LINK);
       clickDownload(url, name);
       return true;
     }
@@ -117,6 +131,7 @@ export async function openFile(target: string | (() => Promise<string>)): Promis
   try {
     const url = typeof target === 'string' ? target : await target();
     if (!url) throw new Error(DEFAULT_ERROR);
+    if (!isWebUrl(url)) throw new Error(UNSAFE_LINK);
     if (isSameOrigin(url)) {
       const answer = await probe(url);
       if (answer.kind === 'ok') await answer.res.body?.cancel().catch(() => undefined);

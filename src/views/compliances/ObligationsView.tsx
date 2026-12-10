@@ -22,6 +22,7 @@ import {
   normaliseCompanyParam,
   pickedCompany,
   recordItemHref,
+  recordTaskHref,
   rowsForCompany,
   soleCompany,
   type ComplianceScope,
@@ -158,12 +159,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
   const tasks: TaskRowDto[] = useMemo(() => (tasksQuery.data?.tasks ?? []).filter((t) => !t.hidden), [tasksQuery.data?.tasks]);
   const shownTasks = shownObligationTasks(tasks, workType, filter);
   const meetingLink = (id: string, tab?: string) => `${recordItemHref(pathname, 'compliances', id, 'meeting')}${tab ? `&mtab=${tab}` : ''}`;
-  const tHref = (t: TaskRowDto) =>
-    !locked
-      ? taskHref(basePath, t.id, t.boardMeetingId)
-      : t.boardMeetingId
-        ? meetingLink(t.boardMeetingId)
-        : recordItemHref(pathname, 'compliances', t.id, 'task');
+  const tHref = (t: TaskRowDto) => (locked ? recordTaskHref(pathname, t) : taskHref(basePath, t.id, t.boardMeetingId));
 
   const count = (f: ObligationFilter) => allClientRows.filter((r) => matchesFilter(r, f, now)).length;
   const taskCount = (f: ObligationFilter) => tasks.filter((t) => taskRowMatches(t, f)).length;

@@ -296,7 +296,12 @@ export function RegistrationView({
               </Link>
             </DashSection>
             <AppliesCard engagementId={engagement.id} stepId={item.id} companyName={engagement.companyName} notNeeded={row.word === 'Not needed'} />
-            <StartsCard engagementId={engagement.id} stepId={item.id} obligationsBase={`${shellBase}/compliances/obligations`} />
+            <StartsCard
+              engagementId={engagement.id}
+              stepId={item.id}
+              obligationsBase={`${shellBase}/compliances/obligations`}
+              hrefOf={scope.lockedClient ? () => `${pathname}?tab=compliances` : undefined}
+            />
             <DashSection
               title="Renewal"
               right={

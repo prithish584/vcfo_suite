@@ -15,7 +15,7 @@ import { RegistrationView } from '@/views/compliances/RegistrationView';
 import { TaskDetailView } from '@/views/compliances/TaskDetailView';
 import { MeetingPage } from '@/views/board-meetings/MeetingPage';
 import { useRegister } from '@/views/compliances/use-register';
-import { lockedClientOf, preIncorporationIdsOf, type ComplianceScope } from '@/views/compliances/compliance-scope';
+import { lockedClientOf, preIncorporationIdsOf, RECORD_ITEM_PARAMS, type ComplianceScope } from '@/views/compliances/compliance-scope';
 import { registrationRows } from '@/views/compliances/registration-rows';
 import { useRecordDocuments } from '@/views/client-record/RecordDocuments';
 import { RecordVaultExplorer } from '@/views/vault/DocumentVaultPage';
@@ -57,6 +57,13 @@ function parseTab(raw: string | null | undefined): RecordTabKey | null {
   return TABS.includes(key as RecordTabKey) ? (key as RecordTabKey) : null;
 }
 
+/** A copy of the record's query with the open item (`item`, `task`, `meeting`, `mtab`) removed. */
+function withoutRecordItem(params: { toString(): string }): URLSearchParams {
+  const next = new URLSearchParams(params.toString());
+  for (const key of RECORD_ITEM_PARAMS) next.delete(key);
+  return next;
+}
+
 /** Browser key for the last record tab a person opened (owner taste pass: remember where I was). */
 function lastTabKey(userId: string | undefined): string {
   return `vcfo.recordTab.${userId ?? 'anon'}`;
@@ -89,8 +96,7 @@ export function useRecordTab(): [RecordTabKey, (key: RecordTabKey) => void] {
         /* Private mode: the tab is simply not remembered. */
       }
       setRemembered(key);
-      const next = new URLSearchParams(params.toString());
-      next.delete('item');
+      const next = withoutRecordItem(params);
       if (key === 'overview') next.delete('tab');
       else next.set('tab', key);
       const q = next.toString();
@@ -168,17 +174,13 @@ export function RecordTabPanel({ tab, engagement, shellBase }: { tab: Exclude<Re
   return <EngagementNotesPanel engagementId={engagement.id} />;
 }
 
-/** "Back to the list" for an item opened in place inside the record; drops `?item=` and `?task=`. */
+/** "Back to the list" for an item opened in place inside the record; drops every item parameter. */
 function RecordBack({ label }: { label: string }) {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
   const back = () => {
-    const next = new URLSearchParams(params.toString());
-    next.delete('item');
-    next.delete('task');
-    next.delete('meeting');
-    next.delete('mtab');
+    const next = withoutRecordItem(params);
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   };
   return (

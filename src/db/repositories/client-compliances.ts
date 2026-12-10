@@ -327,12 +327,12 @@ export interface FilingProofFile {
 /**
  * The stored proof files of one filing the caller may read (the same scope as
  * `listFilingProofs`: a client reaches only its own engagements, staff their scope), with the
- * client's name for the archive. An external legacy link is left out: it is not in storage.
+ * client's name for the archive and its engagement id for the audit. An external legacy link is left out: it is not in storage.
  */
 export async function listFilingProofFiles(
   ctx: AuthContext,
   instanceId: string,
-): Promise<{ companyName: string | null; files: FilingProofFile[] }> {
+): Promise<{ engagementId: string; companyName: string | null; files: FilingProofFile[] }> {
   const inst = await scopedInstance(ctx, instanceId);
   const rows = await db
     .select({
@@ -360,7 +360,7 @@ export async function listFilingProofFiles(
       uploadedAt: inst.filedOn ? `${inst.filedOn}T00:00:00.000Z` : new Date().toISOString(),
     });
   }
-  return { companyName: eng?.companyName ?? null, files };
+  return { engagementId: appEngagementId(inst.engagementId), companyName: eng?.companyName ?? null, files };
 }
 
 const MAX_PROOF_BYTES = 15 * 1024 * 1024;

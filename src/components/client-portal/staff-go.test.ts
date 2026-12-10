@@ -25,4 +25,10 @@ describe('staffRecordTarget', () => {
     expect(staffRecordTarget('home', RECORD)).toBe(RECORD);
     expect(staffRecordTarget('/somewhere/else', RECORD)).toBe(RECORD);
   });
+
+  it('falls back to the record itself when a segment is broken percent-encoding', () => {
+    expect(() => staffRecordTarget('/app/client/compliances/obligations/tasks/%E0%A4', RECORD)).not.toThrow();
+    expect(staffRecordTarget('/app/client/compliances/obligations/tasks/%E0%A4', RECORD)).toBe(RECORD);
+    expect(staffRecordTarget('/app/client/registrations/%', RECORD)).toBe(RECORD);
+  });
 });

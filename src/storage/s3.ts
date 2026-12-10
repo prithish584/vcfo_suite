@@ -9,6 +9,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { isDemoScope } from '@/db/demo-scope';
+import { attachmentDisposition } from '@/lib/files/download-name';
 
 /**
  * Object storage. Replaces Supabase Storage.
@@ -115,8 +116,7 @@ function responseDisposition(options: SignedUrlOptions): string | undefined {
   if (!options.disposition) return undefined;
   const name = options.fileName?.trim();
   if (!name) return options.disposition;
-  const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '') || 'file';
-  return `${options.disposition}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+  return attachmentDisposition(name, options.disposition);
 }
 
 /**

@@ -1,7 +1,7 @@
 import 'server-only';
 import type { ResolvedVaultFile } from '@/db/repositories/documents';
 import { signedDownloadUrl } from '@/storage/s3';
-import { standardNameFromFile } from '@/lib/files/download-name';
+import { attachmentDisposition, standardNameFromFile } from '@/lib/files/download-name';
 
 /*
  * Shared by the vault routes (G-26): read an S3 object as a stream and hand it back from our own
@@ -33,10 +33,9 @@ export function previewContentType(file: Pick<ResolvedVaultFile, 'contentType' |
   return TYPE_BY_EXTENSION[ext] ?? null;
 }
 
-/** RFC 6266 header with an ASCII fallback and the UTF-8 name. */
+/** RFC 6266 header with an ASCII fallback and the UTF-8 name (the shared `attachmentDisposition`). */
 export function contentDisposition(kind: 'inline' | 'attachment', fileName: string): string {
-  const ascii = fileName.replace(/[^\x20-\x7e]+/g, '_').replace(/["\\]/g, '_') || 'file';
-  return `${kind}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+  return attachmentDisposition(fileName, kind);
 }
 
 /** The object's bytes as a stream, or null when storage has no such object. */

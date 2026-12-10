@@ -223,7 +223,7 @@ export function RegistrationsView({
       key: 'docs',
       label: 'Documents',
       width: 120,
-      render: (r) => <RegistrationDocumentsButton stepId={r.item.id} engagementId={r.engagement.id} title={`${r.name} · ${r.engagement.companyName}`} />,
+      render: (r) => <RegistrationDocumentsButton stepId={r.item.id} engagementId={r.engagement.id} title={locked ? r.name : `${r.name} · ${r.engagement.companyName}`} />,
     },
     {
       key: 'date',

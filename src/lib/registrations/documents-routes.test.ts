@@ -73,7 +73,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   caller = { userId: 'c1', role: 'client' };
   listRegistrationDocuments.mockResolvedValue({ engagementId: OWN, companyName: 'Ember Technologies', stepId: 'reg-4', files: [file()] });
-  listFilingProofFiles.mockResolvedValue({ companyName: 'Ember Technologies', files: [{ fileName: 'ack.pdf', storageKey: 'k1', sizeBytes: 3, uploadedAt: null }] });
+  listFilingProofFiles.mockResolvedValue({ engagementId: OWN, companyName: 'Ember Technologies', files: [{ fileName: 'ack.pdf', storageKey: 'k1', sizeBytes: 3, uploadedAt: null }] });
 });
 
 describe('GET /api/registrations/:stepId/documents', () => {
@@ -161,5 +161,31 @@ describe('GET /api/client/compliances/:id/proofs/zip', () => {
     expect(res.headers.get('content-disposition')).toMatch(/^attachment; filename="Filing-proofs_/);
     await res.arrayBuffer();
     expect(openObjectStream).toHaveBeenCalledWith('k1');
+  });
+
+  it('audits the download like the registration ZIP', async () => {
+    const res = await proofsZip(FILING);
+    await res.arrayBuffer();
+    expect(recordAuditEvent).toHaveBeenCalledWith(caller, expect.objectContaining({ engagementId: OWN, action: 'compliances.proofs_zip' }));
+  });
+});
+
+describe('ZIP routes rate limit', () => {
+  it('answers 429 after 10 ZIPs a minute from one person, before any read', async () => {
+    caller = { userId: 'zip-heavy', role: 'client' };
+    for (let i = 0; i < 10; i += 1) {
+      const res = i % 2 ? await zip('reg-4') : await proofsZip(FILING);
+      expect(res.status).toBe(200);
+      await res.arrayBuffer();
+    }
+    listRegistrationDocuments.mockClear();
+    listFilingProofFiles.mockClear();
+    expect((await zip('reg-4')).status).toBe(429);
+    expect((await proofsZip(FILING)).status).toBe(429);
+    expect(listRegistrationDocuments).not.toHaveBeenCalled();
+    expect(listFilingProofFiles).not.toHaveBeenCalled();
+    // Another person is not held back.
+    caller = { userId: 'zip-light', role: 'client' };
+    expect((await proofsZip(FILING)).status).toBe(200);
   });
 });

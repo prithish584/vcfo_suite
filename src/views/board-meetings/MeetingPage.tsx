@@ -59,6 +59,10 @@ export function MeetingPage({ basePath, meetingId, scope }: { basePath: string; 
       />
     );
   }
+  // Inside one client's record, a meeting of another company is not shown (a stale or edited link).
+  if (scope?.lockedClient && q.data.engagementId !== scope.lockedClient.id) {
+    return <EmptyState title="This meeting is not in this client" />;
+  }
   return <MeetingBody basePath={basePath} meeting={q.data} locked={locked} />;
 }
 

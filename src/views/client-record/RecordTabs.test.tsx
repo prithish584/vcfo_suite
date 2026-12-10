@@ -1,12 +1,13 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Engagement } from '@/data/engagements';
 
 /** The client record's tab row has a Calendar tab after Filings (the Obligations tab is now called Compliances), and it opens that client's calendar. */
 
 let query = 'tab=calendar';
+const replace = vi.fn();
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ replace, push: vi.fn() }),
   useSearchParams: () => new URLSearchParams(query),
   usePathname: () => '/app/admin/projects/bonterra',
 }));
@@ -50,6 +51,7 @@ vi.mock('@/views/compliances/ComplianceCalendarView', () => ({
   },
 }));
 vi.mock('@/views/compliances/compliance-scope', () => ({
+  RECORD_ITEM_PARAMS: ['item', 'task', 'meeting', 'mtab'],
   lockedClientOf: (e: Engagement) => ({ id: e.id, name: e.companyName }),
   preIncorporationIdsOf: (engagements: Engagement[]) => new Set(engagements.map((e) => e.id)),
 }));
@@ -122,5 +124,28 @@ describe('RecordTabs locked client', () => {
     render(<RecordTabPanel tab="compliances" engagement={bonterra} shellBase="/app/admin" />);
     expect(screen.getByTestId('meeting')).toHaveAttribute('data-key', 'm1');
     expect(screen.getByRole('button', { name: /All compliances of Bonterra/ })).toBeInTheDocument();
+  });
+});
+
+describe('RecordTabs switching tabs', () => {
+  it('clears every open item (item, task, meeting, mtab) when another tab is picked', () => {
+    query = 'tab=compliances&meeting=m1&mtab=minutes&task=t1&item=gst-3b~i1&keep=1';
+    replace.mockClear();
+    function Bar() {
+      const [tab, setTab] = useRecordTab();
+      return <RecordTabBar engagement={bonterra} value={tab} onChange={setTab} />;
+    }
+    render(<Bar />);
+    act(() => screen.getByRole('tab', { name: /Calendar/ }).click());
+    const url = String(replace.mock.calls.at(-1)![0]);
+    expect(url).toBe('/app/admin/projects/bonterra?tab=calendar&keep=1');
+  });
+
+  it('the way back from an open item clears every item parameter too', () => {
+    query = 'tab=compliances&meeting=m1&mtab=minutes';
+    replace.mockClear();
+    render(<RecordTabPanel tab="compliances" engagement={bonterra} shellBase="/app/admin" />);
+    act(() => screen.getByRole('button', { name: /All compliances of Bonterra/ }).click());
+    expect(String(replace.mock.calls.at(-1)![0])).toBe('/app/admin/projects/bonterra?tab=compliances');
   });
 });

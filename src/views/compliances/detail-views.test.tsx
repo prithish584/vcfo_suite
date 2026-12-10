@@ -274,6 +274,17 @@ describe('Non-statutory task page (4.3)', () => {
     wrap(<TaskDetailView basePath="/app/manager/compliances" taskId="t9" />);
     expect(await screen.findByText('This task is not in your clients')).toBeInTheDocument();
   });
+
+  it("inside a client's record, a task of another company shows the not-in-this-client state", async () => {
+    routes = { 'GET /api/compliances/tasks/t1': () => ({ status: 200, body: { task: task() } }) };
+    const lockedTo = (id: string) => ({ audience: 'staff' as const, lockedClient: { id, name: 'X' }, engagements: [], preIncorporationIds: new Set<string>() });
+    const other = wrap(<TaskDetailView basePath="/app/admin/compliances" taskId="t1" scope={lockedTo('birch')} />);
+    expect(await screen.findByText('This task is not in this client')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Header' })).toBeNull();
+    other.unmount();
+    wrap(<TaskDetailView basePath="/app/admin/compliances" taskId="t1" scope={lockedTo('acme')} />);
+    expect(await screen.findByRole('region', { name: 'Header' })).toBeInTheDocument();
+  });
 });
 
 function stat(patch: Record<string, unknown> = {}) {

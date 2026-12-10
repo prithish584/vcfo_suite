@@ -84,6 +84,10 @@ export function TaskDetailView({ basePath, taskId, scope }: { basePath: string; 
       />
     );
   }
+  // Inside one client's record, a task of another company is not shown (a stale or edited link).
+  if (scope?.lockedClient && q.data.engagementId !== scope.lockedClient.id) {
+    return <EmptyState title="This task is not in this client" />;
+  }
   return <TaskDetailBody basePath={basePath} task={q.data} now={now} />;
 }
 
