@@ -12,7 +12,6 @@ import { SEO } from "@/components/SEO";
 import { EFilingGrid, type EFilingColumn } from "@/components/dash/EFilingGrid";
 import { EmptyState, SkeletonRows } from "@/components/ui/empty-state";
 import { PeopleCard, PersonAvatar } from "./firm-people/parts";
-import { Users } from "lucide-react";
 import { CapacityControl, LastSeenCell, LoadCell, OnTimeCell } from "@/components/metrics/people-cells";
 import { indexPeople, usePeopleMetrics } from "@/components/metrics/use-metrics";
 import { isFirmWideAdmin } from "@/lib/auth";
@@ -98,11 +97,7 @@ export default function Team() {
         path="/app/manager/team"
       />
 
-      <PageHeader
-        accent="violet"
-        icon={Users}
-        title="Project leads"
-      />
+      <PageHeader title="Project leads" />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
         <PeopleCard title="Add project lead" className="h-fit">

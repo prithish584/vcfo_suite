@@ -15,7 +15,7 @@ import { toastError } from '@/lib/toast-errors';
 
 /**
  * E-06: the default views of the staff Clients lists (manager Projects, admin Work › Projects and
- * "Clients · where each one is"). `?view=` opens one from a home card tile.
+ * the admin Today "Clients"). `?view=` opens one from a home card tile.
  */
 export const CLIENT_LIST_VIEWS: SavedView[] = [
   { key: 'all', label: 'All', filters: {} },

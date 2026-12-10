@@ -1,25 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { effectiveAfter, showsBeforeAfterSwitch } from '@/lib/client-portal/types';
+import { effectiveAfter } from '@/lib/client-portal/types';
 
-const prefs = (viewState: 'auto' | 'before' | 'after') => ({ viewState }) as never;
-
-describe('Before/After switch (D4)', () => {
-  it('shows for a client without a COI date and follows the stored choice', () => {
-    const shell = { incorporated: false, prefs: prefs('after'), coiDate: null, viewer: 'client' as const };
-    expect(showsBeforeAfterSwitch(shell)).toBe(true);
-    expect(effectiveAfter(shell)).toBe(true);
-    expect(effectiveAfter({ ...shell, prefs: prefs('auto') })).toBe(false);
+describe('effectiveAfter: the layout follows the real state only', () => {
+  it('is Before for a company that is not incorporated and has no COI date', () => {
+    expect(effectiveAfter({ incorporated: false, coiDate: null })).toBe(false);
   });
 
-  it('hides for a client once the COI date is recorded, and the view is After', () => {
-    const shell = { incorporated: true, prefs: prefs('before'), coiDate: '2026-10-01', viewer: 'client' as const };
-    expect(showsBeforeAfterSwitch(shell)).toBe(false);
-    expect(effectiveAfter(shell)).toBe(true);
+  it('is After once the company is incorporated', () => {
+    expect(effectiveAfter({ incorporated: true, coiDate: null })).toBe(true);
   });
 
-  it('stays for staff who preview the client view', () => {
-    const shell = { incorporated: true, prefs: prefs('before'), coiDate: '2026-10-01', viewer: 'staff' as const };
-    expect(showsBeforeAfterSwitch(shell)).toBe(true);
-    expect(effectiveAfter(shell)).toBe(false);
+  it('is After once a COI date is recorded', () => {
+    expect(effectiveAfter({ incorporated: false, coiDate: '2026-10-01' })).toBe(true);
+  });
+
+  it('ignores a stored view choice from the old switch', () => {
+    const shell = { incorporated: true, coiDate: null, prefs: { viewState: 'before' } };
+    expect(effectiveAfter(shell)).toBe(true);
   });
 });

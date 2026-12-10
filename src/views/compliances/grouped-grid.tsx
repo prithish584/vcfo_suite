@@ -44,7 +44,7 @@ export interface GridGroup<T> {
  * `meta` in a non-shrinking slot, which overflows on a phone once a head
  * carries a picker, switches and buttons, so the grids use this head instead.
  */
-function GridHead({ title, count, right }: { title: string; count?: number; right?: ReactNode }) {
+function GridHead({ title, count, meta, right }: { title: string; count?: number; meta?: ReactNode; right?: ReactNode }) {
   return (
     <header className="flex min-h-[52px] flex-wrap items-center gap-2.5 border-b border-line-soft px-4 py-2">
       {/* An empty title (inside a client record, where the tab already names the list) draws no heading. */}
@@ -53,6 +53,7 @@ function GridHead({ title, count, right }: { title: string; count?: number; righ
           <CardHeadTile title={title} />
           <h2 className="min-w-0 truncate text-[15px] font-medium text-ink">{title}</h2>
           {count !== undefined ? <CountBadge n={count} /> : null}
+          {meta ? <span className="text-[13px] text-ink-muted">{meta}</span> : null}
         </>
       ) : null}
       {right ? <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-2">{right}</div> : null}
@@ -61,10 +62,23 @@ function GridHead({ title, count, right }: { title: string; count?: number; righ
 }
 
 /** A surface card with the filter head and a flush body (a T1 grid or a matrix). */
-export function HeadCard({ title, count, right, children }: { title: string; count?: number; right?: ReactNode; children: ReactNode }) {
+export function HeadCard({
+  title,
+  count,
+  meta,
+  right,
+  children,
+}: {
+  title: string;
+  count?: number;
+  /** A muted line beside the title, such as the period in view. */
+  meta?: ReactNode;
+  right?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <section className="surface min-w-0 overflow-hidden" aria-label={title}>
-      <GridHead title={title} count={count} right={right} />
+      <GridHead title={title} count={count} meta={meta} right={right} />
       {children}
     </section>
   );
@@ -135,8 +149,11 @@ export function GroupedGrid<T>({
   pageSize = 30,
   empty = 'None',
   count,
+  meta,
 }: {
   title: string;
+  /** A muted line beside the title, such as the period in view. */
+  meta?: ReactNode;
   right?: ReactNode;
   /** A row under the head for switches (the Obligations category switch, S-1). */
   bar?: ReactNode;
@@ -151,11 +168,12 @@ export function GroupedGrid<T>({
   count?: number;
 }) {
   const router = useRouter();
-  const [closed, setClosed] = useState<Record<string, boolean>>({});
+  // Every group starts closed; a click opens it.
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
   const [page, setPage] = useState(1);
   const shown = groups.filter((g) => g.rows.length > 0);
   const entries: Entry<T>[] = shown.flatMap((g) => {
-    const open = !closed[g.id];
+    const open = Boolean(opened[g.id]);
     return [{ kind: 'g' as const, g, open }, ...(open ? g.rows.map((row) => ({ kind: 'r' as const, row })) : [])];
   });
   const total = shown.reduce((n, g) => n + g.rows.length, 0);
@@ -167,7 +185,7 @@ export function GroupedGrid<T>({
 
   return (
     <section className="surface min-w-0 overflow-hidden" aria-label={title}>
-      <GridHead title={title} count={shownCount} right={right} />
+      <GridHead title={title} count={shownCount} meta={meta} right={right} />
       {bar ? <div className="flex flex-wrap items-center gap-2 border-b border-line-soft px-4 py-2.5">{bar}</div> : null}
       <div className="overflow-x-auto">
         <table className="grid-table md:min-w-[720px]">
@@ -204,7 +222,7 @@ export function GroupedGrid<T>({
                       <button
                         type="button"
                         aria-expanded={e.open}
-                        onClick={() => setClosed({ ...closed, [e.g.id]: e.open })}
+                        onClick={() => setOpened({ ...opened, [e.g.id]: !e.open })}
                         className={cn('flex w-full items-center gap-2 px-3 text-left', e.g.head ? 'py-3' : 'h-10 text-[13px] font-medium text-ink')}
                       >
                         {e.g.head ?? (

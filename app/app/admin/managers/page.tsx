@@ -1,9 +1,6 @@
-import ManagersPage from "@/views/admin/managers/ManagersPage";
+import { redirect } from "next/navigation";
 
-import { pageMetadata } from "@/lib/shell/page-metadata";
-
-export const metadata = pageMetadata("Managers", "Managers, their clients and leads, escalations and clients to assign");
-
+/** Managers now lives in People, as its Managers tab. */
 export default function Page() {
-  return <ManagersPage />;
+  redirect("/app/admin/people?tab=managers");
 }

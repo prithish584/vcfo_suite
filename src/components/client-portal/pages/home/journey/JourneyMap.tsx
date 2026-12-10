@@ -134,7 +134,8 @@ export function JourneyMap({ h, onNeed }: { h: HomeData; /** Acts on a need (the
     ? 'Everything is done'
     : `Now: ${current.label} · ${current.done} of ${current.total} · ${leaf && leaf.id !== current.id ? leaf.label : STATUS_WORD[current.status]}`;
 
-  // "Your next step": the first need (sorted the way the Needs card sorts them), else the current leaf.
+  // "Your next step": only when the client owes something (the first need, sorted the way the Needs
+  // card sorts them). The firm's own next step has no banner: the map already shows where the client is.
   const need = sortNeeds(h.needs, h.today)[0];
   const needNode = need?.stepId ? journey.byId[need.stepId] : undefined;
   const next = need
@@ -147,17 +148,7 @@ export function JourneyMap({ h, onNeed }: { h: HomeData; /** Acts on a need (the
         node: needNode ?? leaf,
         href: needNode ? undefined : need.href,
       }
-    : leaf && !allDone
-      ? {
-          title: `Next: ${leaf.label}`,
-          sub: [leaf.note, 'nothing is needed from you right now'].filter(Boolean).join(' · '),
-          cta: 'See details',
-          waiting: false,
-          kind: undefined,
-          node: leaf,
-          href: undefined,
-        }
-      : null;
+    : null;
   const openNext = () => {
     if (!next) return;
     if (next.node) {

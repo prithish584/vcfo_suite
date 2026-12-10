@@ -22,7 +22,6 @@ import {
   type ClientPortalPrefs,
   type ClientPortalPrefsPatch,
   type ClientPortalShell,
-  type PortalViewState,
 } from '@/lib/client-portal/types';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -91,7 +90,6 @@ export interface PortalContextValue {
   shellLoading: boolean;
   /** Layout shown: Before (false) or After (true) incorporation. */
   after: boolean;
-  setAfter: (after: boolean) => void;
   theme: 'light' | 'dark';
   toggleTheme: () => void;
   /** Text size (Small, Default, Large): `data-text-size` on <html> and on `.cp`, kept per browser. */
@@ -288,21 +286,8 @@ export function PortalProvider({ children, rootRef }: { children: ReactNode; roo
   /* ---------- toast: the app's shared toaster, in the portal's theme (GL-02) ---------- */
   const toast = useCallback((msg: string, opts?: ToastOptions) => void showPortalToast(msg, opts, theme), [theme]);
 
-  /* ---------- Before / After ---------- */
+  /* The layout follows the company's real state (incorporated or not); nothing a viewer sets. */
   const after = shell ? effectiveAfter(shell) : false;
-  const setAfter = useCallback(
-    (v: boolean) => {
-      if (!shell) return;
-      if (v === after) {
-        toast(`Already showing the company ${v ? 'after' : 'before'} incorporation`);
-        return;
-      }
-      const viewState: PortalViewState = v === shell.incorporated ? 'auto' : v ? 'after' : 'before';
-      savePrefs({ viewState });
-      toast(v ? 'Showing the company after incorporation' : 'Showing the company before incorporation');
-    },
-    [shell, after, savePrefs, toast],
-  );
 
   /* ---------- drill-down ---------- */
   const [drillCfg, setDrillCfg] = useState<DrillConfig | null>(null);
@@ -338,7 +323,6 @@ export function PortalProvider({ children, rootRef }: { children: ReactNode; roo
       shell,
       shellLoading: isLoading,
       after,
-      setAfter,
       theme,
       toggleTheme,
       textSize,
@@ -358,7 +342,7 @@ export function PortalProvider({ children, rootRef }: { children: ReactNode; roo
       crumbs,
       setCrumbs,
     }),
-    [shell, isLoading, after, setAfter, theme, toggleTheme, textSize, setTextSize, prefs, savePrefs, toast, drill, tipAt, chatOpen, openChat, closeChat, pendingQuestion, go, drawerOpen, crumbs],
+    [shell, isLoading, after, theme, toggleTheme, textSize, setTextSize, prefs, savePrefs, toast, drill, tipAt, chatOpen, openChat, closeChat, pendingQuestion, go, drawerOpen, crumbs],
   );
 
   return (

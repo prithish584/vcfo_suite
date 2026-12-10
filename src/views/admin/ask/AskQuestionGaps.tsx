@@ -6,7 +6,6 @@ import { useQuery } from '@tanstack/react-query';
 import { FileDown } from 'lucide-react';
 import { SEO } from '@/components/SEO';
 import { PageTransition } from '@/components/shell/PageTransition';
-import { PageBackCluster } from '@/components/shell/PageBackButton';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { EmptyState, SkeletonRows } from '@/components/ui/empty-state';
@@ -54,19 +53,7 @@ export default function AskQuestionGaps() {
     <PageTransition>
       <SEO title="Ask VCFO question gaps" description="Client questions with no reviewed answer yet" path="/app/admin/ask-vcfo/gaps" />
       <div className="grid gap-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <PageBackCluster className="min-w-0 flex-[1_1_240px]">
-            <h1 className="text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">Question gaps</h1>
-          </PageBackCluster>
-          <Link href="/app/admin/ask-vcfo/teach" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
-            Teach
-          </Link>
-          <Link href="/app/admin/ask-vcfo/sources" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
-            Sources
-          </Link>
-          <TokenUseLink />
-        </div>
-
+        <h1 className="sr-only">Question gaps</h1>
         <section aria-labelledby="gaps-title" className="surface min-w-0 overflow-hidden">
           <header className="flex min-h-[52px] flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-line-soft px-4 py-2">
             <CardHeadTile title="Inbox" />
@@ -79,6 +66,15 @@ export default function AskQuestionGaps() {
                 {data.showsCompanies ? '' : ' · client names hidden'}
               </span>
             ) : null}
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <Link href="/app/admin/ask-vcfo/teach" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                Teach
+              </Link>
+              <Link href="/app/admin/ask-vcfo/sources" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                Sources
+              </Link>
+              <TokenUseLink />
+            </div>
           </header>
 
           {query.isLoading && <SkeletonRows rows={4} className="p-4" />}

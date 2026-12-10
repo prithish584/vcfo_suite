@@ -29,6 +29,7 @@ import { useShellNav } from "@/components/shell/shell-nav-context";
 import { SBC_LOGO_LABEL, SbcLogo } from "@/components/brand/SbcLogo";
 import { roleHomePath } from "@/lib/auth-routes";
 import { CommandPalette } from "@/components/shell/CommandPalette";
+import { ShellBackButton } from "@/components/shell/ShellBackButton";
 import {
   resolveShellCrumbSegments,
   shellBreadcrumb,
@@ -134,6 +135,9 @@ export function TopBar() {
       >
         <SbcLogo variant="lockup" size={26} decorative />
       </Link>
+
+      {/* The one back button of the app: beside the logo, never inside a page. */}
+      <ShellBackButton className="-ml-1 sm:-ml-1.5" />
 
       <ShellLocationTrail icon={crumb.icon} segments={segments} />
 

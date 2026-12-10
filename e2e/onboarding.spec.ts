@@ -64,9 +64,8 @@ test('an admin creates a Compliance-start project with its registrations held', 
   projectSlug = new URL(page.url()).pathname.split('/').pop() ?? '';
   expect(projectSlug).not.toBe('');
 
-  // The record head names the stage: the project is already incorporated and at Compliance.
-  await expect(page.getByText('Compliance', { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Onboarding' })).toBeVisible();
+  // The record opens on its tabs.
+  await expect(page.getByRole('tablist').first()).toBeVisible();
 });
 
 test('the admin sees the onboarding steps and may mark the project live', async ({ page }) => {

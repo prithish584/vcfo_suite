@@ -16,7 +16,6 @@ import { useStaffBasePath } from '@/hooks/use-staff-base-path';
 import { adminProjectStepPath } from '@/lib/projects/project-step-path';
 import { ProjectChangeRequestsPanel } from '@/views/admin/ProjectChangeRequestsPanel';
 import { DateChangeRequestsPanel } from '@/components/work/DateChangeRequestsPanel';
-import { PlainPageHead } from '@/views/admin/PlainPageHead';
 import { MeetingApprovalsPanel } from '@/views/board-meetings/MeetingApprovalsPanel';
 
 type KindKey = PendingApprovalKindKey;
@@ -76,7 +75,7 @@ export default function ApprovalsInbox({ scope }: { scope: 'firm' | 'manager' })
         description="Pending milestone reviews."
         path={path}
       />
-      <PlainPageHead title="Approvals" meta={`${rows.length} waiting`} />
+      <h1 className="sr-only">Approvals</h1>
 
       <ProjectChangeRequestsPanel scope={scope} />
 

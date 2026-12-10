@@ -34,7 +34,7 @@ export interface OtpReq {
  * flow, cell edits, row adds, copy, and the Before / After COI stage.
  */
 export function useCredentialsState() {
-  const { after, setAfter, toast, go, shell } = usePortalOptional()!;
+  const { after, toast, go, shell } = usePortalOptional()!;
   const qc = useQueryClient();
   const engQ = '';
   const q = useQuery({
@@ -353,13 +353,6 @@ export function useCredentialsState() {
       },
     });
 
-  /* ---------- stage (Before / After COI) ---------- */
-  const setStage = (st: 'before' | 'after') => {
-    setEdit(null);
-    refocus({ act: 'stage', key: st });
-    if ((st === 'after') !== after) setAfter(st === 'after');
-  };
-
   /* Esc closes the access log; Enter / Space on a cell edits */
   useEffect(() => {
     if (!logOpen) return;
@@ -384,7 +377,6 @@ export function useCredentialsState() {
 
   return {
     after,
-    setAfter,
     toast,
     go,
     shell,
@@ -448,7 +440,6 @@ export function useCredentialsState() {
     addRow,
     copyText,
     openCert,
-    setStage,
     companyName,
     mgrName,
     selectTab,

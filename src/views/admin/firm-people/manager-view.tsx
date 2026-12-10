@@ -7,7 +7,7 @@ import { PeopleCard, PeopleProjectsGrid } from './parts';
 import { PersonMetricStats } from '@/components/metrics/people-cells';
 import { isFirmWideAdmin } from '@/lib/auth';
 import { Button } from '@/components/ui/button';
-import { FolderPlus, Loader2, Mail, MoreVertical, Trash2, Users } from 'lucide-react';
+import { FolderPlus, Loader2, Mail, MoreVertical, Trash2 } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -53,12 +53,9 @@ export function renderManagerView(
         path={`${staffBase}/people`}
       />
       <PageHeader
-        accent="violet"
-        icon={Users}
         title={mgrName}
+        titleVisible
         subtitle={mgrEmail || undefined}
-        forceBack
-        backFallbackHref={`${staffBase}/people`}
         actions={
           selectedManager && selectedManager.id !== user?.id ? (
             <DropdownMenu>

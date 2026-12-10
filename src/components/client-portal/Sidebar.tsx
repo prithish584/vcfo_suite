@@ -17,8 +17,8 @@ import { Keyboard, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { openShortcuts } from '@/components/shell/ShortcutSheet';
 import { Lu, ShellIcon, type LuName } from './icons';
 import { usePortal } from './PortalProvider';
-import { activeKeyFor, phaseHref, portalHref, PORTAL_TITLES, type PortalRouteKey } from './routes';
-import { showsBeforeAfterSwitch, type ClientPortalContact } from '@/lib/client-portal/types';
+import { activeKeyFor, portalHref, PORTAL_TITLES, type PortalRouteKey } from './routes';
+import type { ClientPortalContact } from '@/lib/client-portal/types';
 
 /** The full Ask VCFO page in the client portal. */
 const ASK_PAGE = '/app/client/ask';
@@ -133,7 +133,7 @@ export function leafHref(c: NavLeaf): string {
 
 /**
  * The current child of a group: one whose own page holds the path, else the first child
- * whose route key is current (Incorporation's Overview for a step page).
+ * whose route key is current.
  */
 export function currentLeaf(kids: NavLeaf[], act: PortalRouteKey | null, pathname: string): NavLeaf | undefined {
   const p = pathname.replace(/\/+$/, '');
@@ -144,6 +144,13 @@ export interface NavItem extends Partial<NavLeaf> {
   t: string;
   i: LuName;
   kids?: NavLeaf[];
+  /** Other route keys whose pages belong under this item (Compliances covers Filings and Budgets). */
+  also?: PortalRouteKey[];
+}
+
+/** True when the item is the current page: its own key, or one of its `also` keys. */
+function isCurrentItem(n: NavItem, act: PortalRouteKey | null): boolean {
+  return act !== null && (n.k === act || Boolean(n.also?.includes(act)));
 }
 
 /**
@@ -179,39 +186,20 @@ export function portalNav({
   inc: string | undefined;
   docs: number;
 }): NavItem[] {
-  // Incorporation opens into its phases (owner, 10 Nov), like Compliances.
-  const incorporation: NavItem = {
-    g: 'incorporation',
-    t: 'Incorporation',
-    i: 'landmark',
-    badge: inc,
-    kids: [
-      { k: 'incorporation', t: 'Overview' },
-      // The phase names the portal's own phase pages use (src/data/checklist.ts).
-      { k: 'incorporation', t: '1 · Name application', href: phaseHref(1) },
-      { k: 'incorporation', t: '2 · Incorporation', href: phaseHref(2) },
-      { k: 'incorporation', t: '3 · Post-incorporation', href: phaseHref(3) },
-      { k: 'incorporation', t: '4 · Registration', href: phaseHref(4) },
-    ],
-  };
-  const compliances: NavItem = {
-    g: 'compliances',
-    t: 'Compliances',
-    i: 'calendar-check',
-    kids: [
-      { k: 'obligations', t: 'Obligations' },
-      { k: 'compliances', t: 'Calendar' },
-      { k: 'filings', t: 'Filings' },
-      { k: 'budgets', t: 'Budgets' },
-    ],
-  };
+  // Incorporation, Compliances and the compliance calendar are plain items (owner, 11 Dec 2026):
+  // the phases live on the Incorporation page and the four compliance pages share underline tabs.
+  const incorporation: NavItem = { k: 'incorporation', t: 'Incorporation', i: 'landmark', badge: inc };
+  const compliances: NavItem = { k: 'obligations', t: 'Compliances', i: 'calendar-check', also: ['filings', 'budgets'] };
+  const complianceCalendar: NavItem = { k: 'compliances', t: 'Compliance calendar', i: 'calendar-days' };
   const registrations: NavItem = { k: 'registrations', t: 'Registrations', i: 'badge-check' };
 
   /* Labour registers are their own row after the practice block, not a child of Compliances. */
   const labourRegisters: NavItem = { k: 'labour-registers', t: 'Labour registers', i: 'scroll-text' };
   return [
     { k: 'home', t: 'Home', i: 'layout-dashboard' },
-    ...(after ? [compliances, registrations, incorporation] : [incorporation, compliances, registrations]),
+    ...(after
+      ? [compliances, complianceCalendar, registrations, incorporation]
+      : [incorporation, compliances, complianceCalendar, registrations]),
     labourRegisters,
     {
       g: 'updates',
@@ -305,30 +293,6 @@ function Avatar({ p }: { p: ClientPortalContact }) {
   return <span className="vps-av">{p.support ? <ShellIcon name="head" size={14} /> : p.initials}</span>;
 }
 
-/** D4: false once a client's engagement has a COI date; the view is then After by itself. */
-export function useShowBeforeAfter(): boolean {
-  const { shell } = usePortal();
-  return showsBeforeAfterSwitch(shell);
-}
-
-/** Before | After pill — horizontal in the top bar and drawer, vertical in the rail. */
-export function BeforeAfterPill({ vertical }: { vertical?: boolean }) {
-  const { after, setAfter } = usePortal();
-  const show = useShowBeforeAfter();
-  if (!show) return null;
-  return (
-    <div className={`vp-ba${vertical ? ' vp-ba-v' : ''}`} role="group" aria-label="Before or after incorporation" data-on={after ? 1 : 0}>
-      <span className="vp-ba-th" aria-hidden="true" />
-      <button type="button" data-ba="0" aria-pressed={!after} onClick={() => setAfter(false)}>
-        Before
-      </button>
-      <button type="button" data-ba="1" aria-pressed={after} onClick={() => setAfter(true)}>
-        After
-      </button>
-    </div>
-  );
-}
-
 function readPill(mode: string): { y: number; h: number } | null {
   try {
     return JSON.parse(sessionStorage.getItem(`vcfo.pill-${mode}`) ?? 'null');
@@ -411,7 +375,6 @@ function SidebarFull({ drawer, onPin }: { drawer?: boolean; onPin?: () => void }
   const act = activeKeyFor(pathname);
   const nav = useNav();
   const { shell, prefs, savePrefs, toast, go, setDrawerOpen } = usePortal();
-  const showBa = useShowBeforeAfter();
   const navRef = useRef<HTMLElement>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   useEffect(() => setOpen(prefs?.navOpen ?? {}), [prefs?.navOpen]);
@@ -455,11 +418,6 @@ function SidebarFull({ drawer, onPin }: { drawer?: boolean; onPin?: () => void }
               <ShellIcon name="x" size={18} />
             </button>
           </div>
-          {showBa ? (
-            <div className="vp-ba-drawer">
-              <BeforeAfterPill />
-            </div>
-          ) : null}
         </>
       ) : (
         <div className="vps-hd vps-hd-pin">
@@ -519,8 +477,8 @@ function SidebarFull({ drawer, onPin }: { drawer?: boolean; onPin?: () => void }
               key={n.k}
               href={portalHref(n.k!)}
               className="vps-i"
-              aria-current={n.k === act ? 'page' : undefined}
-              onClick={(e) => onLeaf(e, n.k!, n.t)}
+              aria-current={isCurrentItem(n, act) ? 'page' : undefined}
+              onClick={(e) => onLeaf(e, n.k!, n.t, undefined, pathname.replace(/\/+$/, '') === portalHref(n.k!))}
             >
               <span className="vps-ic">
                 <Lu name={n.i} />
@@ -654,7 +612,6 @@ function SidebarRail({ onPin, onPeek }: { onPin?: () => void; onPeek?: (open: bo
   const act = activeKeyFor(pathname);
   const nav = useNav();
   const { shell, go, toast } = usePortal();
-  const showBa = useShowBeforeAfter();
   const rootRef = useRef<HTMLElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const { pillRef, railRef } = usePill(navRef, 'rail', [act]);
@@ -841,12 +798,12 @@ function SidebarRail({ onPin, onPeek }: { onPin?: () => void; onPeek?: (open: bo
               key={n.k}
               href={portalHref(n.k!)}
               className="vps-i"
-              aria-current={n.k === act ? 'page' : undefined}
+              aria-current={isCurrentItem(n, act) ? 'page' : undefined}
               data-tip={`${n.t}${isInc ? ` · ${incBadge} steps to COI` : n.badge ? ` · ${n.badge}` : ''}`}
               onClick={(e) => {
                 e.preventDefault();
                 closeFly();
-                if (n.k === act && n.k !== 'home') toast(`You are already on ${PORTAL_TITLES[n.k!]}`);
+                if (pathname.replace(/\/+$/, '') === portalHref(n.k!) && n.k !== 'home') toast(`You are already on ${PORTAL_TITLES[n.k!]}`);
                 else go(n.k!);
               }}
             >
@@ -862,11 +819,6 @@ function SidebarRail({ onPin, onPeek }: { onPin?: () => void; onPeek?: (open: bo
           );
         })}
       </nav>
-      {showBa ? (
-        <div className="vps-bar" data-tip="Show the company before or after incorporation">
-          <BeforeAfterPill vertical />
-        </div>
-      ) : null}
       <div className="vps-team">
         <div className="vps-lbl" aria-hidden="true">
           Team

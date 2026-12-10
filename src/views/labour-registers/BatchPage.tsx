@@ -331,17 +331,13 @@ export function BatchPage({
             notes={
               !view.locked && canPrepare && !uploads.attendance && (view.needsAttendance?.length ?? 0) > 0
                 ? {
-                    attendance: (
-                      <>
-                        <span className="font-semibold">No attendance sheet for this period.</span>{' '}
-                        {view.attendanceAssumed
-                          ? 'The month is recorded as fully present. Upload a sheet to replace that.'
-                          : `${view.needsAttendance!.length} ${view.needsAttendance!.length === 1 ? 'register carries' : 'registers carry'} a column per day and cannot be produced without one.`}{' '}
-                        <button type="button" onClick={() => setAttendanceOpen(true)} className={`${lr.link} align-baseline`}>
-                          {view.attendanceAssumed ? 'Change how it was recorded' : 'Decide how to handle it'}
-                        </button>
-                      </>
-                    ),
+                    attendance: {
+                      message: view.attendanceAssumed
+                        ? 'No attendance sheet for this period. The month is recorded as fully present. Upload a sheet to replace that.'
+                        : `No attendance sheet for this period. ${view.needsAttendance!.length} ${view.needsAttendance!.length === 1 ? 'register carries' : 'registers carry'} a column per day and cannot be produced without one.`,
+                      actionLabel: view.attendanceAssumed ? 'Change how it was recorded' : 'Decide how to handle it',
+                      onAction: () => setAttendanceOpen(true),
+                    },
                   }
                 : undefined
             }

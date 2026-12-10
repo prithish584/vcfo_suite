@@ -13,7 +13,6 @@ import { Modal } from '@/components/ui/modal';
 import { FilterSelect } from '@/components/ui/native-select';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { Switch } from '@/components/ui/switch';
-import { PlainPageHead } from '@/views/admin/PlainPageHead';
 import { useApp } from '@/context/AppContext';
 import { isFirmWideAdmin } from '@/lib/auth';
 import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
@@ -98,7 +97,7 @@ export function ActivityMasterView({ basePath }: { basePath: string }) {
   return (
     <PageTransition>
       <SEO title="Activity master — VCFO Suite" description="The compliance activity master." path={`${basePath}/activities`} />
-      <PlainPageHead title="Activity master" meta={query.data ? `${all.length} activities` : undefined} back />
+      <h1 className="sr-only">Activity master</h1>
       <DashSection
         title={group === 'statutory' ? 'Statutory activities' : 'Non-statutory activities'}
         meta={open ? `${open} to confirm` : undefined}

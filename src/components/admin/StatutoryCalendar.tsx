@@ -26,7 +26,6 @@ import {
 import { useCalendarChanges } from '@/hooks/use-watch';
 import { isIncorporated } from '@/lib/compliance/incorporation-state';
 import { withMovedDeadlines } from '@/lib/watch/calendar-proposal';
-import { PageBackCluster } from '@/components/shell/PageBackButton';
 import {
   buildStatutoryMonthGrid,
   isoFromDate,
@@ -259,15 +258,12 @@ function StatutoryAgendaGroup({
 export function StatutoryCalendar({
   engagements,
   trackerHref,
-  showBack,
   companyId = 'all',
   audience = 'staff',
 }: {
   engagements: Engagement[];
   /** Intern-only: filing tracker lives on its own route, not page tabs. */
   trackerHref?: string;
-  /** Place the shell back chevron beside the section title (intern calendar). */
-  showBack?: boolean;
   /**
    * The company the page has picked (`'all'` or an engagement id). It only decides whether the
    * pre-incorporation notice shows; the grid always lists every deadline of the year.
@@ -503,13 +499,7 @@ export function StatutoryCalendar({
     return [...keys].sort((a, b) => b.localeCompare(a));
   }, [calendarData, fy.key]);
 
-  const title = showBack ? (
-    <PageBackCluster>
-      <h1 className="text-[1.05rem] font-semibold leading-none tracking-tight text-ink">
-        Statutory calendar
-      </h1>
-    </PageBackCluster>
-  ) : (
+  const title = (
     <h2 className="text-[1.05rem] font-semibold leading-none tracking-tight text-ink">
       Statutory calendar
     </h2>

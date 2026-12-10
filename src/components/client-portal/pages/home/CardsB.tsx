@@ -24,7 +24,7 @@ import { Bar, DateTile, Empty, HeadLink, ListRow, SCard, StackedBar, stepChip, t
 import { exactDate } from '@/lib/relative-due';
 import { copyText, DueWords } from './ui';
 import { PendingRequestChip } from './PendingRequest';
-import type { HomeData } from './useHome';
+import { useHome, type HomeData } from './useHome';
 import {
   AREA_NAME,
   AREA_ORDER,
@@ -698,6 +698,13 @@ export function RegCard({ h, onProof, className }: { h: HomeData; onProof: (r: R
 }
 
 /* ------------------------------------------------------------- post-inc */
+
+/** The card on the Incorporation page: it reads the same Home data (cached), and shows once incorporated. */
+export function PostIncSetup({ className }: { className?: string }) {
+  const h = useHome();
+  if (h.loading || h.error || h.missing || !h.after) return null;
+  return <PostIncCard h={h} className={className} />;
+}
 
 export function PostIncCard({ h, className }: { h: HomeData; className?: string }) {
   const { open, done, dayN } = h.post;

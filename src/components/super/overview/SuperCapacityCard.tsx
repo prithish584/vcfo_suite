@@ -77,7 +77,7 @@ export function SuperCapacityCard({
 }
 
 /**
- * "Capacity · can the team take more?" on Growth (prototype): one line per manager with the bar and
+ * "Capacity" on Growth (prototype): one line per manager with the bar and
  * "N of M · room for R", then a sentence on who has the most room and which won prospect waits.
  */
 export function SuperCapacityLines({
@@ -103,7 +103,7 @@ export function SuperCapacityLines({
   ].filter(Boolean);
 
   return (
-    <DashSection title="Capacity · can the team take more?" headIcon={{ icon: Gauge, tone: 'violet' }} flush>
+    <DashSection title="Capacity" headIcon={{ icon: Gauge, tone: 'violet' }} flush>
       {managers.length === 0 ? (
         <div className="p-4">
           <EmptyState title="No manager yet. Each manager's clients against capacity appear here once one is added." />

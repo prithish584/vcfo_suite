@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from 'next/dynamic';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { AlertTriangle, Building2, CircleCheck, User, type LucideIcon } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
@@ -148,6 +149,9 @@ const STEP_TIME_COLUMNS: EFilingColumn<StepTimeMetric>[] = [
  */
 export default function Analytics() {
   const [period, setPeriod] = useState<'6' | '12'>('6');
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const metrics = useAnalyticsMetrics(period === '6' ? 6 : 12);
   const months = metrics.data?.months ?? [];
   // Month words only ("Oct") on the axes; twelve months never repeat one.
@@ -195,29 +199,21 @@ export default function Analytics() {
   }, [leadHours.data]);
   const hoursMax = Math.max(0, ...hoursByLead.values());
   const showWorkload = role !== 'intern' && workload.length > 0;
+  const tabItems = [
+    { key: 'steps', label: 'Steps' },
+    { key: 'time', label: 'Time in step' },
+    ...(showWorkload ? [{ key: 'workload', label: 'Workload' }] : []),
+  ];
+  const tabParam = searchParams.get('tab');
+  const tab = tabItems.some((t) => t.key === tabParam) ? (tabParam as string) : 'steps';
 
 
   return (
     <PageTransition>
       <SEO title="Analytics — VCFO Suite" description="Portfolio performance charts." path="/app/manager/analytics" />
 
-      {/* Plain page head (R-02, R-09): no back link; the period switch on the right. */}
-      <header className="mb-5 flex flex-wrap items-center gap-3">
-        <div className="min-w-0 flex-[1_1_240px]">
-          <h1 className="text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">Analytics</h1>
-          <p className="text-[13.5px] text-ink-muted">{period === '6' ? 'Last 6 months' : 'Last 12 months'}</p>
-        </div>
-        <SpectrumTabs
-          size="md"
-          label="Period"
-          items={[
-            { key: '6', label: 'Last 6 months' },
-            { key: '12', label: 'Last 12 months' },
-          ]}
-          value={period}
-          onChange={(key) => setPeriod(key as '6' | '12')}
-        />
-      </header>
+      {/* No page head: the top bar's breadcrumb names the page. */}
+      <h1 className="sr-only">Analytics</h1>
 
       <KpiStrip
         items={[
@@ -247,7 +243,7 @@ export default function Analytics() {
       />
 
       <div className="grid gap-5">
-        <div className="grid items-start gap-5 md:grid-cols-2">
+        <div className="grid items-start gap-5 md:grid-cols-2 xl:grid-cols-3">
           <DashSection
             title="Compliance completion rate"
             meta={lastRated ? `${lastRated.completionPct}% in ${lastRated.label.split(' ')[0]} · target 95%` : 'Target 95%'}
@@ -277,9 +273,6 @@ export default function Analytics() {
               <EmptyState title="No filing date recorded yet" />
             )}
           </DashSection>
-        </div>
-
-        <div className="grid items-start gap-5 md:grid-cols-2">
           <DashSection
             title="Filings on time"
             meta={filedTotal ? `${Math.round((onTimeTotal / filedTotal) * 100)}%` : undefined}
@@ -294,6 +287,33 @@ export default function Analytics() {
             )}
           </DashSection>
 
+        </div>
+
+        {/* One card at a time under underline tabs; the period switch sits on the same row. */}
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b-1.5 border-line">
+          <SpectrumTabs
+            variant="underline"
+            label="Analytics section"
+            className="border-b-0"
+            items={tabItems}
+            value={tab}
+            onChange={(key) => router.replace(`${pathname}?tab=${key}`, { scroll: false })}
+          />
+          <div className="mb-1.5 ml-auto">
+            <SpectrumTabs
+              size="md"
+              label="Period"
+              items={[
+                { key: '6', label: 'Last 6 months' },
+                { key: '12', label: 'Last 12 months' },
+              ]}
+              value={period}
+              onChange={(key) => setPeriod(key as '6' | '12')}
+            />
+          </div>
+        </div>
+
+        {tab === 'steps' ? (
           <DashSection title="Steps completed per week" meta={`${weeksTotal} in 8 weeks`}>
             {engagementsLoading ? (
               <div className="h-[232px] animate-pulse rounded-md bg-surface-sunken" aria-hidden />
@@ -305,9 +325,9 @@ export default function Analytics() {
               </div>
             )}
           </DashSection>
-        </div>
+        ) : null}
 
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+        {tab === 'time' ? (
           <DashSection title="Time in step" meta="Open and finished steps" loading={metrics.isPending} flush>
             <EFilingGrid
               caption="Time in step"
@@ -320,9 +340,10 @@ export default function Analytics() {
             />
           </DashSection>
 
-          <div className="grid min-w-0 grid-cols-1 gap-5">
-            {showWorkload ? (
-              <DashSection title="Workload" meta="Hours planned this week" flush loading={leadHours.isPending}>
+        ) : null}
+
+        {tab === 'workload' && showWorkload ? (
+            <DashSection title="Workload" meta="Hours planned this week" flush loading={leadHours.isPending}>
                 {/* Prototype ProgressList (F-163): the hours each lead put in their planner this
                     week (time blocks), the bar sized against the busiest lead; the line under the
                     name keeps the open and overdue step counts. */}
@@ -342,9 +363,7 @@ export default function Analytics() {
                   })}
                 />
               </DashSection>
-            ) : null}
-          </div>
-        </div>
+        ) : null}
       </div>
     </PageTransition>
   );

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, ArrowRight, FileSpreadsheet, History, MapPin, Scale, TriangleAlert } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, FileSpreadsheet, History, MapPin, Scale, TriangleAlert } from 'lucide-react';
 
 import { stateByCode, statesForPicker } from '@/data/labour-registers/states';
 import {
@@ -17,6 +17,9 @@ import {
 import { IndiaMap, IndiaMapLegend, type MapState } from '@/components/labour-registers/IndiaMap';
 import { LabourRegistersTheme } from '@/components/labour-registers/LabourRegistersTheme';
 import { LrBanner, LrCard, LrCardHead, LrChip, LrHero, type LrStat } from '@/components/labour-registers/primitives';
+import { WarnNote } from '@/components/labour-registers/WarnNote';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { actSource } from '@/data/labour-registers/sources';
 import { lr, statusTone } from '@/components/labour-registers/theme';
 
 /**
@@ -211,6 +214,11 @@ export function LabourRegistersPage({
       <LrHero
         eyebrow={`Labour registers · ${periodLabel}`}
         title="Pick a state to open its registers"
+        titleAddon={
+          summary.hybrid && selected.configured ? (
+            <WarnNote message="Old and new rules both apply this month" />
+          ) : undefined
+        }
         blurb="Pick a state."
         stats={stats}
         action={
@@ -223,12 +231,6 @@ export function LabourRegistersPage({
         }
       />
       )}
-
-      {summary.hybrid && selected.configured ? (
-        <LrBanner icon={AlertTriangle} tone="warn">
-          <span className="font-semibold">Old and new rules both apply this month</span>
-        </LrBanner>
-      ) : null}
 
       <div className="flex flex-wrap gap-3">
         {/* The jurisdiction panel: the map, and the same states as a list. */}
@@ -378,7 +380,9 @@ export function LabourRegistersPage({
           </p>
         </LrCard>
       ) : (
-        byAct.map(({ act, forms: actForms }) => (
+        byAct.map(({ act, forms: actForms }) => {
+          const source = actSource(act);
+          return (
           <LrCard key={act}>
             <LrCardHead
               icon={FileSpreadsheet}
@@ -404,12 +408,31 @@ export function LabourRegistersPage({
                         : ''}
                     </div>
                   </div>
+                  {source ? (
+                    <Tooltip delayDuration={150}>
+                      <TooltipTrigger asChild>
+                        <a
+                          href={source.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Official source: ${source.site} (opens in a new tab)`}
+                          className="inline-flex size-6 items-center justify-center rounded text-ink-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/40"
+                        >
+                          <ArrowUpRight className="size-4" strokeWidth={1.8} aria-hidden="true" />
+                        </a>
+                      </TooltipTrigger>
+                      <TooltipContent side="top" className="px-2 py-1 text-xs">
+                        Official source: {source.site}
+                      </TooltipContent>
+                    </Tooltip>
+                  ) : null}
                   <LrChip tone={statusTone(status)}>{status}</LrChip>
                 </li>
               ))}
             </ul>
           </LrCard>
-        ))
+          );
+        })
       )}
     </LabourRegistersTheme>
   );

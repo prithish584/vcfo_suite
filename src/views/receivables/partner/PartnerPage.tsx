@@ -35,7 +35,10 @@ import { changeWord, changesSince, readSeen, seenFrom, writeSeen } from './seen-
  * `?invoice=<id>` opens that invoice on load; reminder emails link there.
  */
 
-type StatusFilter = 'open' | 'overdue' | 'not_due' | 'received';
+type StatusFilter = 'open' | 'not_due' | 'received';
+/** The tab in the address (`?tab=`); the first, Invoices, is the default and keeps no param. */
+const TAB_PARAM: Record<StatusFilter, string | null> = { open: null, not_due: 'coming', received: 'received' };
+const TAB_FROM_PARAM: Record<string, StatusFilter> = { coming: 'not_due', received: 'received' };
 const DUE_SOON_DAYS = 7;
 
 function greeting(now = new Date()): string {
@@ -70,7 +73,15 @@ export function PartnerPage() {
   const home = usePartnerHome();
   const [openId, setOpenId] = useState<string | null>(params.get('invoice'));
   const [client, setClient] = useState('');
-  const [status, setStatus] = useState<StatusFilter>('open');
+  const status: StatusFilter = TAB_FROM_PARAM[params.get('tab') ?? ''] ?? 'open';
+  const setStatus = (next: StatusFilter) => {
+    const q = new URLSearchParams(params.toString());
+    const value = TAB_PARAM[next];
+    if (value) q.set('tab', value);
+    else q.delete('tab');
+    const qs = q.toString();
+    router.replace(qs ? `?${qs}` : '?', { scroll: false });
+  };
   const [search, setSearch] = useState('');
   const [changes, setChanges] = useState<PartnerInvoiceChange[]>([]);
   const [changesFrom, setChangesFrom] = useState<string | null>(null);
@@ -179,16 +190,15 @@ export function PartnerPage() {
       value: `₹${inr(sumInr(overdueAll))}`,
       hot: overdueAll.length > 0,
       note: overdueAll.length ? `${plural(overdueAll.length, 'invoice')}, oldest ${plural(oldest, 'day')}` : 'Nothing overdue',
-      onClick: overdueAll.length ? () => setStatus('overdue') : undefined,
+      onClick: overdueAll.length ? () => setStatus('open') : undefined,
     },
     { label: `Due in ${DUE_SOON_DAYS} days`, icon: CalendarClock, value: `₹${inr(sumInr(soonAll))}`, note: soonAll.length ? plural(soonAll.length, 'invoice') : 'Nothing due this week' },
     { label: 'Received this week', icon: CheckCircle2, value: `₹${inr(weekAll.reduce((s, r) => s + (r.paidAmount ?? 0), 0))}`, good: weekAll.length > 0, note: plural(weekAll.length, 'payment') },
   ];
 
   const tabs = [
-    { key: 'open', label: 'Open', count: overdue.length + notDue.length },
-    { key: 'overdue', label: 'Overdue', count: overdue.length },
-    { key: 'not_due', label: 'Not due', count: notDue.length },
+    { key: 'open', label: 'Invoices', count: overdue.length + notDue.length },
+    { key: 'not_due', label: 'Coming up', count: notDue.length },
     { key: 'received', label: 'Received', count: received.length },
   ];
   const empty = (what: string) => (
@@ -275,26 +285,29 @@ export function PartnerPage() {
         </DashSection>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2.5 print:hidden">
-        <div className="relative min-w-0 flex-[1_1_240px] sm:max-w-[340px]">
-          <label htmlFor="rcv-partner-search" className="sr-only">
-            Search invoices
-          </label>
-          <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted" aria-hidden />
-          <Input id="rcv-partner-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search client, invoice no. or amount" className="h-control-sm pl-8 text-[13px]" />
+      {/* One row: the tabs, and the search and client filter on the right. */}
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b-1.5 border-line print:hidden">
+        <SpectrumTabs variant="underline" label="Invoices view" className="border-b-0" items={tabs} value={status} onChange={(k) => setStatus(k as StatusFilter)} />
+        <div className="mb-1.5 ml-auto flex min-w-0 flex-wrap items-center gap-2.5">
+          <div className="relative min-w-0 flex-[1_1_220px] sm:w-[300px] sm:flex-none">
+            <label htmlFor="rcv-partner-search" className="sr-only">
+              Search invoices
+            </label>
+            <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted" aria-hidden />
+            <Input id="rcv-partner-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search client, invoice no. or amount" className="h-control-sm pl-8 text-[13px]" />
+          </div>
+          {clients.length > 1 ? (
+            <FilterSelect
+              aria-label="Client"
+              value={client}
+              onChange={(e) => setClient(e.target.value)}
+              options={[{ value: '', label: 'All clients' }, ...clients.map((c) => ({ value: c, label: c }))]}
+            />
+          ) : null}
         </div>
-        {clients.length > 1 ? (
-          <FilterSelect
-            aria-label="Client"
-            value={client}
-            onChange={(e) => setClient(e.target.value)}
-            options={[{ value: '', label: 'All clients' }, ...clients.map((c) => ({ value: c, label: c }))]}
-          />
-        ) : null}
-        <SpectrumTabs label="Status" items={tabs} value={status} onChange={(k) => setStatus(k as StatusFilter)} className="max-sm:w-full" />
       </div>
 
-      {status === 'open' || status === 'overdue' ? (
+      {status === 'open' ? (
         <DashSection
           title="Needs attention"
           headIcon={{ icon: CircleAlert, tone: overdue.length ? 'red' : 'green' }}

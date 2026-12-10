@@ -7,7 +7,6 @@ import { WhatsThisButton } from '@/components/ask/WhatsThisButton';
 import { redirect } from 'next/navigation';
 import { HexgridLoader } from '@/components/common/HexgridLoader';
 import { PageTransition } from '@/components/shell/PageTransition';
-import { PageBackButton } from '@/components/shell/PageBackButton';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { ClientChangeRequestButton } from '@/components/client/ClientChangeRequestButton';
 import { ClientStepApproveButton } from '@/components/client/ClientStepApproveButton';
@@ -183,7 +182,6 @@ export default function EngagementStepDetail() {
   );
   const stepTitleRow = (
     <header data-notified-target className="mb-4 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-      {isClientRoute ? <PageBackButton className="-ml-1.5" /> : null}
       {selfMark ? <StepMark state={selfMark.state} tone={selfMark.tone} label={selfMark.label} /> : null}
       <div className="min-w-0 flex-[1_1_280px]">
         <h1 className="min-w-0 text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">

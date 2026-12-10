@@ -47,7 +47,7 @@ export function DueWords({ iso, today, className }: { iso: string; today: string
  * in one request and the tray shows each file's own progress and, for a
  * refused file, its reason. Undo removes the whole batch.
  */
-export function useNeedUpload({ tray = true }: { tray?: boolean } = {}) {
+export function useNeedUpload() {
   const { toast } = usePortal();
   const qc = useQueryClient();
   const input = useRef<HTMLInputElement | null>(null);
@@ -115,10 +115,9 @@ export function useNeedUpload({ tray = true }: { tray?: boolean } = {}) {
           if (files.length) void send(files);
         }}
       />
-      {tray ? <UploadTray title={trayTitle} rows={up.rows} busy={up.busy} onCancel={up.cancel} onClose={up.clear} /> : null}
+      <UploadTray title={trayTitle} rows={up.rows} busy={up.busy} onCancel={up.cancel} onClose={up.clear} />
     </>
   );
-  // B-20: the per-file rows, so Home can show them in Recent documents instead of the tray.
   return { pick, sendTo, field, rows: up.rows, busy: up.busy, cancel: up.cancel, clear: up.clear, target: trayTitle };
 }
 

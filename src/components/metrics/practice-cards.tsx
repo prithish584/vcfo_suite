@@ -6,7 +6,7 @@ import { DashSection } from '@/components/dash/DashSection';
 import { EFilingGrid, type EFilingColumn } from '@/components/dash/EFilingGrid';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PhaseBar } from '@/components/ui/step-track';
-import { ClientTile, StackedBar, ToneBar } from '@/components/super/parts/super-parts';
+import { ClientTile, StackedBar } from '@/components/super/parts/super-parts';
 import { shortCompany } from '@/components/super/parts/super-text';
 import { plainDay } from '@/lib/date-format';
 import type { ExpectedCoiRow, PracticeMetrics, StageRow } from '@/lib/metrics/practice-metrics';
@@ -14,9 +14,7 @@ import { cn } from '@/lib/utils';
 
 /**
  * Practice cards (G-13, G-29), built only from `/api/metrics/practice`:
- *   - `AdminPracticeCards` — the admin Today row: Incorporation (clients per stage, average days
- *     to COI, the longest wait on one step), Registrations (done, in progress against pending)
- *     and this month's Compliances.
+ *   - `ComplianceMonthCard` — this month's Compliances on the admin Today.
  *   - `StageDaysCard`, `ExpectedCoiCard` — the super admin Practice · Incorporation cards.
  * No target figures: the firm has not set stage targets, so none is printed.
  */
@@ -36,7 +34,7 @@ function days(n: number | null | undefined): string {
   return n === null || n === undefined ? '–' : `${n} ${n === 1 ? 'day' : 'days'}`;
 }
 
-export function AdminPracticeCards({
+export function ComplianceMonthCard({
   practice,
   loading,
   base,
@@ -46,153 +44,66 @@ export function AdminPracticeCards({
   /** Staff base path, for example `/app/admin`. */
   base: string;
 }) {
-  const inc = practice?.incorporation;
-  const reg = practice?.registrations;
   const comp = practice?.compliances;
-  const maxStage = Math.max(1, ...(inc?.stages ?? []).map((s) => s.clients));
   const card = 'flex flex-col';
   const body = 'flex flex-1 flex-col gap-4 p-4';
 
   return (
-    <div className="grid grid-cols-1 gap-5 md:grid-cols-3 md:items-stretch">
-      <DashSection title="Incorporation" meta={inc ? String(inc.clients) : undefined} loading={loading} className={card} bodyClassName={body}>
-        {inc && inc.clients > 0 ? (
-          <ul className="grid gap-2.5">
-            {inc.stages.map((stage) => (
-              <li key={stage.phaseId} className="grid grid-cols-[minmax(0,110px)_minmax(0,1fr)_28px] items-center gap-3 text-[12.5px]">
-                <span className="truncate font-medium">{stage.label}</span>
-                <ToneBar pct={(stage.clients / maxStage) * 100} />
-                <b className="text-right font-medium tabular-nums">{stage.clients}</b>
+    <DashSection
+      title={comp ? `Compliances · ${comp.monthLabel}` : 'Compliances'}
+      loading={loading}
+      className={card}
+      bodyClassName={body}
+    >
+      {comp && comp.total > 0 ? (
+        <div>
+          <p className="flex items-baseline gap-1.5">
+            <b className="text-[24px] font-medium leading-tight tabular-nums">{comp.total}</b>
+            <span className="text-[12.5px] text-ink-muted">filings</span>
+          </p>
+          <StackedBar
+            className="mt-2"
+            height={8}
+            legend={false}
+            segments={[
+              { label: 'Overdue', value: comp.overdue, tone: 'bad' },
+              { label: 'Filed late', value: comp.late, tone: 'warn' },
+              { label: 'Due this week', value: comp.dueThisWeek, tone: 'prog' },
+              { label: 'Upcoming', value: comp.upcoming, tone: 'idle' },
+              { label: 'Filed on time', value: comp.onTime, tone: 'ok' },
+            ]}
+          />
+          <ul className="mt-2.5 grid gap-1">
+            {(
+              [
+                ['Overdue', comp.overdue, 'bg-danger-mid'],
+                ['Filed late', comp.late, 'bg-warning-mid'],
+                ['Due this week', comp.dueThisWeek, 'bg-brand'],
+                ['Upcoming', comp.upcoming, 'bg-upcoming-mid'],
+                ['Filed on time', comp.onTime, 'bg-positive-mid'],
+              ] as const
+            ).map(([label, value, fill]) => (
+              <li key={label} className="flex items-center gap-2 text-[12.5px]">
+                <i className={cn('h-2 w-2 flex-none rounded-[2px]', fill)} aria-hidden />
+                <span className="flex-1 font-medium">{label}</span>
+                <b className="font-medium tabular-nums">{value}</b>
               </li>
             ))}
           </ul>
-        ) : (
-          <EmptyState title="No client is in incorporation" />
-        )}
-        <CardFoot href={`${base}/projects`} label="Open clients">
-          {inc?.avgDaysToCoi !== null && inc?.avgDaysToCoi !== undefined ? (
-            <>
-              Average <b className="font-medium text-ink">{days(inc.avgDaysToCoi)}</b> to COI
-            </>
-          ) : inc?.longestInStep ? (
-            <>
-              Longest in one step: <b className="font-medium text-ink">{shortCompany(inc.longestInStep.companyName)}</b>, {days(inc.longestInStep.days)}
-            </>
-          ) : (
-            'No certificate this year'
-          )}
-        </CardFoot>
-      </DashSection>
-
-      <DashSection title="Registrations" loading={loading} className={card} bodyClassName={body}>
-        <div className="flex flex-wrap gap-6">
-          {[
-            { n: reg?.done ?? 0, label: 'Done', cls: 'text-positive' },
-            { n: reg?.inProgress ?? 0, label: 'In progress', cls: 'text-brand-text' },
-            { n: reg?.pending ?? 0, label: 'Pending', cls: 'text-warning' },
-          ].map((x) => (
-            <div key={x.label}>
-              <b className={cn('block text-[24px] font-medium leading-tight tabular-nums', x.cls)}>{x.n}</b>
-              <span className="text-[12px] text-ink-muted">{x.label}</span>
-            </div>
-          ))}
         </div>
-        {reg && reg.byType.length > 0 ? (
-          <ul className="-mt-1 grid gap-2">
-            {[...reg.byType]
-              .sort((a, b) => b.inProgress + b.pending - (a.inProgress + a.pending))
-              .slice(0, 3)
-              .map((t) => (
-                <li
-                  key={t.id}
-                  className="grid grid-cols-[minmax(0,110px)_minmax(0,1fr)_auto] items-center gap-3 text-[12.5px]"
-                  title={`${t.title}: ${t.done} done, ${t.inProgress} in progress, ${t.pending} pending`}
-                >
-                  <span className="truncate font-medium">{t.title}</span>
-                  <StackedBar
-                    height={8}
-                    legend={false}
-                    segments={[
-                      { label: 'Done', value: t.done, tone: 'ok' },
-                      { label: 'In progress', value: t.inProgress, tone: 'prog' },
-                      { label: 'Pending', value: t.pending, tone: 'warn' },
-                    ]}
-                  />
-                  {/* The bar is done / in progress / pending; the number counts what is still open, so it says so. */}
-                  <span className="whitespace-nowrap text-right tabular-nums text-ink-muted">
-                    <b className="font-medium text-ink">{t.inProgress + t.pending}</b> open
-                  </span>
-                </li>
-              ))}
-          </ul>
-        ) : null}
-        <CardFoot href={`${base}/registrations`} label="Open registrations">
-          {reg?.mostPending ? (
-            <>
-              Most pending: <b className="font-medium text-ink">{reg.mostPending}</b>
-            </>
-          ) : (
-            'Nothing waiting on a client'
-          )}
-        </CardFoot>
-      </DashSection>
-
-      <DashSection
-        title={comp ? `Compliances · ${comp.monthLabel}` : 'Compliances'}
-        loading={loading}
-        className={card}
-        bodyClassName={body}
-      >
-        {comp && comp.total > 0 ? (
-          <div>
-            <p className="flex items-baseline gap-1.5">
-              <b className="text-[24px] font-medium leading-tight tabular-nums">{comp.total}</b>
-              <span className="text-[12.5px] text-ink-muted">filings</span>
-            </p>
-            <StackedBar
-              className="mt-2"
-              height={8}
-              legend={false}
-              segments={[
-                { label: 'Overdue', value: comp.overdue, tone: 'bad' },
-                { label: 'Filed late', value: comp.late, tone: 'warn' },
-                { label: 'Due this week', value: comp.dueThisWeek, tone: 'prog' },
-                { label: 'Upcoming', value: comp.upcoming, tone: 'idle' },
-                { label: 'Filed on time', value: comp.onTime, tone: 'ok' },
-              ]}
-            />
-            <ul className="mt-2.5 grid gap-1">
-              {(
-                [
-                  ['Overdue', comp.overdue, 'bg-danger-mid'],
-                  ['Filed late', comp.late, 'bg-warning-mid'],
-                  ['Due this week', comp.dueThisWeek, 'bg-brand'],
-                  ['Upcoming', comp.upcoming, 'bg-upcoming-mid'],
-                  ['Filed on time', comp.onTime, 'bg-positive-mid'],
-                ] as const
-              ).map(([label, value, fill]) => (
-                <li key={label} className="flex items-center gap-2 text-[12.5px]">
-                  <i className={cn('h-2 w-2 flex-none rounded-[2px]', fill)} aria-hidden />
-                  <span className="flex-1 font-medium">{label}</span>
-                  <b className="font-medium tabular-nums">{value}</b>
-                </li>
-              ))}
-            </ul>
-          </div>
+      ) : (
+        <EmptyState title="No filing due this month" />
+      )}
+      <CardFoot href={`${base}/compliances/calendar`} label="Open calendar">
+        {comp?.worstAuthority ? (
+          <>
+            Worst statute: <b className="font-medium text-ink">{comp.worstAuthority}</b>
+          </>
         ) : (
-          <EmptyState title="No filing due this month" />
+          'Nothing late this month'
         )}
-        <CardFoot href={`${base}/compliances/calendar`} label="Open calendar">
-          {comp?.worstAuthority ? (
-            <>
-              Worst statute: <b className="font-medium text-ink">{comp.worstAuthority}</b>
-            </>
-          ) : (
-            'Nothing late this month'
-          )}
-        </CardFoot>
-      </DashSection>
-    </div>
+      </CardFoot>
+    </DashSection>
   );
 }
 

@@ -74,8 +74,7 @@ import { shownStepGates } from '@/lib/incorporation/shown-step-gates';
 import { notifyChecklistStepLocked } from '@/components/incorporation/ChecklistJourneyRail';
 import { RecordTabBar, RecordTabPanel, useRecordTab } from '@/views/client-record/RecordTabs';
 import { RecordStepsCard } from '@/views/client-record/RecordStepsCard';
-import {
-  RecordMetaLine, RecordNumbers, RecordStageChip, recordOverviewCount } from '@/views/client-record/RecordHeadParts';
+import { RecordMetaLine, recordOverviewCount } from '@/views/client-record/RecordHeadParts';
 import { RecordTimelineCard } from '@/components/timeline';
 import { SpiceAttachmentsCard } from '@/components/incorporation/SpiceAttachmentsCard';
 import { McaFilingCard } from '@/components/incorporation/McaFilingCard';
@@ -349,24 +348,7 @@ export default function EngagementDetail() {
       {isIntern ? (
         <InternEngagementOverview
           companyName={eng.companyName}
-          clientEmail={eng.clientEmail}
-          engagementId={eng.id}
-          badge={
-            <span className="inline-flex items-center gap-2">
-              <RecordStageChip engagement={eng} state={checklistState} />
-            </span>
-          }
           meta={<RecordMetaLine engagement={eng} />}
-          stats={
-            <RecordStats>
-              <RecordNumbers
-                engagement={eng}
-                state={checklistState}
-                gates={gates}
-                hrefFor={(item) => internEngagementStepPath(eng, item)}
-              />
-            </RecordStats>
-          }
         >
           <RecordTabBar
             engagement={eng}

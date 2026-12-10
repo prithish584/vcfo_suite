@@ -58,6 +58,7 @@ import {
   urgencyTint,
   DueWords,
 } from './spectrum';
+import { ComplianceTabs } from './ComplianceTabs';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { CategoryTabs } from './task-marks';
 import { TaskList } from './TaskList';
@@ -265,6 +266,7 @@ function ObligationsBody({ today }: { today: string }) {
 
   return (
     <div className="cp-comp-root page" ref={root}>
+      <ComplianceTabs current="obligations" />
       <Island className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid min-w-0 gap-5">
           {hasStat ? (

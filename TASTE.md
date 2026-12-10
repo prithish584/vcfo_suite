@@ -36,3 +36,15 @@ You want: a calm, professional tool that does the work for the user. Because: th
 - "Back to VCFO Suite" links, explanatory banners, legal-citation copy.
 - Duplicate "Documents" buttons; sidebar groups that repeat record tabs.
 - Long helper sentences under every field or card.
+
+## Confirmed 11 Dec 2026 (owner review of the live app)
+- No page title and no meta line ("5 open · 1 company") at the top: the top bar already names the page. View switches, period arrows and buttons share the tabs row or the filter row; a lone button sits in its list card's head.
+- The period goes beside the list title in words: "November – December 2026 · FY 26-27".
+- Warnings are a small yellow triangle beside the thing they are about; the message shows on hover. No warning cards or banners.
+- One back button, in the top bar beside the SBC logo. None inside pages.
+- No duplicate actions: no "Open" button when the whole row opens; no in-record strip that repeats the top bar.
+- Section titles are one or two words ("Clients", "Capacity"), never "· where each one is" tails.
+- Grouped lists open with every group closed.
+- A page with several groups gets underline tabs, like the client record (People: Managers, Admins, Project leads, Clients, Projects).
+- Data taken from a government portal carries a small ↗ "Official portal" link to that portal.
+- Before a client is incorporated, show what is planned (the filings it will owe, greyed), never an empty page.

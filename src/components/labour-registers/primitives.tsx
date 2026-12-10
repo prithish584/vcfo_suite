@@ -138,6 +138,7 @@ function LrStatTile({ label, value, tone = 'neutral' }: LrStat) {
 export function LrHero({
   eyebrow,
   title,
+  titleAddon,
   blurb,
   stats = [],
   action,
@@ -146,6 +147,8 @@ export function LrHero({
 }: {
   eyebrow?: string;
   title: string;
+  /** Sits on the title's line, right after it (a warning marker). */
+  titleAddon?: ReactNode;
   blurb?: string;
   stats?: LrStat[];
   action?: ReactNode;
@@ -157,7 +160,10 @@ export function LrHero({
       <div className="flex flex-wrap items-start gap-x-5 gap-y-3.5">
         <div className="min-w-0 flex-[999_1_340px]">
           {eyebrow ? <div className={lr.eyebrow}>{eyebrow}</div> : null}
-          <h1 className={cn(lr.title, 'm-0 mt-1.5')}>{title}</h1>
+          <h1 className={cn(lr.title, 'm-0 mt-1.5')}>
+            {title}
+            {titleAddon ? <span className="ml-2 inline-flex align-middle">{titleAddon}</span> : null}
+          </h1>
           {blurb ? <p className="m-0 mt-1.5 max-w-[70ch] text-[13px] leading-relaxed text-[var(--lr-muted)]">{blurb}</p> : null}
         </div>
         {action ?? null}

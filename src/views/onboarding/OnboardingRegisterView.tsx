@@ -367,14 +367,8 @@ export default function OnboardingRegisterView({ path }: { path: string }) {
     <PageTransition>
       <SEO title="Onboarding — VCFO Suite" description="Every SharePoint client folder and where its onboarding stands." path={path} />
 
-      <header className="mb-4">
-        <h1 className="text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">Onboarding</h1>
-        <p className="pt-1 text-[13.5px] text-ink-muted">
-          {counts
-            ? `${sharepoint?.state === 'ok' ? `${counts.folders} client folders · ` : ''}${counts.withProject} projects · ${counts.live} live · ${counts.inProgress} in progress · ${counts.notStarted} not started`
-            : 'Every SharePoint client folder and where its onboarding stands.'}
-        </p>
-      </header>
+      {/* No page head: the top bar names the page; the counts sit in the register head below. */}
+      <h1 className="sr-only">Onboarding</h1>
 
       <div className="space-y-4">
         {sharepoint?.state === 'off' ? (
@@ -396,7 +390,11 @@ export default function OnboardingRegisterView({ path }: { path: string }) {
 
         <DashSection
           title="Register"
-          meta={register ? `${rows.length} of ${register.rows.length}` : undefined}
+          meta={
+            register
+              ? `${rows.length} of ${register.rows.length}${counts ? ` · ${sharepoint?.state === 'ok' ? `${counts.folders} client folders · ` : ''}${counts.withProject} projects · ${counts.live} live · ${counts.inProgress} in progress · ${counts.notStarted} not started` : ''}`
+              : undefined
+          }
           flush
           right={
             <span className="flex flex-wrap items-center gap-2">

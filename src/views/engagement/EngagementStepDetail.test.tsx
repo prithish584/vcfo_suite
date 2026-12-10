@@ -53,7 +53,6 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/components/SEO', () => ({ SEO: h.stub('SEO') }));
 vi.mock('@/components/shell/PageTransition', () => ({ PageTransition: h.stub('PageTransition') }));
-vi.mock('@/components/shell/PageBackButton', () => ({ PageBackButton: h.stub('PageBackButton') }));
 vi.mock('@/components/common/HexgridLoader', () => ({ HexgridLoader: h.stub('HexgridLoader') }));
 vi.mock('@/components/ask/WhatsThisButton', () => ({ WhatsThisButton: h.stub('WhatsThisButton') }));
 vi.mock('@/components/incorporation/ClientFileRequestsPanel', () => ({
@@ -190,7 +189,6 @@ describe('EngagementStepDetail', () => {
     expect(screen.getByTestId('StepWindowBar')).toBeInTheDocument();
     expect(screen.getByTestId('ClientFileRequestsPanel')).toBeInTheDocument();
     expect(screen.getByTestId('StepAboutPanel')).toBeInTheDocument();
-    expect(screen.queryByTestId('PageBackButton')).toBeNull();
     expect(h.redirect).not.toHaveBeenCalled();
     expect(app.refreshEngagementChecklist).toHaveBeenCalledWith('eng-1');
     expect(container.innerHTML).toMatchSnapshot();
@@ -231,10 +229,11 @@ describe('EngagementStepDetail', () => {
     expect(container.innerHTML).toMatchSnapshot();
   });
 
-  it('gives the client the back button and the calm card before the step is released', async () => {
+  it('gives the client the calm card before the step is released', async () => {
     app.user = { id: 'user-client', role: 'client' };
     const { container } = await renderPage('/app/client/incorporation/step/board-resolution-draft', { stepId: 'board-resolution-draft' });
-    expect(screen.getByTestId('PageBackButton')).toBeInTheDocument();
+    // The back button is in the top bar, not on the page.
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
     expect(propsOf('StepDetailContent')).toMatchObject({ viewer: 'client', readOnly: false });
     expect(screen.queryByTestId('StepWindowBar')).toBeNull();
     expect(screen.queryByTestId('ClientFileRequestsPanel')).toBeNull();

@@ -56,6 +56,7 @@ import { usePageTips } from './bits';
 import { CompProvider, useComp } from './ctx';
 import { MonthChart } from './MonthChart';
 import { SidePanel } from './Detail';
+import { ComplianceTabs } from './ComplianceTabs';
 import { DateTile, Empty, FILL, FilterMenu, Island, SCard, STATUS_ORDER, StatusChip, WORD } from './spectrum';
 import { CardHeadTile } from '@/components/common/CardHeadTile';
 import { FiledCell, ProofCell } from './cells';
@@ -389,6 +390,7 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
 
   return (
     <div className="cp-comp-root page" ref={root}>
+      <ComplianceTabs current="filings" />
       <Island className="grid gap-5">
         {after && all.length ? (
           <div className="grid gap-5 md:grid-cols-2">

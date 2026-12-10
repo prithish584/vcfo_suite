@@ -40,6 +40,7 @@ import { ProjectActionsMenu } from '@/components/admin/ProjectActionsMenu';
 import { STUCK_LABEL, type StuckReason } from '@/lib/projects/project-stuck';
 import { adminProjectPath } from '@/lib/projects/project-step-path';
 import { EFilingGrid, type EFilingColumn } from '@/components/dash/EFilingGrid';
+import { PHASE_LABELS, PhaseCell } from '@/components/staff/today/PhaseProgressGrid';
 
 type ManagerOption = { id: string; name: string; email: string };
 
@@ -67,7 +68,7 @@ const SHOW_LABEL: Record<string, string> = { overdue: 'Overdue', week: 'Due this
 const STUCK_FILTERS = ['waiting_client', 'waiting_manager', 'waiting_lead', 'blocked', 'on_track'] as const;
 
 /**
- * Firm-wide project list (admin Today "Clients · where each one is", and the Projects page).
+ * Firm-wide project list (admin Today "Clients", and the Projects page).
  * A segmented phase switch and R-10 chips for status and manager filter it. Each row shows the
  * company, where it is now, the ST5 phase track (R-22), the manager, the stage, the next date
  * and the health chip; worst health first.
@@ -166,17 +167,13 @@ export function FirmProjectsPanel({
           '—'
         ),
     },
-    {
-      key: 'progress',
-      header: 'Progress',
-      width: '170px',
-      render: (r) => (
-        <span className="flex items-center gap-2">
-          <PhaseBar done={r.phaseDone} totals={r.phaseTotals} names={r.phaseNames} className="min-w-[80px] flex-1" />
-          <span className="w-9 shrink-0 text-right text-[12px] tabular-nums text-ink-muted">{r.pct}%</span>
-        </span>
-      ),
-    },
+    // Progress per phase (Part A, Part B, Post-inc.): a bar and "done/total", as Phase progress drew it.
+    ...PHASE_LABELS.map((label, i): EFilingColumn<(typeof rows)[number]> => ({
+      key: `p${i}`,
+      header: label,
+      width: '110px',
+      render: (r) => <PhaseCell done={r.phaseDone} totals={r.phaseTotals} stuck={r.phaseStuck} i={i} />,
+    })),
     { key: 'manager', header: 'Manager', width: '92px', render: (r) => <span title={managerName(r.eng.managerId ?? r.eng.adminId)}>{managerName(r.eng.managerId ?? r.eng.adminId).split(/\s+/)[0]}</span> },
     {
       key: 'stage',

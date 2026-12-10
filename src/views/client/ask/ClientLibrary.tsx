@@ -4,7 +4,6 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { BookMarked, Download } from 'lucide-react';
-import { PageHeader } from '@/components/admin/PageHeader';
 import { SEO } from '@/components/SEO';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { EmptyStateIllustrated } from '@/components/noir';
@@ -37,28 +36,26 @@ export default function ClientLibrary() {
       (!search.trim() || `${i.title} ${i.answer.line}`.toLowerCase().includes(search.trim().toLowerCase())),
   );
 
+  const actions = (
+    <div className="flex flex-wrap items-center gap-2">
+      <StatusBriefButton />
+      {shown.length > 0 ? (
+        <a
+          download
+          href={`/api/ask/library/export?${new URLSearchParams({ ids: shown.map((i) => i.id).join(',') })}`}
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--radius-md)] border border-line px-3 text-[13px] font-medium text-ink hover:bg-surface-sunken"
+        >
+          <Download className="h-4 w-4" aria-hidden /> Download PDF brief
+        </a>
+      ) : null}
+    </div>
+  );
+
   return (
     <PageTransition>
       <SEO title="Library" description="Explanations you saved from Ask VCFO" path="/app/client/library" />
-      <PageHeader
-        title="Library"
-        subtitle="Explanations you saved from Ask VCFO."
-        icon={BookMarked}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusBriefButton />
-            {shown.length > 0 ? (
-            <a download
-              href={`/api/ask/library/export?${new URLSearchParams({ ids: shown.map((i) => i.id).join(',') })}`}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--radius-md)] border border-line px-3 text-[13px] font-medium text-ink hover:bg-surface-sunken"
-            >
-              <Download className="h-4 w-4" aria-hidden /> Download PDF brief
-              </a>
-            ) : null}
-          </div>
-        }
-      />
-
+      <h1 className="sr-only">Library</h1>
+      {items.length === 0 ? <div className="mb-4 flex justify-end">{actions}</div> : null}
       {query.isLoading && <p className="py-6 text-[13px] text-ink-muted">Loading…</p>}
       {query.isError && (
         <p role="alert" className="py-6 text-[13px] text-danger">
@@ -106,6 +103,7 @@ export default function ClientLibrary() {
                 </button>
               ))}
             </div>
+            <div className="ml-auto">{actions}</div>
           </div>
 
           {shown.length === 0 ? (

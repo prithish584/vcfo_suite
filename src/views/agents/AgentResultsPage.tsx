@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Clock, Download, FileCheck2, Wand2, Wrench } from 'lucide-react';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { SEO } from '@/components/SEO';
@@ -10,6 +11,7 @@ import { CHART_STATUS, DashBarChart, type ChartSeries } from '@/components/chart
 import { Button } from '@/components/ui/button';
 import { EmptyState, SkeletonRows } from '@/components/ui/empty-state';
 import { FilterSelect } from '@/components/ui/native-select';
+import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { useApp } from '@/context/AppContext';
 import { useAgentResults } from '@/hooks/use-agent-runs';
 import { isFirmWideAdmin } from '@/lib/auth';
@@ -73,66 +75,86 @@ function ChartValues({ rows, unit, caption }: { rows: Array<{ name: string; valu
   );
 }
 
-function ResultsBody({ r, note }: { r: AgentResults; note: string }) {
+const TABS = [
+  { key: 'filings', label: 'Filings' },
+  { key: 'time', label: 'Time' },
+  { key: 'cost', label: 'Cost' },
+  { key: 'quality', label: 'Quality' },
+];
+
+function ResultsBody({ r, note, tab }: { r: AgentResults; note: string; tab: string }) {
   const byAgent = topWithOthers(r.byAgent, 5);
   const minutes = [
     ...(r.minutesBefore !== null ? [{ name: 'Before (by hand)', minutes: r.minutesBefore }] : []),
     ...(r.minutesAfter !== null ? [{ name: 'After (with agent)', minutes: r.minutesAfter }] : []),
   ];
   return (
-    <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-      <DashSection title="Filings by agent" meta={r.filings || undefined}>
-        <DashBarChart
-          data={byAgent}
-          categoryKey="name"
-          series={SERIES_FILINGS}
-          layout="rows"
-          categoryWidth={132}
-          emptyLabel="No filings this month."
-          valueFormatter={(v) => `${v ?? 0} filings`}
-        />
-        <ChartValues rows={byAgent.map((b) => ({ name: b.name, value: b.count }))} unit="filed" caption="Filings by agent" />
-      </DashSection>
-      <DashSection title="Time per filing" meta="minutes">
-        <DashBarChart
-          data={minutes}
-          categoryKey="name"
-          series={SERIES_MINUTES}
-          layout="rows"
-          categoryWidth={132}
-          emptyLabel="No filings to time this month."
-          valueFormatter={(v) => `${v ?? 0} min`}
-        />
-        <ChartValues rows={minutes.map((m) => ({ name: m.name, value: m.minutes }))} unit="min" caption="Minutes per filing" />
-        <p className="mt-2 text-[12px] text-ink-muted">
-          {note} After is the median of this month&apos;s runs, from start to finish, including time spent waiting for a person.
-        </p>
-      </DashSection>
-      <DashSection title="Cost this month" flush>
-        <CostLine
-          label="Live browser"
-          value={`${r.browserHours} h of ${r.browserHoursCap} h`}
-          note={`${r.browserSessions} session${r.browserSessions === 1 ? '' : 's'} on SBC's server browser`}
-        />
-        <CostLine label="GSTZen API" value={`${r.apiFilings} filing${r.apiFilings === 1 ? '' : 's'}`} note="No price agreed yet, so the count is shown" />
-      </DashSection>
-      <DashSection title="Quality" flush>
-        <CostLine label="Fields auto-filled" value={r.autoFilledPct === null ? '—' : `${r.autoFilledPct}%`} note={`${r.fieldsFilled} of ${r.fieldsTotal} fields · target ${r.autoFilledTarget}%`} />
-        <CostLine label="Heals" value={String(r.heals)} note={r.healsFailed ? `${r.healsFailed} could not reach the field` : 'Every heal reached its field'} />
-        <CostLine label="Recipe breaks" value={String(r.breaks)} note={`${r.breakRecipes} recipe${r.breakRecipes === 1 ? '' : 's'} · ${r.breaksFixed} fix${r.breaksFixed === 1 ? '' : 'es'} approved`} />
-      </DashSection>
+    <div className="grid grid-cols-1 items-start gap-5">
+      {tab === 'filings' ? (
+        <DashSection title="Filings by agent" meta={r.filings || undefined}>
+          <DashBarChart
+            data={byAgent}
+            categoryKey="name"
+            series={SERIES_FILINGS}
+            layout="rows"
+            categoryWidth={132}
+            emptyLabel="No filings this month."
+            valueFormatter={(v) => `${v ?? 0} filings`}
+          />
+          <ChartValues rows={byAgent.map((b) => ({ name: b.name, value: b.count }))} unit="filed" caption="Filings by agent" />
+        </DashSection>
+      ) : null}
+      {tab === 'time' ? (
+        <DashSection title="Time per filing" meta="minutes">
+          <DashBarChart
+            data={minutes}
+            categoryKey="name"
+            series={SERIES_MINUTES}
+            layout="rows"
+            categoryWidth={132}
+            emptyLabel="No filings to time this month."
+            valueFormatter={(v) => `${v ?? 0} min`}
+          />
+          <ChartValues rows={minutes.map((m) => ({ name: m.name, value: m.minutes }))} unit="min" caption="Minutes per filing" />
+          <p className="mt-2 text-[12px] text-ink-muted">
+            {note} After is the median of this month&apos;s runs, from start to finish, including time spent waiting for a person.
+          </p>
+        </DashSection>
+      ) : null}
+      {tab === 'cost' ? (
+        <DashSection title="Cost this month" flush>
+          <CostLine
+            label="Live browser"
+            value={`${r.browserHours} h of ${r.browserHoursCap} h`}
+            note={`${r.browserSessions} session${r.browserSessions === 1 ? '' : 's'} on SBC's server browser`}
+          />
+          <CostLine label="GSTZen API" value={`${r.apiFilings} filing${r.apiFilings === 1 ? '' : 's'}`} note="No price agreed yet, so the count is shown" />
+        </DashSection>
+      ) : null}
+      {tab === 'quality' ? (
+        <DashSection title="Quality" flush>
+          <CostLine label="Fields auto-filled" value={r.autoFilledPct === null ? '—' : `${r.autoFilledPct}%`} note={`${r.fieldsFilled} of ${r.fieldsTotal} fields · target ${r.autoFilledTarget}%`} />
+          <CostLine label="Heals" value={String(r.heals)} note={r.healsFailed ? `${r.healsFailed} could not reach the field` : 'Every heal reached its field'} />
+          <CostLine label="Recipe breaks" value={String(r.breaks)} note={`${r.breakRecipes} recipe${r.breakRecipes === 1 ? '' : 's'} · ${r.breaksFixed} fix${r.breaksFixed === 1 ? '' : 'es'} approved`} />
+        </DashSection>
+      ) : null}
     </div>
   );
 }
 
 export default function AgentResultsPage({ path }: { path: string }) {
   const { user } = useApp();
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
   const firmAdmin = isFirmWideAdmin(user?.role);
   const now = useMemo(() => new Date(), []);
   const options = useMemo(() => monthOptions(now), [now]);
   const [month, setMonth] = useState(options[0]!.value);
   const query = useAgentResults(month, firmAdmin);
   const r = query.data?.results;
+  const wanted = searchParams.get('tab');
+  const tab = TABS.find((t) => t.key === wanted)?.key ?? TABS[0]!.key;
   const delta = r ? r.filings - r.filingsPrev : 0;
 
   return (
@@ -157,22 +179,33 @@ export default function AgentResultsPage({ path }: { path: string }) {
                 ]
               : []
           }
-        >
-          {firmAdmin ? (
-            <span className="flex flex-wrap gap-2">
-              <FilterSelect aria-label="Month" options={options} value={month} onChange={(e) => setMonth(e.target.value)} />
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!r || r.rows.length === 0}
-                onClick={() => r && downloadCsv(`agent-results-${r.month}.csv`, agentResultsCsv(r))}
-              >
-                <Download aria-hidden />
-                Export CSV
-              </Button>
-            </span>
-          ) : null}
-        </DashHero>
+        />
+        {firmAdmin ? (
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b-1.5 border-line">
+            <SpectrumTabs
+              variant="underline"
+              label="Agent results"
+              className="border-b-0"
+              items={TABS}
+              value={tab}
+              onChange={(k) => router.replace(k === TABS[0]!.key ? pathname : `${pathname}?tab=${k}`, { scroll: false })}
+            />
+            <div className="mb-1.5 ml-auto">
+              <span className="flex flex-wrap gap-2">
+                <FilterSelect aria-label="Month" options={options} value={month} onChange={(e) => setMonth(e.target.value)} />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!r || r.rows.length === 0}
+                  onClick={() => r && downloadCsv(`agent-results-${r.month}.csv`, agentResultsCsv(r))}
+                >
+                  <Download aria-hidden />
+                  Export CSV
+                </Button>
+              </span>
+            </div>
+          </div>
+        ) : null}
         {!firmAdmin ? (
           <EmptyState title="Only an admin can open Agent results." />
         ) : query.isPending ? (
@@ -182,7 +215,7 @@ export default function AgentResultsPage({ path }: { path: string }) {
             Could not load the results. Refresh the page.
           </p>
         ) : (
-          <ResultsBody r={r} note={query.data.estimateNote} />
+          <ResultsBody r={r} note={query.data.estimateNote} tab={tab} />
         )}
       </div>
     </PageTransition>

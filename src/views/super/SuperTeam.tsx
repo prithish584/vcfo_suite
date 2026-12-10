@@ -311,7 +311,7 @@ export default function SuperTeam() {
         <SuperPageHead title="Team" meta={`${managers.length} managers · ${leads.length} project leads`} />
 
         <DashSection
-          title="Admins · this month"
+          title="Admins"
           headIcon={{ icon: UserCog, tone: 'violet' }}
           right={
             <>

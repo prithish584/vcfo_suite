@@ -1,7 +1,6 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
-import { Plus } from 'lucide-react';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { PageHeader } from '@/components/admin/PageHeader';
 import { SEO } from '@/components/SEO';
@@ -23,7 +22,7 @@ export default function ProjectsNew() {
         path={`${projectBase}/projects/new`}
       />
 
-      <PageHeader accent="primary" icon={Plus} title="New project" hideBack />
+      <PageHeader title="New project" />
 
       <div className="mx-auto w-full max-w-3xl lg:max-w-none lg:pr-0">
         <CreateProjectForm

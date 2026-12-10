@@ -12,14 +12,12 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Chip, type ChipTone } from '@/components/ui/spectrum-chip';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
-import { FileBadge, type FileType } from '@/components/ui/file-badge';
 import { DashHero, DashHeroCompanyTile, type DashHeroStat } from '@/components/dash/DashHero';
 import { portalHref, stepHref } from '@/components/client-portal/routes';
 import type { DrillConfig, DrillRow } from '@/components/client-portal/PortalProvider';
-import type { UploadRow } from '@/lib/client-portal/multi-upload';
 import { exactDate } from '@/lib/relative-due';
 import { tileTrend, useHomeTrends } from '@/hooks/use-home-trends';
-import { Bar, DateTile, Empty, HeadLink, ListRow, SCard, type BarTone } from '../incorporation/spectrum';
+import { Bar, DateTile, Empty, ListRow, SCard, type BarTone } from '../incorporation/spectrum';
 import type { HomeData } from './useHome';
 import { DueWords } from './ui';
 import {
@@ -27,7 +25,6 @@ import {
   chipBg,
   dShort,
   days,
-  docGroup,
   complianceDrill,
   isOverdueNeed,
   needsDrill,
@@ -36,7 +33,6 @@ import {
   sortNeeds,
   spiceStepsDrill,
   type AlertRow,
-  type DocItem,
   type NeedRow,
 } from './derive';
 
@@ -57,23 +53,6 @@ function NeedDue({ iso, today }: { iso: string; today: string }) {
   const n = days(today, iso);
   if (n < 0) return <span className="text-danger" title={exactDate(iso)}>{`Overdue ${-n}d`}</span>;
   return <span className={n <= 7 ? 'text-warning' : 'text-brand-text'} title={exactDate(iso)}>{`Due ${dShort(iso)}`}</span>;
-}
-
-/** "84 KB", "1.2 MB". */
-function sizeOf(bytes: number): string {
-  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
-
-/** The India calendar day of a timestamp, `YYYY-MM-DD`. */
-function istDate(at: string): string {
-  const t = Date.parse(at);
-  return Number.isFinite(t) ? new Date(t + 5.5 * 3_600_000).toISOString().slice(0, 10) : at.slice(0, 10);
-}
-
-/** "14:05", India time. */
-function istTime(at: string): string {
-  const t = Date.parse(at);
-  return Number.isFinite(t) ? new Date(t + 5.5 * 3_600_000).toISOString().slice(11, 16) : '';
 }
 
 /* ------------------------------------------------------------ home card */
@@ -581,196 +560,6 @@ export function SbcCard({ h, className }: { h: HomeData; className?: string }) {
           ))}
         </ul>
       )}
-    </SCard>
-  );
-}
-
-/* --------------------------------------------------------- recent docs */
-
-const FILE_TYPES = new Set(['PDF', 'DOCX', 'XLSX', 'JPG', 'PNG', 'ZIP', 'CSV', 'TXT']);
-
-/**
- * B-20 (U1): each file of a new upload is a row at the top of Recent documents, with its own
- * progress bar while it sends, then an Uploaded tick, or the reason it was refused.
- */
-function UploadRows({ rows, busy, onCancel }: { rows: UploadRow[]; busy?: boolean; onCancel?: () => void }) {
-  return (
-    <ul aria-label="Recent uploads" aria-live="polite" className="border-b border-line-soft">
-      {rows.map((u, i) => (
-        <li key={`${u.name}:${i}`} className="flex items-center gap-3 border-t border-line-soft px-4 py-2.5 first:border-t-0 md:px-5">
-          <FileText size={16} strokeWidth={1.6} className="flex-none text-ink-muted" aria-hidden />
-          <span className="min-w-0 flex-1">
-            <span className="flex items-baseline gap-2">
-              <b className="min-w-0 truncate text-[13.5px] font-medium text-ink">{u.name}</b>
-              <span className="flex-none text-[12px] text-ink-muted">{Math.max(1, Math.round(u.size / 1024))} KB</span>
-            </span>
-            {u.state === 'done' ? (
-              <span className="mt-0.5 flex items-center gap-1 text-[12.5px] text-positive">
-                <Check size={13} strokeWidth={2} aria-hidden /> Uploaded
-              </span>
-            ) : u.state === 'failed' ? (
-              <span role="alert" className="mt-0.5 block truncate text-[12.5px] text-danger">
-                {u.error ?? 'Not uploaded'}
-              </span>
-            ) : (
-              <span
-                className="mt-1.5 flex items-center gap-2"
-                role="progressbar"
-                aria-label={`Uploading ${u.name}`}
-                aria-valuenow={u.pct}
-                aria-valuemin={0}
-                aria-valuemax={100}
-              >
-                <span className="block h-1.5 flex-1 overflow-hidden rounded-bar bg-surface-sunken">
-                  <i className="block h-full rounded-bar bg-brand transition-[width] duration-200" style={{ width: `${u.pct}%` }} />
-                </span>
-                <span className="w-9 flex-none text-right text-[12px] tabular-nums text-ink-muted">{u.pct}%</span>
-              </span>
-            )}
-          </span>
-          {busy && i === 0 && onCancel ? (
-            <button type="button" onClick={onCancel} className="flex-none text-[12.5px] font-medium text-brand-text hover:underline">
-              Cancel
-            </button>
-          ) : null}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export function DocsCard({
-  h,
-  onOpen,
-  onDownload,
-  uploads = [],
-  uploading,
-  onCancelUpload,
-  className,
-}: {
-  h: HomeData;
-  onOpen: (i: number) => void;
-  onDownload: (d: DocItem) => void;
-  /** B-20: the per-file rows of the upload in flight or just finished. */
-  uploads?: UploadRow[];
-  uploading?: boolean;
-  onCancelUpload?: () => void;
-  className?: string;
-}) {
-  const groups: { label: string; docs: { d: DocItem; i: number }[] }[] = [];
-  h.docs.forEach((d, i) => {
-    const g = docGroup(h.today, d.date);
-    const last = groups[groups.length - 1];
-    if (last && last.label === g) last.docs.push({ d, i });
-    else groups.push({ label: g, docs: [{ d, i }] });
-  });
-  return (
-    <SCard title="Recent documents" flush className={className} right={<HeadLink onClick={() => h.portal.go('documents')}>Documents ›</HeadLink>}>
-      {uploads.length > 0 ? <UploadRows rows={uploads} busy={uploading} onCancel={onCancelUpload} /> : null}
-      {h.docs.length === 0 && uploads.length > 0 ? null : h.docs.length === 0 ? (
-        <Empty>No recent documents. Everything you and SBC share is in Documents.</Empty>
-      ) : (
-        groups.map((g) => (
-          <div key={g.label}>
-            <p className="border-t border-line-soft bg-surface-sunken px-4 py-1.5 text-[11.5px] font-medium text-ink-faint first:border-t-0 md:px-5">{g.label}</p>
-            <ul>
-              {g.docs.map(({ d, i }) => {
-                const who = d.from === 'client' ? h.company : 'SBC';
-                return (
-                  <li key={d.id} className="flex items-center gap-3 border-t border-line-soft px-4 py-2.5 hover:bg-surface-sunken md:px-5">
-                    <button type="button" onClick={() => onOpen(i)} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Open ${d.name}`}>
-                      <FileBadge type={FILE_TYPES.has(d.type) ? (d.type as FileType) : 'TXT'} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13.5px] font-medium text-ink">{d.name}</span>
-                        <span className="block truncate text-[12.5px] text-ink-muted">
-                          <span className={cn(d.from === 'client' && 'text-warning')}>{who}</span>
-                          <span className="mx-1.5 text-ink-faint">·</span>
-                          {dShort(d.date)}
-                          {d.sizeBytes ? (
-                            <>
-                              <span className="mx-1.5 text-ink-faint">·</span>
-                              {sizeOf(d.sizeBytes)}
-                            </>
-                          ) : null}
-                        </span>
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDownload(d)}
-                      className="grid h-[30px] w-[30px] flex-none place-items-center rounded-md text-ink-muted hover:bg-surface-raised hover:text-ink"
-                      aria-label={`Download ${d.name}`}
-                      title="Download"
-                    >
-                      <Download size={16} strokeWidth={1.6} aria-hidden />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))
-      )}
-    </SCard>
-  );
-}
-
-/* ------------------------------------------------------------ activity */
-
-/** C1: the Recent activity card shows this many rows, then a link to the Audit page. */
-const ACTIVITY_ROWS = 5;
-
-export function ActivityCard({ h, className }: { h: HomeData; className?: string }) {
-  const [tab, setTab] = useState('all');
-  const all = h.home?.activity ?? [];
-  const firm = all.filter((a) => a.actorKind === 'firm');
-  const client = all.filter((a) => a.actorKind === 'client');
-  const rows = tab === 'all' ? all : tab === 'sbc' ? firm : client;
-  return (
-    <SCard
-      title="Recent activity"
-      flush
-      className={className}
-      right={
-        <SpectrumTabs
-          label="Who did it"
-          items={[
-            { key: 'all', label: 'All', count: all.length },
-            { key: 'sbc', label: 'SBC', count: firm.length },
-            { key: 'us', label: h.company, count: client.length },
-          ]}
-          value={tab}
-          onChange={setTab}
-        />
-      }
-    >
-      {/* C1 (owner, 2026-10-30): the latest five rows in a fixed height, then "View all". */}
-      <div className="flex h-[264px] flex-col">
-        {rows.length === 0 ? (
-          <Empty>No activity yet.</Empty>
-        ) : (
-          <ul className="min-h-0 flex-1 overflow-hidden">
-            {rows.slice(0, ACTIVITY_ROWS).map((a) => (
-              <li key={a.id} className="grid h-11 grid-cols-[64px_minmax(0,1fr)] items-center gap-3 border-t border-line-soft px-4 text-[13.5px] first:border-t-0 md:grid-cols-[64px_minmax(0,1fr)_110px] md:px-5">
-                <span className="text-[12.5px] leading-tight text-ink-muted">
-                  {dShort(istDate(a.at))}
-                  {/* C-071: the time shows from 768px. */}
-                  <span className="block font-mono text-[11.5px] text-ink-faint max-md:hidden">{istTime(a.at)}</span>
-                </span>
-                <span className="min-w-0 truncate text-ink" title={a.label}>
-                  {a.label}
-                </span>
-                <span className="truncate text-[12.5px] text-ink-muted max-md:hidden md:text-right">{a.actorKind === 'client' ? h.company : a.actorName}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="mt-auto flex justify-end border-t border-line-soft px-4 py-2.5 md:px-5">
-          <HeadLink onClick={() => h.portal.go(portalHref('audit'))} label="View all activity on the Audit page">
-            View all <ChevronRight size={14} strokeWidth={1.6} aria-hidden />
-          </HeadLink>
-        </div>
-      </div>
     </SCard>
   );
 }

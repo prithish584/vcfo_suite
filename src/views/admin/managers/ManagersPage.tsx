@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -78,9 +78,10 @@ const DAY_MS = 86_400_000;
  * area cards over their leads' work; their clients; their project leads that expand to open
  * items with Reassign; the open escalations on their clients (Reassign, Resolve); and the
  * clients without a manager and the project leads without one. Every number comes from the
- * stored engagements, tasks, filings, escalations and people metrics.
+ * stored engagements, tasks, filings, escalations and people metrics. `embedded` draws it inside
+ * the People page's Managers tab, with no page wrapper of its own.
  */
-export default function ManagersPage() {
+export default function ManagersPage({ embedded = false }: { embedded?: boolean }) {
   const router = useRouter();
   const { engagements, teamMembers, getStateForEngagement, updateEngagement, engagementsLoading } = useApp();
   const managersQuery = useQuery({ queryKey: ['admin-managers'], queryFn: fetchManagers, staleTime: 5 * 60_000 });
@@ -199,8 +200,7 @@ export default function ManagersPage() {
   const leadName = (key: string) => firm.leads.find((l) => l.id === key)?.name ?? '';
 
   return (
-    <PageTransition>
-      <SEO title="Managers — VCFO Suite" description="Managers, their clients and leads, escalations and clients to assign." path="/app/admin/managers" />
+    <Wrap embedded={embedded}>
       <div className="grid grid-cols-1 gap-5">
         <DashSection title="Managers" meta={managers.length || undefined} flush>
           <EFilingGrid
@@ -420,6 +420,17 @@ export default function ManagersPage() {
       />
       <AssignManagerTaskDialog open={taskOpen} onOpenChange={setTaskOpen} manager={picked} engagements={clients} />
       <ResolveEscalationDialog escalation={resolving} onOpenChange={(o) => !o && setResolving(null)} />
+    </Wrap>
+  );
+}
+
+/** The page wrapper when the Managers page stands alone; nothing when it is a People tab. */
+function Wrap({ embedded, children }: { embedded: boolean; children: ReactNode }) {
+  if (embedded) return <>{children}</>;
+  return (
+    <PageTransition>
+      <SEO title="Managers — VCFO Suite" description="Managers, their clients and leads, escalations and clients to assign." path="/app/admin/managers" />
+      {children}
     </PageTransition>
   );
 }

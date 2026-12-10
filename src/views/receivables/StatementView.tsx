@@ -149,10 +149,11 @@ export function StatementView({ statement: st, clientOrgName, basePath, keep = {
           </Link>
         )}
 
-        <header className="flex flex-wrap items-start justify-between gap-3">
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          {/* No page title on screen: the top bar names the page. The printed sheet keeps it. */}
           <div className="min-w-0">
-            <h1 className="text-[22px] font-medium leading-7 tracking-[-0.01em]">Statement of account</h1>
-            <p className="mt-0.5 text-[13px] text-ink-muted">
+            <h1 className="sr-only print:not-sr-only print:text-[22px] print:font-medium print:leading-7">Statement of account</h1>
+            <p className="text-[13px] text-ink-muted">
               {st.client ?? 'All clients'} · {clientOrgName} · {sheetDate(st.from)} to {sheetDate(st.to)} · {source}
             </p>
           </div>

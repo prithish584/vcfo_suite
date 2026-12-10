@@ -155,7 +155,7 @@ export function isShellHomePath(pathname: string): boolean {
 }
 
 /** True on nested AppShell routes; false on marketing, login, and the true home.
- *  Consumed by `PageBackButton` (page title), not the top bar. */
+ *  Consumed by `ShellBackButton` in the top bar. */
 export function shouldShowShellBack(pathname: string): boolean {
   const path = normalizeShellPathname(pathname);
   if (!path.startsWith('/app/')) return false;

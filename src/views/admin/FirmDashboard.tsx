@@ -16,16 +16,13 @@ import { deriveStuckReason, primaryPhaseItems } from '@/lib/projects/project-stu
 import { FirmProjectsPanel } from '@/views/admin/FirmProjectsPanel';
 import { BoardMeetingsCard } from '@/views/board-meetings/BoardMeetingsCard';
 import { FirmDecisionsCard } from '@/views/admin/FirmDecisionsCard';
-import { PhaseProgressGrid } from '@/components/staff/today/PhaseProgressGrid';
-import { buildPhaseProgressRows } from '@/components/staff/today/today-rows';
 import { isIncorporated } from '@/lib/compliance/incorporation-state';
-import { adminProjectPath } from '@/lib/projects/project-step-path';
 import { cn } from '@/lib/utils';
 import { LeadFocusCard } from '@/components/intern/LeadFocusCard';
 import { TeamTodosPanel } from '@/components/staff/TeamTodosPanel';
 import { internFirstName, internGreeting, internGreetingHour } from '@/lib/intern/intern-work';
 import { isAwaitingManagerDecision } from '@/lib/incorporation/pre-inc-direct-flow';
-import { AdminPracticeCards } from '@/components/metrics/practice-cards';
+import { ComplianceMonthCard } from '@/components/metrics/practice-cards';
 import { CapacityControl, LastSeenCell, LoadCell, OnTimeCell } from '@/components/metrics/people-cells';
 import { indexPeople, usePeopleMetrics, usePracticeMetrics } from '@/components/metrics/use-metrics';
 import { isFirmWideAdmin } from '@/lib/auth';
@@ -103,19 +100,6 @@ export default function FirmDashboard() {
     showGreeting && !engagementsLoading && isFirmWideAdmin(user?.role),
   );
 
-  /* Phase progress: the companies still incorporating, the nearest incorporation date first. */
-  const phaseRows = useMemo(() => {
-    const now = new Date();
-    return buildPhaseProgressRows({
-      engagements,
-      getState: getStateForEngagement,
-      href: (e) => adminProjectPath(e, '/app/admin'),
-      now,
-    })
-      .filter((r) => !r.incorporated)
-      .sort((a, b) => (a.daysToCoi ?? 9999) - (b.daysToCoi ?? 9999) || a.companyName.localeCompare(b.companyName));
-  }, [engagements, getStateForEngagement]);
-
   const { pendingApprovals, approvalClients } = useMemo(() => {
     let n = 0;
     let clients = 0;
@@ -172,8 +156,8 @@ export default function FirmDashboard() {
     <PageTransition>
       <SEO title="Admin home — VCFO Suite" description="Firm-wide portfolio pulse." path="/app/admin/dashboard" />
 
-      {/* Admin Today (prototype TodayScreen, admin branch): the home card, the clients grid,
-          phase progress, then the managers beside the decisions and the portfolio health. */}
+      {/* Admin Today: the home card, the clients grid with progress per phase, then the managers
+          beside my day, this month's compliances, the decisions and the board meetings. */}
       <div className="flex flex-col gap-5">
         {showGreeting ? (
           <DashHero
@@ -235,26 +219,8 @@ export default function FirmDashboard() {
           </DashHero>
         ) : null}
 
-        {/* IDEAS-PLAN F: the caller's ranked plan for today. */}
-        <MyDayCard />
+        <FirmProjectsPanel title="Clients" />
 
-        <AdminPracticeCards practice={practiceQuery.data} loading={practiceQuery.isPending} base="/app/admin" />
-
-        <FirmProjectsPanel title="Clients · where each one is" />
-
-        <PhaseProgressGrid
-          rows={phaseRows}
-          meta={`${phaseRows.length} incorporating`}
-          empty="No company incorporating"
-          extraColumns={[
-            {
-              key: 'manager',
-              header: 'Manager',
-              width: '120px',
-              render: (r) => nameFor(r.managerId ?? 'unassigned'),
-            },
-          ]}
-        />
 
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,2.4fr)_minmax(300px,1fr)]">
           {/* The to-dos sit under Managers in the main column, so the taller rail leaves no gap beside them. */}
@@ -275,7 +241,7 @@ export default function FirmDashboard() {
                     row.managerId === 'unassigned' ? (
                       <span className="font-medium">{nameFor(row.managerId)}</span>
                     ) : (
-                      <Link href={`/app/admin/managers#${row.managerId}`} className="font-medium text-ink hover:underline">
+                      <Link href={`/app/admin/people?tab=managers#${row.managerId}`} className="font-medium text-ink hover:underline">
                         {nameFor(row.managerId)}
                       </Link>
                     ),
@@ -317,6 +283,9 @@ export default function FirmDashboard() {
           </div>
 
           <div className="flex min-w-0 flex-col gap-5">
+            {/* IDEAS-PLAN F: the caller's ranked plan for today, as a narrow card. */}
+            <MyDayCard />
+            <ComplianceMonthCard practice={practiceQuery.data} loading={practiceQuery.isPending} base="/app/admin" />
             <FirmDecisionsCard engagements={engagements} />
             <BoardMeetingsCard />
           </div>

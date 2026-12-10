@@ -55,6 +55,7 @@ import { SkeletonRows } from '@/components/ui/empty-state';
 import { useCompFilings } from './api';
 import { ProofChip, Seg, usePageTips } from './bits';
 import { Empty, Island, PortalLink, STROKE, StatusChip, TINT } from './spectrum';
+import { ComplianceTabs } from './ComplianceTabs';
 import { CompProvider, useComp } from './ctx';
 import { DetailModal } from './Detail';
 import { DonutCard } from './DonutCard';
@@ -314,11 +315,7 @@ function CalendarDesktop({ st, onOpenFilings }: { st: ReturnType<typeof useCalen
   if (view === 'statutory') {
     return (
       <div className="cp-comp-root page" ref={root}>
-        <div className="row-wrap" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div className="end" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-            {viewSwitch}
-          </div>
-        </div>
+        <ComplianceTabs current="compliances" right={viewSwitch} />
         <Island>
           <StatutoryCalendar engagements={[]} audience="client" />
         </Island>
@@ -328,6 +325,7 @@ function CalendarDesktop({ st, onOpenFilings }: { st: ReturnType<typeof useCalen
 
   return (
     <div className="cp-comp-root page" ref={root}>
+      <ComplianceTabs current="compliances" right={viewSwitch} />
       {/* header (C-01) */}
       {after ? (
         <Island inline>
@@ -363,7 +361,6 @@ function CalendarDesktop({ st, onOpenFilings }: { st: ReturnType<typeof useCalen
           )}
         </div>
         <div className="end" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-          {viewSwitch}
           <Island inline>
             <Button asChild variant="secondary" className="h-8 font-semibold text-ink">
               <a

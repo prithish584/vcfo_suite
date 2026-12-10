@@ -144,14 +144,32 @@ export function stepAnchor(monthKeys: readonly string[], period: BoardPeriod, wi
   return monthKeys[at] ?? null;
 }
 
-const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** "Sep to Oct 2026", "Oct to Dec 2026", or the FY label for the year. */
-export function windowLabel(win: PeriodWindow, period: BoardPeriod, fyLabel: string): string {
-  if (period === 'annual' || win.keys.length === 0) return fyLabel;
+/** "FY 26-27" for the year that starts in April 2026. */
+export function fyShortLabel(startYear: number): string {
+  const two = (n: number) => String(n % 100).padStart(2, '0');
+  return `FY ${two(startYear)}-${two(startYear + 1)}`;
+}
+
+/**
+ * The period in view beside the list title: "November – December 2026 · FY 26-27",
+ * "December 2026 – January 2027 · FY 26-27" across a year end, or "FY 26-27" for the year.
+ */
+export function windowLabel(win: PeriodWindow, period: BoardPeriod, fyStartYear: number): string {
+  const fy = fyShortLabel(fyStartYear);
+  if (period === 'annual' || win.keys.length === 0) return fy;
+  const month = (key: string) => MONTH[Number(key.slice(5, 7)) - 1];
   const first = win.keys[0]!;
-  const lastKey = win.keys[win.keys.length - 1]!;
-  return `${SHORT[Number(first.slice(5, 7)) - 1]} to ${SHORT[Number(lastKey.slice(5, 7)) - 1]} ${lastKey.slice(0, 4)}`;
+  const last = win.keys[win.keys.length - 1]!;
+  const sameYear = first.slice(0, 4) === last.slice(0, 4);
+  const range =
+    first === last
+      ? `${month(last)} ${last.slice(0, 4)}`
+      : sameYear
+        ? `${month(first)} – ${month(last)} ${last.slice(0, 4)}`
+        : `${month(first)} ${first.slice(0, 4)} – ${month(last)} ${last.slice(0, 4)}`;
+  return `${range} · ${fy}`;
 }
 
 /* ------------------------------------------------------------ tile lines */

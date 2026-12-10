@@ -1,6 +1,8 @@
 'use client';
 
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { SEO } from '@/components/SEO';
+import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { AgendaLibrarySection } from '@/views/board-meetings/AgendaLibrarySection';
 import { AgentSettingsLink } from '@/views/agents/AgentSettingsLink';
 import { PageTransition } from '@/components/shell/PageTransition';
@@ -32,6 +34,9 @@ import { IntegrationsSection, PeopleRolesSection, RolePermissionsSection, Servic
  */
 export function FirmSettingsBody() {
   const { user } = useApp();
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
   const canEdit = isFirmWideAdmin(user?.role);
   const isSuper = user?.role === 'super_admin';
   const { query, settings, history, save, uploadLogo, removeLogo, logoSrc } = useFirmSettings();
@@ -43,38 +48,79 @@ export function FirmSettingsBody() {
 
   const onSave = (patch: Parameters<typeof save.mutate>[0]) => save.mutate(patch);
 
+  const tabs = [
+    { key: 'reminders', label: 'Reminders' },
+    { key: 'branding', label: 'Branding' },
+    ...(canEdit
+      ? [
+          { key: 'roles', label: 'Roles' },
+          { key: 'integrations', label: 'Integrations' },
+          { key: 'checks', label: 'Filing checks' },
+          { key: 'history', label: 'History' },
+        ]
+      : []),
+  ];
+  const wanted = searchParams.get('tab');
+  const tab = tabs.find((t) => t.key === wanted)?.key ?? tabs[0]!.key;
+
   return (
     <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="flex min-w-0 flex-col gap-5">
-          {canEdit ? <PeopleRolesSection /> : null}
-          <FirmProfileSection key={settings.updatedAt ?? 'new'} settings={settings} canEdit={canEdit} save={onSave} saving={save.isPending} />
-          <WorkingCalendarSection settings={settings} canEdit={canEdit} save={onSave} />
-          {canEdit ? <RolePermissionsSection settings={settings} canChange={isSuper} save={onSave} /> : null}
-        </div>
-        <div className="flex min-w-0 flex-col gap-5">
-          <ServiceTargetsSection settings={settings} canEdit={canEdit} save={onSave} />
-          <BrandingSection settings={settings} canEdit={canEdit} logoSrc={logoSrc} uploadLogo={uploadLogo} removeLogo={removeLogo} />
-          <ReminderSection settings={settings} canEdit={canEdit} save={onSave} />
-          {canEdit ? <AssistCertifierSection settings={settings} canEdit={canEdit} save={onSave} /> : null}
-          {canEdit ? <IntegrationsSection isSuper={isSuper} /> : null}
-          {canEdit ? <AgentSettingsLink /> : null}
-          {canEdit ? <SettingsHistorySection rows={history} /> : null}
-        </div>
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b-1.5 border-line">
+        <SpectrumTabs
+          variant="underline"
+          label="Firm settings"
+          className="border-b-0"
+          items={tabs}
+          value={tab}
+          onChange={(k) => router.replace(k === tabs[0]!.key ? pathname : `${pathname}?tab=${k}`, { scroll: false })}
+        />
       </div>
-      {/* Board meetings: the agenda master the notice picker reads (docs/specs/board-meetings/PLAN.md). */}
-      <AgendaLibrarySection canEdit={canEdit} />
+      {tab === 'reminders' ? (
+        <>
+          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="flex min-w-0 flex-col gap-5">
+              <WorkingCalendarSection settings={settings} canEdit={canEdit} save={onSave} />
+            </div>
+            <div className="flex min-w-0 flex-col gap-5">
+              <ReminderSection settings={settings} canEdit={canEdit} save={onSave} />
+              <ServiceTargetsSection settings={settings} canEdit={canEdit} save={onSave} />
+            </div>
+          </div>
+          {/* Board meetings: the agenda master the notice picker reads (docs/specs/board-meetings/PLAN.md). */}
+          <AgendaLibrarySection canEdit={canEdit} />
+        </>
+      ) : null}
+      {tab === 'branding' ? (
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <FirmProfileSection key={settings.updatedAt ?? 'new'} settings={settings} canEdit={canEdit} save={onSave} saving={save.isPending} />
+          <BrandingSection settings={settings} canEdit={canEdit} logoSrc={logoSrc} uploadLogo={uploadLogo} removeLogo={removeLogo} />
+        </div>
+      ) : null}
+      {tab === 'roles' && canEdit ? (
+        <>
+          <PeopleRolesSection />
+          <RolePermissionsSection settings={settings} canChange={isSuper} save={onSave} />
+        </>
+      ) : null}
+      {tab === 'integrations' && canEdit ? (
+        <>
+          <IntegrationsSection isSuper={isSuper} />
+          <AgentSettingsLink />
+        </>
+      ) : null}
+      {tab === 'checks' && canEdit ? <AssistCertifierSection settings={settings} canEdit={canEdit} save={onSave} /> : null}
+      {tab === 'history' && canEdit ? <SettingsHistorySection rows={history} /> : null}
     </div>
   );
 }
 
-/** The page form for `/app/admin/firm-settings`: a plain head over the body. */
+/** The page form for `/app/admin/firm-settings`: the body under the top bar crumb. */
 export default function FirmSettings({ path }: { path: string }) {
   return (
     <PageTransition>
       <SEO title="Firm settings — VCFO Suite" description="The firm's profile, calendar, branding and reminders." path={path} />
       <div className="flex flex-col gap-4">
-        <h1 className="text-[22px] font-medium leading-tight tracking-[-0.01em] text-ink">Firm settings</h1>
+        <h1 className="sr-only">Firm settings</h1>
         <FirmSettingsBody />
       </div>
     </PageTransition>

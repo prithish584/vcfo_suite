@@ -12,7 +12,6 @@ import type { ReactNode } from 'react';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), back: vi.fn() }), usePathname: () => '/app/admin/ask-vcfo/teach' }));
 vi.mock('@/components/SEO', () => ({ SEO: () => null }));
 vi.mock('@/components/shell/PageTransition', () => ({ PageTransition: ({ children }: { children: ReactNode }) => <>{children}</> }));
-vi.mock('@/components/shell/PageBackButton', () => ({ PageBackCluster: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 
 const { default: AskTeachQueue } = await import('./AskTeachQueue');
 

@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SEO } from '@/components/SEO';
 import { PageTransition } from '@/components/shell/PageTransition';
-import { PageBackCluster } from '@/components/shell/PageBackButton';
 import { CardHeadTile } from '@/components/common/CardHeadTile';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -210,25 +209,22 @@ export default function AskTeachQueue() {
     <PageTransition>
       <SEO title="Teach Ask VCFO" description="Review what Ask VCFO was asked to learn" path="/app/admin/ask-vcfo/teach" />
       <div className="grid gap-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <PageBackCluster className="min-w-0 flex-[1_1_240px]">
-            <h1 className="text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">Teach</h1>
-          </PageBackCluster>
-          <Link href="/app/admin/ask-vcfo/gaps" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
-            Question gaps
-          </Link>
-          <Link href="/app/admin/ask-vcfo/templates" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
-            Templates
-          </Link>
-        </div>
-
+        <h1 className="sr-only">Teach</h1>
         <section aria-labelledby="teach-title" className="surface min-w-0 overflow-hidden">
           <header className="flex min-h-[52px] flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-line-soft px-4 py-2">
             <CardHeadTile title="Inbox" />
             <h2 id="teach-title" className="text-[15px] font-medium text-ink">
               What the chat was asked to learn
             </h2>
-            <SpectrumTabs className="ml-auto" label="Rules by state" items={TABS} value={status} onChange={(key) => setStatus(key as MemoryStatus)} />
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <Link href="/app/admin/ask-vcfo/gaps" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                Question gaps
+              </Link>
+              <Link href="/app/admin/ask-vcfo/templates" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                Templates
+              </Link>
+              <SpectrumTabs label="Rules by state" items={TABS} value={status} onChange={(key) => setStatus(key as MemoryStatus)} />
+            </div>
           </header>
 
           {change.isError && (

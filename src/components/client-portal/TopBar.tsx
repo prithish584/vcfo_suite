@@ -12,13 +12,11 @@ import { Fragment, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { usePortal } from './PortalProvider';
 import { activeKeyFor, portalHref, portalTrail } from './routes';
-import { BeforeAfterPill, useBreakpoint, useShowBeforeAfter } from './Sidebar';
+import { ShellBackButton } from '@/components/shell/ShellBackButton';
 
 export function PortalTopBar({ onSearch, hasAnnouncements }: { onSearch: () => void; hasAnnouncements: boolean }) {
   const pathname = usePathname();
   const { shell, go, theme, toggleTheme, setDrawerOpen, crumbs } = usePortal();
-  const showBa = useShowBeforeAfter();
-  const bp = useBreakpoint();
   const act = activeKeyFor(pathname);
   const notif = shell?.badges.notifications ?? 0;
   const themeLabel = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
@@ -69,6 +67,8 @@ export function PortalTopBar({ onSearch, hasAnnouncements }: { onSearch: () => v
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img className="tbar-logo-d" src="/sbc-logo-dark.png" alt="SBC" style={{ height: 26, width: 'auto' }} />
         </a>
+        {/* The one back button of the app: beside the logo, never inside a page. */}
+        <ShellBackButton />
         <nav aria-label="Location" className="tbar-nav">
           <ol className="tbar-ol">
             {trail.map((c, i) => {
@@ -113,11 +113,6 @@ export function PortalTopBar({ onSearch, hasAnnouncements }: { onSearch: () => v
             <span className="tbar-sl">Search steps, filings, documents</span>
             <kbd className="tbar-kbd">Ctrl K</kbd>
           </button>
-          {bp === 'desktop' && showBa ? (
-            <div id="vp-ba-top" className="vp-ba-slot">
-              <BeforeAfterPill />
-            </div>
-          ) : null}
           <button
             type="button"
             className={`tbar-ib${act === 'announcements' ? ' on' : ''}`}

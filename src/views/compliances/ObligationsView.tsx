@@ -38,7 +38,7 @@ import {
   type StripItem,
 } from '@/views/compliances/spectrum-parts';
 import { GroupedGrid, KeyHint, useListKeys, type GridColumn, type GridGroup } from '@/views/compliances/grouped-grid';
-import { ClientTile, PersonCell } from '@/views/compliances/identity';
+import { ClientTile, PersonCell, PortalLink } from '@/views/compliances/identity';
 import { areaSwatch } from '@/views/compliances/area-swatch';
 import { useRegister } from '@/views/compliances/use-register';
 import { useViewParams } from '@/views/compliances/view-params';
@@ -188,7 +188,10 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
     label: 'Next due',
     width: 108,
     render: (r) => (
-      <span className={cn('whitespace-nowrap', r.status === 'overdue' ? 'font-medium text-danger' : 'text-ink-muted')}>{plainDate(r.nextDue ?? r.row.dueDate, now)}</span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className={cn('whitespace-nowrap', r.status === 'overdue' ? 'font-medium text-danger' : 'text-ink-muted')}>{plainDate(r.nextDue ?? r.row.dueDate, now)}</span>
+        <PortalLink area={r.row.compliance} />
+      </span>
     ),
   };
   const lastCol: GridColumn<FlatRow> = {

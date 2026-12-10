@@ -32,6 +32,7 @@ import { PHL, firstName, idx, kd, ownKey, phDoneEnd, phPlan, stRow, stepHrefOf, 
 import { StepTable } from './StepTable';
 import { BoardResolutionLink } from './BoardLink';
 import { TimelineEdit } from './TimelineEdit';
+import { PostIncSetup } from '../home/CardsB';
 import { BAR_FILL, Chevron, Col, Dot, Empty, Island, PageHead, Row, SCard, St5Card, currentPhaseNo, useGo, type BarTone } from './spectrum';
 
 type Seg = [label: string, n: number, tone: BarTone, rows: DrillRow[]];
@@ -648,6 +649,7 @@ export default function IncorporationLanding() {
                 </Col>
               </Row>
               {timelineCard}
+              <PostIncSetup />
             </>
           )}
         </Island>

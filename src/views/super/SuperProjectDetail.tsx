@@ -16,7 +16,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { AreaPill, Chip } from '@/components/ui/spectrum-chip';
+import { AreaPill } from '@/components/ui/spectrum-chip';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SuperProjectJourney } from '@/components/super/project/SuperProjectJourney';
@@ -31,8 +31,7 @@ import {
   ClientTile,
   SuperPageError,
 } from '@/components/super/parts/super-parts';
-import { stepCode, stepWord, superOwnerOf, superStageWord, superStateChip } from '@/components/super/overview/super-overview-format';
-import { usePracticeMetrics } from '@/components/metrics/use-metrics';
+import { superStageWord } from '@/components/super/overview/super-overview-format';
 import { AssignClientDialog } from '@/components/super/assign/AssignClientDialog';
 import { AssignTaskDialog } from '@/components/super/assign/AssignTaskDialog';
 import { useSuperStaff } from '@/components/super/assign/use-super-staff';
@@ -51,8 +50,7 @@ import { SUPER_PROJECTS_HREF } from '@/lib/super/super-overview';
  * and lead, with Documents beside the name. Every other action sits in one menu
  * (`ProjectActionsMenu`, which adds the project changes after these): the read-only "inspect as" links into the role
  * shells, the board resolution editor (P-112), Assign task and Escalate (G-20).
- * Under it one white band with the step, days to COI, who holds the work and the
- * live step, then underline tabs (R-11): Incorporation opens on the Gantt timeline
+ * Under it underline tabs (R-11): Incorporation opens on the Gantt timeline
  * (R-21) over the phase rows, then registrations, obligations, documents, escalations
  * (the real feature behind the Overview's "Open esc."), notes, team (the only full list
  * of who is on this client) and audit. Step work stays in the firm shell. Fees stay off the record (owner decision).
@@ -75,8 +73,6 @@ export default function SuperProjectDetail() {
   const router = useRouter();
   const [taskOpen, setTaskOpen] = useState(false);
   const [escalateOpen, setEscalateOpen] = useState(false);
-  // Days the current step has been open, and the expected certificate date, from the step events.
-  const practice = usePracticeMetrics().data;
 
   const seo = (
     <SEO
@@ -124,30 +120,15 @@ export default function SuperProjectDetail() {
   const currentIndex = summary.currentStep
     ? detail.journey.findIndex((step) => step.id === summary.currentStep?.id)
     : -1;
-  const currentStep = currentIndex >= 0 ? detail.journey[currentIndex] : null;
-  const chip = superStateChip(summary);
-  const owner = superOwnerOf(summary);
   const regSteps = detail.journey.filter((step) => step.phaseId === 'registration-phase-4');
   const adminName = staff.adminNameOf(summary.managerId);
   const inc = !summary.incorporated;
-  // Days to COI: before the certificate, the days left to the expected date; after it, the days it took.
-  const coiOn = detail.timeline?.incorporationDate ?? null;
-  const expectedOn = detail.timeline?.expectedCoiOn ?? null;
-  const dayStamp = (ymd: string) => Date.parse(`${ymd.slice(0, 10)}T00:00:00Z`);
-  const daysToCoi = coiOn
-    ? Math.max(0, Math.round((dayStamp(coiOn) - dayStamp(summary.createdAt)) / 86_400_000))
-    : expectedOn
-      ? Math.round((dayStamp(expectedOn) - dayStamp(new Date().toISOString())) / 86_400_000)
-      : null;
   // Steps are counted by the part the client is in: incorporation, then with post-incorporation.
-  const [partA = 0, partB = 0, partC = 0, partD = 0] = summary.phases.map((phase) => phase.total);
+  const [partA = 0, partB = 0, partC = 0] = summary.phases.map((phase) => phase.total);
   const incTotal = partA + partB;
   const preRegTotal = incTotal + partC;
   const cur = currentIndex >= 0 && currentIndex < preRegTotal ? currentIndex + 1 : null;
   const incDone = (summary.phases[0]?.done ?? 0) + (summary.phases[1]?.done ?? 0) + (summary.phases[2]?.done ?? 0);
-  const regDone = summary.phases[3]?.done ?? 0;
-  const holder = owner === 'client' ? 'client' : owner === 'manager' ? 'manager' : 'SBC';
-  const daysHeld = practice?.currentStep[summary.id]?.days ?? summary.idleDays;
   const firmRows = firm.data?.engagements ?? [];
   const assignRows = firmRows.some((row) => row.id === summary.id) ? firmRows : [summary, ...firmRows];
 
@@ -199,26 +180,6 @@ export default function SuperProjectDetail() {
     { key: 'team', label: 'Team', count: detail.team.length },
     { key: 'activity', label: 'Audit' },
   ];
-
-  const now = (
-    <span className="flex min-w-0 items-center gap-3">
-      <span className="min-w-0 flex-1">
-        <span className="block text-[13px] font-medium text-ink-2">Now</span>
-        <span className="block truncate text-[14px] font-medium text-ink">
-          {currentStep ? (
-            <>
-              <span className="text-ink-muted">{stepWord(currentStep.id)} ·</span> {currentStep.title}
-            </>
-          ) : (
-            'Every step is done'
-          )}
-        </span>
-      </span>
-      <Chip fixed tone={chip.tone} title={chip.title}>
-        {chip.word}
-      </Chip>
-    </span>
-  );
 
   return (
     <PageTransition>
@@ -287,28 +248,6 @@ export default function SuperProjectDetail() {
             </div>
           </div>
 
-          <div className="surface flex flex-wrap items-center gap-x-8 gap-y-3 px-4 py-3.5 md:px-5">
-            {cur ? (
-              <BandNumber label="Step" value={cur} of={`of ${cur <= incTotal ? incTotal : preRegTotal}`} />
-            ) : (
-              <BandNumber label="Now at" value={stepCode(currentStep?.id) ?? 'Done'} of={`${regDone} of ${partD} registrations`} />
-            )}
-            {inc ? (
-              <BandNumber label="Days to COI" value={daysToCoi ?? '–'} />
-            ) : (
-              <BandNumber label="Steps done" value={`${summary.progress.done}/${summary.progress.total}`} />
-            )}
-            {owner ? <BandNumber label={`With ${holder}`} value={daysHeld === null ? '–' : `${daysHeld} ${daysHeld === 1 ? 'day' : 'days'}`} /> : null}
-            <span className="min-w-0 flex-[1_1_280px] md:border-l md:border-line-soft md:pl-6">
-              {currentStep ? (
-                <Link href={currentStep.href} className="block min-w-0 hover:underline">
-                  {now}
-                </Link>
-              ) : (
-                now
-              )}
-            </span>
-          </div>
         </header>
 
         <SpectrumTabs variant="underline" label="Client record" items={tabs} value={tab} onChange={(key) => setTab(key as TabKey)} />
@@ -334,24 +273,11 @@ export default function SuperProjectDetail() {
   );
 }
 
-function BandNumber({ label, value, of }: { label: string; value: number | string; of?: string }) {
-  return (
-    <span className="flex flex-col gap-1">
-      <span className="text-[13px] font-medium text-ink-2">{label}</span>
-      <b className="text-[22px] font-medium leading-none tabular-nums text-ink">
-        {value}
-        {of ? <small className="ml-1 text-[13px] font-normal text-ink-muted">{of}</small> : null}
-      </b>
-    </span>
-  );
-}
-
-/** R-48: the record keeps its shape while it loads: head, number band, tabs and two cards. */
+/** R-48: the record keeps its shape while it loads: head, tabs and two cards. */
 function RecordSkeleton() {
   return (
     <div className="flex flex-col gap-5" aria-busy="true" aria-label="Loading the client">
       <span className="block h-[60px] w-2/3 animate-pulse rounded-md bg-surface-sunken" />
-      <span className="block h-[72px] animate-pulse rounded-md bg-surface-sunken" />
       <span className="block h-9 w-1/2 animate-pulse rounded-md bg-surface-sunken" />
       <span className="block h-[220px] animate-pulse rounded-md bg-surface-sunken" />
       <span className="block h-[320px] animate-pulse rounded-md bg-surface-sunken" />

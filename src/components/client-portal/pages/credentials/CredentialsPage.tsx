@@ -42,7 +42,6 @@ function CredentialsInner() {
   const tiles = createIdTiles({ ...state, ...controls });
   const sheetGrid = createSheetGrid({ ...state, ...controls });
   const {
-    after,
     toast,
     go,
     engQ,
@@ -65,7 +64,6 @@ function CredentialsInner() {
     granted,
     needEdit,
     addRow,
-    setStage,
     selectTab,
   } = state;
   const {
@@ -83,7 +81,6 @@ function CredentialsInner() {
 
   const countOf = (id: CredSheet) => (sheets ? sheets[id].rows.filter((r) => !r.spacer).length : 0);
   const idx = CRED_TABS.findIndex((t) => t[0] === tab);
-  const stage = after ? 'after' : 'before';
 
   return (
     <div className="cp-credentials" ref={rootRef}>
@@ -92,15 +89,6 @@ function CredentialsInner() {
           <div className="cr-wrap">
             <div className="cr-bar" role="toolbar" aria-label="Credentials">
               <h1 className="sr">Credentials</h1>
-              <div className="cr-seg" role="radiogroup" aria-label="Stage">
-                <span className="thumb" style={{ transform: `translateX(${stage === 'after' ? 100 : 0}%)` }} />
-                <button type="button" role="radio" aria-checked={stage === 'before'} className={stage === 'before' ? 'on' : ''} data-act="stage" data-key="before" onClick={() => setStage('before')}>
-                  Before COI
-                </button>
-                <button type="button" role="radio" aria-checked={stage === 'after'} className={stage === 'after' ? 'on' : ''} data-act="stage" data-key="after" onClick={() => setStage('after')}>
-                  After COI
-                </button>
-              </div>
               <span className="cr-sp" />
               <button type="button" className="cr-btn cr-btn-sm" data-act="log" onClick={() => setLogOpen(true)}>
                 <Ic n="history" s={14} />

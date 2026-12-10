@@ -237,7 +237,7 @@ export function LeadsWorkPanel() {
       head={false}
       summary={
         <div className="mb-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-          <WorkStatusCard title="Team work · status" items={work.items} loading={work.loading} />
+          <WorkStatusCard title="Team work" items={work.items} loading={work.loading} />
           <WorkAreaCard items={work.items} loading={work.loading} />
         </div>
       }

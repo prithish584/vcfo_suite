@@ -3,8 +3,8 @@
 import { useCallback, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
+  ArrowUpRight,
   Building2,
-  IdCard,
   Landmark,
   Loader2,
   Printer,
@@ -21,6 +21,7 @@ import { SEO } from "@/components/SEO";
 import { PrintDocFooter, PrintDocHeader } from "@/components/print/PrintDocFrame";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Chip } from "@/components/ui/spectrum-chip";
@@ -28,6 +29,8 @@ import { companyStatusKind, dinStatusKind, kycKind } from "@/lib/din-lookup/stat
 import { useMcaDinRequest } from "@/hooks/use-mca-din-request";
 import { isValidDin } from "@/lib/din-lookup/validate";
 import type { DinSource, DirectorAssociation, NormalizedDinData } from "@/lib/din-lookup/types";
+
+const MCA_PORTAL_URL = "https://www.mca.gov.in/";
 
 /**
  * MCA Lookup: the shape of the portal's Master Data Services, in the Suite's own skin.
@@ -256,11 +259,7 @@ export default function McaLookupView() {
   return (
     <PageTransition>
       <SEO title="MCA Lookup" description="Director, designated partner and company master data from MCA" path={pathname} />
-      <PageHeader
-        title="MCA Lookup"
-        icon={IdCard}
-        subtitle="Master data for directors and designated partners"
-      />
+      <PageHeader title="MCA Lookup" />
 
       {/* The portal's search block: one box, then what the number is. */}
       <div className="mb-6 space-y-3" data-print="hide">
@@ -392,6 +391,22 @@ export default function McaLookupView() {
                   {result.source === "mca-portal" ? "MCA portal" : "FalconeBiz"}
                 </Chip>
                 {result.cached && <span>Cached {formatTimeAgo(result.fetchedAt)}</span>}
+                <Tooltip delayDuration={200}>
+                  <TooltipTrigger asChild>
+                    <a
+                      href={MCA_PORTAL_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Official portal"
+                      className="inline-flex"
+                    >
+                      <ArrowUpRight className="h-4 w-4 text-ink-muted hover:text-ink" aria-hidden />
+                    </a>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" className="px-2 py-1 text-xs">
+                    Official portal
+                  </TooltipContent>
+                </Tooltip>
                 <Button variant="ghost" size="sm" onClick={() => lookup(true)} disabled={loading}>
                   <RefreshCw className={loading ? "animate-spin" : ""} />
                   Refresh

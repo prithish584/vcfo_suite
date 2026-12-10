@@ -87,8 +87,13 @@ describe('RecordTabs Calendar', () => {
 describe('RecordTabs locked client', () => {
   type ListProps = { scope: { lockedClient?: { id: string; name: string } }; embedded: boolean };
 
-  it('locks the Registrations, Compliances and Calendar views to this client', () => {
-    for (const tab of ['registrations', 'compliances', 'calendar'] as const) {
+  it('locks the Registrations and Calendar views to this client; Compliances lists the planned filings before COI', () => {
+    // Every client in this file's scope mock is not yet incorporated, so Compliances shows the plan.
+    query = 'tab=compliances';
+    const planned = render(<RecordTabPanel tab="compliances" engagement={bonterra} shellBase="/app/admin" />);
+    expect(screen.getByText(/Compliances start at incorporation/)).toBeInTheDocument();
+    planned.unmount();
+    for (const tab of ['registrations', 'calendar'] as const) {
       query = `tab=${tab}`;
       listProps.mockClear();
       calendarProps.mockClear();

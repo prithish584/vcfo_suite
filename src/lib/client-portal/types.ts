@@ -93,19 +93,10 @@ export interface ClientPortalShell {
   prefs: ClientPortalPrefs;
 }
 
-/** D4: the Before/After switch shows unless a client looks at an engagement with a COI date. */
-export function showsBeforeAfterSwitch(shell: Pick<ClientPortalShell, 'coiDate' | 'viewer'> | null | undefined): boolean {
-  if (!shell) return false;
-  return !(shell.coiDate && shell.viewer !== 'staff');
-}
-
 /**
- * Which layout the client sees: the stored pill choice, else the real state. Once the
- * engagement has a COI date a client always sees After (D4).
+ * Which layout the client sees, from the company's real state alone: After once it is incorporated
+ * or has a COI date. No stored choice or switch can change it (the Before/After demo control is gone).
  */
-export function effectiveAfter(shell: Pick<ClientPortalShell, 'incorporated' | 'prefs' | 'coiDate' | 'viewer'>): boolean {
-  if (!showsBeforeAfterSwitch(shell)) return true;
-  if (shell.prefs.viewState === 'after') return true;
-  if (shell.prefs.viewState === 'before') return false;
-  return shell.incorporated;
+export function effectiveAfter(shell: Pick<ClientPortalShell, 'incorporated' | 'coiDate'>): boolean {
+  return shell.incorporated || Boolean(shell.coiDate);
 }

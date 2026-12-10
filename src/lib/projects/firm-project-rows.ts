@@ -40,6 +40,8 @@ export interface FirmProjectRow {
   phaseDone: number[];
   phaseTotals: number[];
   phaseNames: string[];
+  /** Stuck in the current phase (the phase cell turns red). */
+  phaseStuck: boolean;
   pct: number;
   leadNames: string[];
   changedAt?: string;
@@ -72,6 +74,7 @@ export function firmProjectRows(
         phaseDone: progress.phases.map((p) => p.done),
         phaseTotals: progress.phases.map((p) => p.total),
         phaseNames: progress.phases.map((p) => p.title),
+        phaseStuck: progress.stuck,
         pct: total ? Math.round((done / total) * 100) : 0,
         leadNames: leadIds.map((id) => leadName(id)).filter((n): n is string => Boolean(n)),
         changedAt: engagementChangedAt(state),

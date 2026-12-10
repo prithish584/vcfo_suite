@@ -36,7 +36,7 @@ import { useDemoRequests, useProspectMutations, useProspects } from '@/views/sup
 
 /**
  * GROWTH (prototype `GrowthScreen`), counts only: four number tiles, the sales pipeline and
- * "Capacity · can the team take more?".
+ * "Capacity".
  *
  * The sales pipeline (G-21) reads `prospects` through `/api/super/growth/prospects`: a board by
  * stage and a list, add and edit, stage moves, and "Convert to client", which links a won

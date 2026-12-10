@@ -10,7 +10,7 @@ import type { PhaseProgressRow } from '@/components/staff/today/today-rows';
 import { cn } from '@/lib/utils';
 
 /* The prototype's three phase columns; a registration phase, when the row has one, is left out as there. */
-const PHASE_LABELS = ['Part A', 'Part B', 'Post-inc.'] as const;
+export const PHASE_LABELS = ['Part A', 'Part B', 'Post-inc.'] as const;
 type CellKind = 'done' | 'current' | 'stuck' | 'next';
 const BAR: Record<CellKind, string> = {
   done: 'bg-positive-mid',
@@ -25,11 +25,28 @@ const LEGEND: { kind: CellKind; label: string }[] = [
   { kind: 'next', label: 'Next' },
 ];
 
-function cellKind(r: PhaseProgressRow, i: number): CellKind {
-  if (r.done[i]! >= r.totals[i]!) return 'done';
-  const current = r.totals.findIndex((total, j) => r.done[j]! < total);
+function cellKind(done: number[], totals: number[], stuck: boolean, i: number): CellKind {
+  if (done[i]! >= totals[i]!) return 'done';
+  const current = totals.findIndex((total, j) => done[j]! < total);
   if (i !== current) return 'next';
-  return r.stuck ? 'stuck' : 'current';
+  return stuck ? 'stuck' : 'current';
+}
+
+/** One phase of a project: a 6px bar and "done/total" (a tick when done), red when stuck there. */
+export function PhaseCell({ done, totals, stuck, i }: { done: number[]; totals: number[]; stuck: boolean; i: number }) {
+  const kind = cellKind(done, totals, stuck, i);
+  const total = totals[i] ?? 0;
+  const n = done[i] ?? 0;
+  return (
+    <span className="grid gap-1 text-left" title={`${PHASE_LABELS[i] ?? ''} · ${n} of ${total}${kind === 'stuck' ? ' · stuck' : ''}`}>
+      <span className="block h-1.5 overflow-hidden rounded-bar bg-surface-sunken">
+        <i className={cn('block h-full rounded-bar', BAR[kind])} style={{ width: `${total ? Math.min(100, (n / total) * 100) : 0}%` }} />
+      </span>
+      <span className={cn('text-[12px]', kind === 'done' ? 'text-positive' : kind === 'stuck' ? 'font-medium text-danger' : 'text-ink-2')}>
+        {kind === 'done' ? '✓' : `${n}/${total}`}
+      </span>
+    </span>
+  );
 }
 
 /**
@@ -75,21 +92,7 @@ export function PhaseProgressGrid({
       key: `p${i}`,
       header: label,
       width: '140px',
-      render: (r) => {
-        const kind = cellKind(r, i);
-        const total = r.totals[i] ?? 0;
-        const done = r.done[i] ?? 0;
-        return (
-          <span className="grid gap-1 text-left" title={`${label} · ${done} of ${total}${kind === 'stuck' ? ' · stuck' : ''}`}>
-            <span className="block h-1.5 overflow-hidden rounded-bar bg-surface-sunken">
-              <i className={cn('block h-full rounded-bar', BAR[kind])} style={{ width: `${total ? Math.min(100, (done / total) * 100) : 0}%` }} />
-            </span>
-            <span className={cn('text-[12px]', kind === 'done' ? 'text-positive' : kind === 'stuck' ? 'font-medium text-danger' : 'text-ink-2')}>
-              {kind === 'done' ? '✓' : `${done}/${total}`}
-            </span>
-          </span>
-        );
-      },
+      render: (r) => <PhaseCell done={r.done} totals={r.totals} stuck={r.stuck} i={i} />,
     })),
     {
       key: 'coi',

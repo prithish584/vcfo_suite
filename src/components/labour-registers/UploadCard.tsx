@@ -1,13 +1,13 @@
 'use client';
 
-import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { CalendarCheck, Columns3, FileSpreadsheet, Upload } from 'lucide-react';
+import { Columns3, Upload } from 'lucide-react';
 import { UploadTile } from '@/components/ui/upload-tile';
 import type { UploadSlot } from '@/lib/labour-registers/parse';
 import { cn } from '@/lib/utils';
 import { maxUploadSizeLabel } from '@/lib/upload-limits';
 import { lr } from './theme';
+import { WarnNote } from './WarnNote';
 import { LrCard, LrCardHead, LrChip } from './primitives';
 
 /**
@@ -22,6 +22,13 @@ import { LrCard, LrCardHead, LrChip } from './primitives';
  */
 
 export type SlotKey = UploadSlot;
+
+/** A warning about one input: shown as a triangle by its name, with the message on hover. */
+export interface SlotNote {
+  message: string;
+  actionLabel: string;
+  onAction: () => void;
+}
 
 export interface SlotState {
   fileName: string;
@@ -93,8 +100,8 @@ function Slot({
   busy: boolean;
   error?: string;
   disabled: boolean;
-  /** A warning about this input, shown under its box (the missing attendance sheet). */
-  note?: ReactNode;
+  /** A warning about this input, shown as a triangle beside its name (the missing attendance sheet). */
+  note?: SlotNote;
   /** Where the column reconciliation for this slot lives, once something is uploaded. */
   mapHref?: string;
   onPick: (file: File) => void;
@@ -104,7 +111,8 @@ function Slot({
       <UploadTile
         label={spec.label}
         required={spec.required}
-        icon={FileSpreadsheet}
+        icon={Upload}
+        labelAddon={note && !state ? <WarnNote {...note} /> : undefined}
         hint={spec.hint}
         fileName={state?.fileName}
         detail={state ? describe(state) : undefined}
@@ -120,12 +128,6 @@ function Slot({
                 <Columns3 className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
                 Columns
               </Link>
-            ) : null}
-            {note ? (
-              <div className="flex items-start gap-2 rounded-[var(--lr-radius-control)] bg-[var(--lr-warn-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-[var(--lr-warn)]" role="status">
-                <CalendarCheck className="mt-0.5 size-3.5 flex-none" strokeWidth={1.8} aria-hidden="true" />
-                <span className="min-w-0">{note}</span>
-              </div>
             ) : null}
           </>
         }
@@ -145,8 +147,8 @@ export function UploadCard({
   className,
 }: {
   uploads: Partial<Record<SlotKey, SlotState>>;
-  /** Warnings shown on the input they are about, so the fix sits next to its Choose file. */
-  notes?: Partial<Record<SlotKey, ReactNode>>;
+  /** Warnings shown beside the name of the input they are about. */
+  notes?: Partial<Record<SlotKey, SlotNote>>;
   /** The slot currently uploading, if any. */
   busySlot?: SlotKey | null;
   errors?: Partial<Record<SlotKey, string>>;

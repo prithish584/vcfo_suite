@@ -9,6 +9,8 @@ const nav = vi.hoisted(() => ({ pathname: '/app/client/compliances/filings' }));
 const portal = vi.hoisted(() => ({ go: vi.fn(), crumbs: null as PortalCrumbInput[] | null }));
 
 vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }));
+// The top bar's back button has its own rules (shell-back.test.ts); this file checks the trail.
+vi.mock('@/components/shell/ShellBackButton', () => ({ ShellBackButton: () => null }));
 vi.mock('./PortalProvider', () => ({
   usePortal: () => ({
     shell: null,
@@ -20,9 +22,7 @@ vi.mock('./PortalProvider', () => ({
   }),
 }));
 vi.mock('./Sidebar', () => ({
-  BeforeAfterPill: () => null,
   useBreakpoint: () => 'desktop',
-  useShowBeforeAfter: () => false,
 }));
 
 const { PortalTopBar } = await import('./TopBar');

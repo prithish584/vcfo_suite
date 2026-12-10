@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Fingerprint,
   Search,
@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Briefcase,
   Loader2,
+  ArrowUpRight,
 } from "lucide-react";
 import { PageTransition } from "@/components/shell/PageTransition";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -18,9 +19,20 @@ import { DashSection } from "@/components/dash/DashSection";
 import { SEO } from "@/components/SEO";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { SpectrumTabs } from "@/components/ui/spectrum-tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { isValidGstin } from "@/lib/gst-lookup/validate";
 import type { NormalizedGstData, HsnItem } from "@/lib/gst-lookup/types";
+
+const GST_PORTAL_URL = "https://services.gst.gov.in/services/searchtp";
+
+const RESULT_TABS = [
+  { key: "registration", label: "Registration" },
+  { key: "jurisdiction", label: "Jurisdiction" },
+  { key: "verification", label: "Verification" },
+  { key: "activities", label: "Activities" },
+] as const;
 
 interface LookupResult {
   data: NormalizedGstData;
@@ -115,15 +127,21 @@ export default function GstLookupView() {
   );
 
   const d = result?.data;
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const tab = RESULT_TABS.find((t) => t.key === searchParams.get("tab"))?.key ?? RESULT_TABS[0].key;
+  const chooseTab = (next: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (next === RESULT_TABS[0].key) params.delete("tab");
+    else params.set("tab", next);
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
 
   return (
     <PageTransition>
       <SEO title="GST Lookup" description="Search taxpayer details by GSTIN/UIN" path={pathname} />
-      <PageHeader
-        title="GST Lookup"
-        icon={Fingerprint}
-        subtitle="Search taxpayer details by GSTIN/UIN"
-      />
+      <PageHeader title="GST Lookup" />
 
       {/* Search bar */}
       <div className="mb-6 flex gap-2">
@@ -167,6 +185,22 @@ export default function GstLookupView() {
                 {result.cached && (
                   <span>Cached {formatTimeAgo(result.fetchedAt)}</span>
                 )}
+                <Tooltip delayDuration={200}>
+                  <TooltipTrigger asChild>
+                    <a
+                      href={GST_PORTAL_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Official portal"
+                      className="inline-flex"
+                    >
+                      <ArrowUpRight className="h-4 w-4 text-ink-muted hover:text-ink" aria-hidden />
+                    </a>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" className="px-2 py-1 text-xs">
+                    Official portal
+                  </TooltipContent>
+                </Tooltip>
                 <Button
                   variant="ghost"
                   size="sm"
@@ -189,7 +223,18 @@ export default function GstLookupView() {
             </dl>
           </DashSection>
 
-          {/* Registration */}
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b-1.5 border-line">
+            <SpectrumTabs
+              variant="underline"
+              label="Taxpayer details"
+              className="border-b-0"
+              items={[...RESULT_TABS]}
+              value={tab}
+              onChange={chooseTab}
+            />
+          </div>
+
+          {tab === "registration" && (
           <DashSection title="Registration" headIcon={{ icon: Fingerprint, tone: "violet" }}>
             <dl className="space-y-2">
               <InfoRow label="Registration date" value={d.registrationDate} />
@@ -198,8 +243,9 @@ export default function GstLookupView() {
               <InfoRow label="E-invoice status" value={d.einvoiceStatus} />
             </dl>
           </DashSection>
+          )}
 
-          {/* Jurisdiction */}
+          {tab === "jurisdiction" && (
           <DashSection title="Jurisdiction" headIcon={{ icon: MapPin, tone: "teal" }}>
             <dl className="space-y-2">
               <InfoRow label="Centre jurisdiction" value={d.centerJurisdiction} />
@@ -207,8 +253,9 @@ export default function GstLookupView() {
               <InfoRow label="Principal address" value={d.principalAddress} />
             </dl>
           </DashSection>
+          )}
 
-          {/* Verification */}
+          {tab === "verification" && (
           <DashSection title="Verification" headIcon={{ icon: ShieldCheck, tone: "green" }}>
             <dl className="space-y-2">
               <InfoRow label="Aadhaar authenticated" value={d.aadhaarAuthenticated} />
@@ -216,8 +263,9 @@ export default function GstLookupView() {
               <InfoRow label="e-KYC verified" value={d.ekycVerified} />
             </dl>
           </DashSection>
+          )}
 
-          {/* Business activities + HSN */}
+          {tab === "activities" && (
           <DashSection title="Business activities" headIcon={{ icon: Briefcase, tone: "blue" }}>
             <dl className="space-y-2">
               {d.coreActivity.length > 0 && (
@@ -234,6 +282,7 @@ export default function GstLookupView() {
             <HsnTable items={d.hsnGoods} title="HSN — Goods" />
             <HsnTable items={d.hsnServices} title="SAC — Services" />
           </DashSection>
+          )}
         </div>
       )}
     </PageTransition>

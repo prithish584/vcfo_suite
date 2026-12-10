@@ -3,10 +3,9 @@
 import { sep } from '@/lib/date-format';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { Loader2, RotateCcw, Trash2 } from 'lucide-react';
+import { Loader2, RotateCcw } from 'lucide-react';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { PageHeader } from '@/components/admin/PageHeader';
-import { PageBackCluster } from '@/components/shell/PageBackButton';
 import { SEO } from '@/components/SEO';
 import { EmptyState, SkeletonRows } from '@/components/ui/empty-state';
 import { StageChip, PeopleCard } from '@/views/admin/firm-people/parts';
@@ -64,13 +63,7 @@ export default function ProjectRecycleBin() {
         description="Restore a project that was deleted."
         path={`${staffBase}/projects/recycle-bin`}
       />
-      <PageBackCluster>
-        <PageHeader
-          accent="rose"
-          icon={Trash2}
-          title="Deleted projects"
-        />
-      </PageBackCluster>
+      <PageHeader title="Deleted projects" />
 
       <PeopleCard title="Deleted projects" count={deletedQuery.isLoading ? undefined : projects.length}>
         {deletedQuery.isLoading ? (

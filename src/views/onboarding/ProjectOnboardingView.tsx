@@ -92,8 +92,8 @@ export default function ProjectOnboardingView() {
 
       <header className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="min-w-0 flex-[1_1_260px]">
-          <h1 className="text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">Onboarding</h1>
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 text-[13.5px] text-ink-muted">
+          <h1 className="sr-only">Onboarding</h1>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-ink-muted">
             <span className="font-medium text-ink">{onboarding.companyName}</span>
             <span aria-hidden>·</span>
             <span>Starts at {START_POINT_LABEL[onboarding.startPoint]}</span>

@@ -2,7 +2,6 @@
 
 import { useMemo } from 'react';
 import { useParams, usePathname, useRouter } from 'next/navigation';
-import { Pencil } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { PageHeader } from '@/components/admin/PageHeader';
@@ -58,7 +57,7 @@ export default function ProjectEdit() {
         path={`${projectBase}/projects/${eng.slug ?? eng.id}/edit`}
       />
 
-      <PageHeader accent="primary" icon={Pencil} title="Edit project" />
+      <PageHeader title="Edit project" titleVisible />
 
       <div className="mx-auto w-full max-w-3xl lg:max-w-none lg:pr-0">
         <CreateProjectForm

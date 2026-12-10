@@ -150,7 +150,7 @@ function StageDays({ rows, loading }: { rows: StageRow[]; loading: boolean }) {
     },
   ];
   return (
-    <DashSection title="Days in each stage · this year" headIcon={{ icon: Clock, tone: 'violet' }} loading={loading} flush>
+    <DashSection title="Days in each stage" headIcon={{ icon: Clock, tone: 'violet' }} loading={loading} flush>
       <EFilingGrid caption="Days in each stage" columns={columns} rows={rows} rowKey={(r) => r.phaseId} empty="No stage has started yet" minWidth={420} />
     </DashSection>
   );

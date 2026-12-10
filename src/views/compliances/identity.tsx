@@ -1,6 +1,6 @@
 'use client';
 
-import { ExternalLink } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { regOf, type Regulator } from '@/lib/ui/regulator';
 import { companyInitials, shortCompany } from '@/components/super/parts/super-text';
@@ -136,7 +136,10 @@ function portalOf(area: string): { name: string; url: string } | undefined {
   return r ? { name: PORTAL[r][0], url: PORTAL[r][1] } : undefined;
 }
 
-/** Small link to the government portal of a filing (prototype `PortalLink`). Renders nothing without a regulator. */
+/**
+ * Small ↗ link to the official government portal of a filing; hover says "Official portal · GST
+ * portal". Renders nothing without a regulator. It stops the click so a clickable row stays put.
+ */
 export function PortalLink({ area, className }: { area: string; className?: string }) {
   const p = portalOf(area);
   if (!p) return null;
@@ -150,10 +153,10 @@ export function PortalLink({ area, className }: { area: string; className?: stri
         'inline-grid h-6 w-6 flex-none place-items-center rounded-sm text-ink-faint hover:bg-surface-sunken hover:text-brand-text',
         className,
       )}
-      aria-label={`Open ${p.name}`}
-      title={`Open ${p.name}`}
+      aria-label={`Official portal · ${p.name}`}
+      title={`Official portal · ${p.name}`}
     >
-      <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden />
+      <ArrowUpRight className="h-4 w-4" strokeWidth={1.6} aria-hidden />
     </a>
   );
 }

@@ -22,6 +22,7 @@ export function UploadTile({
   accept,
   icon: Icon = Upload,
   footer,
+  labelAddon,
   onPick,
   inputId,
   inputProps,
@@ -41,6 +42,8 @@ export function UploadTile({
   accept?: string;
   icon?: LucideIcon;
   footer?: ReactNode;
+  /** Sits right after the name (a warning button); a button inside the label does not open the picker. */
+  labelAddon?: ReactNode;
   onPick: (file: File) => void;
   /** The input's id, when a label elsewhere points at it. */
   inputId?: string;
@@ -77,7 +80,9 @@ export function UploadTile({
         }}
         className={cn(
           'flex min-h-[124px] cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-1.5 px-4 py-4 text-center transition-colors',
-          fileName ? 'border-positive/50 bg-positive-soft/40' : 'border-line-strong bg-surface-raised hover:border-brand-line hover:bg-brand-soft/40',
+          fileName
+            ? 'border-positive/50 bg-positive-soft/40'
+            : 'border-line-strong bg-surface-raised hover:border-brand-line hover:bg-brand-soft/40',
           over && 'border-brand bg-brand-soft',
           error && 'border-danger',
           off && 'cursor-not-allowed opacity-60',
@@ -101,6 +106,7 @@ export function UploadTile({
         <span className="text-[13.5px] font-semibold text-ink">
           {label}
           {required ? <span className="ml-1 text-danger" aria-label="required">*</span> : null}
+          {labelAddon ? <span className="ml-1 inline-flex align-middle">{labelAddon}</span> : null}
         </span>
         <span className="w-full min-w-0 text-[12px] text-ink-muted">
           {busy ? (

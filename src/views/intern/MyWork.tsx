@@ -210,7 +210,6 @@ export interface WorkScreenProps {
  */
 export function WorkScreen({
   workItems,
-  kpis,
   engagements: myEngagements,
   path = INTERN_TASKS_PATH,
   head,
@@ -558,50 +557,9 @@ export function WorkScreen({
     <PageTransition>
       <SEO title={seo.title} description={seo.description} path={seo.path} />
 
-      {head === undefined ? (
-      <div className="mb-5 flex min-w-0 flex-wrap items-center gap-3">
-        <div className="min-w-0 flex-[1_1_240px]">
-          <h1 className="text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">Work</h1>
-          <p className="text-[13.5px] text-ink-muted tabular-nums">
-            {kpis.openCount} open · {kpis.companyCount} {kpis.companyCount === 1 ? 'company' : 'companies'}
-          </p>
-        </div>
-        <RunningSessionChip
-          titleFor={(key) => workItems.find((item) => item.id === idOfKey.get(key))?.title ?? null}
-          onOpen={openByKey}
-        />
-        <SpectrumTabs
-          size="md"
-          label="Work view"
-          items={viewList}
-          value={view}
-          onChange={(next) => chooseView(next as WorkView)}
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            onClick={() => {
-              if (view !== 'plan') chooseView('plan');
-              setPlanOpen(true);
-            }}
-          >
-            <Sparkles className="h-4 w-4" strokeWidth={1.6} /> Plan my week
-          </Button>
-          <Button onClick={() => setTodoOpen(true)}>
-            <Plus className="h-4 w-4" strokeWidth={1.6} /> New to-do
-          </Button>
-          <ActionMenu
-            label="More actions"
-            trigger={
-              <Button size="icon" variant="secondary" aria-label="More actions">
-                <MoreVertical className="h-4 w-4" strokeWidth={1.6} />
-              </Button>
-            }
-            items={[{ label: 'Export', Icon: Download, onSelect: exportShown }]}
-          />
-        </div>
-      </div>
-      ) : head}
+      {/* No page head when the page owns its head: the top bar's breadcrumb names the page, and the
+          view switch and actions sit on the filter row below. */}
+      {head === undefined ? <h1 className="sr-only">Work</h1> : head}
 
       {head !== undefined ? (
         <SpectrumTabs
@@ -614,7 +572,45 @@ export function WorkScreen({
         />
       ) : null}
       {summary}
-      <div className="mb-3 flex min-h-[44px] flex-wrap items-center gap-2">{filters}</div>
+      <div className="mb-3 flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-2">
+        {filters}
+        {head === undefined ? (
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <RunningSessionChip
+              titleFor={(key) => workItems.find((item) => item.id === idOfKey.get(key))?.title ?? null}
+              onOpen={openByKey}
+            />
+            <SpectrumTabs
+              size="md"
+              label="Work view"
+              items={viewList}
+              value={view}
+              onChange={(next) => chooseView(next as WorkView)}
+            />
+            <Button
+              variant="secondary"
+              onClick={() => {
+                if (view !== 'plan') chooseView('plan');
+                setPlanOpen(true);
+              }}
+            >
+              <Sparkles className="h-4 w-4" strokeWidth={1.6} /> Plan my week
+            </Button>
+            <Button onClick={() => setTodoOpen(true)}>
+              <Plus className="h-4 w-4" strokeWidth={1.6} /> New to-do
+            </Button>
+            <ActionMenu
+              label="More actions"
+              trigger={
+                <Button size="icon" variant="secondary" aria-label="More actions">
+                  <MoreVertical className="h-4 w-4" strokeWidth={1.6} />
+                </Button>
+              }
+              items={[{ label: 'Export', Icon: Download, onSelect: exportShown }]}
+            />
+          </div>
+        ) : null}
+      </div>
 
       {view === 'list' ? (
         <WorkCard title="Tasks" meta={`${filtered.filter((i) => i.kind !== 'done').length} open`}>
@@ -689,7 +685,7 @@ export function WorkScreen({
           {/* The lead's own summary; a manager's Work has none in the prototype. */}
           {team ? null : (
             <div className="mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-              <WorkStatusCard title="My work · status" items={statusRows} />
+              <WorkStatusCard title="My work" items={statusRows} />
               <WorkAreaCard items={statusRows} />
             </div>
           )}

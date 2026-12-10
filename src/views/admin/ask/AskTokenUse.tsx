@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { SEO } from '@/components/SEO';
 import { CardHeadTile } from '@/components/common/CardHeadTile';
-import { PageBackCluster } from '@/components/shell/PageBackButton';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { EmptyState, SkeletonRows } from '@/components/ui/empty-state';
@@ -68,18 +67,7 @@ export default function AskTokenUse() {
     <PageTransition>
       <SEO title="Ask VCFO token use" description="Tokens and estimated cost per Ask VCFO path" path="/app/admin/ask-vcfo/usage" />
       <div className="grid gap-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <PageBackCluster className="min-w-0 flex-[1_1_240px]">
-            <h1 className="text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">Token use</h1>
-          </PageBackCluster>
-          <Link href="/app/admin/ask-vcfo/gaps" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
-            Question gaps
-          </Link>
-          <Link href="/app/admin/ask-vcfo/sources" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
-            Sources
-          </Link>
-        </div>
-
+        <h1 className="sr-only">Token use</h1>
         <section aria-labelledby="usage-title" className="surface min-w-0 overflow-hidden">
           <header className="flex min-h-[52px] flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-line-soft px-4 py-2">
             <CardHeadTile title="Analytics" />
@@ -91,13 +79,20 @@ export default function AskTokenUse() {
                 Today {number(data.todayTokens)} of {number(data.dailyBudget)} budget
               </span>
             ) : null}
-            <FilterSelect
-              aria-label="Period"
-              className="ml-auto"
-              options={RANGES}
-              value={days}
-              onChange={(event) => setDays(event.target.value)}
-            />
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <Link href="/app/admin/ask-vcfo/gaps" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                Question gaps
+              </Link>
+              <Link href="/app/admin/ask-vcfo/sources" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                Sources
+              </Link>
+              <FilterSelect
+                aria-label="Period"
+                options={RANGES}
+                value={days}
+                onChange={(event) => setDays(event.target.value)}
+              />
+            </div>
           </header>
 
           {query.isLoading && <SkeletonRows rows={4} className="p-4" />}

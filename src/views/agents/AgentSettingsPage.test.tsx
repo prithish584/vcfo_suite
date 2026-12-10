@@ -11,6 +11,12 @@ vi.mock('@/hooks/use-agent-runs', () => ({
   useAgentSettingsPage: () => ({ isPending: true }),
 }));
 let role = 'admin';
+let tab = '';
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/app/admin/agent-settings',
+  useRouter: () => ({ replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(tab ? `tab=${tab}` : ''),
+}));
 vi.mock('@/context/AppContext', () => ({ useApp: () => ({ user: { id: 'u1', role } }) }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 
@@ -38,6 +44,7 @@ function data(over: Partial<AgentSettingsResponse> = {}): AgentSettingsResponse 
 beforeEach(() => {
   mutate.mockReset();
   role = 'admin';
+  tab = '';
 });
 
 describe('AgentSettingsBody', () => {
@@ -51,6 +58,7 @@ describe('AgentSettingsBody', () => {
   });
 
   it('Cancel drops the change', () => {
+    tab = 'limits';
     render(<AgentSettingsBody data={data()} />);
     fireEvent.click(screen.getByRole('switch', { name: 'One run per portal login' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -59,6 +67,7 @@ describe('AgentSettingsBody', () => {
   });
 
   it('shows a route this deployment cannot serve and will not switch it on', () => {
+    tab = 'routes';
     render(<AgentSettingsBody data={data()} />);
     expect(screen.getByText('Not configured on this deployment')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Live browser live' })).toBeDisabled();
@@ -66,8 +75,11 @@ describe('AgentSettingsBody', () => {
   });
 
   it('shows the month’s browser hours, the recipes and the review link', () => {
-    render(<AgentSettingsBody data={data()} />);
+    tab = 'limits';
+    const { rerender } = render(<AgentSettingsBody data={data()} />);
     expect(screen.getByText(/38 \/ 100 h/)).toBeInTheDocument();
+    tab = 'recipes';
+    rerender(<AgentSettingsBody data={data()} />);
     expect(screen.getByText(/5 recipes · 5 beta · 0 live · 2 patch proposals waiting/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Review patches' })).toHaveAttribute('href', '/app/admin/assist-runs#recipe-fixes');
   });

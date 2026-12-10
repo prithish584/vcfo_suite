@@ -319,34 +319,29 @@ export default function ComposeMail({ path }: Props) {
       />
 
       <div className="grid gap-5">
-        {/* Plain page head (R-02, R-09: no back link): title, the Outlook status chip and the settings link. */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="min-w-0 flex-[1_1_240px]">
-            <h1 className="text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">Email</h1>
-            {signatureLine ? <p className="text-[13.5px] text-ink-muted">{signatureLine}</p> : null}
-          </div>
-          {status ? <Chip tone={status.tone}>{status.word}</Chip> : null}
-          <Button type="button" size="sm" variant="secondary" onClick={() => setSettingsOpen(true)}>
-            <Settings2 aria-hidden /> Settings
-          </Button>
-          <Link
-            href={settingsHref}
-            className="text-[13px] font-medium text-brand-text hover:underline"
-          >
-            {/* Not a second Settings: this opens the Outlook mailbox page under Profile. */}
-            Outlook mailbox ›
-          </Link>
-        </div>
-
+        {/* No page head: the top bar names the page. The Outlook status, Settings and the mailbox
+            link sit on the From line of the message card. */}
+        <h1 className="sr-only">Email</h1>
         <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
           <section className="surface min-w-0 overflow-hidden" aria-label="New message">
             <Line label="From" htmlFor="mail-from">
-              <input
-                id="mail-from"
-                readOnly
-                value={fromText}
-                className="h-8 w-full truncate bg-transparent text-[14px] text-ink outline-none"
-              />
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <input
+                  id="mail-from"
+                  readOnly
+                  value={fromText}
+                  className="h-8 min-w-0 flex-[1_1_200px] truncate bg-transparent text-[14px] text-ink outline-none"
+                />
+                {status ? <Chip tone={status.tone}>{status.word}</Chip> : null}
+                <Button type="button" size="sm" variant="secondary" onClick={() => setSettingsOpen(true)}>
+                  <Settings2 aria-hidden /> Settings
+                </Button>
+                <Link href={settingsHref} className="text-[13px] font-medium text-brand-text hover:underline">
+                  {/* Not a second Settings: this opens the Outlook mailbox page under Profile. */}
+                  Outlook mailbox ›
+                </Link>
+              </div>
+              {signatureLine ? <p className="text-[12.5px] text-ink-muted">{signatureLine}</p> : null}
             </Line>
             <Line label="To" htmlFor="mail-to-search">
               <ComposeRecipientPicker

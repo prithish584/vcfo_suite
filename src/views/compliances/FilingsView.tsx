@@ -91,7 +91,7 @@ import { INTERNAL_AREA, fyRange, taskAsFilingRow, taskIdOfRow } from '@/views/co
 import { statHref, taskHref } from '@/views/compliances/tasks/task-list';
 import { showStat, showTasks, type CatFilter } from '@/views/compliances/tasks/task-model';
 import { GroupedGrid, HeadCard, KeyHint, useListKeys, type GridColumn, type GridGroup } from '@/views/compliances/grouped-grid';
-import { ClientTile } from '@/views/compliances/identity';
+import { ClientTile, PortalLink } from '@/views/compliances/identity';
 import {
   BOARD_STATUS_OPTIONS,
   REGULATORS,
@@ -303,15 +303,14 @@ export function FilingsView({
   const pickPeriod = (next: BoardPeriod) =>
     setParams({ cadence: next === 'monthly' ? null : next, view: null, kpi: null, period: next === 'annual' ? null : win.keys[next === 'monthly' ? win.keys.length - 1 : 0] ?? null });
 
-  const fyLabel = financialYearLabel(fyStartYear);
-  const label = windowLabel(win, period, fyLabel);
   const listTitle = tile ? TILE_LABEL[tile] : tab === 'client' ? 'Clients' : 'Filings';
-  const periodShort = tile ? TILE_LABEL[tile] : label;
+  // The period sits beside the list title; a tile counts the whole year, so it shows the year only.
+  const periodMeta = windowLabel(win, tile ? 'annual' : period, fyStartYear);
+  // The Export report names the period and the year in its notes.
+  const fyLabel = financialYearLabel(fyStartYear);
+  const periodShort = tile ? TILE_LABEL[tile] : periodMeta;
   const calendarQuery = picked && !sole ? `?company=${picked.id}` : '';
   const exportRows = useMatrix ? matrixRows : shownRows;
-  const windowFilings = new Set(windowRows.map((row) => `${row.obligationId}|${row.dueDate.slice(0, 10)}`)).size;
-  const windowClients = new Set(windowRows.map((row) => row.engagementId)).size;
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
   const counts = useMemo(() => {
     const c = emptyCounts();
@@ -561,7 +560,12 @@ export function FilingsView({
     width: 104,
     align: 'right',
     className: 'hidden md:table-cell',
-    render: (row) => <FilingAction row={row} now={now} href={recordHref(row)} />,
+    render: (row) => (
+      <span className="inline-flex items-center justify-end gap-1.5">
+        <PortalLink area={row.compliance} />
+        <FilingAction row={row} now={now} href={recordHref(row)} />
+      </span>
+    ),
   };
   const statusCol: GridColumn<FilingRow> = { key: 'status', label: 'Status', width: 128, render: (row) => <WordChip filing word={boardWord(row, details.get(row.id), now)} /> };
   const noteCol: GridColumn<FilingRow> = {
@@ -733,14 +737,14 @@ export function FilingsView({
   ) : null;
 
   const loadingCard = (
-    <HeadCard title={listTitle}>
+    <HeadCard title={listTitle} meta={periodMeta}>
       <div className="p-4" aria-busy="true" aria-label="Loading filings">
         <SkeletonRows rows={6} />
       </div>
     </HeadCard>
   );
   const errorCard = (
-    <HeadCard title={listTitle}>
+    <HeadCard title={listTitle} meta={periodMeta}>
       <p className="px-4 py-6 text-center text-[13px] text-ink-muted">Could not load the register. Try again in a moment.</p>
     </HeadCard>
   );
@@ -752,6 +756,7 @@ export function FilingsView({
     list = (
       <GroupedGrid
         title={listTitle}
+        meta={periodMeta}
         columns={tab === 'filing' ? filingCols : clientCols}
         groups={tab === 'filing' ? filingGroups : clientGroups}
         rowKey={(row) => row.id}
@@ -763,7 +768,7 @@ export function FilingsView({
     );
   else
     list = (
-      <HeadCard title={listTitle} count={exportRows.length} right={matrixSwitch}>
+      <HeadCard title={listTitle} count={exportRows.length} meta={periodMeta} right={matrixSwitch}>
         {useMatrix && period === 'annual' ? (
           <PeriodMatrix
             rows={matrixRows}
@@ -821,28 +826,24 @@ export function FilingsView({
       />
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-        {/* Plain page head: the window as a 28px title, a muted meta line, the period controls on the right. */}
-        <header className="flex flex-wrap items-center gap-3">
-          <div className="min-w-0 flex-[1_1_240px]">
-            <h1 className="text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">{label}</h1>
-            <p className="text-[13.5px] text-ink-muted">
-              {fyLabel} · {plural(windowFilings, 'filing')} · {plural(windowClients, 'client')}
-            </p>
-          </div>
-          {controls}
-        </header>
-
-        <SpectrumTabs
-          variant="underline"
-          label="Filings view"
-          items={[
-            { key: 'filing', label: 'By filing', count: query_.isPending ? undefined : groupCount(byFiling) },
-            { key: 'client', label: 'By client', count: query_.isPending ? undefined : groupCount(byClient) },
-            { key: 'all', label: 'All filings', count: query_.isPending ? undefined : exportRows.length },
-          ]}
-          value={tab}
-          onChange={(next) => setParams({ tab: next === 'filing' ? null : next })}
-        />
+        {/* No page head: the view tabs and the period controls share one row; the period sits
+            beside the list title below. */}
+        <h1 className="sr-only">Filings</h1>
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b-1.5 border-line">
+          <SpectrumTabs
+            variant="underline"
+            label="Filings view"
+            className="border-b-0"
+            items={[
+              { key: 'filing', label: 'By filing', count: query_.isPending ? undefined : groupCount(byFiling) },
+              { key: 'client', label: 'By client', count: query_.isPending ? undefined : groupCount(byClient) },
+              { key: 'all', label: 'All filings', count: query_.isPending ? undefined : exportRows.length },
+            ]}
+            value={tab}
+            onChange={(next) => setParams({ tab: next === 'filing' ? null : next })}
+          />
+          <div className="mb-1.5 ml-auto">{controls}</div>
+        </div>
 
         <FilterStrip items={strip} value={tile} onChange={(k) => setParams({ kpi: k || null })} />
 
@@ -889,7 +890,7 @@ export function FilingsView({
                 <p className="text-[13px] text-ink-faint">No filing recorded in the last {ON_TIME_MONTHS} months</p>
               )}
             </DashSection>
-            <DashSection title="By area" meta={periodShort} loading={query_.isPending}>
+            <DashSection title="By area" loading={query_.isPending}>
               <div className="grid gap-1">
                 {regulators.map((r) => {
                   const pct = r.total ? Math.round((r.filed / r.total) * 100) : 0;
@@ -932,7 +933,7 @@ export function FilingsView({
                 ) : null}
               </div>
             </DashSection>
-            <DashSection title="Filings by status" meta={periodShort} loading={query_.isPending}>
+            <DashSection title="Filings by status" loading={query_.isPending}>
               <div className="flex items-center gap-4">
                 <DashDonut
                   size={84}
@@ -986,20 +987,18 @@ export function FilingsView({
 }
 
 /**
- * The row action of a client row (prototype `FilingAction`): "File now" on a
- * filing that is late, due soon or in progress, "Open" otherwise. Both open the
- * filing's record (the obligation page for that client), where the window,
- * proofs and ARN are set; there is no new write path here. A late row gets the
- * blurple main button, every other row the white one.
+ * The row action of a client row: "File now" on a filing that is late, due soon
+ * or in progress, nothing otherwise (the whole row already opens the record). It
+ * opens the filing's record (the obligation page for that client), where the
+ * window, proofs and ARN are set. A late row gets the blurple main button.
  */
 function FilingAction({ row, now, href }: { row: FilingRow; now: Date; href: string }) {
   const st = filingStatus(row, now);
-  const fileNow = st !== 'filed' && st !== 'upcoming';
-  const label = fileNow ? 'File now' : 'Open';
+  if (st === 'filed' || st === 'upcoming') return null;
   return (
     <Button size="sm" variant={st === 'overdue' ? 'default' : 'outline'} className="h-[30px]" asChild>
-      <Link href={href} aria-label={`${label}: ${row.particular}${row.periodLabel ? ` ${row.periodLabel}` : ''}, ${row.companyName}`}>
-        {label}
+      <Link href={href} aria-label={`File now: ${row.particular}${row.periodLabel ? ` ${row.periodLabel}` : ''}, ${row.companyName}`}>
+        File now
       </Link>
     </Button>
   );

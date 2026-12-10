@@ -269,7 +269,7 @@ export default function SuperPracticeRegistrations() {
 
         {view === 'matrix' ? (
           <DashSection
-            title="Registrations · clients by type"
+            title="Registrations"
             meta={`${total('progress')} in progress · ${total('waiting')} pending on documents`}
             right={
               <>

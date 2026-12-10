@@ -10,6 +10,7 @@ import { useApp } from '@/context/AppContext';
 import type { Engagement } from '@/data/engagements';
 import { ComplianceCalendarView } from '@/views/compliances/ComplianceCalendarView';
 import { ObligationsView } from '@/views/compliances/ObligationsView';
+import { PlannedCompliances } from '@/views/compliances/PlannedCompliances';
 import { RegistrationsView } from '@/views/compliances/RegistrationsView';
 import { RegistrationView } from '@/views/compliances/RegistrationView';
 import { TaskDetailView } from '@/views/compliances/TaskDetailView';
@@ -207,9 +208,10 @@ function RecordRegistrations({ engagement, shellBase, scope }: { engagement: Eng
 }
 
 /**
- * The staff Compliances list for this client. `?item=<obligationId>~<instanceId>` (from the
- * calendar's hover card or a row) opens that one filing in place, `?task=<id>` opens one
- * non-statutory task and `?meeting=<id>` one board meeting (its own tab in `?mtab=`), each with a way back to the list.
+ * The staff Compliances list for this client; before incorporation, the planned filings.
+ * `?item=<obligationId>~<instanceId>` (from the calendar's hover card or a row) opens that one filing in
+ * place, `?task=<id>` opens one non-statutory task and `?meeting=<id>` one board meeting (its own tab in
+ * `?mtab=`), each with a way back to the list.
  */
 function RecordCompliances({ engagement, shellBase, scope }: { engagement: Engagement; shellBase: string; scope: ComplianceScope }) {
   const params = useSearchParams();
@@ -241,6 +243,8 @@ function RecordCompliances({ engagement, shellBase, scope }: { engagement: Engag
       </div>
     );
   }
+  // Before the certificate the tab lists the filings the company will owe, not an empty register.
+  if (scope.preIncorporationIds.has(engagement.id)) return <PlannedCompliances engagement={engagement} />;
   return <ObligationsView basePath={`${shellBase}/compliances`} scope={scope} embedded />;
 }
 

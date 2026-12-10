@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SEO } from '@/components/SEO';
 import { PageTransition } from '@/components/shell/PageTransition';
-import { PageBackCluster } from '@/components/shell/PageBackButton';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { Input } from '@/components/ui/input';
@@ -106,23 +105,20 @@ export default function AskSources() {
     <PageTransition>
       <SEO title="Ask VCFO sources" description="Knowledge sources for Ask VCFO" path="/app/admin/ask-vcfo/sources" />
       <div className="grid gap-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <PageBackCluster className="min-w-0 flex-[1_1_240px]">
-            <h1 className="text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">Ask VCFO sources</h1>
-          </PageBackCluster>
-          <Link href="/app/admin/ask-vcfo/gaps" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
-            Question gaps
-          </Link>
-          <TokenUseLink />
-        </div>
-
+        <h1 className="sr-only">Ask VCFO sources</h1>
         <section aria-labelledby="src-add-title" className="surface min-w-0 overflow-hidden">
-          <header className="flex min-h-[52px] items-center gap-2.5 border-b border-line-soft px-4 py-2">
+          <header className="flex min-h-[52px] flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-line-soft px-4 py-2">
             <CardHeadTile title="Add a document" />
             <h2 id="src-add-title" className="text-[15px] font-medium text-ink">
               Add a source
             </h2>
             <span className="truncate text-[13px] text-ink-muted">Staff-only sources never reach client answers</span>
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              <Link href="/app/admin/ask-vcfo/gaps" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                Question gaps
+              </Link>
+              <TokenUseLink />
+            </div>
           </header>
           <form
             className="grid gap-3 p-4 md:grid-cols-2 md:px-5"

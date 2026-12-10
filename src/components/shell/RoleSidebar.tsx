@@ -133,7 +133,7 @@ function peopleRowHref(
   if (role === 'manager')
     return { href: `${staffBase}/team`, kind: 'leads', hrefFor: (key) => `/app/manager/team/${encodeURIComponent(key)}` };
   if (role === 'admin')
-    return { href: '/app/admin/managers', kind: 'managers', hrefFor: (key) => `/app/admin/managers#${encodeURIComponent(key)}`, counted: true };
+    return { href: '/app/admin/people?tab=managers', kind: 'managers', hrefFor: (key) => `/app/admin/people?tab=managers#${encodeURIComponent(key)}`, counted: true };
   if (role === 'super_admin') return { href: '/app/super/team', kind: 'managers' };
   return null;
 }

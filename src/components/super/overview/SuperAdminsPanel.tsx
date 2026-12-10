@@ -12,7 +12,7 @@ import { medianResponse, type SuperTeamAdmin } from '@/lib/super/super-insights-
 import { cn } from '@/lib/utils';
 
 /**
- * "Admins · this month" on the super Overview (prototype `adminCols`, G-20): each firm admin with
+ * "Admins" on the super Overview (prototype `adminCols`, G-20): each firm admin with
  * the project managers who report to them (`profiles.reports_to_admin_id`) and the clients those
  * managers own; this month's assignments and accepted reviews (insights, when loaded); the open
  * escalations sent to the admin; and the median time to resolve this month's escalations.
@@ -41,7 +41,7 @@ export function SuperAdminsPanel({
   admins?: SuperTeamAdmin[];
 }) {
   const escalations = useEscalations({ status: 'all' });
-  const head = { title: 'Admins · this month', headIcon: { icon: UserCog, tone: 'violet' as const }, href: '/app/super/team', hrefLabel: 'Open team' };
+  const head = { title: 'Admins', headIcon: { icon: UserCog, tone: 'violet' as const }, href: '/app/super/team', hrefLabel: 'Open team' };
 
   if (staff.isPending) {
     return (

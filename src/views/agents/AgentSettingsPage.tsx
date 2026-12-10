@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { SEO } from '@/components/SEO';
 import { DashSection } from '@/components/dash/DashSection';
@@ -12,6 +13,7 @@ import { ChangeConfirm } from '@/components/ui/inline-confirm';
 import { EmptyState, SkeletonRows } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Chip } from '@/components/ui/spectrum-chip';
+import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { Switch } from '@/components/ui/switch';
 import { useApp } from '@/context/AppContext';
 import { useAgentSettingsPage, useSaveAgentSetting } from '@/hooks/use-agent-runs';
@@ -155,6 +157,9 @@ function NumberSetting({
 
 export function AgentSettingsBody({ data }: { data: AgentSettingsResponse }) {
   const { user } = useApp();
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
   const save = useSaveAgentSetting();
   const [pending, setPending] = useState<Pending | null>(null);
   const [picking, setPicking] = useState<'gstzen' | 'browser' | null>(null);
@@ -195,175 +200,205 @@ export function AgentSettingsBody({ data }: { data: AgentSettingsResponse }) {
   const used = admin?.browserHoursUsed ?? 0;
   const cap = settings.browserHoursCap;
 
+  const tabs = [
+    { key: 'switch', label: 'Switch' },
+    { key: 'routes', label: 'Routes' },
+    { key: 'packs', label: 'Portal packs' },
+    { key: 'limits', label: 'Limits' },
+    { key: 'recipes', label: 'Recipes' },
+  ];
+  const wanted = searchParams.get('tab');
+  const tab = tabs.find((t) => t.key === wanted)?.key ?? tabs[0]!.key;
+
   return (
     <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b-1.5 border-line">
+        <SpectrumTabs
+          variant="underline"
+          label="Agent settings"
+          className="border-b-0"
+          items={tabs}
+          value={tab}
+          onChange={(k) => router.replace(k === tabs[0]!.key ? pathname : `${pathname}?tab=${k}`, { scroll: false })}
+        />
+      </div>
       {!canEdit ? (
         <p role="status" className="rounded-md bg-info-soft px-3 py-2 text-[13px] text-info">
           {user?.role && isFirmWideAdmin(user.role) ? 'Demo logins cannot change agent settings.' : 'Only an admin can change agent settings.'}
         </p>
       ) : null}
 
-      <DashSection title="Kill switch" flush>
-        <Row
-          title="Stop every agent"
-          hint="Stops every agent and ends open sessions."
-        >
-          <Chip raw tone={settings.killSwitch ? 'bad' : 'idle'}>
-            {settings.killSwitch ? 'On' : 'Off'}
-          </Chip>
-          <Switch
-            aria-label="Kill switch"
-            checked={settings.killSwitch}
-            disabled={!canEdit}
-            onCheckedChange={(on) => ask('killSwitch', on)}
-          />
-        </Row>
-        {confirmRow(['killSwitch'])}
-      </DashSection>
+      {tab === 'switch' ? (
+        <DashSection title="Kill switch" flush>
+          <Row
+            title="Stop every agent"
+            hint="Stops every agent and ends open sessions."
+          >
+            <Chip raw tone={settings.killSwitch ? 'bad' : 'idle'}>
+              {settings.killSwitch ? 'On' : 'Off'}
+            </Chip>
+            <Switch
+              aria-label="Kill switch"
+              checked={settings.killSwitch}
+              disabled={!canEdit}
+              onCheckedChange={(on) => ask('killSwitch', on)}
+            />
+          </Row>
+          {confirmRow(['killSwitch'])}
+        </DashSection>
+      ) : null}
 
-      <DashSection title="Routes" flush>
-        {ROUTES.map((r) => {
-          const value = settings[r.key];
-          const configured = deployment[r.key];
-          return (
-            <div key={r.key}>
-              <Row
-                title={r.title}
-                hint={
-                  <>
-                    {r.what}
-                    <span className="mt-1 block">
-                      {configured ? (
-                        <Chip raw tone="ok">
-                          Configured
-                        </Chip>
-                      ) : (
-                        <Chip raw tone="idle">
-                          Not configured on this deployment
-                        </Chip>
-                      )}
-                      <span className="ml-2">Pilot users: {pilotSummary(value, staff)}</span>
-                    </span>
-                  </>
-                }
-              >
-                <Button size="sm" variant="outline" disabled={!canEdit} onClick={() => setPicking(picking === r.key ? null : r.key)}>
-                  Pilot users
-                </Button>
-                <span className="flex items-center gap-2 text-[13px] text-ink-muted">
-                  Live
-                  <Switch
-                    aria-label={`${r.title} live`}
-                    checked={value.live}
-                    disabled={!canEdit || (!configured && !value.live)}
-                    onCheckedChange={(on) => ask(r.key, { ...value, live: on })}
+      {tab === 'routes' ? (
+        <DashSection title="Routes" flush>
+          {ROUTES.map((r) => {
+            const value = settings[r.key];
+            const configured = deployment[r.key];
+            return (
+              <div key={r.key}>
+                <Row
+                  title={r.title}
+                  hint={
+                    <>
+                      {r.what}
+                      <span className="mt-1 block">
+                        {configured ? (
+                          <Chip raw tone="ok">
+                            Configured
+                          </Chip>
+                        ) : (
+                          <Chip raw tone="idle">
+                            Not configured on this deployment
+                          </Chip>
+                        )}
+                        <span className="ml-2">Pilot users: {pilotSummary(value, staff)}</span>
+                      </span>
+                    </>
+                  }
+                >
+                  <Button size="sm" variant="outline" disabled={!canEdit} onClick={() => setPicking(picking === r.key ? null : r.key)}>
+                    Pilot users
+                  </Button>
+                  <span className="flex items-center gap-2 text-[13px] text-ink-muted">
+                    Live
+                    <Switch
+                      aria-label={`${r.title} live`}
+                      checked={value.live}
+                      disabled={!canEdit || (!configured && !value.live)}
+                      onCheckedChange={(on) => ask(r.key, { ...value, live: on })}
+                    />
+                  </span>
+                </Row>
+                {picking === r.key ? (
+                  <PilotPicker
+                    key={value.pilotUserIds.join(',')}
+                    staff={staff}
+                    value={value}
+                    disabled={!canEdit}
+                    onCancel={() => setPicking(null)}
+                    onSave={(ids) => ask(r.key, { ...value, pilotUserIds: ids })}
                   />
+                ) : null}
+                {confirmRow([r.key])}
+              </div>
+            );
+          })}
+        </DashSection>
+      ) : null}
+
+      {tab === 'packs' ? (
+        <DashSection title="Portal packs" meta={packs.length} flush>
+          <p className="border-b border-line-soft px-4 py-2.5 text-[12.5px] text-ink-muted md:px-5">
+            Read only. Live only when CS cleared and listed.
+          </p>
+          <ul>
+            {packs.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line-soft px-4 py-2.5 first:border-t-0 md:px-5">
+                <span className="min-w-0 flex-1 basis-[260px]">
+                  <span className="block truncate text-[13.5px] text-ink">{p.title}</span>
+                  <span className="block truncate font-mono text-[11.5px] text-ink-muted">{p.hosts.join(', ')}</span>
                 </span>
-              </Row>
-              {picking === r.key ? (
-                <PilotPicker
-                  key={value.pilotUserIds.join(',')}
-                  staff={staff}
-                  value={value}
-                  disabled={!canEdit}
-                  onCancel={() => setPicking(null)}
-                  onSave={(ids) => ask(r.key, { ...value, pilotUserIds: ids })}
-                />
-              ) : null}
-              {confirmRow([r.key])}
-            </div>
-          );
-        })}
-      </DashSection>
+                <Chip raw tone={p.legalStatus === 'cs-cleared' ? 'ok' : 'idle'} className="min-w-[104px]">
+                  {p.legalStatus === 'cs-cleared' ? 'CS cleared' : 'Mock only'}
+                </Chip>
+                <Chip raw tone={p.live ? 'prog' : 'idle'} className="min-w-[84px]">
+                  {p.live ? 'Live' : 'Not live'}
+                </Chip>
+              </li>
+            ))}
+          </ul>
+        </DashSection>
+      ) : null}
 
-      <DashSection title="Portal packs" meta={packs.length} flush>
-        <p className="border-b border-line-soft px-4 py-2.5 text-[12.5px] text-ink-muted md:px-5">
-          Read only. Live only when CS cleared and listed.
-        </p>
-        <ul>
-          {packs.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line-soft px-4 py-2.5 first:border-t-0 md:px-5">
-              <span className="min-w-0 flex-1 basis-[260px]">
-                <span className="block truncate text-[13.5px] text-ink">{p.title}</span>
-                <span className="block truncate font-mono text-[11.5px] text-ink-muted">{p.hosts.join(', ')}</span>
+      {tab === 'limits' ? (
+        <DashSection title="Limits" flush>
+          <div className="grid gap-1.5 px-4 py-3 md:px-5">
+            <span className="flex flex-wrap items-baseline justify-between gap-2 text-[13px]">
+              <span className="font-medium text-ink">Live browser hours this month</span>
+              <span className="tabular-nums text-ink-2">
+                {used} / {cap} h{admin ? <span className="ml-1 text-ink-muted">· {admin.browserSessions} sessions</span> : null}
               </span>
-              <Chip raw tone={p.legalStatus === 'cs-cleared' ? 'ok' : 'idle'} className="min-w-[104px]">
-                {p.legalStatus === 'cs-cleared' ? 'CS cleared' : 'Mock only'}
-              </Chip>
-              <Chip raw tone={p.live ? 'prog' : 'idle'} className="min-w-[84px]">
-                {p.live ? 'Live' : 'Not live'}
-              </Chip>
-            </li>
-          ))}
-        </ul>
-      </DashSection>
-
-      <DashSection title="Limits" flush>
-        <div className="grid gap-1.5 px-4 py-3 md:px-5">
-          <span className="flex flex-wrap items-baseline justify-between gap-2 text-[13px]">
-            <span className="font-medium text-ink">Live browser hours this month</span>
-            <span className="tabular-nums text-ink-2">
-              {used} / {cap} h{admin ? <span className="ml-1 text-ink-muted">· {admin.browserSessions} sessions</span> : null}
             </span>
-          </span>
-          <ProgressBar value={cap > 0 ? (used / cap) * 100 : 0} tone={cap > 0 && used >= cap ? 'bad' : used >= cap * 0.8 ? 'warn' : 'accent'} size={8} label="Live browser hours used this month" />
-        </div>
-        <NumberSetting
-          key={`cap-${cap}`}
-          label="Browser hours cap"
-          hint="No new live session starts once the month's hours reach the cap."
-          unit="h"
-          value={cap}
-          min={0}
-          max={10000}
-          disabled={!canEdit}
-          onAsk={(n) => ask('browserHoursCap', n)}
-        />
-        {confirmRow(['browserHoursCap'])}
-        <NumberSetting
-          key={`idle-${settings.idleMinutes}`}
-          label="Idle stop"
-          hint="A live session with no activity ends after this long."
-          unit="min"
-          value={settings.idleMinutes}
-          min={2}
-          max={60}
-          disabled={!canEdit}
-          onAsk={(n) => ask('idleMinutes', n)}
-        />
-        {confirmRow(['idleMinutes'])}
-        <NumberSetting
-          key={`max-${settings.maxMinutes}`}
-          label="Hard stop"
-          hint="A live session ends after this long in all."
-          unit="min"
-          value={settings.maxMinutes}
-          min={10}
-          max={240}
-          disabled={!canEdit}
-          onAsk={(n) => ask('maxMinutes', n)}
-        />
-        {confirmRow(['maxMinutes'])}
-        <Row title="One run per portal login" hint="Only one open live session for each portal login at a time.">
-          <Switch aria-label="One run per portal login" checked={settings.onePerLogin} disabled={!canEdit} onCheckedChange={(on) => ask('onePerLogin', on)} />
-        </Row>
-        {confirmRow(['onePerLogin'])}
-      </DashSection>
+            <ProgressBar value={cap > 0 ? (used / cap) * 100 : 0} tone={cap > 0 && used >= cap ? 'bad' : used >= cap * 0.8 ? 'warn' : 'accent'} size={8} label="Live browser hours used this month" />
+          </div>
+          <NumberSetting
+            key={`cap-${cap}`}
+            label="Browser hours cap"
+            hint="No new live session starts once the month's hours reach the cap."
+            unit="h"
+            value={cap}
+            min={0}
+            max={10000}
+            disabled={!canEdit}
+            onAsk={(n) => ask('browserHoursCap', n)}
+          />
+          {confirmRow(['browserHoursCap'])}
+          <NumberSetting
+            key={`idle-${settings.idleMinutes}`}
+            label="Idle stop"
+            hint="A live session with no activity ends after this long."
+            unit="min"
+            value={settings.idleMinutes}
+            min={2}
+            max={60}
+            disabled={!canEdit}
+            onAsk={(n) => ask('idleMinutes', n)}
+          />
+          {confirmRow(['idleMinutes'])}
+          <NumberSetting
+            key={`max-${settings.maxMinutes}`}
+            label="Hard stop"
+            hint="A live session ends after this long in all."
+            unit="min"
+            value={settings.maxMinutes}
+            min={10}
+            max={240}
+            disabled={!canEdit}
+            onAsk={(n) => ask('maxMinutes', n)}
+          />
+          {confirmRow(['maxMinutes'])}
+          <Row title="One run per portal login" hint="Only one open live session for each portal login at a time.">
+            <Switch aria-label="One run per portal login" checked={settings.onePerLogin} disabled={!canEdit} onCheckedChange={(on) => ask('onePerLogin', on)} />
+          </Row>
+          {confirmRow(['onePerLogin'])}
+        </DashSection>
+      ) : null}
 
-      <DashSection title="Recipes" flush>
-        <Row
-          title={
-            admin
-              ? `${admin.recipes.recipes} recipes · ${admin.recipes.beta} beta · ${admin.recipes.live} live · ${admin.patchesWaiting} patch proposal${admin.patchesWaiting === 1 ? '' : 's'} waiting`
-              : 'Recipes'
-          }
-          hint="How an agent fills each field. Better ways come as patches."
-        >
-          <Link href={`/app/${seg}/assist-runs#recipe-fixes`} className={buttonVariants({ size: 'sm', variant: 'outline' })}>
-            Review patches
-          </Link>
-        </Row>
-      </DashSection>
+      {tab === 'recipes' ? (
+        <DashSection title="Recipes" flush>
+          <Row
+            title={
+              admin
+                ? `${admin.recipes.recipes} recipes · ${admin.recipes.beta} beta · ${admin.recipes.live} live · ${admin.patchesWaiting} patch proposal${admin.patchesWaiting === 1 ? '' : 's'} waiting`
+                : 'Recipes'
+            }
+            hint="How an agent fills each field. Better ways come as patches."
+          >
+            <Link href={`/app/${seg}/assist-runs#recipe-fixes`} className={buttonVariants({ size: 'sm', variant: 'outline' })}>
+              Review patches
+            </Link>
+          </Row>
+        </DashSection>
+      ) : null}
     </div>
   );
 }
@@ -376,7 +411,7 @@ export default function AgentSettingsPage({ path }: { path: string }) {
     <PageTransition>
       <SEO title="Agent settings — VCFO Suite" description="The card agents' kill switch, routes, limits and recipes." path={path} />
       <div className="flex flex-col gap-4">
-        <h1 className="text-[22px] font-medium leading-tight tracking-[-0.01em] text-ink">Agent settings</h1>
+        <h1 className="sr-only">Agent settings</h1>
         {!firmAdmin ? (
           <EmptyState title="Only an admin can open Agent settings." />
         ) : query.isPending ? (

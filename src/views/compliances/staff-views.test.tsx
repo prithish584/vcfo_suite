@@ -206,11 +206,19 @@ const { RegistrationsView } = await import('@/views/compliances/RegistrationsVie
 const { FilingsView } = await import('@/views/compliances/FilingsView');
 const { ComplianceCalendarView } = await import('@/views/compliances/ComplianceCalendarView');
 
+/** Grouped lists start with every band closed; open them so the rows show. */
+function openBands(grid: HTMLElement) {
+  for (const band of within(grid).queryAllByRole('button', { expanded: false })) {
+    if (band.closest('tbody')) act(() => band.click());
+  }
+}
+
 describe('ObligationsView', () => {
   it('bands each obligation with its filed count and lists the clients under it', () => {
     search = new URLSearchParams();
     render(<ObligationsView basePath="/app/manager/compliances" scope={scope} />);
     const grid = screen.getByRole('region', { name: 'Compliances' });
+    openBands(grid);
     expect(within(grid).getByText('1 of 2 filed')).toBeInTheDocument();
     // The band name carries the glossary card on its leading form code, so the text is split.
     expect(grid).toHaveTextContent('TDS payment');
@@ -237,6 +245,7 @@ describe('ObligationsView', () => {
     search = new URLSearchParams('cat=ns');
     render(<ObligationsView basePath="/app/manager/compliances" scope={scope} />);
     const grid = screen.getByRole('region', { name: 'Compliances' });
+    openBands(grid);
     expect(within(grid).getByText('Later')).toBeInTheDocument();
     expect(within(grid).getByText('Critical')).toBeInTheDocument();
     expect(within(grid).getByText('Firm')).toBeInTheDocument();
@@ -261,6 +270,7 @@ describe('ObligationsView', () => {
     search = new URLSearchParams('state=done');
     render(<ObligationsView basePath="/app/manager/compliances" scope={scope} />);
     const grid = screen.getAllByRole('region', { name: 'Compliances' }).at(-1)!;
+    openBands(grid);
     expect(within(grid).queryByText('Birch LLP', { selector: 'span' })).toBeNull();
     expect(within(grid).getByText('Acme Pvt Ltd', { selector: 'span' })).toBeInTheDocument();
   });
@@ -271,6 +281,7 @@ describe('RegistrationsView', () => {
     search = new URLSearchParams('company=acme&view=list');
     render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
     const grid = screen.getByRole('region', { name: 'Registrations' });
+    openBands(grid);
     const gst = within(grid).getAllByRole('link').find((a) => a.textContent?.includes('GST Registration'));
     expect(gst?.getAttribute('href')).toBe(`/app/manager/registrations/${encodeURIComponent('acme~reg-4')}`);
     expect(within(grid).getAllByText('Done').length).toBeGreaterThan(0);
@@ -281,6 +292,7 @@ describe('RegistrationsView', () => {
     search = new URLSearchParams('company=acme&view=list');
     render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
     const grid = screen.getByRole('region', { name: 'Registrations' });
+    openBands(grid);
     expect(within(grid).getByText('29ABCDE1234F1Z5')).toBeInTheDocument();
     const renewals = screen.getByRole('heading', { name: 'Renewals and expiry' }).closest('section')!;
     expect(within(renewals).getByText('GST Registration')).toBeInTheDocument();
@@ -380,6 +392,7 @@ describe('views locked to one client (inside the client record)', () => {
     search = new URLSearchParams();
     const { unmount } = render(<RegistrationsView shellBase="/app/admin" scope={locked} embedded />);
     act(() => screen.getByRole('tab', { name: 'List' }).click());
+    openBands(document.body);
     // Embedded, the list has no title, so it has no region name; the whole view is checked.
     expect(screen.queryByText('Acme Pvt Ltd')).toBeNull();
     const gst = screen.getAllByRole('link').find((a) => a.textContent?.includes('GST Registration'));
@@ -404,14 +417,17 @@ describe('views locked to one client (inside the client record)', () => {
     lock();
     search = new URLSearchParams();
     render(<ObligationsView basePath="/app/admin/compliances" scope={locked} embedded />);
+    openBands(document.body);
     expect(clientPickers()).toHaveLength(0);
     // Embedded, the list has no title and so no region name; the whole view is checked.
     expect(screen.queryByText(/Acme Pvt Ltd|Birch LLP/)).toBeNull();
     const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(hrefs).toContain(`${RECORD}?tab=compliances&item=gst-3b~a`);
-    for (const href of hrefs) expect(href).toMatch(/^\/app\/admin\/projects\/acme\?tab=compliances/);
+    // In-app links stay in the record; the ↗ official portal links go to the government sites.
+    for (const href of hrefs.filter((h) => h?.startsWith('/'))) expect(href).toMatch(/^\/app\/admin\/projects\/acme\?tab=compliances/);
     // Embedded, the category is kept in memory, not in the URL.
     act(() => screen.getByRole('tab', { name: /Non-statutory/ }).click());
+    openBands(document.body);
     expect(screen.queryByText(/Acme Pvt Ltd|Birch LLP/)).toBeNull();
     const task = screen.getAllByRole('link').find((a) => a.textContent?.includes('MIS report'));
     expect(task?.getAttribute('href')).toBe(`${RECORD}?tab=compliances&task=t1`);
@@ -426,6 +442,7 @@ describe('views locked to one client (inside the client record)', () => {
     try {
       render(<ObligationsView basePath="/app/admin/compliances" scope={locked} embedded />);
       act(() => screen.getByRole('tab', { name: /Non-statutory/ }).click());
+      openBands(document.body);
       const row = screen.getAllByRole('link').find((a) => a.textContent?.includes('Board meeting BM-1'));
       expect(row?.getAttribute('href')).toBe(`${RECORD}?tab=compliances&meeting=m1`);
       for (const a of screen.getAllByRole('link')) expect(a.getAttribute('href') ?? '').not.toMatch(/\/meetings\//);
@@ -495,6 +512,7 @@ describe('views locked to one client (inside the client record)', () => {
     search = new URLSearchParams('view=list');
     render(<RegistrationsView shellBase="/app/manager" scope={{ ...scope, engagements: [acme] }} />);
     const list = screen.getByRole('region', { name: 'Registrations' });
+    openBands(list);
     expect(within(list).getAllByText('Acme Pvt Ltd').length).toBeGreaterThan(0);
   });
 });
@@ -549,11 +567,15 @@ describe('FilingsView and ComplianceCalendarView', () => {
     expect(screen.getByRole('tab', { name: /By filing/ })).toHaveAttribute('aria-selected', 'true');
     const grid = screen.getByRole('region', { name: 'Filings' });
     expect(within(grid).getByText('1 of 2 filed')).toBeInTheDocument();
+    // Every band starts closed: the client rows show only once it is opened.
+    expect(within(grid).queryByText('Acme Pvt Ltd')).toBeNull();
+    openBands(grid);
     expect(within(grid).getByText('Acme Pvt Ltd')).toBeInTheDocument();
     expect(within(grid).getByText('Birch LLP')).toBeInTheDocument();
-    const open = within(grid).getByRole('link', { name: 'Open: GSTR-3B Sep 2099, Acme Pvt Ltd' });
-    expect(open.getAttribute('href')).toBe('/app/manager/compliances/obligations/gst-3b/a');
-    expect(within(grid).getByRole('link', { name: 'Open: GSTR-3B Sep 2099, Birch LLP' })).toBeInTheDocument();
+    // No "Open" button: the whole row opens the filing's record.
+    expect(within(grid).queryByRole('link', { name: /^Open: / })).toBeNull();
+    act(() => within(grid).getByText('Acme Pvt Ltd').closest('tr')!.click());
+    expect(push).toHaveBeenLastCalledWith('/app/manager/compliances/obligations/gst-3b/a');
     expect(screen.getByRole('group', { name: 'Filter by state' })).toHaveTextContent('Due this month');
     const regulators = screen.getByRole('heading', { name: 'By area' }).closest('section')!;
     expect(within(regulators).getByRole('button', { name: /^GST: 1 of 2 filed/ })).toBeInTheDocument();

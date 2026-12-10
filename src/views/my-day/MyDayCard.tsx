@@ -1,23 +1,18 @@
 'use client';
 
 import Link from 'next/link';
-import { ChevronRight } from 'lucide-react';
 import { DashSection } from '@/components/dash/DashSection';
-import { Chip, type ChipTone } from '@/components/ui/spectrum-chip';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useMyDay } from '@/hooks/use-my-day';
 import { MY_DAY_LABEL, type MyDayKind } from '@/lib/my-day/rank';
+import { cn } from '@/lib/utils';
 
-/** Chip tone per kind: overdue red, today amber, decisions violet, replies blue, the rest calm. */
-const TONE: Record<MyDayKind, ChipTone> = {
-  overdue: 'bad',
-  due_today: 'warn',
-  approval: 'violet',
-  client_reply: 'prog',
-  expiry: 'warn',
-  request_list: 'idle',
-  task: 'idle',
-};
+/** The checkbox at the start of a row: red when overdue, amber when due today, grey otherwise. */
+function boxClass(kind: MyDayKind): string {
+  if (kind === 'overdue') return 'border-danger';
+  if (kind === 'due_today') return 'border-warning';
+  return 'border-line';
+}
 
 /**
  * "My day" (IDEAS-PLAN section F): the top of the caller's ranked plan from GET /api/my-day, one
@@ -47,19 +42,18 @@ export function MyDayCard({ limit = 8, className }: { limit?: number; className?
             <li key={item.id}>
               <Link
                 href={item.href}
-                className="flex min-h-[52px] min-w-0 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-hover md:px-5"
+                title={MY_DAY_LABEL[item.kind]}
+                className="flex min-w-0 items-center gap-2.5 px-4 py-2 transition-colors hover:bg-hover"
               >
-                <Chip tone={TONE[item.kind]} raw fixed>
-                  {MY_DAY_LABEL[item.kind]}
-                </Chip>
+                <span aria-hidden className={cn('h-3.5 w-3.5 flex-none rounded-[3px] border-[1.5px]', boxClass(item.kind))} />
+                <span className="sr-only">{MY_DAY_LABEL[item.kind]}:</span>
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-[14px] text-ink">{item.title}</span>
-                  <span className="truncate text-[12px] text-ink-muted">
+                  <span className="truncate text-[13px] text-ink">{item.title}</span>
+                  <span className="truncate text-[11.5px] text-ink-muted">
                     {item.companyName}
                     {item.detail ? ` · ${item.detail}` : ''}
                   </span>
                 </span>
-                <ChevronRight className="h-4 w-4 flex-none text-ink-muted" strokeWidth={1.6} aria-hidden />
               </Link>
             </li>
           ))}

@@ -253,7 +253,6 @@ const firmAdminItems: NavEntry[] = [
   { to: '/app/admin/approvals', label: 'Approvals', icon: ClipboardCheck, iconTone: TONE.queue },
   requestsItem('/app/admin'),
   { to: '/app/admin/people', label: 'People', icon: Users, iconTone: TONE.people },
-  { to: '/app/admin/managers', label: 'Managers', icon: UserSquare2, iconTone: TONE.people },
   ...practiceBlock('admin', '/app/admin'),
   labourRegistersItem('/app/admin'),
   budgetsItem('/app/admin'),

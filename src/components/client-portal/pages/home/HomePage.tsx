@@ -21,16 +21,16 @@ import { Button } from '@/components/ui/button';
 import { EmptyState, SkeletonRows } from '@/components/ui/empty-state';
 import { DocViewer, type ViewerDoc } from '@/components/client-portal/pages/documents/DocViewer';
 import { IdsRevealDialog } from '@/components/client-portal/pages/credentials/IdsRevealDialog';
-import { phaseHref, stepHref } from '@/components/client-portal/routes';
+import { stepHref } from '@/components/client-portal/routes';
 import type { PortalStep } from '@/lib/client-portal/step-model';
 import '../../css/home-base.css';
 import '../../css/home-tle.css';
 import '../../css/home-m.css';
-import { Island, St5Card } from '../incorporation/spectrum';
+import { Island, St5Accordion } from '../incorporation/spectrum';
 import { useHome } from './useHome';
-import { useDownload, useNeedUpload } from './ui';
-import { ActivityCard, AlertsCard, DocsCard, HoldsCard, NeedsCard, SbcCard } from './CardsA';
-import { AreaCard, CompCard, IdsCard, NextCard, PostIncCard, RegCard, TimelineCard } from './CardsB';
+import { useNeedUpload } from './ui';
+import { AlertsCard, HoldsCard, NeedsCard, SbcCard } from './CardsA';
+import { AreaCard, CompCard, IdsCard, NextCard, RegCard, TimelineCard } from './CardsB';
 import { TimelineEditor } from './TimelineEditor';
 import { MeetingsCard } from './MeetingsCard';
 import { MessagesCard } from './MessagesCard';
@@ -96,9 +96,8 @@ function Skeleton() {
 export function HomePage() {
   const h = useHome();
   const skeleton = useSkeleton(h.loading);
-  const download = useDownload();
-  // B-20: the upload's per-file rows show in Recent documents, so the floating tray is off here.
-  const { sendTo, field, rows: uploadRows, busy: uploading, cancel: cancelUpload } = useNeedUpload({ tray: false });
+  // B-20: the floating upload tray shows the per-file progress of an upload.
+  const { sendTo, field } = useNeedUpload();
   // C-059: the upload dialog, open on one request (a Needs row) or on the first (the home card).
   const [uploadFor, setUploadFor] = useState<{ id?: string } | null>(null);
   const [editor, setEditor] = useState(false);
@@ -154,15 +153,13 @@ export function HomePage() {
     : undefined;
   const regProof = (r: { certPath?: string; certName?: string; step: PortalStep }) =>
     r.certPath && openDocs([{ id: `${r.step.id}:cert`, name: r.certName ?? r.step.title, type: 'PDF', from: 'firm', kind: 'milestone', ref: r.certPath }], 0);
-  const docsIdx = (i: number) => openDocs(h.docs, i);
   const st5 = (cls: string) => (
-    <St5Card
+    <St5Accordion
       model={h.model}
       company={h.company}
       lead={h.lead}
       manager={h.manager}
       link={{ label: 'All steps', onClick: () => h.portal.go('incorporation') }}
-      onPhase={(no) => h.portal.go(phaseHref(no))}
       onStep={(s) => h.portal.go(stepHref(s.id))}
       className={cls}
     />
@@ -182,9 +179,6 @@ export function HomePage() {
                 {st5('max-lg:order-3')}
                 <TimelineCard h={h} phases={phases} onEdit={() => setEditor(true)} className="max-lg:order-[9]" />
                 <AreaCard h={h} className="max-lg:order-[8]" />
-                <PostIncCard h={h} className="max-lg:order-6" />
-                <DocsCard h={h} onOpen={docsIdx} onDownload={(d) => void download(d)} uploads={uploadRows} uploading={uploading} onCancelUpload={cancelUpload} className="max-lg:order-[11]" />
-                <ActivityCard h={h} className="max-lg:order-[13]" />
               </div>
               <div className={COL}>
                 <YourTurnCard className="max-lg:order-1" />
@@ -205,8 +199,6 @@ export function HomePage() {
             <div className={COL}>
               {st5('max-lg:order-2')}
               <TimelineCard h={h} phases={phases} onEdit={() => setEditor(true)} className="max-lg:order-5" />
-              <DocsCard h={h} onOpen={docsIdx} onDownload={(d) => void download(d)} uploads={uploadRows} uploading={uploading} onCancelUpload={cancelUpload} className="max-lg:order-6" />
-              <ActivityCard h={h} className="max-lg:order-8" />
             </div>
             <div className={COL}>
               <YourTurnCard className="max-lg:order-1" />

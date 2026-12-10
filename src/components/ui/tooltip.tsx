@@ -5,7 +5,17 @@ import { cn } from "@/lib/utils";
 
 const TooltipProvider = TooltipPrimitive.Provider;
 
-const Tooltip = TooltipPrimitive.Root;
+/**
+ * Each tooltip carries its own provider (as current shadcn does), so it also works where no
+ * app-wide `TooltipProvider` is mounted, such as a page rendered alone in a test.
+ */
+function Tooltip(props: React.ComponentProps<typeof TooltipPrimitive.Root>) {
+  return (
+    <TooltipPrimitive.Provider>
+      <TooltipPrimitive.Root {...props} />
+    </TooltipPrimitive.Provider>
+  );
+}
 
 const TooltipTrigger = TooltipPrimitive.Trigger;
 

@@ -549,6 +549,102 @@ export function St5Card({
   );
 }
 
+/**
+ * The Home incorporation card, built like the staff record's Steps card: each phase is a row with
+ * its count and state, and opens to its steps. The phase in progress starts open, the others closed.
+ * A step row opens the step page (`StepRow`, or `onStep` when set).
+ */
+export function St5Accordion({
+  model,
+  company,
+  lead,
+  manager,
+  link,
+  className,
+  title = 'Incorporation',
+  onStep,
+}: {
+  model: PortalIncorporationModel;
+  company: string;
+  lead?: string;
+  manager?: string;
+  link?: { label: string; onClick: () => void };
+  className?: string;
+  title?: string;
+  onStep?: (s: PortalStep) => void;
+}) {
+  const steps = model.steps;
+  const done = steps.filter((s) => s.kind === 'done').length;
+  const current = currentPhaseNo(model);
+  // Phases the person has toggled; until then only the current phase is open.
+  const [toggled, setToggled] = useState<Record<number, boolean>>({});
+  return (
+    <SCard
+      title={title}
+      meta={`${done} of ${steps.length} steps`}
+      pill
+      headIcon={{ icon: ListChecks, tone: 'blue' }}
+      className={className}
+      right={
+        link ? (
+          <HeadLink onClick={link.onClick}>
+            {link.label} <ArrowRight size={14} strokeWidth={1.6} aria-hidden />
+          </HeadLink>
+        ) : undefined
+      }
+    >
+      <div className="-mx-1 flex flex-col">
+        {model.phases.map((p) => {
+          const open = toggled[p.no] ?? p.no === current;
+          const phaseDone = p.steps.filter((s) => s.kind === 'done').length;
+          const full = p.steps.length > 0 && phaseDone === p.steps.length;
+          const live = p.no === current && !full;
+          const list = orderByMcaSection(p.steps, (x) => x.id);
+          const bodyId = `st5-phase-${p.no}`;
+          return (
+            <div key={p.no} className="border-b border-line-soft last:border-b-0">
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={bodyId}
+                onClick={() => setToggled((t) => ({ ...t, [p.no]: !open }))}
+                className="grid w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-3 rounded-md px-1 py-3 text-left hover:bg-surface-sunken"
+              >
+                <ChevronRight size={16} strokeWidth={1.8} aria-hidden className={cn('transition-transform duration-150 motion-reduce:transition-none', open ? 'rotate-90 text-ink' : 'text-ink-muted')} />
+                <span className="truncate text-[14.5px] font-medium text-ink">{p.name}</span>
+                <span className="flex items-center gap-3">
+                  <span className={cn('text-[12.5px] font-medium tabular-nums', full ? 'text-positive' : live ? 'text-brand-text' : 'text-ink-muted')}>
+                    {phaseDone}/{p.steps.length}
+                  </span>
+                  <Chip tone={full ? 'ok' : live || phaseDone > 0 ? 'prog' : 'idle'}>{full ? 'Done' : live || phaseDone > 0 ? 'In progress' : 'Not started'}</Chip>
+                </span>
+              </button>
+              {open ? (
+                <ol id={bodyId} aria-label={p.name} className="flex flex-col pb-3 pl-7 pr-1">
+                  {list.map((st, i) => (
+                    <StepRow
+                      key={st.id}
+                      s={st}
+                      prev={steps[steps.indexOf(st) - 1]}
+                      company={company}
+                      lead={lead}
+                      manager={manager}
+                      lastRow={i === list.length - 1}
+                      above={list[i - 1]}
+                      focus={isLive(st)}
+                      onStep={onStep}
+                    />
+                  ))}
+                </ol>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </SCard>
+  );
+}
+
 /* ---------------------------------------------------------- page parts */
 
 export interface PageHeadLink {

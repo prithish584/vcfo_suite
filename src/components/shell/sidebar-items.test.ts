@@ -46,7 +46,8 @@ function expectStaffShape(two: NavEntry[]) {
 const STAFF: Array<{ role: Role; base: string; before: string }> = [
   { role: 'intern', base: '/app/lead', before: 'Clients' },
   { role: 'manager', base: '/app/manager', before: 'Project leads' },
-  { role: 'admin', base: '/app/admin', before: 'Managers' },
+  // Managers is a tab of People now, so People sits right before the block.
+  { role: 'admin', base: '/app/admin', before: 'People' },
 ];
 
 describe('practice block (R-51)', () => {

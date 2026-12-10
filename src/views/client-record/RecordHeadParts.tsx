@@ -1,30 +1,16 @@
 'use client';
 
-import { useMemo } from 'react';
-import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { Chip } from '@/components/ui/spectrum-chip';
-import { RecordStat } from '@/components/incorporation/RecordHead';
 import { useApp } from '@/context/AppContext';
-import type { ChecklistItem } from '@/data/checklist';
 import type { Engagement } from '@/data/engagements';
-import type { ChecklistItemStateSlice } from '@/lib/checklist/checklist-state-key';
 import type { ChecklistStepGate } from '@/lib/checklist/checklist-step-gate';
-import { isAdminOrManager, isStaffRole } from '@/lib/auth';
-import { buildIncorporationModel } from '@/lib/client-portal/step-model';
-import { isIncorporated } from '@/lib/compliance/incorporation-state';
-import { projectPathForRole } from '@/lib/projects/project-step-path';
+import { isAdminOrManager } from '@/lib/auth';
 import { internOverviewNow, internOverviewPhases } from '@/lib/intern/intern-overview-progress';
-import { daysBetween } from '@/components/timeline/timeline-model';
 
 /**
- * Parts of the staff client record head (prototype `ClientRecordScreen` head), shared by the
- * lead's record and the manager and admin record.
- *
- *   - `RecordMetaLine`: "Manager <name>" and "Project lead <name>" for managers and admins.
- *     Changing either lives in the one actions button (`ProjectActionsMenu`).
- *   - `RecordNumbers`: "Step n of m", "n days to COI" before the certificate, "n d with <holder>"
- *     and the Now link with the step code and who holds the step.
+ * Parts of the staff client record head, shared by the lead's record and the manager and admin
+ * record. `RecordMetaLine`: "Manager <name>" and "Project lead <name>" for managers and admins;
+ * changing either lives in the one actions button (`ProjectActionsMenu`).
  */
 
 type ManagerOption = { id: string; name: string };
@@ -69,9 +55,6 @@ export function RecordMetaLine({ engagement }: { engagement: Engagement }) {
   );
 }
 
-const HOLDER_CHIP = { client: 'Waiting on client', mca: 'With MCA', sbc: 'With SBC' } as const;
-const HOLDER_TONE = { client: 'teal', mca: 'violet', sbc: 'prog' } as const;
-
 const REG_PHASE = 'registration-phase-4';
 
 /**
@@ -104,74 +87,4 @@ export function recordOverviewCount(gates: Record<string, ChecklistStepGate>): s
   const phases = internOverviewPhases().filter((p) => p.id !== REG_PHASE);
   const items = phases.flatMap((p) => p.items);
   return `${items.filter((it) => gates[it.id]?.kind === 'done').length}/${items.length}`;
-}
-
-/** Incorporating or Compliance, the record head's stage chip. A category, so it has no dot. */
-export function RecordStageChip({ engagement, state }: { engagement: Engagement; state: Parameters<typeof isIncorporated>[1] }) {
-  const inc = !isIncorporated(engagement, state);
-  return (
-    <Chip tone={inc ? 'violet' : 'teal'} dot={false} fixed>
-      {inc ? 'Incorporating' : 'Compliance'}
-    </Chip>
-  );
-}
-
-export function RecordNumbers({
-  engagement,
-  state,
-  gates,
-  hrefFor,
-}: {
-  engagement: Engagement;
-  state: Record<string, ChecklistItemStateSlice | undefined>;
-  gates: Record<string, ChecklistStepGate>;
-  hrefFor: (item: ChecklistItem) => string;
-}) {
-  const { user } = useApp();
-  const today = new Date().toISOString().slice(0, 10);
-  const now = useMemo(() => internOverviewNow(gates), [gates]);
-  const model = useMemo(() => buildIncorporationModel(state, engagement.schedule ?? null, today), [state, engagement.schedule, today]);
-  const facts = now ? model.byId[now.item.id] : undefined;
-  const holder = facts?.owner ?? 'sbc';
-  const sinceDays = facts?.since ? Math.max(0, daysBetween(facts.since, today)) : null;
-  const coiDays =
-    !engagement.incorporationDate && engagement.expectedCoiOn
-      ? daysBetween(today, engagement.expectedCoiOn.slice(0, 10))
-      : null;
-  const holderWord = holder === 'client' ? 'client' : holder === 'mca' ? 'MCA' : 'SBC';
-  const place = now ? recordStepPlace(now.item.id) : null;
-  const regDone = internOverviewPhases()
-    .find((p) => p.id === REG_PHASE)
-    ?.items.filter((it) => gates[it.id]?.kind === 'done').length;
-
-  return (
-    <>
-      {place && !place.registration ? <RecordStat value={place.code} label={`of ${place.of}`} /> : null}
-      {place?.registration ? <RecordStat value="Incorporated" label={`${regDone ?? 0} of ${place.of} registrations`} /> : null}
-      {coiDays !== null ? (
-        <RecordStat
-          value={Math.abs(coiDays)}
-          label={coiDays >= 0 ? `${coiDays === 1 ? 'day' : 'days'} to COI` : `${Math.abs(coiDays) === 1 ? 'day' : 'days'} past expected COI`}
-        />
-      ) : null}
-      {now && sinceDays !== null ? <RecordStat value={`${sinceDays}d`} label={`with ${holderWord}`} /> : null}
-      {now ? (
-        <Link href={hrefFor(now.item)} className="flex min-w-0 flex-wrap items-center gap-2 text-[14px] hover:underline">
-          <span className="text-ink-muted">Now</span>
-          <b className="min-w-0 truncate font-medium text-ink">
-            <span className="font-mono text-[13px]">{place?.code}</span> · {now.stepTitle}
-          </b>
-          <Chip tone={HOLDER_TONE[holder]} fixed>
-            {HOLDER_CHIP[holder]}
-          </Chip>
-        </Link>
-      ) : null}
-      {/* Staff open the project's onboarding page: start point, registrations held, calendar, live. */}
-      {user && isStaffRole(user.role) ? (
-        <Link href={`${projectPathForRole(user.role, engagement)}/onboarding`} className="text-[13.5px] text-ink-muted hover:text-ink hover:underline">
-          Onboarding
-        </Link>
-      ) : null}
-    </>
-  );
 }

@@ -13,6 +13,7 @@ import { Chip } from '@/components/ui/spectrum-chip';
 import { BUDGET_TEMPLATES } from '@/data/budget-templates';
 import { MONTHS } from '@/lib/budget/model';
 import type { BudgetSummary } from '@/lib/budget/wire';
+import { HeadCard } from '@/views/compliances/grouped-grid';
 import { toastError } from '@/lib/toast-errors';
 import { ApiError, STATUS_WORD, api, crore, errorText } from './format';
 
@@ -49,22 +50,28 @@ export function BudgetListPage({ shellBase, isClient }: { shellBase: string; isC
 
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6">
-      <div className="flex flex-wrap items-center gap-2">
-        {clientOptions.length > 1 ? <FilterSelect aria-label="Client" value={client} onChange={(e) => setClient(e.target.value)} options={[{ value: '', label: 'All clients' }, ...clientOptions]} /> : null}
-        {budgets.length > 1 ? (
-          <FilterSelect aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} options={[{ value: '', label: 'All statuses' }, ...Object.entries(STATUS_WORD).map(([value, s]) => ({ value, label: s.label }))]} />
-        ) : null}
-        {!isClient ? (
-          <Button className="ml-auto" onClick={() => setCreating(true)}>
-            <Plus className="h-4 w-4" /> New budget
-          </Button>
-        ) : null}
-      </div>
-
-      {isLoading ? null : !shown.length ? (
-        <EmptyState title={isClient ? 'No budget yet' : 'No budgets yet'} action={!isClient ? <Button onClick={() => setCreating(true)}>Start the first budget</Button> : undefined} />
-      ) : (
-        <div className="overflow-x-auto rounded-lg border border-line bg-surface-raised">
+      <h1 className="sr-only">Budgets</h1>
+      <HeadCard
+        title="Budgets"
+        count={shown.length}
+        right={
+          <>
+            {clientOptions.length > 1 ? <FilterSelect aria-label="Client" value={client} onChange={(e) => setClient(e.target.value)} options={[{ value: '', label: 'All clients' }, ...clientOptions]} /> : null}
+            {budgets.length > 1 ? (
+              <FilterSelect aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} options={[{ value: '', label: 'All statuses' }, ...Object.entries(STATUS_WORD).map(([value, s]) => ({ value, label: s.label }))]} />
+            ) : null}
+            {!isClient ? (
+              <Button onClick={() => setCreating(true)}>
+                <Plus className="h-4 w-4" /> New budget
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        {isLoading ? null : !shown.length ? (
+          <EmptyState title={isClient ? 'No budget yet' : 'No budgets yet'} action={!isClient ? <Button onClick={() => setCreating(true)}>Start the first budget</Button> : undefined} />
+        ) : (
+        <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-[14px]">
             <thead>
               <tr className="border-b border-line text-left text-[12px] font-semibold text-ink-muted">
@@ -97,7 +104,8 @@ export function BudgetListPage({ shellBase, isClient }: { shellBase: string; isC
             </tbody>
           </table>
         </div>
-      )}
+        )}
+      </HeadCard>
 
       {creating ? <CreateDialog clients={data?.clients ?? []} budgets={budgets} onClose={() => setCreating(false)} onCreated={(id) => router.push(`${shellBase}/budgets/${id}`)} /> : null}
     </div>
