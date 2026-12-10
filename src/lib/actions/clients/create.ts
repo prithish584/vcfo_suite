@@ -83,10 +83,9 @@ export function pickPerson(people: readonly Person[], key: string | undefined): 
   return named.length === 1 ? named[0]! : null;
 }
 
-/** For an email with no matching account: a firm admin adds the person first (`users.invite`). */
 /**
  * What to do about a lead or manager email that matched no one in the picker: the account it
- * belongs to under another role, or the do_users_invite card to prepare first.
+ * belongs to under another role, or a firm admin adds the person on the Firm people page first.
  */
 async function noAccountHint(actx: ActionContext, key: string | undefined, wanted: 'manager' | 'intern'): Promise<string> {
   if (!key || !key.includes('@')) return '';
@@ -97,7 +96,7 @@ async function noAccountHint(actx: ActionContext, key: string | undefined, wante
   if (found) {
     return ` ${key} belongs to ${found.name || key}, who is a ${label(found.role)}, not a ${label(wanted)}${found.status === 'active' ? '' : ` (${found.status})`}. Name a ${label(wanted)} instead, or change their role on the People page.`;
   }
-  return ` ${key} has no account yet. Prepare do_users_invite for it with role ${wanted} first, then prepare this card again.`;
+  return ` ${key} has no account yet. Ask a firm admin to add them as a ${label(wanted)} on the Firm people page, then prepare this card again.`;
 }
 
 interface Team {
@@ -167,7 +166,7 @@ async function check(actx: ActionContext, input: CreateInput): Promise<ActionRec
 export const createProjectWithClientAction = defineAction({
   name: 'clients.createProjectWithClient',
   description:
-    'Create a new client and its incorporation project (the client portal sign-in and the project), for a company that is not a client yet. The value is the client contact\'s email. Name the project lead and, for an admin, the manager, by name or email; an email is matched to the existing account. When the person gives a lead or manager email that has no account and asks to add them, a firm admin prepares do_users_invite for it first (it answers with the role when the account already exists), waits for that decision, and only then prepares this card. Leave sendWelcomeEmail false unless the person asked for the welcome email. For an existing company that SBC takes over later, set startPoint to registrations or compliances and give incorporationDate, and trackFrom and the registrations held (gst, tan, pf, esi, pt, se, iec, stpi with number and date) when the person gives them.',
+    'Create a new client and its incorporation project (the client portal sign-in and the project), for a company that is not a client yet. The value is the client contact\'s email. Name the project lead and, for an admin, the manager, by name or email; an email is matched to the existing account. When a lead or manager email has no account, do not create one: tell the person that a firm admin adds staff on the Firm people page, and prepare this card after that. Leave sendWelcomeEmail false unless the person asked for the welcome email. For an existing company that SBC takes over later, set startPoint to registrations or compliances and give incorporationDate, and trackFrom and the registrations held (gst, tan, pf, esi, pt, se, iec, stpi with number and date) when the person gives them.',
   capability: 'Create a new client and project',
   input: createInput,
   tier: 'T2',
