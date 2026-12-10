@@ -105,3 +105,12 @@ describe('onboardingCsvTemplate', () => {
     expect(read.rows[0]!.values.clientEmail).toMatch(/@sbcllp\.in$/);
   });
 });
+
+describe('onboardingCsvTemplate file format', () => {
+  it('starts with a BOM and CRLF lines, and still reads back by header name', () => {
+    const text = onboardingCsvTemplate();
+    expect(text.startsWith('\uFEFF')).toBe(true);
+    expect(text.trimEnd().split('\r\n')).toHaveLength(2);
+    expect(readOnboardingCsv(text).headerMode).toBe('names');
+  });
+});

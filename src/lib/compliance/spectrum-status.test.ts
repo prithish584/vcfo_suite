@@ -32,6 +32,6 @@ describe('spectrum status words', () => {
   });
 
   it('quotes CSV cells', () => {
-    expect(toCsv(['A', 'B'], [['x "y"', null]])).toBe('"A","B"\n"x ""y""",""');
+    expect(toCsv(['A', 'B'], [['x "y"', null], ['a,b', 5]])).toBe('\uFEFFA,B\r\n"x ""y""",\r\n"a,b",5\r\n');
   });
 });

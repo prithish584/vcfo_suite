@@ -10,6 +10,7 @@ import { CALENDAR_EXPORT_HEAD, calendarExportRows, calendarSelection } from '@/l
 import { financialYearForDate, todayIST } from '@/lib/compliance/filings';
 import { OBLIGATIONS_EXPORT_HEAD, mergeRegisterDetails, mergeRegisterRows, obligationsListExport } from '@/lib/compliance/obligations-list';
 import type { ListSource } from '@/lib/exports/list-source-schema';
+import type { ColumnKind } from '@/lib/doc-kit';
 import type { ExportTable } from '@/lib/exports/table-xlsx';
 import { REQUEST_LISTS_EXPORT_HEAD, requestListExportCells, requestListsInTab } from '@/lib/request-lists/model';
 import { fyKeyFromStartYear } from '@/lib/statutory-calendar/fy';
@@ -24,6 +25,11 @@ import { fyRange } from '@/views/compliances/tasks/task-calendar';
  */
 
 type Table = Omit<ExportTable, 'sheet'>;
+
+/** What each exported column holds, so Excel shows real dates and coloured statuses. */
+const OBLIGATIONS_KINDS: ColumnKind[] = ['text', 'text', 'text', 'text', 'date', 'status', 'date'];
+const CALENDAR_KINDS: ColumnKind[] = ['date', 'text', 'text', 'text', 'text', 'status'];
+const REQUEST_LISTS_KINDS: ColumnKind[] = ['text', 'text', 'date', 'number', 'text', 'status'];
 type SourceOf<S extends ListSource['source']> = Extract<ListSource, { source: S }>;
 
 const companyFilter = (companyId: string) => (companyId !== ALL_COMPANIES ? companyId : undefined);
@@ -49,7 +55,7 @@ export async function obligationsTable(ctx: AuthContext, f: SourceOf<'obligation
     workType: f.workType,
     now,
   });
-  return { columns: OBLIGATIONS_EXPORT_HEAD, rows };
+  return { columns: OBLIGATIONS_EXPORT_HEAD, rows, kinds: OBLIGATIONS_KINDS };
 }
 
 /** The compliance calendar: the month in view, or the financial year in the year and timeline views. */
@@ -75,12 +81,12 @@ export async function complianceCalendarTable(ctx: AuthContext, f: SourceOf<'com
     expiryItems: expiries,
     deadlines: calendar?.deadlines ?? [],
   });
-  return { columns: CALENDAR_EXPORT_HEAD, rows: calendarExportRows(sel, f.view, fyStartYear, todayIST(now), now) };
+  return { columns: CALENDAR_EXPORT_HEAD, rows: calendarExportRows(sel, f.view, fyStartYear, todayIST(now), now), kinds: CALENDAR_KINDS };
 }
 
 /** Request lists: every list of the tab in view (a client gets their own sent lists). */
 export async function requestListsTable(ctx: AuthContext, f: SourceOf<'request-lists'>): Promise<Table> {
   const lists = await listRequestLists(ctx);
   const shown = ctx.role === 'client' ? lists : requestListsInTab(lists, f.tab);
-  return { columns: REQUEST_LISTS_EXPORT_HEAD, rows: shown.map(requestListExportCells) };
+  return { columns: REQUEST_LISTS_EXPORT_HEAD, rows: shown.map(requestListExportCells), kinds: REQUEST_LISTS_KINDS };
 }

@@ -1,4 +1,5 @@
 import type { ChipTone } from '@/components/ui/spectrum-chip';
+import { CSV_MIME, toCsv as kitToCsv } from '@/lib/doc-kit';
 import { standardNameFromFile } from '@/lib/files/download-name';
 import {
   filingStatus,
@@ -121,19 +122,14 @@ export function daysUntil(iso: string, now: Date): number | null {
   return Math.round((d.getTime() - today) / 86_400_000);
 }
 
-/** One CSV cell, quoted. */
-function cell(value: string | number | null | undefined): string {
-  return `"${String(value ?? '').replaceAll('"', '""')}"`;
-}
-
-/** CSV text from a head row and body rows. */
+/** CSV text from a head row and body rows: the document kit's CSV (BOM, CRLF, safe quoting). */
 export function toCsv(head: string[], rows: Array<Array<string | number | null | undefined>>): string {
-  return [head.map(cell).join(','), ...rows.map((r) => r.map(cell).join(','))].join('\n');
+  return kitToCsv(head, rows);
 }
 
 /** Hand the viewer a CSV file. Browser only. */
 export function downloadCsv(name: string, csv: string): void {
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  const url = URL.createObjectURL(new Blob([csv], { type: CSV_MIME }));
   const a = document.createElement('a');
   a.href = url;
   a.download = standardNameFromFile(name);
