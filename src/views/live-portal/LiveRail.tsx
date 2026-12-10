@@ -109,6 +109,9 @@ export function LiveRail({ stream, session, agentName, form, mode, segment, onPo
 
   const gate = s?.gate ?? null;
   const confirming = gate === 'CONFIRM';
+  // LB-04: only the act view (the portal tab) may pause, resume, fill a page, retry or skip; the
+  // broker drops these from a watch viewer, so the watch rail points to the portal tab instead.
+  const canControl = mode === 'act';
   const runId = session?.runId;
 
   return (
@@ -153,7 +156,7 @@ export function LiveRail({ stream, session, agentName, form, mode, segment, onPo
           >
             <p className="text-[11px] font-semibold uppercase tracking-wide text-warning-text">Your turn</p>
             <p className="mt-0.5 text-[13px] text-ink">{s?.line ?? session?.progressText}</p>
-            {mode === 'watch' && onGoToPortal && !confirming && gate !== 'CERTIFIER' ? (
+            {mode === 'watch' && onGoToPortal && gate !== 'CERTIFIER' ? (
               <Button size="sm" className="mt-2" onClick={onGoToPortal} data-testid="go-to-portal">
                 <ExternalLink aria-hidden /> Go to portal tab
               </Button>
@@ -165,12 +168,12 @@ export function LiveRail({ stream, session, agentName, form, mode, segment, onPo
                 </Link>
               </Button>
             ) : null}
-            {gate === 'CHECK' || gate === 'PAGE' || gate === 'STEP' ? (
+            {canControl && (gate === 'CHECK' || gate === 'PAGE' || gate === 'STEP') ? (
               <Button size="sm" variant="secondary" className="mt-2" onClick={() => stream.send({ t: 'event', event: 'RETRY' })}>
                 Try again
               </Button>
             ) : null}
-            {gate === 'TEACH' ? (
+            {canControl && gate === 'TEACH' ? (
               <Button size="sm" variant="secondary" className="mt-2" onClick={() => stream.send({ t: 'event', event: 'SKIP_TEACH' })}>
                 Skip this field
               </Button>
@@ -202,9 +205,15 @@ export function LiveRail({ stream, session, agentName, form, mode, segment, onPo
                 ))}
             </tbody>
           </table>
-          <Button size="sm" className="mt-2 w-full" onClick={() => stream.send({ t: 'event', event: 'CONFIRM_FILL' })} data-testid="confirm-fill">
-            Fill page
-          </Button>
+          {canControl ? (
+            <Button size="sm" className="mt-2 w-full" onClick={() => stream.send({ t: 'event', event: 'CONFIRM_FILL' })} data-testid="confirm-fill">
+              Fill page
+            </Button>
+          ) : (
+            <p className="mt-2 text-[12px] text-ink-muted" data-testid="confirm-on-portal">
+              Click Fill page on the portal tab.
+            </p>
+          )}
         </section>
       ) : null}
 
@@ -223,7 +232,7 @@ export function LiveRail({ stream, session, agentName, form, mode, segment, onPo
       {mode === 'act' ? <DscTools stream={stream} /> : null}
 
       <footer className="flex flex-wrap items-center gap-2 border-t border-line pt-2">
-        {session?.open !== false && status !== 'done' ? (
+        {canControl && session?.open !== false && status !== 'done' ? (
           s?.paused ? (
             <Button size="sm" variant="secondary" onClick={() => stream.send({ t: 'resume' })} data-testid="live-resume">
               <Play aria-hidden /> Resume

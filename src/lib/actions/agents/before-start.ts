@@ -7,6 +7,9 @@ import type { assistProfileFor } from '@/lib/api/assist-profile';
 import { agentNameOf, findSubAgent, taskRoute, type AssistSubAgent } from '@/lib/assist-agents/catalog';
 import { buildMcaBeforeFill, type BeforeFillItem } from '@/lib/card-agents/before-fill';
 import { recipeSections } from '@/lib/card-agents/levels';
+import { approvedFieldsFor } from '@/lib/live-browser/approval-table';
+import type { ApprovedField } from '@/lib/live-browser/contract';
+import { getRecipe } from '@/lib/assist-agents/registry';
 import { defaultRetPeriod, GST_FORM_LABEL, isRetPeriod, periodLabelOf, TASK_FORM, type GstForm } from '@/lib/gstzen/types';
 
 /**
@@ -35,6 +38,12 @@ export interface BeforeStart {
   blocking: BeforeFillItem[];
   /** Missing items only a person types on the portal; the agent leaves them and marks them (G16). */
   typeOnPortal: string[];
+  /**
+   * Live sessions only, G13 (LB-05): the approval table from the same profile read as the list,
+   * which the card carries to the start. The broker fills without a further click only where the
+   * values are still the same when it fills.
+   */
+  approved?: ApprovedField[];
   /** GST returns only. */
   form?: GstForm;
   period?: string;
@@ -84,7 +93,9 @@ export async function beforeStart(
     const read = await deps.profile(auth, input.engagementId);
     if (read.ok === false) return { ok: false, reason: read.status === 404 || read.status === 403 ? UNAVAILABLE : 'The client’s details could not be read.' };
     const items = buildMcaBeforeFill(read.result, recipeSections(task));
-    return { ok: true, before: { ...base, items, ...split(items) } };
+    const recipe = task.recipeId ? getRecipe(task.recipeId) : null;
+    const approved = recipe ? approvedFieldsFor(recipe, read.result.profile as unknown as Record<string, unknown>) : [];
+    return { ok: true, before: { ...base, items, ...split(items), approved } };
   }
 
   if (kind === 'gst') {

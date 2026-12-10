@@ -17,7 +17,7 @@ import { findRecipeField } from '@/lib/assist-agents/recipe';
 import { getRecipe } from '@/lib/assist-agents/registry';
 import { AssistResolveRefused, resolveField } from '@/lib/assist-agents/resolve';
 import { getAgentRunOp, startAgentRunOp, updateAgentRunOp, type RunOpResult } from '@/lib/assist-agents/run-ops';
-import { auditLiveSessionChange, liveSessionAuditKinds } from './audit';
+import { auditLiveSessionChange, auditLiveViewerEvent, liveSessionAuditKinds } from './audit';
 import { LIVE_SESSION_OPEN, type CallbackOp, type LiveSessionStatus, type ViewerSeen } from './contract';
 
 /**
@@ -54,6 +54,8 @@ export async function handleLiveBrowserCallback(op: CallbackOp): Promise<RunOpRe
     if (change && liveSessionAuditKinds(change.before, change.after).length > 0) {
       await auditLiveSessionChange(await systemSessionAuditActor(change.after), change, 'broker');
     }
+    // LB-13: who opened the stream and who used a control, each as that person.
+    if (op.event.viewer || op.event.control) await auditLiveViewerEvent(change?.after ?? row, op.event);
     return ok({ status: change?.after.status ?? row.status });
   }
 

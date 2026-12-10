@@ -6,7 +6,9 @@
  *   POST /sessions/:id/status    the session's status, viewers and last activity
  *   POST /sessions/:id/stop      end it (`{ sessionId, reason }`)
  *   POST /warm                   keep a browser warm for a fast start
- * Viewer → broker (a viewer token Suite signed for one session and one user):
+ * Every signed body carries a nonce, and a nonce seen in the last five minutes is refused (LB-11).
+ * Viewer → broker (a viewer token Suite signed for one session and one user, used once for each
+ * route below, LB-12):
  *   WS   /sessions/:id/stream?token=…   frames out; act input and control in
  *   GET  /sessions/:id/pdf?token=…      the portal's PDF to sign, once (act only)
  *   POST /sessions/:id/signed-pdf?token=…  the signed PDF dropped in the rail (act only)
@@ -16,7 +18,16 @@
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { WebSocketServer } from 'ws';
-import { SIGNATURE_HEADER, verifyBody, verifyViewerToken, type SessionStartBody, type LiveSessionEndReason } from '../../../src/lib/live-browser/contract';
+import {
+  OnceSet,
+  SIGNATURE_HEADER,
+  verifyBody,
+  verifyViewerToken,
+  viewerTokenId,
+  type LiveSessionEndReason,
+  type SessionStartBody,
+  type ViewerClaims,
+} from '../../../src/lib/live-browser/contract';
 import { Broker, PoolFull } from './broker';
 import type { BrokerConfig } from './config';
 
@@ -49,7 +60,21 @@ export function viewerIp(req: IncomingMessage): string | null {
   return chain[chain.length - 1] ?? req.socket.remoteAddress ?? null;
 }
 
+/** One use of a viewer token: the stream, the PDF or the signed PDF (LB-12). */
+type TokenUse = 'stream' | 'pdf' | 'signed-pdf';
+
 export function createBrokerServer(cfg: BrokerConfig, broker: Broker): Server {
+  // LB-11: the nonces of signed bodies seen in the last five minutes.
+  const nonces = new OnceSet();
+  // LB-12: the viewer tokens already used, each for one use, until they expire.
+  const usedTokens = new OnceSet();
+  const tokenKey = (use: TokenUse, token: string) => `${use}:${viewerTokenId(token)}`;
+  /** The claims of a token not yet used for `use`; null when it is bad, expired or used. */
+  const viewerClaims = (token: string | null, sessionId: string, use: TokenUse): ViewerClaims | null => {
+    const claims = verifyViewerToken(cfg.secret, token, sessionId);
+    return claims && token && !usedTokens.has(tokenKey(use, token)) ? claims : null;
+  };
+  const useToken = (token: string, use: TokenUse, claims: ViewerClaims): boolean => usedTokens.claim(tokenKey(use, token), claims.exp);
   const suiteOrigin = (() => {
     try {
       return new URL(cfg.suiteUrl).origin;
@@ -74,7 +99,7 @@ export function createBrokerServer(cfg: BrokerConfig, broker: Broker): Server {
       return null;
     }
     const header = req.headers[SIGNATURE_HEADER];
-    if (!verifyBody(cfg.secret, Array.isArray(header) ? header[0] : header, raw)) {
+    if (!verifyBody(cfg.secret, Array.isArray(header) ? header[0] : header, raw, undefined, nonces)) {
       send(res, 401, { ok: false, error: 'bad_signature' });
       return null;
     }
@@ -108,7 +133,8 @@ export function createBrokerServer(cfg: BrokerConfig, broker: Broker): Server {
       if (req.method === 'POST' && url.pathname === '/sessions') {
         const body = await signed<SessionStartBody>(req, res);
         if (!body) return;
-        if (!UUID.test(body.sessionId ?? '') || !/^https?:\/\//.test(body.startUrl ?? '') || !body.signedRecipe || !body.userId) {
+        // LB-05: the approval list is required; an empty list approves nothing.
+        if (!UUID.test(body.sessionId ?? '') || !/^https?:\/\//.test(body.startUrl ?? '') || !body.signedRecipe || !body.userId || !Array.isArray(body.approved)) {
           send(res, 400, { ok: false, error: 'invalid_session' });
           return;
         }
@@ -149,8 +175,9 @@ export function createBrokerServer(cfg: BrokerConfig, broker: Broker): Server {
           return;
         }
         if (action === 'pdf' || action === 'signed-pdf') {
-          const claims = verifyViewerToken(cfg.secret, url.searchParams.get('token'), id);
-          if (!claims || claims.role !== 'act' || !session) {
+          const token = url.searchParams.get('token');
+          const claims = viewerClaims(token, id, action);
+          if (!token || !claims || claims.role !== 'act' || !session) {
             send(res, 403, { ok: false, error: 'forbidden' }, cors(req));
             return;
           }
@@ -160,6 +187,8 @@ export function createBrokerServer(cfg: BrokerConfig, broker: Broker): Server {
               send(res, 404, { ok: false, error: 'no_pdf' }, cors(req));
               return;
             }
+            // The token is spent once the PDF leaves (LB-12).
+            useToken(token, 'pdf', claims);
             res.writeHead(200, { 'content-type': 'application/pdf', 'content-disposition': `attachment; filename="${pdf.name.replace(/[^\w.-]/g, '_')}"`, 'cache-control': 'no-store', ...cors(req) });
             res.end(pdf.bytes);
             return;
@@ -167,6 +196,11 @@ export function createBrokerServer(cfg: BrokerConfig, broker: Broker): Server {
           if (action === 'signed-pdf' && req.method === 'POST') {
             const raw = await readBody(req, 30 * 1024 * 1024).catch(() => null);
             const body = raw ? (JSON.parse(raw) as { name?: string; base64?: string; signers?: string[] }) : null;
+            // Claim the token before the drop, so two racing posts cannot both attach a PDF.
+            if (!useToken(token, 'signed-pdf', claims)) {
+              send(res, 403, { ok: false, error: 'forbidden' }, cors(req));
+              return;
+            }
             const ok = body?.name && body.base64 && Array.isArray(body.signers) ? await session.dropSignedPdf({ name: body.name, base64: body.base64, signers: body.signers.map(String) }) : false;
             send(res, ok ? 200 : 409, { ok }, cors(req));
             return;
@@ -190,10 +224,13 @@ export function createBrokerServer(cfg: BrokerConfig, broker: Broker): Server {
     if (!m) return refuse(404, 'Not Found');
     // A browser always sends Origin; only Suite's own pages may open the stream.
     if (suiteOrigin && req.headers.origin && req.headers.origin !== suiteOrigin) return refuse(403, 'Forbidden');
-    const claims = verifyViewerToken(cfg.secret, url.searchParams.get('token'), m[1]!);
+    const token = url.searchParams.get('token');
+    const claims = viewerClaims(token, m[1]!, 'stream');
     const session = broker.sessions.get(m[1]!);
-    if (!claims) return refuse(401, 'Unauthorized');
+    if (!token || !claims) return refuse(401, 'Unauthorized');
     if (!session || !session.isOpen) return refuse(410, 'Gone');
+    // LB-12: the token opens one stream. A copy from a log or a proxy cannot open a second one.
+    if (!useToken(token, 'stream', claims)) return refuse(401, 'Unauthorized');
     wss.handleUpgrade(req, socket, head, (ws) => {
       const ua = req.headers['user-agent'];
       session.addViewer(ws, claims, viewerIp(req), typeof ua === 'string' ? ua.slice(0, 300) : null);

@@ -1,8 +1,9 @@
 import 'server-only';
 
 import type { AuthContext } from '@/auth/guards';
-import { recordAuditEvent, recordAuditEventOnce } from '@/db/repositories/audit-events';
-import { LIVE_SESSION_OPEN, type LiveSessionStatus } from './contract';
+import { recordAuditEventOnceOrThrow, recordAuditEventOrThrow } from '@/db/repositories/audit-events';
+import { systemSessionAuditActor } from '@/db/repositories/live-browser-sessions';
+import { LIVE_SESSION_OPEN, type LiveSessionStatus, type SessionEvent } from './contract';
 
 /**
  * LIVE BROWSER AUDIT (docs/specs/ask-vcfo/MEMORY-AND-AGENTS-PLAN.md, Phase 4 item 6; fix plan B1).
@@ -19,10 +20,29 @@ import { LIVE_SESSION_OPEN, type LiveSessionStatus } from './contract';
  *   - pause, resume and submit-ready are written only on a real transition, and the session
  *     repository's compare-and-set means a retried or duplicated broker event sees no transition.
  *
+ * LB-13: each viewer who opens the stream (`viewer_join`) and each control a person uses
+ * (`control`: pause, resume, Fill page, Fill again, Skip) is written too, as that person, with
+ * their user id. The broker's own "Fill page" for a page that matched the "Fill now" approval is
+ * written as the starter's control, marked `auto`.
+ *
  * The payload holds ids, the kind, the status, the end reason and who acted. Never a portal
- * login label, a value, a password, a captcha, an OTP, a cookie or the progress text
- * (SAFETY.md G1 to G3, G8).
+ * login label, a value, a password, a captcha, an OTP, a cookie, an IP address or the progress
+ * text (SAFETY.md G1 to G3, G8).
+ *
+ * A write never blocks the session. A failed write is not silent either: it is logged as an error
+ * that starts with `LIVE_AUDIT_FAILED`, so a CloudWatch metric filter on that text can raise an
+ * alarm (LB-13).
  */
+
+/** The fixed start of the error line for a failed live browser audit write (LB-13). */
+export const LIVE_AUDIT_FAILED = '[live-browser] LIVE_AUDIT_FAILED';
+
+/** Logs one failed audit write as one JSON line. Ids and the reason only. */
+function auditFailed(details: Record<string, unknown>): void {
+  console.error(`${LIVE_AUDIT_FAILED} ${JSON.stringify(details)}`);
+}
+
+const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).slice(0, 300);
 
 export type LiveAuditKind = 'start' | 'pause' | 'resume' | 'submit_ready' | 'cancel' | 'end';
 
@@ -93,16 +113,67 @@ export function liveAuditInput(session: LiveAuditSession, kind: LiveAuditKind, s
 /** Writes one event. Never throws: an audit failure must not block the session it describes. */
 export async function auditLiveSession(actor: AuthContext | null, session: LiveAuditSession, kind: LiveAuditKind, source: LiveAuditSource): Promise<void> {
   if (!actor) {
-    console.warn('[live-browser] audit skipped, no actor', kind);
+    auditFailed({ kind, sessionId: session.id, reason: 'no_actor' });
     return;
   }
   try {
     const input = liveAuditInput(session, kind, source);
     const key = liveAuditDedupeKey(session.id, kind);
-    if (key) await recordAuditEventOnce(actor, input, key);
-    else await recordAuditEvent(actor, input);
+    if (key) await recordAuditEventOnceOrThrow(actor, input, key);
+    else await recordAuditEventOrThrow(actor, input);
   } catch (error) {
-    console.warn('[live-browser] audit threw', kind, error instanceof Error ? error.message : error);
+    auditFailed({ kind, sessionId: session.id, reason: reasonOf(error) });
+  }
+}
+
+const VIEWER_SUMMARY = {
+  viewer_join: 'Opened the live browser stream',
+  control: 'Used a live browser control',
+} as const;
+
+/** The audit row for a viewer join or a control (LB-13). Ids, the role or the control, and the user id. */
+export function liveViewerAuditInput(session: LiveAuditSession, event: Pick<SessionEvent, 'viewer' | 'control'>) {
+  const base = { sessionId: session.id, taskId: session.taskId, runId: session.runId, source: 'broker' as const };
+  if (event.control) {
+    const { action, userId, auto } = event.control;
+    return {
+      engagementId: session.engagementId,
+      action: 'live_browser.control',
+      summary: `${VIEWER_SUMMARY.control}: ${action.replace('_', ' ')}${auto ? ' (approved with Fill now)' : ''}`,
+      metadata: { ...base, kind: 'control', control: action, userId, auto: Boolean(auto) },
+      result: 'ok' as const,
+    };
+  }
+  const viewer = event.viewer!;
+  return {
+    engagementId: session.engagementId,
+    action: 'live_browser.viewer_join',
+    summary: `${VIEWER_SUMMARY.viewer_join} (${viewer.role})`,
+    metadata: { ...base, kind: 'viewer_join', userId: viewer.userId, role: viewer.role },
+    result: 'ok' as const,
+  };
+}
+
+/**
+ * LB-13: writes the viewer join and the control in one broker event, each as the person named in
+ * it (their user id came from the viewer token Suite signed). Never throws.
+ */
+export async function auditLiveViewerEvent(session: LiveAuditSession, event: SessionEvent): Promise<void> {
+  const parts: Array<Pick<SessionEvent, 'viewer' | 'control'>> = [];
+  if (event.viewer?.userId) parts.push({ viewer: event.viewer });
+  if (event.control?.userId) parts.push({ control: event.control });
+  for (const part of parts) {
+    const input = liveViewerAuditInput(session, part);
+    try {
+      const actor = await systemSessionAuditActor({ startedBy: String(input.metadata.userId) });
+      if (!actor) {
+        auditFailed({ kind: input.metadata.kind, sessionId: session.id, userId: input.metadata.userId, reason: 'no_actor' });
+        continue;
+      }
+      await recordAuditEventOrThrow(actor, input);
+    } catch (error) {
+      auditFailed({ kind: input.metadata.kind, sessionId: session.id, reason: reasonOf(error) });
+    }
   }
 }
 

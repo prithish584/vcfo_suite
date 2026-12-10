@@ -92,7 +92,7 @@ test.afterAll(async () => {
 test('a client cannot start a session or get a stream token', async ({ page }) => {
   await login(page, 'client');
   const engagementId = await demoEngagementId(SLUG);
-  const start = await page.request.post('/api/live-browser/sessions', { data: { engagementId, taskId: 'spice-a', portalLoginLabel: 'x' } });
+  const start = await page.request.post('/api/live-browser/sessions', { data: { engagementId, taskId: 'spice-a', portalLoginLabel: 'x', approved: [] } });
   expect([401, 403]).toContain(start.status());
   const token = await page.request.get('/api/live-browser/sessions/00000000-0000-4000-8000-000000000000/token?role=watch');
   expect([401, 403]).toContain(token.status());
@@ -102,15 +102,18 @@ test('a lead fills SPICe+ Part A in the live browser and the person submits', as
   await login(page, 'lead');
   const engagementId = await demoEngagementId(SLUG);
 
+  // "Before I fill" reads the G13 approval table (LB-05); "Fill now" sends it back with the start.
+  const approval = (await (await page.request.get(`/api/live-browser/approval?engagementId=${engagementId}&taskId=spice-a`)).json()) as { approved: unknown[] };
+  expect(approval.approved.length).toBeGreaterThan(0);
   // "Fill now": the session API the card's BrowserFillBody calls.
-  const started = await page.request.post('/api/live-browser/sessions', { data: { engagementId, taskId: 'spice-a', portalLoginLabel: LOGIN_LABEL } });
+  const started = await page.request.post('/api/live-browser/sessions', { data: { engagementId, taskId: 'spice-a', portalLoginLabel: LOGIN_LABEL, approved: approval.approved } });
   const startBody = (await started.json()) as { session?: { id: string }; error?: string };
   expect(startBody.error ?? null).toBeNull();
   expect(started.status()).toBe(201);
   const id = startBody.session!.id;
 
-  // A second session on the same portal login is refused while this one is open (G21).
-  const twice = await page.request.post('/api/live-browser/sessions', { data: { engagementId, taskId: 'spice-a', portalLoginLabel: LOGIN_LABEL } });
+  // A second session on the same portal login is refused while this one is open (G21), however the label is typed (LB-10).
+  const twice = await page.request.post('/api/live-browser/sessions', { data: { engagementId, taskId: 'spice-a', portalLoginLabel: ` ${LOGIN_LABEL.toUpperCase()} `, approved: [] } });
   expect(twice.status()).toBe(409);
 
   // Live mode, watch only: frames arrive, the rail says it is the person's turn to log in.

@@ -131,8 +131,8 @@ describe('session (live browser)', () => {
   it('start runs startLiveSession with the person’s answers and keeps every guard there', async () => {
     const { deps, c } = setup(null);
     deps.startLive.mockResolvedValue({ status: 201, body: { ok: true, session: { ...liveSession, status: 'starting', companyName: 'Kestrel', gate: null, fieldsDone: 0, fieldsTotal: 0, progressText: null, createdAt: '2026-11-29T09:00:00.000Z', endedAt: null, startedByName: 'Divya' } } });
-    const out = await c.start(me, { kind: 'session', engagementId: 'e1', taskId: 'spice-a', portalLoginLabel: 'divya@sbc', mode: 'mock' });
-    expect(deps.startLive).toHaveBeenCalledWith(me, { engagementId: 'e1', taskId: 'spice-a', portalLoginLabel: 'divya@sbc', mode: 'mock' });
+    const out = await c.start(me, { kind: 'session', engagementId: 'e1', taskId: 'spice-a', portalLoginLabel: 'divya@sbc', approved: [], mode: 'mock' });
+    expect(deps.startLive).toHaveBeenCalledWith(me, { engagementId: 'e1', taskId: 'spice-a', portalLoginLabel: 'divya@sbc', approved: [], mode: 'mock' });
     expect(out).toMatchObject({ ok: true, run: { kind: 'session', status: 'queued' } });
     expect((out as { note?: string }).note).toMatch(/Log in and type any captcha or OTP yourself/);
   });
@@ -140,7 +140,7 @@ describe('session (live browser)', () => {
   it('a start refusal carries the start route’s own words', async () => {
     const { deps, c } = setup(null);
     deps.startLive.mockResolvedValue({ status: 423, body: { ok: false, error: 'kill_switch' } });
-    expect(await c.start(me, { kind: 'session', engagementId: 'e1', taskId: 'spice-a', portalLoginLabel: 'x' })).toMatchObject({ ok: false, code: 'forbidden', reason: 'Agents are switched off in Settings > Agents.', status: 423 });
+    expect(await c.start(me, { kind: 'session', engagementId: 'e1', taskId: 'spice-a', portalLoginLabel: 'x', approved: [] })).toMatchObject({ ok: false, code: 'forbidden', reason: 'Agents are switched off in Settings > Agents.', status: 423 });
   });
 
   it('pause checks the owner, then sends the viewer socket’s pause message', async () => {

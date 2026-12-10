@@ -10,6 +10,9 @@ const recordAuditEventOnce = vi.fn();
 vi.mock('@/db/repositories/audit-events', () => ({
   recordAuditEvent: (...a: unknown[]) => recordAuditEvent(...a),
   recordAuditEventOnce: (...a: unknown[]) => recordAuditEventOnce(...a),
+  // The live browser audit uses the variants that throw, so it can report a failed write (LB-13).
+  recordAuditEventOrThrow: (...a: unknown[]) => recordAuditEvent(...a),
+  recordAuditEventOnceOrThrow: (...a: unknown[]) => recordAuditEventOnce(...a),
 }));
 
 const systemGetLiveSession = vi.fn();
@@ -31,7 +34,7 @@ vi.mock('@/auth/guards', () => ({ requireAnyRole: (...a: unknown[]) => requireAn
 const brokerPost = vi.fn();
 vi.mock('@/lib/live-browser/broker-client', () => ({ brokerPost: (...a: unknown[]) => brokerPost(...a) }));
 
-const { liveSessionAuditKinds, liveAuditInput, liveAuditDedupeKey, auditLiveSession, auditLiveSessionChange } = await import('./audit');
+const { liveSessionAuditKinds, liveAuditInput, liveAuditDedupeKey, auditLiveSession, auditLiveSessionChange, LIVE_AUDIT_FAILED } = await import('./audit');
 const { handleLiveBrowserCallback } = await import('./callback');
 const { POST: stop } = await import('../../../app/api/live-browser/sessions/[id]/stop/route');
 
@@ -112,6 +115,20 @@ describe('the audit row', () => {
     await auditLiveSession(null, row(), 'resume', 'broker');
     expect(recordAuditEvent).not.toHaveBeenCalled();
   });
+
+  it('logs a failed write as an error with a fixed tag an alarm can match (LB-13)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    recordAuditEvent.mockRejectedValueOnce(new Error('db down'));
+    await auditLiveSession(owner, row(), 'pause', 'broker');
+    await auditLiveSession(null, row(), 'resume', 'broker');
+    expect(error).toHaveBeenCalledTimes(2);
+    const lines = error.mock.calls.map((c) => String(c[0]));
+    expect(lines.every((l) => l.startsWith(LIVE_AUDIT_FAILED))).toBe(true);
+    expect(lines[0]).toContain('"kind":"pause"');
+    expect(lines[0]).toContain('db down');
+    expect(lines[1]).toContain('no_actor');
+    error.mockRestore();
+  });
   it('writes nothing for no change', async () => {
     await auditLiveSessionChange(owner, null, 'suite');
     await auditLiveSessionChange(owner, { before: row(), after: row() }, 'suite');
@@ -144,6 +161,41 @@ describe('the broker callback', () => {
     expect(recordAuditEventOnce).toHaveBeenCalledWith(owner, expect.objectContaining({ action: 'live_browser.end' }), `live_browser:${SID}:end`);
     expect(systemSessionAuditActor).toHaveBeenCalledTimes(3);
   });
+  it('writes a viewer join as that viewer, with the role and no address (LB-13)', async () => {
+    systemGetLiveSession.mockResolvedValue(row());
+    systemApplySessionEventChange.mockResolvedValueOnce({ before: row(), after: row() });
+    systemSessionAuditActor.mockImplementation(async (r: { startedBy: string }) => (r.startedBy === manager.userId ? manager : owner));
+    await event({ viewer: { userId: manager.userId, role: 'watch', ip: '10.0.0.1', userAgent: 'Chrome' } });
+    expect(recordAuditEvent).toHaveBeenCalledTimes(1);
+    const [actor, input] = recordAuditEvent.mock.calls[0]!;
+    expect(actor).toBe(manager);
+    expect(input).toMatchObject({ engagementId: 'eng-1', action: 'live_browser.viewer_join', metadata: { sessionId: SID, kind: 'viewer_join', userId: manager.userId, role: 'watch', source: 'broker' } });
+    expect(JSON.stringify(input)).not.toContain('10.0.0.1');
+  });
+
+  it('writes each control as the person who used it, and the auto fill as the approval (LB-13)', async () => {
+    systemGetLiveSession.mockResolvedValue(row());
+    systemApplySessionEventChange.mockResolvedValue({ before: row(), after: row() });
+    await event({ control: { action: 'confirm', userId: owner.userId } });
+    await event({ control: { action: 'confirm', userId: owner.userId, auto: true } });
+    expect(recordAuditEvent.mock.calls.map((c) => [(c[1] as { action: string }).action, (c[1] as { metadata: Record<string, unknown> }).metadata])).toEqual([
+      ['live_browser.control', expect.objectContaining({ kind: 'control', control: 'confirm', userId: owner.userId, auto: false })],
+      ['live_browser.control', expect.objectContaining({ kind: 'control', control: 'confirm', userId: owner.userId, auto: true })],
+    ]);
+    expect(systemSessionAuditActor).toHaveBeenCalledWith({ startedBy: owner.userId });
+  });
+
+  it('logs, and writes nothing, when the viewer has no account any more (LB-13)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    systemGetLiveSession.mockResolvedValue(row());
+    systemApplySessionEventChange.mockResolvedValueOnce({ before: row(), after: row() });
+    systemSessionAuditActor.mockResolvedValueOnce(null);
+    await event({ control: { action: 'pause', userId: 'gone-1' } });
+    expect(recordAuditEvent).not.toHaveBeenCalled();
+    expect(String(error.mock.calls[0]?.[0])).toContain(LIVE_AUDIT_FAILED);
+    error.mockRestore();
+  });
+
   it('does not look up an actor for a progress-only event', async () => {
     systemGetLiveSession.mockResolvedValue(row());
     systemApplySessionEventChange.mockResolvedValueOnce({ before: row(), after: row({ fieldsDone: 3 }) });

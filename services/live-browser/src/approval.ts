@@ -1,23 +1,23 @@
 /**
  * G13 in the live browser. The user's "Fill now" on the "Before I fill" screen is the approval:
- * it covers the values Suite held for the form's fields at that moment, minus the fields the user
- * said they will type on the portal. The broker turns it into a table of field key → SHA-256 of
- * the value, using the engine's own `valueFor` over the same recipe and profile the engine gets,
- * so the two can never disagree about what a value is.
+ * Suite sends each field key with the SHA-256 of the value shown at that moment (LB-05). The
+ * broker computes the same table (`approval-table.ts`, the engine's own `valueFor`) from the
+ * profile the engine gets, minus the fields the user will type on the portal, and keeps only the
+ * fields whose two hashes match. A value that changed after "Fill now" is therefore not approved.
  *
  * When the engine stops at a page's confirm table, the page is filled without a further click
  * only when every planned field is in the approval with the same value and was found by the
  * recipe itself or by a deterministic label match (T0 or T1). A field found by the AI (T3) or by
  * teach mode (T4), a value that changed, or a field outside the approval waits for the person.
  */
-import { createHash } from 'node:crypto';
-import { valueFor, getPath, hasOwnData, pathParts } from '../../../extensions/vcfo-assist/src/engine/values';
-import { expandRecipe, hasTemplates } from '../../../extensions/vcfo-assist/src/engine/expand';
-import { normalizeRecipe } from '../../../extensions/vcfo-assist/src/recipes/normalize';
+import { getPath, hasOwnData, pathParts } from '../../../extensions/vcfo-assist/src/engine/values';
 import type { FieldOutcome, Recipe } from '../../../extensions/vcfo-assist/src/shared/types';
-import { recipeFieldTakesKey } from '../../../src/lib/live-browser/contract';
+import { approvalTable, sha256 } from '../../../src/lib/live-browser/approval-table';
+import { recipeFieldTakesKey, type ApprovedField } from '../../../src/lib/live-browser/contract';
 
-export const sha256 = (s: string): string => createHash('sha256').update(s, 'utf8').digest('hex');
+export { sha256 };
+
+const HEX64 = /^[0-9a-f]{64}$/;
 
 export type Approval = ReadonlyMap<string, string>;
 
@@ -42,19 +42,18 @@ export function withoutTypeOnPortal(profile: Record<string, unknown>, recipe: Re
   return copy;
 }
 
-/** The approval table from the signed recipe body and the profile the engine will use. */
-export function buildApproval(rawRecipe: unknown, profile: Record<string, unknown>, approvedKeys?: readonly string[]): Approval {
-  let recipe = normalizeRecipe(rawRecipe as Recipe);
-  if (hasTemplates(recipe)) recipe = expandRecipe(recipe, profile);
-  const only = approvedKeys ? new Set(approvedKeys) : null;
+/**
+ * The approval table: the fields the person approved whose value is still the one they saw. An
+ * entry that is not a well-formed `{ key, valueSha256 }` is ignored. No entries approve nothing.
+ */
+export function buildApproval(rawRecipe: unknown, profile: Record<string, unknown>, approved: readonly ApprovedField[] | undefined): Approval {
+  const seen = new Map<string, string>();
+  for (const a of Array.isArray(approved) ? approved : []) {
+    if (a && typeof a.key === 'string' && typeof a.valueSha256 === 'string' && HEX64.test(a.valueSha256)) seen.set(a.key, a.valueSha256);
+  }
   const out = new Map<string, string>();
-  for (const page of recipe.pages) {
-    for (const field of page.fields) {
-      if (field.askUser) continue;
-      if (only && !only.has(field.key)) continue;
-      const value = valueFor(profile, field);
-      if (value != null) out.set(field.key, sha256(value));
-    }
+  for (const [key, hash] of approvalTable(rawRecipe, profile)) {
+    if (seen.get(key) === hash) out.set(key, hash);
   }
   return out;
 }

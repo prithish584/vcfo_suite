@@ -23,10 +23,7 @@ import type { CardAgentBodyProps } from './types';
  * evidence log and the one-session-per-login rule, G14 and G21; never a password).
  */
 
-type Props = CardAgentBodyProps & {
-  /** G13: the field keys approved with "Fill now"; omitted means every field "Before I fill" showed as ready. */
-  approvedFields?: string[];
-};
+type Props = CardAgentBodyProps;
 
 const loginKey = (portal: string | null) => `vcfo.liveLogin.${portal ?? 'portal'}`;
 
@@ -46,7 +43,7 @@ function saveLogin(portal: string | null, value: string): void {
   }
 }
 
-export function BrowserFillBody({ engagementId, task, approvedFields, typeOnPortal }: Props) {
+export function BrowserFillBody({ engagementId, task, approved, typeOnPortal }: Props) {
   const sessions = useLiveSessions(engagementId, task.taskId);
   const start = useStartLiveSession();
   const [login, setLogin] = useState('');
@@ -68,7 +65,7 @@ export function BrowserFillBody({ engagementId, task, approvedFields, typeOnPort
     saveLogin(task.pack, value);
     askNotifyPermission();
     start.mutate(
-      { engagementId, taskId: task.taskId, portalLoginLabel: value, ...(approvedFields ? { approvedKeys: approvedFields } : {}), ...(typeOnPortal?.length ? { typeOnPortal } : {}) },
+      { engagementId, taskId: task.taskId, portalLoginLabel: value, approved: approved ?? [], ...(typeOnPortal?.length ? { typeOnPortal } : {}) },
       {
         onSuccess: (data) => {
           setSessionId(data.session.id);

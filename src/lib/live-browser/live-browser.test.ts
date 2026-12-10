@@ -98,6 +98,14 @@ describe('POST /api/live-browser/callback', () => {
     expect((await callback(req(good, signBody(SECRET, good)))).status).toBe(200);
     expect(handleLiveBrowserCallback).toHaveBeenCalledWith(expect.objectContaining({ op: 'event', sessionId: SID }));
   });
+  it('refuses the same signed body a second time (LB-11)', async () => {
+    handleLiveBrowserCallback.mockResolvedValue({ status: 200, body: { ok: true } });
+    const body = JSON.stringify({ op: 'event', sessionId: SID, demo: false, event: { status: 'paused' } });
+    const sig = signBody(SECRET, body);
+    expect((await callback(req(body, sig))).status).toBe(200);
+    expect((await callback(req(body, sig))).status).toBe(401);
+    expect(handleLiveBrowserCallback).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('GET /api/live-browser/sessions/[id]/token', () => {

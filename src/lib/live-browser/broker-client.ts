@@ -52,7 +52,11 @@ export async function brokerPost(path: string, body: unknown, env: Env = process
   return { status: res.status, json };
 }
 
-/** A viewer token and the stream address for it (the token only opens the socket). */
+/**
+ * A viewer token and the stream address for it (the token only opens the socket). The broker takes
+ * the token once for each address (the stream, the PDF, the signed PDF; LB-12), so the viewer asks
+ * for a fresh one each time it connects.
+ */
 export function viewerAccess(sessionId: string, userId: string, role: ViewerRole, env: Env = process.env) {
   const { publicUrl, secret } = liveBrowserEnv(env);
   const token = signViewerToken(secret, { sid: sessionId, uid: userId, role });

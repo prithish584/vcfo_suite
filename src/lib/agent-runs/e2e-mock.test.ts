@@ -354,8 +354,8 @@ describe('mock mode: one chat commands a live portal session', () => {
     const started = await chat('start SPICe+ Part A for Kestrel with login kestrel-mca', { action: 'agents.start', company: 'Kestrel', title: 'SPICe+ Part A' });
     expect(started?.line).toContain('You log in and type any captcha or OTP yourself, and you press Submit.');
     expect((await accept(started!.changesetId!)).patch.status).toBe('applied');
-    // The live start got only the client, the task and the login label: no password, captcha or OTP.
-    expect(outside.liveStarts).toEqual([{ engagementId: KESTREL.id, taskId: 'spice-a', portalLoginLabel: 'kestrel-mca' }]);
+    // The live start got only the client, the task, the login label and the card's G13 approval table (hashes only, LB-05): no password, captcha or OTP.
+    expect(outside.liveStarts).toEqual([{ engagementId: KESTREL.id, taskId: 'spice-a', portalLoginLabel: 'kestrel-mca', approved: [] }]);
 
     const [session] = await listAgentRunViews(lead, { state: 'open', period: 'all', agent: null, search: '' });
     expect(session).toMatchObject({ kind: 'session', status: 'waiting_person', gate: 'LOGIN' });

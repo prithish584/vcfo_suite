@@ -10,6 +10,7 @@ import { ConfirmClientValues } from '@/components/assist-profile/ConfirmClientVa
 import { Button } from '@/components/ui/button';
 import { useApp } from '@/context/AppContext';
 import { useGstSourcing } from '@/hooks/use-gst-registration';
+import { useLiveApproval } from '@/hooks/use-live-browser';
 import {
   beforeFillSummary,
   choiceLabel,
@@ -21,6 +22,7 @@ import {
   type BeforeFillItem,
 } from '@/lib/card-agents/before-fill';
 import type { CardAgentInfo } from '@/lib/card-agents/card-agents';
+import type { ApprovedField } from '@/lib/live-browser/contract';
 import { apiFetch } from '@/lib/projects/engagements-db';
 import { requestsPageHref } from '@/lib/request-lists/model';
 import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
@@ -56,12 +58,19 @@ export function BeforeFill({
   companyName: string;
   /** The Assist profile sections the task's recipe fills. */
   sections?: string[];
-  /** "Fill now", with the keys the person types on the portal. */
-  onFillNow: (typeOnPortal: string[]) => void;
+  /**
+   * "Fill now", with the keys the person types on the portal and the G13 approval table read with
+   * the values on screen (LB-05). An empty table approves nothing: every page then waits for a confirm.
+   */
+  onFillNow: (typeOnPortal: string[], approved: ApprovedField[]) => void;
   /** "Save and come back". */
   onLater: () => void;
 }) {
   const data = useBeforeFill(engagementId, task.taskId, task.dataSource, true, sections);
+  // G13 (LB-05): the browser route's approval table, read alongside the values on screen.
+  const browserRoute = task.route === 'browser' && Boolean(task.recipeId);
+  const approval = useLiveApproval(browserRoute ? engagementId : null, task.taskId);
+  const approvalLoading = browserRoute && approval.isPending;
   const { user } = useApp();
   const ask = useAskOptional();
   const sourcing = useGstSourcing(engagementId);
@@ -263,7 +272,12 @@ export function BeforeFill({
         <span className="min-w-0 flex-1 text-right text-[12px] text-ink-muted">
           {fill.unlocked ? (fill.typeOnPortal.length ? `You type ${fill.typeOnPortal.length} on the portal` : 'Everything is ready') : `${fill.blocking.length} required still open`}
         </span>
-        <Button size="sm" disabled={!fill.unlocked} onClick={() => onFillNow(fill.typeOnPortal)} aria-describedby={fill.unlocked ? undefined : 'ca-fill-locked'}>
+        <Button
+          size="sm"
+          disabled={!fill.unlocked || approvalLoading}
+          onClick={() => onFillNow(fill.typeOnPortal, approval.data?.approved ?? [])}
+          aria-describedby={fill.unlocked ? undefined : 'ca-fill-locked'}
+        >
           Fill now
         </Button>
         {fill.unlocked ? null : (

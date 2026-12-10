@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { agentScript } from './agent-script';
 import { Broker } from './broker';
 import { configProblems, readConfig } from './config';
+import { removeLeftoverProfiles } from './profiles';
 import { createBrokerServer } from './server';
 
 const cfg = readConfig();
@@ -23,6 +24,10 @@ if (cfg.mockPort) {
   await mod.startMockPortal(cfg.mockPort);
   console.log(`[live-browser] mock portal on http://127.0.0.1:${cfg.mockPort}`);
 }
+
+// LB-08: a crash of an older build may have left a profile folder with portal cookies. Remove it.
+const removed = await removeLeftoverProfiles();
+if (removed) console.warn(`[live-browser] removed ${removed} leftover browser profile folder(s)`);
 
 const broker = new Broker(cfg, await agentScript());
 broker.startSweeper();

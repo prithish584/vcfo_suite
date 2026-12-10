@@ -1,12 +1,11 @@
 /**
  * THE BROKER: the sessions on this node, the pool limit and the warm browsers.
  *
- * A warm browser is a Chromium with an empty temporary profile and a blank page, launched ahead so
+ * A warm browser is a Chromium with an empty in-memory context and a blank page, launched ahead so
  * a session starts in about a second. Nothing has been visited in it, so handing it to a session
  * shares nothing between clients (DECISIONS.md B3). A warm browser nobody takes is closed after
- * `warmIdleMs` (two minutes by default) and its profile deleted.
+ * `warmIdleMs` (two minutes by default).
  */
-import { rm } from 'node:fs/promises';
 import type { SessionStartBody } from '../../../src/lib/live-browser/contract';
 import type { BrokerConfig } from './config';
 import { LiveSession, launchBrowser, type LaunchedBrowser, type SessionDeps } from './session';
@@ -62,8 +61,7 @@ export class Broker {
     const i = this.warm.findIndex((w) => w.browser === browser);
     if (i < 0) return;
     this.warm.splice(i, 1);
-    await browser.context.close().catch(() => undefined);
-    await rm(browser.dir, { recursive: true, force: true }).catch(() => undefined);
+    await browser.close();
   }
 
   private async takeBrowser(): Promise<LaunchedBrowser> {

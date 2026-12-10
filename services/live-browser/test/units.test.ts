@@ -1,8 +1,10 @@
+import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { signBody, signViewerToken, verifyBody, verifyViewerToken } from '../../../src/lib/live-browser/contract';
+import { OnceSet, signBody, signViewerToken, verifyBody, verifyViewerToken, viewerTokenId } from '../../../src/lib/live-browser/contract';
+import { approvedFieldsFor } from '../../../src/lib/live-browser/approval-table';
 import { cdpCommandFor, isInput, parseClientMessage } from '../src/input';
 import { buildApproval, sha256, unapproved, withoutTypeOnPortal } from '../src/approval';
 import { fieldViews, summarise } from '../src/status';
@@ -29,6 +31,36 @@ describe('contract signatures', () => {
     expect(verifyBody(SECRET, 't=abc,v1=zz', body, now)).toBe(false);
   });
 
+  it('refuses a replayed body and a body without a nonce (LB-11)', () => {
+    const body = JSON.stringify({ sessionId: SID });
+    const now = 1_800_000_000;
+    const seen = new OnceSet();
+    const header = signBody(SECRET, body, now);
+    expect(header).toMatch(/^t=\d+,n=[0-9a-f]{32},v1=[0-9a-f]{64}$/);
+    expect(verifyBody(SECRET, header, body, now, seen)).toBe(true);
+    // The same signed request a second time, within the five minutes, is a replay.
+    expect(verifyBody(SECRET, header, body, now + 5, seen)).toBe(false);
+    // Two requests with the same body get different nonces, so both pass.
+    expect(verifyBody(SECRET, signBody(SECRET, body, now), body, now, seen)).toBe(true);
+    // A header without a nonce (the old format) is refused.
+    const old = `t=${now},v1=${createHmac('sha256', SECRET).update(`${now}.${body}`).digest('hex')}`;
+    expect(verifyBody(SECRET, old, body, now)).toBe(false);
+    // A changed nonce breaks the signature.
+    expect(verifyBody(SECRET, header.replace(/n=[0-9a-f]{4}/, 'n=ffff'), body, now)).toBe(false);
+  });
+
+  it('keeps a once-set bounded and lets entries expire', () => {
+    const set = new OnceSet(2);
+    expect(set.claim('a', 100, 50)).toBe(true);
+    expect(set.claim('a', 100, 60)).toBe(false);
+    expect(set.claim('b', 100, 60)).toBe(true);
+    // Full of unexpired entries: refuse rather than forget one.
+    expect(set.claim('c', 100, 60)).toBe(false);
+    // Once they expire, room is made again and an expired value may be claimed afresh.
+    expect(set.claim('c', 300, 200)).toBe(true);
+    expect(set.claim('a', 300, 200)).toBe(true);
+  });
+
   it('binds a viewer token to one session, one user, one role and a short life', () => {
     const now = 1_800_000_000;
     const token = signViewerToken(SECRET, { sid: SID, uid: 'user-1', role: 'watch' }, now);
@@ -39,6 +71,7 @@ describe('contract signatures', () => {
     const forged = Buffer.from(JSON.stringify({ v: 1, sid: SID, uid: 'user-1', role: 'act', exp: now + 100 })).toString('base64url');
     expect(verifyViewerToken(SECRET, `${forged}.${token.split('.')[1]}`, SID, now)).toBeNull();
     expect(verifyViewerToken(SECRET, `${payload}.`, SID, now)).toBeNull();
+    expect(viewerTokenId(token)).toBe(token.split('.')[1]);
   });
 });
 
@@ -72,16 +105,39 @@ describe('viewer input', () => {
 
 describe('G13 approval', () => {
   const recipe = normalizeRecipe(signed.recipe);
-  it('covers every field Suite holds a value for, by key and value hash', () => {
-    const approval = buildApproval(signed.recipe, PROFILE);
+  const all = approvedFieldsFor(signed.recipe, PROFILE);
+
+  it('covers the approved fields, by key and value hash', () => {
+    const approval = buildApproval(signed.recipe, PROFILE, all);
     expect(approval.get('company.proposedNames[0]')).toBe(sha256('Orbit Labs Private Limited'));
     expect(approval.has('company.nameSignificance')).toBe(false);
     const planned: FieldOutcome[] = [{ key: 'company.proposedNames[0]', label: 'I.', status: 'planned', tier: 'T0', value: 'Orbit Labs Private Limited' }];
     expect(unapproved(planned, approval)).toBeNull();
   });
 
+  it('approves nothing without an approval list (LB-05)', () => {
+    expect(buildApproval(signed.recipe, PROFILE, []).size).toBe(0);
+    expect(buildApproval(signed.recipe, PROFILE, undefined).size).toBe(0);
+    const planned: FieldOutcome[] = [{ key: 'company.class', label: 'Class', status: 'planned', tier: 'T0', value: 'Private' }];
+    expect(unapproved(planned, buildApproval(signed.recipe, PROFILE, undefined))).toEqual(['Class']);
+  });
+
+  it('drops a field whose value changed after Fill now (LB-05)', () => {
+    // The person saw "Private"; the profile the broker fills with now says "Public".
+    const changed = { company: { ...PROFILE.company, class: 'Public' } };
+    const approval = buildApproval(signed.recipe, changed, all);
+    expect(approval.has('company.class')).toBe(false);
+    expect(approval.has('company.type')).toBe(true);
+    expect(unapproved([{ key: 'company.class', label: 'Class', status: 'planned', tier: 'T0', value: 'Public' }], approval)).toEqual(['Class']);
+  });
+
+  it('ignores malformed approval entries', () => {
+    const bad = [{ key: 'company.class', valueSha256: 'nothex' }, { key: 5, valueSha256: sha256('Private') }, null] as never;
+    expect(buildApproval(signed.recipe, PROFILE, bad).size).toBe(0);
+  });
+
   it('waits for the person on a changed value, a field outside the approval or an AI heal', () => {
-    const approval = buildApproval(signed.recipe, PROFILE, ['company.type']);
+    const approval = buildApproval(signed.recipe, PROFILE, all.filter((a) => a.key === 'company.type'));
     expect(unapproved([{ key: 'company.type', label: 'Type', status: 'planned', tier: 'T0', value: 'Nidhi Company' }], approval)).toEqual(['Type']);
     expect(unapproved([{ key: 'company.class', label: 'Class', status: 'planned', tier: 'T0', value: 'Private' }], approval)).toEqual(['Class']);
     expect(unapproved([{ key: 'company.type', label: 'Type', status: 'planned', tier: 'T3', value: 'New Company (Others)' }], approval)).toEqual(['Type']);

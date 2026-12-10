@@ -11,7 +11,7 @@ vi.mock('@/auth/guards', () => ({ requireAnyRole: vi.fn() }));
 const { sessionHostsFor, startLiveSessionSchema, typeOnPortalForRecipe } = await import('./start');
 const { getRecipe } = await import('@/lib/assist-agents/registry');
 
-const base = { engagementId: 'eng-1', taskId: 'spice-a', portalLoginLabel: 'login-1' };
+const base = { engagementId: 'eng-1', taskId: 'spice-a', portalLoginLabel: 'login-1', approved: [] };
 
 describe('typeOnPortal keys at start (LB-03)', () => {
   it('refuses prototype names and odd shapes in the request schema', () => {

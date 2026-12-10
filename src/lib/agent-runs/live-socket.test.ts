@@ -8,7 +8,7 @@ const { sendLiveControl, liveControlUrl } = await import('./live-socket');
 const { BrokerUnavailable } = await import('@/lib/live-browser/broker-client');
 
 /**
- * Pause and resume from Suite use the broker's existing viewer messages (Phase 4, A3): a `watch`
+ * Pause and resume from Suite use the broker's existing viewer messages (Phase 4, A3): an `act`
  * token for the person, the internal address, the message only after the broker's hello, and
  * success once the broker's state shows the change.
  */
@@ -35,12 +35,12 @@ function fakeSocket() {
 }
 
 describe('the socket address', () => {
-  it('is the internal broker address with a watch token for this person and this session', () => {
+  it('is the internal broker address with an act token for this person and this session (LB-04)', () => {
     const url = new URL(liveControlUrl(SID, 'u-1', ENV));
     expect(url.protocol).toBe('ws:');
     expect(url.host).toBe('broker.internal:4319');
     expect(url.pathname).toBe(`/sessions/${SID}/stream`);
-    expect(verifyViewerToken('test-secret', url.searchParams.get('token'), SID)).toMatchObject({ sid: SID, uid: 'u-1', role: 'watch' });
+    expect(verifyViewerToken('test-secret', url.searchParams.get('token'), SID)).toMatchObject({ sid: SID, uid: 'u-1', role: 'act' });
   });
 
   it('refuses when the live browser is not configured', () => {

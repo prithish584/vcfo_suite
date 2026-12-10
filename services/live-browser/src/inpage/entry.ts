@@ -6,6 +6,12 @@
  * value one character at a time so the person watching can follow it. `typeInto` runs the guards
  * on the control first, writes only partial values without firing events, and is always followed
  * by the agent's real, guarded fill, which sets the full value and fires the form's events.
+ *
+ * LB-06: the script runs in the page's own JavaScript world, because Playwright's `evaluate` has
+ * no public way to call into an isolated world. So the API is frozen and set on `window` as a
+ * read-only, non-configurable property before any page script runs (it is an init script): a page
+ * script cannot replace it, delete it or change one of its methods. The isolated-world plan is in
+ * `docs/security/portal-agents-review-2026-12.md` (LB-06).
  */
 import { PortalAgent, type PortalRequest } from '../../../../extensions/vcfo-assist/src/portal/agent';
 import { bridgeSetValue, readBridgeModel } from '../../../../extensions/vcfo-assist/src/portal/bridge';
@@ -38,7 +44,7 @@ if (!w.__vcfoLive) {
 
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-  w.__vcfoLive = {
+  const api: LiveApi = {
     handle: (req) => agent.handle(req),
     readBridge: () => readBridgeModel(),
     bridgeSet: (som, value) => bridgeSetValue(som, value, SECRET_FIELD_PATTERN.source),
@@ -68,4 +74,5 @@ if (!w.__vcfoLive) {
     },
     pageChanged: () => changes,
   };
+  Object.defineProperty(window, '__vcfoLive', { value: Object.freeze(api), writable: false, configurable: false, enumerable: false });
 }

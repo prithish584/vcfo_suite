@@ -33,6 +33,29 @@ and the profile deletion at the end of a session. There are no CRITICAL findings
 
 Needs check: whether `audit_events` is append-only, and whether any other path runs the reaper in production.
 
+## Status of the findings (10 Dec 2026)
+
+LB-01 to LB-03 were fixed in PR #114. LB-04 to LB-13 are fixed on branch `fix/portal-agents-medium`.
+No database migration was needed. Deploy Suite and the broker together: the signature format
+changed (LB-11), so an old broker and a new Suite refuse each other's requests.
+
+| ID | Status | What changed |
+|---|---|---|
+| LB-01 | Fixed (#114) | See PR #114. |
+| LB-02 | Fixed (#114) | See PR #114. |
+| LB-03 | Fixed (#114) | See PR #114. |
+| LB-04 | Fixed | The broker drops pause, resume, Fill page, Fill again, Try again and Skip from a watch viewer. Each control from the act viewer is reported to Suite with the user id. Suite's own pause and resume (the chat) open an act socket, after the same owner check as the act token. The watch rail no longer shows these buttons; it points to the portal tab. |
+| LB-05 | Fixed | "Before I fill" reads the approval table from `GET /api/live-browser/approval`: each recipe field key with the SHA-256 of the value the engine would type. "Fill now" sends it as `approved`, which is now required. The chat card carries the table from its own read. The broker computes the table again from the profile it fills with and keeps only the fields whose hashes match. An empty list approves nothing, so every page then waits at the confirm table. |
+| LB-06 | Fixed (partly) | `window.__vcfoLive` is frozen and set as a read-only, non-configurable property by the init script, before any page script runs. A page script cannot replace, delete or change it. Deferred: running the agent in an isolated world. Playwright's `evaluate` has no public isolated-world API; it needs CDP `Page.createIsolatedWorld` and `Runtime.evaluate` with a context id per frame and navigation. A page script can still patch DOM prototypes that the guards read. |
+| LB-07 | Fixed (partly) | The broker task's security group allows egress on TCP 443 only (`infra/live-browser.tf`; not applied, terraform was not run). Deferred: limiting egress to the pack hosts needs a forward proxy or AWS Network Firewall with a domain list. Deferred: the Chromium sandbox needs user namespaces, which Fargate does not give. The plan is ECS on EC2 with a seccomp profile that allows them (or gVisor), then `LIVE_BROWSER_CHROMIUM_SANDBOX=1`. |
+| LB-08 | Fixed | Each session uses an in-memory (incognito) browser context, so portal cookies never reach a profile folder. The broker removes any leftover `vcfo-live-*` folder when it starts. |
+| LB-09 | Fixed | Start computes the card's own level and refuses (403 `not_ready`) unless it is `ready` or `practice`. |
+| LB-10 | Fixed | One session per login compares a normalised key: NFKC, lower case, letters, digits, marks and `@` only (`src/lib/live-browser/login-label.ts`). The label is saved as NFKC and trimmed. |
+| LB-11 | Fixed | Each signed body carries a random nonce inside the MAC (`t=…,n=…,v1=…`). The broker and Suite's callback route keep the nonces seen in the last five minutes and refuse a second use. Limit: each Suite instance keeps its own set, so a replay to another App Runner instance within five minutes is not caught. |
+| LB-12 | Fixed | The broker accepts a viewer token once for each use: the stream, the PDF download and the signed PDF upload. The viewer already asks for a fresh token on each connect. |
+| LB-13 | Fixed | Suite writes `live_browser.viewer_join` and `live_browser.control` audit rows as the person named, with their user id and role or control. A failed live audit write is logged as an error starting with `[live-browser] LIVE_AUDIT_FAILED`, for a CloudWatch metric filter and alarm. The alarm itself is not in Terraform yet. |
+| LB-14 | Skipped | Extension only; the Chrome extension is being retired. |
+
 ## Controls verified
 
 - The callback HMAC covers the exact raw body, uses `timingSafeEqual` and a 300-second window (`contract.ts:45-72`).

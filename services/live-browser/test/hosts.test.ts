@@ -118,13 +118,14 @@ async function openSession(start: Partial<SessionStartBody> = {}) {
     catalog: { liveAllowed: false, agents: [] },
     signedRecipe: { ok: true, ...signed },
     profile: { ok: true, schemaVersion: 1, companyName: 'Orbit', profile: PROFILE, missing: [], notes: [] },
+    approved: [],
     limits: { idleMinutes: 15, maxMinutes: 90 },
     ...start,
   } as SessionStartBody;
   const cfg = { node: 'test', egressIp: null, suiteUrl: 'http://suite.test', secret: 's'.repeat(40), typeMsPerChar: 0, fieldMaxMs: 0 } as unknown as BrokerConfig;
   const session = new LiveSession(body, { cfg, script: '', onClosed: () => undefined, callback: async (op) => void events.push(op) });
   const context = new FakeContext();
-  await session.open({ context, dir: path.join(here, 'no-such-dir') } as unknown as LaunchedBrowser);
+  await session.open({ context, close: async () => undefined } as unknown as LaunchedBrowser);
   await tick();
   const current = () => (session as unknown as { page: FakePage | null }).page;
   return { session, context, events, current, main: context.list[0]! };

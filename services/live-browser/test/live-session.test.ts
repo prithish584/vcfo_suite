@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { SIGNATURE_HEADER, signBody, signViewerToken, verifyBody, type CallbackOp, type SessionStartBody, type StreamServerMessage } from '../../../src/lib/live-browser/contract';
+import { approvedFieldsFor } from '../../../src/lib/live-browser/approval-table';
 import { agentScript } from '../src/agent-script';
 import { Broker } from '../src/broker';
 import { readConfig } from '../src/config';
@@ -61,8 +62,8 @@ async function fakeSuite(): Promise<FakeSuite> {
   return state;
 }
 
-function viewer(base: string, role: 'watch' | 'act', origin: string) {
-  const token = signViewerToken(SECRET, { sid: SID, uid: role === 'act' ? 'lead-1' : 'manager-1', role });
+function viewer(base: string, role: 'watch' | 'act', origin: string, given?: string) {
+  const token = given ?? signViewerToken(SECRET, { sid: SID, uid: role === 'act' ? 'lead-1' : 'manager-1', role });
   const ws = new WebSocket(`${base.replace('http', 'ws')}/sessions/${SID}/stream?token=${token}`, { headers: { origin } });
   const messages: StreamServerMessage[] = [];
   ws.on('message', (d: Buffer | string) => messages.push(JSON.parse(d.toString()) as StreamServerMessage));
@@ -78,7 +79,7 @@ function viewer(base: string, role: 'watch' | 'act', origin: string) {
   const type = (s: string) => {
     for (const c of s) key(c, `Key${c.toUpperCase()}`, c.toUpperCase().charCodeAt(0), c);
   };
-  return { ws, messages, opened, send, key, type, tab: () => key('Tab', 'Tab', 9) };
+  return { ws, token, messages, opened, send, key, type, tab: () => key('Tab', 'Tab', 9) };
 }
 
 async function until<T>(what: string, fn: () => T | Promise<T>, ms = 30_000): Promise<NonNullable<T>> {
@@ -138,6 +139,17 @@ describe('live browser session on the mock portal', () => {
     expect(code).toMatch(/401/);
   });
 
+  it('refuses a replayed signed request (LB-11) and a start without an approval list (LB-05)', async () => {
+    const raw = JSON.stringify({ sessionId: SID });
+    const header = signBody(SECRET, raw);
+    const once = await fetch(`${base}/sessions/${SID}/status`, { method: 'POST', headers: { [SIGNATURE_HEADER]: header }, body: raw });
+    expect(once.status).toBe(404);
+    const again = await fetch(`${base}/sessions/${SID}/status`, { method: 'POST', headers: { [SIGNATURE_HEADER]: header }, body: raw });
+    expect(again.status).toBe(401);
+    const noApproval = await post('/sessions', { sessionId: SID, startUrl: `http://127.0.0.1:${MOCK_PORT}/spice-a.html`, signedRecipe: signed, userId: 'lead-1' });
+    expect(noApproval).toMatchObject({ status: 400, json: { error: 'invalid_session' } });
+  });
+
   it('fills Part A while the person logs in, submits and pays', async () => {
     const start: SessionStartBody = {
       sessionId: SID,
@@ -153,6 +165,7 @@ describe('live browser session on the mock portal', () => {
       catalog: { ok: true, agents: [], liveEnabled: false, liveHosts: [], extensionDisabled: false, minExtensionVersion: null, firmContacts: { emails: [], phones: [] } },
       signedRecipe: signed,
       profile: { ok: true, schemaVersion: 1, companyName: 'Orbit Labs', profile: PROFILE, missing: [], notes: [] },
+      approved: approvedFieldsFor(signed.recipe, PROFILE),
       limits: { idleMinutes: 15, maxMinutes: 90 },
     };
     const started = await post('/sessions', start);
@@ -168,8 +181,15 @@ describe('live browser session on the mock portal', () => {
     await until('the login gate', () => events().some((e) => e.gate === 'LOGIN'));
     watch.tab();
     watch.type('intruder');
+    // LB-04: a watch viewer cannot pause the fill either.
+    watch.send({ t: 'pause' });
     await new Promise((r) => setTimeout(r, 600));
     expect((await mockState()).login.every((v) => v === '')).toBe(true);
+    const watchState = watch.messages.filter((m) => m.t === 'state').at(-1);
+    expect(watchState && watchState.t === 'state' && watchState.state.paused).toBe(false);
+    // LB-12: the same token cannot open a second stream.
+    const reused = viewer(base, 'watch', suite.url, watch.token);
+    await expect(reused.opened).rejects.toThrow(/401/);
 
     // The person logs in through the act view (Tab through user id, password, captcha, OTP, Login).
     const act = viewer(base, 'act', suite.url);
@@ -226,6 +246,12 @@ describe('live browser session on the mock portal', () => {
     // The end event is reported before the browser has closed; the pool slot frees right after.
     await until('the session leaves the pool', () => broker.sessions.size === 0);
     expect(suite.badSignatures).toBe(0);
+    // LB-13: both viewers and the broker's own "Fill page" from the approval reached Suite with user ids.
+    expect(events().filter((e) => e.viewer).map((e) => [e.viewer!.userId, e.viewer!.role])).toEqual([
+      ['manager-1', 'watch'],
+      ['lead-1', 'act'],
+    ]);
+    expect(events().some((e) => e.control?.action === 'confirm' && e.control.userId === 'lead-1' && e.control.auto)).toBe(true);
     const createdRun = suite.ops.find((o) => o.op === 'createRun');
     expect(createdRun && createdRun.op === 'createRun' && createdRun.body).toMatchObject({ subAgent: 'spice-a', portalHost: '127.0.0.1', mcaLoginLabel: 'lead.mca@firm.test' });
     // No callback carried a profile value (the rail's confirm table stays on the socket).

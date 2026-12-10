@@ -155,7 +155,25 @@ describe('agents.start', () => {
     controls.start.mockResolvedValue({ ok: true, control: 'start', run: run({ kind: 'session' }), note: 'The portal is opening.' });
     const out = await start.execute(actx(), { engagementId: 'eng-k', taskId: 'spice-a', portalLoginLabel: 'kestrel-mca' });
     expect(out.ok).toBe(true);
-    expect(controls.start).toHaveBeenCalledWith(lead, { kind: 'session', engagementId: 'eng-k', taskId: 'spice-a', portalLoginLabel: 'kestrel-mca', typeOnPortal: ['company.portalOnly'] });
+    // Run without a card (no approval in the input): nothing is approved, every page waits for a confirm (LB-05).
+    expect(controls.start).toHaveBeenCalledWith(lead, { kind: 'session', engagementId: 'eng-k', taskId: 'spice-a', portalLoginLabel: 'kestrel-mca', approved: [], typeOnPortal: ['company.portalOnly'] });
+  });
+
+  it('puts the G13 approval table on the card and starts with it (LB-05)', async () => {
+    const values = { company: { proposedNames: ['Kestrel Foods Private Limited'], type: 'New Company (Others)', class: 'Private' } };
+    profile.mockResolvedValue({ ok: true, inputs: {}, result: { profile: values, missing: [] } });
+    const start = byName('agents.start');
+    const draft = await start.preview(actx(), { engagementId: 'eng-k', taskId: 'spice-a', portalLoginLabel: 'kestrel-mca' });
+    const target = draft!.rows[0]!.target as { approved: Array<{ key: string; valueSha256: string }> };
+    const { createHash } = await import('node:crypto');
+    expect(target.approved).toContainEqual({ key: 'company.class', valueSha256: createHash('sha256').update('Private').digest('hex') });
+    // A hash the model makes up in its own input is replaced by the card's own table.
+    const forged = await start.preview(actx(), { engagementId: 'eng-k', taskId: 'spice-a', portalLoginLabel: 'kestrel-mca', approved: [{ key: 'company.class', valueSha256: 'f'.repeat(64) }] });
+    expect((forged!.rows[0]!.target as typeof target).approved).toEqual(target.approved);
+
+    controls.start.mockResolvedValue({ ok: true, control: 'start', run: run({ kind: 'session' }), note: 'The portal is opening.' });
+    await start.execute(actx(), start.input.parse(target));
+    expect(controls.start).toHaveBeenCalledWith(lead, expect.objectContaining({ kind: 'session', approved: target.approved }));
   });
 
   it('a task with no recipe starts the chat’s agent run with that task as its specialist', async () => {

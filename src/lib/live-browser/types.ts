@@ -82,6 +82,8 @@ export const LIVE_START_ERROR: Record<string, string> = {
   browser_not_configured: 'The live browser is not set up on this deployment.',
   route_closed: 'The live browser is not switched on for you yet (Settings > Agents).',
   no_recipe: 'This task cannot fill a portal yet.',
+  not_ready: 'This agent is not ready to fill a portal yet.',
+  login_required: 'Say which portal login you are using.',
   no_start_page: 'This task has no portal page to open.',
   live_portals_disabled: 'Live portal use waits for the CS opinion.',
   login_in_use: 'That portal login already has an open live session. Finish it first.',

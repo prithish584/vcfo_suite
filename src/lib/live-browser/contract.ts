@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 /**
  * THE SUITE ↔ LIVE BROWSER CONTRACT (docs/specs/live-portal-browser/PLAN.md, DECISIONS.md B1 to B4).
@@ -10,12 +10,17 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
  * Two kinds of signature, both HMAC-SHA256 with `LIVE_BROWSER_SHARED_SECRET`:
  *
  *  1. Request bodies between Suite and the broker (session start, stop, warm, every callback).
- *     The header `x-live-browser-signature: t=<unix seconds>,v1=<hex>` covers `${t}.${body}`.
- *     A signature older than five minutes, or from the future by more than that, is refused.
+ *     The header `x-live-browser-signature: t=<unix seconds>,n=<nonce>,v1=<hex>` covers
+ *     `${t}.${n}.${body}`. A signature older than five minutes, or from the future by more than
+ *     that, is refused. The nonce is random for each request; the receiver keeps the nonces it
+ *     has seen for the same five minutes and refuses a second use, so a captured request cannot
+ *     be replayed (LB-11).
  *  2. Viewer tokens, which Suite gives the browser of a staff member and the broker checks when
  *     the stream's WebSocket opens. A token is bound to one session and one user and lives for
- *     two minutes (it only has to open the socket). `watch` receives frames only and any input it
- *     sends is dropped by the broker; `act` may also send mouse, wheel, keyboard and text input.
+ *     two minutes (it only has to open the socket). The broker accepts each token once for each
+ *     use (the stream, the PDF, the signed PDF), so a token copied from a log cannot open a second
+ *     stream (LB-12). `watch` receives frames only and anything it sends is dropped by the broker;
+ *     `act` may also send input and the controls (pause, resume, fill page) (LB-04).
  *
  * Nothing in this contract ever carries a portal password, a captcha, an OTP, a cookie or a
  * screenshot (SAFETY.md G1 to G3, G8; proposed G19, G22). Keystrokes from the act view go only to
@@ -50,25 +55,67 @@ function sameBytes(a: Buffer, b: Buffer): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** The signature header for one request body. */
-export function signBody(secret: string, body: string, nowSeconds = Math.floor(Date.now() / 1000)): string {
-  if (!secret) throw new Error('LIVE_BROWSER_SHARED_SECRET is not set');
-  return `t=${nowSeconds},v1=${mac(secret, `${nowSeconds}.${body}`).toString('hex')}`;
+/** Random nonce for one signed request: 16 bytes as hex. */
+const NONCE = /^[0-9a-f]{32}$/;
+
+/**
+ * A short memory of values that may be used once, each until its own expiry (unix seconds).
+ * The broker keeps one for request nonces and one for viewer tokens; Suite keeps one for nonces.
+ * It is bounded: when it is full of unexpired entries it refuses new ones (fail closed).
+ */
+export class OnceSet {
+  private readonly seen = new Map<string, number>();
+
+  constructor(private readonly max = 50_000) {}
+
+  /** True when `value` was already claimed and has not expired. */
+  has(value: string, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
+    const until = this.seen.get(value);
+    return until !== undefined && until >= nowSeconds;
+  }
+
+  /** Claims `value` until `expiresAt`. False when it was claimed before or the set is full. */
+  claim(value: string, expiresAt: number, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
+    if (this.has(value, nowSeconds)) return false;
+    if (this.seen.size >= this.max) this.prune(nowSeconds);
+    if (this.seen.size >= this.max) return false;
+    this.seen.set(value, expiresAt);
+    return true;
+  }
+
+  get size(): number {
+    return this.seen.size;
+  }
+
+  private prune(nowSeconds: number): void {
+    for (const [value, until] of this.seen) if (until < nowSeconds) this.seen.delete(value);
+  }
 }
 
-/** True when `header` signs exactly `body` with `secret` and is fresh. */
-export function verifyBody(secret: string, header: string | null | undefined, body: string, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
+/** The signature header for one request body, with a fresh nonce. */
+export function signBody(secret: string, body: string, nowSeconds = Math.floor(Date.now() / 1000), nonce = randomBytes(16).toString('hex')): string {
+  if (!secret) throw new Error('LIVE_BROWSER_SHARED_SECRET is not set');
+  return `t=${nowSeconds},n=${nonce},v1=${mac(secret, `${nowSeconds}.${nonce}.${body}`).toString('hex')}`;
+}
+
+/**
+ * True when `header` signs exactly `body` with `secret`, is fresh and has a nonce. With `seen`,
+ * the nonce is claimed after the signature checks out, and a nonce seen before is refused (LB-11).
+ */
+export function verifyBody(secret: string, header: string | null | undefined, body: string, nowSeconds = Math.floor(Date.now() / 1000), seen?: OnceSet): boolean {
   if (!secret || !header) return false;
   const parts = Object.fromEntries(
     header.split(',').map((p) => {
       const i = p.indexOf('=');
       return [p.slice(0, i).trim(), p.slice(i + 1).trim()];
     }),
-  ) as { t?: string; v1?: string };
+  ) as { t?: string; n?: string; v1?: string };
   const t = Number(parts.t);
-  if (!Number.isInteger(t) || !parts.v1 || !/^[0-9a-f]{64}$/.test(parts.v1)) return false;
+  if (!Number.isInteger(t) || !parts.v1 || !/^[0-9a-f]{64}$/.test(parts.v1) || !parts.n || !NONCE.test(parts.n)) return false;
   if (Math.abs(nowSeconds - t) > MAX_SKEW_SECONDS) return false;
-  return sameBytes(Buffer.from(parts.v1, 'hex'), mac(secret, `${t}.${body}`));
+  if (!sameBytes(Buffer.from(parts.v1, 'hex'), mac(secret, `${t}.${parts.n}.${body}`))) return false;
+  // The nonce is kept until the signature could no longer pass the time check.
+  return seen ? seen.claim(parts.n, t + MAX_SKEW_SECONDS, nowSeconds) : true;
 }
 
 /** A viewer token for one session and one user. */
@@ -77,6 +124,11 @@ export function signViewerToken(secret: string, claims: Omit<ViewerClaims, 'v' |
   const full: ViewerClaims = { v: 1, sid: claims.sid, uid: claims.uid, role: claims.role, exp: claims.exp ?? nowSeconds + TOKEN_TTL_SECONDS };
   const payload = b64url(Buffer.from(JSON.stringify(full)));
   return `${payload}.${b64url(mac(secret, `viewer.${payload}`))}`;
+}
+
+/** The token's own id for the single-use check (LB-12): its signature part. */
+export function viewerTokenId(token: string): string {
+  return token.split('.')[1] ?? '';
 }
 
 /** The token's claims when it is genuine, unexpired and for `sessionId`; otherwise null. */
@@ -155,10 +207,12 @@ export interface SessionStartBody {
   /** `{ schemaVersion, companyName, profile, missing, notes }`, as the assist-profile route answers it. */
   profile: unknown;
   /**
-   * G13: the fields the user approved with "Fill now". Undefined means every field Suite holds a
-   * value for, as "Before I fill" showed them; the broker computes the hashes from the same profile.
+   * G13 (LB-05): what the person approved with "Fill now": each recipe field key with the SHA-256
+   * of the value shown at that moment. The broker computes the same table from the profile it
+   * fills with, and a field fills without a further click only when both hashes match. An empty
+   * list approves nothing: every page then waits at the confirm table.
    */
-  approvedKeys?: string[];
+  approved: ApprovedField[];
   /** Fields the user will type on the portal: the agent leaves them and marks them (G16). */
   typeOnPortal?: string[];
   limits: SessionLimits;
@@ -181,6 +235,17 @@ export type LiveSessionEndReason = 'done' | 'cancelled' | 'idle' | 'max_time' | 
 /** The human gate the agent waits at. The first seven are recipe gates; the rest are the engine's own waits. */
 export type LiveGate = 'LOGIN' | 'CAPTCHA' | 'OTP' | 'DSC' | 'SUBMIT' | 'PAY' | 'EVC' | 'CONFIRM' | 'CERTIFIER' | 'TEACH' | 'STEP' | 'PAGE' | 'CHECK';
 
+/** A control a viewer used (LB-04, LB-13). Only the act viewer's controls are accepted. */
+export type LiveControlAction = 'pause' | 'resume' | 'confirm' | 'retry' | 'refill' | 'skip_teach';
+
+export interface LiveControlUse {
+  action: LiveControlAction;
+  /** The Suite user who used it (from the viewer token). */
+  userId: string;
+  /** True for the broker's own "Fill page" when the page matched the "Fill now" approval (G13). */
+  auto?: boolean;
+}
+
 /** What a viewer of the session is, as the broker saw them (G23). Never a keystroke. */
 export interface ViewerSeen {
   userId: string;
@@ -199,7 +264,10 @@ export interface SessionEvent {
   runState?: string;
   node?: string;
   egressIp?: string | null;
+  /** A viewer opened the stream (LB-13: audited with its user id). */
   viewer?: ViewerSeen;
+  /** A control was used, and by whom (LB-04, LB-13). */
+  control?: LiveControlUse;
   /** Set once, when the session ends. */
   ended?: LiveSessionEndReason;
   error?: string | null;
@@ -265,7 +333,7 @@ export interface LiveViewState {
   signers?: Array<{ ref: string; label: string }>;
 }
 
-/** Viewer → broker. Input is honoured for `act` only; `watch` may pause, resume and confirm. */
+/** Viewer → broker. Input and controls are honoured for `act` only; a `watch` viewer only watches (LB-04). */
 export type StreamClientMessage =
   | { t: 'mouse'; type: 'mousePressed' | 'mouseReleased' | 'mouseMoved'; x: number; y: number; button?: 'left' | 'middle' | 'right' | 'none'; clickCount?: number; modifiers?: number }
   | { t: 'wheel'; x: number; y: number; dx: number; dy: number }

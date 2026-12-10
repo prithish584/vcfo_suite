@@ -39,7 +39,13 @@ export interface BrokerConfig {
   mockPort: number | null;
   mockDir: string;
   headful: boolean;
-  /** Chromium's own sandbox. Off by default, as in Playwright; it needs user namespaces, which Fargate does not give. */
+  /**
+   * Chromium's own sandbox. Off by default, as in Playwright; it needs user namespaces, which
+   * Fargate does not give. LB-07 plan: move the broker to a runtime that allows it (ECS on EC2
+   * with a seccomp profile that permits user namespaces, or gVisor), then set
+   * LIVE_BROWSER_CHROMIUM_SANDBOX=1. Until then the task's egress is HTTPS only
+   * (`infra/live-browser.tf`) and each session is its own Chromium process.
+   */
   chromiumSandbox: boolean;
   /** A Chromium binary other than the one Playwright downloaded (a machine with its own build). */
   chromiumPath: string | null;

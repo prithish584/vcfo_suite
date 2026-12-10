@@ -318,11 +318,15 @@ resource "aws_security_group" "live_browser_task" {
     security_groups = [aws_security_group.live_browser_alb[0].id]
   }
 
+  # LB-07: HTTPS only. The portals, Suite's callback, ECR, Secrets Manager and CloudWatch Logs are
+  # all on 443. DNS goes to the VPC resolver, which security groups do not filter. A security group
+  # cannot name hosts, so "pack hosts only" needs a forward proxy or AWS Network Firewall with a
+  # domain list; that is the next step (docs/security/portal-agents-review-2026-12.md, LB-07).
   egress {
-    description = "Portals and Suite through the NAT"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
+    description = "HTTPS to the portals and Suite through the NAT"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
   }
 }

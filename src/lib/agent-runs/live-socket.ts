@@ -6,12 +6,14 @@ import { signViewerToken, type StreamClientMessage, type StreamServerMessage } f
 /**
  * PAUSE AND RESUME A LIVE SESSION FROM SUITE (Phase 4, A3). The broker takes pause and resume only
  * as viewer messages on the session's WebSocket (`services/live-browser/src/session.ts`, `onMessage`),
- * and a `watch` viewer may send them. So Suite opens a short `watch` socket on the broker's internal
- * address with a token signed for the person who pressed the control, sends the one message, waits
- * for the state that shows it took effect, and closes. The broker is not changed.
+ * and only from the `act` viewer (LB-04). The caller has already checked that the person may act
+ * on the session (`assertSessionOwner`: the starter, or an admin or manager in scope, the same rule
+ * as the act token route). So Suite opens a short `act` socket on the broker's internal address
+ * with a token signed for that person, sends the one message, waits for the state that shows it
+ * took effect, and closes. It never sends input.
  *
- * The broker records the person as a viewer of the session (G23 evidence), as it does for any
- * watcher. Resume does not make an unattended run type on its own: with no viewer left the broker
+ * The broker records the person as a viewer of the session (G23 evidence) and the control as used
+ * by them (LB-13). Resume does not make an unattended run type on its own: with no viewer left the broker
  * holds the fill again (G12, proposed G20), so a person must watch the session for it to carry on.
  */
 
@@ -35,11 +37,11 @@ export interface SendResult {
   confirmed: boolean;
 }
 
-/** The socket address for one session, as the person's `watch` viewer. */
+/** The socket address for one session, as the person's `act` viewer. Only after `assertSessionOwner`. */
 export function liveControlUrl(sessionId: string, userId: string, env: Record<string, string | undefined> = process.env): string {
   const { url, secret } = liveBrowserEnv(env);
   if (!url || !secret) throw new BrokerUnavailable('live browser not configured');
-  const token = signViewerToken(secret, { sid: sessionId, uid: userId, role: 'watch' });
+  const token = signViewerToken(secret, { sid: sessionId, uid: userId, role: 'act' });
   return `${url.replace(/^http/, 'ws')}/sessions/${sessionId}/stream?token=${encodeURIComponent(token)}`;
 }
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { ApprovedField } from '@/lib/live-browser/contract';
 import type { LiveSessionView, ViewerAccess } from '@/lib/live-browser/types';
 
 /**
@@ -43,9 +44,30 @@ export interface StartLiveSessionBody {
   engagementId: string;
   taskId: string;
   portalLoginLabel: string;
-  approvedKeys?: string[];
+  /** G13 (LB-05): the approval table "Before I fill" showed; an empty list approves nothing. */
+  approved: ApprovedField[];
   typeOnPortal?: string[];
   mode?: 'live' | 'mock';
+}
+
+/** How often the approval table is read again while "Before I fill" is open (as the profile is). */
+const APPROVAL_REFRESH_MS = 20_000;
+
+/**
+ * The G13 approval table for "Before I fill" (LB-05): field keys with the SHA-256 of each value the
+ * agent would type. "Fill now" sends it with the start. It refreshes with the profile on screen.
+ */
+export function useLiveApproval(engagementId: string | null | undefined, taskId: string | null | undefined) {
+  return useQuery({
+    queryKey: ['live-browser-approval', engagementId, taskId],
+    enabled: Boolean(engagementId && taskId),
+    queryFn: async () =>
+      readJson<{ approved: ApprovedField[] }>(
+        await fetch(`/api/live-browser/approval?engagementId=${encodeURIComponent(engagementId!)}&taskId=${encodeURIComponent(taskId!)}`, { cache: 'no-store' }),
+      ),
+    refetchInterval: APPROVAL_REFRESH_MS,
+    refetchOnWindowFocus: true,
+  });
 }
 
 export function useStartLiveSession() {

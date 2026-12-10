@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { useCardAgentInfo } from '@/hooks/use-card-agent';
 import { beforeFillSummary } from '@/lib/card-agents/before-fill';
 import type { CardAgentInfo } from '@/lib/card-agents/card-agents';
+import type { ApprovedField } from '@/lib/live-browser/contract';
 import { cn } from '@/lib/utils';
 import { ApiFileBody } from './bodies/ApiFileBody';
 import { BrowserFillBody } from './bodies/BrowserFillBody';
@@ -32,7 +33,7 @@ const GATE_WORD: Record<CardAgentInfo['gates'][number], string> = {
 const iconButton =
   'inline-flex h-8 w-8 flex-none items-center justify-center rounded-md text-ink-muted hover:bg-ink/[.06] hover:text-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-focus-ring/25';
 
-type View = { kind: 'intro' } | { kind: 'before' } | { kind: 'fill'; typeOnPortal: string[] };
+type View = { kind: 'intro' } | { kind: 'before' } | { kind: 'fill'; typeOnPortal: string[]; approved: ApprovedField[] };
 
 /**
  * The card agent panel (MASTER-PLAN screens 3 and 4): the robot, the agent, the client and the
@@ -87,7 +88,7 @@ function PanelBody({
           companyName={companyName}
           sections={sections[task.taskId]}
           onLater={onClose}
-          onFillNow={(typeOnPortal) => setView({ kind: 'fill', typeOnPortal })}
+          onFillNow={(typeOnPortal, approved) => setView({ kind: 'fill', typeOnPortal, approved })}
         />
       );
     }
@@ -102,12 +103,13 @@ function PanelBody({
             task={task}
             onClose={onClose}
             typeOnPortal={view.typeOnPortal}
+            approved={view.approved}
             companyName={companyName}
           />
         </div>
       );
     }
-    return <Intro card={card} agents={agents} task={task} sections={sections[task.taskId]} onPick={setTaskId} onStart={() => setView(task.dataSource ? { kind: 'before' } : { kind: 'fill', typeOnPortal: [] })} companyName={companyName} onClose={onClose} />;
+    return <Intro card={card} agents={agents} task={task} sections={sections[task.taskId]} onPick={setTaskId} onStart={() => setView(task.dataSource ? { kind: 'before' } : { kind: 'fill', typeOnPortal: [], approved: [] })} companyName={companyName} onClose={onClose} />;
   })();
 
   return (

@@ -8,6 +8,7 @@ import { isAdminOrManager, isValidDbRole } from '@/lib/auth';
 import { assertEngagementAccess } from '@/db/repositories/engagements';
 import { LIVE_SESSION_OPEN, type LiveSessionEndReason, type LiveSessionStatus, type SessionEvent } from '@/lib/live-browser/contract';
 import type { LiveSessionView } from '@/lib/live-browser/types';
+import { loginLabelKey } from '@/lib/live-browser/login-label';
 
 /**
  * LIVE BROWSER SESSIONS REPOSITORY — `live_browser_sessions` (docs/specs/live-portal-browser/PLAN.md).
@@ -186,20 +187,23 @@ export async function systemGetLiveSession(id: string): Promise<LiveSessionRow |
   return row ?? null;
 }
 
-/** G21: an open session that uses this portal login label, other than `exceptId`. */
+/** Open sessions are few (the broker pool is small); this bounds the G21 read all the same. */
+const OPEN_LOGIN_SCAN = 500;
+
+/**
+ * G21: an open session that uses this portal login, other than `exceptId`. Labels are compared on
+ * their normalised key (LB-10, `login-label.ts`), so "Kestrel-MCA" and "kestrel mca" are one login.
+ * The comparison runs here in code, not in SQL, so it is exactly the same rule as the tests check.
+ */
 export async function systemOpenSessionForLogin(label: string, exceptId?: string): Promise<LiveSessionRow | null> {
-  const [row] = await db
+  const key = loginLabelKey(label);
+  const rows = await db
     .select()
     .from(liveBrowserSessions)
-    .where(
-      and(
-        sql`lower(${liveBrowserSessions.portalLoginLabel}) = lower(${label})`,
-        inArray(liveBrowserSessions.status, OPEN),
-        exceptId ? ne(liveBrowserSessions.id, exceptId) : undefined,
-      ),
-    )
-    .limit(1);
-  return row ?? null;
+    .where(and(inArray(liveBrowserSessions.status, OPEN), exceptId ? ne(liveBrowserSessions.id, exceptId) : undefined))
+    .orderBy(desc(liveBrowserSessions.createdAt))
+    .limit(OPEN_LOGIN_SCAN);
+  return rows.find((row) => loginLabelKey(row.portalLoginLabel ?? '') === key) ?? null;
 }
 
 /** Live browser minutes used since the start of this calendar month (UTC), open sessions counted up to now. */

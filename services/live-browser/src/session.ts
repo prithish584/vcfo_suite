@@ -1,25 +1,23 @@
 /**
- * ONE LIVE SESSION: one Chromium process with a fresh temporary profile, one portal page, the
+ * ONE LIVE SESSION: one Chromium process with a fresh in-memory (incognito) context, one portal page, the
  * VCFO Assist engine driving it, and the viewers watching it over WebSockets.
  *
  *  - The screen streams with CDP `Page.startScreencast` (JPEG frames). Frames go to the viewers and
  *    nowhere else: none is written, kept or sent to Suite (proposed G22).
  *  - An `act` viewer's mouse, wheel, keyboard and text go to the page with CDP `Input.dispatch*` and
- *    `Input.insertText`. A `watch` viewer's input is dropped. Input is never logged or stored.
+ *    `Input.insertText`. A `watch` viewer's input and controls are dropped (LB-04). Input is never
+ *    logged or stored; who used a control, and who joined, is reported to Suite's audit (LB-13).
  *  - The engine starts when the first viewer opens the stream, and the fill pauses while nobody
  *    watches (proposed G20). Pause and Resume hold the fill between fields.
  *  - G13: a page whose plan matches what the user approved with "Fill now" is filled without a
  *    further click; anything else waits at the confirm table for the person (`approval.ts`).
  *  - Downloads are cancelled, except a PDF while the engine is at its DOWNLOAD or WAIT_DSC step,
  *    which is held in memory for the act viewer to fetch once.
- *  - At the end (done, cancel, idle, hard stop, kill switch) the browser is closed and its profile
- *    folder deleted (proposed G19).
+ *  - At the end (done, cancel, idle, hard stop, kill switch) the browser is closed. Its context
+ *    was in memory only, so no profile folder is left, even after a crash (proposed G19, LB-08).
  *  - G11 after the start (LB-02, `hosts.ts`): a pop-up on another host is closed, never adopted,
  *    and a main-frame navigation to another host pauses the fill until the portal is back.
  */
-import { mkdtemp, rm } from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
 import { chromium, type BrowserContext, type CDPSession, type Page } from 'playwright';
 import type { WebSocket } from 'ws';
 import { RunEngine, type UserEvent } from '../../../extensions/vcfo-assist/src/engine/runner';
@@ -28,11 +26,13 @@ import { normalizeRecipe } from '../../../extensions/vcfo-assist/src/recipes/nor
 import type { Recipe, RecipeGate, Run } from '../../../extensions/vcfo-assist/src/shared/types';
 import extensionPackage from '../../../extensions/vcfo-assist/package.json';
 import type {
+  LiveControlAction,
   LiveSessionEndReason,
   LiveSessionStatus,
   LiveViewState,
   SessionEvent,
   SessionStartBody,
+  StreamClientMessage,
   StreamServerMessage,
   ViewerClaims,
   ViewerSeen,
@@ -46,29 +46,56 @@ import { fieldViews, summarise } from './status';
 import type { BrokerConfig } from './config';
 
 export const VIEWPORT = { w: 1280, h: 800 } as const;
+
+const EVENT_ACTION: Record<string, LiveControlAction> = { CONFIRM_FILL: 'confirm', RETRY: 'retry', REFILL: 'refill', SKIP_TEACH: 'skip_teach' };
+
+/** The audited name of a viewer control, or null for anything else. */
+function controlAction(msg: StreamClientMessage): LiveControlAction | null {
+  if (msg.t === 'pause' || msg.t === 'resume') return msg.t;
+  if (msg.t === 'event') return EVENT_ACTION[msg.event] ?? null;
+  return null;
+}
 /** How long a blank pop-up may take to load its first page before it is judged (LB-02). */
 const POPUP_LOAD_MS = 10_000;
 
 export interface LaunchedBrowser {
   context: BrowserContext;
-  dir: string;
+  /** Closes the context and its Chromium process. Nothing of the session is left on disk. */
+  close(): Promise<void>;
 }
 
-/** A fresh Chromium with an empty temporary profile. */
+/**
+ * A fresh Chromium with one in-memory (incognito) context (LB-08). Cookies, storage and cache of
+ * the portal stay in memory, so a crash leaves no portal cookie on disk; `close` ends both.
+ */
 export async function launchBrowser(cfg: Pick<BrokerConfig, 'headful' | 'chromiumSandbox' | 'chromiumPath'>): Promise<LaunchedBrowser> {
-  const dir = await mkdtemp(path.join(os.tmpdir(), 'vcfo-live-'));
-  const context = await chromium.launchPersistentContext(dir, {
+  const browser = await chromium.launch({
     headless: !cfg.headful,
     chromiumSandbox: cfg.chromiumSandbox,
     ...(cfg.chromiumPath ? { executablePath: cfg.chromiumPath } : {}),
-    viewport: { width: VIEWPORT.w, height: VIEWPORT.h },
-    deviceScaleFactor: 1,
-    acceptDownloads: true,
-    locale: 'en-IN',
-    timezoneId: 'Asia/Kolkata',
     args: ['--no-first-run', '--no-default-browser-check', '--disable-dev-shm-usage', '--disable-features=Translate,MediaRouter', '--password-store=basic'],
   });
-  return { context, dir };
+  try {
+    const context = await browser.newContext({
+      viewport: { width: VIEWPORT.w, height: VIEWPORT.h },
+      deviceScaleFactor: 1,
+      acceptDownloads: true,
+      locale: 'en-IN',
+      timezoneId: 'Asia/Kolkata',
+    });
+    // The context and the browser go together: closing one closes the other.
+    context.on('close', () => void browser.close().catch(() => undefined));
+    return {
+      context,
+      close: async () => {
+        await context.close().catch(() => undefined);
+        await browser.close().catch(() => undefined);
+      },
+    };
+  } catch (err) {
+    await browser.close().catch(() => undefined);
+    throw err;
+  }
 }
 
 interface Viewer {
@@ -132,7 +159,7 @@ export class LiveSession {
     const body = (start.profile ?? {}) as { profile?: Record<string, unknown> };
     const raw = body.profile ?? {};
     this.profile = withoutTypeOnPortal(raw, this.recipe, start.typeOnPortal);
-    this.approval = buildApproval(signed?.recipe, this.profile, start.approvedKeys);
+    this.approval = buildApproval(signed?.recipe, this.profile, start.approved);
     this.hosts = sessionHosts(start);
   }
 
@@ -312,6 +339,8 @@ export class LiveSession {
     const outside = unapproved(planned, this.approval);
     if (outside) return;
     this.confirmedPlan = plan;
+    // Recorded as the starter's "Fill now" approval, applied by the broker (LB-13).
+    this.report({ control: { action: 'confirm', userId: this.start.userId, auto: true } }, true);
     setTimeout(() => void this.engine?.send({ type: 'CONFIRM_FILL' }), 0);
   }
 
@@ -356,14 +385,18 @@ export class LiveSession {
   private onMessage(viewer: Viewer, raw: string): void {
     const msg = parseClientMessage(raw, VIEWPORT);
     if (!msg || this.ended) return;
+    // LB-04: only the act viewer drives the session. A watch viewer's input and controls (pause,
+    // resume, Fill page, Fill again, Skip) are dropped without a trace.
+    if (viewer.claims.role !== 'act') return;
     this.lastActivity = this.now();
     if (isInput(msg)) {
-      // Watch viewers cannot type or click; their input is dropped without a trace.
-      if (viewer.claims.role !== 'act') return;
       const cmd = cdpCommandFor(msg);
       if (cmd && this.cdp) void this.cdp.send(cmd.method as 'Input.dispatchMouseEvent', cmd.params as never).catch(() => undefined);
       return;
     }
+    const action = controlAction(msg);
+    // LB-13: who used the control goes to Suite's audit (an id, never input).
+    if (action) this.report({ control: { action, userId: viewer.claims.uid } }, true);
     if (msg.t === 'pause') {
       this.paused = true;
       this.broadcastState();
@@ -550,7 +583,7 @@ export class LiveSession {
 
   // ---------- the end ----------
 
-  /** Ends the session: stops the engine, closes the viewers, closes the browser and deletes its profile. */
+  /** Ends the session: stops the engine, closes the viewers and closes the browser. */
   async end(reason: LiveSessionEndReason, error: string | null = null): Promise<void> {
     if (this.ended) return;
     const run = this.engine?.run;
@@ -574,10 +607,7 @@ export class LiveSession {
     const browser = this.browser;
     this.browser = null;
     this.page = null;
-    if (browser) {
-      await browser.context.close().catch(() => undefined);
-      await rm(browser.dir, { recursive: true, force: true }).catch(() => undefined);
-    }
+    if (browser) await browser.close();
     this.deps.onClosed(this.id);
   }
 }

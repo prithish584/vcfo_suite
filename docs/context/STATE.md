@@ -430,6 +430,11 @@ Specs and decisions: `docs/specs/live-portal-browser/` (`MASTER-PLAN.md`, `CARD-
   portal host (mock unless the pack is live), one session per portal login and the monthly hours
   cap. Live mode (`src/views/live-portal/`) and the act page `/app/<role>/live-portal/<id>`.
   Reaper job `live-browser-reaper`. One node only: a deploy ends open sessions.
+- **Security review fixes LB-04 to LB-13** (10 Dec 2026, branch `fix/portal-agents-medium`, not
+  merged): only the act viewer may pause, resume or fill a page; "Fill now" carries field hashes
+  (`GET /api/live-browser/approval`); in-memory browser contexts; nonces on signed bodies;
+  single-use viewer tokens; viewer and control audit rows. Deploy Suite and the broker together
+  (the signature format changed). Status per finding: `docs/security/portal-agents-review-2026-12.md`.
 - **Control room and settings.** "Agents today" on the staff homes, Agent runs (the renamed
   Assist runs page, both routes), Settings > Agents (`/app/{admin,super}/agent-settings`: kill
   switch, route switches with pilot users, packs read only, limits), Agent results

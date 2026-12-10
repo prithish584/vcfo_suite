@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { AGENT_RUN_STATUS_LABEL, isOpenAgentRunStatus, type AgentRunView } from '@/lib/agent-runs/contract';
 import type { AgentRunControls, ControlResult } from '@/lib/agent-runs/controls';
 import { getAgentRunView, listAgentRunViews } from '@/lib/agent-runs/runs';
+import { approvedListSchema } from '@/lib/live-browser/approval-schema';
 import { jsonTarget, loadEngagement, oneRow, recheckOf, STAFF_ROLES, unavailable } from '../shared';
 import { defineAction, type ActionContext, type ActionResult, type AnyAction } from '../types';
 import { beforeStart, workLabel, type BeforeStart } from './before-start';
@@ -155,6 +156,8 @@ const startInput = z.object({
   period: z.string().regex(/^\d{6}$/).optional(),
   /** G14: the portal login the person uses, a user id or label and never a password. Live sessions only. */
   portalLoginLabel: z.string().trim().min(1).max(120).optional(),
+  /** Set by the card from the Before I fill read (G13, LB-05); leave it out. Any value given here is replaced. */
+  approved: approvedListSchema.optional(),
 });
 export type AgentStartInput = z.infer<typeof startInput>;
 
@@ -206,7 +209,8 @@ const start = defineAction({
       tier: 'T2',
       engagementId: input.engagementId,
       action: 'agents.start',
-      target: jsonTarget({ ...input, ...(before?.period ? { period: before.period } : {}) }),
+      // G13 (LB-05): the card carries the approval table from its own read, never one from the input.
+      target: jsonTarget({ ...input, ...(before?.period ? { period: before.period } : {}), approved: before?.kind === 'session' ? before.approved : undefined }),
       label: before?.agentName ?? 'Agent',
       checked,
     });
@@ -223,6 +227,8 @@ const start = defineAction({
         engagementId: input.engagementId,
         taskId: before.task.id,
         portalLoginLabel: input.portalLoginLabel!,
+        // Without a card (no approval), nothing is approved and every page waits for a confirm.
+        approved: input.approved ?? [],
         ...(before.typeOnPortal.length > 0 ? { typeOnPortal: before.typeOnPortal } : {}),
       });
     } else if (before.kind === 'gst') {
