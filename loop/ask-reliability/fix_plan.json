@@ -43,7 +43,8 @@
       "title": "Copy chat, Copy on answers, visible Copy on own messages, drag selection fix",
       "done_means": "Header button copies the whole thread as text; selection restored on unmount",
       "test": "src/components/ask/*copy*.test.tsx",
-      "passes": false
+      "passes": true,
+      "notes": "Copy reads the rendered thread (data-copy-role markers), so cards, plans and tables copy as shown. Browser check pending at milestone review."
     },
     {
       "id": "R7",

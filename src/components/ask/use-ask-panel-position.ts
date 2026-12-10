@@ -48,6 +48,14 @@ export function useAskPanelPosition(userId: string | null | undefined, width: nu
   const latest = useRef(pos);
   latest.current = pos;
 
+  // A panel closed mid-drag (Esc, or a route change) must give text selection back to the page.
+  useEffect(
+    () => () => {
+      if (drag.current) document.body.style.userSelect = '';
+    },
+    [],
+  );
+
   useEffect(() => {
     setPos(clamp(read(userId), width, height));
     // Only on a new user; the size effect below keeps it in the window.

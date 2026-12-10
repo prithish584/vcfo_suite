@@ -12,6 +12,8 @@ import { AskComposer } from './AskComposer';
 import { useAskOptional, type AskHistoryEntry } from './ask-context';
 import { AskThread } from './AskThread';
 import { VisorHead } from './Visor';
+import { CopyButton } from './CopyButton';
+import { copyChatText } from './copy-text';
 import './ask-avatar.css';
 
 const ghost =
@@ -300,6 +302,7 @@ export function AskFullPage() {
               <span className="sr-only sm:hidden">New chat</span>
             </button>
           ) : null}
+          {!empty ? <CopyButton getText={copyChatText} label="Copy chat" showLabel className={ghost} /> : null}
           {/* The way back to the pop-up: the page the person came from, with the same chat open small. */}
           <button
             type="button"
