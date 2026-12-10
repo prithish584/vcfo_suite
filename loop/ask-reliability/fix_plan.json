@@ -90,7 +90,8 @@
       "title": "Inngest scheduled jobs off by default (allow-list) so keys can be added safely",
       "done_means": "Cron-triggered functions are only registered when listed in INNGEST_CRON_ALLOW; Ask event jobs always registered",
       "test": "src/jobs/*.test.ts",
-      "passes": false
+      "passes": true,
+      "notes": "Gate is in withRunNow (all 29 scheduled jobs use it). Event-triggered jobs are unchanged. Keys and Terraform wiring wait for the owner (account + deploy approval)."
     },
     {
       "id": "R13",
