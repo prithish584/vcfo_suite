@@ -9,7 +9,7 @@ describe('paymentReceivedEmail', () => {
     expect(m.subject).toBe('Payment received · Emburse India Private Limited · ₹24,04,540.60');
     expect(m.html).toContain('Hi Pranay,');
     expect(m.html).toContain('17-Nov-26');
-    expect(m.html).toContain('#e35f2a');
+    expect(m.html).toContain('#EC6A1F');
     expect(m.html).not.toContain('href=');
     expect(m.text).toContain('Regards,\nPhani');
     expect(m.html).toContain('>Received date<');

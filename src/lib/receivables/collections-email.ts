@@ -1,7 +1,8 @@
-import { emailColor, escapeHtml } from '@/lib/email/email-layout';
+import { escapeHtml } from '@/lib/email/email-layout';
 import { SPECTRUM_EMAIL_FONTS } from '@/lib/email/spectrum-email-tokens';
 import type { CollectionsReport } from './collections';
 import { monthLong, sheetDate } from './dates';
+import { EMAIL_COLOR } from './email-theme';
 import { signNameSpan } from './sign-name';
 import { partOf, type TemplateOverride } from './templates';
 
@@ -15,13 +16,7 @@ import { partOf, type TemplateOverride } from './templates';
  * in the same SBC-orange table theme as the receivables update.
  */
 
-const ORANGE = '#e35f2a';
-const BAND = '#fdf4f0';
-const GRID = '#e4e4e4';
-const INK = '#1f2328';
-const MUTED = '#6b7079';
-const GREEN = '#2e7d32';
-const RED = emailColor('danger');
+const { orange: ORANGE, band: BAND, grid: GRID, ink: INK, muted: MUTED, received: GREEN, overdue: RED } = EMAIL_COLOR;
 const SANS = SPECTRUM_EMAIL_FONTS.sans;
 const P = `margin:0 0 12px;font-family:${SANS};font-size:14px;line-height:21px;color:${INK};`;
 const H = `margin:18px 0 6px;font-family:${SANS};font-size:14px;line-height:20px;font-weight:bold;color:${INK};`;

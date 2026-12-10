@@ -1,3 +1,4 @@
+import { PREPARED_WITH } from '@/lib/doc-kit';
 import { monthBlockTitle, monthShort, sheetDate } from '@/lib/receivables/dates';
 import type { SnapshotRow } from '@/lib/receivables/model';
 import { publicView } from '@/lib/receivables/public-view';
@@ -126,6 +127,7 @@ export function PrintView({ clientOrgName, publishedAt, publishedByName, rows, t
           <span className="text-ink-muted">Total receivables</span>
           <span className="font-mono font-medium">₹{inr(t.openInr)}</span>
         </div>
+        <p className="mt-6 hidden text-[11px] text-ink-muted print:block">{PREPARED_WITH}</p>
       </div>
     </main>
   );

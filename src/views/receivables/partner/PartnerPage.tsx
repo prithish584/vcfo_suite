@@ -237,6 +237,11 @@ export function PartnerPage() {
             <ArrowDownToLine aria-hidden /> Download Excel
           </a>
         </Button>
+        <Button size="sm" variant="secondary" asChild>
+          <a href={`${PARTNER_EXPORT_HREF}?format=pdf`} target="_blank" rel="noopener noreferrer">
+            <ArrowDownToLine aria-hidden /> Download PDF
+          </a>
+        </Button>
       </DashHero>
 
       {changes.length ? (

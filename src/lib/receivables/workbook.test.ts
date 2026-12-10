@@ -59,12 +59,12 @@ describe('receivablesWorkbook', () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(bytes as unknown as WorkbookInput);
     const summary = wb.getWorksheet('Summary')!;
-    expect(summary.getCell('A1').value).toBe('September-26 Receivables');
-    expect(summary.getCell('A3').value).toBe('Duravant');
-    expect(summary.getCell('D3').value).toBe(18);
+    expect(summary.getCell('A5').value).toBe('September-26 Receivables');
+    expect(summary.getCell('A7').value).toBe('Duravant');
+    expect(summary.getCell('D7').value).toBe(18);
     const flat = wb.getWorksheet('Invoices')!;
-    expect(flat.getCell('C2').value).toBe('SC/09/03');
-    expect(flat.getCell('D2').value).toBe('Yash Babbar');
+    expect(flat.getCell('C6').value).toBe('SC/09/03');
+    expect(flat.getCell('D6').value).toBe('Yash Babbar');
   });
 });
 
@@ -78,15 +78,73 @@ describe('receivablesWorkbook with a foreign row', () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load((await receivablesWorkbook(rows, '2026-11-03')) as unknown as WorkbookInput);
     const summary = wb.getWorksheet('Summary')!;
-    expect(summary.getRow(2).values).toEqual([undefined, 'Client', 'Due Date', 'Currency', 'USD Amount', 'Invoice Amount INR', 'No of Days Over Due', 'Remarks']);
-    expect(summary.getCell('C3').value).toBe('INR');
-    expect(summary.getCell('D4').value).toBe(12000);
-    expect(summary.getCell('E4').value).toBe(999000);
+    expect(summary.getRow(6).values).toEqual([undefined, 'Client', 'Due Date', 'Currency', 'USD Amount', 'Invoice Amount INR', 'No of Days Over Due', 'Remarks']);
+    expect(summary.getCell('C7').value).toBe('INR');
+    expect(summary.getCell('D8').value).toBe(12000);
+    expect(summary.getCell('E8').value).toBe(999000);
     const flat = wb.getWorksheet('Invoices')!;
-    expect(flat.getCell('G1').value).toBe('Currency');
-    expect(flat.getCell('H3').value).toBe(12000);
-    expect(flat.getCell('I3').value).toBe(83.25);
-    expect(flat.getCell('K1').value).toBe('Status');
+    expect(flat.getCell('G5').value).toBe('Currency');
+    expect(flat.getCell('H7').value).toBe(12000);
+    expect(flat.getCell('I7').value).toBe(83.25);
+    expect(flat.getCell('K5').value).toBe('Status');
+  });
+});
+
+describe('receivablesWorkbook on the document kit', () => {
+  const base = { partnerId: null, partnerSlug: 'yash', partnerName: 'Yash Babbar', paidOn: null, paidAmount: null, paidVia: null, partPaid: 0, remindersPausedUntil: null, pauseReason: null, status: 'open' as const, invoiceMonth: '2026-09-01' };
+  const rows: SnapshotRow[] = [
+    { ...base, id: 'a', clientName: 'Duravant', invoiceNo: 'SC/09/03', dueDate: '2026-10-16', amountInr: 6456984.5 },
+    { ...base, id: 'b', clientName: 'Bupa', invoiceNo: 'SC/09/04', dueDate: '2026-11-03', amountInr: 100000 },
+    { ...base, id: 'c', clientName: 'Emburse', invoiceNo: 'SC/09/05', dueDate: '2026-11-20', amountInr: 50000 },
+    { ...base, id: 'd', clientName: 'Paid Co', invoiceNo: 'SC/09/06', dueDate: '2026-10-30', amountInr: 70000, status: 'received' as const, paidOn: '2026-11-01', paidAmount: 70000 },
+  ];
+  const load = async () => {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load((await receivablesWorkbook(rows, '2026-11-03', { client: 'Demo Summit' })) as unknown as WorkbookInput);
+    return wb;
+  };
+  const fill = (c: ExcelJS.Cell) => (c.fill as ExcelJS.FillPattern | undefined)?.fgColor?.argb;
+  const fontColor = (c: ExcelJS.Cell) => c.font?.color?.argb;
+
+  it('puts a kit title block on both sheets and keeps no black bars', async () => {
+    const wb = await load();
+    for (const name of ['Summary', 'Invoices']) {
+      const ws = wb.getWorksheet(name)!;
+      expect(String(ws.getCell('A2').value)).toContain('Receivables');
+      expect(String(ws.getCell('A3').value)).toBe('Demo Summit   ·   As of 03-Nov-2026   ·   Prepared on 03-Nov-2026');
+      expect(ws.pageSetup.fitToWidth).toBe(1);
+    }
+    const summary = wb.getWorksheet('Summary')!;
+    expect(fill(summary.getCell('A5'))).toBe('FFFDEEDD');
+    expect(fill(summary.getCell('A6'))).toBe('FFEC6A1F');
+  });
+
+  it('colours status cells overdue red, due today amber, received green, due later muted', async () => {
+    const wb = await load();
+    const s = wb.getWorksheet('Summary')!;
+    // Rows by due date: Duravant (overdue 18 days), Paid Co (received), Bupa (due today), Emburse (later).
+    expect(s.getCell('A7').value).toBe('Duravant');
+    expect(fontColor(s.getCell('D7'))).toBe('FFC0182F');
+    expect(s.getCell('A8').value).toBe('Paid Co');
+    expect(fill(s.getCell('E8'))).toBe('FFE6F4EA');
+    expect(fontColor(s.getCell('E8'))).toBe('FF15803D');
+    expect(s.getCell('A9').value).toBe('Bupa');
+    expect(fontColor(s.getCell('D9'))).toBe('FFB26A00');
+    expect(fontColor(s.getCell('D10'))).toBe('FF5E6E85');
+    const flat = wb.getWorksheet('Invoices')!;
+    expect(flat.getCell('H6').value).toBe('Open');
+    expect(fontColor(flat.getCell('H6'))).toBe('FFC0182F');
+  });
+
+  it('shows rupee formats and a total row with a navy rule', async () => {
+    const wb = await load();
+    const s = wb.getWorksheet('Summary')!;
+    expect(s.getCell('C7').numFmt).toContain('₹');
+    expect(s.getCell('C7').numFmt).toContain('.00');
+    const total = s.getRow(13);
+    expect(total.getCell(1).value).toBe('Total Receivables');
+    expect(total.getCell(3).value).toBe(6606984.5);
+    expect(total.getCell(3).border?.top?.style).toBe('medium');
   });
 });
 

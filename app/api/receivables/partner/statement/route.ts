@@ -2,15 +2,15 @@ import { NextResponse } from 'next/server';
 import { requirePartner } from '@/auth/guards';
 import { partnerStatement } from '@/db/repositories/receivables';
 import { todayIst } from '@/lib/receivables/dates';
-import { parseStatementQuery, statementFileName } from '@/lib/receivables/statement';
-import { statementWorkbook } from '@/lib/receivables/statement-xlsx';
+import { badFormat, parseDownloadFormat, statementDownload } from '@/lib/receivables/export-response';
+import { parseStatementQuery } from '@/lib/receivables/statement';
 import { denied, receivablesError } from '../../_respond';
 import { externalOffResponse } from '@/lib/receivables/external';
 
 /**
- * GET /api/receivables/partner/statement?client=&from=&to=[&format=xlsx] — the signed-in client
+ * GET /api/receivables/partner/statement?client=&from=&to=[&format=xlsx|pdf] — the signed-in client
  * partner's statement of account (Phase 10), from their own rows of the latest published
- * version only. JSON by default, Excel with `format=xlsx`.
+ * version only. JSON by default, Excel with `format=xlsx` or PDF with `format=pdf`.
  */
 export async function GET(request: Request) {
   // Receivables v2: partner-facing, off unless RECEIVABLES_EXTERNAL=on.
@@ -21,17 +21,13 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const parsed = parseStatementQuery(url.searchParams, todayIst());
   if (parsed.ok === false) return NextResponse.json({ error: parsed.error }, { status: 400 });
+  const rawFormat = url.searchParams.get('format');
+  const format = rawFormat ? parseDownloadFormat(rawFormat) : null;
+  if (rawFormat && !format) return badFormat();
   try {
     const { clientOrgName, statement } = await partnerStatement(guard.ctx, parsed.query);
-    if (url.searchParams.get('format') !== 'xlsx') return NextResponse.json({ clientOrgName, statement }, { headers: { 'Cache-Control': 'no-store' } });
-    const bytes = await statementWorkbook(statement, clientOrgName);
-    return new NextResponse(Buffer.from(bytes), {
-      headers: {
-        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'Content-Disposition': `attachment; filename="${statementFileName(statement.client ?? clientOrgName, statement.from, statement.to)}"`,
-        'Cache-Control': 'no-store',
-      },
-    });
+    if (!format) return NextResponse.json({ clientOrgName, statement }, { headers: { 'Cache-Control': 'no-store' } });
+    return await statementDownload(format, statement, clientOrgName);
   } catch (e) {
     return receivablesError(e);
   }

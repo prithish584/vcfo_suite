@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { sheetStatement } from '@/db/repositories/receivables';
 import { todayIst } from '@/lib/receivables/dates';
-import { parseStatementQuery, statementFileName } from '@/lib/receivables/statement';
-import { statementWorkbook } from '@/lib/receivables/statement-xlsx';
+import { badFormat, parseDownloadFormat, statementDownload } from '@/lib/receivables/export-response';
+import { parseStatementQuery } from '@/lib/receivables/statement';
 import { denied, guardReceivables, receivablesError, type RouteContext } from '../../../_respond';
 
 /**
- * GET /api/receivables/sheets/:id/statement?client=&from=&to=[&format=xlsx] — a statement of
- * account (Phase 10) from the sheet's live invoices: JSON by default, Excel with `format=xlsx`.
+ * GET /api/receivables/sheets/:id/statement?client=&from=&to=[&format=xlsx|pdf] — a statement of
+ * account (Phase 10) from the sheet's live invoices: JSON by default, Excel with `format=xlsx` or PDF with `format=pdf`.
  * Only the sheet's manager and the firm-wide admins get it (`scopedSheet` in the repository).
  */
 export async function GET(request: Request, context: RouteContext) {
@@ -17,17 +17,13 @@ export async function GET(request: Request, context: RouteContext) {
   const url = new URL(request.url);
   const parsed = parseStatementQuery(url.searchParams, todayIst());
   if (parsed.ok === false) return NextResponse.json({ error: parsed.error }, { status: 400 });
+  const rawFormat = url.searchParams.get('format');
+  const format = rawFormat ? parseDownloadFormat(rawFormat) : null;
+  if (rawFormat && !format) return badFormat();
   try {
     const { clientOrgName, statement } = await sheetStatement(guard.ctx, id, parsed.query);
-    if (url.searchParams.get('format') !== 'xlsx') return NextResponse.json({ clientOrgName, statement }, { headers: { 'Cache-Control': 'no-store' } });
-    const bytes = await statementWorkbook(statement, clientOrgName);
-    return new NextResponse(Buffer.from(bytes), {
-      headers: {
-        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'Content-Disposition': `attachment; filename="${statementFileName(statement.client ?? clientOrgName, statement.from, statement.to)}"`,
-        'Cache-Control': 'no-store',
-      },
-    });
+    if (!format) return NextResponse.json({ clientOrgName, statement }, { headers: { 'Cache-Control': 'no-store' } });
+    return await statementDownload(format, statement, clientOrgName);
   } catch (e) {
     return receivablesError(e);
   }
