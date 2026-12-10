@@ -1,4 +1,4 @@
-import { View } from '@react-pdf/renderer';
+import { Fragment } from 'react';
 import { toTableRows, type RowGroup } from '../../rows';
 import type { DocCells, DocColumn, DocMeta, KpiData } from '../../types';
 import { DocFrame, DocHeader } from '../frame';
@@ -34,10 +34,10 @@ export function ListDoc({ meta, kpis, sections, notes, orientation = 'portrait' 
     <DocFrame title={meta.title} orientation={orientation} header={<DocHeader {...meta} />} runningTitle={[meta.title, meta.client].filter(Boolean).join(' · ')}>
       {kpis?.length ? <KpiRow tiles={kpis} perRow={orientation === 'portrait' ? Math.min(kpis.length, 4) : undefined} /> : null}
       {sections.map((sec) => (
-        <View key={sec.title}>
+        <Fragment key={sec.title}>
           <SectionBand title={sec.title} right={sec.note} />
           <DataTable columns={sec.columns} rows={toTableRows(sec.columns, sec)} emptyText={sec.emptyText} />
-        </View>
+        </Fragment>
       ))}
       {notes?.length ? <NotesBox notes={notes} /> : null}
     </DocFrame>

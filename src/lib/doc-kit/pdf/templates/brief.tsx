@@ -29,7 +29,7 @@ const s = StyleSheet.create({
 function Block({ block }: { block: BriefBlock }) {
   switch (block.type) {
     case 'heading':
-      return <Text style={s.heading} minPresenceAhead={50}>{block.text}</Text>;
+      return <Text style={s.heading} wrap={false} minPresenceAhead={50}>{block.text}</Text>;
     case 'paragraph':
       return <Text style={s.para}>{block.text}</Text>;
     case 'bullets':
@@ -45,10 +45,10 @@ function Block({ block }: { block: BriefBlock }) {
       );
     case 'table':
       return (
-        <View>
-          {block.title ? <Text style={s.tableTitle} minPresenceAhead={50}>{block.title}</Text> : null}
+        <>
+          {block.title ? <Text style={s.tableTitle} wrap={false} minPresenceAhead={60}>{block.title}</Text> : null}
           <DataTable columns={block.columns} rows={toTableRows(block.columns, block)} />
-        </View>
+        </>
       );
     case 'keyValue':
       return <KeyValue title={block.title} items={block.items} />;

@@ -21,10 +21,15 @@ const s = StyleSheet.create({
   calloutValue: { fontSize: 13, fontWeight: 700, color: COLOR.navy, marginLeft: 12 },
 });
 
-/** A navy section band with a white title, an orange underline, and optional small text on the right. */
+/**
+ * A navy section band with a white title, an orange underline, and optional small text on the right.
+ * It never splits across pages, and it moves to the next page unless 90pt (the table head and the
+ * first rows) fit under it. Put it and its table as siblings, not inside one wrapper View: inside a
+ * wrapper the band is the first child and the layout sees no better place for it.
+ */
 export function SectionBand({ title, right }: { title: string; right?: string }) {
   return (
-    <View style={s.band} minPresenceAhead={70}>
+    <View style={s.band} wrap={false} minPresenceAhead={90}>
       <Text style={s.bandTitle}>{title}</Text>
       {right ? <Text style={s.bandRight}>{right}</Text> : null}
     </View>
