@@ -873,7 +873,7 @@ function bandFontRules(bandRef: string, legend = false): ExcelJS.ConditionalForm
     type: 'expression',
     priority: i + 1,
     formulae: [`${bandRef}="${b}"`],
-    style: { font: { color: { argb: argbOf(legend ? legendColour(b) : BAND_COLOURS[b]) } } },
+    style: { font: { color: { argb: argb(legend ? legendColour(b) : BAND_COLOURS[b]) } } },
   }));
 }
 
