@@ -80,6 +80,7 @@ const rowStatus = new Map<string, string>();
 vi.mock('@/db/repositories/profiles', () => ({
   listInternOptions: async () => [{ id: 'u-lead', name: 'Asha', email: 'lead@x.test' }],
   listManagerOptions: async () => [{ id: 'u-mgr', name: 'Ravi', email: 'ravi@x.test' }],
+  isEmailRegistered: async () => false,
 }));
 vi.mock('@/lib/compliance/regenerate-event', () => ({ requestComplianceRegenerate: vi.fn(async () => undefined) }));
 vi.mock('@/db/repositories/ask-memories', () => ({ listMemoriesForPrompt: async () => [] }));
