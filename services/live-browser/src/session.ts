@@ -367,11 +367,14 @@ export class LiveSession {
     this.viewers.add(viewer);
     this.lastActivity = this.now();
     const seen: ViewerSeen = { userId: claims.uid, role: claims.role, ip, userAgent };
-    if (claims.role === 'act') this.lastSeen = seen;
+    // Suite's own pause or resume socket is not a person at the screen. It must not replace the act
+    // evidence or add a viewer_join row; its control is still reported below.
+    const fromSuite = claims.via === 'suite';
+    if (claims.role === 'act' && !fromSuite) this.lastSeen = seen;
     this.send(viewer, { t: 'hello', role: claims.role, viewport: { w: VIEWPORT.w, h: VIEWPORT.h } });
     this.send(viewer, { t: 'state', state: this.viewState() });
     void this.refreshFrame();
-    this.report({ viewer: seen }, true);
+    if (!fromSuite) this.report({ viewer: seen }, true);
     ws.on('message', (data: Buffer | string) => this.onMessage(viewer, typeof data === 'string' ? data : data.toString('utf8')));
     ws.on('close', () => {
       this.viewers.delete(viewer);

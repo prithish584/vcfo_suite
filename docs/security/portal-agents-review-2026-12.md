@@ -50,11 +50,22 @@ changed (LB-11), so an old broker and a new Suite refuse each other's requests.
 | LB-07 | Fixed (partly) | The broker task's security group allows egress on TCP 443 only (`infra/live-browser.tf`; not applied, terraform was not run). Deferred: limiting egress to the pack hosts needs a forward proxy or AWS Network Firewall with a domain list. Deferred: the Chromium sandbox needs user namespaces, which Fargate does not give. The plan is ECS on EC2 with a seccomp profile that allows them (or gVisor), then `LIVE_BROWSER_CHROMIUM_SANDBOX=1`. |
 | LB-08 | Fixed | Each session uses an in-memory (incognito) browser context, so portal cookies never reach a profile folder. The broker removes any leftover `vcfo-live-*` folder when it starts. |
 | LB-09 | Fixed | Start computes the card's own level and refuses (403 `not_ready`) unless it is `ready` or `practice`. |
-| LB-10 | Fixed | One session per login compares a normalised key: NFKC, lower case, letters, digits, marks and `@` only (`src/lib/live-browser/login-label.ts`). The label is saved as NFKC and trimmed. |
+| LB-10 | Fixed | One session per login compares a normalised key (`src/lib/live-browser/login-label.ts`). The label is saved as NFKC and trimmed. The follow-up below narrowed the key, so punctuation now stays. |
 | LB-11 | Fixed | Each signed body carries a random nonce inside the MAC (`t=…,n=…,v1=…`). The broker and Suite's callback route keep the nonces seen in the last five minutes and refuse a second use. Limit: each Suite instance keeps its own set, so a replay to another App Runner instance within five minutes is not caught. |
 | LB-12 | Fixed | The broker accepts a viewer token once for each use: the stream, the PDF download and the signed PDF upload. The viewer already asks for a fresh token on each connect. |
 | LB-13 | Fixed | Suite writes `live_browser.viewer_join` and `live_browser.control` audit rows as the person named, with their user id and role or control. A failed live audit write is logged as an error starting with `[live-browser] LIVE_AUDIT_FAILED`, for a CloudWatch metric filter and alarm. The alarm itself is not in Terraform yet. |
 | LB-14 | Skipped | Extension only; the Chrome extension is being retired. |
+
+### Follow-ups after the review of PR #120 (branch `fix/portal-agents-followup`)
+
+| Item | Status | What changed |
+|---|---|---|
+| LB-12, signature spelling | Fixed | Base64 decoding skips stray characters and extra `=`. The broker now refuses a token whose signature is not in the exact form Suite wrote. |
+| LB-12, token id | Fixed | Each viewer token carries a random `jti` (32 hex characters), and the broker requires it. The used-token set is keyed on the `jti`, so two tokens signed in the same second never collide. |
+| LB-13, Suite's control socket | Fixed | The token Suite signs for its own pause or resume carries `via: 'suite'`. The broker takes the control and reports it, but does not record a viewer join and does not replace the act evidence. |
+| LB-12, signed PDF retry | Fixed | When the signed PDF drop fails, the broker gives the token back, so Try again works with the same token. |
+| LB-05, one read | Fixed | The approval route now returns the Assist profile with the hashes. On the browser route, "Before I fill" shows that profile and "Fill now" sends those hashes, so the two cannot drift. The chat card already used one read. |
+| LB-10, label key | Fixed | The key now folds only width (NFKC), case, whitespace and invisible format characters. Dots, dashes and underscores stay, so `a.b@x.com` and `ab@x.com` are two logins. |
 
 ## Controls verified
 

@@ -12,8 +12,9 @@ import { signViewerToken, type StreamClientMessage, type StreamServerMessage } f
  * with a token signed for that person, sends the one message, waits for the state that shows it
  * took effect, and closes. It never sends input.
  *
- * The broker records the person as a viewer of the session (G23 evidence) and the control as used
- * by them (LB-13). Resume does not make an unattended run type on its own: with no viewer left the broker
+ * The token carries `via: 'suite'`. So the broker records the control as used by the person
+ * (LB-13), but it does not record a viewer join and does not replace the act evidence (G23) of the
+ * person at the screen. Resume does not make an unattended run type on its own: with no viewer left the broker
  * holds the fill again (G12, proposed G20), so a person must watch the session for it to carry on.
  */
 
@@ -41,7 +42,7 @@ export interface SendResult {
 export function liveControlUrl(sessionId: string, userId: string, env: Record<string, string | undefined> = process.env): string {
   const { url, secret } = liveBrowserEnv(env);
   if (!url || !secret) throw new BrokerUnavailable('live browser not configured');
-  const token = signViewerToken(secret, { sid: sessionId, uid: userId, role: 'act' });
+  const token = signViewerToken(secret, { sid: sessionId, uid: userId, role: 'act', via: 'suite' });
   return `${url.replace(/^http/, 'ws')}/sessions/${sessionId}/stream?token=${encodeURIComponent(token)}`;
 }
 

@@ -190,6 +190,11 @@ describe('live browser session on the mock portal', () => {
     // LB-12: the same token cannot open a second stream.
     const reused = viewer(base, 'watch', suite.url, watch.token);
     await expect(reused.opened).rejects.toThrow(/401/);
+    // A signed-PDF drop that fails gives the token back, so Try again works with the same token.
+    const pdfToken = signViewerToken(SECRET, { sid: SID, uid: 'lead-1', role: 'act' });
+    const dropBad = () => fetch(`${base}/sessions/${SID}/signed-pdf?token=${pdfToken}`, { method: 'POST', body: JSON.stringify({ name: 'x.pdf' }) });
+    expect((await dropBad()).status).toBe(409);
+    expect((await dropBad()).status).toBe(409);
 
     // The person logs in through the act view (Tab through user id, password, captcha, OTP, Login).
     const act = viewer(base, 'act', suite.url);

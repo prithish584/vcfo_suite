@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { OnceSet, signBody, signViewerToken, verifyBody, verifyViewerToken, viewerTokenId } from '../../../src/lib/live-browser/contract';
+import { OnceSet, signBody, signViewerToken, verifyBody, verifyViewerToken } from '../../../src/lib/live-browser/contract';
 import { approvedFieldsFor } from '../../../src/lib/live-browser/approval-table';
 import { cdpCommandFor, isInput, parseClientMessage } from '../src/input';
 import { buildApproval, sha256, unapproved, withoutTypeOnPortal } from '../src/approval';
@@ -49,6 +49,14 @@ describe('contract signatures', () => {
     expect(verifyBody(SECRET, header.replace(/n=[0-9a-f]{4}/, 'n=ffff'), body, now)).toBe(false);
   });
 
+  it('lets a claim be released, so a failed use can be tried again', () => {
+    const set = new OnceSet();
+    expect(set.claim('t', 100, 50)).toBe(true);
+    expect(set.claim('t', 100, 50)).toBe(false);
+    set.release('t');
+    expect(set.claim('t', 100, 50)).toBe(true);
+  });
+
   it('keeps a once-set bounded and lets entries expire', () => {
     const set = new OnceSet(2);
     expect(set.claim('a', 100, 50)).toBe(true);
@@ -71,7 +79,35 @@ describe('contract signatures', () => {
     const forged = Buffer.from(JSON.stringify({ v: 1, sid: SID, uid: 'user-1', role: 'act', exp: now + 100 })).toString('base64url');
     expect(verifyViewerToken(SECRET, `${forged}.${token.split('.')[1]}`, SID, now)).toBeNull();
     expect(verifyViewerToken(SECRET, `${payload}.`, SID, now)).toBeNull();
-    expect(viewerTokenId(token)).toBe(token.split('.')[1]);
+  });
+
+  it('refuses a signature that only decodes to the same bytes (LB-12 follow-up)', () => {
+    const now = 1_800_000_000;
+    const token = signViewerToken(SECRET, { sid: SID, uid: 'user-1', role: 'act' }, now);
+    const [payload, sig] = token.split('.') as [string, string];
+    // Base64 decoding ignores padding and stray characters; each of these decodes to the same MAC.
+    for (const variant of [`${sig}=`, `${sig}==`, `${sig}!`, `${sig} `, `${sig.slice(0, -1)}${sig.slice(-1) === 'A' ? 'B' : 'A'}`]) {
+      expect(verifyViewerToken(SECRET, `${payload}.${variant}`, SID, now)).toBeNull();
+    }
+    expect(verifyViewerToken(SECRET, token, SID, now)).not.toBeNull();
+  });
+
+  it('gives each token its own random id, even two signed in the same second for the same person', () => {
+    const now = 1_800_000_000;
+    const a = verifyViewerToken(SECRET, signViewerToken(SECRET, { sid: SID, uid: 'user-1', role: 'watch' }, now), SID, now)!;
+    const b = verifyViewerToken(SECRET, signViewerToken(SECRET, { sid: SID, uid: 'user-1', role: 'watch' }, now), SID, now)!;
+    expect(a.jti).toMatch(/^[0-9a-f]{32}$/);
+    expect(a.jti).not.toBe(b.jti);
+  });
+
+  it('refuses a token without an id, and carries the Suite control mark', () => {
+    const now = 1_800_000_000;
+    const payload = Buffer.from(JSON.stringify({ v: 1, sid: SID, uid: 'u', role: 'act', exp: now + 60 })).toString('base64url');
+    const sig = createHmac('sha256', SECRET).update(`viewer.${payload}`).digest('base64url');
+    expect(verifyViewerToken(SECRET, `${payload}.${sig}`, SID, now)).toBeNull();
+    const suite = signViewerToken(SECRET, { sid: SID, uid: 'u', role: 'act', via: 'suite' }, now);
+    expect(verifyViewerToken(SECRET, suite, SID, now)).toMatchObject({ via: 'suite' });
+    expect(verifyViewerToken(SECRET, signViewerToken(SECRET, { sid: SID, uid: 'u', role: 'act' }, now), SID, now)?.via).toBeUndefined();
   });
 });
 

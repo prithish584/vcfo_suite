@@ -54,9 +54,9 @@ function session() {
   };
   const cfg = readConfig({ LIVE_BROWSER_SHARED_SECRET: 'x'.repeat(40), SUITE_URL: 'http://127.0.0.1:1' });
   const s = new LiveSession(start, { cfg, script: '', onClosed: () => undefined, callback: async (op) => void ops.push(op as CallbackOp) });
-  const join = (role: ViewerRole, uid: string) => {
+  const join = (role: ViewerRole, uid: string, via?: 'suite') => {
     const ws = new FakeSocket();
-    s.addViewer(ws as unknown as WebSocket, { v: 1, sid: SID, uid, role, exp: 9_999_999_999 }, '10.0.0.1', 'test');
+    s.addViewer(ws as unknown as WebSocket, { v: 1, sid: SID, uid, role, exp: 9_999_999_999, jti: 'f'.repeat(32), ...(via ? { via } : {}) }, '10.0.0.1', 'test');
     return ws;
   };
   const events = () => ops.flatMap((o) => (o.op === 'event' ? [o.event] : []));
@@ -95,6 +95,19 @@ describe('viewer controls (LB-04)', () => {
       { action: 'resume', userId: 'lead-1' },
       { action: 'confirm', userId: 'lead-1' },
     ]);
+    await s.end('cancelled');
+  });
+
+  it('takes a control from Suite without counting Suite as a viewer or as the act evidence', async () => {
+    const { s, join, events } = session();
+    join('act', 'lead-1');
+    const before = (s as unknown as { lastSeen: unknown }).lastSeen;
+    const suite = join('act', 'manager-1', 'suite');
+    suite.say({ t: 'pause' });
+    expect(s.viewState().paused).toBe(true);
+    expect((s as unknown as { lastSeen: unknown }).lastSeen).toBe(before);
+    expect(events().filter((e) => e.viewer).map((e) => e.viewer!.userId)).toEqual(['lead-1']);
+    expect(events().flatMap((e) => (e.control ? [e.control] : []))).toEqual([{ action: 'pause', userId: 'manager-1' }]);
     await s.end('cancelled');
   });
 

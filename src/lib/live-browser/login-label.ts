@@ -1,13 +1,13 @@
 /**
  * LB-10: one open live session per portal login (G21) is checked on the label the person typed,
- * such as `kestrel-mca` or `lead@firm.test`. People type the same login in different ways, so the
- * check compares a normalised key: Unicode NFKC (full-width and look-alike forms become plain
- * ones), lower case, and only letters, digits, combining marks and `@` kept. "Kestrel-MCA",
- * "kestrel mca" and "KESTREL_MCA" are then one login. A label with no letter or digit at all keeps
- * its lower-case text, so it never becomes an empty key that would match every other such label.
+ * such as `kestrel-mca` or `lead@firm.test`. People type the same login in slightly different
+ * ways, so the check compares a key that folds only three things: width and look-alike forms
+ * (Unicode NFKC), letter case, and whitespace (with invisible format characters such as a
+ * zero-width space). Dots, dashes, underscores and every other character stay. They can tell two
+ * real logins apart: `a.b@x.com` and `ab@x.com` are different accounts.
  * Pure, for the tests and the session repository.
  */
-const NOT_KEPT = /[^\p{L}\p{N}\p{M}@]/gu;
+const FOLDED = /[\p{White_Space}\p{Cf}]/gu;
 
 /** The label as it is saved and shown: NFKC and trimmed. */
 export function cleanLoginLabel(label: string): string {
@@ -16,6 +16,5 @@ export function cleanLoginLabel(label: string): string {
 
 /** The key two labels must share to name the same portal login. */
 export function loginLabelKey(label: string): string {
-  const lower = cleanLoginLabel(label).toLowerCase();
-  return lower.replace(NOT_KEPT, '') || lower;
+  return cleanLoginLabel(label).toLowerCase().replace(FOLDED, '');
 }

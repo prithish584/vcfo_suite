@@ -40,7 +40,7 @@ describe('the socket address', () => {
     expect(url.protocol).toBe('ws:');
     expect(url.host).toBe('broker.internal:4319');
     expect(url.pathname).toBe(`/sessions/${SID}/stream`);
-    expect(verifyViewerToken('test-secret', url.searchParams.get('token'), SID)).toMatchObject({ sid: SID, uid: 'u-1', role: 'act' });
+    expect(verifyViewerToken('test-secret', url.searchParams.get('token'), SID)).toMatchObject({ sid: SID, uid: 'u-1', role: 'act', via: 'suite' });
   });
 
   it('refuses when the live browser is not configured', () => {

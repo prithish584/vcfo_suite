@@ -22,6 +22,7 @@ import { browserConfigured } from '@/lib/card-agents/config';
 import { routeOpenFor } from '@/lib/card-agents/settings';
 import type { Recipe } from '@/lib/assist-agents/recipe';
 import type { PortalPack } from '@/lib/assist-agents/pack';
+import type { AssistProfileResult } from '@/lib/assist-profile/types';
 import { approvedListSchema } from './approval-schema';
 import { approvedFieldsFor } from './approval-table';
 import { auditLiveSession, auditLiveSessionChange } from './audit';
@@ -124,19 +125,27 @@ function browserTask(taskId: string) {
   return recipe ? { task, recipe } : null;
 }
 
-export type LiveApprovalResult = { ok: true; approved: ApprovedField[] } | { ok: false; status: number; error: string };
+export type LiveApprovalResult =
+  | { ok: true; approved: ApprovedField[]; result: AssistProfileResult }
+  | { ok: false; status: number; error: string };
 
 /**
  * The approval table for "Before I fill" (LB-05): what the engine would type into each field of
- * the task's recipe, as SHA-256 hashes, from the profile as it is now. Read as the person, so an
- * engagement outside their scope fails as the profile read fails.
+ * the task's recipe, as SHA-256 hashes, from the profile as it is now. It comes back with that same
+ * profile, so the values on screen and the hashes the person approves can never come from two reads.
+ * Read as the person, so an engagement outside their scope fails as the profile read fails.
  */
 export async function liveApprovalFor(ctx: AuthContext, engagementId: string, taskId: string): Promise<LiveApprovalResult> {
   const found = browserTask(taskId);
   if (!found) return { ok: false, status: 400, error: 'no_recipe' };
   const profile = await assistProfileFor(ctx, engagementId);
   if (profile.ok === false) return { ok: false, status: profile.status, error: profile.error };
-  return { ok: true, approved: approvedFieldsFor(found.recipe, profile.result.profile as unknown as Record<string, unknown>) };
+  const { schemaVersion, companyName, profile: values, missing, notes } = profile.result;
+  return {
+    ok: true,
+    approved: approvedFieldsFor(found.recipe, values as unknown as Record<string, unknown>),
+    result: { schemaVersion, companyName, profile: values, missing, notes },
+  };
 }
 
 export async function startLiveSession(ctx: AuthContext, input: StartLiveSessionInput): Promise<StartResult> {

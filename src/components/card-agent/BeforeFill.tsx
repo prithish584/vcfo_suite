@@ -10,7 +10,6 @@ import { ConfirmClientValues } from '@/components/assist-profile/ConfirmClientVa
 import { Button } from '@/components/ui/button';
 import { useApp } from '@/context/AppContext';
 import { useGstSourcing } from '@/hooks/use-gst-registration';
-import { useLiveApproval } from '@/hooks/use-live-browser';
 import {
   beforeFillSummary,
   choiceLabel,
@@ -66,11 +65,9 @@ export function BeforeFill({
   /** "Save and come back". */
   onLater: () => void;
 }) {
-  const data = useBeforeFill(engagementId, task.taskId, task.dataSource, true, sections);
-  // G13 (LB-05): the browser route's approval table, read alongside the values on screen.
+  // G13 (LB-05): on the browser route, the values on screen and the approval table come from one answer.
   const browserRoute = task.route === 'browser' && Boolean(task.recipeId);
-  const approval = useLiveApproval(browserRoute ? engagementId : null, task.taskId);
-  const approvalLoading = browserRoute && approval.isPending;
+  const data = useBeforeFill(engagementId, task.taskId, task.dataSource, true, sections, browserRoute);
   const { user } = useApp();
   const ask = useAskOptional();
   const sourcing = useGstSourcing(engagementId);
@@ -274,8 +271,8 @@ export function BeforeFill({
         </span>
         <Button
           size="sm"
-          disabled={!fill.unlocked || approvalLoading}
-          onClick={() => onFillNow(fill.typeOnPortal, approval.data?.approved ?? [])}
+          disabled={!fill.unlocked}
+          onClick={() => onFillNow(fill.typeOnPortal, data.approved ?? [])}
           aria-describedby={fill.unlocked ? undefined : 'ca-fill-locked'}
         >
           Fill now

@@ -435,6 +435,10 @@ Specs and decisions: `docs/specs/live-portal-browser/` (`MASTER-PLAN.md`, `CARD-
   (`GET /api/live-browser/approval`); in-memory browser contexts; nonces on signed bodies;
   single-use viewer tokens; viewer and control audit rows. Deploy Suite and the broker together
   (the signature format changed). Status per finding: `docs/security/portal-agents-review-2026-12.md`.
+  Follow-ups on branch `fix/portal-agents-followup` (not merged): viewer tokens carry a random
+  `jti` and a canonical signature; Suite's pause socket (`via: 'suite'`) adds no viewer join; a
+  failed signed PDF drop frees its token; "Before I fill" reads values and hashes in one answer;
+  the login key keeps punctuation. Viewer tokens changed shape, so deploy Suite and the broker together.
 - **Control room and settings.** "Agents today" on the staff homes, Agent runs (the renamed
   Assist runs page, both routes), Settings > Agents (`/app/{admin,super}/agent-settings`: kill
   switch, route switches with pilot users, packs read only, limits), Agent results

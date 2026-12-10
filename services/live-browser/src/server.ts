@@ -23,7 +23,6 @@ import {
   SIGNATURE_HEADER,
   verifyBody,
   verifyViewerToken,
-  viewerTokenId,
   type LiveSessionEndReason,
   type SessionStartBody,
   type ViewerClaims,
@@ -68,13 +67,14 @@ export function createBrokerServer(cfg: BrokerConfig, broker: Broker): Server {
   const nonces = new OnceSet();
   // LB-12: the viewer tokens already used, each for one use, until they expire.
   const usedTokens = new OnceSet();
-  const tokenKey = (use: TokenUse, token: string) => `${use}:${viewerTokenId(token)}`;
+  // The key is the token's random id, so a copy of the token with a changed spelling is still the same token.
+  const tokenKey = (use: TokenUse, claims: ViewerClaims) => `${use}:${claims.jti}`;
   /** The claims of a token not yet used for `use`; null when it is bad, expired or used. */
   const viewerClaims = (token: string | null, sessionId: string, use: TokenUse): ViewerClaims | null => {
     const claims = verifyViewerToken(cfg.secret, token, sessionId);
-    return claims && token && !usedTokens.has(tokenKey(use, token)) ? claims : null;
+    return claims && !usedTokens.has(tokenKey(use, claims)) ? claims : null;
   };
-  const useToken = (token: string, use: TokenUse, claims: ViewerClaims): boolean => usedTokens.claim(tokenKey(use, token), claims.exp);
+  const useToken = (use: TokenUse, claims: ViewerClaims): boolean => usedTokens.claim(tokenKey(use, claims), claims.exp);
   const suiteOrigin = (() => {
     try {
       return new URL(cfg.suiteUrl).origin;
@@ -188,7 +188,7 @@ export function createBrokerServer(cfg: BrokerConfig, broker: Broker): Server {
               return;
             }
             // The token is spent once the PDF leaves (LB-12).
-            useToken(token, 'pdf', claims);
+            useToken('pdf', claims);
             res.writeHead(200, { 'content-type': 'application/pdf', 'content-disposition': `attachment; filename="${pdf.name.replace(/[^\w.-]/g, '_')}"`, 'cache-control': 'no-store', ...cors(req) });
             res.end(pdf.bytes);
             return;
@@ -197,11 +197,13 @@ export function createBrokerServer(cfg: BrokerConfig, broker: Broker): Server {
             const raw = await readBody(req, 30 * 1024 * 1024).catch(() => null);
             const body = raw ? (JSON.parse(raw) as { name?: string; base64?: string; signers?: string[] }) : null;
             // Claim the token before the drop, so two racing posts cannot both attach a PDF.
-            if (!useToken(token, 'signed-pdf', claims)) {
+            if (!useToken('signed-pdf', claims)) {
               send(res, 403, { ok: false, error: 'forbidden' }, cors(req));
               return;
             }
             const ok = body?.name && body.base64 && Array.isArray(body.signers) ? await session.dropSignedPdf({ name: body.name, base64: body.base64, signers: body.signers.map(String) }) : false;
+            // A failed drop gives the token back, so the person can press Try again.
+            if (!ok) usedTokens.release(tokenKey('signed-pdf', claims));
             send(res, ok ? 200 : 409, { ok }, cors(req));
             return;
           }
@@ -230,7 +232,7 @@ export function createBrokerServer(cfg: BrokerConfig, broker: Broker): Server {
     if (!token || !claims) return refuse(401, 'Unauthorized');
     if (!session || !session.isOpen) return refuse(410, 'Gone');
     // LB-12: the token opens one stream. A copy from a log or a proxy cannot open a second one.
-    if (!useToken(token, 'stream', claims)) return refuse(401, 'Unauthorized');
+    if (!useToken('stream', claims)) return refuse(401, 'Unauthorized');
     wss.handleUpgrade(req, socket, head, (ws) => {
       const ua = req.headers['user-agent'];
       session.addViewer(ws, claims, viewerIp(req), typeof ua === 'string' ? ua.slice(0, 300) : null);

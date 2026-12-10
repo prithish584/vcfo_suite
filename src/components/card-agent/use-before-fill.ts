@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAssistProfile } from '@/hooks/use-assist-profile';
 import { useGstRegistration } from '@/hooks/use-gst-registration';
+import { useLiveApproval } from '@/hooks/use-live-browser';
 import type { CardDataSource } from '@/lib/card-agents/card-agents';
 import {
   beforeFillStorageKey,
@@ -34,10 +35,24 @@ const storage = (): Storage | null => {
  * task's own source is enabled. The screen reads again every 20 seconds and on window focus, so
  * values that arrive (a SharePoint read, the client's answers, a field typed in another tab) move
  * to Ready by themselves. The person's choices are kept per engagement and task in localStorage.
+ *
+ * With `withApproval` (a browser-route MCA task), the profile comes from the live browser's
+ * approval route instead. That one answer holds the values on screen and the G13 hashes "Fill now"
+ * sends (LB-05), so the person never approves values they were not shown.
  */
-export function useBeforeFill(engagementId: string, taskId: string, dataSource: CardDataSource | null, active = true, sections?: readonly string[] | null) {
+export function useBeforeFill(
+  engagementId: string,
+  taskId: string,
+  dataSource: CardDataSource | null,
+  active = true,
+  sections?: readonly string[] | null,
+  withApproval = false,
+) {
+  const mcaSource = active && dataSource === 'mca-profile';
   const gst = useGstRegistration(active && dataSource === 'gst-profile' ? engagementId : null);
-  const mca = useAssistProfile(active && dataSource === 'mca-profile' ? engagementId : null);
+  const profileOnly = useAssistProfile(mcaSource && !withApproval ? engagementId : null);
+  const approval = useLiveApproval(mcaSource && withApproval ? engagementId : null, taskId);
+  const mca = withApproval ? approval : profileOnly;
   const query = dataSource === 'gst-profile' ? gst : mca;
 
   const items = useMemo<BeforeFillItem[] | null>(() => {
@@ -91,6 +106,8 @@ export function useBeforeFill(engagementId: string, taskId: string, dataSource: 
     refreshing: query.isFetching,
     refetch,
     gst: dataSource === 'gst-profile' ? gst.data ?? null : null,
+    /** The G13 table read with the values on screen; null when this task has no browser route. */
+    approved: withApproval && dataSource === 'mca-profile' ? approval.data?.approved ?? null : null,
     companyName: (dataSource === 'gst-profile' ? gst.data?.view.companyName : mca.data?.companyName) ?? null,
   };
 }

@@ -42,7 +42,16 @@ export interface ViewerClaims {
   role: ViewerRole;
   /** Expiry, unix seconds. */
   exp: number;
+  /** A random id (32 hex), so each token is used once even when two are signed in the same second. */
+  jti: string;
+  /**
+   * Set only on the token Suite's server signs for its own pause or resume. The broker then takes
+   * the control but does not count Suite as a viewer or as the person who is typing.
+   */
+  via?: 'suite';
 }
+
+const JTI = /^[0-9a-f]{32}$/;
 
 const b64url = (buf: Buffer): string => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const fromB64url = (s: string): Buffer => Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
@@ -72,6 +81,11 @@ export class OnceSet {
   has(value: string, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
     const until = this.seen.get(value);
     return until !== undefined && until >= nowSeconds;
+  }
+
+  /** Gives back a claim, so a use that failed can be tried again. */
+  release(value: string): void {
+    this.seen.delete(value);
   }
 
   /** Claims `value` until `expiresAt`. False when it was claimed before or the set is full. */
@@ -119,16 +133,19 @@ export function verifyBody(secret: string, header: string | null | undefined, bo
 }
 
 /** A viewer token for one session and one user. */
-export function signViewerToken(secret: string, claims: Omit<ViewerClaims, 'v' | 'exp'> & { exp?: number }, nowSeconds = Math.floor(Date.now() / 1000)): string {
+export function signViewerToken(secret: string, claims: Omit<ViewerClaims, 'v' | 'exp' | 'jti'> & { exp?: number }, nowSeconds = Math.floor(Date.now() / 1000)): string {
   if (!secret) throw new Error('LIVE_BROWSER_SHARED_SECRET is not set');
-  const full: ViewerClaims = { v: 1, sid: claims.sid, uid: claims.uid, role: claims.role, exp: claims.exp ?? nowSeconds + TOKEN_TTL_SECONDS };
+  const full: ViewerClaims = {
+    v: 1,
+    sid: claims.sid,
+    uid: claims.uid,
+    role: claims.role,
+    exp: claims.exp ?? nowSeconds + TOKEN_TTL_SECONDS,
+    jti: randomBytes(16).toString('hex'),
+    ...(claims.via === 'suite' ? { via: 'suite' as const } : {}),
+  };
   const payload = b64url(Buffer.from(JSON.stringify(full)));
   return `${payload}.${b64url(mac(secret, `viewer.${payload}`))}`;
-}
-
-/** The token's own id for the single-use check (LB-12): its signature part. */
-export function viewerTokenId(token: string): string {
-  return token.split('.')[1] ?? '';
 }
 
 /** The token's claims when it is genuine, unexpired and for `sessionId`; otherwise null. */
@@ -136,7 +153,11 @@ export function verifyViewerToken(secret: string, token: string | null | undefin
   if (!secret || !token || token.length > 1000) return null;
   const [payload, sig, extra] = token.split('.');
   if (!payload || !sig || extra !== undefined) return null;
-  if (!sameBytes(fromB64url(sig), mac(secret, `viewer.${payload}`))) return null;
+  // Base64 decoding skips padding and stray characters. Only the exact text we signed is accepted,
+  // so a changed copy of a token cannot pass as a new one (LB-12).
+  const sigBytes = fromB64url(sig);
+  if (b64url(sigBytes) !== sig) return null;
+  if (!sameBytes(sigBytes, mac(secret, `viewer.${payload}`))) return null;
   let claims: ViewerClaims;
   try {
     claims = JSON.parse(fromB64url(payload).toString('utf8')) as ViewerClaims;
@@ -146,6 +167,8 @@ export function verifyViewerToken(secret: string, token: string | null | undefin
   if (claims?.v !== 1 || claims.sid !== sessionId || typeof claims.uid !== 'string' || !claims.uid) return null;
   if (claims.role !== 'watch' && claims.role !== 'act') return null;
   if (typeof claims.exp !== 'number' || claims.exp < nowSeconds) return null;
+  if (typeof claims.jti !== 'string' || !JTI.test(claims.jti)) return null;
+  if (claims.via !== undefined && claims.via !== 'suite') return null;
   return claims;
 }
 

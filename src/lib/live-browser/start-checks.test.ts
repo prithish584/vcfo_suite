@@ -79,7 +79,12 @@ describe('approval at start (LB-05)', () => {
 
   it('gives "Before I fill" the table the broker will compare against', async () => {
     const out = await liveApprovalFor(lead, 'eng-1', 'spice-a');
-    expect(out).toEqual({ ok: true, approved: approvedFieldsFor(getRecipe('spice-a'), PROFILE) });
+    // The values and their hashes come back in one answer, so "Before I fill" cannot show one and approve another.
+    expect(out).toEqual({
+      ok: true,
+      approved: approvedFieldsFor(getRecipe('spice-a'), PROFILE),
+      result: { schemaVersion: 1, companyName: 'Orbit Labs', profile: PROFILE, missing: [], notes: [] },
+    });
     expect(out.ok && out.approved.find((a) => a.key === 'company.class')?.valueSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(await liveApprovalFor(lead, 'eng-1', 'no-such-task')).toEqual({ ok: false, status: 400, error: 'no_recipe' });
     assistProfileFor.mockResolvedValueOnce({ ok: false, status: 404, error: 'not_found' });
@@ -103,14 +108,17 @@ describe('level at start (LB-09)', () => {
 });
 
 describe('one session per portal login (LB-10)', () => {
-  it('normalises case, spaces, dashes, dots and look-alike characters', () => {
+  it('folds case, width and whitespace only', () => {
     const key = loginLabelKey('kestrel-mca');
-    for (const same of ['Kestrel-MCA', ' kestrel mca ', 'KESTREL_MCA', 'kestrel.mca', 'ｋｅｓｔｒｅｌ－ｍｃａ', 'kestrel​mca']) expect(loginLabelKey(same)).toBe(key);
+    for (const same of ['Kestrel-MCA', ' KESTREL-mca ', 'kestrel -mca', 'ｋｅｓｔｒｅｌ－ｍｃａ', 'kestrel​-mca']) expect(loginLabelKey(same)).toBe(key);
     expect(loginLabelKey('kestrel-mca2')).not.toBe(key);
-    expect(loginLabelKey('lead@firm.test')).toBe('lead@firmtest');
+    expect(loginLabelKey('Lead@Firm.Test')).toBe('lead@firm.test');
   });
 
-  it('keeps a label made only of other scripts or symbols distinct, not empty', () => {
+  it('keeps dots, dashes and underscores, so different logins never collide', () => {
+    expect(loginLabelKey('a.b@x.com')).not.toBe(loginLabelKey('ab@x.com'));
+    expect(loginLabelKey('kestrel-mca')).not.toBe(loginLabelKey('kestrel_mca'));
+    expect(loginLabelKey('kestrel-mca')).not.toBe(loginLabelKey('kestrelmca'));
     expect(loginLabelKey('राम')).toBe('राम');
     expect(loginLabelKey('---')).toBe('---');
     expect(loginLabelKey('राम')).not.toBe(loginLabelKey('श्याम'));
