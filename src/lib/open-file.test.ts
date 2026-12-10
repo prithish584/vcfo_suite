@@ -31,7 +31,11 @@ describe('downloadFile', () => {
     fetchMock.mockResolvedValue(new Response('bytes', { status: 200, headers: { 'content-disposition': 'attachment; filename="Proof_Ember_10-12-2026.pdf"' } }));
     expect(await downloadFile('/api/x/file')).toBe(true);
     expect(fetchMock).toHaveBeenCalledWith('/api/x/file', expect.objectContaining({ redirect: 'manual', credentials: 'same-origin' }));
-    expect(saveBlob).toHaveBeenCalledWith(expect.any(Blob), 'Proof_Ember_10-12-2026.pdf');
+    // Response.blob() returns Node's Blob, not jsdom's, so check the fields instead of the class.
+    expect(saveBlob).toHaveBeenCalledTimes(1);
+    const [blob, name] = saveBlob.mock.calls[0] as [{ size: number }, string];
+    expect(name).toBe('Proof_Ember_10-12-2026.pdf');
+    expect(blob.size).toBe(5);
     expect(window.location.href).toBe(startHref);
   });
 
