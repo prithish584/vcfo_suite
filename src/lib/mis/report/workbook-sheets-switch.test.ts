@@ -320,14 +320,15 @@ describe('section sheets: switchable charts', () => {
     expect(quiet.length).toBeGreaterThan(0);
     for (const x of quiet) expect(shown(x.name.value) ?? '').toBe('');
 
-    // Margins as a donut: each slice is labelled with its own margin, not a share.
+    // Margins as a donut (owner, 10 Dec 2026): the lines grouped by margin range, each range's share of the lines.
     const margins = await build(snap(), { charts: { lines: 'donut' } });
     const lines = margins.wb.getWorksheet('Service lines')!;
-    const marginRows = viewsOf(lines)
+    const rangeRows = viewsOf(lines)
       .map((v) => legendOf(lines, v))
-      .find((r) => r.some((x) => x.figure.numFmt === '0.00"%"'))!;
-    expect(marginRows.map((x) => x.figure.numFmt)).toEqual(marginRows.map(() => '0.00"%"'));
-    expect(marginRows.map((x) => shown(x.figure.value))).toEqual(expect.arrayContaining([60, 55]));
+      .find((r) => r.some((x) => / · \d+ lines?$/.test(String(shown(x.name.value) ?? ''))))!;
+    expect(rangeRows.map((x) => x.figure.numFmt)).toEqual(rangeRows.map(() => '0.00%'));
+    const rangeShares = rangeRows.map((x) => shown(x.figure.value) as number).filter((x) => typeof x === 'number');
+    expect(rangeShares.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6);
   });
 
   it('names Monthly vs YTD’s rings beside its Donut with each figure, and its two series beside the other types', async () => {

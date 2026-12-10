@@ -4,7 +4,7 @@ import type { ClientRow, MisSnapshot, OrgPnl } from './model';
 import { clientRows, hasClientRevenue, orgPnl, orgSteps, type ChartItem, type ProfitStep } from './sections';
 import { chartKindFor, SECTION_TITLES, viewLabel, visibleViewOptions, type MisChartKind, type MisCharts, type ClientView, type LineView, type MisSectionKey, type MisViews, type OrgView } from './views';
 import type { MisYtd } from './ytd';
-import { BAND_LABELS, BAND_ORDER, bandMembersLine, bandOf, bandRule, type Band, type BandRule } from './bands';
+import { BAND_LABELS, bandMembersLine, bandOf, bandRule, MARGIN_RANGES, marginRangeOf, type Band, type BandRule, type RankedBand } from './bands';
 
 /**
  * MIS — what each of the twelve section views draws (owner, 2 Dec 2026, the seniors' reference):
@@ -48,9 +48,12 @@ export type TableRow = {
 export type ViewChart =
   /**
    * `format: 'pct'`: the items are margins; each slice is labelled with its own margin and the centre is the firm's.
-   * `format: 'count'`: the items are numbers of clients (a banded EBITDA or margin view drawn as a donut); the centre is the count.
+   * `format: 'count'`: the items are numbers of clients or service lines (a Profitability % view drawn as
+   * a donut of margin ranges); the centre is the count unless `centreFormat` says otherwise.
+   * `centreFormat`: how the centre figure is written when it is not in the slices' format (the firm's
+   * margin in the middle of a donut of margin ranges).
    */
-  | { kind: 'donut'; items: ChartItem[]; centreLabel: string; centre: number; format?: 'money' | 'pct' | 'count' }
+  | { kind: 'donut'; items: ChartItem[]; centreLabel: string; centre: number; format?: 'money' | 'pct' | 'count'; centreFormat?: 'money' | 'pct' | 'count' }
   | { kind: 'bar'; items: ChartItem[]; format: 'money' | 'pct' }
   /** `plain`: the items drawn as a line of their own values (not the revenue-to-profit walk). */
   | {
@@ -97,6 +100,11 @@ export type SectionModel = {
    * margin bars, draw a dashed line at `bands.average`.
    */
   bands?: BandRule;
+  /**
+   * What the view draws when Donut is picked, when that is not its own chart turned round (owner,
+   * 10 Dec 2026): the EBITDA view's share of the profit, and the Profitability % views' margin ranges.
+   */
+  donut?: Extract<ViewChart, { kind: 'donut' }>;
 };
 
 /** Plain rows the dashboard shows before it points to the full table on the Expand page. */
@@ -240,20 +248,49 @@ function topAndBottom<T>(rows: T[], item: (r: T) => ChartItem, middle: (mid: T[]
   ];
 }
 
-function bandSlices<T>(rows: T[], value: (r: T) => number, band: (r: T) => Band, name: (r: T) => string, noun: [string, string]): ChartItem[] {
-  const out: ChartItem[] = [];
-  for (const b of [...BAND_ORDER, 'none'] as Band[]) {
-    const mine = rows.filter((r) => band(r) === b && value(r) > 0.5).sort((x, y) => value(y) - value(x));
-    if (!mine.length) continue;
-    const names = mine.map(name);
-    out.push({
-      label: `${b === 'none' ? 'Not judged' : BAND_LABELS[b]} · ${mine.length} ${mine.length === 1 ? noun[0] : noun[1]}`,
-      value: mine.reduce((t, r) => t + value(r), 0),
-      band: b,
-      note: bandMembersLine(names),
-      members: names,
-    });
-  }
+/** How many items a donut of amounts names before the rest become one grey "Others (n)" slice (owner, 10 Dec 2026: top 6 + Others). */
+export const DONUT_NAMED = 6;
+
+/**
+ * A donut of amounts (owner, 10 Dec 2026): each slice is an item's share of the whole, the
+ * `DONUT_NAMED` biggest by name, best first, and the rest added up as one grey "Others (n)" slice
+ * whose legend line names them (a single one left over keeps its name, in grey). Slices carry no
+ * performance band: Good, Average and Bad stay on the bars and the tables. A row with no margin of
+ * its own (band 'none', such as "Unallocated") stays grey. Items below zero (a client's loss) come
+ * after the slices, so the donut lists them under the ring instead of drawing them.
+ */
+export function shareSlices(items: ChartItem[]): ChartItem[] {
+  const shown: ChartItem[] = items
+    .filter((i) => i.value > 0.5)
+    .sort((a, b) => b.value - a.value)
+    .map((i) => ({ label: i.label, value: i.value, ...(i.band === 'none' ? { band: 'none' as const } : {}) }));
+  const below: ChartItem[] = items.filter((i) => i.value < -0.5).map((i) => ({ label: i.label, value: i.value }));
+  if (shown.length <= DONUT_NAMED) return [...shown, ...below];
+  const rest = shown.slice(DONUT_NAMED);
+  if (rest.length === 1) return [...shown.slice(0, DONUT_NAMED), { ...rest[0], band: 'none' }, ...below];
+  const names = rest.map((i) => i.label);
+  const others: ChartItem = { label: `Others (${rest.length})`, value: rest.reduce((t, i) => t + i.value, 0), band: 'none', note: bandMembersLine(names), members: names };
+  return [...shown.slice(0, DONUT_NAMED), others, ...below];
+}
+
+/**
+ * A Profitability % donut (owner, 10 Dec 2026, "percentage-wise separation"): margins cannot be
+ * added up into a whole, so a slice per client would mean nothing. Instead the clients or service
+ * lines are grouped into the fixed margin ranges of `MARGIN_RANGES` (50% and above, 10-point steps
+ * down to 0%, then Loss). Each slice is the number in its range, named "40% – 50% · 6 clients",
+ * with the names, best margin first, as its legend line. Empty ranges have no slice. Items marked
+ * `noCost` (revenue with no cost charged to them) are one grey "No cost allocated" slice, not 100%.
+ */
+export function rangeSlices(items: Array<{ name: string; margin: number; noCost?: boolean }>, noun: [string, string]): ChartItem[] {
+  const slice = (label: string, band: Band, mine: typeof items): ChartItem => {
+    const names = [...mine].sort((a, b) => b.margin - a.margin).map((x) => x.name);
+    return { label: `${label} · ${names.length} ${names.length === 1 ? noun[0] : noun[1]}`, value: names.length, band, note: bandMembersLine(names), members: names };
+  };
+  const out = MARGIN_RANGES.map((r) => ({ key: r.key, mine: items.filter((x) => !x.noCost && marginRangeOf(x.margin) === r.key) }))
+    .filter((g) => g.mine.length)
+    .map((g) => slice(BAND_LABELS[g.key], g.key, g.mine));
+  const free = items.filter((x) => x.noCost);
+  if (free.length) out.push(slice('No cost allocated', 'none', free));
   return out;
 }
 
@@ -498,7 +535,7 @@ function clientsWithRevenue(pairs: ClientPair[]): ClientPair[] {
  * share of other overheads, as in EBITDA by Client. Every client view reads the same bands, so a
  * client keeps its colour across the four views. Null without a sales file or client revenue.
  */
-function clientBanding(snap: MisSnapshot, pairs: ClientPair[]): { rule: BandRule; band: (x: ClientPair) => Band } | null {
+function clientBanding(snap: MisSnapshot, pairs: ClientPair[]): { rule: BandRule; band: (x: ClientPair) => RankedBand | 'none' } | null {
   if (!hasClientRevenue(snap)) return null;
   const withRevenue = clientsWithRevenue(pairs);
   const oh = otherOverheads(snap, withRevenue);
@@ -560,15 +597,14 @@ export function clientView(snap: MisSnapshot, view: ClientView): SectionModel {
     const firmCost = snap.statement.direct + snap.statement.directOverheads + snap.statement.corporateOverheads;
     const firmCostYtd = snap.ytd ? snap.ytd.pnl.direct + snap.ytd.pnl.overheads : null;
     const items = withCost.filter((x) => (x.now?.cost ?? 0) > 0.5).map((x) => ({ label: x.name, value: x.now!.cost! }));
-    const ordered = [...items].sort((a, c) => c.value - a.value);
     return {
       ...b,
       ...(banding ? { bands: banding.rule } : {}),
       chartTitle: 'Staff cost by client',
       chart: {
         kind: 'donut',
-        // With bands, three slices: the staff cost spent on Good, Average and Bad clients (owner, 10 Dec 2026).
-        items: banding ? bandSlices(withCost.filter((x) => x.now), (x) => x.now?.cost ?? 0, banding.band, (x) => x.name, ['client', 'clients']) : capItems(ordered, 8),
+        // Each client's share of the staff cost: the six biggest, then Others (owner, 10 Dec 2026).
+        items: shareSlices(items),
         centreLabel: 'Total staff cost',
         centre: sum((x) => x.now?.cost),
       },
@@ -678,13 +714,8 @@ export function clientView(snap: MisSnapshot, view: ClientView): SectionModel {
       chartTitle: 'Revenue by client',
       chart: {
         kind: 'donut',
-        // With bands, three slices: the revenue from Good, Average and Bad clients (owner, 10 Dec 2026).
-        items: banding
-          ? bandSlices(ordered.filter((x) => x.now), (x) => x.now?.revenue ?? 0, banding.band, (x) => x.name, ['client', 'clients'])
-          : capItems(
-              ordered.filter((x) => (x.now?.revenue ?? 0) > 0.5).map((x) => ({ label: x.name, value: x.now!.revenue! })),
-              8,
-            ),
+        // Each client's share of the revenue: the six biggest, then Others (owner, 10 Dec 2026).
+        items: shareSlices(ordered.filter((x) => (x.now?.revenue ?? 0) > 0.5).map((x) => ({ label: x.name, value: x.now!.revenue! }))),
         centreLabel: 'Total revenue',
         centre: clientsNow,
       },
@@ -733,6 +764,17 @@ export function clientView(snap: MisSnapshot, view: ClientView): SectionModel {
         if (!banding) return shown.map(item);
         return topAndBottom(shown, item, (mid) => mid.reduce((t, x) => t + ebitdaNow(x), 0) / mid.reduce((t, x) => t + x.now!.revenue!, 0));
       })(),
+    },
+    donut: {
+      kind: 'donut',
+      format: 'count',
+      items: rangeSlices(
+        withRevenue.filter((x) => (x.now?.revenue ?? 0) > 0.5).map((x) => ({ name: x.name, margin: ebitdaNow(x) / x.now!.revenue! })),
+        ['client', 'clients'],
+      ),
+      centreLabel: 'Firm margin',
+      centre: snap.statement.ebitdaPct ?? 0,
+      centreFormat: 'pct',
     },
     tableTitle: 'Client profitability',
     head: ['Client', `Margin ${p.month}`, `Margin ${p.ytd}`],
@@ -868,6 +910,11 @@ function clientEbitdaTable(
     ...(banding ? { bands: banding.rule } : {}),
     chartTitle: 'EBITDA by client (after other overheads)',
     chart: { kind: 'bar', format: 'money', items: banding ? items : capItems(items, 10) },
+    // As a donut: each client's share of the profit made by the clients in profit; a loss is listed under the ring.
+    donut: (() => {
+      const slices = shareSlices([...drawn.map((x) => ({ label: x.name, value: ebitdaNow(x) })), ...(isSome(keepNow) ? [{ label: 'Other overheads', value: -keepNow }] : [])]);
+      return { kind: 'donut' as const, items: slices, centreLabel: 'Clients in profit', centre: slices.reduce((t, i) => t + Math.max(0, i.value), 0) };
+    })(),
     tableTitle: 'Client EBITDA analysis',
     head: ['Client', 'Revenue', 'Staff cost', 'Other overheads (allocated by revenue)', 'Total cost', `EBITDA ${p.month}`, `EBITDA ${p.ytd}`],
     rows,
@@ -1034,6 +1081,20 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
         format: 'pct',
         items: lines.filter((l) => isSome(l.revenue)).map((l) => lineItem(l, l.ebitda / l.revenue)),
       },
+      // As a donut: the lines grouped by margin range; a line with revenue but no cost is "No cost allocated", not 100%.
+      donut: {
+        kind: 'donut',
+        format: 'count',
+        items: rangeSlices(
+          lines
+            .filter((l) => isSome(l.revenue) || isSome(l.cost))
+            .map((l) => (isSome(l.revenue) ? { name: l.name, margin: l.ebitda / l.revenue, noCost: !isSome(l.cost) } : { name: l.name, margin: -1 })),
+          ['line', 'lines'],
+        ),
+        centreLabel: 'Firm margin',
+        centre: s.ebitdaPct ?? 0,
+        centreFormat: 'pct',
+      },
       tableTitle: 'Service line profitability',
       head: ['Service line', `Margin ${p.month}`, `Margin ${p.ytd}`],
       rows,
@@ -1064,7 +1125,8 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
         'The firm’s total cost = the rows above added up (direct costs + overheads).',
       ),
     });
-    const items = lines.map((l) => lineItem(l, l.cost));
+    // Each line's share of the cost (owner, 10 Dec 2026: no band colours on a donut).
+    const items: ChartItem[] = lines.map((l) => ({ label: l.name, value: l.cost }));
     if (isSome(rest.cost)) items.push(restItem(rest.cost));
     return {
       ...b,
@@ -1072,7 +1134,7 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
       chartTitle: 'Cost by service line',
       chart: {
         kind: 'donut',
-        items,
+        items: shareSlices(items),
         centreLabel: 'Total cost',
         centre: firm.cost,
       },
@@ -1129,7 +1191,7 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
     chartTitle: 'Revenue by service line',
     chart: {
       kind: 'donut',
-      items: lines.map((l) => lineItem(l, l.revenue)),
+      items: shareSlices(lines.map((l) => ({ label: l.name, value: l.revenue }))),
       centreLabel: 'Total revenue',
       centre: firm.revenue,
     },
@@ -1183,16 +1245,8 @@ export function withChartKind(m: SectionModel, kind: MisChartKind): SectionModel
   if (m.empty || c.kind === 'pair' || c.kind === kind) return m;
   const format = c.kind === 'bar' ? c.format : c.kind === 'line' ? (c.format ?? 'money') : 'money';
   const items: ChartItem[] = c.kind === 'line' ? c.steps.map((st) => ({ label: st.label, value: st.value })) : c.items;
-  if (kind === 'donut' && c.kind === 'bar' && m.section === 'clients' && items.some((i) => i.band && i.band !== 'none')) {
-    // A banded EBITDA or margin view drawn as a donut (owner, 10 Dec 2026): EBITDA and margins cannot
-    // be added up into slices (a loss has no slice), so each band's slice is its number of clients.
-    // Counted from the table's rows, which list every client, not from the bars, which group the middle ones.
-    const slices = BAND_ORDER.map((b) => {
-      const names = m.rows.filter((r) => r.band === b).map((r) => String(r.cells[0].value));
-      return { label: `${BAND_LABELS[b]} · ${names.length} ${names.length === 1 ? 'client' : 'clients'}`, value: names.length, band: b, note: bandMembersLine(names), members: names };
-    }).filter((i) => i.value > 0);
-    return { ...m, chart: { kind: 'donut', format: 'count', items: slices, centreLabel: 'Clients', centre: slices.reduce((t, i) => t + i.value, 0) } };
-  }
+  // A view with a donut of its own (EBITDA's share of the profit, Profitability %'s margin ranges) draws that.
+  if (kind === 'donut' && m.donut) return { ...m, chart: m.donut };
   if (kind === 'bar') return { ...m, chart: { kind: 'bar', items, format } };
   if (kind === 'line')
     return {

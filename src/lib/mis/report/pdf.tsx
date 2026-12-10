@@ -390,7 +390,7 @@ export type DonutSlice = Drawn & { share: number; figure: string; ring: string |
  * its band's colour. `notes` is true when every legend row's second line (`note`) fits in `h` as
  * well; otherwise the legend shows the names only, so it never runs out of its box. Pure.
  */
-export function donutPlan(items: ChartItem[], h: number, margins: boolean, palette?: readonly string[]): { slices: DonutSlice[]; dropped: boolean; notes: boolean } {
+export function donutPlan(items: ChartItem[], h: number, margins: boolean, palette?: readonly string[], counts = false): { slices: DonutSlice[]; dropped: boolean; notes: boolean } {
   const all = items.map((it, i) => ({ ...it, colour: itemColour(it, i, palette) }));
   // Margins are fractions, so the half-rupee floor that hides money dust would hide every slice.
   const shown = all.filter((i) => i.value > (margins ? 0 : 0.5));
@@ -401,15 +401,16 @@ export function donutPlan(items: ChartItem[], h: number, margins: boolean, palet
     const share = it.value / total;
     // A merged margin slice is a sum of margins, which is no one's margin, so it has no figure.
     const figure = margins ? (it.colour === C.others ? '' : pct(it.value, 2)) : pct(share, 1);
-    return { ...it, share, figure, ring: share >= RING_LABEL_MIN && figure ? (margins ? pct(it.value, 1) : figure) : null };
+    // A donut of margin ranges (`counts`) writes each range's count on the ring; its legend keeps the share.
+    return { ...it, share, figure, ring: share >= RING_LABEL_MIN && figure ? (margins ? pct(it.value, 1) : counts ? String(Math.round(it.value)) : figure) : null };
   });
   const noted = slices.filter((x) => x.note).length;
   const notes = noted > 0 && slices.length * LEGEND_ROW_H + noted * LEGEND_NOTE_H + (dropped ? LEGEND_ROW_H : 0) <= h;
   return { slices, dropped, notes };
 }
 
-/** The ring label's colour on a slice: dark on the light grey of a row with no band, else white. */
-export const ringTextColour = (it: Pick<ChartItem, 'band'>) => (it.band === 'none' ? `#${BAND_TEXT.none}` : C.white);
+/** The ring label's colour on a slice: dark on a light fill (the grey of a row with no band, the lightest margin ranges), else white. */
+export const ringTextColour = (it: Pick<ChartItem, 'band'>) => (it.band && BAND_TEXT[it.band] !== 'FFFFFF' ? `#${BAND_TEXT[it.band]}` : C.white);
 
 function Empty({ text }: { text: string }) {
   return <Text style={s.empty}>{pdfText(text)}</Text>;
@@ -441,7 +442,8 @@ export function bandKeyText(bands: BandRule, dashed: boolean): string {
  */
 export function bandKeyPlan(m: Pick<SectionModel, 'chart' | 'bands'>, width: number, h: number): { text: string; lines: number; height: number } | null {
   const c = m.chart;
-  if (!m.bands || (c.kind !== 'donut' && c.kind !== 'bar') || !c.items.length) return null;
+  // The key sits under bars only: donuts carry no band colours (owner, 10 Dec 2026).
+  if (!m.bands || c.kind !== 'bar' || !c.items.length) return null;
   // The dashed-line note goes on only when the line is drawn: margin bars whose scale reaches the average.
   const dashed = c.kind === 'bar' && averageOnScale(barFit(c.items, h, c.format).items, c.format, m.bands);
   const text = bandKeyText(m.bands, dashed);
@@ -530,9 +532,31 @@ function slicePath(cx: number, cy: number, R: number, r: number, a0: number, a1:
  * banded client view drawn as a donut) sizes its slices by the number of clients in each band, shows
  * each slice's share on the ring and in the legend like a money donut, and the whole count in the middle.
  */
-function DonutChart({ items, centreLabel, centre, money, format = 'money', h, width, tight = false, palette }: { items: ChartItem[]; centreLabel: string; centre: number; money: Money; format?: 'money' | 'pct' | 'count'; h: number; width: number; tight?: boolean; palette?: readonly string[] }) {
+function DonutChart({
+  items,
+  centreLabel,
+  centre,
+  money,
+  format = 'money',
+  centreFormat = format,
+  h,
+  width,
+  tight = false,
+  palette,
+}: {
+  items: ChartItem[];
+  centreLabel: string;
+  centre: number;
+  money: Money;
+  format?: 'money' | 'pct' | 'count';
+  centreFormat?: 'money' | 'pct' | 'count';
+  h: number;
+  width: number;
+  tight?: boolean;
+  palette?: readonly string[];
+}) {
   const margins = format === 'pct';
-  const { slices, dropped, notes } = donutPlan(items, h, margins, palette);
+  const { slices, dropped, notes } = donutPlan(items, h, margins, palette, format === 'count');
   if (!slices.length) return <Empty text="Nothing above zero to draw this month." />;
   // `tight` (the trial look): a bigger ring and a legend only as wide as its longest name, the pair centred, so no gap opens between a name and its share.
   const D = tight ? Math.min(190, h - 4, Math.floor(width * 0.5)) : Math.min(118, h - 4, Math.floor(width * 0.42));
@@ -568,7 +592,7 @@ function DonutChart({ items, centreLabel, centre, money, format = 'money', h, wi
           {clip(centreLabel, Math.floor((r * 2 - 4) / 3))}
         </SvgText>
         <SvgText x={D / 2} y={D / 2 + 6} fontSize={D < 90 ? 6 : 6.8} fontWeight={700} fill={C.navy} textAnchor="middle">
-          {margins ? pct(centre, 2) : format === 'count' ? String(Math.round(centre)) : money(centre)}
+          {centreFormat === 'pct' ? pct(centre, 2) : centreFormat === 'count' ? String(Math.round(centre)) : money(centre)}
         </SvgText>
       </Svg>
       <View style={[s.legend, { height: h }, tight ? { flexGrow: 0, flexShrink: 0, flexBasis: labelW + figW + 10, marginLeft: 0, width: labelW + figW + 10 } : {}]}>
@@ -672,7 +696,21 @@ function ViewChart({ m, width, money, h, keyApart = false }: { m: SectionModel; 
 
 function ChartOf({ m, width, money, h }: { m: SectionModel; width: number; money: Money; h: number }) {
   const c = m.chart;
-  if (c.kind === 'donut') return <DonutChart items={c.items} centreLabel={c.centreLabel} centre={c.centre} money={money} format={c.format ?? 'money'} h={h} width={width} tight={(m as PdfModel).tight} palette={(m as PdfModel).palette} />;
+  if (c.kind === 'donut')
+    return (
+      <DonutChart
+        items={c.items}
+        centreLabel={c.centreLabel}
+        centre={c.centre}
+        money={money}
+        format={c.format ?? 'money'}
+        centreFormat={c.centreFormat ?? c.format ?? 'money'}
+        h={h}
+        width={width}
+        tight={(m as PdfModel).tight}
+        palette={(m as PdfModel).palette}
+      />
+    );
   if (c.kind === 'bar') return <BarChart items={c.items} width={width} format={c.format} money={money} h={h} palette={(m as PdfModel).palette} bands={m.bands} />;
   if (c.kind === 'pair') {
     const items = c.items.flatMap((i) => [
