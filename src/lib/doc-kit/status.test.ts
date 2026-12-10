@@ -5,6 +5,8 @@ import { COLOR } from './tokens';
 describe('doc-kit status', () => {
   it.each([
     ['filed', 'positive'],
+    ['Filed on time', 'positive'],
+    ['Filed late', 'warning'],
     ['Received', 'positive'],
     ['PAID', 'positive'],
     ['due-soon', 'warning'],
