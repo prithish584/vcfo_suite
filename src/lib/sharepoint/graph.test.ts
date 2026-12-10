@@ -44,6 +44,28 @@ describe('retryWaitMs', () => {
   });
 });
 
+describe('graphFetch time limit', () => {
+  const timeout = () => Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+
+  it('passes a time limit to every request and tries a timed-out one again', async () => {
+    fetchMock.mockRejectedValueOnce(timeout()).mockResolvedValueOnce(json(ITEM));
+    await expect(graphItem('token', 'drive-1', 'item-1')).resolves.toMatchObject({ id: 'item-1' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('gives up with a timeout error after three tries', async () => {
+    fetchMock.mockRejectedValue(timeout());
+    await expect(graphItem('token', 'drive-1', 'item-1')).rejects.toMatchObject({ message: 'graph_timeout', status: 504 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('refuses a download that says it is too big before reading it', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('x'.repeat(10), { status: 200, headers: { 'content-length': '5000000' } }));
+    await expect(graphDownload('token', 'drive-1', 'item-1', 1000)).rejects.toMatchObject({ message: 'graph_download_too_large' });
+  });
+});
+
 describe('graphFetch retries', () => {
   it('tries a 429 again after the Retry-After wait', async () => {
     vi.useFakeTimers();

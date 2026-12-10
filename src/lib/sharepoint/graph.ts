@@ -46,6 +46,9 @@ export class GraphError extends Error {
 export const GRAPH_MAX_CONCURRENT = 4;
 /** How many times one request is tried in all, the first try included. */
 export const GRAPH_MAX_TRIES = 3;
+/** The longest one request may take, its body included. A download gets longer (GRAPH_DOWNLOAD_TIMEOUT_MS). */
+export const GRAPH_TIMEOUT_MS = 30_000;
+export const GRAPH_DOWNLOAD_TIMEOUT_MS = 120_000;
 /** The longest wait before a retry, whatever Retry-After asks for. */
 export const GRAPH_MAX_RETRY_WAIT_MS = 30_000;
 /** The wait before a retry when Graph sends no Retry-After header: 1 second, then 2. */
@@ -104,22 +107,41 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * named `<prefix>_<status>`. A retry waits outside the slot, so a throttled request does not block
  * the others.
  */
-async function graphFetch<T>(url: string, access: string, prefix: string, read: (res: Response) => Promise<T>): Promise<T> {
+async function graphFetch<T>(
+  url: string,
+  access: string,
+  prefix: string,
+  read: (res: Response) => Promise<T>,
+  timeoutMs: number = GRAPH_TIMEOUT_MS,
+): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
     await acquire();
-    let retryAfter: string | null;
+    let retryAfter: string | null = null;
+    // The time limit covers the answer and reading its body, so a stalled request cannot hold a slot for ever.
+    const limit = new AbortController();
+    const timer = setTimeout(() => limit.abort(Object.assign(new Error('graph request timed out'), { name: 'TimeoutError' })), timeoutMs);
     try {
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${access}` } });
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${access}` }, signal: limit.signal });
       if (res.ok) return await read(res);
       if (!RETRYABLE.has(res.status) || attempt >= GRAPH_MAX_TRIES) throw new GraphError(`${prefix}_${res.status}`, res.status);
       retryAfter = res.headers.get('retry-after');
       // The body is not needed; dropping it lets the connection be reused.
       await res.body?.cancel().catch(() => undefined);
+    } catch (error) {
+      // A request that ran out of time is tried again, like a 503; the last one becomes a GraphError.
+      if (!isTimeout(error)) throw error;
+      if (attempt >= GRAPH_MAX_TRIES) throw new GraphError(`${prefix}_timeout`, 504);
     } finally {
+      clearTimeout(timer);
       release();
     }
     await sleep(retryWaitMs(retryAfter, attempt));
   }
+}
+
+function isTimeout(error: unknown): boolean {
+  const name = (error as { name?: string } | null)?.name;
+  return name === 'TimeoutError' || name === 'AbortError';
 }
 
 async function getJson<T>(access: string, url: string): Promise<T> {
@@ -191,7 +213,21 @@ export async function graphSearchFolder(access: string, driveId: string, itemId:
  */
 export async function graphDownload(access: string, driveId: string, itemId: string, maxBytes: number): Promise<Buffer> {
   const url = `${GRAPH}/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/content`;
-  const bytes = await graphFetch(url, access, 'graph_download', async (res) => Buffer.from(await res.arrayBuffer()));
+  const bytes = await graphFetch(
+    url,
+    access,
+    'graph_download',
+    async (res) => {
+      // Refuse a file that says it is too big before its bytes are held in memory.
+      const declared = Number(res.headers.get('content-length'));
+      if (Number.isFinite(declared) && declared > maxBytes) {
+        await res.body?.cancel().catch(() => undefined);
+        throw new GraphError('graph_download_too_large', 413);
+      }
+      return Buffer.from(await res.arrayBuffer());
+    },
+    GRAPH_DOWNLOAD_TIMEOUT_MS,
+  );
   if (bytes.length > maxBytes) throw new GraphError('graph_download_too_large', 413);
   return bytes;
 }

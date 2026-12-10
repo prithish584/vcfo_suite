@@ -82,7 +82,8 @@
       "title": "Graph request timeout",
       "done_means": "Each Microsoft Graph fetch aborts after a timeout and is retried by the existing retry",
       "test": "src/lib/sharepoint/graph.test.ts",
-      "passes": false
+      "passes": true,
+      "notes": "30 s per request, 120 s per download, retried like a 503. Downloads over the size limit are refused from Content-Length before buffering."
     },
     {
       "id": "R12",

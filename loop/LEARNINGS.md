@@ -22,3 +22,4 @@ One line each: date, what happened, what to do instead.
 - (2026-12-01) An action's name prefix must equal its registry area key, not its folder: two areas can load from one folder (`email`, `whatsapp` from `actions/messaging`).
 - (2026-12-01) ESLint lints the gitignored loop/logs folder too: delete any .ts or .tsx scratch entry files there after a browser check, or the warning count moves. A browser bundle that pulls next/link needs `process` defined (an esbuild banner `globalThis.process = { env: {} }`).
 - (2026-12-01) The agent's closing line may only state dates found in that run's tool results (`validateAnswer` via `closingAnswer`); anything else becomes UNCHECKED_CLOSE_COPY. Scripted eval replies must take their dates from a tool the case calls, or use "by the 7th" phrasing, and eval fixtures need a fixed `now`.
+- Graph tests run in jsdom, which has no AbortSignal.timeout: use AbortController + setTimeout (src/lib/sharepoint/graph.ts).
