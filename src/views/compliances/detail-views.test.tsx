@@ -416,3 +416,30 @@ describe('Statutory detail page (4.2)', () => {
     expect(screen.queryByRole('button', { name: 'Edit schedule' })).toBeNull();
   });
 });
+
+describe('Pages opened inside one client record (locked scope)', () => {
+  const lockedScope = {
+    audience: 'staff' as const,
+    lockedClient: { id: 'acme', name: 'Acme Pvt Ltd' },
+    engagements: [],
+    preIncorporationIds: new Set<string>(),
+  };
+
+  it('keeps the statutory page on the client: no All clients button, previous periods stay in the record', async () => {
+    routes = { 'GET /api/compliances/statutory/i1': () => ({ status: 200, body: { detail: stat() } }) };
+    wrap(<StatDetailView basePath="/app/manager/compliances" obligationId="gst-3b" instanceId="i1" scope={lockedScope} />);
+    const head = await screen.findByRole('region', { name: 'Header' });
+    expect(within(head).queryByRole('link', { name: /All clients/ })).toBeNull();
+    const previous = screen.getByRole('region', { name: 'Previous periods' });
+    expect(within(previous).getAllByRole('link')[0]!.getAttribute('href')).toBe(
+      '/app/manager/compliances/obligations?tab=compliances&item=gst-3b~i0',
+    );
+  });
+
+  it('offers no way out to the all-clients list when the filing or task is missing', async () => {
+    routes = {};
+    wrap(<StatDetailView basePath="/app/manager/compliances" obligationId="gst-3b" instanceId="nope" scope={lockedScope} />);
+    expect(await screen.findByText('This filing is not in your clients')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+});

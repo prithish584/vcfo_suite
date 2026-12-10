@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { AlertTriangle, Calendar, CalendarClock, CircleCheck, User } from 'lucide-react';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { SEO } from '@/components/SEO';
@@ -20,6 +21,7 @@ import {
   ALL_COMPANIES,
   normaliseCompanyParam,
   pickedCompany,
+  recordItemHref,
   rowsForCompany,
   soleCompany,
   type ComplianceScope,
@@ -111,8 +113,11 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
   const params = useViewParams(`${basePath}/obligations`, embedded);
   const now = useMemo(() => new Date(), []);
   const { engagements } = scope;
-  const sole = soleCompany(engagements);
-  const companyId = sole ? sole.id : normaliseCompanyParam(params.get('company'), engagements);
+  // Locked to one client (inside its record): no picker, no client names, links stay in the record.
+  const locked = scope.lockedClient ?? null;
+  const pathname = usePathname();
+  const sole = locked ? (engagements.find((e) => e.id === locked.id) ?? null) : soleCompany(engagements);
+  const companyId = locked ? locked.id : sole ? sole.id : normaliseCompanyParam(params.get('company'), engagements);
   const byParam = params.get('by');
   const groupBy: GroupBy = byParam === 'frequency' || byParam === 'law' ? byParam : 'filing';
   const stateParam = params.get('state') ?? '';
@@ -144,13 +149,16 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
   const setParams = params.set;
 
   // S-2: a row opens the statutory detail page of that client's period (4.2).
-  const hrefOf = (r: FlatRow): string => statHref(basePath, r.group.obligationId, r.row.id);
+  const statLink = (obligationId: string, instanceId: string): string =>
+    locked ? recordItemHref(pathname, 'compliances', `${obligationId}~${instanceId}`) : statHref(basePath, obligationId, instanceId);
+  const hrefOf = (r: FlatRow): string => statLink(r.group.obligationId, r.row.id);
 
   // Non-statutory tasks (S-3). The client filter applies to them too; not-applicable rows stay hidden.
   const tasksQuery = useTasks({ engagementId: companyId !== ALL_COMPANIES ? companyId : undefined });
   const tasks: TaskRowDto[] = useMemo(() => (tasksQuery.data?.tasks ?? []).filter((t) => !t.hidden), [tasksQuery.data?.tasks]);
   const shownTasks = shownObligationTasks(tasks, workType, filter);
-  const tHref = (t: TaskRowDto) => taskHref(basePath, t.id, t.boardMeetingId);
+  const tHref = (t: TaskRowDto) =>
+    locked && !t.boardMeetingId ? recordItemHref(pathname, 'compliances', t.id, 'task') : taskHref(basePath, t.id, t.boardMeetingId);
 
   const count = (f: ObligationFilter) => allClientRows.filter((r) => matchesFilter(r, f, now)).length;
   const taskCount = (f: ObligationFilter) => tasks.filter((t) => taskRowMatches(t, f)).length;
@@ -194,10 +202,14 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
       key: 'client',
       label: 'Filing · client',
       render: (r) => (
-        <span className="flex min-w-0 items-center gap-2.5 md:pl-[56px]">
-          <ClientTile id={r.row.engagementId} name={r.row.companyName} />
-          <span className="min-w-0 truncate font-medium text-ink">{r.row.companyName}</span>
-        </span>
+        locked ? (
+          <span className="min-w-0 truncate font-medium text-ink md:pl-[56px]">{r.row.periodLabel ?? plainDate(r.row.dueDate, now)}</span>
+        ) : (
+          <span className="flex min-w-0 items-center gap-2.5 md:pl-[56px]">
+            <ClientTile id={r.row.engagementId} name={r.row.companyName} />
+            <span className="min-w-0 truncate font-medium text-ink">{r.row.companyName}</span>
+          </span>
+        )
       ),
     },
     {
@@ -218,7 +230,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
       render: (r) => (
         <span className="block min-w-0">
           <b className="block truncate text-[14px] font-medium text-ink">{r.group.name}</b>
-          <span className="block truncate text-[12.5px] text-ink-muted">{r.row.companyName}</span>
+          {locked ? null : <span className="block truncate text-[12.5px] text-ink-muted">{r.row.companyName}</span>}
         </span>
       ),
     },
@@ -253,7 +265,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
     list.map((r) => ({
       key: r.key,
       title: r.group.name,
-      sub: r.row.companyName,
+      sub: locked ? undefined : r.row.companyName,
       right: right(r),
       rightClass: rightClass?.(r),
       href: hrefOf(r),
@@ -262,7 +274,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
     list.map((t) => ({
       key: `task-${t.id}`,
       title: t.title,
-      sub: t.companyName,
+      sub: locked ? undefined : t.companyName,
       right: plainDate(t.dueDate, now),
       rightClass: t.word === 'Overdue' ? 'font-medium text-danger' : undefined,
       href: tHref(t),
@@ -288,9 +300,9 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
       ? filedRecently.map((r) => ({
           key: r.id,
           title: r.particular,
-          sub: r.companyName,
+          sub: locked ? undefined : r.companyName,
           right: plainDate(r.filedOn, now),
-          href: statHref(basePath, r.obligationId, r.id),
+          href: statLink(r.obligationId, r.id),
         }))
       : []),
     ...(hasNs
@@ -322,7 +334,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
 
   const head = (
     <span ref={filterRef} className="contents">
-      {sole ? null : (
+      {locked || sole ? null : (
         <FilterSelect
           aria-label="Client"
           options={[{ value: ALL_COMPANIES, label: 'All my clients' }, ...engagements.map((e) => ({ value: e.id, label: e.companyName }))]}
@@ -330,7 +342,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
           onChange={(e) => setParams({ company: e.target.value === ALL_COMPANIES ? null : e.target.value })}
         />
       )}
-      {filter || (!sole && companyId !== ALL_COMPANIES) ? (
+      {filter || (!locked && !sole && companyId !== ALL_COMPANIES) ? (
         <Button size="sm" variant="ghost" onClick={() => setParams({ state: null, company: null })}>
           Clear
         </Button>
@@ -342,6 +354,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
           companies={engagements.map((e) => ({ id: e.id, name: e.companyName }))}
           defaultCompany={companyId !== ALL_COMPANIES ? companyId : sole?.id}
           basePath={basePath}
+          lockedClient={locked ?? undefined}
         />
       ) : null}
       {canCreate ? (
@@ -350,6 +363,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
           openRequest={taskRequest}
           engagements={engagements}
           defaultClient={companyId !== ALL_COMPANIES ? companyId : sole?.id}
+          lockedClient={locked ?? undefined}
           now={now}
           onCreated={(t) => {
             // Show the new row: open the task list and drop filters that would hide it.
@@ -404,7 +418,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
       title={top ? (embedded ? '' : 'Compliances') : 'Non-statutory tasks'}
       right={top ? head : undefined}
       bar={top ? bar : undefined}
-      columns={taskColumns(now)}
+      columns={taskColumns(now, !locked)}
       groups={taskGroups(shownTasks)}
       rowKey={(t) => t.id}
       rowHref={tHref}

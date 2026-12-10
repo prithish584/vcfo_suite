@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Engagement } from '@/data/engagements';
 import type { FilingRow } from '@/lib/compliance/filings';
 
@@ -10,11 +11,13 @@ import type { FilingRow } from '@/lib/compliance/filings';
  */
 
 const replace = vi.fn();
+const push = vi.fn();
 let search = new URLSearchParams();
+let pathname = '/app/manager/compliances/obligations';
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace, push: vi.fn() }),
+  useRouter: () => ({ replace, push }),
   useSearchParams: () => search,
-  usePathname: () => '/app/manager/compliances/obligations',
+  usePathname: () => pathname,
 }));
 vi.mock('@/components/SEO', () => ({ SEO: () => null }));
 vi.mock('@/hooks/use-statutory-calendar', () => ({
@@ -150,9 +153,10 @@ const tasksData = {
 const taskQueries: unknown[] = [];
 vi.mock('@/views/compliances/tasks/api', async (orig) => ({
   ...(await orig<typeof import('@/views/compliances/tasks/api')>()),
-  useTasks: (q: { done?: boolean }) => {
+  useTasks: (q: { done?: boolean; engagementId?: string }) => {
     taskQueries.push(q);
-    const tasks = q.done === undefined ? tasksData.tasks : tasksData.tasks.filter((t) => (t.stage === 'completed') === q.done);
+    const mine = q.engagementId ? tasksData.tasks.filter((t) => t.engagementId === q.engagementId) : tasksData.tasks;
+    const tasks = q.done === undefined ? mine : mine.filter((t) => (t.stage === 'completed') === q.done);
     return { data: { ...tasksData, tasks }, isPending: false, isError: false };
   },
   useActivities: () => ({ data: [] }),
@@ -302,6 +306,147 @@ describe('RegistrationsView', () => {
     act(() => screen.getByRole('tab', { name: 'Grid' }).click());
     expect(replace).not.toHaveBeenCalled();
     expect(screen.getByRole('tab', { name: 'Grid' })).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+/**
+ * LOCKED TO ONE CLIENT: inside a client's record the shared views get `scope.lockedClient`. They
+ * must never show a client picker, client column or client list, and every link stays on the
+ * record page (`?tab=…&item=…`). The same views on the firm-wide pages keep their client list.
+ */
+describe('views locked to one client (inside the client record)', () => {
+  const acme = scope.engagements[0]!;
+  const locked = { ...scope, lockedClient: { id: 'acme', name: 'Acme Pvt Ltd' }, engagements: [acme] };
+  const lockedPreInc = { ...locked, preIncorporationIds: new Set(['acme']) };
+  const RECORD = '/app/admin/projects/acme';
+  const clientPickers = () => screen.queryAllByRole('combobox', { name: /^(client|company)$/i });
+
+  function lock() {
+    pathname = RECORD;
+    push.mockClear();
+  }
+  function unlock() {
+    pathname = '/app/manager/compliances/obligations';
+  }
+
+  it('Registrations boxes: GST opens its own tracker straight away, with no client list', () => {
+    lock();
+    search = new URLSearchParams();
+    render(<RegistrationsView shellBase="/app/admin" scope={locked} embedded />);
+    act(() => screen.getByRole('button', { name: /GST Registration/ }).click());
+    expect(push).toHaveBeenCalledWith(`${RECORD}?tab=registrations&item=${encodeURIComponent('acme~reg-4')}`);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    unlock();
+  });
+
+  it('Registrations boxes: LUT opens its own tracker straight away', () => {
+    lock();
+    render(<RegistrationsView shellBase="/app/admin" scope={locked} embedded />);
+    const lut = screen.getByRole('button', { name: /LUT/ });
+    act(() => lut.click());
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(push.mock.calls[0]![0]).toBe(`${RECORD}?tab=registrations&item=${encodeURIComponent('acme~reg-5')}`);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    unlock();
+  });
+
+  it('Registrations boxes: another registration asks for its login with no client name or picker', () => {
+    lock();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RegistrationsView shellBase="/app/admin" scope={locked} embedded />
+      </QueryClientProvider>,
+    );
+    const box = screen.getAllByRole('button').find((b) => /Labour|Shops|MSME|Udyam|PF|ESI|IEC|Professional/i.test(b.textContent ?? '') && !/GST|LUT/.test(b.textContent ?? ''));
+    expect(box).toBeDefined();
+    act(() => box!.click());
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).queryByText('Acme Pvt Ltd')).toBeNull();
+    expect(within(dialog).queryByRole('combobox')).toBeNull();
+    unlock();
+  });
+
+  it('Registrations: a company that is not yet incorporated still shows no client picker, and keeps its boxes', () => {
+    lock();
+    render(<RegistrationsView shellBase="/app/admin" scope={lockedPreInc} embedded />);
+    expect(clientPickers()).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
+    expect(screen.getByRole('button', { name: /GST Registration/ })).toBeInTheDocument();
+    unlock();
+  });
+
+  it('Registrations list and grid: no client column or name, links stay in the record', () => {
+    lock();
+    search = new URLSearchParams();
+    const { unmount } = render(<RegistrationsView shellBase="/app/admin" scope={locked} embedded />);
+    act(() => screen.getByRole('tab', { name: 'List' }).click());
+    // Embedded, the list has no title, so it has no region name; the whole view is checked.
+    expect(screen.queryByText('Acme Pvt Ltd')).toBeNull();
+    const gst = screen.getAllByRole('link').find((a) => a.textContent?.includes('GST Registration'));
+    expect(gst?.getAttribute('href')).toBe(`${RECORD}?tab=registrations&item=${encodeURIComponent('acme~reg-4')}`);
+    const rail = screen.getByRole('heading', { name: 'Renewals and expiry' }).closest('section')!;
+    expect(within(rail).queryByText(/Acme/)).toBeNull();
+    for (const a of screen.getAllByRole('link')) expect(a.getAttribute('href') ?? '').not.toMatch(/\/registrations\//);
+
+    act(() => screen.getByRole('tab', { name: 'Grid' }).click());
+    expect(screen.queryByRole('columnheader', { name: 'Client' })).toBeNull();
+    expect(screen.queryByText('Registrations by client')).toBeNull();
+    expect(clientPickers()).toHaveLength(0);
+    unmount();
+    unlock();
+  });
+
+  it('Obligations: no picker or client names, a filing and a task open inside the record', () => {
+    lock();
+    search = new URLSearchParams();
+    render(<ObligationsView basePath="/app/admin/compliances" scope={locked} embedded />);
+    expect(clientPickers()).toHaveLength(0);
+    // Embedded, the list has no title and so no region name; the whole view is checked.
+    expect(screen.queryByText(/Acme Pvt Ltd|Birch LLP/)).toBeNull();
+    const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
+    expect(hrefs).toContain(`${RECORD}?tab=compliances&item=gst-3b~a`);
+    for (const href of hrefs) expect(href).toMatch(/^\/app\/admin\/projects\/acme\?tab=compliances/);
+    // Embedded, the category is kept in memory, not in the URL.
+    act(() => screen.getByRole('tab', { name: /Non-statutory/ }).click());
+    expect(screen.queryByText(/Acme Pvt Ltd|Birch LLP/)).toBeNull();
+    const task = screen.getAllByRole('link').find((a) => a.textContent?.includes('MIS report'));
+    expect(task?.getAttribute('href')).toBe(`${RECORD}?tab=compliances&task=t1`);
+    unlock();
+  });
+
+  it('Obligations: the rails show no client names either', () => {
+    lock();
+    search = new URLSearchParams();
+    render(<ObligationsView basePath="/app/admin/compliances" scope={locked} embedded />);
+    for (const title of ['Due in the next 15 days', 'Waiting on client', 'Filed recently']) {
+      const card = screen.getByRole('heading', { name: title }).closest('section')!;
+      expect(within(card).queryByText(/Acme Pvt Ltd|Birch LLP/)).toBeNull();
+      for (const a of within(card).queryAllByRole('link')) expect(a.getAttribute('href') ?? '').toMatch(/\?tab=compliances/);
+    }
+    unlock();
+  });
+
+  it('firm-wide pages keep their client list and links to the client pages', () => {
+    search = new URLSearchParams();
+    const { unmount } = render(<ObligationsView basePath="/app/manager/compliances" scope={scope} />);
+    expect(clientPickers()).toHaveLength(1);
+    unmount();
+
+    const regs = render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
+    expect(clientPickers()).toHaveLength(1);
+    act(() => screen.getByRole('button', { name: /GST Registration/ }).click());
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('link', { name: /Acme/ }).getAttribute('href')).toBe(`/app/manager/registrations/${encodeURIComponent('acme~reg-4')}`);
+    expect(push).not.toHaveBeenCalled();
+    regs.unmount();
+  });
+
+  it('firm-wide Registrations with one company in scope still hides nothing it should keep', () => {
+    // Not locked: a roster of one is only a roster of one, so the page keeps its own behaviour.
+    search = new URLSearchParams('view=list');
+    render(<RegistrationsView shellBase="/app/manager" scope={{ ...scope, engagements: [acme] }} />);
+    const list = screen.getByRole('region', { name: 'Registrations' });
+    expect(within(list).getAllByText('Acme Pvt Ltd').length).toBeGreaterThan(0);
   });
 });
 

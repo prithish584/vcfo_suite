@@ -24,12 +24,43 @@ type ComplianceAudience = 'client' | 'staff';
 
 export const ALL_COMPANIES = 'all';
 
+/** The one client a view is locked to (inside that client's record page). */
+export interface LockedClient {
+  id: string;
+  name: string;
+}
+
 export interface ComplianceScope {
   /** Wording of the pre-COI notice; nothing else keys off this. */
   audience: ComplianceAudience;
+  /**
+   * Set only inside one client's record page. A locked view never shows a client picker, client
+   * column or client list, and every link it makes stays inside that record. Firm-wide pages leave
+   * it unset and keep their client list. Counting the roster is not a substitute: a roster of one
+   * can be empty (not yet incorporated) or grow.
+   */
+  lockedClient?: LockedClient;
   engagements: Engagement[];
   /** Ids of the engagements that fail `isIncorporated` — derived once by the caller. */
   preIncorporationIds: ReadonlySet<string>;
+}
+
+/** The lock for one client's record page. */
+export function lockedClientOf(engagement: Pick<Engagement, 'id' | 'companyName'>): LockedClient {
+  return { id: engagement.id, name: engagement.companyName };
+}
+
+/**
+ * A link to one item inside a client's record page: `${pathname}?tab=<tab>&item=<item>`.
+ * Other query parameters are not kept; the record reads only `tab` and `item`.
+ */
+export function recordItemHref(
+  pathname: string,
+  tab: 'registrations' | 'compliances',
+  item: string,
+  param: 'item' | 'task' = 'item',
+): string {
+  return `${pathname}?tab=${tab}&${param}=${encodeURIComponent(item)}`;
 }
 
 /** One company in scope means no picker and no "All companies" state. */

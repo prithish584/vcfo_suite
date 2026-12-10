@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { Users } from 'lucide-react';
 import { PageTransition } from '@/components/shell/PageTransition';
@@ -45,6 +46,7 @@ import { FilterSelect } from '@/components/ui/native-select';
 import { isAdminOrManager } from '@/lib/auth';
 import { useMayWriteFilings, useRegister } from '@/views/compliances/use-register';
 import { useCardAgent } from '@/hooks/use-card-agent';
+import { recordItemHref, type ComplianceScope } from '@/views/compliances/compliance-scope';
 
 
 /** Focus the reason field when the send-back form opens. */
@@ -61,7 +63,8 @@ const focusOnMount = (el: HTMLInputElement | null) => el?.focus();
  * previous periods. Data: `GET /api/compliances/statutory/:instanceId`, scoped in its
  * repository; the window and proof cells read the same register row Filings uses.
  */
-export function StatDetailView({ basePath, obligationId, instanceId }: { basePath: string; obligationId: string; instanceId: string }) {
+export function StatDetailView({ basePath, obligationId, instanceId, scope }: { basePath: string; obligationId: string; instanceId: string; scope?: ComplianceScope }) {
+  const locked = Boolean(scope?.lockedClient);
   const q = useStatutory(instanceId);
   const now = useMemo(() => new Date(), []);
   if (q.isPending) {
@@ -77,17 +80,19 @@ export function StatDetailView({ basePath, obligationId, instanceId }: { basePat
       <EmptyState
         title={missing ? 'This filing is not in your clients' : 'Could not load the filing'}
         action={
-          <Button size="sm" variant="secondary" asChild>
-            <Link href={`${basePath}/obligations/${encodeURIComponent(obligationId)}`}>Open the obligation</Link>
-          </Button>
+          locked ? undefined : (
+            <Button size="sm" variant="secondary" asChild>
+              <Link href={`${basePath}/obligations/${encodeURIComponent(obligationId)}`}>Open the obligation</Link>
+            </Button>
+          )
         }
       />
     );
   }
-  return <StatDetailBody basePath={basePath} d={q.data} now={now} />;
+  return <StatDetailBody basePath={basePath} d={q.data} now={now} locked={locked} />;
 }
 
-function StatDetailBody({ basePath, d, now }: { basePath: string; d: StatutoryDetailDto; now: Date }) {
+function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: StatutoryDetailDto; now: Date; locked: boolean }) {
   const { user } = useApp();
   // This filing's card robot beside Ask VCFO (staff shell only).
   useCardAgent({ engagementId: d.engagementId, obligationId: d.obligationId, instanceId: d.id });
@@ -137,12 +142,14 @@ function StatDetailBody({ basePath, d, now }: { basePath: string; d: StatutoryDe
           Send back
         </Button>
       ) : null}
-      <Button size="sm" variant="secondary" asChild>
-        <Link href={`${basePath}/obligations/${encodeURIComponent(d.obligationId)}`}>
-          <Users aria-hidden />
-          All clients
-        </Link>
-      </Button>
+      {locked ? null : (
+        <Button size="sm" variant="secondary" asChild>
+          <Link href={`${basePath}/obligations/${encodeURIComponent(d.obligationId)}`}>
+            <Users aria-hidden />
+            All clients
+          </Link>
+        </Button>
+      )}
     </>
   );
 
@@ -302,7 +309,7 @@ function StatDetailBody({ basePath, d, now }: { basePath: string; d: StatutoryDe
                   </div>
                 ) : null}
               </ProgressCard>
-              <PreviousPeriods basePath={basePath} d={d} now={now} />
+              <PreviousPeriods basePath={basePath} d={d} now={now} locked={locked} />
               <BeforeFilingCard engagementId={d.engagementId} kind="obligation" subjectKey={d.id} lines={obligationChecklist(d.obligationId, d.area)} />
             </>
           }
@@ -389,7 +396,8 @@ function stageChoices(current: WorkflowStage, manager: boolean): WorkflowStage[]
 }
 
 /** D-3: the last six periods of the same obligation, filed on time or late. */
-function PreviousPeriods({ basePath, d, now }: { basePath: string; d: StatutoryDetailDto; now: Date }) {
+function PreviousPeriods({ basePath, d, now, locked }: { basePath: string; d: StatutoryDetailDto; now: Date; locked: boolean }) {
+  const pathname = usePathname();
   return (
     <DashSection title="Previous periods" meta={d.previous.length ? `${d.previous.length}` : undefined} flush>
       {d.previous.length === 0 ? (
@@ -401,7 +409,11 @@ function PreviousPeriods({ basePath, d, now }: { basePath: string; d: StatutoryD
           {d.previous.map((p) => (
             <li key={p.id} className="border-t border-line-soft first:border-t-0">
               <Link
-                href={`${basePath}/obligations/${encodeURIComponent(d.obligationId)}/${encodeURIComponent(p.id)}`}
+                href={
+                  locked
+                    ? recordItemHref(pathname, 'compliances', `${d.obligationId}~${p.id}`)
+                    : `${basePath}/obligations/${encodeURIComponent(d.obligationId)}/${encodeURIComponent(p.id)}`
+                }
                 className="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-sunken/60 md:px-5"
               >
                 <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">{p.periodLabel ?? plainDate(p.dueDate, now)}</span>

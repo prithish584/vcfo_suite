@@ -106,4 +106,33 @@ describe('NewTaskDialog', () => {
     expect(await screen.findByText('Give the task a name')).toBeInTheDocument();
     expect(onCreate).not.toHaveBeenCalled();
   });
+
+  it('does not ask for a client inside one client record and posts for that client', async () => {
+    const onCreate = vi.fn().mockResolvedValue(true);
+    render(
+      <NewTaskDialog
+        open
+        onOpenChange={vi.fn()}
+        now={NOW}
+        activities={activities}
+        clients={[clients[0]!]}
+        owners={owners}
+        reviewers={owners}
+        defaultClient="acme"
+        clientLocked
+        onCreate={onCreate}
+      />,
+    );
+    expect(screen.queryByLabelText('Client')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Activity'), { target: { value: 'ACT-004' } });
+    fireEvent.change(screen.getByLabelText('End date'), { target: { value: '23 Oct 2026' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create task' }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
+    expect((onCreate.mock.calls[0]![0] as NewTaskPayload).engagementId).toBe('acme');
+  });
+
+  it('still asks for a client on the firm-wide list', () => {
+    open();
+    expect(screen.getByLabelText('Client')).toBeInTheDocument();
+  });
 });

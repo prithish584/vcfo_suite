@@ -2,6 +2,7 @@
 
 import { EmptyState } from '@/components/ui/empty-state';
 import { roleAppSegment } from '@/lib/auth-routes';
+import { useStaffBasePath } from '@/hooks/use-staff-base-path';
 import { useEffect, useMemo, useState } from 'react';
 import { redirect, useParams, usePathname, useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
@@ -145,6 +146,9 @@ export default function EngagementDetail() {
 
   const isInternRoute = isInternEngagementPathname(pathname);
   const isIntern = user?.role === 'intern' || isInternRoute;
+  // Links inside the record stay in the caller's own shell: a lead's, else the admin or manager's.
+  const staffBase = useStaffBasePath();
+  const recordShell = user?.role === 'intern' ? '/app/lead' : staffBase;
   const stepPath = isIntern ? internEngagementStepPath : adminProjectStepPath;
 
   const eng = useMemo(
@@ -372,7 +376,7 @@ export default function EngagementDetail() {
           />
 
           {recordTab !== 'overview' ? (
-            <RecordTabPanel tab={recordTab} engagement={eng} shellBase="/app/lead" />
+            <RecordTabPanel tab={recordTab} engagement={eng} shellBase={recordShell} />
           ) : (
             <>
               {INTERN_YOU_ARE_HERE_ENABLED && internNow ? (
@@ -413,7 +417,7 @@ export default function EngagementDetail() {
               )}
 
               {/* Spec T6: the SPICe+ Part B attachments, under the SPICe+ steps. */}
-              <SpiceAttachmentsCard engagementId={eng.id} shellBase="/app/lead" />
+              <SpiceAttachmentsCard engagementId={eng.id} shellBase={recordShell} />
               <McaFilingCard engagementId={eng.id} />
             </>
           )}

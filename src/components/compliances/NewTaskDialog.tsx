@@ -156,6 +156,7 @@ export function NewTaskDialog({
   owners,
   reviewers,
   defaultClient,
+  clientLocked = false,
   prefill,
   saving = false,
   onClientChange,
@@ -170,6 +171,8 @@ export function NewTaskDialog({
   reviewers: PersonOption[];
   /** The client picked on the list, if any. */
   defaultClient?: string;
+  /** Inside one client's record: the client is `defaultClient`, so the Client field is not shown. */
+  clientLocked?: boolean;
   /** Start and end dates to open on (a click on an empty calendar day, M6 G2). */
   prefill?: { start: string; end: string } | null;
   saving?: boolean;
@@ -344,18 +347,20 @@ export function NewTaskDialog({
             placeholder={f.act === OTHER_ACTIVITY ? 'Board pack for the Q3 meeting' : activities.find((a) => a.id === f.act)?.name}
           />
         </Field>
-        <Field label="Client" className="sm:col-span-2" error={e('client')}>
-          <FilterSelect
-            onKeyDown={enterSaves}
-            aria-label="Client"
-            size="md"
-            className={wide}
-            aria-invalid={e('client') ? true : undefined}
-            value={f.client}
-            onChange={(ev) => pickClient(ev.target.value)}
-            options={[{ value: '', label: 'Pick a client' }, ...clients.map((c) => ({ value: c.id, label: c.name }))]}
-          />
-        </Field>
+        {clientLocked ? null : (
+          <Field label="Client" className="sm:col-span-2" error={e('client')}>
+            <FilterSelect
+              onKeyDown={enterSaves}
+              aria-label="Client"
+              size="md"
+              className={wide}
+              aria-invalid={e('client') ? true : undefined}
+              value={f.client}
+              onChange={(ev) => pickClient(ev.target.value)}
+              options={[{ value: '', label: 'Pick a client' }, ...clients.map((c) => ({ value: c.id, label: c.name }))]}
+            />
+          </Field>
+        )}
         <Field label="Start date" error={e('start')}>
           <DateField label="Start date" value={f.start} onChange={(v) => set({ start: v })} invalid={!!e('start')} year={year} />
         </Field>

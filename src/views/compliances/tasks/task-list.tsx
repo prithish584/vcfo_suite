@@ -45,7 +45,7 @@ export function taskGroups(tasks: TaskRowDto[]): GridGroup<TaskRowDto>[] {
 export { taskRowMatches };
 
 /** T1 columns: Task (name + client), Start, End, Urgency, Visibility, Owner, Status. Phones keep Task, End and Status. */
-export function taskColumns(now: Date): GridColumn<TaskRowDto>[] {
+export function taskColumns(now: Date, showClient = true): GridColumn<TaskRowDto>[] {
   return [
     {
       key: 'task',
@@ -57,7 +57,7 @@ export function taskColumns(now: Date): GridColumn<TaskRowDto>[] {
             {t.boardMeetingId ? <Tag tone="prog">Meeting</Tag> : null}
             <span className="truncate">{t.title}</span>
           </b>
-          <span className="block truncate text-[12.5px] text-ink-muted">{t.companyName}</span>
+          {showClient ? <span className="block truncate text-[12.5px] text-ink-muted">{t.companyName}</span> : null}
         </span>
       ),
     },

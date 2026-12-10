@@ -234,7 +234,8 @@ export function CountBadge({ n }: { n: number }) {
 export interface RailItem {
   key: string;
   title: string;
-  sub: string;
+  /** The client line; left out inside one client's record. */
+  sub?: string;
   right?: ReactNode;
   rightClass?: string;
   href?: string;
@@ -258,7 +259,7 @@ export function RailCard({ title, items, empty }: { title: string; items: RailIt
               <>
                 <span className="min-w-0 flex-1">
                   <b className="block truncate text-[13.5px] font-medium text-ink">{x.title}</b>
-                  <span className="block truncate text-[12px] text-ink-muted">{x.sub}</span>
+                  {x.sub ? <span className="block truncate text-[12px] text-ink-muted">{x.sub}</span> : null}
                 </span>
                 {x.right ? <span className={cn('flex-none whitespace-nowrap text-[13px]', x.rightClass ?? 'text-ink-2')}>{x.right}</span> : null}
               </>

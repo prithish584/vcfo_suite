@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, BookOpen } from 'lucide-react';
 import { PageTransition } from '@/components/shell/PageTransition';
@@ -99,7 +100,9 @@ export function RegistrationView({
   const factsQ = useRegistrationFacts({ engagementId, enabled: Boolean(engagementId) });
   const facts = engagementId && item ? factsQ.data?.[engagementId]?.[item.id] : undefined;
   const [editing, setEditing] = useState(false);
-  const basePath = `${shellBase}/registrations`;
+  const pathname = usePathname();
+  // Inside a client's record the way back is that client's Registrations tab, never the firm list.
+  const backHref = scope.lockedClient ? `${pathname}?tab=registrations` : `${shellBase}/registrations`;
   // The card robot beside Ask VCFO (staff shell only; nothing for a registration that is not needed).
   useCardAgent({ engagementId, stepId: row && row.word !== 'Not needed' ? item?.id : null });
 
@@ -109,7 +112,7 @@ export function RegistrationView({
         title="This registration is not in your clients"
         action={
           <Button size="sm" variant="secondary" asChild>
-            <Link href={basePath}>Open registrations</Link>
+            <Link href={backHref}>Open registrations</Link>
           </Button>
         }
       />
@@ -148,7 +151,7 @@ export function RegistrationView({
 
   return (
     <PageTransition>
-      <SEO title={`${row.name} · ${engagement.companyName} — VCFO Suite`} description={`${row.name} for ${engagement.companyName}.`} path={`${basePath}/${recordKey}`} />
+      <SEO title={`${row.name} · ${engagement.companyName} — VCFO Suite`} description={`${row.name} for ${engagement.companyName}.`} path={`${shellBase}/registrations/${recordKey}`} />
       <div className="reg-soft grid grid-cols-[minmax(0,1fr)] gap-4">
         {/* R-02 plain head: the name, a muted meta line, the chips, the facts and the one main button. */}
         <header className="grid gap-3" aria-label="Registration">

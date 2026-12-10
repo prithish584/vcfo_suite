@@ -9,6 +9,7 @@ import { NewTaskDialog, type ClientOption, type NewTaskPayload, type TaskActivit
 import { useActivities, useCreateTask, useTaskDefaults, type TaskRowDto } from '@/views/compliances/tasks/api';
 import type { TaskRepeats } from '@/views/compliances/tasks/task-model';
 import type { Engagement } from '@/data/engagements';
+import type { LockedClient } from '@/views/compliances/compliance-scope';
 
 /** The activity frequency word to the form's repeat value. */
 const REPEAT_OF: Record<string, TaskRepeats> = {
@@ -28,6 +29,7 @@ const REPEAT_OF: Record<string, TaskRepeats> = {
 export function NewTaskButton({
   engagements,
   defaultClient,
+  lockedClient,
   now,
   onCreated,
   prefill,
@@ -37,6 +39,8 @@ export function NewTaskButton({
 }: {
   engagements: Engagement[];
   defaultClient?: string;
+  /** Inside one client's record: the dialog is for that client and does not ask for one. */
+  lockedClient?: LockedClient;
   now: Date;
   onCreated?: (task: TaskRowDto) => void;
   /** Open the dialog on these dates (a click on an empty calendar day, M6 G2). */
@@ -55,7 +59,8 @@ export function NewTaskButton({
   useEffect(() => {
     if (openRequest > 0) setOpen(true);
   }, [openRequest]);
-  const [client, setClient] = useState(defaultClient ?? '');
+  const clientId = lockedClient?.id ?? defaultClient;
+  const [client, setClient] = useState(clientId ?? '');
   const activities = useActivities('non-statutory');
   const defaults = useTaskDefaults(client, open);
   const create = useCreateTask();
@@ -132,7 +137,8 @@ export function NewTaskButton({
         clients={clients}
         owners={defaults.data?.owners ?? []}
         reviewers={defaults.data?.reviewers ?? []}
-        defaultClient={defaultClient}
+        defaultClient={clientId}
+        clientLocked={Boolean(lockedClient)}
         saving={create.isPending}
         onClientChange={setClient}
         onCreate={onCreate}
