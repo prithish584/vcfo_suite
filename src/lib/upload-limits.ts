@@ -47,6 +47,13 @@ export const DROP_MAX_BYTES = 200 * 1024 * 1024;
 export const FETCH_MAX_FILES = 400;
 export const FETCH_MAX_BYTES = 2 * 1024 * 1024 * 1024;
 
+/**
+ * A whole-folder fetch that runs inside the web server (no Inngest) reads only this many files, the
+ * most useful first. The web server slows work that no request is waiting on, and a 400-file read
+ * there stalled or restarted the server in production (Dec 2026). With Inngest the full limit applies.
+ */
+export const INLINE_FETCH_MAX_FILES = 60;
+
 export function formatUploadFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;

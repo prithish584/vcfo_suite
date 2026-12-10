@@ -153,6 +153,19 @@ describe('pullSharepointFiles', () => {
     expect(createAskAttachment.mock.calls.map((c) => c[1].relativePath)).toEqual(['Kestrel Analytics/KYC/scan.pdf', 'Kestrel Analytics/Payroll/paysheet.xlsx']);
   });
 
+  it('reads only the most useful files when capped (a read inside the web server)', async () => {
+    children.root = [
+      { id: 'p', name: 'Payroll', size: 0, folder: {} },
+      { id: 'k', name: 'KYC', size: 0, folder: {} },
+    ];
+    children.p = [{ id: 'p1', name: 'paysheet.xlsx', size: 8, file: {}, cTag: 'p1' }];
+    children.k = [{ id: 'k1', name: 'scan.pdf', size: 8, file: {}, cTag: 'k1' }];
+    const result = await pullSharepointFiles(lead, run, { ...source, wholeFolder: true }, undefined, { maxFiles: 1 });
+    expect(createAskAttachment.mock.calls.map((c) => c[1].relativePath)).toEqual(['Kestrel Analytics/KYC/scan.pdf']);
+    expect(result.copied).toBe(1);
+    expect(result.note).toContain('I read the 1 most useful ones');
+  });
+
   it('uses the entity tag when Graph gives no content tag', async () => {
     children.root = [{ id: 'a', name: 'A.pdf', size: 8, file: {}, eTag: 'e1' }];
     listSeen.mockResolvedValue(new Map([['a', { itemId: 'a', cTag: 'e1', sha256: 'x', readKey: 'k' }]]));

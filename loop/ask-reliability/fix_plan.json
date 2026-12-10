@@ -58,7 +58,8 @@
       "title": "Inline whole-folder read is capped; ZIP unpack capped at drop size",
       "done_means": "Without Inngest a whole-folder fetch reads at most INLINE cap files",
       "test": "src/lib/ask/drop/*.test.ts",
-      "passes": false
+      "passes": true,
+      "notes": "INLINE_FETCH_MAX_FILES=60, most useful files first; ZIP unpack keeps 200 MB inline. Inngest path unchanged."
     },
     {
       "id": "R9",
