@@ -96,6 +96,43 @@ describe('SendDialog', () => {
     await waitFor(() => expect(calls.some((c) => c.url.endsWith('/send/preview') && (c.body as { attached?: boolean }).attached === false)).toBe(true));
   });
 
+  it('edits the email in its own tab, fills the client’s saved choices, and saves the changes with the send', async () => {
+    stub({ status: 202, body: { ok: true, sendId: 's2', from: 'me@sbc.example' } });
+    const saved = { greeting: 'Dear Acme team,', figures: ['revenue', 'ebitda', 'pat'] };
+    const fetchStub = globalThis.fetch as ReturnType<typeof vi.fn>;
+    const inner = fetchStub.getMockImplementation()!;
+    fetchStub.mockImplementation(async (url: string, init?: RequestInit) =>
+      url.endsWith('/sends') ? (calls.push({ url, method: 'GET', body: undefined }), new Response(JSON.stringify({ ...SENDS, template: saved }))) : inner(url, init),
+    );
+    wrap(<SendDialog bookId="b1" month="2026-04" versionId="v1" seq={2} open onOpenChange={() => {}} preset={SENDS.last} />);
+    fireEvent.click(screen.getByRole('tab', { name: /Edit email/ }));
+    await waitFor(() => expect((screen.getByLabelText('Greeting') as HTMLInputElement).value).toBe('Dear Acme team,'));
+    expect(screen.getByRole('tab', { name: /1 change/ })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Sign-off'), { target: { value: 'Regards,\nPriya' } });
+    fireEvent.click(screen.getByRole('button', { name: /Cash and bank/ }));
+    fireEvent.click(screen.getByRole('button', { name: /✓ PAT/ }));
+    fireEvent.click(screen.getByLabelText('Change on last month'));
+    await waitFor(() =>
+      expect(calls.some((c) => c.url.endsWith('/send/preview') && (c.body as { edits?: { signOff?: string } }).edits?.signOff === 'Regards,\nPriya')).toBe(true),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
+    expect(calls.find((c) => c.url === '/api/mis/books/b1/send')?.body).toMatchObject({
+      saveTemplate: true,
+      edits: { greeting: 'Dear Acme team,', signOff: 'Regards,\nPriya', figures: ['revenue', 'ebitda', 'cash'], showChange: false, showHeadline: true, showHealth: false },
+    });
+  });
+
+  it('does not save the template when the sender unticks it or changed nothing', async () => {
+    stub({ status: 202, body: { ok: true, sendId: 's2', from: 'me@sbc.example' } });
+    wrap(<SendDialog bookId="b1" month="2026-04" versionId="v1" seq={2} open onOpenChange={() => {}} preset={SENDS.last} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toHaveProperty('disabled', false));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
+    expect(calls.find((c) => c.url === '/api/mis/books/b1/send')?.body).toMatchObject({ saveTemplate: false });
+    expect(screen.getByLabelText(/Save these email choices for Acme/)).toBeTruthy();
+  });
+
   it('offers to connect Outlook when it is not linked', async () => {
     stub({ status: 409, body: { error: 'outlook_not_connected' } });
     wrap(<SendDialog bookId="b1" month="2026-04" versionId="v1" seq={2} open onOpenChange={() => {}} preset={SENDS.last} />);

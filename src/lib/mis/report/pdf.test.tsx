@@ -1,10 +1,36 @@
 // @vitest-environment node
-import { writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { MisSnapshot } from '../model';
 import type { MisViews } from '../views';
-import { alignTables, capRows, cellHeight, donutPlan, fitItems, LEGEND_ROW_H, legendRowsFit, methodNotes, misReportPdf, pdfText, reportPdfFileName, ROW_H, sectionPagePlan, shortViewLabel, summaryPlan, tableNote } from './pdf';
-import { clientView, type SectionModel } from '../section-views';
+import {
+  alignTables,
+  averageOnScale,
+  bandKeyPlan,
+  bandKeyText,
+  capRows,
+  cellHeight,
+  donutPlan,
+  fitItems,
+  LEGEND_NOTE_H,
+  LEGEND_ROW_H,
+  legendRowsFit,
+  methodNotes,
+  misReportPdf,
+  pdfText,
+  reportPdfFileName,
+  ringTextColour,
+  ROW_H,
+  sectionPagePlan,
+  shortViewLabel,
+  summaryPlan,
+  tableNote,
+} from './pdf';
+import { clientView, sectionModel, type SectionModel } from '../section-views';
+import type { BandRule } from '../bands';
 import type { MisYtd } from '../ytd';
 
 /**
@@ -293,10 +319,12 @@ describe('every section on one page', () => {
     const c = crowded();
     SECTION_KEYS_ALL.forEach((section, i) => {
       const last = i === 2;
-      const { plans, height, chartH } = sectionPagePlan(c, section, {}, last);
-      for (const p of plans) {
+      const { plans, height, chartH, models, stacked, cellW } = sectionPagePlan(c, section, {}, last);
+      for (const [j, p] of plans.entries()) {
         if (!p) continue;
-        const used = 13 + chartH + 3 + (p.headLines * 5.3 * 1.2 + 4) + p.rows.length * ROW_H + 17;
+        // A banded view's key sits between its chart and its table, except in a wide block, where it is inside the chart.
+        const key = stacked ? 0 : (bandKeyPlan(models[j], cellW - 11.6, chartH)?.height ?? 0);
+        const used = 13 + chartH + key + 3 + (p.headLines * 5.3 * 1.2 + 4) + p.rows.length * ROW_H + 17;
         expect(used).toBeLessThanOrEqual(height - 11.6);
       }
     });
@@ -442,4 +470,140 @@ describe('short notes', () => {
     expect(method.some((x) => x.startsWith('Note:'))).toBe(false);
     expect(method.some((x) => x.startsWith('YTD'))).toBe(false);
   });
+});
+
+/**
+ * Performance bands (owner, 10 Dec 2026): the Client and Service line sections colour each slice,
+ * bar and table dot by band, and say under each banded chart how the bands were set this month.
+ */
+describe('performance bands', () => {
+  const rule: BandRule = { average: 0.2427, good: 0.2427, floor: 0.12135, over: 'clients' };
+
+  it('builds banded Client and Service line models from the fixture', () => {
+    for (const [section, view] of [
+      ['clients', 'revenue'],
+      ['clients', 'pct'],
+      ['lines', 'revenue'],
+      ['lines', 'pct'],
+    ] as const) {
+      const m = sectionModel(snap(), section, view);
+      expect(m.bands).toBeDefined();
+      expect(m.rows.some((r) => r.band)).toBe(true);
+    }
+  });
+
+  it('colours a banded slice by its band and keeps the palette for the rest', () => {
+    const { slices, notes } = donutPlan(
+      [
+        { label: 'Good · 6 clients', value: 600, band: 'good', note: 'Northwind, Contoso +4 more' },
+        { label: 'Average · 3 clients', value: 300, band: 'average', note: 'Tailspin, Fabrikam, Litware' },
+        { label: 'Bad · 1 client', value: 80, band: 'bad', note: 'Adventure Works' },
+        { label: 'Not judged · 1 client', value: 20, band: 'none', note: 'Others' },
+      ],
+      96,
+      false,
+    );
+    expect(slices.map((x) => x.colour)).toEqual(['#0B2A5B', '#F58220', '#C0182F', '#B8BFCC']);
+    // Four rows and their notes fit in 96 points, so each row shows its second line.
+    expect(notes).toBe(true);
+    expect(ringTextColour(slices[3])).toBe('#1D2433');
+    expect(ringTextColour(slices[0])).toBe('#ffffff');
+    const plain = donutPlan([{ label: 'A', value: 1 }], 96, false).slices[0];
+    expect(plain.colour).not.toBe('#B8BFCC');
+  });
+
+  it('drops the legend notes when they would not fit, so the legend stays in its box', () => {
+    const items = Array.from({ length: 7 }, (_, i) => ({ label: `Line ${i + 1}`, value: 100 - i, band: 'good' as const, note: 'Good · EBITDA 31.0%' }));
+    const tall = donutPlan(items, 120, false);
+    expect(tall.notes).toBe(true);
+    expect(tall.slices.length * (LEGEND_ROW_H + LEGEND_NOTE_H)).toBeLessThanOrEqual(120);
+    expect(donutPlan(items, 68, false).notes).toBe(false);
+    expect(donutPlan([{ label: 'A', value: 1 }], 96, false).notes).toBe(false);
+  });
+
+  it('words the band key like the dashboard, in text the embedded font can draw', () => {
+    const key = bandKeyText(rule, false);
+    expect(key.startsWith('Bands this month: Good >= 24.27% (the average across clients)')).toBe(true);
+    expect(key).not.toContain('≥');
+    expect(bandKeyText(rule, true).endsWith(' · The dashed line is the average.')).toBe(true);
+  });
+
+  it('gives the band key one line in a section-page block and two in a page-1 column, and none without bands', () => {
+    const m = sectionModel(snap(), 'clients', 'revenue');
+    const wide = bandKeyPlan(m, 384, 96)!;
+    const narrow = bandKeyPlan(m, 247, 138)!;
+    expect(wide.lines).toBe(1);
+    expect(narrow.lines).toBe(2);
+    expect(narrow.height).toBeGreaterThan(wide.height);
+    expect(bandKeyPlan(sectionModel(snap(), 'org', 'composition'), 384, 96)).toBeNull();
+    // A margin bar chart says the dashed line is the average; a donut does not.
+    expect(bandKeyPlan(sectionModel(snap(), 'clients', 'pct', 'bar'), 384, 96)!.text).toContain('The dashed line is the average.');
+    expect(bandKeyPlan(sectionModel(snap(), 'clients', 'pct', 'donut'), 384, 96)!.text).not.toContain('dashed');
+  });
+
+  it('draws the dashed average line only on banded margin bars whose scale reaches the average', () => {
+    const items = [
+      { label: 'A', value: 0.4 },
+      { label: 'B', value: 0.1 },
+    ];
+    expect(averageOnScale(items, 'pct', rule)).toBe(true);
+    expect(averageOnScale(items, 'money', rule)).toBe(false);
+    expect(averageOnScale(items, 'pct', undefined)).toBe(false);
+    expect(averageOnScale([{ label: 'A', value: 0.1 }], 'pct', rule)).toBe(false);
+    expect(averageOnScale(items, 'pct', { ...rule, average: -0.1, good: 0, floor: -0.1 })).toBe(false);
+  });
+
+  const hasPdftotext = spawnSync('pdftotext', ['-v']).status === 0;
+  /** The text of a PDF by poppler's pdftotext; pdfkit compresses page content, so the bytes cannot be searched. */
+  const pdfTextOf = (bytes: Uint8Array) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'mis-pdf-'));
+    try {
+      const file = path.join(dir, 'report.pdf');
+      writeFileSync(file, bytes);
+      return execFileSync('pdftotext', ['-layout', file, '-'], { encoding: 'utf8' });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it('renders banded sections in both looks, still four pages', async () => {
+    const books: Array<[string, MisSnapshot]> = [
+      ['small', snap()],
+      ['crowded', crowded()],
+      ['standard', { ...crowded(), dashboardStyle: 'standard' } as MisSnapshot],
+    ];
+    for (const [name, book] of books) {
+      for (const views of [
+        { org: 'composition', clients: 'revenue', lines: 'pct' },
+        { org: 'composition', clients: 'pct', lines: 'revenue' },
+      ] as MisViews[]) {
+        const bytes = await misReportPdf(book, { views, charts: { clients: views.clients === 'pct' ? 'bar' : undefined, lines: views.lines === 'pct' ? 'bar' : undefined } });
+        expect(isPdf(bytes)).toBe(true);
+        expect(pageCount(bytes)).toBe(4);
+        if (out) writeFileSync(`${out}/mis-bands-${name}-${views.clients}.pdf`, bytes);
+      }
+    }
+  }, 60_000);
+
+  it('draws a banded EBITDA view in the trial look as a count donut: clients per band, shares in the legend', async () => {
+    const book = crowded();
+    const m = sectionPagePlan(book, 'clients', {}, false).models.find((x) => x.view === 'ebitda')!;
+    expect(m.chart).toMatchObject({ kind: 'donut', format: 'count', centreLabel: 'Clients' });
+    const c = m.chart as Extract<SectionModel['chart'], { kind: 'donut' }>;
+    expect(c.centre).toBe(c.items.reduce((t, i) => t + i.value, 0));
+    expect(c.items.every((i) => i.band && Number.isInteger(i.value))).toBe(true);
+    // The legend shows each band's share of the clients, never an amount.
+    const { slices } = donutPlan(c.items, 96, false);
+    expect(slices.every((x) => /^\d+\.\d%$/.test(x.figure))).toBe(true);
+    const bytes = await misReportPdf(book, { views: { org: 'composition', clients: 'ebitda', lines: 'pct' } });
+    expect(pageCount(bytes)).toBe(4);
+  }, 30_000);
+
+  it.skipIf(!hasPdftotext)('prints the band key under the banded charts, and the dashed-line note on margin bars', async () => {
+    const book = { ...crowded(), dashboardStyle: 'standard' } as MisSnapshot;
+    const bytes = await misReportPdf(book, { views: { org: 'composition', clients: 'pct', lines: 'revenue' }, charts: { clients: 'bar' } });
+    const t = pdfTextOf(bytes).replace(/\s+/g, ' ');
+    expect(t).toContain('Bands this month');
+    expect(t).toContain('The dashed line is the average.');
+  }, 30_000);
 });

@@ -76,9 +76,22 @@ async function open(bytes: Uint8Array) {
   return wb;
 }
 
+/**
+ * A cell's text as it reads: a formula's result, or rich text's runs joined without a banded row's
+ * leading dot ("● Client 1" is the row of Client 1).
+ */
+function plain(v: ExcelJS.CellValue): unknown {
+  if (v && typeof v === 'object' && 'formula' in v) return v.result;
+  if (v && typeof v === 'object' && 'richText' in v) return v.richText
+    .map((r) => r.text)
+    .join('')
+    .replace(/^● /, '');
+  return v;
+}
+
 /** The first row whose cell in `col` holds exactly `text`, or a formula that gives it (a section sheet's view heading). */
 function rowOf(ws: ExcelJS.Worksheet, col: number, text: string): number {
-  const shows = (v: ExcelJS.CellValue) => (v && typeof v === 'object' && 'formula' in v ? v.result : v);
+  const shows = plain;
   for (let r = 1; r <= ws.rowCount; r++) if (shows(ws.getCell(r, col).value) === text) return r;
   throw new Error(`No row with ${text}`);
 }
@@ -450,19 +463,97 @@ describe('misReportWorkbook', () => {
   });
 
   it('labels only the slices of 5% or more on every client donut, the MIS sheet’s and the Clients sheet’s', async () => {
-    // Client 8 brings in 1% of revenue: its slice has no label on the ring, its share stays in the legend.
-    const small: ClientRevenue = { ...withSales, rows: [...withSales.rows, { customer: 'Client 8', revenue: 45000, hours: 10, cost: 5000, margin: 40000 }] };
+    // With bands the client donut has one slice per band (owner, 10 Dec 2026). Client 8 brings in 1%
+    // of revenue at a loss, so it is the only Bad client: its slice has no label on the ring, and its
+    // share stays in the legend.
+    const small: ClientRevenue = { ...withSales, rows: [...withSales.rows, { customer: 'Client 8', revenue: 45000, hours: 10, cost: 200000, margin: -155000 }] };
     const bytes = await misReportWorkbook(snap({ clients: { ...small, revenue: small.rows.reduce((t, r) => t + (r.revenue ?? 0), 0) } }), { views: { org: 'composition', clients: 'revenue', lines: 'revenue' } });
     const files = unzipSync(bytes);
     const donuts = Object.keys(files)
       .filter((f) => /^xl\/charts\/chart\d+\.xml$/.test(f))
       .map((f) => strFromU8(files[f]))
-      .filter((x) => /<c:(doughnut|pie)Chart>/.test(x) && x.includes('<c:v>Client 8</c:v>'));
+      .filter((x) => /<c:(doughnut|pie)Chart>/.test(x) && x.includes('<c:v>Bad · 1 client</c:v>') && x.includes('<c:v>45000</c:v>'));
     expect(donuts.length).toBeGreaterThanOrEqual(2);
     for (const x of donuts) {
-      expect(x).toContain('<c:dLbl><c:idx val="7"/><c:delete val="1"/></c:dLbl>');
-      expect(x).not.toMatch(/<c:idx val="[0-6]"\/><c:delete val="1"\/>/);
+      expect(x).toContain('<c:dLbl><c:idx val="2"/><c:delete val="1"/></c:dLbl>');
+      expect(x).not.toMatch(/<c:idx val="[01]"\/><c:delete val="1"\/>/);
     }
+  });
+
+  it('colours a banded section by performance band: slices, bars, legend, row dots and the rule line (owner, 10 Dec 2026)', async () => {
+    const bad: ClientRevenue = { ...withSales, rows: [...withSales.rows, { customer: 'Client 8', revenue: 400000, hours: 10, cost: 600000, margin: -200000 }] };
+    const s = snap({ clients: { ...bad, revenue: bad.rows.reduce((t, r) => t + (r.revenue ?? 0), 0) } });
+    const bytes = await misReportWorkbook(s, { views: { org: 'composition', clients: 'revenue', lines: 'revenue' } });
+    const files = unzipSync(bytes);
+    const charts = Object.keys(files)
+      .filter((f) => /^xl\/charts\/chart\d+\.xml$/.test(f))
+      .map((f) => strFromU8(files[f]));
+    const fillOf = (x: string, idx: number) => new RegExp(`<c:dPt><c:idx val="${idx}"/>(?:<c:invertIfNegative val="0"/>)?<c:bubble3D val="0"/><c:spPr><a:solidFill><a:srgbClr val="([0-9A-F]{6})"/>`).exec(x)?.[1];
+    // Client Revenue's donut (and the bar version every other type of the same view draws): Good navy, Average orange, Bad red.
+    const bandDonuts = charts.filter((x) => /<c:(doughnut|pie)Chart>/.test(x) && x.includes('<c:v>Good · '));
+    expect(bandDonuts.length).toBeGreaterThanOrEqual(2);
+    for (const x of bandDonuts) {
+      expect([0, 1, 2].map((i) => fillOf(x, i))).toEqual(['0B2A5B', 'F58220', 'C0182F']);
+      // A slice's label sits on its slice, so it is white on the band colour.
+      expect(x).toMatch(/<c:dLbl><c:idx val="0"\/>.*?<a:srgbClr val="FFFFFF"\/>/);
+    }
+    // EBITDA by client: every bar in its client's band colour, the loss-making Client 8 in red.
+    const ebitdaBars = charts.filter((x) => x.includes('<c:barChart>') && x.includes('<c:v>Client 8</c:v>') && x.includes('<c:v>Client 1</c:v>') && x.includes('<c:dPt>'));
+    expect(ebitdaBars.length).toBeGreaterThan(0);
+    for (const x of ebitdaBars) {
+      expect(fillOf(x, 0)).toBe('0B2A5B');
+      expect(fillOf(x, 7)).toBe('C0182F');
+      expect(x).not.toContain('18A57F');
+    }
+
+    const wb = await open(bytes);
+    const cl = wb.getWorksheet('Clients')!;
+    const texts: string[] = [];
+    // A merged run is read once, from its first cell.
+    cl.eachRow((row) => row.eachCell((c) => (c.master.address === c.address ? texts.push(String(plain(c.value) ?? '')) : 0)));
+    // Under each banded chart, how this month's bands were set.
+    const rules = texts.filter((t) => t.includes('Bands this month: Good ≥') && t.includes('(the average across clients)'));
+    expect(rules.length).toBe(4);
+    // A banded row's name starts with a dot in its band's colour; its figures stay numbers.
+    const row8 = rowOf(cl, 1, 'Client 8');
+    const name = cl.getCell(row8, 1).value as ExcelJS.CellRichTextValue;
+    expect(name.richText[0]).toMatchObject({ text: '● ', font: { color: { argb: 'FFC0182F' } } });
+    expect(name.richText[1].text).toBe('Client 8');
+    expect(typeof plain(cl.getCell(row8, 5).value)).toBe('number');
+    const name1 = cl.getCell(rowOf(cl, 1, 'Client 1'), 1).value as ExcelJS.CellRichTextValue;
+    expect(name1.richText[0].font?.color?.argb).toBe('FF0B2A5B');
+
+    // The MIS sheet: the rule line under the Clients card follows the view on screen, a dot before each
+    // banded row's name sits in the pad column, and both the dots and the legend take the band colours.
+    const ws = wb.getWorksheet('MIS')!;
+    const ruleCells: ExcelJS.Cell[] = [];
+    ws.eachRow((row) => row.eachCell((c) => (c.master.address === c.address && !ws.getColumn(c.col).hidden && String(plain(c.value) ?? '').startsWith('Bands this month') ? ruleCells.push(c) : 0)));
+    // One under the Clients card and one under the Service lines card, each a formula over the four views.
+    expect(ruleCells).toHaveLength(2);
+    const [clientRule, lineRule] = ruleCells.map((c) => c.value as { formula: string; result: string });
+    expect(clientRule.formula).toMatch(/^CHOOSE\(/);
+    expect(clientRule.result).toContain('(the average across clients)');
+    expect(lineRule.result).toContain('(the average across service lines)');
+    const dots: string[] = [];
+    ws.eachRow((row) => row.eachCell((c) => (plain(c.value) === '●' ? dots.push(c.address) : 0)));
+    expect(dots.length).toBeGreaterThanOrEqual(8);
+    const cfs = (ws as unknown as { conditionalFormattings: Array<{ ref: string; rules: Array<{ formulae: string[]; style?: { font?: { color?: { argb?: string } } } }> }> }).conditionalFormattings;
+    const banded = cfs.filter((cf) => cf.rules.some((r) => /="bad"$/.test(r.formulae[0])));
+    // Per banded section: the row dots and the legend.
+    expect(banded.length).toBe(4);
+    for (const cf of banded) expect(cf.rules.find((r) => r.formulae[0].endsWith('="bad"'))?.style?.font?.color?.argb).toBe('FFC0182F');
+
+    // The app draws a banded EBITDA or margin view asked for as a donut as counts of clients per band;
+    // the workbook plots the view's own figures instead, so every type of its chart shows amounts or
+    // margins per client, in band colours, and no count is ever written as money.
+    const asDonut = unzipSync(await misReportWorkbook(s, { views: { org: 'composition', clients: 'ebitda', lines: 'pct' }, charts: { clients: 'donut', lines: 'donut' } }));
+    const parts = Object.keys(asDonut)
+      .filter((f) => /^xl\/charts\/chart\d+\.xml$/.test(f))
+      .map((f) => strFromU8(asDonut[f]));
+    expect(parts.some((x) => /<c:v>(Good|Average|Bad) · \d+ clients?<\/c:v>/.test(x) && x.includes('<c:v>Client 1</c:v>'))).toBe(false);
+    const clientDonuts = parts.filter((x) => x.includes('<c:doughnutChart>') && x.includes('<c:v>Client 1</c:v>'));
+    expect(clientDonuts.length).toBeGreaterThan(0);
+    for (const x of clientDonuts) expect(fillOf(x, 0)).toBe('0B2A5B');
   });
 
   it('has no cell notes anywhere, keeps every input message inside Excel’s limits, and keeps the pickers’ lists', async () => {

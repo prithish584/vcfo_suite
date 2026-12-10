@@ -9,7 +9,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { monthLabel } from '@/lib/mis/format';
 import type { StaffKind, TimesheetColumnKind } from '@/lib/mis/model';
 import type { MisSnapshot } from '@/lib/mis/model';
-import type { EmailRecipient, NoteCategory, NoteFlag } from '@/lib/mis/model';
+import type { EmailRecipient, MisEmailTemplate, NoteCategory, NoteFlag } from '@/lib/mis/model';
+import type { MisEmailEdits } from '@/lib/mis/email-template';
 import type { LateEntriesDto, LateRequestDto, ShareLinkDto } from '@/lib/mis/wire';
 import type { BookDto, DraftMonthDto, EmployeeDto, NoteDto, NotesJobDto, SendDto, SetupDto, StagedUploadDto, UploadDto, VersionSummaryDto } from '@/lib/mis/wire';
 
@@ -159,7 +160,8 @@ export function useMisSends(bookId: string | null) {
   return useQuery({
     queryKey: misKeys.sends(bookId ?? ''),
     enabled: Boolean(bookId),
-    queryFn: () => misCall<{ sends: SendDto[]; last: { to: EmailRecipient[]; cc: EmailRecipient[]; bcc: EmailRecipient[] } | null }>(`/api/mis/books/${bookId}/sends`),
+    queryFn: () =>
+      misCall<{ sends: SendDto[]; last: { to: EmailRecipient[]; cc: EmailRecipient[]; bcc: EmailRecipient[] } | null; template?: MisEmailTemplate | null }>(`/api/mis/books/${bookId}/sends`),
   });
 }
 
@@ -177,9 +179,12 @@ export type MisSendInput = {
   charts?: string;
   attachPdf: boolean;
   attachExcel: boolean;
+  /** The sender's changes in the Edit email tab; `saveTemplate` keeps them for the client's next months. */
+  edits?: MisEmailEdits;
+  saveTemplate?: boolean;
 };
 
-export type MisSendPreviewInput = { versionId?: string; month?: string; message?: string; views?: string; charts?: string; attached?: boolean };
+export type MisSendPreviewInput = { versionId?: string; month?: string; message?: string; views?: string; charts?: string; attached?: boolean; edits?: MisEmailEdits };
 
 /** The email as it will be sent (POST …/send/preview). Null input waits. */
 export function useMisSendPreview(bookId: string, input: MisSendPreviewInput | null) {

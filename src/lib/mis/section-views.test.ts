@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MisSnapshot, Statement } from './model';
 import { resolveCalc, type CalcContext } from './report/calc';
-import { clientView, compactTable, lineView, orgView, sectionModel, sectionView, sectionViews, withChartKind, withoutCycles, ytdNote, type SectionModel } from './section-views';
+import { clientHealth, clientView, compactTable, lineView, orgView, sectionModel, sectionView, sectionViews, withChartKind, withoutCycles, ytdNote, type SectionModel } from './section-views';
 import { chartKindFor, chartKindsFor, DEFAULT_VIEWS, exportQuery, parseCharts, parseViews, VIEW_OPTIONS, viewsParam, visibleViewOptions, visibleViews } from './views';
 import type { MisYtd } from './ytd';
 
@@ -536,5 +536,106 @@ describe('formulas never point at each other in a circle', () => {
     ]);
     expect(rows[1].cells[1]).toEqual({ value: 4, format: 'money', how: 'Total less the rows above.' });
     expect(rows[2].cells[1].calc).toBe('{sum}');
+  });
+});
+
+describe('performance bands (owner, 10 Dec 2026)', () => {
+  it('counts this month’s clients per band for the email’s client health line', () => {
+    const h = clientHealth(snap)!;
+    const pct = clientView(snap, 'pct');
+    const count = (b: string) => pct.rows.filter((r) => r.band === b).length;
+    expect(h.rule).toEqual(pct.bands);
+    expect([h.good, h.average, h.bad]).toEqual([count('good'), count('average'), count('bad')]);
+    expect(clientHealth({ ...snap, clients: null })).toBeNull();
+  });
+
+  const bandsByName = (m: SectionModel) => new Map(m.rows.filter((r) => r.band).map((r) => [r.cells[0].value, r.band]));
+
+  it('draws Revenue and Cost by Client as one slice per band, whatever the number of clients', () => {
+    for (const v of ['revenue', 'cost'] as const) {
+      const m = clientView(snap, v);
+      expect(m.bands?.over).toBe('clients');
+      const c = m.chart as Extract<SectionModel['chart'], { kind: 'donut' }>;
+      expect(c.items.length).toBeLessThanOrEqual(4);
+      for (const i of c.items) {
+        expect(i.label).toMatch(/^(Good|Average|Bad|Not judged) · \d+ clients?$/);
+        expect(i.members?.length).toBeGreaterThan(0);
+      }
+      const total = c.items.reduce((t, i) => t + i.value, 0);
+      const want = clients.reduce((t, x) => t + (v === 'revenue' ? x.revenue : x.cost), 0);
+      expect(Math.round(total * 100)).toBe(Math.round(want * 100));
+    }
+  });
+
+  it('gives a client the same band in every view, and its margin decides it', () => {
+    const pct = clientView(snap, 'pct');
+    const rule = pct.bands!;
+    expect(rule.average).toBeGreaterThan(0);
+    for (const r of pct.rows.filter((x) => x.band)) {
+      const margin = r.cells[1].value as number;
+      expect(r.band).toBe(margin >= rule.good ? 'good' : margin >= rule.floor ? 'average' : 'bad');
+    }
+    const want = bandsByName(pct);
+    for (const v of ['revenue', 'cost', 'ebitda'] as const) {
+      for (const [name, band] of bandsByName(clientView(snap, v))) expect(band).toBe(want.get(name));
+    }
+    const bars = (pct.chart as Extract<SectionModel['chart'], { kind: 'bar' }>).items;
+    for (const b of bars) expect(b.band).toBe(want.get(b.label));
+  });
+
+  it('keeps one slice per service line, each coloured by its band against the lines’ average', () => {
+    const m = lineView(snap, 'revenue');
+    const totalRevenue = lines.reduce((t, l) => t + l.revenue, 0);
+    const totalEbitda = lines.reduce((t, l) => t + l.ebitda, 0);
+    expect(m.bands?.average).toBeCloseTo(totalEbitda / totalRevenue, 10);
+    const items = (m.chart as Extract<SectionModel['chart'], { kind: 'donut' }>).items;
+    expect(items.map((i) => i.label)).toEqual(lines.map((l) => l.name));
+    for (const i of items) {
+      const l = lines.find((x) => x.name === i.label)!;
+      expect(i.band).toBe(l.ebitda / l.revenue >= m.bands!.good ? 'good' : l.ebitda / l.revenue >= m.bands!.floor ? 'average' : 'bad');
+      expect(i.note).toMatch(/^(Good|Average|Bad) · EBITDA \d+\.\d%$/);
+    }
+  });
+
+  it('has no bands, and the old colours, without a sales file', () => {
+    const noSales = { ...snap, clients: { source: null, revenue: null, rows: clients.map((c) => ({ ...c, revenue: null, margin: null })) } } as MisSnapshot;
+    const m = clientView(noSales, 'cost');
+    expect(m.bands).toBeUndefined();
+    expect((m.chart as Extract<SectionModel['chart'], { kind: 'donut' }>).items.every((i) => !i.band)).toBe(true);
+  });
+
+  it('leaves the Organisation level without bands', () => {
+    expect(orgView(snap, 'composition').bands).toBeUndefined();
+  });
+
+  it('keeps the bands when the view is drawn as another chart type', () => {
+    const m = withChartKind(clientView(snap, 'revenue'), 'bar');
+    expect(m.bands).toBeTruthy();
+    expect((m.chart as Extract<SectionModel['chart'], { kind: 'bar' }>).items.every((i) => i.band)).toBe(true);
+  });
+});
+
+describe('banded client bars: top five and bottom five (owner, 10 Dec 2026)', () => {
+  const many = Array.from({ length: 16 }, (_, i) => ({ customer: `Client ${String(i + 1).padStart(2, '0')}`, revenue: 1000000 - i * 30000, hours: 100, cost: 200000 + i * 40000 })).map((c) => ({ ...c, margin: c.revenue - c.cost }));
+  const crowd = { ...snap, clients: { source: 'tally', revenue: snap.statement.revenue, rows: many }, ytd: null } as MisSnapshot;
+
+  it('draws the best five, one grey bar for the clients in between, and the worst five', () => {
+    for (const v of ['ebitda', 'pct'] as const) {
+      const bars = (clientView(crowd, v).chart as Extract<SectionModel['chart'], { kind: 'bar' }>).items;
+      expect(bars).toHaveLength(11);
+      expect(bars[5]).toMatchObject({ label: '6 clients in between', band: 'none' });
+      expect(bars[5].members).toHaveLength(6);
+      const ends = [...bars.slice(0, 5), ...bars.slice(6)];
+      for (let i = 1; i < ends.length; i++) expect(ends[i - 1].value).toBeGreaterThanOrEqual(ends[i].value);
+    }
+  });
+
+  it('still counts every client when the view is drawn as a donut', () => {
+    const m = withChartKind(clientView(crowd, 'ebitda'), 'donut');
+    expect((m.chart as Extract<SectionModel['chart'], { kind: 'donut' }>).centre).toBe(16);
+  });
+
+  it('keeps every client in the table', () => {
+    expect(clientView(crowd, 'pct').rows.filter((r) => r.band).length).toBe(16);
   });
 });

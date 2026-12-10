@@ -3,6 +3,8 @@
 import type { ReactNode } from 'react';
 import { CHART_DATA, DashDonutChart, DashProfitLine } from '@/components/charts';
 import type { ViewChart } from '@/lib/mis/section-views';
+import { BAND_ORDER, bandHex, bandRuleText, type BandRule } from '@/lib/mis/bands';
+import type { ChartItem } from '@/lib/mis/sections';
 import { CHART_KIND_LABELS, visibleViewOptions, type MisChartKind, type MisSectionKey, type MisViews } from '@/lib/mis/views';
 import { INPUT } from '../ui';
 import { exact, pct } from '../format';
@@ -23,12 +25,42 @@ import { exact, pct } from '../format';
  */
 const MIS_SLOTS = [0, 2, 1, 3, 4, 5];
 const misColour = (tone: number) => CHART_DATA[MIS_SLOTS[tone % MIS_SLOTS.length]];
+/** An item's colour: its band's when it has one (Client and Service line sections), else its palette slot. */
+const itemColour = (i: ChartItem, n: number) => (i.band ? bandHex(i.band) : misColour(i.tone ?? n));
 /** A slice's share of the ring to one decimal: "49.9%". */
 const share1 = (_value: number, share: number) => `${(share * 100).toFixed(1)}%`;
 
 /** `compact` (the dashboard): the donut legend shows label and share only, so names are not cut short; the table has the amounts. */
 /** `bare` (the branded trial look, demo books): the donut's centre shows the amount only, without its caption. */
-export function SectionChart({ chart, large = false, compact = false, money = exact, bare = false }: { chart: ViewChart; large?: boolean; compact?: boolean; money?: (n: number) => string; bare?: boolean }) {
+export function SectionChart({ chart, bands, large = false, compact = false, money = exact, bare = false }: { chart: ViewChart; bands?: BandRule; large?: boolean; compact?: boolean; money?: (n: number) => string; bare?: boolean }) {
+  const drawn = <SectionChartBody chart={chart} bands={bands} large={large} compact={compact} money={money} bare={bare} />;
+  if (!bands || chart.kind === 'line' || chart.kind === 'pair') return drawn;
+  return (
+    <div className="flex flex-col gap-2">
+      {drawn}
+      <BandKey bands={bands} dashed={chart.kind === 'bar' && chart.format === 'pct' && bands.average > 0} />
+    </div>
+  );
+}
+
+/** The line under a banded chart: the three colours and how this month's bands were set. */
+export function BandKey({ bands, dashed = false }: { bands: BandRule; dashed?: boolean }) {
+  return (
+    <p className="flex items-start gap-2 text-[11px] leading-snug text-ink-muted">
+      <span className="mt-[3px] flex shrink-0 gap-0.5" aria-hidden>
+        {BAND_ORDER.map((b) => (
+          <i key={b} className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: bandHex(b) }} />
+        ))}
+      </span>
+      <span>
+        {bandRuleText(bands)}
+        {dashed ? ' · The dashed line is the average.' : ''}
+      </span>
+    </p>
+  );
+}
+
+function SectionChartBody({ chart, bands, large, compact, money, bare }: { chart: ViewChart; bands?: BandRule; large: boolean; compact: boolean; money: (n: number) => string; bare: boolean }) {
   if (chart.kind === 'line') {
     const fmt = chart.format === 'pct' ? (v: number) => pct(v, 2) : money;
     return chart.plain ? (
@@ -45,13 +77,17 @@ export function SectionChart({ chart, large = false, compact = false, money = ex
     // The ring carries a label only on slices of 5% or more (owner, 3 Dec 2026); the legend keeps
     // every item with its exact share (or margin), to one decimal as on the ring.
     const margins = chart.format === 'pct';
-    const fmt = margins ? (v: number) => pct(v, 2) : money;
+    // A donut of client counts (a banded EBITDA or margin view drawn as a donut) shows whole numbers.
+    const fmt = margins ? (v: number) => pct(v, 2) : chart.format === 'count' ? (v: number) => String(Math.round(v)) : money;
     return (
       <DashDonutChart
         items={chart.items.map((i, n) => ({
           label: i.label,
           value: i.value,
-          color: misColour(i.tone ?? n),
+          color: itemColour(i, n),
+          note: i.note,
+          title: i.members?.length ? `${i.label}: ${i.members.join(', ')}` : undefined,
+          textColor: i.band === 'none' ? '#1d2433' : undefined,
         }))}
         valueFormatter={fmt}
         hideValues={compact || margins}
@@ -68,23 +104,34 @@ export function SectionChart({ chart, large = false, compact = false, money = ex
     );
   }
   const fmt = chart.format === 'pct' ? (v: number) => pct(v, 2) : money;
-  const top = Math.max(...chart.items.map((i) => Math.abs(i.value)), chart.format === 'pct' ? 0.0001 : 1);
+  // Banded bars with a loss draw it to the left of a zero line, so a loss never looks like a long bar
+  // of profit. Other bars keep one direction, sized by their amount.
+  const signed = Boolean(bands) && chart.items.some((i) => i.value < 0);
+  const hi = Math.max(...chart.items.map((i) => (signed ? Math.max(0, i.value) : Math.abs(i.value))), chart.format === 'pct' ? 0.0001 : 1);
+  const lo = signed ? Math.max(...chart.items.map((i) => Math.max(0, -i.value))) : 0;
+  const span = (v: number) => (Math.abs(v) / (hi + lo)) * 62;
+  const zero = span(lo);
+  // Margin bars with bands carry a dashed line at the group's average margin, the line between Good and Average.
+  const average = bands && chart.format === 'pct' && bands.average > 0 && bands.average <= hi ? zero + span(bands.average) : null;
   return (
     <ul className="flex flex-col gap-2 py-1" aria-label="Bar graph">
       {chart.items.map((i, n) => (
         <li key={i.label} className={`grid ${large ? 'grid-cols-[minmax(0,14rem)_minmax(0,1fr)]' : 'grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)]'} items-center gap-x-3 text-[12.5px]`}>
-          <span className="truncate text-ink-2" title={i.label}>
+          <span className="truncate text-ink-2" title={i.members?.length ? `${i.label}: ${i.members.join(', ')}` : i.label}>
             {i.label}
           </span>
-          <span className="flex min-w-0 items-center gap-2">
+          <span className="relative flex min-w-0 items-center gap-2">
             <i
-              className="block h-3.5 shrink-0 rounded-r-[3px]"
+              className={`block h-3.5 shrink-0 ${signed && i.value < 0 ? 'rounded-l-[3px]' : 'rounded-r-[3px]'}`}
               style={{
-                width: `${Math.max(2, (Math.abs(i.value) / top) * 62)}%`,
-                backgroundColor: i.value < 0 ? 'oklch(var(--danger))' : misColour(i.tone ?? n),
+                width: `${Math.max(signed ? 0.5 : 2, span(i.value))}%`,
+                marginLeft: signed ? `${i.value < 0 ? zero - span(i.value) : zero}%` : undefined,
+                backgroundColor: i.band ? bandHex(i.band) : i.value < 0 ? 'oklch(var(--danger))' : misColour(i.tone ?? n),
               }}
               aria-hidden
             />
+            {signed ? <i className="pointer-events-none absolute -bottom-1 -top-1 border-l border-ink-muted" style={{ left: `${zero}%` }} aria-hidden /> : null}
+            {average !== null ? <i className="pointer-events-none absolute -bottom-1 -top-1 border-l-[1.5px] border-dashed border-ink-muted/70" style={{ left: `${average}%` }} aria-hidden /> : null}
             <b className={`shrink-0 font-mono text-[12px] font-semibold tabular-nums ${i.value < 0 ? 'text-danger' : 'text-ink'}`}>{fmt(i.value)}</b>
           </span>
         </li>

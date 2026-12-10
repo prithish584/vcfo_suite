@@ -7,6 +7,7 @@ import { chartKindsFor, type MisChartKind, type MisSectionKey, type MisViews } f
 import { cn } from '@/lib/utils';
 import { exact, hours, pct } from '../format';
 import { SBC, SbcBanner } from './SbcStyle';
+import { BAND_LABELS, bandHex } from '@/lib/mis/bands';
 import { ChartTypeSelect, SectionChart, ViewSelect } from './SectionChart';
 
 /**
@@ -91,6 +92,10 @@ export function SectionTable({ model, all = false, fullHref, padTo, sbc = false 
                 negative && 'text-danger',
               )}
             >
+              {label && r.band ? (
+                // The row's band (Client and Service line sections): the same colour as its slice or bar.
+                <i className="mr-1.5 inline-block h-2 w-2 rounded-full align-[1px]" style={{ backgroundColor: bandHex(r.band) }} title={BAND_LABELS[r.band]} aria-label={BAND_LABELS[r.band]} />
+              ) : null}
               {cellText(c)}
             </td>
           );
@@ -192,7 +197,7 @@ export function SectionPanel<K extends MisSectionKey>({
     <div className="border-b border-line-soft px-4 py-3">
       {/* The trial look drops the line above the chart; the section banner and the view menu already name it. */}
       {sbc ? null : <h4 className="mb-2 text-[12px] font-semibold text-ink-2">{model.chartTitle}</h4>}
-      <SectionChart chart={model.chart} large={large} compact={!large} bare={sbc} />
+      <SectionChart chart={model.chart} bands={model.bands} large={large} compact={!large} bare={sbc} />
     </div>
   );
   const table = (

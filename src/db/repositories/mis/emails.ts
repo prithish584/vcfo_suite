@@ -4,7 +4,9 @@ import { db } from '@/db/client';
 import { misEmailSends, misVersions } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
 import { isEmailAddress } from '@/lib/email/recipient-input';
-import type { EmailRecipient } from '@/lib/mis/model';
+import { templateOf, type MisEmailEdits } from '@/lib/mis/email-template';
+import type { EmailRecipient, MisEmailTemplate } from '@/lib/mis/model';
+import { updateBookSettings } from './books';
 import { invalid, managedBook, notFound, scopedBook, UUID } from './shared';
 
 /**
@@ -75,6 +77,23 @@ export async function getMisSendStatus(ctx: AuthContext, sendId: string): Promis
 export async function listMisSends(ctx: AuthContext, bookId: string): Promise<SendRow[]> {
   const { book } = await scopedBook(ctx, bookId);
   return db.select().from(misEmailSends).where(eq(misEmailSends.bookId, book.id)).orderBy(desc(misEmailSends.sentAt)).limit(100);
+}
+
+/** The MIS email as this client's senders last saved it, or null for the default email. */
+export async function misEmailTemplate(ctx: AuthContext, bookId: string): Promise<MisEmailTemplate | null> {
+  const { book } = await scopedBook(ctx, bookId);
+  return book.settings.emailTemplate ?? null;
+}
+
+/**
+ * Keeps one send's choices as the client's template for its next months (owner, 10 Dec 2026). Only
+ * people who may send (the book's manager, the MIS team and the firm-wide admins) may save it. The
+ * month's message and decision notes are not kept.
+ */
+export async function saveMisEmailTemplate(ctx: AuthContext, bookId: string, edits: MisEmailEdits): Promise<MisEmailTemplate> {
+  const emailTemplate = templateOf(edits);
+  await updateBookSettings(ctx, bookId, { settings: { emailTemplate } });
+  return emailTemplate;
 }
 
 /** "Same as last time": the recipients of the book's last successful send. */

@@ -36,7 +36,7 @@ export const SEGMENT_FILL: Record<SegmentTone, string> = {
 };
 
 /** `text`: a short figure drawn on the ring at the middle of the part (a share such as "49.9%"); left out, the part has none. */
-type RingPart = { value: number; stroke?: string; className?: string; label?: string; text?: string; onClick?: () => void };
+type RingPart = { value: number; stroke?: string; className?: string; label?: string; text?: string; textColor?: string; onClick?: () => void };
 
 /**
  * The parts' `text` on the ring, each centred on the middle of its part (twelve o'clock is the
@@ -54,7 +54,13 @@ function ringTexts(shown: RingPart[], total: number, size: number, r: number, th
         key={i}
         aria-hidden
         className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap font-semibold leading-none tabular-nums text-white"
-        style={{ left: size / 2 + r * Math.sin(angle), top: size / 2 - r * Math.cos(angle), fontSize: Math.min(11, Math.max(8, Math.round(thickness * 0.46))), textShadow: '0 0 2px rgb(0 0 0 / 0.55)' }}
+        style={{
+          left: size / 2 + r * Math.sin(angle),
+          top: size / 2 - r * Math.cos(angle),
+          fontSize: Math.min(11, Math.max(8, Math.round(thickness * 0.46))),
+          // A light part (a grey "no margin" slice) takes dark text with no shadow.
+          ...(p.textColor ? { color: p.textColor } : { textShadow: '0 0 2px rgb(0 0 0 / 0.55)' }),
+        }}
       >
         {p.text}
       </span>

@@ -4,6 +4,7 @@ import type { ClientRow, MisSnapshot, OrgPnl } from './model';
 import { clientRows, hasClientRevenue, orgPnl, orgSteps, type ChartItem, type ProfitStep } from './sections';
 import { chartKindFor, SECTION_TITLES, viewLabel, visibleViewOptions, type MisChartKind, type MisCharts, type ClientView, type LineView, type MisSectionKey, type MisViews, type OrgView } from './views';
 import type { MisYtd } from './ytd';
+import { BAND_LABELS, BAND_ORDER, bandMembersLine, bandOf, bandRule, type Band, type BandRule } from './bands';
 
 /**
  * MIS — what each of the twelve section views draws (owner, 2 Dec 2026, the seniors' reference):
@@ -40,11 +41,16 @@ export type TableCell = { value: number | string | null; format: CellFormat; cal
 export type TableRow = {
   cells: TableCell[];
   kind?: 'total' | 'subtotal' | 'rest';
+  /** The row's performance band (Client and Service line sections), drawn as a dot before its name. */
+  band?: Band;
 };
 
 export type ViewChart =
-  /** `format: 'pct'`: the items are margins; each slice is labelled with its own margin and the centre is the firm's. */
-  | { kind: 'donut'; items: ChartItem[]; centreLabel: string; centre: number; format?: 'money' | 'pct' }
+  /**
+   * `format: 'pct'`: the items are margins; each slice is labelled with its own margin and the centre is the firm's.
+   * `format: 'count'`: the items are numbers of clients (a banded EBITDA or margin view drawn as a donut); the centre is the count.
+   */
+  | { kind: 'donut'; items: ChartItem[]; centreLabel: string; centre: number; format?: 'money' | 'pct' | 'count' }
   | { kind: 'bar'; items: ChartItem[]; format: 'money' | 'pct' }
   /** `plain`: the items drawn as a line of their own values (not the revenue-to-profit walk). */
   | {
@@ -85,6 +91,12 @@ export type SectionModel = {
    * dashboard shows every column. The Expand page, the Excel and the PDF always show every column.
    */
   compactCols?: number[];
+  /**
+   * The performance bands this month (src/lib/mis/bands.ts), on the Client and Service line sections
+   * once there is revenue to judge by. Renderers print `bandRuleText(bands)` under the chart and, on
+   * margin bars, draw a dashed line at `bands.average`.
+   */
+  bands?: BandRule;
 };
 
 /** Plain rows the dashboard shows before it points to the full table on the Expand page. */
@@ -196,7 +208,53 @@ export function ytdNote(ytd: MisYtd | null | undefined): string | null {
 function capItems(items: ChartItem[], top: number): ChartItem[] {
   if (items.length <= top) return items;
   const rest = items.slice(top - 1).reduce((t, i) => t + i.value, 0);
-  return [...items.slice(0, top - 1), { label: `Others (${items.length - top + 1})`, value: rest }];
+  const others: ChartItem = { label: `Others (${items.length - top + 1})`, value: rest };
+  // "Others" stands for several rows of different bands, so it has none of its own.
+  if (items.some((i) => i.band)) others.band = 'none';
+  return [...items.slice(0, top - 1), others];
+}
+
+/**
+ * The donut of a banded section (owner, 10 Dec 2026): one slice per band, however many rows there
+ * are, sized by `value` and named "Good · 7 clients", with the band's first names as its legend note.
+ * Rows of value below half a rupee are left out. Bands with nothing in them have no slice.
+ */
+/** How many clients a banded bar chart shows at each end (owner, 10 Dec 2026: "top 5 and bottom 5"). */
+export const BAR_ENDS = 5;
+
+/**
+ * A banded client bar chart, best first: the top `BAR_ENDS` and the bottom `BAR_ENDS` clients, with
+ * the clients in between as one grey bar ("8 clients in between") whose figure `middle` works out
+ * (their EBITDA added up, or their combined margin). With few clients every one is drawn. The table
+ * under the chart keeps every client.
+ */
+function topAndBottom<T>(rows: T[], item: (r: T) => ChartItem, middle: (mid: T[]) => number): ChartItem[] {
+  const sorted = rows.map((r) => ({ r, i: item(r) })).sort((a, b) => b.i.value - a.i.value);
+  if (sorted.length <= BAR_ENDS * 2 + 1) return sorted.map((x) => x.i);
+  const mid = sorted.slice(BAR_ENDS, sorted.length - BAR_ENDS);
+  const names = mid.map((x) => x.i.label);
+  return [
+    ...sorted.slice(0, BAR_ENDS).map((x) => x.i),
+    { label: `${mid.length} clients in between`, value: middle(mid.map((x) => x.r)), band: 'none', note: bandMembersLine(names), members: names },
+    ...sorted.slice(-BAR_ENDS).map((x) => x.i),
+  ];
+}
+
+function bandSlices<T>(rows: T[], value: (r: T) => number, band: (r: T) => Band, name: (r: T) => string, noun: [string, string]): ChartItem[] {
+  const out: ChartItem[] = [];
+  for (const b of [...BAND_ORDER, 'none'] as Band[]) {
+    const mine = rows.filter((r) => band(r) === b && value(r) > 0.5).sort((x, y) => value(y) - value(x));
+    if (!mine.length) continue;
+    const names = mine.map(name);
+    out.push({
+      label: `${b === 'none' ? 'Not judged' : BAND_LABELS[b]} · ${mine.length} ${mine.length === 1 ? noun[0] : noun[1]}`,
+      value: mine.reduce((t, r) => t + value(r), 0),
+      band: b,
+      note: bandMembersLine(names),
+      members: names,
+    });
+  }
+  return out;
 }
 
 function base(snap: MisSnapshot, section: MisSectionKey, view: string): Pick<SectionModel, 'section' | 'view' | 'title' | 'viewLabel' | 'note' | 'empty'> {
@@ -430,6 +488,49 @@ function clientPairs(snap: MisSnapshot): ClientPair[] {
   return out;
 }
 
+/** The clients that count in the revenue views: revenue this month or in the year, or staff cost this month. */
+function clientsWithRevenue(pairs: ClientPair[]): ClientPair[] {
+  return pairs.filter((x) => (x.now?.revenue ?? null) !== null || (x.ytd?.revenue ?? null) !== null || (x.now?.cost ?? 0) > 0);
+}
+
+/**
+ * Each client's performance band this month (src/lib/mis/bands.ts), by its EBITDA margin after its
+ * share of other overheads, as in EBITDA by Client. Every client view reads the same bands, so a
+ * client keeps its colour across the four views. Null without a sales file or client revenue.
+ */
+function clientBanding(snap: MisSnapshot, pairs: ClientPair[]): { rule: BandRule; band: (x: ClientPair) => Band } | null {
+  if (!hasClientRevenue(snap)) return null;
+  const withRevenue = clientsWithRevenue(pairs);
+  const oh = otherOverheads(snap, withRevenue);
+  if (!(oh.base > 0)) return null;
+  const ebitda = (x: ClientPair) => (x.now ? (x.now.revenue ?? 0) - (x.now.cost ?? 0) - oh.now(x) : 0);
+  const now = withRevenue.filter((x) => x.now);
+  const rule = bandRule(
+    now.reduce((t, x) => t + Math.max(0, x.now!.revenue ?? 0), 0),
+    now.reduce((t, x) => t + ebitda(x), 0),
+    'clients',
+  );
+  if (!rule) return null;
+  return { rule, band: (x) => (x.now ? bandOf(rule, x.now.revenue, ebitda(x)) : 'none') };
+}
+
+/**
+ * How many of this month's clients sit in each band (the MIS email's "Client health" line, owner,
+ * 10 Dec 2026). Clients with no margin of their own are left out. Null when the month has no bands.
+ */
+export function clientHealth(snap: MisSnapshot): { good: number; average: number; bad: number; rule: BandRule } | null {
+  const pairs = clientPairs(snap);
+  const banding = clientBanding(snap, pairs);
+  if (!banding) return null;
+  const count = { good: 0, average: 0, bad: 0 };
+  for (const x of clientsWithRevenue(pairs)) {
+    if (!x.now) continue;
+    const band = banding.band(x);
+    if (band !== 'none') count[band] += 1;
+  }
+  return count.good + count.average + count.bad ? { ...count, rule: banding.rule } : null;
+}
+
 const NEEDS_SALES = 'Upload the month’s sales file (Upload data ▸ Client revenue) to see revenue by client.';
 const NEEDS_TIMESHEET = 'Upload the entomo timesheet (Upload data ▸ Timesheet) to see staff cost by client.';
 
@@ -440,6 +541,8 @@ export function clientView(snap: MisSnapshot, view: ClientView): SectionModel {
   const ytdOn = Boolean(snap.ytd);
   const revenueNow = hasClientRevenue(snap);
   const sum = (f: (x: ClientPair) => number | null | undefined) => pairs.reduce((t, x) => t + (f(x) ?? 0), 0);
+  const banding = clientBanding(snap, pairs);
+  const bandOfPair = (x: ClientPair): Band | undefined => banding?.band(x);
   const blank = (title: string, why: string): SectionModel => ({
     ...b,
     chartTitle: title,
@@ -460,10 +563,12 @@ export function clientView(snap: MisSnapshot, view: ClientView): SectionModel {
     const ordered = [...items].sort((a, c) => c.value - a.value);
     return {
       ...b,
+      ...(banding ? { bands: banding.rule } : {}),
       chartTitle: 'Staff cost by client',
       chart: {
         kind: 'donut',
-        items: capItems(ordered, 8),
+        // With bands, three slices: the staff cost spent on Good, Average and Bad clients (owner, 10 Dec 2026).
+        items: banding ? bandSlices(withCost.filter((x) => x.now), (x) => x.now?.cost ?? 0, banding.band, (x) => x.name, ['client', 'clients']) : capItems(ordered, 8),
         centreLabel: 'Total staff cost',
         centre: sum((x) => x.now?.cost),
       },
@@ -474,6 +579,7 @@ export function clientView(snap: MisSnapshot, view: ClientView): SectionModel {
         ...[...withCost]
           .sort((a, c) => (c.now?.cost ?? 0) - (a.now?.cost ?? 0))
           .map((x) => ({
+            band: bandOfPair(x),
             cells: explain(
               [
                 text(x.name),
@@ -531,7 +637,7 @@ export function clientView(snap: MisSnapshot, view: ClientView): SectionModel {
   if (!revenueNow) return blank(view === 'revenue' ? 'Revenue by client' : view === 'ebitda' ? 'EBITDA by client' : 'Client profitability', NEEDS_SALES);
   const firmRevenue = snap.statement.revenue;
   const firmYtd = snap.ytd?.pnl ?? null;
-  const withRevenue = pairs.filter((x) => (x.now?.revenue ?? null) !== null || (x.ytd?.revenue ?? null) !== null || (x.now?.cost ?? 0) > 0);
+  const withRevenue = clientsWithRevenue(pairs);
 
   if (view === 'revenue') {
     const ordered = withRevenue.filter((x) => (x.now?.revenue ?? null) !== null || (x.ytd?.revenue ?? null) !== null);
@@ -541,6 +647,7 @@ export function clientView(snap: MisSnapshot, view: ClientView): SectionModel {
     const HOW_SHARE = 'Share = this revenue ÷ the firm’s total revenue for the month.';
     const HOW_REST = 'Revenue in the trial balance that the sales file does not name = total revenue − the clients above.';
     const rows: TableRow[] = ordered.map((x) => ({
+      band: bandOfPair(x),
       cells: explain(
         [text(x.name), money(x.now?.revenue ?? 0), calc(ratio(div(x.now?.revenue ?? 0, firmRevenue)), SHARE, HOW_SHARE), money(ytdOn ? (x.ytd?.revenue ?? 0) : null)],
         'Revenue invoiced to this client, from the sales file.',
@@ -567,13 +674,17 @@ export function clientView(snap: MisSnapshot, view: ClientView): SectionModel {
     });
     return {
       ...b,
+      ...(banding ? { bands: banding.rule } : {}),
       chartTitle: 'Revenue by client',
       chart: {
         kind: 'donut',
-        items: capItems(
-          ordered.filter((x) => (x.now?.revenue ?? 0) > 0.5).map((x) => ({ label: x.name, value: x.now!.revenue! })),
-          8,
-        ),
+        // With bands, three slices: the revenue from Good, Average and Bad clients (owner, 10 Dec 2026).
+        items: banding
+          ? bandSlices(ordered.filter((x) => x.now), (x) => x.now?.revenue ?? 0, banding.band, (x) => x.name, ['client', 'clients'])
+          : capItems(
+              ordered.filter((x) => (x.now?.revenue ?? 0) > 0.5).map((x) => ({ label: x.name, value: x.now!.revenue! })),
+              8,
+            ),
         centreLabel: 'Total revenue',
         centre: clientsNow,
       },
@@ -587,12 +698,13 @@ export function clientView(snap: MisSnapshot, view: ClientView): SectionModel {
   // Client EBITDA after its share of other overheads (owner, 3 Dec 2026).
   const ebitdaNow = (x: ClientPair) => (x.now ? (x.now.revenue ?? 0) - (x.now.cost ?? 0) - oh.now(x) : 0);
   const ebitdaYtd = (x: ClientPair) => (x.ytd ? (x.ytd.revenue ?? 0) - (x.ytd.cost ?? 0) - oh.ytd(x) : 0);
-  if (view === 'ebitda') return clientEbitdaTable(snap, b, withRevenue, oh, ebitdaNow, ebitdaYtd, p);
+  if (view === 'ebitda') return clientEbitdaTable(snap, b, withRevenue, oh, ebitdaNow, ebitdaYtd, p, banding);
 
   // Profitability %: client EBITDA ÷ client revenue. The revenue, the costs and the share are not in this table, so the formula carries them.
   const marginOf = (r: ClientRow | null, share: number) => (r?.revenue ? `(${num(r.revenue)}-${num(r.cost ?? 0)}-${num(share)})/${num(r.revenue)}` : null);
   const firmMargin = (p: { ebitda: number; revenue: number } | null | undefined) => (p?.revenue ? `${num(p.ebitda)}/${num(p.revenue)}` : null);
   const rows: TableRow[] = withRevenue.map((x) => ({
+    band: bandOfPair(x),
     cells: [
       text(x.name),
       calc(ratio(div(ebitdaNow(x), x.now?.revenue)), marginOf(x.now, oh.now(x)), HOW.clientMargin),
@@ -609,16 +721,18 @@ export function clientView(snap: MisSnapshot, view: ClientView): SectionModel {
   });
   return {
     ...b,
+    ...(banding ? { bands: banding.rule } : {}),
     chartTitle: 'EBITDA margin by client',
     chart: {
       kind: 'bar',
       format: 'pct',
-      items: withRevenue
-        .filter((x) => (x.now?.revenue ?? 0) > 0.5)
-        .map((x) => ({
-          label: x.name,
-          value: ebitdaNow(x) / x.now!.revenue!,
-        })),
+      items: (() => {
+        const shown = withRevenue.filter((x) => (x.now?.revenue ?? 0) > 0.5);
+        const item = (x: ClientPair): ChartItem => ({ label: x.name, value: ebitdaNow(x) / x.now!.revenue!, ...(banding ? { band: banding.band(x) } : {}) });
+        // With bands the bars run from the best margin to the worst, the top and bottom five with the rest between.
+        if (!banding) return shown.map(item);
+        return topAndBottom(shown, item, (mid) => mid.reduce((t, x) => t + ebitdaNow(x), 0) / mid.reduce((t, x) => t + x.now!.revenue!, 0));
+      })(),
     },
     tableTitle: 'Client profitability',
     head: ['Client', `Margin ${p.month}`, `Margin ${p.ytd}`],
@@ -675,6 +789,7 @@ function clientEbitdaTable(
   ebitdaNow: (x: ClientPair) => number,
   ebitdaYtd: (x: ClientPair) => number,
   p: { month: string; ytd: string },
+  banding: { rule: BandRule; band: (x: ClientPair) => Band } | null = null,
 ): SectionModel {
   const s = snap.statement;
   const ytd = snap.ytd ?? null;
@@ -685,6 +800,7 @@ function clientEbitdaTable(
   const HOW_UNNAMED = 'Revenue in the trial balance that the sales file does not name = total revenue − the clients above.';
   const share = oh.base > 0 ? `{c:1}*${num(oh.pool)}/${num(oh.base)}` : null;
   const rows: TableRow[] = pairs.map((x) => ({
+    band: banding?.band(x),
     cells: [
       text(x.name),
       calc(money(x.now?.revenue ?? 0), null, 'Revenue invoiced to this client, from the sales file.'),
@@ -742,12 +858,16 @@ function clientEbitdaTable(
       calc(money(ytd?.pnl.ebitda ?? null), '{sum}', 'Firm EBITDA for the year to date. The column above adds up to it.'),
     ],
   });
-  const items = pairs.filter((x) => x.now && (x.now.revenue !== null || (x.now.cost ?? 0) > 0)).map((x) => ({ label: x.name, value: ebitdaNow(x) }));
-  if (isSome(keepNow)) items.push({ label: 'Other overheads', value: -keepNow });
+  const drawn = pairs.filter((x) => x.now && (x.now.revenue !== null || (x.now.cost ?? 0) > 0));
+  const itemOf = (x: ClientPair): ChartItem => ({ label: x.name, value: ebitdaNow(x), ...(banding ? { band: banding.band(x) } : {}) });
+  // With bands: best first, the top and bottom five clients and the rest as one bar between them.
+  const items: ChartItem[] = banding ? topAndBottom(drawn, itemOf, (mid) => mid.reduce((t, x) => t + ebitdaNow(x), 0)) : drawn.map(itemOf);
+  if (isSome(keepNow)) items.push({ label: 'Other overheads', value: -keepNow, ...(banding ? { band: 'none' as const } : {}) });
   return {
     ...b,
+    ...(banding ? { bands: banding.rule } : {}),
     chartTitle: 'EBITDA by client (after other overheads)',
-    chart: { kind: 'bar', format: 'money', items: capItems(items, 10) },
+    chart: { kind: 'bar', format: 'money', items: banding ? items : capItems(items, 10) },
     tableTitle: 'Client EBITDA analysis',
     head: ['Client', 'Revenue', 'Staff cost', 'Other overheads (allocated by revenue)', 'Total cost', `EBITDA ${p.month}`, `EBITDA ${p.ytd}`],
     rows,
@@ -830,9 +950,21 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
   const SHARE = '{c:1}/{i:-1,c:1}';
   const REST = '{i:-1}-{plain}';
   const HOW_LINE_REST = 'What no service line carries (corporate overheads not yet allocated, ledgers on no line) = the firm’s total − the lines above.';
+  // Each line's band by its own margin against the lines' average margin (src/lib/mis/bands.ts). The
+  // lines keep one slice each (there are only a few), coloured by band; "Unallocated" has no band.
+  const rule = bandRule(sum((l) => Math.max(0, l.revenue)), sum((l) => l.ebitda), 'service lines');
+  const bandOfLine = (l: LinePair): Band | undefined => (rule ? bandOf(rule, l.revenue, l.ebitda) : undefined);
+  const lineItem = (l: LinePair, value: number): ChartItem => {
+    const band = bandOfLine(l);
+    if (!band) return { label: l.name, value };
+    return { label: l.name, value, band, note: band === 'none' ? BAND_LABELS.none : `${BAND_LABELS[band]} · EBITDA ${l.revenue > 0 ? `${((l.ebitda / l.revenue) * 100).toFixed(1)}%` : 'with no revenue'}` };
+  };
+  const restItem = (value: number): ChartItem => ({ label: 'Unallocated', value, ...(rule ? { band: 'none' as const, note: BAND_LABELS.none } : {}) });
+  const banded = rule ? { bands: rule } : {};
 
   if (view === 'ebitda') {
     const rows: TableRow[] = lines.map((l) => ({
+      band: bandOfLine(l),
       cells: explain(
         [
           text(l.name),
@@ -863,10 +995,11 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
         'The firm’s EBITDA = the rows above added up, as in the P&L summary.',
       ),
     });
-    const items = lines.map((l) => ({ label: l.name, value: l.ebitda }));
-    if (hasRest && isSome(rest.revenue - rest.cost)) items.push({ label: 'Unallocated', value: rest.revenue - rest.cost });
+    const items = lines.map((l) => lineItem(l, l.ebitda));
+    if (hasRest && isSome(rest.revenue - rest.cost)) items.push(restItem(rest.revenue - rest.cost));
     return {
       ...b,
+      ...banded,
       chartTitle: 'EBITDA by service line',
       chart: { kind: 'bar', format: 'money', items },
       tableTitle: 'Service line EBITDA',
@@ -877,6 +1010,7 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
 
   if (view === 'pct') {
     const rows: TableRow[] = lines.map((l) => ({
+      band: bandOfLine(l),
       cells: [
         text(l.name),
         calc(ratio(div(l.ebitda, l.revenue)), l.revenue ? `${num(l.ebitda)}/${num(l.revenue)}` : null, HOW.lineMargin),
@@ -893,11 +1027,12 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
     });
     return {
       ...b,
+      ...banded,
       chartTitle: 'EBITDA margin by service line',
       chart: {
         kind: 'bar',
         format: 'pct',
-        items: lines.filter((l) => isSome(l.revenue)).map((l) => ({ label: l.name, value: l.ebitda / l.revenue })),
+        items: lines.filter((l) => isSome(l.revenue)).map((l) => lineItem(l, l.ebitda / l.revenue)),
       },
       tableTitle: 'Service line profitability',
       head: ['Service line', `Margin ${p.month}`, `Margin ${p.ytd}`],
@@ -908,6 +1043,7 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
 
   if (view === 'cost') {
     const rows: TableRow[] = lines.map((l) => ({
+      band: bandOfLine(l),
       cells: explain(
         [text(l.name), calc(money(l.cost), l.costParts), calc(ratio(div(l.cost, firm.cost)), SHARE, 'Share = this cost ÷ the firm’s total cost.'), calc(money(l.yCost), l.yCostParts)],
         HOW.lineCost,
@@ -928,10 +1064,11 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
         'The firm’s total cost = the rows above added up (direct costs + overheads).',
       ),
     });
-    const items = lines.map((l) => ({ label: l.name, value: l.cost }));
-    if (isSome(rest.cost)) items.push({ label: 'Unallocated', value: rest.cost });
+    const items = lines.map((l) => lineItem(l, l.cost));
+    if (isSome(rest.cost)) items.push(restItem(rest.cost));
     return {
       ...b,
+      ...banded,
       chartTitle: 'Cost by service line',
       chart: {
         kind: 'donut',
@@ -947,6 +1084,7 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
 
   // Revenue by service line, with EBITDA and margin beside it for the month and the year.
   const rows: TableRow[] = lines.map((l) => ({
+    band: bandOfLine(l),
     cells: [
       text(l.name),
       calc(money(l.revenue), null, 'Revenue booked to this service line.'),
@@ -987,10 +1125,11 @@ export function lineView(snap: MisSnapshot, view: LineView): SectionModel {
   });
   return {
     ...b,
+    ...banded,
     chartTitle: 'Revenue by service line',
     chart: {
       kind: 'donut',
-      items: lines.map((l) => ({ label: l.name, value: l.revenue })),
+      items: lines.map((l) => lineItem(l, l.revenue)),
       centreLabel: 'Total revenue',
       centre: firm.revenue,
     },
@@ -1044,6 +1183,16 @@ export function withChartKind(m: SectionModel, kind: MisChartKind): SectionModel
   if (m.empty || c.kind === 'pair' || c.kind === kind) return m;
   const format = c.kind === 'bar' ? c.format : c.kind === 'line' ? (c.format ?? 'money') : 'money';
   const items: ChartItem[] = c.kind === 'line' ? c.steps.map((st) => ({ label: st.label, value: st.value })) : c.items;
+  if (kind === 'donut' && c.kind === 'bar' && m.section === 'clients' && items.some((i) => i.band && i.band !== 'none')) {
+    // A banded EBITDA or margin view drawn as a donut (owner, 10 Dec 2026): EBITDA and margins cannot
+    // be added up into slices (a loss has no slice), so each band's slice is its number of clients.
+    // Counted from the table's rows, which list every client, not from the bars, which group the middle ones.
+    const slices = BAND_ORDER.map((b) => {
+      const names = m.rows.filter((r) => r.band === b).map((r) => String(r.cells[0].value));
+      return { label: `${BAND_LABELS[b]} · ${names.length} ${names.length === 1 ? 'client' : 'clients'}`, value: names.length, band: b, note: bandMembersLine(names), members: names };
+    }).filter((i) => i.value > 0);
+    return { ...m, chart: { kind: 'donut', format: 'count', items: slices, centreLabel: 'Clients', centre: slices.reduce((t, i) => t + i.value, 0) } };
+  }
   if (kind === 'bar') return { ...m, chart: { kind: 'bar', items, format } };
   if (kind === 'line')
     return {

@@ -20,7 +20,7 @@ const KIND_LABEL: Record<ServiceLineKind, string> = { line: 'Revenue line', over
  * line's full name, kind and order, and adds lines. A saved line's code is fixed, because lines are
  * saved by code; a new line's code must differ from every other code, which the repository checks.
  *
- * "Use SBC's four lines" (owner, 1 Dec 2026) fills in Business Support Services, Talent
+ * "Use Summit's four lines" (owner, 1 Dec 2026; renamed from SBC's on 10 Dec 2026) fills in Business Support Services, Talent
  * Acquisition, Real Estate and Consulting (src/lib/mis/service-lines.ts): a matching line is
  * renamed, a missing one is added, and any other revenue line is marked to be retired, which keeps
  * its past months but takes it out of the pickers. The manager sees every change before Save and
@@ -73,7 +73,7 @@ export function ServiceLinesDialog({ bookId, lines, onClose }: { bookId: string;
             <Plus className="h-4 w-4" /> Add a line
           </Button>
           <Button variant="quiet" className="mr-auto" onClick={useStandard}>
-            Use SBC&apos;s four lines
+            Use Summit&apos;s four lines
           </Button>
           <Button variant="secondary" onClick={onClose}>
             Cancel
