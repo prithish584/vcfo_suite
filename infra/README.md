@@ -143,14 +143,14 @@ clients.
 `var.app_domain` (tfvars) creates the App Runner custom-domain association;
 output `custom_domain_dns` lists the CNAMEs to add at the registrar (app host
 + ACM validation). Once the association is ACTIVE, set
-`site_url = "https://<app_domain>"` and apply again. GoDaddy has no ALIAS
-record, so the apex cannot point at App Runner — use a subdomain
-(`app.sbctrack.in`, live 2026-09-11).
+`site_url = "https://<app_domain>"` and apply again. The live domain is
+`vcfosuite.com` (main domain since 1 Dec 2026). Its association was added by
+hand on App Runner, outside Terraform.
 
 ## Outlook connect (Microsoft Graph)
 
 Azure app registration "VCFO Suite Outlook" needs redirect
-`https://app.sbctrack.in/api/outlook/callback` and delegated `Mail.Send`,
+`https://vcfosuite.com/api/outlook/callback` and delegated `Mail.Send`,
 `User.Read`, `offline_access`. Set `azure_ad_client_id`, `azure_ad_tenant_id`,
 `azure_ad_client_secret` in `terraform.tfvars` (gitignored) and apply — the
 secret lands in Secrets Manager `vcfo-suite/AZURE_AD_CLIENT_SECRET` (first value

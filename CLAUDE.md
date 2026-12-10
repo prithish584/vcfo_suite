@@ -9,7 +9,7 @@ Five roles share one app: `super_admin`, `admin`, `manager`, `intern` (project l
 `client`. Clients get their own portal shell; staff share the "noir" shell.
 
 It is **not** a scaffold any more. Everything in `docs/context/STATE.md` marked done is built,
-typechecked and deployed to AWS App Runner (`app.sbctrack.in`). Read `docs/context/STATE.md`
+typechecked and deployed to AWS App Runner (`vcfosuite.com`). Read `docs/context/STATE.md`
 and `docs/STATUS.md` at the start of every session, and update `STATE.md` when you finish work.
 
 ## Stack

@@ -66,7 +66,7 @@ describe('summaryEmailHtml', () => {
     expect(withSignName(html, 'Phani Kumar <SBC>')).toContain('<span data-sign-name="1">Phani Kumar &lt;SBC&gt;</span>');
   });
 
-  const html = summaryEmailHtml({ rows: ROWS, today: TODAY, liveUrl: 'https://app.sbctrack.in/receivables/k/abc', signerName: 'Krishna Tungam' });
+  const html = summaryEmailHtml({ rows: ROWS, today: TODAY, liveUrl: 'https://vcfosuite.com/receivables/k/abc', signerName: 'Krishna Tungam' });
 
   it('opens with the payments received this week', () => {
     expect(html).toContain('We have received the following payments:');
@@ -89,7 +89,7 @@ describe('summaryEmailHtml', () => {
     expect(html).toContain('99,00,894'); // Sep open: Duravant + Vena
     expect(html).toContain('1,19,11,394'); // total open
     // Receivables v2: no link to the tool in any receivables email.
-    expect(html).not.toContain('app.sbctrack.in/receivables/k/abc');
+    expect(html).not.toContain('vcfosuite.com/receivables/k/abc');
   });
 
   it('can be cut to one partner', () => {

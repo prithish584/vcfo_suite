@@ -49,9 +49,9 @@ describe('publishAlertEmail', () => {
   it('lists the changes and links to the partner page, escaping names', () => {
     const changes = diffPublishForPartners([row()], [row({ status: 'received', clientName: 'A <b>&</b> Co' })]).get('p1')!;
     expect(describeChange(changes[0])).toContain('marked received');
-    const mail = publishAlertEmail({ partnerName: 'Yash Babbar', clientOrgName: 'Summit Consulting', changes, url: 'https://app.sbctrack.in/receivables' });
+    const mail = publishAlertEmail({ partnerName: 'Yash Babbar', clientOrgName: 'Summit Consulting', changes, url: 'https://vcfosuite.com/receivables' });
     expect(mail.subject).toBe('Receivables updated: one of your invoices changed');
-    expect(mail.text).toContain('https://app.sbctrack.in/receivables');
+    expect(mail.text).toContain('https://vcfosuite.com/receivables');
     expect(mail.text).toContain('Dear Yash,');
     expect(mail.html).toContain('A &lt;b&gt;&amp;&lt;/b&gt; Co');
     expect(mail.html).not.toContain('<b>&</b>');

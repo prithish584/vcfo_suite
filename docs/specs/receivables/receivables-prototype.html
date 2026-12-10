@@ -286,7 +286,7 @@ input[type=date].cell { min-width: 128px; }
 
 <div class="demobar" role="banner">
   <span class="tag">Prototype · demo date 3 Nov 2026</span>
-  <div class="addr" id="addr">app.sbctrack.in<b>/receivables</b></div>
+  <div class="addr" id="addr">vcfosuite.com<b>/receivables</b></div>
   <div class="seg">
     <button data-act="go" data-to="client" id="go-client">Client page</button>
     <button data-act="go" data-to="manager" id="go-manager">Manager</button>
@@ -325,7 +325,7 @@ function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
 /* ===================== Demo data ===================== */
 const MANAGER = { name: 'Krishna Tungam', email: 'krishna@sbcllp.in' };
 const CLIENT_ORG = 'Summit Consulting';
-const LIVE_URL = 'https://app.sbctrack.in/receivables';
+const LIVE_URL = 'https://vcfosuite.com/receivables';
 
 const PARTNERS = [
   { id: 'sandeep', name: 'Sandeep Sharma', email: 'sandeep@summitconsulting.in' },
@@ -505,7 +505,7 @@ function render() {
   document.getElementById('go-client').classList.toggle('on', S.route === 'client');
   document.getElementById('go-manager').classList.toggle('on', S.route === 'manager');
   const qs = S.route === 'client' && S.clientPartner !== 'all' ? '?partner=' + S.clientPartner : '';
-  document.getElementById('addr').innerHTML = 'app.sbctrack.in<b>/receivables' + (S.route === 'manager' ? '/manager' : '') + esc(qs) + '</b>';
+  document.getElementById('addr').innerHTML = 'vcfosuite.com<b>/receivables' + (S.route === 'manager' ? '/manager' : '') + esc(qs) + '</b>';
   document.getElementById('contacts').innerHTML = allContacts().map(c => `<option value="${esc(c.name)} <${esc(c.email)}>"></option>`).join('');
   document.getElementById('client-names').innerHTML = [...new Set(S.invoices.map(i => i.client))].map(c => `<option value="${esc(c)}"></option>`).join('');
 }
@@ -905,7 +905,7 @@ function emailBodyHtml() {
     : `<p>No new payments have been received since the last update.</p>`;
   return `<p>Hi Team,</p>${paidLines}<p>Please find the receivable summary as of today:</p>${tables}
     <table style="border-collapse:collapse;margin:0 0 10px;min-width:560px"><tr><td style="${cell}font-weight:bold;text-align:center;width:40%">Total Receivables</td><td style="${cell}font-weight:bold;text-align:right">${inr(total)}</td></tr></table>
-    <p>Live view, always current: <a href="${LIVE_URL}">app.sbctrack.in/receivables</a></p>
+    <p>Live view, always current: <a href="${LIVE_URL}">vcfosuite.com/receivables</a></p>
     <p>Regards,<br>${esc(MANAGER.name)}<br>SBC</p>`;
 }
 function composeModal() {

@@ -16,13 +16,13 @@ describe('falconDomain', () => {
   });
 
   it('tolerates a pasted URL, because that is what people paste', () => {
-    expect(falconDomain({ ...base, FALCON_API_DOMAIN: 'https://app.sbctrack.in/' })).toBe('app.sbctrack.in');
+    expect(falconDomain({ ...base, FALCON_API_DOMAIN: 'https://vcfosuite.com/' })).toBe('vcfosuite.com');
     expect(falconDomain({ ...base, FALCON_API_DOMAIN: ' http://sbctrack.in ' })).toBe('sbctrack.in');
   });
 
   it('falls back to the host the Suite runs on, so nothing has to be configured', () => {
-    vi.stubEnv('SITE_URL', 'https://app.sbctrack.in');
-    expect(falconDomain({ ...base, FALCON_API_DOMAIN: undefined })).toBe('app.sbctrack.in');
+    vi.stubEnv('SITE_URL', 'https://vcfosuite.com');
+    expect(falconDomain({ ...base, FALCON_API_DOMAIN: undefined })).toBe('vcfosuite.com');
   });
 
   it('falls back to localhost in development rather than failing', () => {

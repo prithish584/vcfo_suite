@@ -70,7 +70,7 @@ Firm settings > Integrations. Read only.
 | # | Step |
 |---|---|
 | 0 | Apply migration `0071_integrations_zoho` on RDS before deploying the build that holds it (additive). |
-| 1 | Zoho API console (api-console.zoho.com, signed in as a Zoho admin): add a Server-based Application. Redirect URIs: `https://app.sbctrack.in/api/integrations/zoho/callback` and `http://localhost:3000/api/integrations/zoho/callback`. In Settings, turn on Multi-DC so a sign-in on zoho.in works. |
+| 1 | Zoho API console (api-console.zoho.com, signed in as a Zoho admin): add a Server-based Application. Redirect URIs: `https://vcfosuite.com/api/integrations/zoho/callback` and `http://localhost:3000/api/integrations/zoho/callback`. In Settings, turn on Multi-DC so a sign-in on zoho.in works. |
 | 2 | Env: `ZOHO_CLIENT_ID` (plain, App Runner env). Secret: `ZOHO_CLIENT_SECRET` locally; on AWS create Secrets Manager secret `vcfo/zoho-client-secret` and set `ZOHO_CLIENT_SECRET_SECRET_ID` to its name or ARN. |
 | 3 | Optional: `ZOHO_APPS=books,crm` narrows the consent when Zoho refuses a scope for a product the account lacks; `ZOHO_FIRM_ORG_ID` / `ZOHO_FIRM_GSTIN` pin SBC's own Books organisation (otherwise matched by the firm name in Firm settings). |
 | 4 | The person who connects must be a Zoho admin of every organisation. |

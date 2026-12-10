@@ -75,7 +75,7 @@
     ['Yesterday 16:40', 'info', 'Deploys', 'Version 2026.10.21 is live', 'Deployed by Farhath from main (commit 6c26d7e). No migrations.']
   ];
   var ENVS = [
-    ['Production', 'app.sbctrack.in', '2026.10.21', '6c26d7e', 'Yesterday 16:40', 'Farhath', 'ok'],
+    ['Production', 'vcfosuite.com', '2026.10.21', '6c26d7e', 'Yesterday 16:40', 'Farhath', 'ok'],
     ['Local', 'localhost:3000', 'design/design-system', 'uncommitted', '-', 'Farhath', 'ok']
   ];
   var DEPLOYS = [['2026.10.21', '6c26d7e', 'Yesterday 16:40', 'Farhath', 'Large-file splits; settings account page'], ['2026.10.18', 'c0c15f0', 'Sun 18 Oct', 'Farhath', 'Client portal home split'], ['2026.10.14', '98c2004', 'Wed 14 Oct', 'Farhath', 'Firm people, admin forms'], ['2026.10.09', '7919a5b', 'Fri 9 Oct', 'Farhath', 'WhatsApp nudges (outbound only)']];

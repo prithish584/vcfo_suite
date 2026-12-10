@@ -11,7 +11,7 @@ This file is the spec the code follows. Status on 3 Nov 2026: Phases 1 to 6 buil
 
 SBC rebuilds the client's receivable summary every Sunday and emails it on Monday. Client partners
 who need it mid-week get a stale sheet. After this build, SBC's one manager updates the sheet when
-money lands, clicks Update, and the client page at `app.sbctrack.in/receivables` is current for
+money lands, clicks Update, and the client page at `vcfosuite.com/receivables` is current for
 anyone who opens it. Email is optional, and reminders go out on their own.
 
 ## Decisions (owner, 3 Nov 2026)

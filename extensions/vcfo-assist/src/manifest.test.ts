@@ -10,7 +10,7 @@ describe('manifest and dependencies', () => {
   });
 
   it('asks only for the Suite, mock and MCA hosts', () => {
-    expect([...HOST_PERMISSIONS].sort()).toEqual(['http://127.0.0.1/*', 'http://localhost/*', 'https://*.mca.gov.in/*', 'https://app.sbctrack.in/*']);
+    expect([...HOST_PERMISSIONS].sort()).toEqual(['http://127.0.0.1/*', 'http://localhost/*', 'https://*.mca.gov.in/*', 'https://vcfosuite.com/*']);
   });
 
   it('updates only from the firm’s pinned HTTPS update URL, never the public Web Store (G18)', () => {

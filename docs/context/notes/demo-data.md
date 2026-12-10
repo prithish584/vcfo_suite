@@ -113,7 +113,7 @@ once real staff accounts exist.
 
 ## Demo logins (shared, on the real application)
 
-People outside SBC sign in to the real application (`app.sbctrack.in`, the same URL and login
+People outside SBC sign in to the real application (`vcfosuite.com`, the same URL and login
 page) with shared demo logins. Since PLAN H2 (26 Nov 2026) the demo world is **its own database**
 on the same Postgres server: `DEMO_DB_NAME`, default `vcfo_demo`. The main database holds no demo
 rows (run `npm run db:remove-demo-from-main` once to take out the PLAN H copies).

@@ -75,7 +75,7 @@ variable "app_memory" {
 }
 
 variable "app_domain" {
-  description = "Custom hostname for App Runner (e.g. app.sbctrack.in). Empty = default awsapprunner.com URL only. Set site_url to https://<app_domain> only after the association is ACTIVE."
+  description = "Custom hostname for App Runner (e.g. vcfosuite.com). Empty = default awsapprunner.com URL only. Set site_url to https://<app_domain> only after the association is ACTIVE."
   type        = string
   default     = ""
 }

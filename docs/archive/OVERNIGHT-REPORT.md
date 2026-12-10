@@ -96,7 +96,7 @@ The dev server could not run the whole smoke suite in this container. Turbopack 
 
 # Earlier: deploy report, 30 Oct 2026
 
-- **Live:** https://app.sbctrack.in, App Runner service `vcfo-suite`, deploy SUCCEEDED at 12:03 IST.
+- **Live:** https://vcfosuite.com, App Runner service `vcfo-suite`, deploy SUCCEEDED at 12:03 IST.
 - **Code:** `main` = 34169d0 (fast-forward from `ui/spectrum`). Image `vcfo-suite:34169d0`, also `:latest`.
 - **Database:** RDS snapshot `vcfo-suite-db-pre-0030-20261030-1154` taken first, then migrations 0027 to 0030 applied (all additive). RDS now has 31 migrations.
 - **Rollback:** image `vcfo-suite:rollback-72d2d7f` (the image that was live before). Retag it as `:latest` to roll back; the snapshot restores the database.

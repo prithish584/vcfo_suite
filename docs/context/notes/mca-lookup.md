@@ -25,7 +25,7 @@ only the normalised record comes back.
 is how the provider ties a key to a licence: it is the domain the call is made from, not a
 website the firm has to own separately. `src/lib/din-lookup/provider.ts` takes it from
 `FALCON_API_DOMAIN` when that is set (a pasted URL is tolerated) and otherwise from the host
-the Suite serves itself on (`SITE_URL`, so `app.sbctrack.in` in production, `localhost` in
+the Suite serves itself on (`SITE_URL`, so `vcfosuite.com` in production, `localhost` in
 development). So nothing has to be configured for it, and `FALCON_API_DOMAIN` is only needed
 when FalconeBiz has a different domain on file than the one the app runs on. When the provider
 rejects the call, the error names the domain that was sent, so the mismatch is visible.

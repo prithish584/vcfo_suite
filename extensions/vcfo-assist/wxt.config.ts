@@ -11,7 +11,7 @@ export const PERMISSIONS = ['sidePanel', 'scripting', 'storage'];
 export const HOST_PERMISSIONS = [
   'http://localhost/*',
   'http://127.0.0.1/*',
-  'https://app.sbctrack.in/*',
+  'https://vcfosuite.com/*',
   'https://*.mca.gov.in/*',
 ];
 
@@ -23,7 +23,7 @@ export const HOST_PERMISSIONS = [
  * pins the same URL (`ExtensionSettings.<id>.update_url` with `override_update_url: true`), so a
  * hijacked store listing cannot push an update.
  */
-export const UPDATE_URL = process.env.VCFO_ASSIST_UPDATE_URL || 'https://app.sbctrack.in/extensions/vcfo-assist/updates.xml';
+export const UPDATE_URL = process.env.VCFO_ASSIST_UPDATE_URL || 'https://vcfosuite.com/extensions/vcfo-assist/updates.xml';
 
 /**
  * `key` pins the extension id. It is the PUBLIC half of the release signing key (base64 DER),

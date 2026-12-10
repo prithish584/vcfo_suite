@@ -6,7 +6,7 @@ owner rule 2 of `HANDOFF.md` forbids that before written CS approval.
 
 ## Why this exists
 
-The owner asked for this: a person enters a DIN in `app.sbctrack.in` and the director's MCA
+The owner asked for this: a person enters a DIN in `vcfosuite.com` and the director's MCA
 details appear in the Suite, with the MCA login being the only manual step.
 
 Two facts shape the answer.

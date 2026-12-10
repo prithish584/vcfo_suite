@@ -55,7 +55,7 @@ closed when a job arrives, VCFO receives a clear error and can retry later.
 
 | Command | What it does |
 |---|---|
-| `pair <CODE> [--url https://app.sbctrack.in] [--tally-port 9000]` | Pairs this PC with VCFO and saves the token. |
+| `pair <CODE> [--url https://vcfosuite.com] [--tally-port 9000]` | Pairs this PC with VCFO and saves the token. |
 | `run` | Waits for sync jobs. This is the default when the program is started with no arguments after pairing. |
 | `status` | Shows the config and log paths, the VCFO address, the paired sheet and whether Tally answers. |
 | `test [--tally-port 9000]` | Checks that TallyPrime answers and prints the open company. |

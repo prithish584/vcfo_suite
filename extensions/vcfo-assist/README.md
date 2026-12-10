@@ -35,13 +35,13 @@ npm run typecheck    # strict TypeScript
 
 1. Open `chrome://extensions` and turn on Developer mode.
 2. Click "Load unpacked" and pick `extensions/vcfo-assist/.output/chrome-mv3`.
-3. Open VCFO Suite in a tab and sign in (`http://localhost:3000` or `https://app.sbctrack.in`).
+3. Open VCFO Suite in a tab and sign in (`http://localhost:3000` or `https://vcfosuite.com`).
 4. Open the portal form in another tab (for testing, the mock portal below).
 5. Click the extension's toolbar icon to open the side panel. The dot in the header turns green
    when the panel can reach Suite through the open Suite tab.
 
 Other Suite origins can be set under Settings in the panel. An origin outside the manifest's host
-permissions (`localhost`, `127.0.0.1`, `app.sbctrack.in`) cannot be reached.
+permissions (`localhost`, `127.0.0.1`, `vcfosuite.com`) cannot be reached.
 
 ## How a run works
 

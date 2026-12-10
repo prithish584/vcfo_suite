@@ -6,7 +6,7 @@ A note so nobody "fixes" this later by loosening something.
 
 VCFO Assist loads the profile by running a fetch **inside an already-open VCFO Suite
 tab**, using `chrome.scripting.executeScript`. The request therefore originates from
-`app.sbctrack.in` itself.
+`vcfosuite.com` itself.
 
 Consequences:
 
