@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { date, DASH, formatCell, isNegative, money, number, pct } from './format';
+import { date, DASH, formatCell, isNegative, money, number, pct, preparedOnIST } from './format';
 
 describe('doc-kit format', () => {
   it('writes money with Indian grouping and paise only when present', () => {
@@ -40,5 +40,14 @@ describe('doc-kit format', () => {
     expect(isNegative(-5)).toBe(true);
     expect(isNegative(0)).toBe(false);
     expect(isNegative('-5')).toBe(false);
+  });
+});
+
+describe('preparedOnIST', () => {
+  it('uses the India day: 20:00 UTC is already the next day in IST', () => {
+    expect(preparedOnIST(new Date('2026-12-09T20:00:00Z'))).toBe('10-Dec-2026');
+  });
+  it('keeps the same day before the IST midnight', () => {
+    expect(preparedOnIST(new Date('2026-12-09T10:00:00Z'))).toBe('09-Dec-2026');
   });
 });

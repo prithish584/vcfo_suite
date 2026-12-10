@@ -1,5 +1,5 @@
 import type ExcelJS from 'exceljs';
-import { COLOR } from '@/lib/doc-kit';
+import { COLOR, preparedOnIST } from '@/lib/doc-kit';
 import { addDataRow, addHeaderRow, addTitleBlock, addTotalRow, applyPrintSetup, FIRST_TABLE_ROW, XLSX_FONT } from '@/lib/doc-kit/xlsx';
 import type { DocCells, DocColumn } from '@/lib/doc-kit';
 import { computeScenario, sumSeries, toReportCurrency, type BudgetResult } from './engine';
@@ -35,7 +35,7 @@ const nextRow = (ws: ExcelJS.Worksheet) => Math.max(ws.rowCount + 1, FIRST_TABLE
 /** A sheet with the kit title block (logo, title, client and year) and print setup. */
 export function reportSheet(wb: ExcelJS.Workbook, state: BudgetState, name: string, title: string, widths: number[]): ExcelJS.Worksheet {
   const ws = wb.addWorksheet(name, { views: [{ showGridLines: false }] });
-  addTitleBlock(ws, { title, client: state.settings.company, period: fyName(state.settings), preparedOn: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '-') });
+  addTitleBlock(ws, { title, client: state.settings.company, period: fyName(state.settings), preparedOn: preparedOnIST() });
   widths.forEach((w, i) => (ws.getColumn(i + 1).width = w));
   applyPrintSetup(ws, { headerRow: FIRST_TABLE_ROW });
   return ws;

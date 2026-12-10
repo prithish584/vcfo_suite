@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { date, type ColumnKind, type DocCells, type DocColumn } from '@/lib/doc-kit';
+import { preparedOnIST, type ColumnKind, type DocCells, type DocColumn } from '@/lib/doc-kit';
 import { addDataRow, addHeaderRow, addListSheet, applyPrintSetup, autoWidth, FIRST_TABLE_ROW, paiseColumns } from '@/lib/doc-kit/xlsx';
 
 export type TableCell = string | number | null;
@@ -80,7 +80,7 @@ export async function tablesWorkbook(tables: ExportTable[], options: TablesWorkb
   const wb = new ExcelJS.Workbook();
   wb.creator = 'VCFO Suite';
   wb.created = new Date();
-  const preparedOn = date(new Date());
+  const preparedOn = preparedOnIST();
   const names = new Set<string>();
   for (const table of tables) {
     if (options.titleBlock === false) {

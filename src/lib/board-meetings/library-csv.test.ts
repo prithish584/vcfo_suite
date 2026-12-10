@@ -17,6 +17,15 @@ describe('agenda library CSV', () => {
     expect(out.skipped).toBe(1);
   });
 
+  it('round-trips text that starts with - = + @ and reads old guarded files', () => {
+    const row = { id: 'BM-002', topic: '=SUM', scenario: '+91 98765 43210', wording: '- Approve accounts', law: '@law', applicability: '', action: '', notes: '' };
+    const text = libraryCsv([row]);
+    expect(text).not.toContain("'");
+    expect(libraryRowsFromCsv(text).rows).toEqual([row]);
+    const old = "ID,Agenda wording\r\nBM-003,'- Approve accounts\r\n";
+    expect(libraryRowsFromCsv(old).rows[0]?.wording).toBe('- Approve accounts');
+  });
+
   it('names the missing columns', () => {
     expect(libraryRowsFromCsv('Topic,Scenario\nA,B').missing).toEqual(['ID', 'Agenda wording']);
   });

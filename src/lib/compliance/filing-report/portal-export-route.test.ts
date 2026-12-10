@@ -9,6 +9,18 @@ vi.mock('@/auth/guards', () => ({
 const getPortalFilings = vi.fn();
 vi.mock('@/db/repositories/client-compliances', () => ({ getPortalFilings: (...a: unknown[]) => getPortalFilings(...a) }));
 
+const buildSpy = vi.fn();
+vi.mock('@/lib/compliance/filing-report/filing-report-files', async (orig) => {
+  const actual = await orig<typeof import('@/lib/compliance/filing-report/filing-report-files')>();
+  return {
+    ...actual,
+    buildReportFile: (...a: Parameters<typeof actual.buildReportFile>) => {
+      buildSpy(...a);
+      return actual.buildReportFile(...a);
+    },
+  };
+});
+
 const { GET } = await import('../../../../app/api/client/compliances/export/route');
 
 const filing = (o: Partial<PortalFiling>): PortalFiling =>
@@ -17,6 +29,7 @@ const get = (q = '') => GET(new Request(`http://x/api/client/compliances/export$
 
 beforeEach(() => {
   signedIn = true;
+  buildSpy.mockClear();
   getPortalFilings.mockReset().mockResolvedValue([filing({}), filing({ id: 'f2', name: 'GSTR-1', filedOn: null, dueDate: '2026-11-11' })]);
 });
 
@@ -39,6 +52,14 @@ describe('GET /api/client/compliances/export', () => {
     signedIn = false;
     expect((await get('?format=pdf')).status).toBe(401);
     expect(getPortalFilings).not.toHaveBeenCalled();
+  });
+  it('adds the Status filter text only for a status the rows are really filtered by', async () => {
+    await get('?format=xlsx&status=over');
+    await get('?format=xlsx&status=bogus');
+    const filtersOf = (n: number) => (buildSpy.mock.calls[n]![2] as { filters: string[] }).filters;
+    expect(filtersOf(0)).toContain('Status: over');
+    expect(filtersOf(1)).not.toContain('Status: bogus');
+    expect(filtersOf(1)).toEqual([]);
   });
   it('passes the caller context to the scoped repository', async () => {
     await get('?format=csv');

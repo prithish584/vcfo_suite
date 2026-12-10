@@ -1,4 +1,5 @@
 import { exact, pct as ratioPct } from '@/lib/mis/format';
+import { todayIST } from '@/lib/compliance/filings';
 import type { CellValue, ColumnKind } from './types';
 
 /**
@@ -37,6 +38,9 @@ export function date(d: Date | string | null | undefined): string {
   if (Number.isNaN(dt.getTime())) return DASH;
   return `${String(dt.getDate()).padStart(2, '0')}-${MONTHS[dt.getMonth()]}-${dt.getFullYear()}`;
 }
+
+/** Today's India date as dd-MMM-yyyy, for "Prepared on" lines. Never the server's own time zone. */
+export const preparedOnIST = (now: Date = new Date()): string => date(todayIST(now));
 
 /** A cell value as text for its column kind. Text and status values pass through. */
 export function formatCell(value: CellValue, kind: ColumnKind = 'text'): string {

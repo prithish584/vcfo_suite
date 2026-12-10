@@ -16,6 +16,8 @@ import {
   type CompStatus,
 } from '@/lib/client-portal/compliances';
 
+const STATUSES = ['ok', 'due', 'over', 'up'];
+
 const CADENCE: Record<string, string[]> = {
   monthly: ['monthly'],
   quarterly: ['quarterly', 'half-yearly'],
@@ -37,13 +39,13 @@ export async function GET(request: Request) {
   const area = p.get('area') as AreaFilter | null;
   if (area && area !== 'all' && AREAS.some((a) => a.id === area)) rows = rows.filter((r) => r.area === area);
   const status = p.get('status') as CompStatus | 'all' | null;
-  if (status && status !== 'all' && ['ok', 'due', 'over', 'up'].includes(status)) rows = rows.filter((r) => statusOf(r, today) === status);
+  if (status && status !== 'all' && STATUSES.includes(status)) rows = rows.filter((r) => statusOf(r, today) === status);
   // GL-08: `Filings-<FY>[-<cadence>]_<Client>_<DD-MM-YYYY>.<ext>`; the client name only when every row is one company.
   const companies = new Set(rows.map((r) => r.companyName));
   const clientName = companies.size === 1 ? [...companies][0] : null;
   const label = `Filings ${fy ? fyLabelOf(fy) : 'All'}${cadence ? ` ${cadence}` : ''}`;
   if (format !== 'csv') {
-    const filters = [cadence && CADENCE[cadence] ? `Frequency: ${cadence}` : '', area && area !== 'all' && AREAS.some((a) => a.id === area) ? `Area: ${area}` : '', status && status !== 'all' ? `Status: ${status}` : ''].filter(Boolean);
+    const filters = [cadence && CADENCE[cadence] ? `Frequency: ${cadence}` : '', area && area !== 'all' && AREAS.some((a) => a.id === area) ? `Area: ${area}` : '', status && STATUSES.includes(status) ? `Status: ${status}` : ''].filter(Boolean);
     const file = await buildReportFile(format, portalReportRows(rows, today), { filters, fyLabel: fy ? fyLabelOf(fy) : undefined }, 'portal');
     const name = standardDownloadName(label, clientName, format);
     return reportResponse({ ...file, fileName: name });

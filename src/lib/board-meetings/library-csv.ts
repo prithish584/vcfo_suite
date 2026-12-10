@@ -4,7 +4,7 @@
  * on the ID column (BM-001 …); a new ID adds an item, a known ID updates it.
  */
 
-import { toCsv } from '@/lib/doc-kit';
+import { toCsv, unguardCsvCell } from '@/lib/doc-kit';
 
 export interface LibraryCsvRow {
   id: string;
@@ -60,7 +60,8 @@ export function parseCsv(text: string): string[][] {
     row.push(field);
     rows.push(row);
   }
-  return rows.filter((r) => r.some((x) => x.trim() !== ''));
+  // A file exported with the older formula guard has ' before text that starts with = + - @.
+  return rows.filter((r) => r.some((x) => x.trim() !== '')).map((r) => r.map(unguardCsvCell));
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '');
@@ -100,5 +101,6 @@ export function libraryCsv(rows: LibraryCsvRow[]): string {
   return toCsv(
     LIBRARY_CSV_COLUMNS.map(([, label]) => label),
     rows.map((r) => LIBRARY_CSV_COLUMNS.map(([key]) => r[key] ?? '')),
+    { formulaGuard: false }, // the firm edits this file and imports it back
   );
 }

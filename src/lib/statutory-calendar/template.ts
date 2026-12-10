@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { COLOR, date, type DocColumn } from '@/lib/doc-kit';
+import { COLOR, preparedOnIST, type DocColumn } from '@/lib/doc-kit';
 import { addDataRow, addHeaderRow, addTitleBlock, applyPrintSetup, argb, DATE_FORMAT, FIRST_TABLE_ROW, XLSX_FONT } from '@/lib/doc-kit/xlsx';
 import { standardDownloadName } from '@/lib/files/download-name';
 
@@ -108,7 +108,7 @@ const bold = { ...ink, bold: true } as const;
 function addInstructionsSheet(workbook: ExcelJS.Workbook) {
   const sheet = workbook.addWorksheet('Instructions', { views: [{ showGridLines: false }] });
   sheet.columns = [{ width: 18 }, { width: 110 }];
-  addTitleBlock(sheet, { title: 'Statutory calendar import template', client: 'SBC', preparedOn: date(new Date()) });
+  addTitleBlock(sheet, { title: 'Statutory calendar import template', client: 'SBC', preparedOn: preparedOnIST() });
   INSTRUCTIONS.forEach(([a, b], i) => {
     const row = sheet.getRow(INSTRUCTIONS_FIRST_ROW + i);
     row.values = [a, b];

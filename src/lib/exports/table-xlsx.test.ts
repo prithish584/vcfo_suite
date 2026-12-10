@@ -1,6 +1,6 @@
 // @vitest-environment node
 import ExcelJS from 'exceljs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { COLOR } from '@/lib/doc-kit';
 import { columnKind, tablesWorkbook, toListSheet } from './table-xlsx';
 
@@ -80,5 +80,15 @@ describe('tablesWorkbook without a title block', () => {
     expect(fillOf(ws.getCell('A1'))).toBe(argb(COLOR.orange));
     expect(ws.getCell('B2').value).toBe(52000.5);
     expect(ws.getCell('B3').value).toBe(40000);
+  });
+});
+
+describe('tablesWorkbook Prepared on date', () => {
+  afterEach(() => vi.useRealTimers());
+  it('uses the India day when the server clock is 20:00 UTC', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-09T20:00:00Z'));
+    const wb = await load(await tablesWorkbook([{ sheet: 'S', columns: ['A'], rows: [['x']] }], { title: 'T', client: 'C' }));
+    expect(String(wb.getWorksheet('S')!.getCell('A3').value)).toContain('Prepared on 10-Dec-2026');
   });
 });

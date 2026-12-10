@@ -20,9 +20,16 @@ export async function POST(request: Request) {
   if (guard.ok === false) return NextResponse.json({ error: guard.error }, { status: guard.status });
   const format = parseReportFormat(new URL(request.url).searchParams.get('format'));
   if (!format) return NextResponse.json({ error: 'invalid_format' }, { status: 400 });
-  const length = Number(request.headers.get('content-length') ?? 0);
-  if (length > MAX_BODY_BYTES) return NextResponse.json({ error: 'too_large' }, { status: 413 });
-  const body = reportRequestSchema.safeParse(await request.json().catch(() => null));
+  // The content-length header can be missing or wrong, so the cap is checked on the bytes actually read.
+  const text = await request.text();
+  if (Buffer.byteLength(text) > MAX_BODY_BYTES) return NextResponse.json({ error: 'too_large' }, { status: 413 });
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return NextResponse.json({ error: 'invalid_request' }, { status: 400 });
+  }
+  const body = reportRequestSchema.safeParse(json);
   if (!body.success) return NextResponse.json({ error: 'invalid_request' }, { status: 400 });
   const { rows, filters, fyLabel, fileKey } = body.data;
   try {

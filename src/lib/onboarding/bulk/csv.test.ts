@@ -114,3 +114,14 @@ describe('onboardingCsvTemplate file format', () => {
     expect(readOnboardingCsv(text).headerMode).toBe('names');
   });
 });
+
+describe('onboarding CSV guard apostrophe', () => {
+  it('reads an old guarded file back without the apostrophe', () => {
+    const read = readOnboardingCsv("Folder,Company,Registered address\r\nF1,Acme,'- Plot 4\r\n");
+    expect(read.rows[0]?.values.registeredAddress).toBe('- Plot 4');
+  });
+
+  it('writes the template without a guard apostrophe', () => {
+    expect(onboardingCsvTemplate()).not.toContain("'");
+  });
+});

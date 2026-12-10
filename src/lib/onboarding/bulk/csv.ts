@@ -101,5 +101,5 @@ export function onboardingCsvTemplate(): string {
     'manager@sbcllp.in',
   ];
   // The document kit's CSV has a BOM; `parseCsv` strips it, so the filled-in file reads back the same.
-  return toCsv(header, [example]);
+  return toCsv(header, [example], { formulaGuard: false });
 }

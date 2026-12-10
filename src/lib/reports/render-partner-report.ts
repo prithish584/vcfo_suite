@@ -1,13 +1,13 @@
 import 'server-only';
 
 import { createElement } from 'react';
+import { preparedOnIST } from '@/lib/doc-kit';
 import { renderDocPdf } from '@/lib/doc-kit/pdf';
 import type { AuthContext } from '@/auth/guards';
 import { getSuperFirmInsights } from '@/db/repositories/super-overview';
 import { listProspects } from '@/db/repositories/prospects';
 import { getFirmSettings } from '@/db/repositories/firm-settings';
 import { firmDisplayName } from '@/lib/shell/brand';
-import { plainDay } from '@/lib/date-format';
 import {
   buildPartnerReport,
   partnerReportFilename,
@@ -43,7 +43,7 @@ export async function renderPartnerReportPdf(
   if (!month) return null;
   const data = buildPartnerReport(insights, month, now, await loadReportExtras(ctx));
   const pdf = await renderDocPdf(
-    createElement(PartnerReportDocument, { data, firmName: firmDisplayName(), preparedOn: plainDay(insights.generatedAt) }),
+    createElement(PartnerReportDocument, { data, firmName: firmDisplayName(), preparedOn: preparedOnIST(new Date(insights.generatedAt)) }),
   );
   return { pdf, filename: partnerReportFilename(data.monthLabel), monthLabel: data.monthLabel };
 }
@@ -62,6 +62,6 @@ export async function renderPartnerReportCsv(
   const month = pickReportMonth(insights, params, { schedule: opts.schedule });
   if (!month) return null;
   const data = buildPartnerReport(insights, month, now, await loadReportExtras(ctx));
-  const csv = partnerReportCsv(data, { firmName: firmDisplayName(), preparedOn: plainDay(insights.generatedAt) });
+  const csv = partnerReportCsv(data, { firmName: firmDisplayName(), preparedOn: preparedOnIST(new Date(insights.generatedAt)) });
   return { csv: Buffer.from(csv, 'utf8'), filename: partnerReportCsvFilename(data.monthLabel), monthLabel: data.monthLabel };
 }

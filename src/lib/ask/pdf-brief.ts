@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { createElement } from 'react';
-import { date as docDate } from '@/lib/doc-kit';
+import { preparedOnIST } from '@/lib/doc-kit';
 import { renderDocPdf } from '@/lib/doc-kit/pdf';
 import { Brief } from './pdf-brief-document';
 import { standardDownloadName } from '@/lib/files/download-name';
@@ -22,13 +22,13 @@ export async function renderBriefPdf(input: {
   firmName: string;
   now?: Date;
 }): Promise<Buffer> {
-  const date = docDate(input.now ?? new Date());
+  const date = preparedOnIST(input.now);
   return renderDocPdf(createElement(Brief, { items: input.items, companyName: input.companyName, firmName: input.firmName, date }));
 }
 
 /** C4: the monthly status brief as a PDF. */
 export async function renderStatusBriefPdf(input: { brief: StatusBrief; firmName: string; now?: Date }): Promise<Buffer> {
-  const date = docDate(input.now ?? new Date());
+  const date = preparedOnIST(input.now);
   return renderDocPdf(createElement(StatusBriefDocument, { brief: input.brief, date }));
 }
 

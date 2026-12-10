@@ -82,4 +82,16 @@ describe('public share export', () => {
     systemOpenShareLink.mockResolvedValue({ status: 'not_found' });
     expect((await shareExport(get('/x'), ctx)).status).toBe(404);
   });
+
+  it('answers a bad token with format=pdf exactly like format=xlsx, and a blocked download like a bad token', async () => {
+    systemOpenShareLink.mockResolvedValue({ status: 'not_found' });
+    const pdf = await shareExport(get('/x?format=pdf'), ctx);
+    const xlsx = await shareExport(get('/x?format=xlsx'), ctx);
+    expect(pdf.status).toBe(404);
+    expect(await pdf.json()).toEqual(await xlsx.json());
+    systemOpenShareLink.mockResolvedValue({ status: 'ok', view: { rows: [row], today: '2026-11-03', clientOrgName: 'X', link: { name: 'L', allowDownload: false } } });
+    const blocked = await shareExport(get('/x?format=pdf'), ctx);
+    expect(blocked.status).toBe(404);
+    expect(blocked.headers.get('Content-Type')).not.toBe('application/pdf');
+  });
 });

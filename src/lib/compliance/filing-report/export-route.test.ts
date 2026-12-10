@@ -41,6 +41,14 @@ describe('POST /api/compliances/filings/export', () => {
     expect((await call('csv', { rows: [row], fileKey: '../x' })).status).toBe(400);
   });
 
+  it('caps the real body size even when content-length is missing or lies', async () => {
+    const big = JSON.stringify({ rows: [], fileKey: 'x', pad: 'a'.repeat(4_100_000) });
+    const res = await POST(new Request('http://x/api/compliances/filings/export?format=csv', { method: 'POST', body: big }));
+    expect(res.status).toBe(413);
+    const lie = await POST(new Request('http://x/api/compliances/filings/export?format=csv', { method: 'POST', body: big, headers: { 'content-length': '10' } }));
+    expect(lie.status).toBe(413);
+  });
+
   it('returns the raw CSV with a BOM and the filings-<key>.csv name', async () => {
     const res = await call('csv', { rows: [row], fileKey: '2026-10_2026-11' });
     expect(res.status).toBe(200);
