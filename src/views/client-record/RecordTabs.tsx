@@ -13,6 +13,7 @@ import { ObligationsView } from '@/views/compliances/ObligationsView';
 import { RegistrationsView } from '@/views/compliances/RegistrationsView';
 import { RegistrationView } from '@/views/compliances/RegistrationView';
 import { TaskDetailView } from '@/views/compliances/TaskDetailView';
+import { MeetingPage } from '@/views/board-meetings/MeetingPage';
 import { useRegister } from '@/views/compliances/use-register';
 import { lockedClientOf, preIncorporationIdsOf, type ComplianceScope } from '@/views/compliances/compliance-scope';
 import { registrationRows } from '@/views/compliances/registration-rows';
@@ -176,6 +177,8 @@ function RecordBack({ label }: { label: string }) {
     const next = new URLSearchParams(params.toString());
     next.delete('item');
     next.delete('task');
+    next.delete('meeting');
+    next.delete('mtab');
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   };
   return (
@@ -203,14 +206,23 @@ function RecordRegistrations({ engagement, shellBase, scope }: { engagement: Eng
 
 /**
  * The staff Compliances list for this client. `?item=<obligationId>~<instanceId>` (from the
- * calendar's hover card or a row) opens that one filing in place, and `?task=<id>` opens one
- * non-statutory task, each with a way back to the list.
+ * calendar's hover card or a row) opens that one filing in place, `?task=<id>` opens one
+ * non-statutory task and `?meeting=<id>` one board meeting (its own tab in `?mtab=`), each with a way back to the list.
  */
 function RecordCompliances({ engagement, shellBase, scope }: { engagement: Engagement; shellBase: string; scope: ComplianceScope }) {
   const params = useSearchParams();
   const basePath = `${shellBase === '/app/super' ? '/app/admin' : shellBase}/compliances`;
   const [obligationId, instanceId] = (params.get('item') ?? '').split('~');
   const taskId = params.get('task');
+  const meetingId = params.get('meeting');
+  if (meetingId) {
+    return (
+      <div className="grid gap-3">
+        <RecordBack label={`All compliances of ${engagement.companyName}`} />
+        <MeetingPage basePath={basePath} meetingId={meetingId} scope={scope} />
+      </div>
+    );
+  }
   if (taskId) {
     return (
       <div className="grid gap-3">

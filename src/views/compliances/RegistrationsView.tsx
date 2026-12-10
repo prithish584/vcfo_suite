@@ -122,13 +122,14 @@ export function RegistrationsView({
   // Boxes is the default view (owner, 12 November 2026); `?view=list` and `?view=grid` keep the others.
   const viewParam = params.get('view');
   const view: 'boxes' | 'list' | 'grid' = viewParam === 'grid' ? 'grid' : viewParam === 'list' ? 'list' : 'boxes';
-  const labourRegistersHref = locked
-    ? null
-    : shellBase === '/app/admin' || shellBase === '/app/lead'
+  const labourRegistersBase =
+    shellBase === '/app/admin' || shellBase === '/app/lead'
       ? `${shellBase}/labour-registers`
       : shellBase === '/app/super'
         ? '/app/admin/labour-registers'
         : null;
+  // Inside a client's record the page opens with that client chosen and its picker hidden.
+  const labourRegistersHref = labourRegistersBase && locked ? `${labourRegistersBase}?client=${encodeURIComponent(locked.id)}` : labourRegistersBase;
   const stateParam = params.get('state') ?? '';
   const filter: RegFilter = stateParam in FILTER_WORD || stateParam === 'renewals' ? (stateParam as RegFilter) : '';
 

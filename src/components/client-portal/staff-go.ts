@@ -29,6 +29,7 @@ export function staffRecordTarget(target: string, projectHref: string): string {
     if (section === 'calendar' || !section) return tab(projectHref, 'calendar');
     if (section === 'filings') return tab(projectHref, 'filings');
     if (section === 'obligations') {
+      if (a === 'meetings' && b) return recordItemHref(projectHref, 'compliances', b, 'meeting');
       if (a === 'tasks' && b) return recordItemHref(projectHref, 'compliances', b, 'task');
       if (a && b && a !== 'meetings') return recordItemHref(projectHref, 'compliances', `${a}~${b}`);
       return tab(projectHref, 'compliances');

@@ -37,6 +37,7 @@ vi.mock('@/views/compliances/RegistrationView', () => ({
 vi.mock('@/views/compliances/StatDetailView', () => ({
   StatDetailView: ({ obligationId, instanceId }: { obligationId: string; instanceId: string }) => <div data-testid="stat" data-key={`${obligationId}~${instanceId}`} />,
 }));
+vi.mock('@/views/board-meetings/MeetingPage', () => ({ MeetingPage: ({ meetingId }: { meetingId: string }) => <div data-testid="meeting" data-key={meetingId} /> }));
 vi.mock('@/views/compliances/TaskDetailView', () => ({ TaskDetailView: ({ taskId }: { taskId: string }) => <div data-testid="task" data-key={taskId} /> }));
 vi.mock('@/views/board-meetings/DirectorsPanel', () => ({ DirectorsPanel: () => null }));
 vi.mock('@/components/client-portal/pages/team', () => ({ StaffClientTeam: () => null }));
@@ -114,5 +115,12 @@ describe('RecordTabs locked client', () => {
     query = 'tab=compliances&task=t1';
     render(<RecordTabPanel tab="compliances" engagement={bonterra} shellBase="/app/admin" />);
     expect(screen.getByTestId('task')).toHaveAttribute('data-key', 't1');
+  });
+
+  it('opens one meeting in place from ?meeting=, with a way back', () => {
+    query = 'tab=compliances&meeting=m1';
+    render(<RecordTabPanel tab="compliances" engagement={bonterra} shellBase="/app/admin" />);
+    expect(screen.getByTestId('meeting')).toHaveAttribute('data-key', 'm1');
+    expect(screen.getByRole('button', { name: /All compliances of Bonterra/ })).toBeInTheDocument();
   });
 });

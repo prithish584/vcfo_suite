@@ -414,6 +414,30 @@ describe('views locked to one client (inside the client record)', () => {
     unlock();
   });
 
+  it('Obligations: a meeting row opens the meeting in place, inside the record', () => {
+    lock();
+    search = new URLSearchParams();
+    const meeting = taskRow({ id: 't9', title: 'Board meeting BM-1', boardMeetingId: 'm1' });
+    tasksData.tasks.push(meeting);
+    try {
+      render(<ObligationsView basePath="/app/admin/compliances" scope={locked} embedded />);
+      act(() => screen.getByRole('tab', { name: /Non-statutory/ }).click());
+      const row = screen.getAllByRole('link').find((a) => a.textContent?.includes('Board meeting BM-1'));
+      expect(row?.getAttribute('href')).toBe(`${RECORD}?tab=compliances&meeting=m1`);
+      for (const a of screen.getAllByRole('link')) expect(a.getAttribute('href') ?? '').not.toMatch(/\/meetings\//);
+    } finally {
+      tasksData.tasks.pop();
+      unlock();
+    }
+  });
+
+  it('Registrations: the Labour Registers tile stays and opens the page with this client chosen', () => {
+    lock();
+    render(<RegistrationsView shellBase="/app/admin" scope={locked} embedded />);
+    expect(screen.getByRole('link', { name: /Labour Registers/ }).getAttribute('href')).toBe('/app/admin/labour-registers?client=acme');
+    unlock();
+  });
+
   it('Obligations: the rails show no client names either', () => {
     lock();
     search = new URLSearchParams();

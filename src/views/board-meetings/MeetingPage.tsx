@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import type { ComplianceScope } from '@/views/compliances/compliance-scope';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, CalendarDays, Clock, MapPin, Video } from 'lucide-react';
 import { PageTransition } from '@/components/shell/PageTransition';
@@ -33,7 +34,8 @@ function defaultTab(m: MeetingDto): TabKey {
  * Tabs: Notice (draft, approve), Replies (attendance, quorum, reschedule, cancel), MoM (upload
  * and signing loop) and Resolutions (added after the meeting). `?tab=` keeps the tab on refresh.
  */
-export function MeetingPage({ basePath, meetingId }: { basePath: string; meetingId: string }) {
+export function MeetingPage({ basePath, meetingId, scope }: { basePath: string; meetingId: string; scope?: ComplianceScope }) {
+  const locked = Boolean(scope?.lockedClient);
   const q = useMeeting(meetingId);
   if (q.isLoading) {
     return (
@@ -48,25 +50,29 @@ export function MeetingPage({ basePath, meetingId }: { basePath: string; meeting
       <EmptyState
         title={missing ? 'This meeting is not in your clients' : 'Could not load the meeting'}
         action={
-          <Button size="sm" variant="secondary" asChild>
-            <Link href={`${basePath}/obligations?cat=ns&type=meeting`}>Open obligations</Link>
-          </Button>
+          locked ? undefined : (
+            <Button size="sm" variant="secondary" asChild>
+              <Link href={`${basePath}/obligations?cat=ns&type=meeting`}>Open obligations</Link>
+            </Button>
+          )
         }
       />
     );
   }
-  return <MeetingBody basePath={basePath} meeting={q.data} />;
+  return <MeetingBody basePath={basePath} meeting={q.data} locked={locked} />;
 }
 
-function MeetingBody({ basePath, meeting: m }: { basePath: string; meeting: MeetingDto }) {
+function MeetingBody({ basePath, meeting: m, locked }: { basePath: string; meeting: MeetingDto; locked: boolean }) {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const asked = params.get('tab') as TabKey | null;
+  // Inside a client record `?tab=` names the record tab, so the meeting keeps its own tab in `?mtab=`.
+  const tabParam = locked ? 'mtab' : 'tab';
+  const asked = params.get(tabParam) as TabKey | null;
   const tab: TabKey = asked && TABS.includes(asked) ? asked : defaultTab(m);
   const setTab = (k: string) => {
     const next = new URLSearchParams(params.toString());
-    next.set('tab', k);
+    next.set(tabParam, k);
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   };
   const replied = m.replies.filter((r) => r.reply !== null).length;
@@ -77,9 +83,11 @@ function MeetingBody({ basePath, meeting: m }: { basePath: string; meeting: Meet
     <PageTransition>
       <SEO title={`${m.meetingNo} — VCFO Suite`} description={`${m.kindLabel} of ${m.company.name}.`} path={`${basePath}/obligations/meetings/${m.id}`} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-        <Link href={`${basePath}/obligations?cat=ns&type=meeting`} className="inline-flex w-fit items-center gap-1.5 text-[13px] text-ink-muted hover:text-ink">
-          <ArrowLeft className="h-4 w-4" aria-hidden /> Obligations
-        </Link>
+        {locked ? null : (
+          <Link href={`${basePath}/obligations?cat=ns&type=meeting`} className="inline-flex w-fit items-center gap-1.5 text-[13px] text-ink-muted hover:text-ink">
+            <ArrowLeft className="h-4 w-4" aria-hidden /> Obligations
+          </Link>
+        )}
         <section aria-label="Header" className="surface flex flex-col gap-4 px-4 py-4 md:px-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">

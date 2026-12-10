@@ -17,7 +17,7 @@ describe('staffRecordTarget', () => {
   it('opens a task or a filing in place on the Compliances tab', () => {
     expect(staffRecordTarget('/app/client/compliances/obligations/tasks/t1', RECORD)).toBe(`${RECORD}?tab=compliances&task=t1`);
     expect(staffRecordTarget('/app/client/compliances/obligations/gst-3b/i1', RECORD)).toBe(`${RECORD}?tab=compliances&item=gst-3b~i1`);
-    expect(staffRecordTarget('/app/client/compliances/obligations/meetings/m1', RECORD)).toBe(`${RECORD}?tab=compliances`);
+    expect(staffRecordTarget('/app/client/compliances/obligations/meetings/m1', RECORD)).toBe(`${RECORD}?tab=compliances&meeting=m1`);
     expect(staffRecordTarget('/app/client/registrations/acme~reg-4', RECORD)).toBe(`${RECORD}?tab=registrations&item=acme~reg-4`);
   });
 

@@ -34,6 +34,7 @@ export function NewMeetingDialog({
   defaultCompany,
   lockedClient,
   basePath,
+  openHref,
   postInc = false,
   defaultType,
 }: {
@@ -44,6 +45,8 @@ export function NewMeetingDialog({
   /** Inside one client's record: the meeting is for that client and the dialog does not ask for one. */
   lockedClient?: LockedClient;
   basePath: string;
+  /** Where the new meeting opens; inside a client record it stays in the record. */
+  openHref?: (meetingId: string, tab: 'mom' | 'notice') => string;
   postInc?: boolean;
   defaultType?: MeetingType;
 }) {
@@ -84,7 +87,8 @@ export function NewMeetingDialog({
         onSuccess: (m) => {
           onOpenChange(false);
           toastSaved(asHeld ? 'Meeting recorded' : 'Meeting created', { sub: asHeld ? `${m.meetingNo} · upload the MoM next` : `${m.meetingNo} · draft the notice next` });
-          router.push(`${basePath}/obligations/meetings/${m.id}?tab=${asHeld ? 'mom' : 'notice'}`);
+          const next = asHeld ? 'mom' : 'notice';
+          router.push(openHref ? openHref(m.id, next) : `${basePath}/obligations/meetings/${m.id}?tab=${next}`);
         },
         onError: (e) => toastError('Could not create the meeting', errorMessage(e)),
       },
@@ -170,6 +174,7 @@ export function NewWorkMenu({
   defaultCompany,
   lockedClient,
   basePath,
+  openHref,
 }: {
   canCreateTask: boolean;
   onTask: () => void;
@@ -177,6 +182,7 @@ export function NewWorkMenu({
   defaultCompany?: string;
   lockedClient?: LockedClient;
   basePath: string;
+  openHref?: (meetingId: string, tab: 'mom' | 'notice') => string;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -198,7 +204,7 @@ export function NewWorkMenu({
           <Plus aria-hidden /> New meeting
         </Button>
       )}
-      {open ? <NewMeetingDialog open={open} onOpenChange={setOpen} companies={companies} defaultCompany={defaultCompany} lockedClient={lockedClient} basePath={basePath} /> : null}
+      {open ? <NewMeetingDialog open={open} onOpenChange={setOpen} companies={companies} defaultCompany={defaultCompany} lockedClient={lockedClient} basePath={basePath} openHref={openHref} /> : null}
     </>
   );
 }

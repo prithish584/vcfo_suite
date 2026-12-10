@@ -89,6 +89,7 @@ export default async function Page({
       period={one('period')}
       canPrepare={true}
       engagements={engagements}
+      lockedClientId={one('client')}
       recent={recent}
     />
   );

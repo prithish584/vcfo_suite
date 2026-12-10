@@ -58,7 +58,7 @@ export function recordItemHref(
   pathname: string,
   tab: 'registrations' | 'compliances',
   item: string,
-  param: 'item' | 'task' = 'item',
+  param: 'item' | 'task' | 'meeting' = 'item',
 ): string {
   return `${pathname}?tab=${tab}&${param}=${encodeURIComponent(item)}`;
 }
