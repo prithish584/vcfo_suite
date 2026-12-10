@@ -74,7 +74,8 @@
       "title": "Stuck-run reaper",
       "done_means": "Runs left running > 30 min are marked failed with a chat line; callable from the existing cron route",
       "test": "src/lib/ask/*reaper*.test.ts",
-      "passes": false
+      "passes": true,
+      "notes": "Reaped when read (run poll and conversation open), so no new cron or infra is needed."
     },
     {
       "id": "R11",

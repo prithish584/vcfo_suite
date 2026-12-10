@@ -342,12 +342,12 @@ export async function agentTimedOut(runId: string): Promise<'cancelled' | 'skipp
 }
 
 /** The job gave up (retries spent, or too many pauses). */
-export async function failAgentRun(runId: string, error: unknown): Promise<void> {
+export async function failAgentRun(runId: string, error: unknown, chatLine?: string): Promise<void> {
   const actor = await askRunActor(runId);
   if (!actor || actor.run.kind !== 'agent') return;
   const { ctx, run } = actor;
   if (run.status === 'done' || run.status === 'cancelled' || run.status === 'failed') return;
   const text = error instanceof Error ? error.message : String(error ?? 'failed');
-  await say(ctx, run, line('Something went wrong and I stopped this request. What I prepared so far is kept.')).catch(() => null);
+  await say(ctx, run, line(chatLine ?? 'Something went wrong and I stopped this request. What I prepared so far is kept.')).catch(() => null);
   await updateAskRun(ctx, runId, { status: 'failed', error: text, finishedAt: new Date() });
 }

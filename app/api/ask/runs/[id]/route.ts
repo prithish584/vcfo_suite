@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getOwnAskRun } from '@/db/repositories/ask-runs';
 import { emptyDropState, type DropRunView, type DropState } from '@/lib/ask/drop/types';
 import { requireAsk } from '@/lib/ask/route-guard';
+import { reapIfStale } from '@/lib/ask/stale-run';
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -16,8 +17,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   if (!UUID.test(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   try {
-    const run = await getOwnAskRun(gate.ctx, id);
+    let run = await getOwnAskRun(gate.ctx, id);
     if (!run) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    // A run silent for 30 minutes has stopped: say so in the chat instead of polling it for ever.
+    if (await reapIfStale(run, new Date()).catch(() => false)) run = (await getOwnAskRun(gate.ctx, id)) ?? run;
     const state: DropState = { ...emptyDropState(), ...((run.state ?? {}) as unknown as Partial<DropState>) };
     const view: DropRunView = {
       id: run.id,

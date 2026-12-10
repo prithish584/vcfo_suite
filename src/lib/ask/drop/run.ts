@@ -524,14 +524,14 @@ export async function dropFinishStep(runId: string): Promise<{ status: string } 
 }
 
 /** After the job gave up: the run is failed, and the person is told in the chat. */
-export async function failAskDrop(runId: string, error: unknown): Promise<void> {
+export async function failAskDrop(runId: string, error: unknown, chatLine?: string): Promise<void> {
   const found = await askRunActor(runId);
   if (!found || found.run.workflow !== DROP_WORKFLOW) return;
   const { ctx, run } = found;
   if (run.status !== 'queued' && run.status !== 'running') return;
   console.error('[ask-vcfo] drop failed', runId, maskIdentityNumbers(error instanceof Error ? (error.stack ?? error.message) : String(error)));
   const state = dropStateOf(run);
-  const text = 'Something went wrong while I was working through these files, so I stopped. Nothing was saved. Please try the drop again.';
+  const text = chatLine ?? 'Something went wrong while I was working through these files, so I stopped. Nothing was saved. Please try the drop again.';
   if (!state.answerMessageId && run.conversationId) {
     const message = await appendAskMessage(ctx, run.conversationId, {
       sender: 'assistant',
