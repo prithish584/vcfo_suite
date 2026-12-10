@@ -3,6 +3,7 @@ import 'server-only';
 import { ZodError } from 'zod';
 import { AssistAgentAccessError, addAgentRunAiUsage, canSpendOnAgentRun, type RequestSeen } from '@/db/repositories/assist-agent-runs';
 import { proposePatch } from '@/db/repositories/assist-patches';
+import { systemAgentSettings } from '@/db/repositories/agent-settings';
 import {
   systemApplySessionEventChange,
   systemGetLiveSession,
@@ -58,6 +59,9 @@ export async function handleLiveBrowserCallback(op: CallbackOp): Promise<RunOpRe
 
   // Run ops only while the session is open: a stopped session cannot write to its run.
   if (!LIVE_SESSION_OPEN.has(row.status as LiveSessionStatus)) return no(409, 'session_closed');
+  // The kill switch stops every agent at once (B4, LB-01): while it is on, an open session can
+  // still report its events (so its end reaches Suite) but cannot read or write its run.
+  if ((await systemAgentSettings()).killSwitch) return no(409, 'kill_switch');
   const ctx = await systemSessionOwnerContext(row, op.demo);
   if (!ctx) return no(403, 'forbidden');
 

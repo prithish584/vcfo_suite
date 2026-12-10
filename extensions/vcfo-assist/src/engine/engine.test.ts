@@ -65,6 +65,18 @@ describe('state machine', () => {
 });
 
 describe('values', () => {
+  it('walks only the profile own keys and refuses prototype names (LB-03)', () => {
+    const profile = { company: { name: 'Orbit' }, list: ['a'] };
+    expect(getPath(profile, '__proto__')).toBeUndefined();
+    expect(getPath(profile, '__proto__.hasOwnProperty')).toBeUndefined();
+    expect(getPath(profile, 'constructor.prototype')).toBeUndefined();
+    expect(getPath(profile, 'company.constructor')).toBeUndefined();
+    expect(getPath(profile, 'company.toString')).toBeUndefined();
+    expect(getPath(profile, 'list.length')).toBeUndefined();
+    expect(getPath(profile, 'company.name')).toBe('Orbit');
+    expect(getPath(profile, 'list[0]')).toBe('a');
+  });
+
   it('reads key paths and applies transforms', () => {
     expect(getPath({ a: { b: ['x', 'y'] } }, 'a.b.1')).toBe('y');
     expect(applyTransform('Test Co', 'upper')).toBe('TEST CO');
@@ -175,6 +187,14 @@ describe('page check (urlPattern)', () => {
     expect(pageMatchesUrl(page, 'https://www.mca.gov.in/content/mca/global/en/mca/e-filing/incorporation-change-services/spice.html')).toBe(true);
     expect(pageMatchesUrl(page, 'https://www.mca.gov.in/spice-a.html')).toBe(false);
     expect(pageMatchesUrl(page, 'not a url')).toBe(false);
+  });
+
+  it('G11 on every step: the right path on another host is not the page (LB-02)', () => {
+    const live = 'https://www.mca.gov.in/content/mca/global/en/mca/e-filing/incorporation-change-services/spice.html';
+    expect(pageMatchesUrl(page, live, 'www.mca.gov.in')).toBe(true);
+    expect(pageMatchesUrl(page, live.replace('www.mca.gov.in', 'mca.gov.in.evil.example'), 'www.mca.gov.in')).toBe(false);
+    expect(pageMatchesUrl(page, 'http://localhost:4318/spice-a.html', '127.0.0.1')).toBe(false);
+    expect(pageMatchesUrl(page, 'http://127.0.0.1:4318/spice-a.html', '127.0.0.1')).toBe(true);
   });
 });
 
@@ -521,6 +541,37 @@ describe('run engine on the mock portal (real MCA keys)', () => {
     await engine.send({ type: 'RETRY' });
     await engine.settle();
     expect(value('proposedname1')).toBe('Sentinel Alpha Private Limited');
+  });
+
+  it('G11 on every step: fills nothing once the tab leaves the run host, even on the same path (LB-02)', async () => {
+    const { engine, portal } = setup();
+    await engine.start(START);
+    await engine.settle();
+    await engine.send({ type: 'LOGGED_IN' });
+    await engine.settle();
+    expect(engine.run!.wait).toEqual({ kind: 'confirm' });
+    // A redirect to another host between the confirmation and the write stops the write.
+    portal.url = 'http://localhost:4318/spice-a.html';
+    await engine.send({ type: 'CONFIRM_FILL' });
+    await engine.settle();
+    expect(engine.run!.wait).toMatchObject({ kind: 'wrong_page' });
+    expect(engine.run!.log.some((l) => l.kind === 'refusal' && l.text.includes('localhost'))).toBe(true);
+    expect(mockState().modelWrites).toEqual([]);
+    portal.url = 'http://127.0.0.1:4318/spice-a.html';
+    await engine.send({ type: 'RETRY' });
+    await engine.settle();
+    expect(value('proposedname1')).toBe('Sentinel Alpha Private Limited');
+  });
+
+  it('G11 on every step: plans nothing on another host (LB-02)', async () => {
+    const { engine, portal } = setup();
+    await engine.start(START);
+    await engine.settle();
+    portal.url = 'http://localhost:4318/spice-a.html';
+    await engine.send({ type: 'LOGGED_IN' });
+    await engine.settle();
+    expect(engine.run!.wait).toMatchObject({ kind: 'wrong_page' });
+    expect(engine.run!.fields).toEqual([]);
   });
 
   it('G12: refuses to start in a tab that is not in front, and refuses a second run', async () => {

@@ -14,6 +14,7 @@ import { currentMonth } from '@/lib/card-agents/overview';
 import { keepKnownPilots, recipeFacts, type AgentSettingsResponse, type AgentStaffOption } from '@/lib/card-agents/settings-page';
 import { AGENT_SETTING_KEYS, type AgentRouteSetting } from '@/lib/card-agents/settings';
 import { DEMO_BLOCKED_MESSAGE } from '@/lib/demo-logins';
+import { stopAllLiveSessions } from '@/lib/live-browser/reap';
 
 /**
  * Settings > Agents (MASTER-PLAN.md screen 10).
@@ -25,7 +26,9 @@ import { DEMO_BLOCKED_MESSAGE } from '@/lib/demo-logins';
  *   PUT — firm-wide admins only, never a demo login: `{ key, value }` for one setting, through
  *         `setAgentSetting`, which validates the value and writes an audit event. A route's live
  *         switch cannot be turned on while the deployment is not configured for it (409
- *         `not_configured`), and the pilot list keeps active staff only.
+ *         `not_configured`), and the pilot list keeps active staff only. Turning the kill switch
+ *         on also stops every open live browser session at once (LB-01); `sessionsStopped` says
+ *         how many. If that fails, the switch stays on and the reaper ends them on its next run.
  */
 
 const STAFF_ROLES = new Set(['super_admin', 'admin', 'manager', 'intern']);
@@ -88,6 +91,13 @@ export async function PUT(request: Request) {
       value = keepKnownPilots({ live: v.live === true, pilotUserIds: Array.isArray(v.pilotUserIds) ? v.pilotUserIds.filter((x) => typeof x === 'string') : [] }, staffIds);
     }
     const settings = await setAgentSetting(guard.ctx, key, value);
+    if (key === 'killSwitch' && settings.killSwitch) {
+      const sessionsStopped = await stopAllLiveSessions('kill_switch').catch((error: Error) => {
+        console.error('[agent-settings] kill switch could not stop live sessions', error.message);
+        return null;
+      });
+      return json({ ok: true, settings, sessionsStopped });
+    }
     return json({ ok: true, settings });
   } catch (error) {
     if (error instanceof AgentSettingsForbiddenError) {

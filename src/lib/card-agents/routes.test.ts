@@ -33,6 +33,8 @@ vi.mock('@/db/repositories/agent-settings', () => ({
   getAgentSettings: (...a: unknown[]) => getAgentSettings(...a),
   setAgentSetting: (...a: unknown[]) => setAgentSetting(...a),
 }));
+const stopAllLiveSessions = vi.fn();
+vi.mock('@/lib/live-browser/reap', () => ({ stopAllLiveSessions: (...a: unknown[]) => stopAllLiveSessions(...a) }));
 const listPatches = vi.fn();
 vi.mock('@/db/repositories/assist-patches', () => ({ listPatches: (...a: unknown[]) => listPatches(...a) }));
 const listStaffPeople = vi.fn();
@@ -159,6 +161,32 @@ describe('PUT /api/agent-settings', () => {
     requireAdmin.mockResolvedValue(as('super_admin'));
     expect((await settingsRoute.PUT(put({ key: 'killSwitch', value: true }))).status).toBe(200);
     expect(setAgentSetting).toHaveBeenCalledWith(expect.objectContaining({ role: 'super_admin' }), 'killSwitch', true);
+  });
+
+  it('stops every open live session when the kill switch turns on (LB-01)', async () => {
+    requireAdmin.mockResolvedValue(as('admin'));
+    setAgentSetting.mockResolvedValue({ ...AGENT_SETTINGS_DEFAULTS, killSwitch: true });
+    stopAllLiveSessions.mockResolvedValue(2);
+    const res = await settingsRoute.PUT(put({ key: 'killSwitch', value: true }));
+    expect(res.status).toBe(200);
+    expect(stopAllLiveSessions).toHaveBeenCalledWith('kill_switch');
+    expect(await res.json()).toMatchObject({ ok: true, sessionsStopped: 2 });
+  });
+
+  it('still saves the kill switch when stopping the sessions fails, and leaves them to the reaper', async () => {
+    requireAdmin.mockResolvedValue(as('admin'));
+    setAgentSetting.mockResolvedValue({ ...AGENT_SETTINGS_DEFAULTS, killSwitch: true });
+    stopAllLiveSessions.mockRejectedValue(new Error('db down'));
+    const res = await settingsRoute.PUT(put({ key: 'killSwitch', value: true }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, sessionsStopped: null });
+  });
+
+  it('stops nothing when another setting changes or the switch turns off', async () => {
+    requireAdmin.mockResolvedValue(as('admin'));
+    await settingsRoute.PUT(put({ key: 'killSwitch', value: false }));
+    await settingsRoute.PUT(put({ key: 'idleMinutes', value: 20 }));
+    expect(stopAllLiveSessions).not.toHaveBeenCalled();
   });
 
   it('will not switch on a route this deployment is not configured for', async () => {

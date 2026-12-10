@@ -30,7 +30,7 @@ import { isForbiddenAction, placeholderReason } from '../guards';
 import { killSwitchReason } from './kill';
 import type { Persisted, PortalPort, RunUpdate, StorePort, SuitePort } from './ports';
 import { SuiteError } from '../suite/suite-client';
-import type { FieldOutcome, FieldTarget, ProfileResult, Recipe, RecipeAction, Run, RunState, SignedRecipe, SignerChoice, WaitInfo } from '../shared/types';
+import type { FieldOutcome, FieldTarget, ProfileResult, Recipe, RecipeAction, RecipePage, Run, RunState, SignedRecipe, SignerChoice, WaitInfo } from '../shared/types';
 
 export type UserEvent =
   | { type: 'LOGGED_IN' }
@@ -449,12 +449,9 @@ export class RunEngine {
     if (!page) return this.move('CHECK', 'no more pages').then(() => false);
     if (run.phase === 'confirm') return this.waitFor({ kind: 'confirm' });
     // The page check: plan and write only on the page the recipe was recorded on.
-    const tab = await this.portal().tabInfo();
-    if (!tab || !pageMatchesUrl(page, tab.url)) {
-      const path = pathOf(tab?.url ?? '');
-      if (this.run!.wait?.kind !== 'wrong_page') await this.log('refusal', `"${page.title}" expects ${patternFor(page, run.portalHost)}; the tab shows ${path || 'no page'}. Nothing filled.`);
-      return this.waitFor({ kind: 'wrong_page', page: page.title, path });
-    }
+    // The page check also holds the tab to the run's own host (G11 on every step, LB-02).
+    const off = await this.offPage(page);
+    if (off) return this.waitFor(off);
     if (this.run!.wait?.kind === 'wrong_page') this.patch({ wait: undefined });
     if (!run.phase || run.phase === 'plan') {
       // Information pop-ups (MCA's #okInfoModalBtn) are closed first; each click is guarded.
@@ -478,6 +475,9 @@ export class RunEngine {
     for (const f of this.run!.fields) {
       if (!this.pageKeys().has(f.key) || f.status !== 'planned' || !f.target || f.value == null) continue;
       if (this.cancelRequested) return false;
+      // A redirect or a new page during the write stops it before the next field (LB-02).
+      const offDuringWrite = await this.offPage(page);
+      if (offDuringWrite) return this.waitFor(offDuringWrite);
       const prep = await portal.prepareFill(f.target, f.label);
       if (!prep.ok) {
         if (prep.refused) await this.refuse(f.key, f.label, prep.refused.code, prep.refused.reason);
@@ -519,10 +519,30 @@ export class RunEngine {
     return false;
   }
 
+  /**
+   * Null when the portal tab shows this recipe page on the run's own host. Otherwise the
+   * `wrong_page` wait, with one refusal logged per wait, and the caller fills nothing.
+   */
+  private async offPage(page: RecipePage): Promise<WaitInfo | null> {
+    const run = this.run!;
+    const tab = await this.portal().tabInfo();
+    if (tab && pageMatchesUrl(page, tab.url, run.portalHost)) return null;
+    const path = pathOf(tab?.url ?? '');
+    if (run.wait?.kind !== 'wrong_page') {
+      const host = hostOf(tab?.url ?? '');
+      const shows = host && host.toLowerCase() !== run.portalHost.toLowerCase() ? `${host}${path}` : path;
+      await this.log('refusal', `"${page.title}" expects ${run.portalHost}${patternFor(page, run.portalHost)}; the tab shows ${shows || 'no page'}. Nothing filled.`);
+    }
+    return { kind: 'wrong_page', page: page.title, path };
+  }
+
   private async planPage(): Promise<boolean> {
     const run = this.run!;
     const recipe = this.p!.recipe!;
     const page = recipe.pages[run.page]!;
+    // Checked again here, so no caller can plan on a page outside the run's host (LB-02).
+    const off = await this.offPage(page);
+    if (off) return this.waitFor(off);
     const profile = this.p!.profile?.profile ?? {};
     const portal = this.portal();
     const bridge = await portal.readBridge().catch(() => ({ present: false, nodes: [] }));

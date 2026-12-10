@@ -14,6 +14,8 @@
  *    which is held in memory for the act viewer to fetch once.
  *  - At the end (done, cancel, idle, hard stop, kill switch) the browser is closed and its profile
  *    folder deleted (proposed G19).
+ *  - G11 after the start (LB-02, `hosts.ts`): a pop-up on another host is closed, never adopted,
+ *    and a main-frame navigation to another host pauses the fill until the portal is back.
  */
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -36,6 +38,7 @@ import type {
   ViewerSeen,
 } from '../../../src/lib/live-browser/contract';
 import { buildApproval, unapproved, withoutTypeOnPortal, type Approval } from './approval';
+import { sessionHosts, shownHost, urlAllowed } from './hosts';
 import { cdpCommandFor, isInput, parseClientMessage } from './input';
 import { PlaywrightPortal } from './playwright-portal';
 import { MemoryStore, postCallback, serverSuite, type CallbackTarget } from './server-suite';
@@ -43,6 +46,8 @@ import { fieldViews, summarise } from './status';
 import type { BrokerConfig } from './config';
 
 export const VIEWPORT = { w: 1280, h: 800 } as const;
+/** How long a blank pop-up may take to load its first page before it is judged (LB-02). */
+const POPUP_LOAD_MS = 10_000;
 
 export interface LaunchedBrowser {
   context: BrowserContext;
@@ -106,6 +111,10 @@ export class LiveSession {
   private gateWaiters: Array<() => void> = [];
   private confirmedPlan = '';
   private pdf: { name: string; bytes: Buffer } | null = null;
+  /** The hosts this session may show (LB-02). */
+  private readonly hosts: readonly string[];
+  /** Set while the portal page is on a host outside `hosts`; the fill stays paused until it is back. */
+  private offHost: string | null = null;
   private readonly target: CallbackTarget;
   private readonly now: () => number;
 
@@ -124,6 +133,7 @@ export class LiveSession {
     const raw = body.profile ?? {};
     this.profile = withoutTypeOnPortal(raw, this.recipe, start.typeOnPortal);
     this.approval = buildApproval(signed?.recipe, this.profile, start.approvedKeys);
+    this.hosts = sessionHosts(start);
   }
 
   get status(): LiveSessionStatus {
@@ -146,10 +156,13 @@ export class LiveSession {
     this.browser = browser;
     const { context } = browser;
     await context.addInitScript({ content: this.deps.script });
-    context.on('page', (p) => void this.usePage(p));
     context.on('close', () => void this.end('error', 'the browser closed'));
     const page = context.pages()[0] ?? (await context.newPage());
     await this.usePage(page);
+    // Pop-ups are adopted only on the session's hosts (LB-02).
+    context.on('page', (p) => {
+      if (p !== this.page) void this.onNewPage(p);
+    });
     this.report({ status: 'ready', node: this.deps.cfg.node, egressIp: this.deps.cfg.egressIp, progressText: 'Portal opening' }, true);
     void page
       .goto(this.start.startUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 })
@@ -158,9 +171,47 @@ export class LiveSession {
     this.tickTimer = setInterval(() => void this.tick(), 1500);
   }
 
+  /**
+   * A new tab or pop-up. One still on `about:blank` is given a few seconds to load its first page.
+   * It becomes the session's page only on an allowed host; otherwise it is closed (LB-02).
+   */
+  private async onNewPage(page: Page): Promise<void> {
+    if (this.ended) return;
+    if (page.url() === 'about:blank') {
+      await page.waitForURL((u) => u.href !== 'about:blank', { timeout: POPUP_LOAD_MS, waitUntil: 'commit' }).catch(() => undefined);
+    }
+    if (this.ended || page.isClosed()) return;
+    const url = page.url();
+    if (url !== 'about:blank' && urlAllowed(url, this.hosts)) return this.usePage(page);
+    console.warn(`[live-browser] ${this.id}: closed a pop-up outside the portal (${shownHost(url)})`);
+    await page.close().catch(() => undefined);
+  }
+
+  /** G11 on every navigation: a portal page that leaves the session's hosts pauses the fill (LB-02). */
+  private onMainNavigation(page: Page, url: string): void {
+    if (this.ended || page !== this.page) return;
+    if (urlAllowed(url, this.hosts)) {
+      if (this.offHost) {
+        // Back on the portal. The person resumes the fill; it does not restart by itself.
+        this.offHost = null;
+        this.broadcastState();
+      }
+      return;
+    }
+    if (this.offHost) return;
+    this.offHost = shownHost(url);
+    this.paused = true;
+    console.warn(`[live-browser] ${this.id}: paused, the portal page went to ${this.offHost}`);
+    this.broadcastState();
+    this.report({ progressText: `Paused: the page left the portal for ${this.offHost}` }, true);
+  }
+
   private async usePage(page: Page): Promise<void> {
     if (this.ended) return;
     this.page = page;
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) this.onMainNavigation(page, frame.url());
+    });
     page.on('download', (d) => void this.onDownload(d));
     page.on('close', () => {
       if (this.page !== page || !this.browser) return;
@@ -320,6 +371,8 @@ export class LiveSession {
       return;
     }
     if (msg.t === 'resume') {
+      // The fill cannot resume while the portal page is on another host (LB-02).
+      if (this.offHost) return;
       this.paused = false;
       this.openGate();
       const run = this.engine?.run;
