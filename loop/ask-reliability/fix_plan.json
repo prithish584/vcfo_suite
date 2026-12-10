@@ -51,7 +51,7 @@
       "title": "Progress poll survives a failed check; panel follows the drop run after the agent hands off",
       "done_means": "One failed poll retries; settled only on a final status",
       "test": "src/hooks/ask/use-ask-run.test.ts",
-      "passes": false
+      "passes": true
     },
     {
       "id": "R8",

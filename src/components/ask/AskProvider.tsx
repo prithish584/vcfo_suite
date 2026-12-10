@@ -280,6 +280,8 @@ export function AskProvider({ children }: { children: ReactNode }) {
   );
   const runQuery = useAskRun(activeRunId, pollActive);
   const run = activeRunId ? (runQuery.data ?? null) : null;
+  // The run that just settled, so the reload after it does not start following it again.
+  const settledRunRef = useRef<string | null>(null);
   const runSettled = Boolean(activeRunId) && ((runQuery.data && !pollActive(runQuery.data)) || runQuery.isError);
   const conversationRef = useRef(conversationId);
   useEffect(() => {
@@ -301,16 +303,21 @@ export function AskProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!runSettled || busy) return;
     const cid = conversationId;
+    const lostContact = runQuery.isError;
+    settledRunRef.current = activeRunId;
     setActiveRunId(null);
     setResume(null);
     if (!cid) return;
     fetchConversation(cid)
-      .then(({ messages }) => {
+      .then(({ messages, activeRunId: stillRunning }) => {
         // Only when the person is still on the same chat.
         refreshList();
         if (conversationRef.current !== cid) return;
         const known = threadIdsRef.current;
         setThread(toThread(messages));
+        // The agent run handed its work to a folder read that is still going: follow that one now,
+        // so its progress shows instead of nothing.
+        if (shell !== 'client' && stillRunning && stillRunning !== settledRunRef.current) setActiveRunId(stillRunning);
         // A fetch-then-fill posts its fill answer from the drop job, after the drop settles: a new
         // answer that started a fill run hands it to the live player (Manual types it; Auto with
         // "Watch it fill" types and saves it; Auto with "Fill instantly" shows the job's progress).
@@ -320,9 +327,18 @@ export function AskProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => {
         if (conversationRef.current !== cid) return;
-        setThread((t) => [...t, { id: nextId(), kind: 'error', text: 'The files were worked through, but the answer could not be loaded. Open the chat again to see it.' }]);
+        setThread((t) => [
+          ...t,
+          {
+            id: nextId(),
+            kind: 'error',
+            text: lostContact
+              ? 'Lost contact with the work in progress. It may still be running: open this chat again in a few minutes to see the result.'
+              : 'The work finished, but the answer could not be loaded. Open this chat again to see it.',
+          },
+        ]);
       });
-  }, [runSettled, busy, conversationId, refreshList, shell, startFillOnce]);
+  }, [runSettled, busy, conversationId, refreshList, shell, startFillOnce, runQuery.isError, activeRunId]);
 
   // A fill run that settled (done, stopped or failed) wrote its closing line into the chat and moved
   // rows on its card: read the thread and the cards again so both show without a reload.
