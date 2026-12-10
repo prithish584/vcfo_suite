@@ -1,6 +1,7 @@
-import { emailColor, escapeHtml } from '@/lib/email/email-layout';
+import { escapeHtml } from '@/lib/email/email-layout';
 import { SPECTRUM_EMAIL_FONTS } from '@/lib/email/spectrum-email-tokens';
 import { daysLeft, sheetDate } from './dates';
+import { EMAIL_COLOR } from './email-theme';
 import { signNameSpan } from './sign-name';
 import { partOf, type TemplateOverride } from './templates';
 
@@ -25,16 +26,12 @@ import { partOf, type TemplateOverride } from './templates';
 const SANS = SPECTRUM_EMAIL_FONTS.sans;
 /*
  * The SBC table theme the owner picked on 17 Nov 2026 (the firm's "MY DAY" email): an SBC orange
- * header row (#e35f2a) with white bold text, rows white (no alternate colour since 23 Nov 2026), and
- * thin grey grid lines (#d6d6d6) inside and around. These three are the owner's own values and win
- * over the design tokens for email tables; red stays the `danger` token.
+ * header row (SBC orange) with white bold text, rows white (no alternate colour since 23 Nov 2026), and
+ * thin grey grid lines (kit line colour) inside and around. The colours come from the SBC Document Kit through
+ * email-theme.ts.
  */
-const INK = '#1a1a1a';
-const MUTED = '#6b7079';
-const ORANGE = '#e35f2a';
-const ORANGE_EDGE = '#e35f2a';
-const GRID = '#e4e4e4';
-const RED = emailColor('danger');
+const { ink: INK, muted: MUTED, orange: ORANGE, grid: GRID, overdue: RED } = EMAIL_COLOR;
+const ORANGE_EDGE = ORANGE;
 
 export type EmailInvoice = {
   clientName: string;

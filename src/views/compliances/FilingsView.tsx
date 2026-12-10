@@ -6,7 +6,7 @@ import { WhatsThisButton } from '@/components/ask/WhatsThisButton';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AlertTriangle, BellRing, CalendarDays, ChevronLeft, ChevronRight, CircleCheck, Clock, Download, ListChecks, Search, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, BellRing, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Clock, Download, ListChecks, Search, ShieldCheck } from 'lucide-react';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { SEO } from '@/components/SEO';
 import { EFilingGrid, type EFilingColumn } from '@/components/dash/EFilingGrid';
@@ -20,7 +20,10 @@ import { SkeletonRows } from '@/components/ui/empty-state';
 import { FilterChip, FilterChipRow, type FilterRowChip } from '@/components/ui/filter-chip';
 import { Term } from '@/components/ui/term';
 import { initialsOf } from '@/components/ui/avatar-stack';
-import type { BulkAction } from '@/components/ui/bulk-bar';
+import { BULK_BUTTON, type BulkAction } from '@/components/ui/bulk-bar';
+import { FilingsExportMenu } from '@/components/compliances/FilingsExportMenu';
+import type { ReportFormat } from '@/lib/compliance/filing-report/filing-report';
+import { downloadFilingsExport, toReportRows } from '@/views/compliances/filings-export';
 import { toastUndo } from '@/components/ui/undo-toast';
 import { useQueryClient } from '@tanstack/react-query';
 import { OnTimeColumns } from '@/components/compliances/OnTimeColumns';
@@ -64,11 +67,9 @@ import {
   STATUS_FILL,
   STATUS_STROKE,
   areaLabel,
-  downloadCsv,
   emptyCounts,
   filingWord,
   plainDate,
-  toCsv,
 } from '@/lib/compliance/spectrum-status';
 import {
   CompactChip,
@@ -443,6 +444,26 @@ export function FilingsView({
     if (MAY_REOPEN_ROLES.has(user?.role ?? '')) toastUndo(text, () => void setFiled(ids, 'reopen'));
     else toastSuccess(text);
   };
+  const [exporting, setExporting] = useState(false);
+  /** What is filtering the list on screen, in words, for the report's notes. */
+  const activeFilters = (): string[] =>
+    [
+      `Period: ${periodShort}`,
+      picked ? `Client: ${picked.companyName}` : '',
+      cat !== 'all' ? `Type: ${cat}` : '',
+      regulator ? `Area: ${REGULATORS.find((r) => r.key === regulator)?.label ?? regulator}` : '',
+      status ? `Status: ${BOARD_STATUS_OPTIONS.find((o) => o.value === status)?.label ?? status}` : '',
+      lead ? `Lead: ${people.get(lead) ?? lead}` : '',
+      q ? `Search: ${query.trim()}` : '',
+    ].filter(Boolean);
+  /** The Export menu: the Excel or PDF report, or the raw CSV, of the rows given. */
+  const runExport = (format: ReportFormat, rows: FilingRow[], fileKey: string) => {
+    setExporting(true);
+    downloadFilingsExport({ format, rows: toReportRows(rows, now, details), fileKey, filters: activeFilters(), fyLabel })
+      .then(() => toastSuccess(`Export ready · ${rows.length} ${rows.length === 1 ? 'filing' : 'filings'}`))
+      .catch((e: unknown) => toastError('Could not export', errorMessage(e)))
+      .finally(() => setExporting(false));
+  };
   const bulkActions = (picked: FilingRow[]): BulkAction[] => {
     // Task rows are done tasks: Remind and Mark filed act on filings only.
     const rows = picked.filter((row) => !taskIdOfRow(row));
@@ -457,7 +478,16 @@ export function FilingsView({
       key: 'export',
       label: 'Export',
       icon: Download,
-      onClick: () => downloadCsv(`filings-selected-${picked.length}.csv`, filingsCsv(picked, now, details)),
+      render: () => (
+        <FilingsExportMenu onPick={(format) => runExport(format, picked, `selected-${picked.length}`)}>
+          <button type="button" className={BULK_BUTTON} aria-label={`Export ${picked.length} selected`}>
+            <Download className="h-[15px] w-[15px]" strokeWidth={1.6} aria-hidden />
+            <span className="max-sm:sr-only" aria-hidden>
+              Export
+            </span>
+          </button>
+        </FilingsExportMenu>
+      ),
     },
   ];
 
@@ -498,14 +528,13 @@ export function FilingsView({
       <Button variant="outline" disabled={period === 'annual'} onClick={() => pickPeriod('annual')}>
         Full year
       </Button>
-      <Button
-        variant="outline"
-        disabled={exportRows.length === 0}
-        onClick={() => downloadCsv(`filings-${tile || (period === 'annual' ? fyStartYear : win.keys.join('_'))}.csv`, filingsCsv(exportRows, now, details))}
-      >
-        <Download aria-hidden />
-        Export
-      </Button>
+      <FilingsExportMenu onPick={(format) => runExport(format, exportRows, String(tile || (period === 'annual' ? fyStartYear : win.keys.join('_'))))}>
+        <Button variant="outline" disabled={exportRows.length === 0 || exporting}>
+          <Download aria-hidden />
+          Export
+          <ChevronDown aria-hidden />
+        </Button>
+      </FilingsExportMenu>
       <Button variant="outline" asChild>
         <Link href={`${basePath}/calendar${calendarQuery}`}>
           <CalendarDays aria-hidden />
@@ -981,27 +1010,6 @@ function FilingAction({ row, now, href }: { row: FilingRow; now: Date; href: str
 // ---------------------------------------------------------------------------
 
 const EMPTY_REGISTER = 'No filings in this period';
-
-function filingsCsv(rows: FilingRow[], now: Date, details?: Map<string, PortalFiling>): string {
-  return toCsv(
-    ['Due', 'Client', 'Area', 'Filing', 'Period', 'Frequency', 'Filed on', 'Reference', 'Status', 'Proof files'],
-    sortByDueDate(rows).map((row) => {
-      const detail = details?.get(row.id);
-      return [
-        row.dueDate,
-        row.companyName,
-        areaLabel(row.compliance),
-        row.particular,
-        row.periodLabel,
-        row.frequency,
-        row.filedOn,
-        detail?.acknowledgementNo?.trim() || '',
-        details ? boardWord(row, detail, now) : filingWord(row, now),
-        String(detail?.proofCount ?? 0),
-      ];
-    }),
-  );
-}
 
 function RegisterTable({
   rows,

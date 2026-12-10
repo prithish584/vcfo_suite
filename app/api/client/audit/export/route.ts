@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireAuth } from '@/auth/guards';
 import { ClientAuditError, listClientAuditEvents } from '@/db/repositories/client-audit';
+import { toCsv } from '@/lib/doc-kit';
 import { recordExport } from '@/lib/exports/record-export';
 import { standardDownloadName } from '@/lib/files/download-name';
 
@@ -23,20 +24,11 @@ export async function GET(request: Request) {
         (!who || e.who.side === who) &&
         (!q || `${e.action} ${e.subject} ${e.who.name}`.toLowerCase().includes(q)),
     );
-    const esc = (raw: string) => {
-      // spreadsheet formula injection: a cell starting with = + - @ is text
-      const v = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
-      return /[",\n']/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
-    };
-    const lines = [
-      ['Date', 'Time (IST)', 'Type', 'What', 'Subject', 'Who', 'Role', 'Result', 'Details'].join(','),
-      ...rows.map((e) =>
-        [e.day, e.time, e.cat, e.action, e.subject, e.who.name, e.who.role, e.result, e.facts.map((f) => `${f.k}: ${f.v}`).join(' · ')]
-          .map(esc)
-          .join(','),
-      ),
-    ];
-    const csv = `\uFEFF${lines.join('\n')}\n`;
+    // The kit's CSV: BOM, CRLF, safe quoting, and a leading apostrophe on text that would run as a formula.
+    const csv = toCsv(
+      ['Date', 'Time (IST)', 'Type', 'What', 'Subject', 'Who', 'Role', 'Result', 'Details'],
+      rows.map((e) => [e.day, e.time, e.cat, e.action, e.subject, e.who.name, e.who.role, e.result, e.facts.map((f) => `${f.k}: ${f.v}`).join(' · ')]),
+    );
     const fileName = standardDownloadName('Audit Log', companyName, 'csv');
     await recordExport(guard.ctx, { kind: 'client_audit', format: 'csv', fileName, body: csv });
     return new NextResponse(csv, {

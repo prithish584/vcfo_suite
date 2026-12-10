@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { Engagement } from '@/data/engagements';
 import type { FilingRow } from '@/lib/compliance/filings';
 
@@ -305,6 +305,12 @@ describe('RegistrationsView', () => {
   });
 });
 
+async function openExportMenu() {
+  await act(async () => {
+    fireEvent.keyDown(screen.getByRole('button', { name: /Export/ }), { key: 'Enter' });
+  });
+}
+
 describe('FilingsView and ComplianceCalendarView', () => {
   it('draws the register month in a T1 grid with the six words on All filings', () => {
     search = new URLSearchParams('period=2099-10&fy=2099&tab=all&cat=statutory');
@@ -314,6 +320,33 @@ describe('FilingsView and ComplianceCalendarView', () => {
     expect(within(grid).getByText('Done')).toBeInTheDocument();
     expect(within(grid).getByText('Not started')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Export/ })).toBeEnabled();
+  });
+
+  it('opens the Export menu with the Excel report, the PDF report and the raw CSV', async () => {
+    search = new URLSearchParams('period=2099-10&fy=2099&cat=statutory');
+    render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
+    await openExportMenu();
+    expect(await screen.findByRole('menuitem', { name: /Excel report/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /PDF report/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /CSV \(raw data\)/ })).toBeInTheDocument();
+  });
+
+  it('asks the export route for the chosen format with the rows on screen', async () => {
+    search = new URLSearchParams('period=2099-10&fy=2099&cat=statutory');
+    const fetchMock = vi.fn().mockResolvedValue(new Response('x', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
+    await openExportMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: /PDF report/ }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const call = fetchMock.mock.calls.find((c) => String(c[0]).startsWith('/api/compliances/filings/export'));
+    expect(String(call?.[0])).toContain('format=pdf');
+    const body = JSON.parse(String((call?.[1] as RequestInit).body));
+    expect(body.rows.length).toBeGreaterThan(0);
+    expect(body.filters.join(' ')).toContain('Period');
+    vi.unstubAllGlobals();
   });
 
   it('groups the month by filing with the client rows, the KPI tiles and the six regulators', () => {

@@ -1,296 +1,175 @@
 import 'server-only';
 
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import type { ComponentProps, ReactNode } from 'react';
-import { Document, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
+import { money, type DocCells, type DocColumn, type KpiData, type RowGroup } from '@/lib/doc-kit';
+import { ListDoc, renderDocPdf, type ListSection } from '@/lib/doc-kit/pdf';
 import { computeBudget, rollUp, sumSeries, toReportCurrency, type BudgetResult } from './engine';
 import { fyName, type BudgetState, type BudgetStatus } from './model';
 import { advanceTaxSchedule, computeTax, type TaxActuals, type TaxCalc } from './tax';
 import { VARIANCE_STATUS_LABEL, entriesOfMonth, monthBudget, taxActualsOf, type VarianceData } from './variance';
-import { PDF_COLORS, PDF_FONTS } from '@/lib/doc-style/spectrum-pdf';
 
 /**
- * The board pack: the budget by quarter, headcount, departments and cash, on A4 landscape, with the
- * approval on the first page. It reads only what the engine returns, so it matches the screen.
- * When income tax is on it adds the advance tax computation and instalments, and when the viewer
- * may see the Variance tab it adds one summary line for each month that has a status.
+ * The board pack on the SBC document kit: the budget by quarter, headcount, departments and cash,
+ * on A4 landscape, with the approval in the header. It reads only what the engine returns, so it
+ * matches the screen. When income tax is on it adds the advance tax computation and instalments,
+ * and when the viewer may see the Variance tab it adds one summary line for each month that has a
+ * status.
  */
 
-const s = StyleSheet.create({
-  page: { padding: 32, fontSize: 9, fontFamily: PDF_FONTS.ui, color: PDF_COLORS.ink },
-  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 14, borderBottom: `1.5pt solid ${PDF_COLORS.rule}`, paddingBottom: 8 },
-  logo: { width: 100, height: 26, objectFit: 'contain' },
-  headerText: { marginLeft: 'auto', textAlign: 'right' },
-  title: { fontSize: 14, fontFamily: PDF_FONTS.uiBold },
-  muted: { color: PDF_COLORS.inkMuted },
-  h: { fontSize: 11, fontFamily: PDF_FONTS.uiBold, marginTop: 12, marginBottom: 5 },
-  tiles: { flexDirection: 'row', gap: 8, marginBottom: 6 },
-  tile: { flex: 1, border: `1pt solid ${PDF_COLORS.line}`, borderRadius: 4, padding: 8 },
-  tileLabel: { fontSize: 7.5, color: PDF_COLORS.inkMuted },
-  tileValue: { fontSize: 13, fontFamily: PDF_FONTS.uiBold, marginTop: 2 },
-  row: { flexDirection: 'row', borderBottom: `0.5pt solid ${PDF_COLORS.lineSoft}`, paddingVertical: 2.5 },
-  head: { backgroundColor: PDF_COLORS.headFill, fontFamily: PDF_FONTS.uiBold },
-  total: { backgroundColor: PDF_COLORS.totalFill, fontFamily: PDF_FONTS.uiBold },
-  grp: { fontFamily: PDF_FONTS.uiBold, marginTop: 3 },
-  name: { flex: 3, paddingLeft: 3 },
-  cell: { flex: 1, textAlign: 'right', paddingRight: 3 },
-  wide: { flex: 4, paddingLeft: 3 },
-  neg: { color: PDF_COLORS.danger },
-  note: { fontSize: 7.5, color: PDF_COLORS.inkMuted, marginTop: 4 },
-  footer: { position: 'absolute', bottom: 16, left: 32, right: 32, fontSize: 7.5, color: PDF_COLORS.inkMuted, textAlign: 'center' },
-});
+const QUARTERS = ['Q1', 'Q2', 'Q3', 'Q4'] as const;
+/** A rupee amount, rounded; zero is left empty so the table shows a dash. */
+const rupees = (n: number): number | null => (Math.round(n) === 0 ? null : Math.round(n));
 
-const inr = (n: number): string => {
-  const r = Math.round(n);
-  if (!r) return '-';
-  const text = new Intl.NumberFormat('en-IN').format(Math.abs(r));
-  return r < 0 ? `(${text})` : text;
-};
-const crore = (n: number): string => (Math.abs(n) >= 1e7 ? `Rs ${(n / 1e7).toFixed(2)} Cr` : Math.abs(n) >= 1e5 ? `Rs ${(n / 1e5).toFixed(2)} L` : `Rs ${inr(n)}`);
+const money_ = (key: string, label: string, width = 1.3): DocColumn => ({ key, label, kind: 'money', width });
+const QUARTER_COLUMNS = (first: string): DocColumn[] => [{ key: 'name', label: first, width: 3.2 }, ...QUARTERS.map((q, i) => money_(`q${i}`, q)), money_('year', 'Year')];
 
-function loadLogo(): string | null {
-  try {
-    return `data:image/png;base64,${readFileSync(path.join(process.cwd(), 'public', 'sbc-logo-light.png')).toString('base64')}`;
-  } catch {
-    return null;
-  }
+function seriesCells(name: string, series: number[]): DocCells {
+  const q = rollUp(series, 3);
+  return { name, q0: rupees(q[0]), q1: rupees(q[1]), q2: rupees(q[2]), q3: rupees(q[3]), year: rupees(sumSeries(series)) };
 }
 
-function Line({ label, series, style }: { label: string; series: number[]; style?: ComponentProps<typeof View>['style'] }) {
-  return (
-    <View style={style ? [s.row, style] : s.row} wrap={false}>
-      <Text style={s.name}>{label}</Text>
-      {rollUp(series, 3).map((v, i) => (
-        <Text key={i} style={s.cell}>
-          {inr(v)}
-        </Text>
-      ))}
-      <Text style={s.cell}>{inr(sumSeries(series))}</Text>
-    </View>
-  );
+function lineSection(st: BudgetState['settings'], r: BudgetResult, taxOn: boolean): ListSection {
+  const groups: RowGroup[] = r.groups
+    .map((g) => ({
+      label: g.group,
+      rows: g.lineIds.filter((id) => sumSeries(r.lines[id]) !== 0).map((id) => seriesCells(st.lines.find((l) => l.id === id)?.name ?? id, r.lines[id])),
+      subtotal: seriesCells(`Total ${g.group}`, g.total),
+    }))
+    .filter((g) => g.rows.length > 0);
+  const summary = [seriesCells('Total operating cost', r.operating), ...(taxOn ? [seriesCells('Income tax (estimate)', r.tax)] : [])];
+  return { title: 'Budget by line (INR)', columns: QUARTER_COLUMNS('Line'), groups: [...groups, { label: 'Summary', rows: summary }], totals: seriesCells('Total cost', r.grandTotal) };
 }
 
-function Head({ first }: { first: string }) {
-  return (
-    <View style={[s.row, s.head]} fixed>
-      <Text style={s.name}>{first}</Text>
-      {['Q1', 'Q2', 'Q3', 'Q4', 'Year'].map((h) => (
-        <Text key={h} style={s.cell}>
-          {h}
-        </Text>
-      ))}
-    </View>
-  );
+function departmentSections(r: BudgetResult): ListSection[] {
+  const named = (list: { id: string; name: string; total: number[] }[]) => list.map((d) => seriesCells(d.name, d.total));
+  const out: ListSection[] = [{ title: 'Cost by department (INR)', columns: QUARTER_COLUMNS('Department'), rows: named(r.byDepartment) }];
+  if (r.byLocation.length > 1) out.push({ title: 'Cost by location (INR)', columns: QUARTER_COLUMNS('Location'), rows: named(r.byLocation) });
+  out.push({ title: 'Cash flow (INR)', columns: QUARTER_COLUMNS('Cash'), rows: [seriesCells('Payments', r.cash.outflow)], totals: seriesCells('Funds to request', r.cash.fundsRequest) });
+  return out;
 }
 
-function Table({ heads, rows, widths }: { heads: string[]; rows: { cells: string[]; bold?: boolean; neg?: number[] }[]; widths?: number[] }) {
-  const style = (i: number) => (i === 0 ? [s.name, widths ? { flex: widths[0] } : {}] : [s.cell, widths ? { flex: widths[i] ?? 1 } : {}]);
-  return (
-    <>
-      <View style={[s.row, s.head]} fixed>
-        {heads.map((h, i) => (
-          <Text key={h + i} style={style(i)}>
-            {h}
-          </Text>
-        ))}
-      </View>
-      {rows.map((r, ri) => (
-        <View key={ri} style={r.bold ? [s.row, s.total] : s.row} wrap={false}>
-          {r.cells.map((c, i) => (
-            <Text key={i} style={r.neg?.includes(i) ? [...style(i), s.neg] : style(i)}>
-              {c}
-            </Text>
-          ))}
-        </View>
-      ))}
-    </>
-  );
-}
+const TAX_COLUMNS: DocColumn[] = [
+  { key: 'line', label: 'Line', width: 4 },
+  { key: 'budget', label: 'Budget', kind: 'money' },
+  { key: 'latest', label: 'Latest estimate', kind: 'money' },
+  { key: 'change', label: 'Change', kind: 'money' },
+];
 
-/** The income tax computation (budget against latest estimate) and the four instalments. */
-function AdvanceTaxPage({ state, r, actuals, header }: { state: BudgetState; r: BudgetResult; actuals: TaxActuals | null; header: ReactNode }) {
+/** The income tax computation (budget against latest estimate): three blocks, each closing with its key line, then the tax. */
+function taxSections(state: BudgetState, r: BudgetResult, actuals: TaxActuals | null): ListSection[] {
   const budget: TaxCalc = r.taxDetail;
   const latest = actuals ? computeTax(state.settings, state.rows, r, actuals) : budget;
   const b = budget.totals;
   const l = latest.totals;
-  const rows: { cells: string[]; bold?: boolean; neg?: number[] }[] = [];
-  const line = (label: string, bv: number, lv: number, bold = false) => rows.push({ cells: [label, inr(bv), inr(lv), inr(lv - bv)], bold });
-  line('Total operating cost (Master Budget lines)', b.opex, l.opex);
-  if (b.gst || l.gst) line('Less: GST inside the cost', -b.gst, -l.gst);
-  if (b.capitalised || l.capitalised) line('Less: lines capitalised into an asset block', -b.capitalised, -l.capitalised);
-  line('Less: depreciation line in the Master Budget', -b.masterDepreciation, -l.masterDepreciation);
+  const line = (line: string, bv: number, lv: number): DocCells => ({ line, budget: rupees(bv), latest: rupees(lv), change: rupees(lv - bv) });
+  const cost: DocCells[] = [line('Total operating cost (Master Budget lines)', b.opex, l.opex)];
+  if (b.gst || l.gst) cost.push(line('Less: GST inside the cost', -b.gst, -l.gst));
+  if (b.capitalised || l.capitalised) cost.push(line('Less: lines capitalised into an asset block', -b.capitalised, -l.capitalised));
+  cost.push(line('Less: depreciation line in the Master Budget', -b.masterDepreciation, -l.masterDepreciation));
   if (latest.insuranceOn) {
-    line('Less: insurance as booked or paid', -b.insuranceBooked, -l.insuranceBooked);
-    line('Add: insurance on a prepaid basis', b.insurancePrepaid, l.insurancePrepaid);
+    cost.push(line('Less: insurance as booked or paid', -b.insuranceBooked, -l.insuranceBooked));
+    cost.push(line('Add: insurance on a prepaid basis', b.insurancePrepaid, l.insurancePrepaid));
   }
-  line('Add: depreciation as per Companies Act 2013', b.cosDepreciation, l.cosDepreciation);
-  line('Cost base for the mark-up', b.base, l.base, true);
-  line('Revenue (cost base + mark-up)', b.revenue, l.revenue);
-  line('Profit before tax', b.profitBeforeTax, l.profitBeforeTax, true);
-  line('Add: gratuity', b.gratuity, l.gratuity);
-  line('Add: leave encashment', b.leave, l.leave);
-  line('Add: depreciation as per Companies Act 2013', b.cosDepreciation, l.cosDepreciation);
-  line('Less: depreciation as per Income-tax Act', -b.itDepreciation, -l.itDepreciation);
-  line('Taxable income', b.taxable, l.taxable, true);
-  line('Income tax for the year', b.tax, l.tax, true);
-  const schedule = advanceTaxSchedule(state.settings, state.rows, r, actuals);
-  return (
-    <Page size="A4" orientation="landscape" style={s.page}>
-      {header}
-      <Text style={s.h}>Income tax computation (INR)</Text>
-      <Text style={s.muted}>
-        {`Effective rate ${(latest.effectiveRate * 100).toFixed(3)}% (${latest.ratePct}% with ${latest.surchargePct}% surcharge and ${latest.cessPct}% cess). ${actuals ? 'The latest estimate uses the approved months of the Variance tab.' : 'No month is approved yet, so the latest estimate equals the budget.'}`}
-      </Text>
-      <Table heads={['Line', 'Budget', 'Latest estimate', 'Change']} rows={rows} widths={[4, 1, 1, 1]} />
-      <Text style={s.h}>Advance tax instalments (INR)</Text>
-      <Table
-        heads={['Due date', 'Quarter', 'Basis', 'Tax for the year', 'Cumulative %', 'Cumulative due', 'Paid earlier', 'Payable', 'Actual paid']}
-        rows={schedule.map((i) => ({ cells: [i.dueLabel, i.quarter, i.basis, inr(i.taxForYear), `${i.cumulativePct}%`, inr(i.cumulativeDue), inr(i.paidBefore), inr(i.payable), i.actualPaid == null ? '' : inr(i.actualPaid)] }))}
-        widths={[1.4, 1, 1, 1.2, 1, 1.2, 1.2, 1.2, 1.2]}
-      />
-      <Text style={s.note}>An estimate under the Income-tax Act 2025. It has no marginal relief, MAT, TDS or TCS credit, or interest for late payment. It is not tax advice.</Text>
-      <Text style={s.footer} fixed>
-        Prepared with VCFO Suite.
-      </Text>
-    </Page>
-  );
+  cost.push(line('Add: depreciation as per Companies Act 2013', b.cosDepreciation, l.cosDepreciation));
+  const groups: RowGroup[] = [
+    { label: 'Cost base', rows: cost, subtotal: line('Cost base for the mark-up', b.base, l.base) },
+    { label: 'Profit', rows: [line('Revenue (cost base + mark-up)', b.revenue, l.revenue)], subtotal: line('Profit before tax', b.profitBeforeTax, l.profitBeforeTax) },
+    {
+      label: 'Taxable income',
+      rows: [
+        line('Add: gratuity', b.gratuity, l.gratuity),
+        line('Add: leave encashment', b.leave, l.leave),
+        line('Add: depreciation as per Companies Act 2013', b.cosDepreciation, l.cosDepreciation),
+        line('Less: depreciation as per Income-tax Act', -b.itDepreciation, -l.itDepreciation),
+      ],
+      subtotal: line('Taxable income', b.taxable, l.taxable),
+    },
+  ];
+  const instalments: DocColumn[] = [
+    { key: 'due', label: 'Due date', width: 1.4 },
+    { key: 'quarter', label: 'Quarter' },
+    { key: 'basis', label: 'Basis' },
+    money_('tax', 'Tax for the year', 1.2),
+    { key: 'pct', label: 'Cumulative %', align: 'right' },
+    money_('cum', 'Cumulative due', 1.2),
+    money_('before', 'Paid earlier', 1.2),
+    money_('payable', 'Payable', 1.2),
+    money_('paid', 'Actual paid', 1.2),
+  ];
+  const schedule = advanceTaxSchedule(state.settings, state.rows, r, actuals).map((i) => ({ due: i.dueLabel, quarter: i.quarter, basis: i.basis, tax: rupees(i.taxForYear), pct: `${i.cumulativePct}%`, cum: rupees(i.cumulativeDue), before: rupees(i.paidBefore), payable: rupees(i.payable), paid: i.actualPaid == null ? null : rupees(i.actualPaid) }));
+  return [
+    { title: 'Income tax computation (INR)', note: `Effective rate ${(latest.effectiveRate * 100).toFixed(3)}%`, columns: TAX_COLUMNS, groups, totals: line('Income tax for the year', b.tax, l.tax) },
+    { title: 'Advance tax instalments (INR)', columns: instalments, rows: schedule },
+  ];
 }
+
+const VARIANCE_COLUMNS: DocColumn[] = [
+  { key: 'month', label: 'Month', width: 0.9 },
+  { key: 'status', label: 'Status', kind: 'status', width: 1.1 },
+  money_('budget', 'Budget', 1.2),
+  money_('actual', 'Actual', 1.2),
+  money_('variance', 'Variance', 1.2),
+  { key: 'pct', label: '%', align: 'right', width: 0.8 },
+  { key: 'over', label: 'Lines over', kind: 'number', width: 0.8 },
+  money_('taxBudget', 'Advance tax budget', 1.2),
+  money_('taxPaid', 'Advance tax paid', 1.2),
+  { key: 'hcBudget', label: 'Headcount budget', kind: 'number', width: 1 },
+  { key: 'hcActual', label: 'Headcount actual', kind: 'number', width: 1 },
+];
 
 /** One line for each month of the Variance tab that has a status: totals, variance and headcount. */
-function VariancePage({ state, r, data, header }: { state: BudgetState; r: BudgetResult; data: VarianceData; header: ReactNode }) {
+function varianceSection(state: BudgetState, r: BudgetResult, data: VarianceData): ListSection {
   const st = state.settings;
-  const used = data.months.filter((m) => m.status !== 'open');
-  const rows = used.map((m) => {
-    const budget = monthBudget(state, r, m.monthIndex, m.status === 'approved' ? m.budgetSnapshot : null);
-    const entries = entriesOfMonth(st, data.actuals, m.monthIndex);
-    const bTotal = Object.values(budget.lines).reduce((a, v) => a + v, 0);
-    const aTotal = entries.reduce((a, e) => a + (e.amount ?? 0), 0);
-    const v = bTotal - aTotal;
-    const over = entries.filter((e) => e.amount != null && e.amount > (budget.lines[e.lineId] ?? 0) + 0.5).length;
-    return {
-      cells: [r.labels[m.monthIndex], VARIANCE_STATUS_LABEL[m.status], inr(bTotal), inr(aTotal), inr(v), bTotal ? `${((v / bTotal) * 100).toFixed(1)}%` : '', String(over), inr(budget.advanceTax), m.advanceTaxPaid == null ? '' : inr(m.advanceTaxPaid), String(budget.headcount), m.headcount == null ? '' : String(m.headcount)],
-      neg: v < -0.5 ? [4, 5] : [],
-    };
-  });
-  return (
-    <Page size="A4" orientation="landscape" style={s.page}>
-      {header}
-      <Text style={s.h}>Variance by month (INR)</Text>
-      <Text style={s.muted}>Variance = Budget - Actual. A negative figure means more was spent than budgeted. An approved month uses the budget kept when it was approved.</Text>
-      <Table
-        heads={['Month', 'Status', 'Budget', 'Actual', 'Variance', '%', 'Lines over', 'Advance tax budget', 'Advance tax paid', 'Headcount budget', 'Headcount actual']}
-        rows={rows}
-        widths={[1, 1.1, 1.2, 1.2, 1.2, 0.8, 0.8, 1.2, 1.2, 1, 1]}
-      />
-      <Text style={s.footer} fixed>
-        Prepared with VCFO Suite.
-      </Text>
-    </Page>
-  );
+  const rows = data.months
+    .filter((m) => m.status !== 'open')
+    .map((m) => {
+      const budget = monthBudget(state, r, m.monthIndex, m.status === 'approved' ? m.budgetSnapshot : null);
+      const entries = entriesOfMonth(st, data.actuals, m.monthIndex);
+      const bTotal = Object.values(budget.lines).reduce((a, v) => a + v, 0);
+      const aTotal = entries.reduce((a, e) => a + (e.amount ?? 0), 0);
+      const v = bTotal - aTotal;
+      const over = entries.filter((e) => e.amount != null && e.amount > (budget.lines[e.lineId] ?? 0) + 0.5).length;
+      return { month: r.labels[m.monthIndex], status: VARIANCE_STATUS_LABEL[m.status], budget: rupees(bTotal), actual: rupees(aTotal), variance: rupees(v), pct: bTotal ? `${((v / bTotal) * 100).toFixed(1)}%` : '', over, taxBudget: rupees(budget.advanceTax), taxPaid: m.advanceTaxPaid == null ? null : rupees(m.advanceTaxPaid), hcBudget: budget.headcount, hcActual: m.headcount };
+    });
+  return { title: 'Variance by month (INR)', columns: VARIANCE_COLUMNS, rows };
 }
 
-function Pack({ state, r, status, version, approvedByName, approvedAt, companyName, logo, variance }: { state: BudgetState; r: BudgetResult; status: BudgetStatus; version: number; approvedByName: string | null; approvedAt: string | null; companyName: string; logo: string | null; variance: VarianceData | null }) {
-  const st = state.settings;
+function kpisOf(st: BudgetState['settings'], r: BudgetResult, taxOn: boolean): KpiData[] {
   const report = toReportCurrency(st, r.grandTotal);
+  const exact = (n: number) => money(Math.round(n));
+  return [
+    { label: 'Total cost', value: exact(sumSeries(r.grandTotal)), change: report ? `${st.reportCurrency} ${Math.round(sumSeries(report)).toLocaleString('en-IN')}` : undefined, icon: '₹' },
+    { label: 'Operating cost', value: exact(sumSeries(r.operating)), icon: '₹' },
+    ...(taxOn ? [{ label: 'Income tax (estimate)', value: exact(sumSeries(r.tax)), icon: '%' }] : []),
+    { label: 'Closing headcount', value: String(Math.round(r.headcount.closing[11])), change: `${Math.round(sumSeries(r.headcount.joiners))} joiners, ${Math.round(sumSeries(r.headcount.exits))} exits`, icon: 'H' },
+    { label: 'Cost per employee per month', value: exact(r.costPerEmployeeMonth), icon: '₹' },
+  ];
+}
+
+export type BudgetPdfInput = { state: BudgetState; status: BudgetStatus; version: number; approvedByName: string | null; approvedAt: string | null; companyName: string; variance?: VarianceData | null };
+
+function standing({ status, approvedByName, approvedAt, version }: BudgetPdfInput): string {
+  if (status === 'approved') return `Approved by ${approvedByName ?? 'the client'}${approvedAt ? ` on ${approvedAt.slice(0, 10)}` : ''}, version ${version}`;
+  return status === 'published' ? `Version ${version}, waiting for approval` : 'Draft, not published';
+}
+
+export async function renderBudgetPdf(input: BudgetPdfInput): Promise<Uint8Array> {
+  const { state, variance = null } = input;
+  const st = state.settings;
+  const r = computeBudget(state);
   const taxOn = st.tax.mode === 'cost_plus';
   const taxActuals = variance ? taxActualsOf(st, variance.months, variance.actuals) : null;
   const hasVariance = !!variance && variance.months.some((m) => m.status !== 'open');
-  const standing = status === 'approved' ? `Approved by ${approvedByName ?? 'the client'}${approvedAt ? ` on ${approvedAt.slice(0, 10)}` : ''}, version ${version}` : status === 'published' ? `Version ${version}, waiting for approval` : 'Draft, not published';
-  const header = (
-    <View style={s.header} fixed>
-      {logo ? <Image style={s.logo} src={logo} /> : null}
-      <View style={s.headerText}>
-        <Text style={s.title}>
-          {st.title}: {companyName}
-        </Text>
-        <Text style={s.muted}>
-          {fyName(st)} · {standing}
-        </Text>
-      </View>
-    </View>
-  );
-  return (
-    <Document title={`${companyName} budget ${fyName(st)}`} author="VCFO Suite">
-      <Page size="A4" orientation="landscape" style={s.page}>
-        {header}
-        <View style={s.tiles}>
-          <View style={s.tile}>
-            <Text style={s.tileLabel}>Total cost</Text>
-            <Text style={s.tileValue}>{crore(sumSeries(r.grandTotal))}</Text>
-            {report ? <Text style={s.muted}>{`${st.reportCurrency} ${inr(sumSeries(report))}`}</Text> : null}
-          </View>
-          <View style={s.tile}>
-            <Text style={s.tileLabel}>Operating cost</Text>
-            <Text style={s.tileValue}>{crore(sumSeries(r.operating))}</Text>
-          </View>
-          {taxOn ? (
-            <View style={s.tile}>
-              <Text style={s.tileLabel}>Income tax (estimate)</Text>
-              <Text style={s.tileValue}>{crore(sumSeries(r.tax))}</Text>
-            </View>
-          ) : null}
-          <View style={s.tile}>
-            <Text style={s.tileLabel}>Closing headcount</Text>
-            <Text style={s.tileValue}>{Math.round(r.headcount.closing[11])}</Text>
-            <Text style={s.muted}>{`${Math.round(sumSeries(r.headcount.joiners))} joiners, ${Math.round(sumSeries(r.headcount.exits))} exits`}</Text>
-          </View>
-          <View style={s.tile}>
-            <Text style={s.tileLabel}>Cost per employee per month</Text>
-            <Text style={s.tileValue}>{crore(r.costPerEmployeeMonth)}</Text>
-          </View>
-        </View>
-        <Text style={s.h}>Budget by line (INR)</Text>
-        <Head first="Line" />
-        {r.groups.map((g) => (
-          <View key={g.group}>
-            <Text style={s.grp}>{g.group}</Text>
-            {g.lineIds
-              .filter((id) => sumSeries(r.lines[id]) !== 0)
-              .map((id) => (
-                <Line key={id} label={st.lines.find((l) => l.id === id)?.name ?? id} series={r.lines[id]} />
-              ))}
-            <Line label={`Total ${g.group}`} series={g.total} style={s.total} />
-          </View>
-        ))}
-        <Line label="Total operating cost" series={r.operating} style={s.total} />
-        {taxOn ? <Line label="Income tax (estimate)" series={r.tax} /> : null}
-        <Line label="Total cost" series={r.grandTotal} style={s.total} />
-        <Text style={s.footer} fixed>
-          {taxOn ? 'Income tax is an estimate from the assumptions in the budget. It is not tax advice. ' : ''}Prepared with VCFO Suite.
-        </Text>
-      </Page>
-      <Page size="A4" orientation="landscape" style={s.page}>
-        <Text style={s.h}>Cost by department (INR)</Text>
-        <Head first="Department" />
-        {r.byDepartment.map((d) => (
-          <Line key={d.id || 'shared'} label={d.name} series={d.total} />
-        ))}
-        {r.byLocation.length > 1 ? (
-          <>
-            <Text style={s.h}>Cost by location (INR)</Text>
-            <Head first="Location" />
-            {r.byLocation.map((d) => (
-              <Line key={d.id || 'shared'} label={d.name} series={d.total} />
-            ))}
-          </>
-        ) : null}
-        <Text style={s.h}>Cash flow (INR)</Text>
-        <Head first="Cash" />
-        <Line label="Payments" series={r.cash.outflow} />
-        <Line label="Funds to request" series={r.cash.fundsRequest} style={s.total} />
-        <Text style={s.footer} fixed>
-          Prepared with VCFO Suite.
-        </Text>
-      </Page>
-      {taxOn ? <AdvanceTaxPage state={state} r={r} actuals={taxActuals?.approved.some(Boolean) ? taxActuals : null} header={header} /> : null}
-      {hasVariance && variance ? <VariancePage state={state} r={r} data={variance} header={header} /> : null}
-    </Document>
-  );
-}
-
-export async function renderBudgetPdf(input: { state: BudgetState; status: BudgetStatus; version: number; approvedByName: string | null; approvedAt: string | null; companyName: string; variance?: VarianceData | null }): Promise<Uint8Array> {
-  const r = computeBudget(input.state);
-  const buffer = await renderToBuffer(<Pack {...input} variance={input.variance ?? null} r={r} logo={loadLogo()} />);
+  const sections = [
+    lineSection(st, r, taxOn),
+    ...departmentSections(r),
+    ...(taxOn ? taxSections(state, r, taxActuals?.approved.some(Boolean) ? taxActuals : null) : []),
+    ...(hasVariance && variance ? [varianceSection(state, r, variance)] : []),
+  ];
+  const notes = [
+    ...(taxOn ? ['Income tax is an estimate from the assumptions in the budget. It is an estimate under the Income-tax Act 2025 with no marginal relief, MAT, TDS or TCS credit, or interest for late payment. It is not tax advice.'] : []),
+    ...(hasVariance ? ['Variance = Budget - Actual. A negative figure means more was spent than budgeted. An approved month uses the budget kept when it was approved.'] : []),
+  ];
+  const meta = { title: st.title, client: input.companyName, subtitle: standing(input), period: { label: fyName(st), version: input.version } };
+  const buffer = await renderDocPdf(<ListDoc meta={meta} kpis={kpisOf(st, r, taxOn)} sections={sections} notes={notes} orientation="landscape" />);
   return new Uint8Array(buffer);
 }

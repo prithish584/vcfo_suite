@@ -8,7 +8,8 @@ async function read(bytes: Uint8Array) {
   await wb.xlsx.load(bytes as unknown as ArrayBuffer);
   return wb;
 }
-const values = (ws: ExcelJS.Worksheet, row: number) => (ws.getRow(row).values as unknown[]).slice(1);
+/** The row's cells, an empty cell as '' (the kit leaves empty cells unwritten). */
+const values = (ws: ExcelJS.Worksheet, row: number) => Array.from({ length: ws.columnCount }, (_, i) => ws.getRow(row).getCell(i + 1).value ?? '');
 
 describe('salaries sheet', () => {
   it('is one row per person: an hours block, then a cost block, then what is on no client, with FTE or Consultant after the name', async () => {

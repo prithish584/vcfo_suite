@@ -1,4 +1,6 @@
 import ExcelJS from 'exceljs';
+import { COLOR, preparedOnIST, type DocColumn } from '@/lib/doc-kit';
+import { addDataRow, addHeaderRow, addTitleBlock, applyPrintSetup, argb, DATE_FORMAT, FIRST_TABLE_ROW, XLSX_FONT } from '@/lib/doc-kit/xlsx';
 import { standardDownloadName } from '@/lib/files/download-name';
 
 import type { StatutoryDeadline } from '@/data/statutory-calendar-fy2627';
@@ -7,10 +9,10 @@ import { ACT_OPTIONS, APPLIES_TO_OPTIONS, templateActLabel, templateAppliesTo } 
 /**
  * STATUTORY CALENDAR TEMPLATE — the workbook an admin downloads, fills in and imports.
  *
- * It looks like an ordinary Excel file on purpose: Calibri 11, Excel's own gridlines, one bold
- * header row with a light fill and filter buttons, frozen under the header. The Calendar sheet has
- * the five columns the parser reads (`parse.ts`); the Instructions sheet repeats the rules. Given
- * deadlines, it fills the Calendar sheet with them, so an admin can start next year from this one.
+ * Styled with the SBC document kit (orange head row, navy title, zebra rows). The
+ * Calendar sheet keeps its single header row at row 1 with the five columns the parser reads
+ * (`parse.ts`) and its dropdowns; the Instructions sheet carries the title block and repeats the rules.
+ * Given deadlines, it fills the Calendar sheet with them, so an admin can start next year from this one.
  */
 
 export const TEMPLATE_SHEET = 'Calendar';
@@ -18,16 +20,16 @@ export const TEMPLATE_HEADERS = ['Due Date', 'Act', 'Compliance', 'Applies To', 
 
 /** Rows that carry the dropdowns and date check, beyond any rows already filled in. */
 const VALIDATED_ROWS = 1500;
-const HEADER_FILL = 'FFD9E1F2';
-const DATE_FORMAT = 'dd-mmm-yyyy';
-const FONT = { name: 'Calibri', size: 11 } as const;
+const INSTRUCTIONS_FIRST_ROW = FIRST_TABLE_ROW;
+const SHEET_COLUMNS: readonly DocColumn[] = [
+  { key: 'date', label: TEMPLATE_HEADERS[0], kind: 'date', align: 'left' },
+  { key: 'act', label: TEMPLATE_HEADERS[1] },
+  { key: 'title', label: TEMPLATE_HEADERS[2] },
+  { key: 'scope', label: TEMPLATE_HEADERS[3] },
+  { key: 'note', label: TEMPLATE_HEADERS[4] },
+];
 
 type ValidationSheet = { dataValidations: { add(address: string, validation: ExcelJS.DataValidation): void } };
-
-function utcDate(iso: string): Date {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d));
-}
 
 function addCalendarSheet(workbook: ExcelJS.Workbook, deadlines: readonly StatutoryDeadline[]) {
   const sheet = workbook.addWorksheet(TEMPLATE_SHEET, {
@@ -41,26 +43,16 @@ function addCalendarSheet(workbook: ExcelJS.Workbook, deadlines: readonly Statut
     { key: 'note', width: 48 },
   ];
 
-  const header = sheet.getRow(1);
-  header.values = [...TEMPLATE_HEADERS];
-  header.eachCell((cell) => {
-    cell.font = { ...FONT, bold: true };
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_FILL } };
-    cell.border = { bottom: { style: 'thin', color: { argb: 'FFA6A6A6' } } };
-    cell.alignment = { vertical: 'middle' };
-  });
-  sheet.autoFilter = 'A1:E1';
+  addHeaderRow(sheet, 1, SHEET_COLUMNS);
+  sheet.views = [{ state: 'frozen', ySplit: 1, activeCell: 'A2', showGridLines: true }];
 
   deadlines.forEach((d, i) => {
-    const row = sheet.getRow(i + 2);
-    row.values = [utcDate(d.date), templateActLabel(d), d.title, templateAppliesTo(d.scope), d.note ?? ''];
+    addDataRow(sheet, i + 2, SHEET_COLUMNS, { date: d.date, act: templateActLabel(d), title: d.title, scope: templateAppliesTo(d.scope), note: d.note ?? '' }, { zebra: i % 2 === 1 });
   });
 
   const last = Math.max(deadlines.length + 1, VALIDATED_ROWS);
   sheet.getColumn(1).numFmt = DATE_FORMAT;
-  sheet.getColumn(1).alignment = { horizontal: 'right', vertical: 'top' };
-  for (const col of [2, 3, 4, 5]) sheet.getColumn(col).alignment = { vertical: 'top', wrapText: col === 3 || col === 5 };
-  header.alignment = { vertical: 'middle' };
+  applyPrintSetup(sheet, { headerRow: 1 });
 
   const validations = (sheet as unknown as ValidationSheet).dataValidations;
   validations.add(`A2:A${last}`, {
@@ -110,23 +102,28 @@ const INSTRUCTIONS: readonly [string, string][] = [
   ['Not in this file', 'The financial year (picked at import), month headings, and the highlighted calendar grid. The app works these out from the dates.'],
 ];
 
+const ink = { name: XLSX_FONT, size: 10, color: { argb: argb(COLOR.ink) } } as const;
+const bold = { ...ink, bold: true } as const;
+
 function addInstructionsSheet(workbook: ExcelJS.Workbook) {
-  const sheet = workbook.addWorksheet('Instructions');
+  const sheet = workbook.addWorksheet('Instructions', { views: [{ showGridLines: false }] });
   sheet.columns = [{ width: 18 }, { width: 110 }];
+  addTitleBlock(sheet, { title: 'Statutory calendar import template', client: 'SBC', preparedOn: preparedOnIST() });
   INSTRUCTIONS.forEach(([a, b], i) => {
-    const row = sheet.getRow(i + 1);
+    const row = sheet.getRow(INSTRUCTIONS_FIRST_ROW + i);
     row.values = [a, b];
+    row.getCell(1).font = a && i !== 0 ? bold : ink;
+    row.getCell(2).font = ink;
     row.getCell(2).alignment = { wrapText: true, vertical: 'top' };
     row.getCell(1).alignment = { vertical: 'top' };
   });
-  sheet.getRow(1).font = { ...FONT, bold: true, size: 14 };
-  const head = sheet.getRow(7);
-  head.font = { ...FONT, bold: true };
+  sheet.getRow(INSTRUCTIONS_FIRST_ROW).getCell(1).font = { ...bold, size: 12, color: { argb: argb(COLOR.navy) } };
+  const head = sheet.getRow(INSTRUCTIONS_FIRST_ROW + 6);
   head.eachCell((cell) => {
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_FILL } };
+    cell.font = { ...bold, color: { argb: argb(COLOR.white) } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(COLOR.orange) } };
   });
-  for (let r = 8; r <= 12; r++) sheet.getRow(r).getCell(1).font = { ...FONT, bold: true };
-  sheet.getRow(14).getCell(1).font = { ...FONT, bold: true };
+  applyPrintSetup(sheet, { orientation: 'landscape' });
 }
 
 /** The template as .xlsx bytes, filled with `deadlines` when given. */

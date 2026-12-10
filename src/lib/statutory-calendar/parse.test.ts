@@ -169,3 +169,16 @@ describe('statutoryArea', () => {
     expect(statutoryArea({ act: 'STPI/SEZ' })).toBe('STPI/SEZ');
   });
 });
+
+describe('template look', () => {
+  it('has an orange head row and the same sheets and validations', async () => {
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load((await buildStatutoryCalendarWorkbook(STATUTORY_DEADLINES.slice(0, 2))) as unknown as ArrayBuffer);
+    expect(workbook.worksheets.map((s) => s.name)).toEqual(['Calendar', 'Instructions']);
+    const sheet = workbook.getWorksheet('Calendar')!;
+    expect((sheet.getCell('A1').fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FFEC6A1F');
+    expect(sheet.getCell('A2').numFmt).toBe('dd-mmm-yyyy');
+    expect(sheet.getCell('A1500').dataValidation?.type).toBe('date');
+    expect(workbook.getWorksheet('Instructions')!.getCell('A2').value).toBe('Statutory calendar import template');
+  });
+});

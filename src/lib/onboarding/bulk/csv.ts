@@ -1,3 +1,4 @@
+import { toCsv } from '@/lib/doc-kit';
 import { parseCsv } from '@/lib/board-meetings/library-csv';
 import {
   BULK_COLUMNS,
@@ -82,11 +83,6 @@ export function readOnboardingCsv(text: string): BulkCsvRead {
   };
 }
 
-/** One CSV cell, quoted when it holds a comma, a quote or a line break. */
-function csvCell(value: string): string {
-  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
-}
-
 /**
  * The template a person downloads: the header row and one example row. The example names no real
  * client; its contact is a firm plus address, as the client messages gate expects while it is off.
@@ -104,5 +100,6 @@ export function onboardingCsvTemplate(): string {
     'lead@sbcllp.in',
     'manager@sbcllp.in',
   ];
-  return `${[header, example].map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
+  // The document kit's CSV has a BOM; `parseCsv` strips it, so the filled-in file reads back the same.
+  return toCsv(header, [example], { formulaGuard: false });
 }

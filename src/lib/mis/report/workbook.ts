@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import ExcelJS from 'exceljs';
+import { logoPng, type LogoName } from '@/lib/doc-kit/assets';
+import { argb, XLSX_FONT } from '@/lib/doc-kit/xlsx';
 import { exact, hours, monthLabel, monthLong, pct } from '../format';
 import { lateEntriesNote, lateEntriesTitle, reportStatusLabel } from '../close';
 import { paise, type MisSnapshot, type SalarySplit } from '../model';
@@ -52,7 +52,6 @@ export type ReportOptions = {
   version?: string | null;
 };
 
-const FONT = 'Roboto';
 const MIS = 'MIS';
 /** Each section's table is seven columns wide. */
 const BLOCK = 7;
@@ -187,10 +186,9 @@ const PCT = '0.00%';
 const MARGIN_FMT = '0.00"%"';
 const HOURS = '#,##0.00';
 
-const argbOf = (hex: string) => `FF${hex}`;
-const solid = (hex: string): ExcelJS.Fill => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: argbOf(hex) } });
-const font = (size: number, hex: string, bold = false): Partial<ExcelJS.Font> => ({ name: FONT, size, bold, color: { argb: argbOf(hex) } });
-const thin = (hex: string): Partial<ExcelJS.Border> => ({ style: 'thin', color: { argb: argbOf(hex) } });
+const solid = (hex: string): ExcelJS.Fill => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: argb(hex) } });
+const font = (size: number, hex: string, bold = false): Partial<ExcelJS.Font> => ({ name: XLSX_FONT, size, bold, color: { argb: argb(hex) } });
+const thin = (hex: string): Partial<ExcelJS.Border> => ({ style: 'thin', color: { argb: argb(hex) } });
 
 function previousMonth(month: string): string {
   const [y, m] = month.split('-').map(Number);
@@ -853,12 +851,9 @@ const roundOf = (p: CardPlot): { labels: string[]; values: number[]; bands: Arra
 const marginSlices = (p: CardPlot) => p.margin && !p.uses;
 
 /** Reads a logo for the header; a missing file leaves the logo out rather than failing the export. */
-function logoPng(...parts: string[]): Uint8Array | null {
-  try {
-    return new Uint8Array(readFileSync(path.join(process.cwd(), 'public', ...parts)));
-  } catch {
-    return null;
-  }
+function logoBytes(which: LogoName): Uint8Array | null {
+  const png = logoPng(which);
+  return png ? new Uint8Array(png) : null;
 }
 
 /**
@@ -903,7 +898,7 @@ function bandFontRules(bandRef: string, legend = false): ExcelJS.ConditionalForm
     type: 'expression',
     priority: i + 1,
     formulae: [`${bandRef}="${b}"`],
-    style: { font: { color: { argb: argbOf(legend ? legendColour(b) : BAND_COLOURS[b]) } } },
+    style: { font: { color: { argb: argb(legend ? legendColour(b) : BAND_COLOURS[b]) } } },
   }));
 }
 
@@ -1004,8 +999,8 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   // Rows 2–5: the logos (placed after the cells are written), the title, the client and the version on
   // the left; on the right, behind an orange rule, the month, the period, the YTD and what YTD misses.
   const images: ImagePlacement[] = [];
-  const sbc = logoPng('sbc-logo-light.png');
-  const vcfo = logoPng('client-portal', 'vcfo-logo-on-white.png');
+  const sbc = logoBytes('sbc');
+  const vcfo = logoBytes('vcfo');
   if (sbc) images.push({ sheet: MIS, png: sbc, from: anchorAt(22, 1, 4), width: 132, height: 39, name: 'SBC' });
   if (vcfo) images.push({ sheet: MIS, png: vcfo, from: anchorAt(22 + 132 + 26, 1, 8), width: 127, height: 39, name: 'VCFO Suite' });
   const titleCol = blocks[0].table[3];
@@ -1021,7 +1016,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
   put(ROW.version, infoCol, right, `${ytd ? `YTD: ${periodRange(ytd.from, ytd.to)}  |  ` : ''}Currency: INR (₹)`, { size: 9 });
   const missing = ytd ? ytdNote(ytd) : null;
   if (missing) put(ROW.missing, infoCol, right, missing, { size: 8, color: REPORT.danger });
-  for (let r = ROW.title; r <= (missing ? ROW.missing : ROW.version); r++) ws.getCell(r, infoCol).border = { left: { style: 'medium', color: { argb: argbOf(REPORT.orange) } } };
+  for (let r = ROW.title; r <= (missing ? ROW.missing : ROW.version); r++) ws.getCell(r, infoCol).border = { left: { style: 'medium', color: { argb: argb(REPORT.orange) } } };
 
   // Rows 7–9: the five KPI tiles, each with its orange icon cell and the change against last month.
   const k = s.kpis;
@@ -1142,7 +1137,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     // The band: an orange icon cell, then the section's name in white on navy over an orange rule.
     put(ROW.band, pad, pad, BAND_GLYPH[key], { size: 9, bold: true, color: 'FFFFFF', fill: REPORT.orange, center: true });
     put(ROW.band, pad + 1, end, `Profitability – ${SECTION_TITLES[key].replace(' level', ' Level')}`, { size: 12, bold: true, color: 'FFFFFF', fill: REPORT.navy });
-    for (let c = pad; c <= end; c++) ws.getCell(ROW.band, c).border = { bottom: { style: 'medium', color: { argb: argbOf(REPORT.orange) } } };
+    for (let c = pad; c <= end; c++) ws.getCell(ROW.band, c).border = { bottom: { style: 'medium', color: { argb: argb(REPORT.orange) } } };
 
     // Under the band, the view's name is itself the dropdown: a pale pill with a ▾ after the name
     // (added by the number format, so the cell's value stays the view's label for MATCH).
@@ -1391,7 +1386,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     ws.mergeCells(TABLE_TITLE, t0, TABLE_TITLE, t1);
     tt.value = pick(1, 0, all[cur].tableTitle);
     tt.font = font(11, REPORT.navy, true);
-    tt.border = { left: { style: 'thick', color: { argb: argbOf(REPORT.orange) } } };
+    tt.border = { left: { style: 'thick', color: { argb: argb(REPORT.orange) } } };
     tt.alignment = { vertical: 'middle', indent: 1 };
     const curHead = headOf(all[cur]);
     for (let c = t0; c <= t1; c++) {
@@ -1445,7 +1440,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     // stay empty, get none. LibreOffice applies only the first rule that holds, hence the pairs. A
     // rule's lines replace all four of the cell's own, so each also carries the row's line under it,
     // and in the table's last column (its own conditional format) the right edge.
-    const line = { style: 'thin', color: { argb: argbOf(TABLE.grid) } } as const;
+    const line = { style: 'thin', color: { argb: argb(TABLE.grid) } } as const;
     /** The rules of a run of columns that starts at column `c` (the formulas read relative to it); `edge` rules its right side. */
     const rulesFor = (c: number, edge: boolean): ExcelJS.ConditionalFormattingRule[] => {
       const hasColumn = `LEN(${colLetter(c)}$${HEAD_ROW})>0`;
@@ -1453,15 +1448,15 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         {
           when: `${kindRef}="total"`,
           style: {
-            font: { bold: true, color: { argb: argbOf(REPORT.ink) } },
-            fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: argbOf(REPORT.orangeSoft) } },
-            border: { top: { style: 'thin', color: { argb: argbOf(REPORT.navy) } } },
+            font: { bold: true, color: { argb: argb(REPORT.ink) } },
+            fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: argb(REPORT.orangeSoft) } },
+            border: { top: { style: 'thin', color: { argb: argb(REPORT.navy) } } },
           },
         },
-        { when: `${kindRef}="subtotal"`, style: { font: { bold: true }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: argbOf(REPORT.orangeSoft) } } } },
-        { when: `${kindRef}="note"`, style: { font: { italic: true, color: { argb: argbOf(REPORT.muted) } } } },
-        { when: `LEFT(${colLetter(c)}${first},1)="−"`, style: { font: { color: { argb: argbOf(REPORT.danger) } } } },
-        { when: `${kindRef}="rest"`, style: { font: { color: { argb: argbOf(REPORT.muted) } } } },
+        { when: `${kindRef}="subtotal"`, style: { font: { bold: true }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: argb(REPORT.orangeSoft) } } } },
+        { when: `${kindRef}="note"`, style: { font: { italic: true, color: { argb: argb(REPORT.muted) } } } },
+        { when: `LEFT(${colLetter(c)}${first},1)="−"`, style: { font: { color: { argb: argb(REPORT.danger) } } } },
+        { when: `${kindRef}="rest"`, style: { font: { color: { argb: argb(REPORT.muted) } } } },
       ];
       const keep = { bottom: line, ...(edge ? { right: line } : {}) };
       const rules: ExcelJS.ConditionalFormattingRule[] = [];
@@ -1670,7 +1665,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       const row = le.addRow([label, '', '', '', value]);
       row.eachCell((c, n) => {
         c.font = font(10, REPORT.navy, true);
-        c.border = { top: { style: 'thin', color: { argb: argbOf(REPORT.navy) } } };
+        c.border = { top: { style: 'thin', color: { argb: argb(REPORT.navy) } } };
         if (n === 5) c.numFmt = money;
       });
     }

@@ -104,8 +104,10 @@ describe('GET /api/exports/audit-log', () => {
       new Request('http://x.test/api/exports/audit-log?search=moa&role=intern&category=documents&engagementId=db-1&name=audit-log-project.csv&client=Ember%20Technologies%20Private%20Limited'),
     );
     expect(res.status).toBe(200);
+    const bytes = new Uint8Array(await res.clone().arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     const text = await res.text();
-    expect(text.split('\n')).toHaveLength(2);
+    expect(text.trimEnd().split('\r\n')).toHaveLength(2);
     expect(text).toContain('"MOA ""draft"""');
     expect(auditLogExportRows.mock.calls[0]![1]).toEqual({ engagementId: 'db-1', filters: { search: 'moa', role: 'intern', category: 'documents' } });
     const name = `audit-log-project_Ember-Technologies-Private-Limited_${downloadDateStamp()}.csv`;

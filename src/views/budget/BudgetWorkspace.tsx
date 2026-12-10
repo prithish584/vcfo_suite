@@ -70,7 +70,15 @@ export function BudgetWorkspace({ budgetId, shellBase }: { budgetId: string; she
   const anyEditable = view.access.editableSections.length > 0;
 
   const download = (format: string) => {
-    if (format) window.location.href = `/api/budgets/${view.id}/export?format=${format}`;
+    // A download link, so the workspace stays open (the server sends the file as an attachment).
+    if (!format) return;
+    const link = document.createElement('a');
+    link.href = `/api/budgets/${view.id}/export?format=${format}`;
+    link.download = '';
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
   };
 
   return (

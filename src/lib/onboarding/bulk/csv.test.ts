@@ -105,3 +105,23 @@ describe('onboardingCsvTemplate', () => {
     expect(read.rows[0]!.values.clientEmail).toMatch(/@sbcllp\.in$/);
   });
 });
+
+describe('onboardingCsvTemplate file format', () => {
+  it('starts with a BOM and CRLF lines, and still reads back by header name', () => {
+    const text = onboardingCsvTemplate();
+    expect(text.startsWith('\uFEFF')).toBe(true);
+    expect(text.trimEnd().split('\r\n')).toHaveLength(2);
+    expect(readOnboardingCsv(text).headerMode).toBe('names');
+  });
+});
+
+describe('onboarding CSV guard apostrophe', () => {
+  it('reads an old guarded file back without the apostrophe', () => {
+    const read = readOnboardingCsv("Folder,Company,Registered address\r\nF1,Acme,'- Plot 4\r\n");
+    expect(read.rows[0]?.values.registeredAddress).toBe('- Plot 4');
+  });
+
+  it('writes the template without a guard apostrophe', () => {
+    expect(onboardingCsvTemplate()).not.toContain("'");
+  });
+});

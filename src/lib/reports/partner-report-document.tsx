@@ -1,114 +1,51 @@
-import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
-import type { PartnerReportData } from './partner-report';
-import { PDF_COLORS, PDF_FONTS } from '@/lib/doc-style/spectrum-pdf';
+import { Text, View } from '@react-pdf/renderer';
+import { COLOR, toTableRows, type DocColumn, type KpiData, type Tone } from '@/lib/doc-kit';
+import { DataTable, DocFrame, DocHeader, KpiRow, SectionBand } from '@/lib/doc-kit/pdf';
+import type { PartnerReportData, ReportNumber } from './partner-report';
 
 /**
- * The monthly partner report as a PDF page (G-21). Same sections, same order and the same
- * numbers as the Reports page (`buildPartnerReport`). Plain print styling, like the Ask VCFO
- * briefs in `src/lib/ask/`. Colours are the Spectrum print palette (`@/lib/doc-style/spectrum-pdf`).
+ * The monthly partner report as a PDF (G-21), on the SBC document kit. Same sections, same order
+ * and the same numbers as the Reports page (`buildPartnerReport`).
  */
-const s = StyleSheet.create({
-  page: { padding: 40, fontSize: 10.5, fontFamily: PDF_FONTS.ui, color: PDF_COLORS.ink },
-  header: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 18, borderBottom: `1.5pt solid ${PDF_COLORS.rule}`, paddingBottom: 10 },
-  logo: { width: 96, height: 26, objectFit: 'contain', marginLeft: 'auto' },
-  eyebrow: { color: PDF_COLORS.inkMuted, fontSize: 9.5 },
-  title: { fontSize: 20, fontFamily: PDF_FONTS.uiBold, marginTop: 2 },
-  h: { fontSize: 11.5, fontFamily: PDF_FONTS.uiBold, marginTop: 14, marginBottom: 6 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -3 },
-  tile: { width: '33.33%', paddingHorizontal: 3, marginBottom: 6 },
-  tileBox: { border: `1pt solid ${PDF_COLORS.line}`, borderRadius: 4, padding: 8 },
-  tileKey: { fontSize: 8.5, color: PDF_COLORS.ink2 },
-  tileValue: { fontSize: 16, fontFamily: PDF_FONTS.uiBold, marginTop: 4 },
-  ok: { color: PDF_COLORS.positive },
-  warn: { color: PDF_COLORS.warning },
-  bad: { color: PDF_COLORS.danger },
-  muted: { color: PDF_COLORS.inkMuted },
-  table: { border: `1pt solid ${PDF_COLORS.line}`, borderRadius: 4 },
-  tr: { flexDirection: 'row', borderTop: `1pt solid ${PDF_COLORS.lineSoft}`, paddingVertical: 5, paddingHorizontal: 8 },
-  th: { flexDirection: 'row', paddingVertical: 5, paddingHorizontal: 8, backgroundColor: PDF_COLORS.headFill },
-  thText: { fontFamily: PDF_FONTS.uiBold, fontSize: 9 },
-  cName: { flex: 1 },
-  cNum: { width: 70, textAlign: 'right' },
-  line: { marginBottom: 3 },
-  footer: { position: 'absolute', bottom: 24, left: 40, right: 40, fontSize: 8, color: PDF_COLORS.inkMuted, textAlign: 'center' },
-});
+const TONES: Record<NonNullable<ReportNumber['tone']>, Tone> = { ok: 'positive', warn: 'warning', bad: 'danger' };
+const KPIS_PER_ROW = 3;
 
-export function PartnerReportDocument({
-  data,
-  firmName,
-  logo,
-  preparedOn,
-}: {
-  data: PartnerReportData;
-  firmName: string;
-  logo: string | null;
-  preparedOn: string;
-}) {
+const MANAGER_COLUMNS: DocColumn[] = [
+  { key: 'name', label: 'Manager', width: 2.4 },
+  { key: 'clients', label: 'Clients', kind: 'number' },
+  { key: 'onTime', label: 'On time', align: 'right' },
+  { key: 'overdue', label: 'Overdue', kind: 'number' },
+  { key: 'daysToCoi', label: 'Days to COI', align: 'right' },
+];
+
+const RISK_COLUMNS: DocColumn[] = [
+  { key: 'no', label: '#', width: 0.4, align: 'left' },
+  { key: 'title', label: 'Risk', width: 3 },
+  { key: 'company', label: 'Client', width: 2 },
+];
+
+function toKpi(n: ReportNumber): KpiData {
+  const tone = n.tone ? TONES[n.tone] : undefined;
+  return { label: n.k, value: String(n.v), tone, negative: n.tone === 'bad', icon: '#' };
+}
+
+export function PartnerReportDocument({ data, firmName, preparedOn }: { data: PartnerReportData; firmName: string; preparedOn: string }) {
+  const title = 'Monthly partner report';
+  const meta = { title, client: firmName, period: { label: data.monthLabel, lines: [`Prepared on ${preparedOn}`] } };
+  const managers = data.managers.map((m) => ({ ...m }));
+  const risks = data.risks.map((r, i) => ({ no: String(i + 1), title: r.title, company: r.companyName }));
   return (
-    <Document title={`${firmName} partner report · ${data.monthLabel}`} author={firmName}>
-      <Page size="A4" style={s.page}>
-        <View style={s.header}>
-          <View>
-            <Text style={s.eyebrow}>{firmName} · monthly partner report</Text>
-            <Text style={s.title}>{data.monthLabel}</Text>
-          </View>
-          {logo ? <Image style={s.logo} src={logo} /> : null}
-        </View>
-
-        <Text style={s.h}>The month in numbers</Text>
-        <View style={s.grid}>
-          {data.numbers.map((n) => (
-            <View key={n.k} style={s.tile}>
-              <View style={s.tileBox}>
-                <Text style={s.tileKey}>{n.k}</Text>
-                <Text style={n.tone ? [s.tileValue, s[n.tone]] : s.tileValue}>{String(n.v)}</Text>
-              </View>
-            </View>
-          ))}
-        </View>
-
-        <Text style={s.h}>Clients</Text>
-        <Text>{data.clientLine}</Text>
-
-        <Text style={s.h}>Managers</Text>
-        {data.managers.length === 0 ? (
-          <Text style={s.muted}>No manager yet</Text>
-        ) : (
-          <View style={s.table}>
-            <View style={s.th}>
-              <Text style={[s.thText, s.cName]}>Manager</Text>
-              <Text style={[s.thText, s.cNum]}>Clients</Text>
-              <Text style={[s.thText, s.cNum]}>On time</Text>
-              <Text style={[s.thText, s.cNum]}>Overdue</Text>
-              <Text style={[s.thText, s.cNum]}>Days to COI</Text>
-            </View>
-            {data.managers.map((m, i) => (
-              <View key={`${m.name}-${i}`} style={s.tr} wrap={false}>
-                <Text style={s.cName}>{m.name}</Text>
-                <Text style={s.cNum}>{m.clients}</Text>
-                <Text style={s.cNum}>{m.onTime}</Text>
-                <Text style={m.overdue > 0 ? [s.cNum, s.bad] : s.cNum}>{m.overdue}</Text>
-                <Text style={s.cNum}>{m.daysToCoi}</Text>
-              </View>
-            ))}
-          </View>
-        )}
-
-        <Text style={s.h}>Top risks</Text>
-        {data.risks.length === 0 ? (
-          <Text style={s.muted}>None</Text>
-        ) : (
-          data.risks.map((r, i) => (
-            <Text key={r.id} style={s.line}>
-              {i + 1}. {r.title} · {r.companyName}
-            </Text>
-          ))
-        )}
-
-        <Text style={s.footer} fixed>
-          Prepared by VCFO Suite from the firm&apos;s records on {preparedOn}.
-        </Text>
-      </Page>
-    </Document>
+    <DocFrame title={`${firmName} partner report · ${data.monthLabel}`} header={<DocHeader {...meta} />} runningTitle={`${title} · ${data.monthLabel}`}>
+      <SectionBand title="The month in numbers" />
+      <KpiRow tiles={data.numbers.map(toKpi)} perRow={KPIS_PER_ROW} />
+      <SectionBand title="Clients" />
+      <View style={{ backgroundColor: COLOR.card, border: `0.8pt solid ${COLOR.line}`, borderRadius: 5, padding: 8, marginBottom: 8 }}>
+        <Text style={{ fontSize: 9, color: COLOR.ink }}>{data.clientLine}</Text>
+      </View>
+      <SectionBand title="Managers" />
+      <DataTable columns={MANAGER_COLUMNS} rows={toTableRows(MANAGER_COLUMNS, { rows: managers })} emptyText="No manager yet" />
+      <SectionBand title="Top risks" />
+      <DataTable columns={RISK_COLUMNS} rows={toTableRows(RISK_COLUMNS, { rows: risks })} emptyText="None" />
+    </DocFrame>
   );
 }

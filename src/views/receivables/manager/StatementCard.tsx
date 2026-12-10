@@ -11,7 +11,7 @@ import type { Statement } from '@/lib/receivables/statement';
 
 /**
  * The Statement action at the top of the Reports tab (Phase 10): pick a client (or all) and open
- * the printable statement of account (/receivables/manager/statement) or download it as Excel
+ * the printable statement of account (/receivables/manager/statement) or download it as Excel or PDF
  * (`GET /api/receivables/sheets/:id/statement?format=xlsx`). Both start on the default period,
  * three months back to today; the statement page changes the dates. The client list comes from
  * the statement route itself, so the card needs nothing from the Reports data.
@@ -43,6 +43,11 @@ export function StatementCard({ sheetId }: { sheetId: string }) {
         <Button size="sm" variant="secondary" asChild>
           <a href={`/api/receivables/sheets/${sheetId}/statement?${q({ format: 'xlsx' }).slice(1)}`}>
             <ArrowDownToLine aria-hidden /> Excel
+          </a>
+        </Button>
+        <Button size="sm" variant="secondary" asChild>
+          <a href={`/api/receivables/sheets/${sheetId}/statement?${q({ format: 'pdf' }).slice(1)}`} target="_blank" rel="noopener noreferrer">
+            <ArrowDownToLine aria-hidden /> Download PDF
           </a>
         </Button>
       </div>

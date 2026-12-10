@@ -68,7 +68,7 @@ export async function POST(request: Request) {
     const table: ExportTable = source
       ? await listSourceTable(ctx, title, source)
       : { sheet: title, columns: columns!, rows: keepScopedRows(rows!, clientColumnOf(columns!), allowed) };
-    return tablesWorkbook([table]);
+    return tablesWorkbook([table], { title, client: fileClient });
   };
 
   exportInBackground(ctx, {

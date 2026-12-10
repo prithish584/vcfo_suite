@@ -33,5 +33,6 @@ export function salariesTable(splits: SalarySplit[], lineName: (id: string | nul
 }
 
 export function salariesWorkbook(splits: SalarySplit[], lineName: (id: string | null) => string, month: string): Promise<Uint8Array> {
-  return tablesWorkbook([salariesTable(splits, lineName, month)]);
+  // The salaries sheet is read back by row, so its head stays at row 1 (no title block).
+  return tablesWorkbook([salariesTable(splits, lineName, month)], { titleBlock: false });
 }

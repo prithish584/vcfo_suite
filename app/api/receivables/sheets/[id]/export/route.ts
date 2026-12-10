@@ -1,25 +1,18 @@
-import { NextResponse } from 'next/server';
 import { todayIst } from '@/lib/receivables/dates';
-import { receivablesWorkbook, receivablesWorkbookName } from '@/lib/receivables/xlsx';
+import { badFormat, parseDownloadFormat, receivablesDownload } from '@/lib/receivables/export-response';
 import { getSummarySource } from '@/db/repositories/receivables';
 import { denied, guardReceivables, receivablesError, type RouteContext } from '../../../_respond';
 
-/** GET /api/receivables/sheets/:id/export — the published version as Excel, for the manager's Share. */
-export async function GET(_request: Request, context: RouteContext) {
+/** GET /api/receivables/sheets/:id/export[?format=pdf] — the published version as Excel (default) or PDF, for the manager's Share. */
+export async function GET(request: Request, context: RouteContext) {
   const guard = await guardReceivables();
   if (guard.ok === false) return denied(guard);
   const { id } = await context.params;
+  const format = parseDownloadFormat(new URL(request.url).searchParams.get('format'));
+  if (!format) return badFormat();
   try {
     const src = await getSummarySource(guard.ctx, id);
-    const today = todayIst();
-    const bytes = await receivablesWorkbook(src.version.snapshot, today);
-    return new NextResponse(Buffer.from(bytes), {
-      headers: {
-        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'Content-Disposition': `attachment; filename="${receivablesWorkbookName(src.sheet.clientOrgName, today)}"`,
-        'Cache-Control': 'no-store',
-      },
-    });
+    return await receivablesDownload(format, { rows: src.version.snapshot, today: todayIst(), clientOrgName: src.sheet.clientOrgName });
   } catch (e) {
     return receivablesError(e);
   }

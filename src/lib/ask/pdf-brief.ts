@@ -1,9 +1,8 @@
 import 'server-only';
 
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { createElement } from 'react';
-import { renderToBuffer } from '@react-pdf/renderer';
+import { preparedOnIST } from '@/lib/doc-kit';
+import { renderDocPdf } from '@/lib/doc-kit/pdf';
 import { Brief } from './pdf-brief-document';
 import { standardDownloadName } from '@/lib/files/download-name';
 import type { BriefItem } from './pdf-brief-types';
@@ -17,44 +16,20 @@ export { BRIEF_DISCLAIMER, type BriefItem } from './pdf-brief-types';
  * their parent company.
  */
 
-function loadLogo(): string | null {
-  try {
-    const png = readFileSync(path.join(process.cwd(), 'public', 'sbc-logo-light.png'));
-    return `data:image/png;base64,${png.toString('base64')}`;
-  } catch {
-    return null;
-  }
-}
-
 export async function renderBriefPdf(input: {
   items: BriefItem[];
   companyName: string;
   firmName: string;
   now?: Date;
 }): Promise<Buffer> {
-  const date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(input.now ?? new Date());
-  return renderToBuffer(
-    createElement(Brief, {
-      items: input.items,
-      companyName: input.companyName,
-      firmName: input.firmName,
-      logo: loadLogo(),
-      date,
-    }) as Parameters<typeof renderToBuffer>[0],
-  );
+  const date = preparedOnIST(input.now);
+  return renderDocPdf(createElement(Brief, { items: input.items, companyName: input.companyName, firmName: input.firmName, date }));
 }
 
 /** C4: the monthly status brief as a PDF. */
 export async function renderStatusBriefPdf(input: { brief: StatusBrief; firmName: string; now?: Date }): Promise<Buffer> {
-  const date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(input.now ?? new Date());
-  return renderToBuffer(
-    createElement(StatusBriefDocument, {
-      brief: input.brief,
-      firmName: input.firmName,
-      logo: loadLogo(),
-      date,
-    }) as Parameters<typeof renderToBuffer>[0],
-  );
+  const date = preparedOnIST(input.now);
+  return renderDocPdf(createElement(StatusBriefDocument, { brief: input.brief, date }));
 }
 
 /** GL-08: `<Title or Brief>_<Client>_<DD-MM-YYYY>.pdf`. */

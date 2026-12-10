@@ -192,6 +192,13 @@ export function SharedView({ view, token, home }: { view: SharedViewDto; token: 
                 </a>
               </Button>
             ) : null}
+            {view.link.allowDownload && rows.length ? (
+              <Button size="sm" variant="secondary" asChild>
+                <a href={`${shareExportPath(token)}?format=pdf`} target="_blank" rel="noopener noreferrer">
+                  <Download aria-hidden /> Download PDF
+                </a>
+              </Button>
+            ) : null}
           </div>
         </div>
       </div>
