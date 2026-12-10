@@ -25,7 +25,7 @@ vi.mock('@/db/repositories/user-sessions', () => ({
   systemTouchLastSeen: (...a: unknown[]) => systemTouchLastSeen(...a),
 }));
 
-const { requireAuth, requireOwnAccount, requireAdmin, clearGuardLookups } = await import('./guards');
+const { requireAuth, requireOwnAccount, requireAdmin, requirePasswordChangeAccess, clearGuardLookups } = await import('./guards');
 
 const ME = '11111111-1111-4111-8111-111111111111';
 const SID = '33333333-3333-4333-8333-333333333333';
@@ -87,5 +87,37 @@ describe('currentContext shared lookup', () => {
     systemIsSessionActive.mockRejectedValueOnce(new Error('db down')).mockResolvedValue(true);
     await expect(requireAuth()).rejects.toThrow('db down');
     expect((await requireAuth()).ok).toBe(true);
+  });
+});
+
+describe('currentContext password change (audit I-058)', () => {
+  beforeEach(() => {
+    systemIsSessionActive.mockResolvedValue(true);
+    profileRow = { ...profileRow, mustChangePassword: true };
+  });
+
+  it('answers every guard with 403 password_change_required', async () => {
+    const refused = { ok: false, status: 403, error: 'password_change_required' };
+    expect(await requireAuth()).toEqual(refused);
+    expect(await requireAdmin()).toEqual(refused);
+    expect(await requireOwnAccount()).toEqual(refused);
+  });
+
+  it('lets only the change-password guard through', async () => {
+    const g = await requirePasswordChangeAccess();
+    expect(g.ok).toBe(true);
+    if (g.ok) expect(g.ctx.userId).toBe(ME);
+  });
+
+  it('never refuses a Microsoft sign-in (H1: the person may not know any password)', async () => {
+    sessionUser = { ...sessionUser, authMethod: 'microsoft' };
+    expect((await requireAuth()).ok).toBe(true);
+    expect((await requireAdmin()).ok).toBe(true);
+  });
+
+  it('lets a person without the flag through every guard', async () => {
+    profileRow = { ...profileRow, mustChangePassword: false };
+    expect((await requireAuth()).ok).toBe(true);
+    expect((await requirePasswordChangeAccess()).ok).toBe(true);
   });
 });

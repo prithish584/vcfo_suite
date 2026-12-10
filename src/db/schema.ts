@@ -83,6 +83,12 @@ export const profiles = pgTable('profiles', {
   email: text('email').notNull().unique(),
   // Auth.js Credentials provider: bcrypt hash lives here.
   passwordHash: text('password_hash'),
+  /**
+   * True while the person still signs in with a password someone else gave them (a temporary
+   * password at create, or a new one from an invite resend). Every page then sends them to
+   * /change-password, and the API answers 403 `password_change_required` (audit I-058).
+   */
+  mustChangePassword: boolean('must_change_password').notNull().default(false),
   name: text('name'),
   /** The name that signs this person's receivables emails ("Regards, <name>"); null = `name`. */
   emailSignName: text('email_sign_name'),

@@ -164,6 +164,7 @@ describe('set-password link (C-899)', () => {
     expect((await systemSetInvitePassword(TOKEN, 'a-good-password')).status).toBe('ok');
     const upd = calls.filter((c) => c.op === 'update');
     expect(upd[0]!.set).toHaveProperty('passwordHash');
+    expect(upd[0]!.set).toMatchObject({ mustChangePassword: false });
     expect(upd[1]!.set).toMatchObject({ setPasswordTokenHash: null, setPasswordExpiresAt: null });
   });
 

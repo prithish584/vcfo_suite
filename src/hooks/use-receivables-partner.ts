@@ -8,10 +8,11 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PartnerHomeDto, PartnerInvoiceDetailDto } from '@/lib/receivables/partner-wire';
+import { NEW_PASSWORD_PROBLEM_TEXT } from '@/lib/password/policy';
 
 const ERROR_TEXT: Record<string, string> = {
   invalid_credentials: 'Your current password is not right.',
-  password_too_short: 'Use at least 8 characters.',
+  ...NEW_PASSWORD_PROBLEM_TEXT,
   promised_on: 'Pick a date from today to a year ahead.',
   text: 'Write a note of up to 2000 characters.',
   forbidden: 'Your login is not linked to a receivables sheet. Ask SBC.',

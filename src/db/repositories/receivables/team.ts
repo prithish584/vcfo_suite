@@ -200,6 +200,7 @@ export async function systemSetTeamPassword(token: string, password: string): Pr
     .returning({ userId: receivableSheetEditors.userId });
   if (!used.length) return { status: 'invalid' };
   const hash = await bcrypt.hash(password, 10);
-  await db.update(profiles).set({ passwordHash: hash, updatedAt: new Date() }).where(eq(profiles.id, r.e.userId));
+  // The person chose this password from their own link, so no change is forced (audit I-058).
+  await db.update(profiles).set({ passwordHash: hash, mustChangePassword: false, updatedAt: new Date() }).where(eq(profiles.id, r.e.userId));
   return { status: 'ok', email: r.email };
 }

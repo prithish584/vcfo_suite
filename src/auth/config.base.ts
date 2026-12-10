@@ -36,6 +36,7 @@ export const authConfigBase = {
         token.internId = (user as { internId?: string }).internId;
         token.clientId = (user as { clientId?: string }).clientId;
         if ((user as { demo?: boolean }).demo === true) token.demo = true;
+        token.mustChangePassword = (user as { mustChangePassword?: boolean }).mustChangePassword === true;
       }
       return token;
     },
@@ -54,6 +55,9 @@ export const authConfigBase = {
           | string
           | undefined;
         (session.user as { demo?: boolean }).demo = token.demo === true ? true : undefined;
+        // Audit I-058: the proxy reads this to send the person to /change-password.
+        (session.user as { mustChangePassword?: boolean }).mustChangePassword =
+          token.mustChangePassword === true ? true : undefined;
       }
       return session;
     },

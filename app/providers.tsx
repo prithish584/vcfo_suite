@@ -11,6 +11,7 @@ import { HotToaster } from "@/components/ui/hot-toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppProvider } from "@/context/AppContext";
 import { NotifiedHighlight } from "@/components/notifications/NotifiedHighlight";
+import { PasswordChangeGate } from "@/components/auth/PasswordChangeGate";
 
 const ComposeOutgoingEmailHost = dynamic(
   () =>
@@ -55,6 +56,8 @@ export function Providers({ children }: { children: ReactNode }) {
       disableTransitionOnChange
     >
     <SessionProvider refetchInterval={0} refetchOnWindowFocus={false}>
+    {/* Audit I-058: a session that must change the password goes to /change-password. */}
+    <PasswordChangeGate />
     <QueryClientProvider client={queryClient}>
       <LazyMotion features={domMax} strict>
         <TooltipProvider>

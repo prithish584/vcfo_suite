@@ -6,6 +6,7 @@ import { profiles } from '@/db/schema';
 import { isFirmWideAdmin, isValidDbRole } from '@/lib/auth';
 import { systemIsSessionActive, systemTouchLastSeen } from '@/db/repositories/user-sessions';
 import { demoEnabled, isDemoScope } from '@/db/demo-scope';
+import { PASSWORD_CHANGE_REQUIRED, effectiveMustChangePassword } from '@/lib/password/policy';
 
 /**
  * Role guards for API routes and server actions.
@@ -31,6 +32,11 @@ import { demoEnabled, isDemoScope } from '@/db/demo-scope';
  * before devices were tracked, keeps working until it expires. Each request
  * also writes `last_seen_at` on the profile and the device, at most every five
  * minutes. None of this runs in the edge proxy, which never touches the database.
+ *
+ * Password change (audit I-058): while `profiles.must_change_password` is true, every guard
+ * answers 403 `password_change_required`. Only `requirePasswordChangeAccess` (the
+ * change-password route) lets the person through. Auth.js routes and sign-out use no guard.
+ * A session from a Microsoft sign-in is never refused for this (H1).
  */
 
 export type AppRole = 'super_admin' | 'admin' | 'manager' | 'intern' | 'client' | 'developer' | 'partner';
@@ -73,7 +79,19 @@ export type GuardResult = Ok | Err;
  */
 const LOOKUP_TTL_MS = 3_000;
 type PersonLookup = {
-  row: { id: string; email: string; name: string | null; role: string; internId: string | null; clientId: string | null; status: string; isDemo: boolean | null } | undefined;
+  row:
+    | {
+        id: string;
+        email: string;
+        name: string | null;
+        role: string;
+        internId: string | null;
+        clientId: string | null;
+        status: string;
+        isDemo: boolean | null;
+        mustChangePassword: boolean | null;
+      }
+    | undefined;
   sessionActive: boolean;
 };
 const lookups = new Map<string, { at: number; value: Promise<PersonLookup> }>();
@@ -97,6 +115,7 @@ function lookupPerson(userId: string, sid: string | undefined, demo: boolean): P
         clientId: profiles.clientId,
         status: profiles.status,
         isDemo: profiles.isDemo,
+        mustChangePassword: profiles.mustChangePassword,
       })
       .from(profiles)
       .where(eq(profiles.id, userId))
@@ -120,7 +139,24 @@ export function clearGuardLookups(): void {
  * account), because the repositories were written for the five firm and client roles and some
  * treat an unknown role as firm-wide.
  */
-async function currentContext(opts: { allowDeveloper?: boolean; allowPartner?: boolean } = {}): Promise<AuthContext | null> {
+type ContextOptions = { allowDeveloper?: boolean; allowPartner?: boolean; allowPasswordChange?: boolean };
+
+/** The 403 every guard sends while the person must still change the password (audit I-058). */
+const PASSWORD_CHANGE_REFUSAL: Err = { ok: false, status: 403, error: PASSWORD_CHANGE_REQUIRED };
+const NOT_AUTHENTICATED: Err = { ok: false, status: 401, error: 'Not authenticated' };
+
+/**
+ * The signed-in person as a guard result: 401 when there is none, 403 `password_change_required`
+ * when they must still change the password (unless `allowPasswordChange`), otherwise the context.
+ */
+async function signedIn(opts: ContextOptions = {}): Promise<GuardResult> {
+  const found = await currentContext(opts);
+  if (!found) return NOT_AUTHENTICATED;
+  if (found.mustChangePassword && !opts.allowPasswordChange) return PASSWORD_CHANGE_REFUSAL;
+  return { ok: true, ctx: found.ctx };
+}
+
+async function currentContext(opts: ContextOptions = {}): Promise<{ ctx: AuthContext; mustChangePassword: boolean } | null> {
   const session = await auth();
   const u = session?.user as
     | {
@@ -132,6 +168,8 @@ async function currentContext(opts: { allowDeveloper?: boolean; allowPartner?: b
         clientId?: string;
         sid?: string;
         demo?: boolean;
+        /** 'microsoft' after a Microsoft sign-in; set only inside the signed session token. */
+        authMethod?: string;
       }
     | undefined;
   if (!u?.id) return null;
@@ -161,7 +199,7 @@ async function currentContext(opts: { allowDeveloper?: boolean; allowPartner?: b
   // Throttled inside and never throws, so it does not hold up the request.
   void systemTouchLastSeen(row.id, sid);
 
-  return {
+  const ctx: AuthContext = {
     userId: row.id,
     email: row.email ?? u.email ?? '',
     name: row.name?.trim() || u.name || row.email.split('@')[0] || 'User',
@@ -171,19 +209,25 @@ async function currentContext(opts: { allowDeveloper?: boolean; allowPartner?: b
     sessionId: sid,
     ...(row.isDemo ? { demo: true } : {}),
   };
+  // Never for a demo login (one shared password) or a Microsoft sign-in (H1: no password used).
+  const mustChangePassword = effectiveMustChangePassword({
+    flag: row.mustChangePassword,
+    isDemo: row.isDemo,
+    authMethod: u.authMethod,
+  });
+  return { ctx, mustChangePassword };
 }
 
 /** Any authenticated user. */
 export async function requireAuth(): Promise<GuardResult> {
-  const ctx = await currentContext();
-  if (!ctx) return { ok: false, status: 401, error: 'Not authenticated' };
-  return { ok: true, ctx };
+  return signedIn();
 }
 
 /** Require a specific role. */
 export async function requireRole(role: AppRole): Promise<GuardResult> {
-  const ctx = await currentContext();
-  if (!ctx) return { ok: false, status: 401, error: 'Not authenticated' };
+  const g = await signedIn();
+  if (g.ok === false) return g;
+  const { ctx } = g;
   if (ctx.role !== role && !(role === 'admin' && ctx.role === 'super_admin')) {
     return { ok: false, status: 403, error: `Requires ${role} role` };
   }
@@ -192,8 +236,9 @@ export async function requireRole(role: AppRole): Promise<GuardResult> {
 
 /** Firm Admin or Super Admin. */
 export async function requireAdmin(): Promise<GuardResult> {
-  const ctx = await currentContext();
-  if (!ctx) return { ok: false, status: 401, error: 'Not authenticated' };
+  const g = await signedIn();
+  if (g.ok === false) return g;
+  const { ctx } = g;
   if (!isFirmWideAdmin(ctx.role)) {
     return { ok: false, status: 403, error: 'Requires admin role' };
   }
@@ -217,8 +262,9 @@ export async function requireSuperAdmin(): Promise<GuardResult> {
 
 /** One of several roles. Super Admin satisfies `admin` the same way `requireRole('admin')` does. */
 export async function requireAnyRole(...roles: AppRole[]): Promise<GuardResult> {
-  const ctx = await currentContext();
-  if (!ctx) return { ok: false, status: 401, error: 'Not authenticated' };
+  const g = await signedIn();
+  if (g.ok === false) return g;
+  const { ctx } = g;
   if (roles.includes(ctx.role)) return { ok: true, ctx };
   if (ctx.role === 'super_admin' && roles.includes('admin')) return { ok: true, ctx };
   return { ok: false, status: 403, error: `Requires one of: ${roles.join(', ')}` };
@@ -230,9 +276,15 @@ export async function requireAnyRole(...roles: AppRole[]): Promise<GuardResult> 
  * and never reach a tenant-scoped repository.
  */
 export async function requireOwnAccount(): Promise<GuardResult> {
-  const ctx = await currentContext({ allowDeveloper: true, allowPartner: true });
-  if (!ctx) return { ok: false, status: 401, error: 'Not authenticated' };
-  return { ok: true, ctx };
+  return signedIn({ allowDeveloper: true, allowPartner: true });
+}
+
+/**
+ * The change-password route only (audit I-058): any signed-in person, including one who must
+ * still change the password. Every other guard refuses that person with 403.
+ */
+export async function requirePasswordChangeAccess(): Promise<GuardResult> {
+  return signedIn({ allowDeveloper: true, allowPartner: true, allowPasswordChange: true });
 }
 
 /**
@@ -241,21 +293,24 @@ export async function requireOwnAccount(): Promise<GuardResult> {
  * where `systemOpenShareLink` applies the link's visibility rule to this viewer.
  */
 export async function optionalViewer(): Promise<AuthContext | null> {
-  return currentContext({ allowDeveloper: true, allowPartner: true });
+  const g = await signedIn({ allowDeveloper: true, allowPartner: true });
+  return g.ok ? g.ctx : null;
 }
 
 /** The receivables client partner pages (/receivables): a signed-in `partner` only. */
 export async function requirePartner(): Promise<GuardResult> {
-  const ctx = await currentContext({ allowPartner: true });
-  if (!ctx) return { ok: false, status: 401, error: 'Not authenticated' };
+  const g = await signedIn({ allowPartner: true });
+  if (g.ok === false) return g;
+  const { ctx } = g;
   if (ctx.role !== 'partner') return { ok: false, status: 403, error: 'Requires a client partner login' };
   return { ok: true, ctx };
 }
 
 /** Developer console: a developer or the super admin. */
 export async function requireDeveloper(): Promise<GuardResult> {
-  const ctx = await currentContext({ allowDeveloper: true });
-  if (!ctx) return { ok: false, status: 401, error: 'Not authenticated' };
+  const g = await signedIn({ allowDeveloper: true });
+  if (g.ok === false) return g;
+  const { ctx } = g;
   if (ctx.role !== 'developer' && ctx.role !== 'super_admin') {
     return { ok: false, status: 403, error: 'Requires developer role' };
   }

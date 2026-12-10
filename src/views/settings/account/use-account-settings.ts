@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getSession, useSession } from 'next-auth/react';
+import { MIN_NEW_PASSWORD_LENGTH } from '@/lib/password/policy';
 import { normalizeToE164 } from '@/lib/notify/phone';
 import { useApp } from '@/context/AppContext';
 import { ROLE_UI_LABEL, initialsFromName, type Role } from '@/lib/auth';
@@ -190,8 +191,8 @@ export function useAccountSettings() {
 
   async function onPasswordSubmit(e: FormEvent) {
     e.preventDefault();
-    if (newPassword.length < 8) {
-      toastError('Password too short', 'Use at least 8 characters.');
+    if (newPassword.length < MIN_NEW_PASSWORD_LENGTH) {
+      toastError('Password too short', `Use at least ${MIN_NEW_PASSWORD_LENGTH} characters.`);
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -211,7 +212,7 @@ export function useAccountSettings() {
         if (code === 'invalid_credentials') {
           throw new Error('Current password is incorrect.');
         }
-        throw new Error(errorMessage(body.error, 'Could not update password.'));
+        throw new Error(typeof body.message === 'string' ? body.message : errorMessage(body.error, 'Could not update password.'));
       }
       toastSuccess('Password updated');
       setCurrentPassword('');

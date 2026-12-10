@@ -1,6 +1,7 @@
 /** Types, constants and small helpers shared by the People page and its parts. */
 
 
+/** The shared temporary password; the person must change it at first sign-in (audit I-058). */
 export const TEMP_PASSWORD = 'SBC@2026';
 
 export type PersonRole = 'super_admin' | 'admin' | 'manager' | 'intern' | 'client' | 'developer';

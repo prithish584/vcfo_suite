@@ -12,9 +12,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { api } from '../common';
+import { MIN_NEW_PASSWORD_LENGTH, NEW_PASSWORD_PROBLEM_TEXT, type NewPasswordProblem } from '@/lib/password/policy';
 
 const CHECKS: Array<{ label: string; test: (v: string) => boolean }> = [
-  { label: '8+ characters', test: (v) => v.length >= 8 },
+  { label: `${MIN_NEW_PASSWORD_LENGTH}+ characters`, test: (v) => v.length >= MIN_NEW_PASSWORD_LENGTH },
   { label: 'Number', test: (v) => /\d/.test(v) },
   { label: 'Symbol', test: (v) => /[^A-Za-z0-9]/.test(v) },
   { label: 'Upper and lower case', test: (v) => /[a-z]/.test(v) && /[A-Z]/.test(v) },
@@ -29,7 +30,7 @@ export function PasswordForm({ onCancel, onSaved }: { onCancel: () => void; onSa
   const [busy, setBusy] = useState(false);
   const passed = CHECKS.filter((c) => c.test(next)).length;
   const match = conf.length > 0 && conf === next;
-  const ok = cur.length > 0 && next.length >= 8 && passed >= 3 && match;
+  const ok = cur.length > 0 && next.length >= MIN_NEW_PASSWORD_LENGTH && passed >= 3 && match;
   const bar = passed >= 4 ? 'bg-positive' : passed === 3 ? 'bg-positive-mid' : passed === 2 ? 'bg-warning-mid' : 'bg-danger-mid';
 
   const save = async () => {
@@ -40,7 +41,9 @@ export function PasswordForm({ onCancel, onSaved }: { onCancel: () => void; onSa
       const r = await api<{ changedAt: string }>('/api/client/account/password', { method: 'POST', json: { currentPassword: cur, newPassword: next } });
       onSaved(r.changedAt);
     } catch (e) {
-      setErr(e instanceof Error && e.message === 'invalid_credentials' ? 'Your current password is not right' : 'Could not change the password');
+      const code = e instanceof Error ? e.message : '';
+      const problem = NEW_PASSWORD_PROBLEM_TEXT[code as NewPasswordProblem];
+      setErr(code === 'invalid_credentials' ? 'Your current password is not right' : problem ?? 'Could not change the password');
       setBusy(false);
     }
   };

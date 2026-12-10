@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import { useChangePassword, usePartnerHome, useSetNotifyOnPublish } from '@/hooks/use-receivables-partner';
 import { PartnerHeader } from './PartnerHeader';
+import { MIN_NEW_PASSWORD_LENGTH } from '@/lib/password/policy';
 
 /**
  * The signed-in client partner's account page (/receivables/account, Phase 8 of
@@ -18,7 +19,8 @@ import { PartnerHeader } from './PartnerHeader';
  * update" switch, change password and Log out. Name and email are managed by SBC.
  */
 
-const MIN_PASSWORD = 8;
+/** The own-password rule of every role (audit I-058, `src/lib/password/policy.ts`). */
+const MIN_PASSWORD = MIN_NEW_PASSWORD_LENGTH;
 
 function errorText(e: unknown) {
   return e instanceof Error ? e.message : 'Something went wrong. Try again.';

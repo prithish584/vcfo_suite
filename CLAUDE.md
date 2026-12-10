@@ -227,7 +227,8 @@ design-rules, loop-engineer).
   lack cross-tenant tests.
 - Checked 10 Dec 2026: the main database has no demo or `@vcfo.local` accounts, and `vcfo_demo` uses no seed
   password. But 13 of 14 password accounts on production (staff and clients) still use the shared temporary
-  password from `src/views/admin/firm-people/types.ts`. They must change it; nothing forces that yet.
+  password from `src/views/admin/firm-people/types.ts`. Branch `feat/force-password-change` (migration 0082)
+  forces a change at the next sign-in; see `docs/context/STATE.md`, "Forced password change". Not deployed.
 - `docs/STATUS.md` holds the prioritised list of deeper refactors not yet done.
 
 <!-- BEGIN:nextjs-agent-rules -->

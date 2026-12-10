@@ -110,7 +110,8 @@ export async function createDeveloperProfile(
   const passwordHash = await bcrypt.hash(input.password, 10);
   const [row] = await db
     .insert(profiles)
-    .values({ email, passwordHash, name, role: 'developer', status: 'active' })
+    // Audit I-058: the admin chose this password; the developer sets their own at first sign-in.
+    .values({ email, passwordHash, mustChangePassword: true, name, role: 'developer', status: 'active' })
     .returning({ id: profiles.id, email: profiles.email, name: profiles.name });
 
   await recordAuditEvent(ctx, {

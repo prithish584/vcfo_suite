@@ -251,6 +251,28 @@ Last updated: 2026-11-09 (GST registration (`reg-4`) rebuilt as the GST portal's
   the client portal registrations, filing proofs (staff and client), board-meeting papers, and a Download
   button on every compliance calendar day row. No migration.
 
+## Forced password change, audit I-058 (10 Dec 2026, branch `feat/force-password-change`, not deployed)
+
+- Migration `0082_force_password_change` adds `profiles.must_change_password`. It sets the flag only on
+  real accounts whose password is still the shared temporary password (checked in SQL with
+  pgcrypto `crypt()`). People who chose their own password are not asked. Demo logins are left out. Apply it on RDS in both
+  databases before the build that holds it is deployed.
+- After deploy, every person still on the shared temporary password must choose a new one at the
+  next sign-in (13 accounts on 10 Dec 2026). The temporary password still signs them in.
+- New accounts that get a temporary password have the flag: People page (lead, manager, admin,
+  developer), new client and project, project invites and the primary contact's invite resend.
+  A password chosen from a set-password link clears it. There is no admin reset flow today.
+- The proxy (`proxy.ts`, `src/lib/proxy-routes.ts`) now runs on every page. It sends a flagged person
+  to `/change-password`. `PasswordChangeGate` in `app/providers.tsx` does the same for a cookie made
+  before the flag. Every API guard in `src/auth/guards.ts` answers 403 `password_change_required`.
+  Only `POST /api/account/password` (`requirePasswordChangeAccess`) and the Auth.js routes stay open.
+- New password rules for every role: 10 characters or more and not the current password
+  (`src/lib/password/policy.ts`, safe for the browser). The server also refuses the shared temporary
+  password (`src/lib/password/temp-password.ts`, server only, so the change page does not ship it).
+  The admin screens keep their own copy to prefill forms; a test checks that the copies match.
+- A Microsoft sign-in is never forced. The token carries `authMethod: 'microsoft'`, and the guards
+  and the session re-read skip the flag for it. A 403 `password_change_required` shows no error toast.
+
 ## MIS month close and late entries (7 Dec 2026, uncommitted on `main`, not deployed)
 
 Owner's rule: month M may change until 11:59 pm IST on the 5th of M+1. Rules in `src/lib/mis/close.ts`;

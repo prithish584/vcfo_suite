@@ -25,6 +25,8 @@ import { mayCreateProject, type CreateProjectOrigin } from '@/lib/projects/creat
 import { generateTotpSecret, otpauthUri } from '@/lib/totp/totp';
 import { encryptTotpSecret, reencryptTotpSecret } from '@/lib/totp/secret-box';
 import { checkTotpCode } from '@/lib/totp/check';
+import { effectiveMustChangePassword, type NewPasswordProblem } from '@/lib/password/policy';
+import { newPasswordProblem } from '@/lib/password/temp-password';
 
 /**
  * PROFILES REPOSITORY — intern provisioning + roster listing.
@@ -140,6 +142,8 @@ export async function createInternProfile(
     .values({
       email,
       passwordHash,
+      // Audit I-058: a password someone else chose; the person sets their own at first sign-in.
+      mustChangePassword: true,
       name,
       role: 'intern',
       phone,
@@ -221,6 +225,7 @@ export async function createClientProfile(
     .values({
       email,
       passwordHash,
+      mustChangePassword: true,
       name,
       role: 'client',
       status: 'active',
@@ -244,13 +249,18 @@ export async function createClientProfile(
   };
 }
 
-/** Authenticated user updates their own password hash. */
+/**
+ * Authenticated user updates their own password hash. The new password must pass
+ * `newPasswordProblem` (audit I-058). Success clears `must_change_password`.
+ */
 export async function updateOwnPassword(
   ctx: AuthContext,
   currentPassword: string,
   newPassword: string,
-): Promise<'ok' | 'invalid_credentials' | 'account_not_found'> {
+): Promise<'ok' | 'invalid_credentials' | 'account_not_found' | NewPasswordProblem> {
   assertNotDemo(ctx, 'updateOwnPassword');
+  const problem = newPasswordProblem(currentPassword, newPassword);
+  if (problem) return problem;
   const [row] = await db
     .select({ passwordHash: profiles.passwordHash })
     .from(profiles)
@@ -265,7 +275,7 @@ export async function updateOwnPassword(
   const passwordHash = await bcrypt.hash(newPassword, 10);
   await db
     .update(profiles)
-    .set({ passwordHash, updatedAt: new Date() })
+    .set({ passwordHash, mustChangePassword: false, updatedAt: new Date() })
     .where(eq(profiles.id, ctx.userId));
 
   return 'ok';
@@ -375,6 +385,7 @@ export async function createAdminProfile(
     .values({
       email,
       passwordHash,
+      mustChangePassword: true,
       name,
       role: 'admin',
       status: 'active',
@@ -403,6 +414,7 @@ export async function createManagerProfile(
     .values({
       email,
       passwordHash,
+      mustChangePassword: true,
       name,
       role: 'manager',
       status: 'active',
@@ -1079,6 +1091,8 @@ export type SignInCandidate = {
   totpSecretEnc: string | null;
   /** A demo login (`profiles.is_demo`); only ever found in the demo database. */
   isDemo: boolean;
+  /** Audit I-058: the person still uses a password someone else gave them. Never true for a demo login. */
+  mustChangePassword: boolean;
 };
 
 /**
@@ -1107,6 +1121,7 @@ export async function systemCheckSignInPassword(emailInput: string, password: st
       totpSecretEnc: profiles.totpSecretEnc,
       totpEnabledAt: profiles.totpEnabledAt,
       isDemo: profiles.isDemo,
+      mustChangePassword: profiles.mustChangePassword,
     })
     .from(profiles)
     .where(eq(profiles.email, email))
@@ -1130,6 +1145,7 @@ export async function systemCheckSignInPassword(emailInput: string, password: st
     twoStepOn: Boolean(row.totpEnabledAt && row.totpSecretEnc),
     totpSecretEnc: row.totpSecretEnc,
     isDemo: Boolean(row.isDemo),
+    mustChangePassword: effectiveMustChangePassword({ flag: row.mustChangePassword, isDemo: row.isDemo }),
   };
 }
 

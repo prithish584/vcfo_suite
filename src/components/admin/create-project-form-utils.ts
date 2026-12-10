@@ -157,6 +157,7 @@ export type CreateProjectAction =
   | { type: 'toggle_show_password' }
   | { type: 'reset'; internIds: string[]; managerIds?: string[] };
 
+/** Must match SHARED_TEMP_PASSWORD in src/lib/password/temp-password.ts (server only). */
 export const DEFAULT_CLIENT_TEMP_PASSWORD = 'SBC@2026';
 
 export function createProjectReducer(state: CreateProjectState, action: CreateProjectAction): CreateProjectState {

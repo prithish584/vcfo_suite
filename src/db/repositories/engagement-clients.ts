@@ -248,6 +248,8 @@ export async function inviteEngagementClient(
       .values({
         email,
         passwordHash,
+        // Audit I-058: a temporary password; the client sets their own at first sign-in.
+        mustChangePassword: true,
         name,
         role: 'client',
         status: 'active',
@@ -492,6 +494,8 @@ export async function substituteEngagementClient(
       .values({
         email,
         passwordHash,
+        // Audit I-058: a temporary password; the client sets their own at first sign-in.
+        mustChangePassword: true,
         name,
         role: 'client',
         status: 'active',

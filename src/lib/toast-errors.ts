@@ -1,6 +1,7 @@
 import toast from 'react-hot-toast';
 import { getToastVariantStyle } from '@/lib/toast-style';
 import { infoToastIcon, warningToastIcon } from '@/components/ui/hot-toast';
+import { PASSWORD_CHANGE_REQUIRED } from '@/lib/password/policy';
 import {
   emailDispatchNotice,
   emailDispatchToastId,
@@ -206,6 +207,8 @@ function toastMessage(title: string, description?: string): string {
 }
 
 export function toastError(title: string, description?: string, options?: { id?: string }) {
+  // Audit I-058: this code only means the page is about to move to /change-password.
+  if (description === PASSWORD_CHANGE_REQUIRED) return;
   toast.error(toastMessage(title, description), {
     duration: ERROR_DURATION_MS,
     ...(options?.id ? { id: options.id } : {}),

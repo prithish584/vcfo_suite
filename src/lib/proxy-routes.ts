@@ -1,6 +1,7 @@
 import { isValidDbRole, type Role } from '@/lib/auth';
 import { postLoginPath, roleHomePath } from '@/lib/auth-routes';
 import { isReceivablesStaffRole } from '@/lib/receivables/roles';
+import { CHANGE_PASSWORD_PATH } from '@/lib/password/policy';
 
 /**
  * The request-path decisions of `proxy.ts`, kept free of Next.js and Auth.js so they can be unit
@@ -14,6 +15,8 @@ import { isReceivablesStaffRole } from '@/lib/receivables/roles';
  *   - Staff who open a partner page go to /receivables/manager (editors) or their role home.
  *   - On /app the URL segment must match the role; the super admin may enter every segment.
  *   - An old /app/intern/... link goes to the same page under /app/lead/... for everyone.
+ *   - A person who must change the password (audit I-058) goes to /change-password from every
+ *     page. A signed-out visitor of /change-password goes to /login.
  *   - A shared view, /receivables/s/<token> (Phase 10), is let through for everyone, signed out
  *     or not, because the page itself decides who may see it. A signed-in person who lands on the
  *     partner login with `?next=` set to a shared view goes straight to it.
@@ -72,11 +75,30 @@ function loginRedirect(loginPath: string, next: string): string {
 }
 
 /**
+ * Audit I-058: a person who must still change the password goes to the change-password page from
+ * every other page. `next` keeps the page they asked for, except the home and sign-in pages.
+ */
+function passwordChangeRedirect(path: string, search: string): string | null {
+  if (path === CHANGE_PASSWORD_PATH) return null;
+  // A sign-in page passes on its own `next`; the page checks it again before it is used.
+  const next =
+    path === '/login' || path === '/receivables/login' ? new URLSearchParams(search).get('next') : path === '/' ? null : `${path}${search}`;
+  return next ? `${CHANGE_PASSWORD_PATH}?${new URLSearchParams({ next }).toString()}` : CHANGE_PASSWORD_PATH;
+}
+
+/**
  * Where the proxy should redirect this request, or null to let it through. `search` is the raw
  * query string including its leading `?` (empty when there is none). `role` is the session role,
  * or null when signed out.
  */
-export function proxyRedirect(path: string, search: string, role: string | null | undefined): string | null {
+export function proxyRedirect(
+  path: string,
+  search: string,
+  role: string | null | undefined,
+  opts: { mustChangePassword?: boolean } = {},
+): string | null {
+  if (role && opts.mustChangePassword) return passwordChangeRedirect(path, search);
+  if (!role && path === CHANGE_PASSWORD_PATH) return loginRedirect('/login', path);
   if (isReceivablesSharePath(path)) return null;
   // The project lead's pages moved from /app/intern to /app/lead (owner, 10 Nov 2026). Old
   // bookmarks, emails and notification links keep working: they go to the same page there.

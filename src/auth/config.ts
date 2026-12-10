@@ -20,6 +20,7 @@ import { systemRecordSignIn } from '@/db/repositories/client-audit';
 import { cityFromHeaders, deviceLabel } from '@/lib/sign-in-device';
 import { isDemoEmail } from '@/lib/demo-logins';
 import { demoEnabled, runInMain, runInScope } from '@/db/demo-scope';
+import { MICROSOFT_AUTH_METHOD, effectiveMustChangePassword } from '@/lib/password/policy';
 
 /**
  * Two-step sign-in outcomes (G-25). Each reaches the browser as `code` on the
@@ -152,6 +153,8 @@ async function authorizeIn(
     avatarVersion: row.updatedAt.getTime(),
     sid: sid ?? undefined,
     ...(demo ? { demo: true } : {}),
+    // Audit I-058: the proxy sends this person to /change-password until they choose a password.
+    ...(row.mustChangePassword ? { mustChangePassword: true } : {}),
   };
 }
 
@@ -243,6 +246,9 @@ const authConfig = {
           hasAvatar: Boolean(p.avatarObjectKey),
           avatarVersion: p.updatedAt.getTime(),
           ...(sid ? { sid } : {}),
+          // H1 (audit I-058): a Microsoft sign-in is never forced to change a password.
+          authMethod: MICROSOFT_AUTH_METHOD,
+          mustChangePassword: false,
         };
         });
       }
@@ -255,6 +261,7 @@ const authConfig = {
           avatarVersion?: number;
           sid?: string;
           demo?: boolean;
+          mustChangePassword?: boolean;
         };
         token.role = u.role;
         token.internId = u.internId;
@@ -264,6 +271,9 @@ const authConfig = {
         if (u.sid) token.sid = u.sid;
         if (u.demo === true) token.demo = true;
         else delete token.demo;
+        token.mustChangePassword = u.mustChangePassword === true;
+        // A password sign-in; a Microsoft one returns its own token above.
+        delete token.authMethod;
         return token;
       }
 
@@ -289,6 +299,7 @@ const authConfig = {
                 avatarObjectKey: profiles.avatarObjectKey,
                 updatedAt: profiles.updatedAt,
                 isDemo: profiles.isDemo,
+                mustChangePassword: profiles.mustChangePassword,
               })
               .from(profiles)
               .where(eq(profiles.id, sub))
@@ -317,6 +328,12 @@ const authConfig = {
         token.email = row.email;
         token.hasAvatar = Boolean(row.avatarObjectKey);
         token.avatarVersion = row.updatedAt.getTime();
+        // Audit I-058: read again here, so the cookie clears once /api/auth/session runs after a change.
+        token.mustChangePassword = effectiveMustChangePassword({
+          flag: row.mustChangePassword,
+          isDemo: row.isDemo,
+          authMethod: typeof token.authMethod === 'string' ? token.authMethod : null,
+        });
       }
       return token;
     },
@@ -343,6 +360,11 @@ const authConfig = {
         (session.user as { sid?: string }).sid = typeof token.sid === 'string' ? token.sid : undefined;
         // PLAN H2: a demo login; `currentContext` checks it against the demo scope.
         (session.user as { demo?: boolean }).demo = token.demo === true ? true : undefined;
+        // Audit I-058: the proxy and the page gate read this; the guards read authMethod (H1).
+        (session.user as { mustChangePassword?: boolean }).mustChangePassword =
+          token.mustChangePassword === true ? true : undefined;
+        (session.user as { authMethod?: string }).authMethod =
+          typeof token.authMethod === 'string' ? token.authMethod : undefined;
       }
       return session;
     },

@@ -132,3 +132,46 @@ describe('lead pages moved from /app/intern to /app/lead (owner, 10 Nov 2026)', 
     expect(proxyRedirect('/app/lead/today', '', 'manager')).toBe('/app/manager/dashboard');
   });
 });
+
+describe('proxyRedirect, password change required (audit I-058)', () => {
+  const must = { mustChangePassword: true };
+
+  it('sends every page to the change-password page and keeps where the person was going', () => {
+    expect(proxyRedirect('/app/admin/dashboard', '', 'admin', must)).toBe(
+      '/change-password?next=%2Fapp%2Fadmin%2Fdashboard',
+    );
+    expect(proxyRedirect('/app/client/overview', '?tab=docs', 'client', must)).toBe(
+      '/change-password?next=%2Fapp%2Fclient%2Foverview%3Ftab%3Ddocs',
+    );
+    expect(proxyRedirect('/receivables', '', 'partner', must)).toBe('/change-password?next=%2Freceivables');
+    expect(proxyRedirect('/ask/answer/x', '', 'manager', must)).toBe('/change-password?next=%2Fask%2Fanswer%2Fx');
+  });
+
+  it('sends the sign-in page and the home page there without a next', () => {
+    expect(proxyRedirect('/', '', 'intern', must)).toBe('/change-password');
+    expect(proxyRedirect('/login', '', 'super_admin', must)).toBe('/change-password');
+  });
+
+  it('keeps the next of the sign-in page', () => {
+    expect(proxyRedirect('/login', '?next=%2Freceivables%2Fmanager', 'admin', must)).toBe(
+      '/change-password?next=%2Freceivables%2Fmanager',
+    );
+    expect(proxyRedirect('/receivables/login', '?next=%2Freceivables', 'partner', must)).toBe(
+      '/change-password?next=%2Freceivables',
+    );
+  });
+
+  it('lets the person open the change-password page itself', () => {
+    expect(proxyRedirect('/change-password', '?next=%2Fapp', 'admin', must)).toBeNull();
+  });
+
+  it('changes nothing for a person who does not need to change the password', () => {
+    expect(proxyRedirect('/app/admin/dashboard', '', 'admin', { mustChangePassword: false })).toBeNull();
+    expect(proxyRedirect('/app/admin/dashboard', '', 'admin')).toBeNull();
+    expect(proxyRedirect('/change-password', '', 'admin')).toBeNull();
+  });
+
+  it('sends a signed-out visitor of the change-password page to sign in', () => {
+    expect(proxyRedirect('/change-password', '', null)).toBe('/login?next=%2Fchange-password');
+  });
+});

@@ -1,11 +1,12 @@
 import { Check, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { MIN_NEW_PASSWORD_LENGTH } from '@/lib/password/policy';
 
 /* The strength bar under a new password (prototype profile-settings PasswordForm). It only
-   shows how strong the password is; the server's rule (8 or more characters) decides. */
+   shows how strong the password is; the server's rule (`src/lib/password/policy.ts`) decides. */
 
 const PASSWORD_CHECKS: Array<{ label: string; test: (v: string) => boolean }> = [
-  { label: '8+ characters', test: (v) => v.length >= 8 },
+  { label: `${MIN_NEW_PASSWORD_LENGTH}+ characters`, test: (v) => v.length >= MIN_NEW_PASSWORD_LENGTH },
   { label: 'Number', test: (v) => /\d/.test(v) },
   { label: 'Symbol', test: (v) => /[^A-Za-z0-9]/.test(v) },
   { label: 'Upper and lower case', test: (v) => /[a-z]/.test(v) && /[A-Z]/.test(v) },

@@ -293,7 +293,8 @@ export async function resendClientInvite(
   if (!p || p.h !== inv.tempPasswordHash) throw new ClientTeamError('This invite is no longer pending.', 409);
   const hash = await bcrypt.hash(tempPassword.trim(), 10);
   const now = new Date();
-  await db.update(profiles).set({ passwordHash: hash, updatedAt: now }).where(eq(profiles.id, inv.profileId));
+  // Audit I-058: a new temporary password from the primary contact; the invitee changes it at sign-in.
+  await db.update(profiles).set({ passwordHash: hash, mustChangePassword: true, updatedAt: now }).where(eq(profiles.id, inv.profileId));
   const [up] = await db
     .update(clientInvites)
     .set({ tempPasswordHash: hash, lastSentAt: now, sendCount: inv.sendCount + 1, ...tokenColumns(setPasswordToken, now) })
@@ -428,7 +429,11 @@ export async function systemSetInvitePassword(token: string, password: string, n
   const r = await pendingInviteForToken(token, now);
   if (!r || !r.inv.profileId) return { status: 'invalid' };
   const hash = await bcrypt.hash(password, 10);
-  await db.update(profiles).set({ passwordHash: hash, updatedAt: now }).where(and(eq(profiles.id, r.inv.profileId), eq(profiles.role, 'client')));
+  // The invitee chose this password from their own link, so no change is forced (audit I-058).
+  await db
+    .update(profiles)
+    .set({ passwordHash: hash, mustChangePassword: false, updatedAt: now })
+    .where(and(eq(profiles.id, r.inv.profileId), eq(profiles.role, 'client')));
   await db
     .update(clientInvites)
     .set({ acceptedAt: now, setPasswordTokenHash: null, setPasswordExpiresAt: null })

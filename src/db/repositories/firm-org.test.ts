@@ -124,6 +124,6 @@ describe('createDeveloperProfile', () => {
       fullName: 'Dev',
     });
     expect(out).toEqual({ userId: 'd1', name: 'Dev', email: 'dev@sbcllp.in' });
-    expect(writes()[0]!.values).toMatchObject({ email: 'dev@sbcllp.in', role: 'developer', status: 'active' });
+    expect(writes()[0]!.values).toMatchObject({ email: 'dev@sbcllp.in', role: 'developer', status: 'active', mustChangePassword: true });
   });
 });

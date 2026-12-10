@@ -250,7 +250,8 @@ export async function systemSetPartnerPassword(token: string, password: string, 
   const hash = await bcrypt.hash(password, 10);
   await db
     .update(profiles)
-    .set({ passwordHash: hash, updatedAt: now })
+    // The partner chose this password from their own link, so no change is forced (audit I-058).
+    .set({ passwordHash: hash, mustChangePassword: false, updatedAt: now })
     .where(and(eq(profiles.id, r.partner.profileId), eq(profiles.role, 'partner')));
   // The same login may be a partner on other sheets; it is accepted there too.
   await db

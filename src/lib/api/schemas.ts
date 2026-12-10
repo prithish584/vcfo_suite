@@ -21,6 +21,7 @@ export const emailSchema = z
   .max(160);
 
 /** Initial client portal password (edge function enforces the same rules). */
+/** The shared temporary password; the client must change it at first sign-in (audit I-058). */
 export const DEFAULT_CLIENT_TEMP_PASSWORD = 'SBC@2026';
 export const clientPasswordSchema = z
   .string()

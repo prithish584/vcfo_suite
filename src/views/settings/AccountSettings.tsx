@@ -27,6 +27,7 @@ import { PasswordStrength } from './account/PasswordStrength';
 import { useAccountSettings } from './account/use-account-settings';
 import { sectionFromLocation } from './account/sections';
 import { cn } from '@/lib/utils';
+import { MIN_NEW_PASSWORD_LENGTH } from '@/lib/password/policy';
 
 type Props = {
   path: string;
@@ -434,7 +435,7 @@ export default function AccountSettings({ path }: Props) {
             <Button
               type="submit"
               disabled={
-                submittingPassword || !currentPassword || newPassword.length < 8 || !confirmPassword || passwordsDiffer
+                submittingPassword || !currentPassword || newPassword.length < MIN_NEW_PASSWORD_LENGTH || !confirmPassword || passwordsDiffer
               }
             >
               {submittingPassword ? (

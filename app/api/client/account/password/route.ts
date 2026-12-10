@@ -5,6 +5,7 @@ import { noDemo } from '@/lib/demo-logins';
 import { updateOwnPassword } from '@/db/repositories/profiles';
 import { getOwnPasswordChangedAt, stampOwnPasswordChanged } from '@/db/repositories/notification-prefs';
 import { parseJsonBody } from '@/lib/api/parse-body';
+import { MAX_PASSWORD_LENGTH, ownPasswordFailure } from '@/lib/password/policy';
 
 /** GET /api/client/account/password — { changedAt } for the "changed 2 Sep" caption. */
 export async function GET() {
@@ -14,8 +15,8 @@ export async function GET() {
 }
 
 const bodySchema = z.object({
-  currentPassword: z.string().min(1).max(128),
-  newPassword: z.string().min(8, 'password_too_short').max(128),
+  currentPassword: z.string().min(1).max(MAX_PASSWORD_LENGTH),
+  newPassword: z.string().min(1).max(MAX_PASSWORD_LENGTH),
 });
 
 /** POST /api/client/account/password — same as /api/account/password, plus the change date. */
@@ -25,8 +26,11 @@ export async function POST(request: Request) {
   const body = await parseJsonBody(request, bodySchema);
   if (body.ok === false) return NextResponse.json({ ok: false, error: body.error }, { status: body.status });
   const result = await updateOwnPassword(guard.ctx, body.data.currentPassword, body.data.newPassword);
-  if (result === 'account_not_found') return NextResponse.json({ ok: false, error: result }, { status: 404 });
-  if (result === 'invalid_credentials') return NextResponse.json({ ok: false, error: result }, { status: 401 });
+  // The repository applies the new-password rules (audit I-058) and answers with a code.
+  if (result !== 'ok') {
+    const failure = ownPasswordFailure(result);
+    return NextResponse.json({ ok: false, error: failure.error, message: failure.message }, { status: failure.status });
+  }
   const changedAt = await stampOwnPasswordChanged(guard.ctx);
   return NextResponse.json({ ok: true, changedAt });
 }
