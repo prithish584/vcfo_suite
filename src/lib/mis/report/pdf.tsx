@@ -1,9 +1,7 @@
 import 'server-only';
 
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { Fragment, type ComponentType, type ReactNode } from 'react';
-import { Circle, Document, Font, G, Image, Line, Link, Page, Path, Polygon, Rect, StyleSheet, Svg, Text, View, renderToBuffer } from '@react-pdf/renderer';
+import { Circle, Document, G, Image, Line, Link, Page, Path, Polygon, Rect, StyleSheet, Svg, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { niceTicks, profitLine } from '@/components/charts/chart-math';
 import { exact, hours, monthLabel, monthLong, pct } from '../format';
 import { lateEntriesNote, lateEntriesTitle, reportStatusLabel } from '../close';
@@ -11,6 +9,8 @@ import { sbcLook, type MisLateEntries, type MisSnapshot } from '../model';
 import { padToTotals, sectionModel, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
 import { orgPnl, type ChartItem } from '../sections';
 import { DEFAULT_VIEWS, SECTION_KEYS, VIEW_OPTIONS, visibleViewOptions, type MisCharts, type MisSectionKey, type MisViews } from '../views';
+import { PREPARED_WITH } from '@/lib/doc-kit';
+import { logoSrc, registerFonts } from '@/lib/doc-kit/pdf';
 import { hexOf, REPORT, SBC_SERIES, seriesColour } from './brand';
 import { reportFileName } from './workbook';
 
@@ -51,29 +51,8 @@ export type PdfOptions = {
 /* Fonts, page and colours                                                                     */
 /* ------------------------------------------------------------------------------------------ */
 
-const FONT_DIR = path.join(process.cwd(), 'public', 'fonts');
-let fontsReady = false;
-function registerFonts() {
-  if (fontsReady) return;
-  Font.register({
-    family: 'Roboto',
-    fonts: [
-      { src: path.join(FONT_DIR, 'Roboto-Regular.ttf'), fontWeight: 400 },
-      { src: path.join(FONT_DIR, 'Roboto-Medium.ttf'), fontWeight: 500 },
-      { src: path.join(FONT_DIR, 'Roboto-Bold.ttf'), fontWeight: 700 },
-    ],
-  });
-  // Keep words whole: react-pdf would otherwise hyphenate amounts and names across lines.
-  Font.registerHyphenationCallback((word) => [word]);
-  fontsReady = true;
-}
-
-/** The logos as PNG data URIs (react-pdf draws PNG and JPEG, not the app's WebP), read once. */
-const logos: { sbc?: string; vcfo?: string } = {};
 function logo(which: 'sbc' | 'vcfo'): string {
-  logos[which] ??=
-    `data:image/png;base64,${readFileSync(path.join(process.cwd(), 'public', ...(which === 'sbc' ? ['sbc-logo-light.png'] : ['client-portal', 'vcfo-logo-on-white.png']))).toString('base64')}`;
-  return logos[which]!;
+  return logoSrc(which) ?? '';
 }
 
 const PAGE_W = 841.89;
@@ -953,7 +932,7 @@ function Notes({ snap }: { snap: MisSnapshot }) {
 function Footer({ last }: { last: boolean }) {
   return (
     <View style={s.footer} fixed>
-      <Text>{last ? 'Prepared with VCFO Suite by SBC from the published version. Every amount is exact; the Excel report carries the same figures, every row and every view.' : ''}</Text>
+      <Text>{last ? `${PREPARED_WITH} from the published version. Every amount is exact; the Excel report carries the same figures, every row and every view.` : ''}</Text>
       <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
     </View>
   );

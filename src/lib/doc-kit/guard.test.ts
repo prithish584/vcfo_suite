@@ -51,8 +51,6 @@ export const NOT_YET_MIGRATED = [
   'src/lib/budget/pdf.tsx',
   'src/lib/budget/xlsx.ts',
   'src/lib/exports/table-xlsx.ts',
-  'src/lib/mis/report/pdf.tsx',
-  'src/lib/mis/report/workbook.ts',
   'src/lib/receivables/statement-xlsx.ts',
   'src/lib/receivables/xlsx.ts',
   'src/lib/reports/partner-report-document.tsx',
