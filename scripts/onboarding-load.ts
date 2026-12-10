@@ -29,7 +29,7 @@
  *     "incorporationDate": "YYYY-MM-DD", "cin": "…", "pan": "…",
  *     "registrations": [{ "kind": "gst", "number": "…", "date": "YYYY-MM-DD" }, …],
  *     "exclude": [{ "obligationId": "labour-esi-return", "note": "…" }],
- *     "dueDateFallback": { "from": "2026-04", "to": "2026-05" }
+ *     "dueDateFallback": { "from": "2026-04", "to": "2026-05", "includeWithProof": true }
  *   }
  *
  * Options:
@@ -86,7 +86,7 @@ interface LoaderInput {
   pan?: string | null;
   registrations?: HeldRegistration[];
   exclude?: { obligationId: string; note?: string | null }[];
-  dueDateFallback?: { from: string; to: string } | null;
+  dueDateFallback?: { from: string; to: string; includeWithProof?: boolean } | null;
 }
 
 const argv = process.argv.slice(2);

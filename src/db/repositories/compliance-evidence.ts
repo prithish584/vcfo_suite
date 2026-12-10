@@ -223,6 +223,8 @@ export const EVIDENCE_STALE_MS = 10 * 60_000;
 
 /** The note owner answer 6 writes on a filing marked filed on its due date without proof. */
 export const ASSUMED_FILED_NOTE = 'Assumed filed on the due date at onboarding; no proof found. Correct this if the real date differs.';
+export const PROOF_NO_DATE_NOTE =
+  'Proof attached at onboarding, but no filed date could be read from it. Assumed filed on the due date; correct this if the real date differs.';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -1363,6 +1365,11 @@ export interface MarkRestInput {
   to: string;
   /** True to list what would be marked without changing anything. */
   dryRun?: boolean;
+  /**
+   * True to also mark open filings that have a proof attached but no filed date, because the proof
+   * did not show one. They get their own note. Without it, only filings with no proof are marked.
+   */
+  includeWithProof?: boolean;
 }
 
 export interface MarkRestItem {
@@ -1371,6 +1378,8 @@ export interface MarkRestItem {
   name: string;
   periodLabel: string | null;
   dueDate: string;
+  /** True when a proof is attached but no filed date was found in it. */
+  withProof: boolean;
 }
 
 export interface MarkRestResult {
@@ -1407,7 +1416,7 @@ export async function markRestFiledOnDueDate(ctx: AuthContext, engagementId: str
   const inRange = open.filter((r) => {
     const monthly = obligationById(r.obligationId)?.frequency === 'monthly' && r.periodStart;
     const month = String(monthly ? r.periodStart : r.dueDate).slice(0, 7);
-    return month >= input.from && month <= input.to && !r.evidenceUrl?.trim();
+    return month >= input.from && month <= input.to;
   });
   const ids = inRange.map((r) => r.id);
   const withProof = ids.length
@@ -1420,7 +1429,8 @@ export async function markRestFiledOnDueDate(ctx: AuthContext, engagementId: str
         ).map((r) => r.instanceId),
       )
     : new Set<string>();
-  const candidates = inRange.filter((r) => !withProof.has(r.id));
+  const hasProof = (r: (typeof inRange)[number]) => withProof.has(r.id) || Boolean(r.evidenceUrl?.trim());
+  const candidates = inRange.filter((r) => input.includeWithProof || !hasProof(r));
   const due = candidates.filter((r) => String(r.dueDate).slice(0, 10) <= today);
   const items: MarkRestItem[] = due.map((r) => ({
     instanceId: r.id,
@@ -1428,12 +1438,13 @@ export async function markRestFiledOnDueDate(ctx: AuthContext, engagementId: str
     name: obligationById(r.obligationId)?.particular ?? r.obligationId,
     periodLabel: r.periodLabel ?? null,
     dueDate: String(r.dueDate).slice(0, 10),
+    withProof: hasProof(r),
   }));
   const result: MarkRestResult = { items, marked: 0, notDueYet: candidates.length - due.length };
   if (input.dryRun) return result;
   for (const item of items) {
     try {
-      await markFilingFiled(ctx, item.instanceId, { filedOn: item.dueDate, note: ASSUMED_FILED_NOTE });
+      await markFilingFiled(ctx, item.instanceId, { filedOn: item.dueDate, note: item.withProof ? PROOF_NO_DATE_NOTE : ASSUMED_FILED_NOTE });
       result.marked += 1;
     } catch (error) {
       // A filing filed meanwhile is left as it is.
@@ -1443,8 +1454,10 @@ export async function markRestFiledOnDueDate(ctx: AuthContext, engagementId: str
   await recordAuditEvent(ctx, {
     engagementId: eng.id,
     action: 'onboarding.evidence.mark_rest',
-    summary: `Marked ${result.marked} filing${result.marked === 1 ? '' : 's'} filed on their due dates (${input.from} to ${input.to}); no proof was found for them`,
-    metadata: { from: input.from, to: input.to, marked: result.marked },
+    summary: `Marked ${result.marked} filing${result.marked === 1 ? '' : 's'} filed on their due dates (${input.from} to ${input.to}); ${
+      input.includeWithProof ? 'no filed date was found for them' : 'no proof was found for them'
+    }`,
+    metadata: { from: input.from, to: input.to, marked: result.marked, includeWithProof: Boolean(input.includeWithProof) },
   });
   return result;
 }

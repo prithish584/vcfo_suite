@@ -218,7 +218,17 @@ try {
 
 /* ---- 3. The tunnel ---- */
 
+// A tunnel left over from an earlier run still holds the port; a new one could not bind it, and the
+// work would run through the old tunnel while this script reported a failure.
+if (await waitForPort(localPort, 1500)) {
+  console.error(`Port ${localPort} is already in use, probably by a tunnel left from an earlier run.`);
+  console.error('Stop it (for example: pkill -f session-manager-plugin) or pass --port <another port>, then run this again.');
+  process.exit(1);
+}
+
 console.log(`Opening the port forward ${localPort} → ${host}:${port} through ${nat}…`);
+/** The script this run starts once the tunnel is up; stopped if the tunnel dies under it. */
+let child = null;
 const tunnel = spawn(
   'aws',
   [
@@ -237,7 +247,8 @@ const tunnel = spawn(
       localPortNumber: [String(localPort)],
     }),
   ],
-  { stdio: ['ignore', 'pipe', 'inherit'] },
+  // Its own process group, so closing it also stops the session-manager-plugin it starts.
+  { stdio: ['ignore', 'pipe', 'inherit'], detached: true },
 );
 tunnel.stdout.on('data', () => {});
 
@@ -245,7 +256,11 @@ let closed = false;
 const closeTunnel = () => {
   if (closed) return;
   closed = true;
-  tunnel.kill('SIGTERM');
+  try {
+    process.kill(-tunnel.pid, 'SIGTERM');
+  } catch {
+    tunnel.kill('SIGTERM');
+  }
 };
 process.on('SIGINT', () => {
   closeTunnel();
@@ -257,6 +272,7 @@ tunnel.on('exit', (code) => {
   if (!closed) {
     console.error(`The port forward exited early (code ${code}).`);
     console.error('Check that the Session Manager plugin is installed and your credentials work.');
+    child?.kill('SIGTERM');
     process.exit(1);
   }
 });
@@ -269,7 +285,7 @@ console.log('Tunnel is up.\n');
 
 /* ---- 4. The seed (or the client reset) ---- */
 
-const seed = spawn(
+const seed = (child = spawn(
   process.execPath,
   [
     ...(migrate ? ['node_modules/drizzle-kit/bin.cjs', 'migrate'] : ['--conditions=react-server', '--import', 'tsx']),
@@ -314,7 +330,7 @@ const seed = spawn(
       ...(onboardLoad ? { CLIENT_MESSAGES: 'off' } : {}),
     },
   },
-);
+));
 
 seed.on('exit', (code) => {
   closeTunnel();

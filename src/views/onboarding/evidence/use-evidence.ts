@@ -88,7 +88,7 @@ export function useEvidence(engagementId: string, runId: string | null) {
   });
 
   const markRest = useMutation({
-    mutationFn: (body: { from: string; to: string; dryRun?: boolean }) =>
+    mutationFn: (body: { from: string; to: string; dryRun?: boolean; includeWithProof?: boolean }) =>
       apiFetch<MarkRestResult>(`${base(engagementId)}/mark-rest`, {
         method: 'POST',
         body: JSON.stringify(body),

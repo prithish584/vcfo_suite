@@ -22,6 +22,7 @@ const SHOWN = 12;
 /**
  * Owner answer 6, for a manager or admin: the open filings of a month range that have no tracker
  * date and no proof are marked filed on their due date, with a note that says no proof was found.
+ * With the box ticked, filings whose proof showed no filed date are marked too, with their own note.
  * The person lists them first; a filing not due yet stays open, and a filed one is never touched.
  */
 export function MarkRestFiled({ engagementId, trackFrom }: { engagementId: string; trackFrom: string }) {
@@ -30,17 +31,18 @@ export function MarkRestFiled({ engagementId, trackFrom }: { engagementId: strin
   const [to, setTo] = useState(addMonths(first, 1));
   const [list, setList] = useState<MarkRestResult | null>(null);
   const [asking, setAsking] = useState(false);
+  const [withProof, setWithProof] = useState(false);
   const { markRest } = useEvidence(engagementId, null);
 
   const valid = /^\d{4}-\d{2}$/.test(from) && /^\d{4}-\d{2}$/.test(to) && from <= to;
   const look = () =>
     markRest.mutate(
-      { from, to, dryRun: true },
+      { from, to, dryRun: true, includeWithProof: withProof },
       { onSuccess: (data) => setList(data), onError: (err) => toastError('Could not list the filings', errorMessage(err)) },
     );
   const mark = () =>
     markRest.mutate(
-      { from, to },
+      { from, to, includeWithProof: withProof },
       {
         onSuccess: (data) => {
           setAsking(false);
@@ -58,6 +60,18 @@ export function MarkRestFiled({ engagementId, trackFrom }: { engagementId: strin
         For open filings with no tracker date and no proof. Monthly filings count by their month; other filings by the month they are due. Each gets the note
         &ldquo;Assumed filed on the due date at onboarding; no proof found.&rdquo;
       </p>
+      <label htmlFor="evidence-mark-rest-with-proof" className="flex items-center gap-1.5 text-[12.5px] text-ink-muted">
+        <input
+          id="evidence-mark-rest-with-proof"
+          type="checkbox"
+          checked={withProof}
+          onChange={(e) => {
+            setWithProof(e.target.checked);
+            setList(null);
+          }}
+        />
+        Also filings with a proof that shows no filed date (they get their own note)
+      </label>
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor="evidence-mark-rest-from" className="flex items-center gap-1.5 text-[12.5px] text-ink-muted">
           From
@@ -93,7 +107,7 @@ export function MarkRestFiled({ engagementId, trackFrom }: { engagementId: strin
       {list ? (
         <div className="space-y-2">
           <p className="text-[12.5px] text-ink">
-            {list.items.length} open filing{list.items.length === 1 ? '' : 's'} with no proof
+            {list.items.length} open filing{list.items.length === 1 ? '' : 's'} with no filed date
             {list.notDueYet ? `; ${list.notDueYet} more are not due yet and stay open` : ''}.
           </p>
           {list.items.length ? (
@@ -102,6 +116,7 @@ export function MarkRestFiled({ engagementId, trackFrom }: { engagementId: strin
                 <li key={item.instanceId}>
                   {item.name}
                   {item.periodLabel ? ` · ${item.periodLabel}` : ''} · due {showDay(item.dueDate)}
+                  {item.withProof ? ' · proof attached' : ''}
                 </li>
               ))}
               {list.items.length > SHOWN ? <li>and {list.items.length - SHOWN} more</li> : null}
