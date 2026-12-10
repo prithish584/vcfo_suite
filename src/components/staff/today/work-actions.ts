@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback } from 'react';
+import { CSV_MIME, toCsv as kitToCsv } from '@/lib/doc-kit';
 import { standardNameFromFile } from '@/lib/files/download-name';
 import { remindWithEmail } from '@/hooks/use-remind-client';
 import { useQueryClient } from '@tanstack/react-query';
@@ -31,21 +32,16 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 /* --------------------------------------------------------------------- CSV */
 
-/** One CSV cell: quoted when it holds a comma, a quote or a line break. */
-export function csvCell(value: string | number | null | undefined): string {
-  const s = value === null || value === undefined ? '' : String(value);
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
+/** The picked rows as CSV text: the document kit's CSV (BOM, CRLF, safe quoting). */
 export function toCsv(header: string[], rows: Array<Array<string | number | null | undefined>>): string {
-  return [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
+  return kitToCsv(header, rows);
 }
 
 /** Saves the picked rows as a CSV file in the browser. Nothing is sent anywhere. */
 export function exportRowsCsv(rawName: string, header: string[], rows: Array<Array<string | number | null | undefined>>): void {
   // GL-08: `<List>_<DD-MM-YYYY>.csv` (or with the client, when the caller passes a standard name).
   const filename = standardNameFromFile(rawName);
-  const url = URL.createObjectURL(new Blob([toCsv(header, rows)], { type: 'text/csv;charset=utf-8' }));
+  const url = URL.createObjectURL(new Blob([toCsv(header, rows)], { type: CSV_MIME }));
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;

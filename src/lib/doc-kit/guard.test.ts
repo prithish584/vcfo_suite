@@ -45,8 +45,6 @@ export const READER_ALLOWLIST = [
  * the file onto the kit (this test fails if an entry is stale, so the list can only shrink).
  */
 export const NOT_YET_MIGRATED = [
-  'src/lib/exports/table-xlsx.ts',
-  'src/lib/statutory-calendar/template.ts',
 ] as const;
 
 const ROOT = process.cwd();

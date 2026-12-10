@@ -1,10 +1,9 @@
 import { format } from 'date-fns';
 import type { AuditEventRow } from '@/lib/audit/audit-log';
 import { formatActorDisplay, formatAuditActionLabel } from '@/lib/audit/audit-log';
+import { toCsv } from '@/lib/doc-kit';
 import { mapDbRoleToAppRole, ROLE_UI_LABEL } from '@/lib/auth';
 import { AUDIT_CATEGORY_LABELS, auditAreaOf, auditResultWord } from '@/views/admin/audit-log/audit-filters';
-
-const quote = (value: string) => `"${value.replaceAll('"', '""')}"`;
 
 /** The export columns, shared by the CSV and the Excel export (GL-06). */
 export const AUDIT_EXPORT_HEAD = ['Date', 'Time', 'Event', 'Summary', 'Area', 'Who', 'Role', 'Email', 'Result', 'Project'];
@@ -33,8 +32,7 @@ export function auditEventCells(ev: AuditEventRow, engagementsByDbId: Map<string
  * filters keep, not only the pages loaded, newest first.
  */
 export function auditRowsCsv(rows: ReadonlyArray<ReadonlyArray<string | number | null>>): string {
-  const lines = rows.map((cells) => cells.map((v) => quote(String(v ?? ''))).join(','));
-  return [AUDIT_EXPORT_HEAD.join(','), ...lines].join('\n');
+  return toCsv(AUDIT_EXPORT_HEAD, rows);
 }
 
 /** The CSV download of the audit log (`/api/exports/audit-log`) for the filters on screen. */

@@ -370,12 +370,14 @@ describe('Agent results', () => {
   });
 
   it('exports one CSV row per filing with the estimate marked', () => {
-    const csv = agentResultsCsv(r).split('\n');
+    const text = agentResultsCsv(r);
+    expect(text.startsWith('\uFEFF')).toBe(true);
+    const csv = text.trimEnd().split('\r\n');
     expect(csv[0]).toContain('Manual minutes (estimate)');
     expect(csv).toHaveLength(4);
     // Oldest filing first: 10 Nov (SPICe+ Part A), 20 Nov (GSTR-3B by API), 26 Nov (Part B).
-    expect(csv[2]).toContain('"API"');
-    expect(csv[3]).toContain('"Browser"');
+    expect(csv[2]).toContain(',API,');
+    expect(csv[3]).toContain(',Browser,');
   });
 
   it('handles months and the Others bar', () => {
