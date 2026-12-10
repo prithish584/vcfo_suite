@@ -250,7 +250,7 @@ export function AskAnswerCard({
       )}
 
       {canVote && (
-        <div className="flex items-center gap-1 border-t border-line-soft pt-2">
+        <div data-copy-skip className="flex items-center gap-1 border-t border-line-soft pt-2">
           <span className="ml-auto text-[12px] text-ink-muted">{vote ? 'Thanks' : 'Helpful?'}</span>
           <button
             type="button"
