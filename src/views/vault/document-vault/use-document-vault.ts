@@ -1,5 +1,6 @@
 'use client';
 
+import { downloadFile } from '@/lib/open-file';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
@@ -277,7 +278,7 @@ export function useDocumentVault({ lockedEngagementId }: { lockedEngagementId?: 
       toastError("This file can't be downloaded here", 'Open it from the preview.');
       return;
     }
-    window.location.assign(fileUrl(ref, 'download'));
+    void downloadFile(fileUrl(ref, 'download'));
   }
 
   const { fileMenu, folderMenu } = createVaultMenus({

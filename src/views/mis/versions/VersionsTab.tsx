@@ -35,7 +35,7 @@ export function VersionsTab({ bookId, month }: { bookId: string; month: string }
             <Button size="sm" variant="secondary" onClick={() => setView(v.id)}>
               View
             </Button>
-            <a className="text-[12.5px] font-medium text-brand-text underline-offset-2 hover:underline" href={`/api/mis/books/${bookId}/export?kind=report&version=${v.id}`}>
+            <a download className="text-[12.5px] font-medium text-brand-text underline-offset-2 hover:underline" href={`/api/mis/books/${bookId}/export?kind=report&version=${v.id}`}>
               Excel report
             </a>
             {list[i + 1] ? (

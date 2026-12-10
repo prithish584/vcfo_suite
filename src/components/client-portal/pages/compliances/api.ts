@@ -5,6 +5,7 @@
  * /api/client/compliances routes (repository: client-compliances.ts).
  */
 import { sep } from '@/lib/date-format';
+import { downloadFile } from '@/lib/open-file';
 import { useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { todayIso, type PortalFiling } from '@/lib/client-portal/compliances';
@@ -162,15 +163,9 @@ export function useReminder() {
   return { set, clear };
 }
 
-/** Trigger a file download from a same-origin route. */
+/** Save a file from a same-origin route without leaving the page (a failure is a toast). */
 export function useDownload() {
   return useCallback((href: string) => {
-    const a = document.createElement('a');
-    a.href = href;
-    a.rel = 'noopener';
-    a.download = '';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    void downloadFile(href);
   }, []);
 }

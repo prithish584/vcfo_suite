@@ -70,7 +70,7 @@ export function ShareDialog({ data, onClose, onEmail }: { data: ManagerSheetDto;
               </a>
             </Button>
             <Button variant="secondary" className={tile} asChild>
-              <a href={`/api/receivables/sheets/${data.sheet.id}/export`}>
+              <a download href={`/api/receivables/sheets/${data.sheet.id}/export`}>
                 <Download aria-hidden /> Excel
               </a>
             </Button>

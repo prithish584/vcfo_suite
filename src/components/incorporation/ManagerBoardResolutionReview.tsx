@@ -118,7 +118,7 @@ export function ManagerBoardResolutionReview({
       <FitToWidth>
         <BoardResolutionDocPreview engagementId={engagement.id} downloadUrl={downloadUrl} />
       </FitToWidth>
-      <a
+      <a download
         href={downloadUrl}
         className="inline-flex items-center gap-1.5 text-[13px] font-medium text-brand hover:underline"
       >

@@ -1,5 +1,6 @@
 'use client';
 
+import { downloadFile } from '@/lib/open-file';
 import { useState, type ReactNode } from 'react';
 import { ChevronDown, Download, FileDown, Upload } from 'lucide-react';
 import {
@@ -110,8 +111,8 @@ export function StatutoryCalendarImport({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-[250px]">
-          {/* The route answers as an attachment, so going to it downloads the file and the page stays. */}
-          <DropdownMenuItem onSelect={() => window.location.assign(TEMPLATE_URL)} className="flex items-start gap-2.5">
+          {/* Saved without leaving the page; a failure is a toast. */}
+          <DropdownMenuItem onSelect={() => void downloadFile(TEMPLATE_URL)} className="flex items-start gap-2.5">
             <Download className="mt-0.5 h-4 w-4 flex-none" aria-hidden />
             <span>
               Download template
@@ -120,7 +121,7 @@ export function StatutoryCalendarImport({
           </DropdownMenuItem>
           {sourceYear ? (
             <DropdownMenuItem
-              onSelect={() => window.location.assign(`${TEMPLATE_URL}?fy=${encodeURIComponent(sourceYear)}`)}
+              onSelect={() => void downloadFile(`${TEMPLATE_URL}?fy=${encodeURIComponent(sourceYear)}`)}
               className="flex items-start gap-2.5"
             >
               <FileDown className="mt-0.5 h-4 w-4 flex-none" aria-hidden />

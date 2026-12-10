@@ -1,6 +1,7 @@
 'use client';
 
-import { Download, Lock } from 'lucide-react';
+import { DocumentsBlock } from '@/components/documents/DocumentsBlock';
+import { meetingPaperItems } from '@/components/documents/record-documents';
 import { shortDate } from '@/lib/board-meetings/dates';
 import { useMeeting, useMeetings, type MeetingListRow } from '@/hooks/use-board-meetings';
 import { GoLink, SCard } from '../compliances/spectrum';
@@ -33,18 +34,9 @@ function MeetingFiles({ row }: { row: MeetingListRow }) {
       <GoLink href={meetingHref(row.id)} className="text-[14px] font-medium text-ink hover:underline">
         {row.meetingNo} · {shortDate(row.meetingDate)}
       </GoLink>
-      <ul className="m-0 mt-1.5 flex list-none flex-col gap-1 p-0">
-        {docs.map((d) => (
-          <li key={d.id}>
-            <a href={`/api/board-meetings/documents/${d.id}/file?which=signed`} className="inline-flex items-center gap-2 text-[13.5px] text-brand-text hover:underline">
-              <Lock className="h-3.5 w-3.5 text-positive" aria-hidden />
-              {d.kind === 'mom' ? 'Minutes of meeting (signed)' : `Resolution: ${d.title}`}
-              <Download className="h-3.5 w-3.5" aria-hidden />
-            </a>
-          </li>
-        ))}
-        {q.isPending ? <li className="text-[13px] text-ink-muted">Loading…</li> : null}
-      </ul>
+      <div className="-mx-4 mt-1.5 md:-mx-5">
+        <DocumentsBlock variant="plain" title={`${row.meetingNo} documents`} items={docs.flatMap((d) => meetingPaperItems(d, false))} loading={q.isPending} empty="No signed documents yet" />
+      </div>
     </div>
   );
 }

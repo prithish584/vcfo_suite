@@ -1,5 +1,6 @@
 'use client';
 
+import { downloadFile } from '@/lib/open-file';
 import { useId, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { format, formatDistanceToNow } from 'date-fns';
@@ -448,7 +449,7 @@ export function AuditTable({
             onExport={() =>
               // The server builds the CSV from every event the filters keep, not only the pages
               // loaded here, and logs it (the same source as the Excel export).
-              window.location.assign(auditCsvHref({ engagementId, filters, name: exportName, client: engagementId ? title : null }))
+              void downloadFile(auditCsvHref({ engagementId, filters, name: exportName, client: engagementId ? title : null }))
             }
           />
           {/* GL-06: beside the CSV export, the same columns over every event the filters keep. The

@@ -1,20 +1,19 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Download, Pencil } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { FileBadge } from '@/components/ui/file-badge';
-import { SkeletonRows } from '@/components/ui/empty-state';
+import { DocumentsBlock } from '@/components/documents/DocumentsBlock';
+import { downloadFilingProofs, proofItems, proofsZipPath } from '@/components/documents/record-documents';
 import { cn } from '@/lib/utils';
 
 /**
  * The read dialog of a filing's proof (prototype `ProofDialog`): the client as the
- * eyebrow, Filed on and Reference, one row per proof file with its type badge and a
- * download button, and "Download all". It reads the existing, scoped
- * `GET /api/client/compliances/:id/proofs` list and downloads through
- * `GET /api/client/compliances/:id/proofs/:proofId`, which redirects to a short-lived
- * signed URL. Writers get an Edit button that opens the proof and details editor.
+ * eyebrow, Filed on and Reference, and the shared Documents block: one row per proof file
+ * with Download and Open in new tab, and "Download all" as one ZIP. It reads the scoped
+ * `GET /api/client/compliances/:id/proofs` list. Writers get an Edit button that opens the
+ * proof and details editor.
  */
 
 export interface ProofFile {
@@ -22,10 +21,6 @@ export interface ProofFile {
   fileName: string;
   kind: string;
   uploadedAt: string;
-}
-
-function proofHref(instanceId: string, proofId: string): string {
-  return `/api/client/compliances/${encodeURIComponent(instanceId)}/proofs/${encodeURIComponent(proofId)}`;
 }
 
 /** Fetch the proof list of one filing (the editor shares the query key). */
@@ -41,29 +36,8 @@ function useFilingProofs(instanceId: string, enabled = true) {
   });
 }
 
-/** Start one browser download per file. The route redirects each one to its signed URL. */
-function downloadProofs(instanceId: string, files: readonly ProofFile[]): void {
-  files.forEach((f, i) => {
-    window.setTimeout(() => {
-      const a = document.createElement('a');
-      a.href = proofHref(instanceId, f.id);
-      a.download = f.fileName;
-      a.rel = 'noopener';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    }, i * 300);
-  });
-}
-
-/** Download every proof of a filing, loading the list first. */
-export async function downloadAllProofs(instanceId: string): Promise<number> {
-  const res = await fetch(`/api/client/compliances/${encodeURIComponent(instanceId)}/proofs`);
-  if (!res.ok) throw new Error('Could not load the proofs');
-  const files = ((await res.json()) as { proofs?: ProofFile[] }).proofs ?? [];
-  downloadProofs(instanceId, files);
-  return files.length;
-}
+/** Download every proof of a filing without leaving the page (one file, or one ZIP). */
+export const downloadAllProofs = downloadFilingProofs;
 
 export function FilingProofDialog({
   open,
@@ -103,39 +77,23 @@ export function FilingProofDialog({
             </div>
           ))}
         </dl>
-        {proofs.isPending ? (
-          <div className="px-5 py-3">
-            <SkeletonRows rows={2} />
-          </div>
-        ) : files.length === 0 ? (
-          <p className="px-5 py-3 text-[13px] text-ink-faint">No proof uploaded</p>
-        ) : (
-          <ul>
-            {files.map((f) => (
-              <li key={f.id} className="flex items-center gap-3 border-t border-line-soft px-5 py-2.5 first:border-t-0">
-                <FileBadge name={f.fileName} />
-                <span className="min-w-0 flex-1 truncate text-[13.5px] text-ink">{f.fileName}</span>
-                <Button size="iconSm" variant="quiet" asChild>
-                  <a href={proofHref(instanceId, f.id)} download={f.fileName} aria-label={`Download ${f.fileName}`}>
-                    <Download aria-hidden />
-                  </a>
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <DialogFooter className="gap-2 border-t border-line-soft px-5 py-3">
-          {onEdit ? (
+        <DocumentsBlock
+          variant="plain"
+          title="Proof"
+          items={proofItems(instanceId, files)}
+          loading={proofs.isPending}
+          error={proofs.isError ? 'Could not load the proofs' : null}
+          zipUrl={proofsZipPath(instanceId)}
+          empty="No proof uploaded"
+        />
+        {onEdit ? (
+          <DialogFooter className="gap-2 border-t border-line-soft px-5 py-3">
             <Button variant="secondary" onClick={onEdit}>
               <Pencil aria-hidden />
               Edit
             </Button>
-          ) : null}
-          <Button disabled={files.length === 0} onClick={() => downloadProofs(instanceId, files)}>
-            <Download aria-hidden />
-            Download all
-          </Button>
-        </DialogFooter>
+          </DialogFooter>
+        ) : null}
       </DialogContent>
     </Dialog>
   );

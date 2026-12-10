@@ -69,3 +69,5 @@ export {
 export type {
   RegistrationDatesInput,
 } from './registrations';
+export { listRegistrationDocuments } from './registration-documents';
+export type { RegistrationDocumentFile, RegistrationDocuments } from './registration-documents';

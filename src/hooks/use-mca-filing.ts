@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { requestEmailSend } from '@/lib/email/request-email-send';
+import { openFile } from '@/lib/open-file';
 import type { FilingForm, FilingPatch } from '@/lib/mca-filing/filing-state';
 import type { SignerPortalFacts } from '@/lib/mca-filing/readiness';
 import type { AssistAttachmentItem, FilingBundle, PacketSummaryDto, SignatureRequestEntry } from '@/lib/mca-filing/types';
@@ -101,11 +102,11 @@ export function useMcaFilingActions(engagementId: string) {
 /** The URL that downloads one frozen packet as a JSON file. */
 export const filingPacketUrl = (engagementId: string, version: number) => `${base(engagementId)}/filing/packets/${version}`;
 
-/** One filing PDF, opened from the base64 route in a new tab. */
+/** The same-origin address of one filing PDF: inline for a new tab, or as a download. */
+export const filingDocumentUrl = (engagementId: string, documentId: string, disposition: 'inline' | 'attachment' = 'inline') =>
+  `${base(engagementId)}/filing/documents/${encodeURIComponent(documentId)}/file?disposition=${disposition}`;
+
+/** One filing PDF, opened in a new tab (the app tab stays). */
 export async function openFilingDocument(engagementId: string, documentId: string): Promise<void> {
-  const body = await send<{ base64: string }>(`${base(engagementId)}/filing/documents/${encodeURIComponent(documentId)}/file`);
-  const bytes = Uint8Array.from(atob(body.base64), (c) => c.charCodeAt(0));
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-  window.open(url, '_blank', 'noopener');
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  await openFile(filingDocumentUrl(engagementId, documentId));
 }
