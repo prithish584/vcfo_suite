@@ -258,7 +258,7 @@ describe('ClientBallInCourt', () => {
 
   it('is calm when nothing is open on either side', () => {
     draw(<ClientBallInCourt waitingOnClient={0} waitingOnFirm={0} />);
-    expect(screen.getByText(/Nothing is open on either side/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing open right now/)).toBeInTheDocument();
   });
 });
 

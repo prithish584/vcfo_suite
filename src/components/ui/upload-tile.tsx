@@ -76,7 +76,7 @@ export function UploadTile({
           take(e.dataTransfer.files);
         }}
         className={cn(
-          'flex min-h-[124px] cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-1.5 border-dashed px-4 py-4 text-center transition-colors',
+          'flex min-h-[124px] cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-1.5 px-4 py-4 text-center transition-colors',
           fileName ? 'border-positive/50 bg-positive-soft/40' : 'border-line-strong bg-surface-raised hover:border-brand-line hover:bg-brand-soft/40',
           over && 'border-brand bg-brand-soft',
           error && 'border-danger',

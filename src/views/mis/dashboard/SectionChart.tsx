@@ -136,7 +136,7 @@ function SectionChartBody({ chart, bands, large, compact, money, bare }: { chart
               aria-hidden
             />
             {signed ? <i className="pointer-events-none absolute -bottom-1 -top-1 border-l border-ink-muted" style={{ left: `${zero}%` }} aria-hidden /> : null}
-            {average !== null ? <i className="pointer-events-none absolute -bottom-1 -top-1 border-l-[1.5px] border-dashed border-ink-muted/70" style={{ left: `${average}%` }} aria-hidden /> : null}
+            {average !== null ? <i className="pointer-events-none absolute -bottom-1 -top-1 border-l-[1.5px] border-ink-muted/70" style={{ left: `${average}%` }} aria-hidden /> : null}
             <b className={`shrink-0 font-mono text-[12px] font-semibold tabular-nums ${i.value < 0 ? 'text-danger' : 'text-ink'}`}>{fmt(i.value)}</b>
           </span>
         </li>

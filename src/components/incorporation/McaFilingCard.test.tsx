@@ -138,7 +138,7 @@ describe('McaFilingCard', () => {
         }),
       },
     });
-    expect(await screen.findByText(/cannot be read, so nothing was compared/)).toBeTruthy();
+    expect(await screen.findByText(/PDF unreadable, nothing compared/)).toBeTruthy();
     expect(screen.getByLabelText('Approval note')).toBeTruthy();
   });
 

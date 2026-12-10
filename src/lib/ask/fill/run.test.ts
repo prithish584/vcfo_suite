@@ -207,7 +207,7 @@ describe('auto mode', () => {
     expect(audits[1]!.summary).toMatch(/before it opened/);
     expect(audits[1]!.metadata).toMatchObject({ early: true, submitted: false });
     // The closing line counts values and steps, never the values themselves.
-    expect(lastText().text).toContain('Filled 2 values in 2 steps for Bonterra.');
+    expect(lastText().text).toContain('Filled 2 values in 2 steps.');
     expect(lastText().text).not.toContain('value-name');
   });
 
@@ -363,12 +363,15 @@ describe('summary', () => {
         step('pre-2', 'Board resolution', 0, null, { status: 'stopped', stopReason: '"Board resolution" needs the manager\'s approval, so I left it.' }),
       ],
     });
-    expect(summary.line).toContain('Filled 48 values in 3 steps for Bonterra.');
-    expect(summary.line).toContain('1 step complete, 2 need 6 more.');
-    expect(summary.line).toContain("needs the manager's approval");
+    // Owner rule (4 Dec 2026): one short sentence, and the rest as counted facts.
+    expect(summary.line).toBe('Filled 48 values in 3 steps. 6 still to answer.');
+    expect(summary.facts).toEqual([
+      { k: 'Ready to submit', v: '1 step' },
+      { k: 'Stopped', v: '"Board resolution" needs the manager\'s approval, so I left it' },
+    ]);
     expect(summary.needs).toEqual([
-      { stepId: 'pre-4', title: 'Name approval', text: 'Needs SRN, Approval date, Approval letter and 2 more' },
-      { stepId: 'pre-6', title: 'Director KYC', text: 'Needs PAN copy' },
+      { stepId: 'pre-4', title: 'Name approval', text: '5 to fill' },
+      { stepId: 'pre-6', title: 'Director KYC', text: '1 to fill' },
     ]);
     expect(summary.openStepId).toBe('pre-4');
   });
@@ -387,12 +390,15 @@ describe('summary', () => {
         boardResolutionLine: 'Draft Board Resolution: not generated yet; it still needs Main NIC code.',
       },
     );
-    expect(summary.line).toContain('Filled 9 values in 1 step for Bonterra.');
-    expect(summary.line).toContain('1 answer was filled as suggested (Number of equity shares): check it.');
-    expect(summary.line).toContain('Only the client can give 2 answers; I put them on one draft Ask-client list, not sent.');
-    expect(summary.line).toContain('Left for the project lead: Main NIC code.');
-    expect(summary.line).toContain('Documents differed on 1 answer');
-    expect(summary.line).toContain('Draft Board Resolution: not generated yet');
+    expect(summary.line).toBe('Filled 9 values in 1 step. 1 still to answer.');
+    // The detail is counted facts, not sentences.
+    expect(summary.facts).toEqual([
+      { k: 'Client must answer', v: '2 (on a draft Ask-client list)' },
+      { k: 'Left for you', v: '1' },
+      { k: 'Suggested, check', v: '1' },
+      { k: 'Documents differed', v: '1 (newest used)' },
+      { k: 'Board resolution', v: 'not generated yet' },
+    ]);
   });
 
   it('the closing chat message carries the per-step list and an Open link', async () => {
@@ -402,8 +408,16 @@ describe('summary', () => {
     await fillStep(lead, 'run-1', 'pre-1');
     await fillStep(lead, 'run-1', 'pre-4');
     const { answer, text } = lastText();
-    expect(text).toContain('0 steps complete, 2 need 3 more.');
-    expect(answer.visual).toEqual({ type: 'keyFacts', facts: [expect.objectContaining({ v: 'Needs PAN' }), expect.objectContaining({ v: 'Needs SRN, Date' })] });
+    expect(text).toContain('Filled 2 values in 2 steps. 3 still to answer.');
+    // The card shows the counted facts, then each step that still needs answers with how many.
+    expect(answer.visual).toEqual({
+      type: 'keyFacts',
+      facts: [
+        { k: 'Filled early, check', v: '1 step' },
+        { k: 'Client Details', v: '1 to fill' },
+        { k: 'Name Application', v: '2 to fill' },
+      ],
+    });
     expect(answer.links).toEqual([expect.objectContaining({ dest: { to: 'projectStep', engagementId: 'eng-1', stepId: 'pre-1' }, primary: true })]);
   });
 });
@@ -440,8 +454,8 @@ describe('submit ready steps', () => {
 describe('started line', () => {
   it('says Auto for a browser-driven Auto run and Manual for Manual', () => {
     const view = { companyName: 'Bonterra' };
-    expect(fillStartedLine({ mode: 'manual', chip: 'auto', view })).toMatch(/\(Auto\) on screen/);
-    expect(fillStartedLine({ mode: 'manual', view })).toMatch(/\(Manual\)/);
+    expect(fillStartedLine({ mode: 'manual', chip: 'auto', view })).toMatch(/on screen \(Fill all\)/);
+    expect(fillStartedLine({ mode: 'manual', view })).toMatch(/on screen, one step at a time/);
     expect(fillStartedLine({ mode: 'auto', view })).toMatch(/\(Auto\) in the background/);
   });
 

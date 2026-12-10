@@ -85,14 +85,15 @@ describe('shellBreadcrumb', () => {
   it('nests Calendar and Filings under Compliances for every shell', () => {
     expect(labels('/app/lead/compliances/filings')).toEqual(['Compliances', 'Filings']);
     expect(hrefs('/app/lead/compliances/filings')).toEqual(['/app/lead/compliances/calendar', null]);
-    expect(labels('/app/admin/compliances/calendar')).toEqual(['Compliances', 'Calendar']);
+    // The calendar has its own sidebar entry ("Compliance calendar"), so it gets one crumb.
+    expect(labels('/app/admin/compliances/calendar')).toEqual(['Compliance calendar']);
     expect(shellBreadcrumb('/app/client/compliances/filings').icon).toBe('calendar');
   });
 });
 
 describe('pageTitleRepeatsTrail', () => {
   it('treats route names that match the last crumb as redundant', () => {
-    expect(pageTitleRepeatsTrail('Calendar', '/app/lead/compliances/calendar')).toBe(true);
+    expect(pageTitleRepeatsTrail('Compliance calendar', '/app/lead/compliances/calendar')).toBe(true);
     expect(pageTitleRepeatsTrail('filings', '/app/manager/compliances/filings')).toBe(true);
     expect(pageTitleRepeatsTrail('Work', '/app/lead/tasks')).toBe(true);
     expect(pageTitleRepeatsTrail('Email', '/app/lead/mail')).toBe(true);

@@ -112,9 +112,13 @@ export function AskResizeHandles({
       {edges.map((edge) => {
         const vertical = edge !== 'n';
         return (
+          // A focusable separator with aria-valuenow is an interactive widget in WAI-ARIA (a resize
+          // handle), but jsx-a11y treats every separator as static. Keyboard resize is handled below.
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
           <div
             key={edge}
             role="separator"
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable separator, see above
             tabIndex={0}
             aria-label={LABEL}
             aria-orientation={vertical ? 'vertical' : 'horizontal'}

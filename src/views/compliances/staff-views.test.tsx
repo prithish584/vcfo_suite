@@ -206,7 +206,7 @@ describe('ObligationsView', () => {
   it('bands each obligation with its filed count and lists the clients under it', () => {
     search = new URLSearchParams();
     render(<ObligationsView basePath="/app/manager/compliances" scope={scope} />);
-    const grid = screen.getByRole('region', { name: 'Obligations' });
+    const grid = screen.getByRole('region', { name: 'Compliances' });
     expect(within(grid).getByText('1 of 2 filed')).toBeInTheDocument();
     // The band name carries the glossary card on its leading form code, so the text is split.
     expect(grid).toHaveTextContent('TDS payment');
@@ -232,16 +232,17 @@ describe('ObligationsView', () => {
   it('lists tasks by end week with urgency, visibility and the task link', () => {
     search = new URLSearchParams('cat=ns');
     render(<ObligationsView basePath="/app/manager/compliances" scope={scope} />);
-    const grid = screen.getByRole('region', { name: 'Obligations' });
+    const grid = screen.getByRole('region', { name: 'Compliances' });
     expect(within(grid).getByText('Later')).toBeInTheDocument();
     expect(within(grid).getByText('Critical')).toBeInTheDocument();
     expect(within(grid).getByText('Firm')).toBeInTheDocument();
     expect(within(grid).queryByText('Hidden one')).toBeNull();
     const link = within(grid).getAllByRole('link').find((a) => a.textContent?.includes('MIS report'));
     expect(link?.getAttribute('href')).toBe('/app/manager/compliances/obligations/tasks/t1');
-    // S-8: the strip counts tasks only; one done task (the strip tile and the Done week band).
+    // S-8: the strip counts tasks only; one done task. The strip now sits in the grid's own bar.
     const done = screen.getAllByRole('button', { name: /^Done\s*1$/ });
-    expect(done.filter((b) => !grid.contains(b))).toHaveLength(1);
+    expect(done).toHaveLength(1);
+    expect(grid.contains(done[0]!)).toBe(true);
   });
 
   it('hides New task from a lead (S-4)', () => {
@@ -255,7 +256,7 @@ describe('ObligationsView', () => {
   it('filters the list from the number strip', () => {
     search = new URLSearchParams('state=done');
     render(<ObligationsView basePath="/app/manager/compliances" scope={scope} />);
-    const grid = screen.getAllByRole('region', { name: 'Obligations' }).at(-1)!;
+    const grid = screen.getAllByRole('region', { name: 'Compliances' }).at(-1)!;
     expect(within(grid).queryByText('Birch LLP', { selector: 'span' })).toBeNull();
     expect(within(grid).getByText('Acme Pvt Ltd', { selector: 'span' })).toBeInTheDocument();
   });

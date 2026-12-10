@@ -44,17 +44,17 @@ describe('shellDesktopNavExpanded', () => {
     ).toBe(false);
   });
 
-  it('expands auto only on the intern clients list (workspace width on a project)', () => {
-    expect(shellDesktopNavExpanded('auto', '/app/lead/clients', 'intern')).toBe(true);
-    expect(shellDesktopNavExpanded('auto', '/app/lead/clients/', 'intern')).toBe(true);
+  it('does not expand auto on the intern clients list (owner taste pass: only Keep open pins the sidebar)', () => {
+    expect(shellDesktopNavExpanded('auto', '/app/lead/clients', 'intern')).toBe(false);
+    expect(shellDesktopNavExpanded('auto', '/app/lead/clients/', 'intern')).toBe(false);
     expect(
       shellDesktopNavExpanded('auto', '/app/lead/engagements/pexpo-inc', 'intern'),
     ).toBe(false);
     expect(shellDesktopNavExpanded('auto', '/app/lead/today', 'intern')).toBe(false);
   });
 
-  it('applies the same intern-route expand for super_admin, not other roles', () => {
-    expect(shellDesktopNavExpanded('auto', '/app/lead/clients', 'super_admin')).toBe(true);
+  it('gives super_admin and other roles the same result: only Keep open expands', () => {
+    expect(shellDesktopNavExpanded('auto', '/app/lead/clients', 'super_admin')).toBe(false);
     expect(
       shellDesktopNavExpanded('open', '/app/lead/engagements/pexpo-inc', 'super_admin'),
     ).toBe(true);

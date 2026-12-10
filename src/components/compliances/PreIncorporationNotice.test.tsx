@@ -5,39 +5,31 @@ import {
   PreIncorporationPortfolioNote,
 } from '@/components/compliances/PreIncorporationNotice';
 
+/* Owner taste pass (4 Dec 2026): one short centred line for every audience, no long copy. */
 describe('PreIncorporationNotice', () => {
-  it('prints the reassuring client copy as a polite status, never a lock-out', () => {
+  it('prints one short line as a polite status for the client, never a lock-out', () => {
     render(<PreIncorporationNotice scope={{ audience: 'client', companyName: 'Acme' }} />);
     const status = screen.getByRole('status');
-    expect(status).toHaveTextContent('Compliance begins after incorporation');
-    expect(status).toHaveTextContent(
-      'Your compliance calendar and filings begin once your company is incorporated. Nothing’s due yet — this fills in automatically after your Certificate of Incorporation is issued.',
-    );
+    expect(status).toHaveTextContent('Starts after incorporation');
     expect(status.textContent).not.toMatch(/denied|no access|locked/i);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('names the company for staff', () => {
-    render(
-      <PreIncorporationNotice
-        scope={{ audience: 'staff', companyName: 'Kestrel Robotics India Pvt Ltd' }}
-      />,
+  it('prints the same line for staff, with or without a company name', () => {
+    const { rerender } = render(
+      <PreIncorporationNotice scope={{ audience: 'staff', companyName: 'Kestrel Robotics India Pvt Ltd' }} />,
     );
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Kestrel Robotics India Pvt Ltd isn’t incorporated yet. Its compliance calendar and filings generate automatically once the Certificate of Incorporation is recorded.',
-    );
+    expect(screen.getByRole('status').textContent).toBe('!Starts after incorporation');
+    rerender(<PreIncorporationNotice scope={{ audience: 'staff', companyName: '  ' }} />);
+    expect(screen.getByRole('status').textContent).toBe('!Starts after incorporation');
   });
 
-  it('falls back to "This company" when staff copy has no name', () => {
-    render(<PreIncorporationNotice scope={{ audience: 'staff', companyName: '  ' }} />);
-    expect(screen.getByRole('status')).toHaveTextContent('This company isn’t incorporated yet.');
-  });
-
-  it('is a tinted callout, not a page fill', () => {
+  it('is a plain-edged notice, not a page fill', () => {
     render(<PreIncorporationNotice scope={{ audience: 'client' }} />);
     const status = screen.getByRole('status');
-    expect(status.className).toContain('bg-info-soft');
-    expect(status.className).toContain('bg-info-soft');
+    expect(status.className).toContain('border-fine');
+    expect(status.className).toContain('min-h-[72px]');
+    expect(status.className).not.toContain('min-h-screen');
   });
 });
 

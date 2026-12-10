@@ -189,7 +189,8 @@ describe('runAskDrop from SharePoint', () => {
       rows.push(file('sp-2', 'coi.pdf', Buffer.from('%PDF-2'), { relativePath: 'Acme/coi.pdf', profileId: ctx.userId }));
       return { copied: 2, skipped: [] };
     });
-    objects.set('reads/earlier', Buffer.from(JSON.stringify({ docType: 'pan_card', company: 'Acme', values: [], sensitive: true, usedModel: true })));
+    // The stored read has a value: a read with no values is read again, never reused.
+    objects.set('reads/earlier', Buffer.from(JSON.stringify({ docType: 'pan_card', company: 'Acme', values: [{ label: 'PAN', value: 'ABCDE1234F', page: 1, person: 'Asha Rao', confidence: 1 }], sensitive: true, usedModel: true })));
     findCachedRead.mockImplementation(async (_ctx, _eng, attachmentId) => (attachmentId === 'sp-1' ? 'reads/earlier' : null));
     await runAskDrop('run-1');
     expect(modelSaw).toHaveLength(1);

@@ -11,6 +11,8 @@ let loopOn = true;
 vi.mock('@/db/repositories/ask-changesets', () => ({ getAskChangesetSummary: (...a: unknown[]) => summary(...a) }));
 vi.mock('@/db/repositories/ask-runs', () => ({ getOwnAskRun: (...a: unknown[]) => ownRun(...a) }));
 vi.mock('@/jobs/client', () => ({ inngest: { send: (...a: unknown[]) => send(...a) } }));
+const continueInline = vi.fn(async (..._a: unknown[]) => undefined);
+vi.mock('./run', () => ({ continueAgentInline: (...a: unknown[]) => continueInline(...a) }));
 vi.mock('@/lib/ask/config', () => ({ askFlags: () => ({ agentLoop: loopOn }) }));
 
 const { notifyAgentDecision } = await import('./notify');
@@ -43,8 +45,18 @@ describe('notifyAgentDecision', () => {
     expect(await notifyAgentDecision(lead, 'cs-1')).toBeNull();
   });
 
-  it('never throws when the send fails', async () => {
+  it('carries on in this process when no Inngest job is there to wake, and still hands the run id back', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     send.mockRejectedValueOnce(new Error('no inngest'));
+    expect(await notifyAgentDecision(lead, 'cs-1')).toBe('run-1');
+    expect(continueInline).toHaveBeenCalledWith('run-1', 'cs-1');
+    warn.mockRestore();
+  });
+
+  it('never throws when the card cannot be read', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    summary.mockRejectedValueOnce(new Error('db down'));
     expect(await notifyAgentDecision(lead, 'cs-1')).toBeNull();
+    error.mockRestore();
   });
 });

@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Engagement } from '@/data/engagements';
 
-/** The client record's tab row has a Calendar tab after Obligations, and it opens that client's calendar. */
+/** The client record's tab row has a Calendar tab after Filings (the Obligations tab is now called Compliances), and it opens that client's calendar. */
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
@@ -36,14 +36,14 @@ const { RecordTabBar, RecordTabPanel, useRecordTab } = await import('./RecordTab
 const bonterra = { id: 'bonterra', companyName: 'Bonterra Private Limited' } as Engagement;
 
 describe('RecordTabs Calendar', () => {
-  it('lists Calendar right after Obligations, and ?tab=calendar opens it', () => {
+  it('lists Calendar right after Filings, and ?tab=calendar opens it', () => {
     function Bar() {
       const [tab, setTab] = useRecordTab();
       return <RecordTabBar engagement={bonterra} value={tab} onChange={setTab} />;
     }
     render(<Bar />);
     const labels = screen.getAllByRole('tab').map((tab) => tab.textContent?.replace(/\d+/g, '').trim());
-    expect(labels.indexOf('Calendar')).toBe(labels.indexOf('Obligations') + 1);
+    expect(labels.indexOf('Calendar')).toBe(labels.indexOf('Filings') + 1);
     expect(screen.getByRole('tab', { name: /Calendar/ })).toHaveAttribute('aria-selected', 'true');
   });
 

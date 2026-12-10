@@ -218,14 +218,16 @@ design-rules, loop-engineer).
   before deploy, and each lead must reconnect Outlook once (new `Calendars.ReadWrite` scope) for
   the notice to carry a Teams link.
 
-- `npm run lint` has 0 errors and 329 warnings (mostly `react-refresh/only-export-components`).
-- `CREDENTIALS_ENCRYPTION_KEY` is not set on App Runner yet, so portal credential features
-  throw in production until it is added.
+- `npm run lint` has 0 errors (10 Dec 2026) and about 660 warnings. CI (`.github/workflows/ci.yml`) runs typecheck, lint and tests on every pull request.
+- `CREDENTIALS_ENCRYPTION_KEY` is set on App Runner from the secret `vcfo-suite/CREDENTIALS_ENCRYPTION_KEY`
+  (checked 10 Dec 2026, a valid 32-byte key). Never change it without re-encrypting stored credentials.
 - Role checks in repositories must use the helpers in `src/lib/auth.ts` (`isFirmWideAdmin`,
   `isAdminOrManager`); hand-written `role === 'admin'` checks dropped `super_admin` in seven
   places until 2026-10-22. Portal repositories (`client-*`, `knowledge-bank`, `profiles`) still
   lack cross-tenant tests.
-- Seeded demo passwords still exist on RDS; change or purge them before real users.
+- Checked 10 Dec 2026: the main database has no demo or `@vcfo.local` accounts, and `vcfo_demo` uses no seed
+  password. But 13 of 14 password accounts on production (staff and clients) still use the shared temporary
+  password from `src/views/admin/firm-people/types.ts`. They must change it; nothing forces that yet.
 - `docs/STATUS.md` holds the prioritised list of deeper refactors not yet done.
 
 <!-- BEGIN:nextjs-agent-rules -->
