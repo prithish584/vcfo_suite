@@ -23,7 +23,7 @@ import type { Recipe } from '@/lib/assist-agents/recipe';
 import type { PortalPack } from '@/lib/assist-agents/pack';
 import { auditLiveSession, auditLiveSessionChange } from './audit';
 import { brokerPost, BrokerUnavailable, liveBrowserEnv } from './broker-client';
-import type { SessionStartBody } from './contract';
+import { recipeFieldTakesKey, type SessionStartBody } from './contract';
 
 /**
  * START A LIVE SESSION (docs/specs/live-portal-browser/PLAN.md "How one run works", CARD-AGENTS.md
@@ -40,6 +40,27 @@ import type { SessionStartBody } from './contract';
  * calls a Suite API with a user's cookie, and it holds the profile in memory only.
  */
 
+/**
+ * A profile key path from the client: word parts joined by dots, each with an optional `[n]`.
+ * Names that reach an object's prototype are never a profile key (LB-03).
+ */
+const PROFILE_KEY = /^[A-Za-z0-9_]+(\[\d+\])?(\.[A-Za-z0-9_]+(\[\d+\])?)*$/;
+const PROTOTYPE_PART = /(^|\.)(__proto__|constructor|prototype)(\[|\.|$)/;
+export const isSafeProfileKey = (key: string): boolean => PROFILE_KEY.test(key) && !PROTOTYPE_PART.test(key);
+const profileKeySchema = z.string().min(1).max(160).refine(isSafeProfileKey, { message: 'bad_profile_key' });
+
+/**
+ * The "I will type it on the portal" keys to send to the broker (LB-03). A key that names the
+ * prototype refuses the whole start. A key that is not one of the recipe's fields is dropped:
+ * "Before I fill" also lists profile items this form does not fill, and leaving those out of the
+ * profile would change nothing.
+ */
+export function typeOnPortalForRecipe(recipe: Pick<Recipe, 'fields'>, keys: readonly string[] | undefined): { ok: true; keys: string[] } | { ok: false } {
+  if (!keys?.length) return { ok: true, keys: [] };
+  if (!keys.every(isSafeProfileKey)) return { ok: false };
+  return { ok: true, keys: keys.filter((key) => recipe.fields.some((f) => recipeFieldTakesKey(f.key, key))) };
+}
+
 export const startLiveSessionSchema = z
   .object({
     engagementId: z.string().trim().min(1).max(80),
@@ -49,7 +70,7 @@ export const startLiveSessionSchema = z
     /** G13: the fields approved with "Fill now"; omitted means every field "Before I fill" showed as ready. */
     approvedKeys: z.array(z.string().min(1).max(160)).max(500).optional(),
     /** "I will type it on the portal": the agent leaves these fields and marks them (G16). */
-    typeOnPortal: z.array(z.string().min(1).max(160)).max(500).optional(),
+    typeOnPortal: z.array(profileKeySchema).max(500).optional(),
     /** `mock` runs a live-cleared task against the mock portal for practice. */
     mode: z.enum(['live', 'mock']).optional(),
   })
@@ -58,6 +79,16 @@ export const startLiveSessionSchema = z
 export type StartLiveSessionInput = z.infer<typeof startLiveSessionSchema>;
 
 export type StartResult = { status: number; body: Record<string, unknown> };
+
+/**
+ * The hosts the broker lets the session show (LB-02): the start host, plus the pack's other exact
+ * hosts when the start host is one of the pack's own (a live run). The mock gets its host only.
+ */
+export function sessionHostsFor(startHost: string, pack: Pick<PortalPack, 'hosts'> | null): string[] {
+  const own = pack?.hosts.some((h) => h === startHost) ?? false;
+  const extra = own ? pack!.hosts.filter((h) => !h.startsWith('*.') && h !== startHost) : [];
+  return [startHost, ...extra];
+}
 
 /** The first page of the recipe: the live portal page for a live pack, else the mock page. */
 export function startUrlFor(recipe: Pick<Recipe, 'pages'>, pack: Pick<PortalPack, 'id' | 'legalStatus' | 'hosts'> | null, mode: 'live' | 'mock' | undefined, env: Record<string, string | undefined> = process.env): string | null {
@@ -84,6 +115,8 @@ export async function startLiveSession(ctx: AuthContext, input: StartLiveSession
   if (!task || taskRoute(task) !== 'browser' || !task.recipeId) return fail(400, 'no_recipe');
   const recipe = getRecipe(task.recipeId);
   if (!recipe) return fail(400, 'no_recipe');
+  const typeOnPortal = typeOnPortalForRecipe(recipe, input.typeOnPortal);
+  if (typeOnPortal.ok === false) return fail(400, 'bad_type_on_portal');
   const pack = getPack(task.pack ?? recipe.pack ?? '') ?? null;
   const startUrl = startUrlFor(recipe, pack, input.mode);
   if (!startUrl) return fail(400, 'no_start_page');
@@ -114,12 +147,13 @@ export async function startLiveSession(ctx: AuthContext, input: StartLiveSession
     taskId: task.id,
     recipeId: recipe.id,
     startUrl,
+    allowedHosts: sessionHostsFor(host, pack),
     portalLoginLabel: input.portalLoginLabel,
     catalog: await assistCatalogBody(ctx),
     signedRecipe: { ok: true, ...signRecipe(recipe) },
     profile: { ok: true, schemaVersion, companyName: profileCompany, profile: values, missing, notes },
     ...(input.approvedKeys ? { approvedKeys: input.approvedKeys } : {}),
-    ...(input.typeOnPortal?.length ? { typeOnPortal: input.typeOnPortal } : {}),
+    ...(typeOnPortal.keys.length ? { typeOnPortal: typeOnPortal.keys } : {}),
     limits: { idleMinutes: settings.idleMinutes, maxMinutes: settings.maxMinutes },
   };
 

@@ -30,6 +30,8 @@ Gotchas already paid for once. Append when something costs more than a minute to
 - T2 (`tasks.create`, `statuses.setStep`) and T3 (`requests.create`, `reminders.client`) go on the same card as a fill.
   T3 cards carry `recipients`, shown as "Goes to … once you accept". T1 (`reminders.draftEmail`) runs at once and only
   returns a compose link; it sends nothing. T4 is never registered.
+- `users.invite` (a new staff account with a role) is T4 since 10 Dec 2026 (audit I-056). Role changes are T4, so the
+  agent never adds staff; it tells the person that a firm admin adds them on the Firm people page.
 - Each action calls the code its screen calls: `createTask`, `applyChecklistPatch`, `createDocumentRequest` plus
   `notifyEngagementEventSoon`, `sendClientReminder`. Outward actions have no undo because the email has gone; a task's
   undo marks it not applicable, and a status undo only runs if nobody changed the status since.

@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { ringTextFits } from '@/components/charts/chart-math';
 
 /**
  * Small status charts (VCFO Spectrum R-25; prototype cards/Donut and cards/StackedBar). Status
@@ -41,14 +42,18 @@ type RingPart = { value: number; stroke?: string; className?: string; label?: st
 /**
  * The parts' `text` on the ring, each centred on the middle of its part (twelve o'clock is the
  * start, clockwise, as the ring draws them), white with a soft shadow so it reads on every colour.
+ * A text that does not fit its part (`ringTextFits`) is left out.
  */
 function ringTexts(shown: RingPart[], total: number, size: number, r: number, thickness: number): ReactNode {
   if (!total || !shown.some((p) => p.text)) return null;
+  const fontSize = Math.min(11, Math.max(8, Math.round(thickness * 0.46)));
+  const gap = shown.length > 1 ? (2 / 360) * 2 * Math.PI * r : 0;
   let before = 0;
   return shown.map((p, i) => {
+    const sweep = (p.value / total) * 2 * Math.PI;
     const angle = ((before + p.value / 2) / total) * 2 * Math.PI;
     before += p.value;
-    if (!p.text) return null;
+    if (!p.text || !ringTextFits(p.text, fontSize, sweep, angle, r, thickness, gap)) return null;
     return (
       <span
         key={i}
@@ -57,7 +62,7 @@ function ringTexts(shown: RingPart[], total: number, size: number, r: number, th
         style={{
           left: size / 2 + r * Math.sin(angle),
           top: size / 2 - r * Math.cos(angle),
-          fontSize: Math.min(11, Math.max(8, Math.round(thickness * 0.46))),
+          fontSize,
           // A light part (a grey "no margin" slice) takes dark text with no shadow.
           ...(p.textColor ? { color: p.textColor } : { textShadow: '0 0 2px rgb(0 0 0 / 0.55)' }),
         }}

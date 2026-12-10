@@ -5,11 +5,35 @@
  */
 import type { RecipeField, RecipeTransform } from '../shared/types';
 
-/** Reads `company.proposedNames[0]` (Suite's form) or `company.proposedNames.0`. */
+/**
+ * Names that reach an object's prototype instead of its data. A key path that holds one of them
+ * is refused, so a client-supplied key can never read or change `Object.prototype` (LB-03).
+ */
+const PROTOTYPE_NAMES: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** Splits `company.proposedNames[0]` into its parts, or null when a part names the prototype. */
+export function pathParts(path: string): string[] | null {
+  const parts = path.replace(/\[(\d+)\]/g, '.$1').split('.');
+  return parts.some((p) => PROTOTYPE_NAMES.has(p)) ? null : parts;
+}
+
+/** True when `obj` holds `key` itself, not through its prototype (an array's `length` is not data). */
+export function hasOwnData(obj: unknown, key: string): boolean {
+  if (obj == null || typeof obj !== 'object') return false;
+  if (Array.isArray(obj) && !/^\d+$/.test(key)) return false;
+  return Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+/**
+ * Reads `company.proposedNames[0]` (Suite's form) or `company.proposedNames.0`. Every step must be
+ * the object's own key, so inherited names such as `toString` read as missing.
+ */
 export function getPath(obj: unknown, path: string): unknown {
+  const parts = pathParts(path);
+  if (!parts) return undefined;
   let cur: unknown = obj;
-  for (const part of path.replace(/\[(\d+)\]/g, '.$1').split('.')) {
-    if (cur == null || typeof cur !== 'object') return undefined;
+  for (const part of parts) {
+    if (!hasOwnData(cur, part)) return undefined;
     cur = (cur as Record<string, unknown>)[part];
   }
   return cur;

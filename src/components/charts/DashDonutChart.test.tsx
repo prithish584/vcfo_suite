@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { donutParts, niceTicks, profitLine } from './chart-math';
+import { donutParts, niceTicks, profitLine, ringTextFits } from './chart-math';
 import { DashDonutChart } from './DashDonutChart';
 
 describe('donutParts', () => {
@@ -97,5 +97,24 @@ describe('niceTicks', () => {
     expect(loss[0]).toBeLessThanOrEqual(-120);
     expect(loss.at(-1)).toBeGreaterThanOrEqual(300);
     expect(loss).toContain(0);
+  });
+});
+
+describe('ringTextFits (owner, 10 Dec 2026: a figure on the ring only where there is room)', () => {
+  // The dashboard ring: 152px, 33px thick, its middle at 59.5px, 11px figures, a 2° gap.
+  const r = 59.5;
+  const gap = (2 / 360) * 2 * Math.PI * r;
+  const at = (share: number, middle: number) => [share * 2 * Math.PI, middle * 2 * Math.PI] as const;
+
+  it('fits a 7% share at half past seven, as on the client EBITDA donut', () => {
+    const [sweep, angle] = at(0.073, 0.62);
+    expect(ringTextFits('7.3%', 11, sweep, angle, r, 33, gap)).toBe(true);
+  });
+
+  it('leaves a 5% slice near twelve o’clock empty, and a long figure on a thin ring', () => {
+    const [sweep, angle] = at(0.05, 0.925);
+    expect(ringTextFits('5.0%', 11, sweep, angle, r, 33, gap)).toBe(false);
+    const [wide, side] = at(0.4, 0.25);
+    expect(ringTextFits('34.9%', 11, wide, side, r, 12, gap)).toBe(false);
   });
 });

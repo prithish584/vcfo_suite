@@ -20,13 +20,18 @@ export function patternFor(page: Pick<RecipePage, 'urlPattern' | 'mockUrlPattern
   return isMockHost(host) && page.mockUrlPattern ? page.mockUrlPattern : page.urlPattern;
 }
 
-/** True when the tab's URL is the recipe page's portal page. */
-export function pageMatchesUrl(page: Pick<RecipePage, 'urlPattern' | 'mockUrlPattern'>, url: string): boolean {
+/**
+ * True when the tab's URL is the recipe page's portal page. With `runHost` (the host the run
+ * started on, already cleared by G11), the tab must still be on that exact host: a redirect or a
+ * link to another host with the same path is not the page (LB-02). This holds on the mock too.
+ */
+export function pageMatchesUrl(page: Pick<RecipePage, 'urlPattern' | 'mockUrlPattern'>, url: string, runHost?: string): boolean {
   let u: URL;
   try {
     u = new URL(url);
   } catch {
     return false;
   }
+  if (runHost !== undefined && u.hostname.toLowerCase() !== runHost.toLowerCase()) return false;
   return globMatch(patternFor(page, u.hostname), u.pathname);
 }

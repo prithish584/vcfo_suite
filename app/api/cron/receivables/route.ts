@@ -1,6 +1,6 @@
-import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { systemSheetsWithAutoEmails } from '@/db/repositories/receivables';
+import { cronAuthorized } from '@/lib/api/cron-auth';
 import { prepareDueEmails } from '@/lib/receivables/v2-send';
 
 /**
@@ -10,10 +10,7 @@ import { prepareDueEmails } from '@/lib/receivables/v2-send';
  * Without CRON_SECRET set, or with a wrong secret, it answers 404.
  */
 export async function POST(request: Request) {
-  const secret = process.env.CRON_SECRET ?? '';
-  const given = request.headers.get('x-cron-secret') ?? '';
-  const ok = secret.length >= 32 && given.length === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret));
-  if (!ok) return NextResponse.json({ error: 'not_found' }, { status: 404 });
+  if (!cronAuthorized(request)) return NextResponse.json({ error: 'not_found' }, { status: 404 });
   const sheets = await systemSheetsWithAutoEmails();
   for (const s of sheets) await prepareDueEmails(s.id);
   return NextResponse.json({ ok: true, sheets: sheets.length });
