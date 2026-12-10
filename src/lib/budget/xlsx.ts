@@ -1,8 +1,10 @@
 import ExcelJS from 'exceljs';
-import { computeBudget, computeScenario, sumSeries, toReportCurrency, type BudgetResult } from './engine';
-import { BENEFIT_BASES, FREQUENCIES, MONTHS, ROW_SECTION, fyName, type BenefitData, type BudgetRow, type BudgetSection, type BudgetSettings, type BudgetState, type OnceData, type RecurringData, type RoleData, type RowKind } from './model';
-import { advanceTaxSchedule, computeTax, type TaxActuals } from './tax';
-import { VARIANCE_STATUS_LABEL, entriesOfMonth, monthBudget, taxActualsOf, type VarianceData } from './variance';
+import { COLOR, type DocColumn } from '@/lib/doc-kit';
+import { addHeaderRow, XLSX_FONT } from '@/lib/doc-kit/xlsx';
+import { computeBudget } from './engine';
+import { BENEFIT_BASES, FREQUENCIES, MONTHS, ROW_SECTION, type BenefitData, type BudgetRow, type BudgetSection, type BudgetSettings, type BudgetState, type OnceData, type RecurringData, type RoleData, type RowKind } from './model';
+import { taxActualsOf, type VarianceData } from './variance';
+import { writeAdvanceTax, writeMaster, writeVariance, writeViews } from './xlsx-report';
 
 /**
  * BUDGET EXCEL — the export of every tab and the import of the same layout. The fill-in sheets use
@@ -13,10 +15,6 @@ import { VARIANCE_STATUS_LABEL, entriesOfMonth, monthBudget, taxActualsOf, type 
  * month name, so a file still imports after the financial-year start changes. The owner's own
  * workbook layout imports through `import-linked.ts`.
  */
-
-const HEAD = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE9EEF4' } } as const;
-const TOTAL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF1EF' } } as const;
-const NUMBER = '#,##,##0;(#,##,##0);-';
 
 const yes = (v: boolean) => (v ? 'Yes' : 'No');
 const isYes = (v: unknown) => /^(y|yes|true|1)$/i.test(String(v ?? '').trim());
@@ -36,14 +34,25 @@ const text = (v: unknown) => {
   return String(v).trim();
 };
 
+/**
+ * The head row of a sheet, in the kit's orange. On the fill-in sheets it is row 1 and its texts
+ * are what the importer matches by name, so only the look is the kit's, never the cells.
+ */
 function header(ws: ExcelJS.Worksheet, values: string[]) {
+  const columns: DocColumn[] = values.map((v, i) => ({ key: `c${i}`, label: v }));
+  const row = addHeaderRow(ws, ws.rowCount + 1, columns);
+  ws.autoFilter = undefined as unknown as ExcelJS.AutoFilter;
+  ws.views = [{ state: 'frozen', ySplit: row.number, xSplit: 1, showGridLines: false }];
+  return row;
+}
+
+/** A data row of a fill-in sheet: the values as they are (the importer reads them back), in the kit's font and hairline. */
+function fillRow(ws: ExcelJS.Worksheet, values: ExcelJS.CellValue[]) {
   const row = ws.addRow(values);
-  row.font = { bold: true };
-  row.eachCell((c) => {
-    c.fill = HEAD;
-    c.alignment = { wrapText: true, vertical: 'middle' };
+  row.eachCell({ includeEmpty: true }, (c) => {
+    c.font = { name: XLSX_FONT, size: 10, color: { argb: `FF${COLOR.ink.slice(1)}` } };
+    c.border = { bottom: { style: 'thin', color: { argb: `FF${COLOR.line.slice(1)}` } } };
   });
-  ws.views = [{ state: 'frozen', ySplit: row.number, xSplit: 1 }];
   return row;
 }
 
@@ -154,159 +163,9 @@ function writeFillSheets(wb: ExcelJS.Workbook, state: BudgetState, sections: Bud
         const series = (row.data as unknown as Record<string, number[]>)[f] ?? [];
         names.forEach((m) => values.push(series[MONTHS.indexOf(m as (typeof MONTHS)[number])] ?? 0));
       }
-      ws.addRow(values);
+      fillRow(ws, values);
     }
   }
-}
-
-function writeSeriesRow(ws: ExcelJS.Worksheet, label: string, series: number[], bold = false) {
-  const row = ws.addRow([label, ...series.map((v) => Math.round(v)), Math.round(sumSeries(series))]);
-  row.eachCell((c, n) => {
-    if (n > 1) c.numFmt = NUMBER;
-  });
-  if (bold) {
-    row.font = { bold: true };
-    row.eachCell((c) => (c.fill = TOTAL));
-  }
-}
-
-function writeMaster(wb: ExcelJS.Workbook, state: BudgetState, r: BudgetResult) {
-  const s = state.settings;
-  const ws = wb.addWorksheet('Master Budget');
-  ws.addRow([`${s.title} — ${s.company}`]).font = { bold: true, size: 13 };
-  ws.addRow([fyName(s)]);
-  ws.addRow([]);
-  header(ws, ['Line item', ...r.labels, 'Annual (INR)']);
-  ws.columns.forEach((c, i) => (c.width = i === 0 ? 36 : 13));
-  writeSeriesRow(ws, 'Closing headcount', r.headcount.closing);
-  for (const g of r.groups) {
-    ws.addRow([g.group]).font = { bold: true };
-    for (const id of g.lineIds) writeSeriesRow(ws, s.lines.find((l) => l.id === id)?.name ?? id, r.lines[id]);
-    writeSeriesRow(ws, `Total ${g.group}`, g.total, true);
-  }
-  writeSeriesRow(ws, 'Total operating cost', r.operating, true);
-  if (s.tax.mode === 'cost_plus') {
-    writeSeriesRow(ws, 'Cost base for income tax (see the Advance tax sheet)', r.taxBase);
-    writeSeriesRow(ws, 'Income tax (estimated)', r.tax);
-  }
-  writeSeriesRow(ws, 'Total cost', r.grandTotal, true);
-  const report = toReportCurrency(s, r.grandTotal);
-  if (report) writeSeriesRow(ws, `Total cost (${s.reportCurrency})`, report, true);
-  if (s.tax.mode === 'cost_plus') {
-    ws.addRow([]);
-    ws.addRow(['Income tax is an estimate from the assumptions in Settings. It is not tax advice.']);
-  }
-}
-
-function writeViews(wb: ExcelJS.Workbook, state: BudgetState, r: BudgetResult) {
-  const ws = wb.addWorksheet('Cash flow');
-  header(ws, ['Cash flow (INR)', ...r.labels, 'Annual']);
-  ws.columns.forEach((c, i) => (c.width = i === 0 ? 36 : 13));
-  writeSeriesRow(ws, 'Payments for cost', r.cash.outflow);
-  writeSeriesRow(ws, 'of which capital items', r.cash.capex);
-  writeSeriesRow(ws, 'of which GST to recover', r.cash.recoverableGst);
-  writeSeriesRow(ws, 'Funds to request', r.cash.fundsRequest, true);
-  writeSeriesRow(ws, 'Closing cash', r.cash.closingBeforeFunding);
-
-  const by = wb.addWorksheet('By department');
-  header(by, ['Department', ...r.labels, 'Annual']);
-  by.columns.forEach((c, i) => (c.width = i === 0 ? 36 : 13));
-  for (const d of r.byDepartment) writeSeriesRow(by, d.name, d.total);
-  if (r.byLocation.length > 1) {
-    by.addRow([]);
-    by.addRow(['Location']).font = { bold: true };
-    for (const d of r.byLocation) writeSeriesRow(by, d.name, d.total);
-  }
-
-  const sc = wb.addWorksheet('Scenarios');
-  header(sc, ['Scenario', ...r.labels, 'Annual']);
-  sc.columns.forEach((c, i) => (c.width = i === 0 ? 24 : 13));
-  writeSeriesRow(sc, 'Base', r.grandTotal, true);
-  for (const key of ['high', 'low'] as const) writeSeriesRow(sc, key === 'high' ? 'High' : 'Low', computeScenario(state, key).grandTotal);
-}
-
-function plainRow(ws: ExcelJS.Worksheet, values: ExcelJS.CellValue[], bold = false) {
-  const row = ws.addRow(values);
-  row.eachCell((c, col) => {
-    if (col > 1 && typeof c.value === 'number') c.numFmt = NUMBER;
-  });
-  if (bold) {
-    row.font = { bold: true };
-    row.eachCell((c) => (c.fill = TOTAL));
-  }
-  return row;
-}
-
-/** Income tax and advance tax: the computation (budget and latest estimate), blocks and instalments. */
-function writeAdvanceTax(wb: ExcelJS.Workbook, state: BudgetState, r: BudgetResult, actuals: TaxActuals | null) {
-  const budget = r.taxDetail;
-  if (!budget.on) return;
-  const latest = actuals ? computeTax(state.settings, state.rows, r, actuals) : budget;
-  const ws = wb.addWorksheet('Advance tax');
-  ws.columns = [{ width: 48 }, { width: 16 }, { width: 18 }, { width: 14 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 16 }];
-  ws.addRow([`Income tax computation, ${fyName(state.settings)}`]).font = { bold: true, size: 13 };
-  ws.addRow([`Effective rate ${(latest.effectiveRate * 100).toFixed(3)}% (${latest.ratePct}% x ${(1 + latest.surchargePct / 100).toFixed(2)} surcharge x ${(1 + latest.cessPct / 100).toFixed(2)} cess). An estimate under the Income-tax Act 2025, not tax advice.`]);
-  ws.addRow([]);
-  header(ws, ['Line', 'Budget', actuals ? 'Latest estimate' : 'Latest estimate (no approved actuals)', 'Change']);
-  const b = budget.totals;
-  const l = latest.totals;
-  const line = (label: string, bv: number, lv: number, bold = false) => plainRow(ws, [label, bv, lv, lv - bv], bold);
-  line('Total operating cost (Master Budget lines)', b.opex, l.opex);
-  if (b.gst || l.gst) line('Less: GST inside the cost', -b.gst, -l.gst);
-  if (b.capitalised || l.capitalised) line('Less: lines capitalised into an asset block', -b.capitalised, -l.capitalised);
-  line('Less: depreciation line in the Master Budget', -b.masterDepreciation, -l.masterDepreciation);
-  if (latest.insuranceOn) {
-    line('Less: insurance as booked or paid', -b.insuranceBooked, -l.insuranceBooked);
-    line('Add: insurance on a prepaid basis', b.insurancePrepaid, l.insurancePrepaid);
-  }
-  line('Add: depreciation as per Companies Act 2013', b.cosDepreciation, l.cosDepreciation);
-  line('Cost base for the mark-up', b.base, l.base, true);
-  line('Revenue (cost base + mark-up)', b.revenue, l.revenue);
-  line('Profit before tax', b.profitBeforeTax, l.profitBeforeTax, true);
-  line('Add: gratuity', b.gratuity, l.gratuity);
-  line('Add: leave encashment', b.leave, l.leave);
-  line('Add: depreciation as per Companies Act 2013', b.cosDepreciation, l.cosDepreciation);
-  line('Less: depreciation as per Income-tax Act', -b.itDepreciation, -l.itDepreciation);
-  line('Taxable income', b.taxable, l.taxable, true);
-  line('Income tax for the year', b.tax, l.tax, true);
-
-  ws.addRow([]);
-  header(ws, ['Block of assets', 'IT Act rate %', 'Opening WDV, IT Act', 'Additions', 'Depreciation, IT Act', 'Closing WDV, IT Act', 'Useful life', 'Opening WDV, Cos. Act', 'Depreciation, Cos. Act', 'Closing WDV, Cos. Act']);
-  for (const blk of latest.blocks) plainRow(ws, [blk.name, blk.itRatePct, blk.openingIt, blk.additionsTotal, blk.itDepreciation, blk.closingIt, blk.lifeYears, blk.openingCos, blk.cosDepreciationTotal, blk.closingCos]);
-
-  ws.addRow([]);
-  header(ws, ['Due date', 'Quarter', 'Basis', 'Months on actuals', 'Tax for the year', 'Cumulative %', 'Cumulative due', 'Paid earlier', 'Instalment payable', 'Actual paid']);
-  for (const i of advanceTaxSchedule(state.settings, state.rows, r, actuals)) plainRow(ws, [i.dueLabel, i.quarter, i.basis, i.monthsOnActuals, i.taxForYear, `${i.cumulativePct}%`, i.cumulativeDue, i.paidBefore, i.payable, i.actualPaid ?? '']);
-  ws.views = [];
-}
-
-/** One block per month that has a status: budget, actual, variance and reason by line. */
-function writeVariance(wb: ExcelJS.Workbook, state: BudgetState, r: BudgetResult, data: VarianceData) {
-  const s = state.settings;
-  const used = data.months.filter((m) => m.status !== 'open');
-  if (!used.length) return;
-  const ws = wb.addWorksheet('Variance');
-  ws.columns = [{ width: 40 }, { width: 15 }, { width: 15 }, { width: 15 }, { width: 10 }, { width: 50 }];
-  ws.addRow(['Variance = Budget - Actual. A negative figure means more was spent than budgeted.']);
-  for (const m of used) {
-    ws.addRow([]);
-    ws.addRow([`${r.labels[m.monthIndex]}: ${VARIANCE_STATUS_LABEL[m.status]}`]).font = { bold: true, size: 12 };
-    header(ws, ['Line', 'Budget', 'Actual', 'Variance', '%', 'Reason']);
-    const budget = monthBudget(state, r, m.monthIndex, m.status === 'approved' ? m.budgetSnapshot : null);
-    const entries = new Map(entriesOfMonth(s, data.actuals, m.monthIndex).map((e) => [e.lineId, e]));
-    for (const g of r.groups) {
-      for (const id of g.lineIds) {
-        const b = budget.lines[id] ?? 0;
-        const e = entries.get(id);
-        const a = e?.amount ?? null;
-        plainRow(ws, [s.lines.find((x) => x.id === id)?.name ?? id, b, a ?? '', a == null ? '' : b - a, a == null || !b ? '' : `${(((b - a) / b) * 100).toFixed(1)}%`, e?.reason ?? '']);
-      }
-    }
-    const a = m.advanceTaxPaid;
-    plainRow(ws, ['Advance tax', budget.advanceTax, a ?? '', a == null ? '' : budget.advanceTax - a, '', m.advanceTaxReason ?? '']);
-    plainRow(ws, ['Closing headcount', budget.headcount, m.headcount ?? '', '', '', '']);
-  }
-  ws.views = [];
 }
 
 /** The whole budget this viewer may see. `sections` limits the fill-in sheets. */
@@ -335,7 +194,7 @@ export async function budgetTemplateWorkbook(settings: BudgetSettings, sections:
   header(names, ['Master Budget line', 'Department', 'Location', 'Cost basis', 'Frequency']);
   const lists = [settings.lines.map((l) => l.name), settings.departments.map((d) => d.name), settings.locations.map((l) => l.name), Object.values(BENEFIT_BASES).map((b) => b.label), Object.values(FREQUENCIES).map((f) => f.label)];
   const longest = Math.max(...lists.map((l) => l.length));
-  for (let i = 0; i < longest; i++) names.addRow(lists.map((l) => l[i] ?? ''));
+  for (let i = 0; i < longest; i++) fillRow(names, lists.map((l) => l[i] ?? ''));
   return new Uint8Array((await wb.xlsx.writeBuffer()) as ArrayBuffer);
 }
 

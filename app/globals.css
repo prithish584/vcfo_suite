@@ -2675,6 +2675,24 @@ html[data-reduce-motion="true"] .discrete-panel {
   .ask-print-page * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
+/* Print-only header and footer of printable pages (PrintDocHeader / PrintDocFooter), in the SBC
+   document kit colours: navy title, one orange accent. Hidden on screen. */
+.doc-print-head, .doc-print-foot { display: none; }
+@media print {
+  .doc-print-head { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; padding-bottom: 8px; border-bottom: 2px solid #EC6A1F; }
+  .doc-print-logos { display: flex; align-items: center; gap: 9px; }
+  .doc-print-logos img { height: 28px; width: auto; }
+  .doc-print-divider { width: 1px; height: 26px; background: #DCE3ED; }
+  .doc-print-title { flex: 1; min-width: 0; }
+  .doc-print-h1 { margin: 0; font-size: 18px; font-weight: 700; color: #14305E; }
+  .doc-print-client { margin: 1px 0 0; font-size: 12px; font-weight: 500; color: #1E4384; }
+  .doc-print-sub { margin: 1px 0 0; font-size: 10.5px; color: #5E6E85; }
+  .doc-print-date { margin: 0; font-size: 12px; font-weight: 700; color: #14305E; border-left: 2px solid #EC6A1F; padding-left: 10px; }
+  .doc-print-foot { display: block; position: fixed; left: 0; right: 0; bottom: 0; margin: 0; font-size: 9px; color: #5E6E85; }
+  .ask-print-page { padding-bottom: 8mm; }
+  .doc-print-head, .doc-print-foot { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
 /* GL-01: the card a notification points at is highlighted for two seconds (NotifiedHighlight). */
 .notified-flash {
   border-radius: 10px;

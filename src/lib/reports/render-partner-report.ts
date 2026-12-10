@@ -1,9 +1,7 @@
 import 'server-only';
 
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { createElement } from 'react';
-import { renderToBuffer } from '@react-pdf/renderer';
+import { renderDocPdf } from '@/lib/doc-kit/pdf';
 import type { AuthContext } from '@/auth/guards';
 import { getSuperFirmInsights } from '@/db/repositories/super-overview';
 import { listProspects } from '@/db/repositories/prospects';
@@ -28,15 +26,6 @@ import { partnerReportCsv, partnerReportCsvFilename } from './partner-report-csv
  * Reports page uses, so the PDF matches the screen. Returns null when the month asked for is
  * outside the twelve months the insights hold.
  */
-function loadLogo(): string | null {
-  try {
-    const png = readFileSync(path.join(process.cwd(), 'public', 'sbc-logo-light.png'));
-    return `data:image/png;base64,${png.toString('base64')}`;
-  } catch {
-    return null;
-  }
-}
-
 /** The prospects and the COI target behind the six numbers, read as the page reads them. */
 async function loadReportExtras(ctx: AuthContext): Promise<ReportExtras> {
   const [prospects, settings] = await Promise.all([listProspects(ctx), getFirmSettings(ctx)]);
@@ -53,13 +42,8 @@ export async function renderPartnerReportPdf(
   const month = pickReportMonth(insights, params, { schedule: opts.schedule });
   if (!month) return null;
   const data = buildPartnerReport(insights, month, now, await loadReportExtras(ctx));
-  const pdf = await renderToBuffer(
-    createElement(PartnerReportDocument, {
-      data,
-      firmName: firmDisplayName(),
-      logo: loadLogo(),
-      preparedOn: plainDay(insights.generatedAt),
-    }) as Parameters<typeof renderToBuffer>[0],
+  const pdf = await renderDocPdf(
+    createElement(PartnerReportDocument, { data, firmName: firmDisplayName(), preparedOn: plainDay(insights.generatedAt) }),
   );
   return { pdf, filename: partnerReportFilename(data.monthLabel), monthLabel: data.monthLabel };
 }
