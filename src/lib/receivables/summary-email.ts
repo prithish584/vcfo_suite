@@ -1,4 +1,5 @@
-import { emailColor, escapeHtml } from '@/lib/email/email-layout';
+import { escapeHtml } from '@/lib/email/email-layout';
+import { EMAIL_COLOR } from './email-theme';
 import { SPECTRUM_EMAIL_FONTS } from '@/lib/email/spectrum-email-tokens';
 import { clientKey } from './client-key';
 import { foreignAmountHeader } from './currencies';
@@ -27,25 +28,17 @@ const fcFormat = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maxi
 
 /*
  * The table theme (owner, 17 Nov 2026; refined 18 Nov 2026): a light peach month title, column
- * heads in orange (#e35f2a, white bold text), rows white (no alternate colour since 23 Nov 2026) with thin grey
+ * heads in orange (SBC orange, white bold text), rows white (no alternate colour since 23 Nov 2026) with thin grey
  * rules between them, received rows pale green, the month's open total bold under an orange rule,
  * amounts right-aligned in Roboto with even-width digits (owner, 19 Nov 2026: no typewriter font) and the status in colour (overdue red, due today amber,
  * received green). No firm name in the signature.
  */
 // The owner's SBC table theme (17 Nov 2026), the same values as email-v2.ts.
-const ORANGE = '#e35f2a';
-const BAND = '#fdf4f0';
-const PAID = '#eef8ea';
-const GRID = '#e4e4e4';
-const INK = '#1f2328';
-const MUTED = '#6b7079';
-const AMBER = '#b26a00';
-const GREEN = '#2e7d32';
-const RED = emailColor('danger');
+const { orange: ORANGE, band: BAND, paid: PAID, grid: GRID, ink: INK, muted: MUTED, dueToday: AMBER, received: GREEN, overdue: RED } = EMAIL_COLOR;
 const SANS = SPECTRUM_EMAIL_FONTS.sans;
 const P = `margin:0 0 12px;font-family:${SANS};font-size:14px;line-height:21px;color:${INK};`;
 const CELL = `border-bottom:1px solid ${GRID};padding:5px 10px;font-size:13px;line-height:17px;font-family:${SANS};color:${INK};white-space:nowrap;`;
-const TITLE = `padding:6px 10px;font-size:13.5px;line-height:18px;font-family:${SANS};background:#fbe4da;color:${INK};font-weight:bold;border-bottom:1px solid ${GRID};`;
+const TITLE = `padding:6px 10px;font-size:13.5px;line-height:18px;font-family:${SANS};background:${BAND};color:${INK};font-weight:bold;border-bottom:1px solid ${GRID};`;
 const HEAD = `padding:6px 10px;font-size:12.5px;line-height:16px;font-family:${SANS};background:${ORANGE};color:#ffffff;font-weight:bold;text-align:left;white-space:nowrap;`;
 // Every table is the full width of the email (owner, 19 Nov 2026), so the month table and the total line up.
 const TABLE = `width:100%;border-collapse:collapse;margin:10px 0 14px;min-width:560px;border:1px solid ${GRID};`;

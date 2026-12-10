@@ -185,6 +185,6 @@ export function buildStatement(rows: readonly StatementSourceRow[], query: State
 }
 
 /** The standard download name (GL-08), with the period: `Statement-2026-09-01-to-2026-09-30_Duravant_11-11-2026.xlsx`. */
-export function statementFileName(orgOrClient: string, from: string, to: string, on: Date = new Date()): string {
-  return standardDownloadName(`Statement ${from} to ${to}`, orgOrClient, 'xlsx', on);
+export function statementFileName(orgOrClient: string, from: string, to: string, on: Date = new Date(), ext: 'xlsx' | 'pdf' = 'xlsx'): string {
+  return standardDownloadName(`Statement ${from} to ${to}`, orgOrClient, ext, on);
 }

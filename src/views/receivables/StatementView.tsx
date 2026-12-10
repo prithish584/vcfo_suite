@@ -6,6 +6,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, FileText, Printer, Wallet } from 'lucide-react';
 import { DashSection } from '@/components/dash/DashSection';
 import { Button } from '@/components/ui/button';
+import { PREPARED_WITH } from '@/lib/doc-kit';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { FilterSelect } from '@/components/ui/native-select';
@@ -164,6 +165,11 @@ export function StatementView({ statement: st, clientOrgName, basePath, keep = {
                 <ArrowDownToLine aria-hidden /> Download Excel
               </a>
             </Button>
+            <Button size="sm" variant="secondary" asChild>
+              <a href={href(xlsxPath, { ...query, format: 'pdf' })} target="_blank" rel="noopener noreferrer">
+                <ArrowDownToLine aria-hidden /> Download PDF
+              </a>
+            </Button>
           </div>
         </header>
 
@@ -238,6 +244,7 @@ export function StatementView({ statement: st, clientOrgName, basePath, keep = {
         <p className="text-[12px] text-ink-muted">
           Balances are net of part payments.
         </p>
+        <p className="hidden text-[11px] text-ink-muted print:block">{PREPARED_WITH}</p>
       </div>
     </main>
   );

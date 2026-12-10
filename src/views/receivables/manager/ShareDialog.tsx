@@ -43,7 +43,7 @@ export function ShareDialog({ data, onClose, onEmail }: { data: ManagerSheetDto;
               <Copy aria-hidden /> Copy
             </Button>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             <Button variant="secondary" className={tile} asChild>
               <a href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">
                 <MessageCircle aria-hidden /> WhatsApp
@@ -61,7 +61,12 @@ export function ShareDialog({ data, onClose, onEmail }: { data: ManagerSheetDto;
             </Button>
             <Button variant="secondary" className={tile} asChild>
               <a href={printUrl} target="_blank" rel="noreferrer">
-                <FileText aria-hidden /> PDF
+                <FileText aria-hidden /> Print
+              </a>
+            </Button>
+            <Button variant="secondary" className={tile} asChild>
+              <a href={`/api/receivables/sheets/${data.sheet.id}/export?format=pdf`} target="_blank" rel="noopener noreferrer">
+                <Download aria-hidden /> Download PDF
               </a>
             </Button>
             <Button variant="secondary" className={tile} asChild>
@@ -70,7 +75,7 @@ export function ShareDialog({ data, onClose, onEmail }: { data: ManagerSheetDto;
               </a>
             </Button>
           </div>
-          <p className="text-[12.5px] text-ink-muted">Print, then Save as PDF.</p>
+          <p className="text-[12.5px] text-ink-muted">Download PDF gives a ready A4 file; Print opens the print view.</p>
         </div>
       )}
     </Modal>

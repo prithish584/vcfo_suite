@@ -1,104 +1,119 @@
 import ExcelJS from 'exceljs';
-import { sheetDate } from './dates';
+import { COLOR, date, type DocCells, type DocColumn } from '@/lib/doc-kit';
+import { addDataRow, addHeaderRow, addTitleBlock, addTotalRow, applyPrintSetup, argb, autoWidth, paiseColumns, XLSX_FONT } from '@/lib/doc-kit/xlsx';
 import type { Statement } from './statement';
 
 /**
- * RECEIVABLES STATEMENT EXCEL (Phase 10): the statement of account as an .xlsx, in the style of
- * the sheet export (src/lib/receivables/xlsx.ts): a black title bar, boxed cells, Indian digit
- * grouping and dd-mmm-yy dates. Sheet "Statement" holds the summary and every line; sheet
- * "Receipts" lists the payments received in the period.
+ * RECEIVABLES STATEMENT EXCEL: the statement of account as an .xlsx on the SBC document kit. Sheet
+ * "Statement" holds the title block, the summary (opening, invoiced, received, closing) and every
+ * line; sheet "Receipts" lists the payments received in the period. Money is ₹ with lakh grouping,
+ * dates are dd-mmm-yyyy, received lines are green and overdue days red.
  */
 
-const BLACK = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF000000' } } as const;
-const GREY = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } } as const;
-const GREEN = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9EAD3' } } as const;
-const THIN = { style: 'thin', color: { argb: 'FF333333' } } as const;
-const BOX = { top: THIN, left: THIN, bottom: THIN, right: THIN };
-const INR_FMT = '#,##,##0';
-const DATE_FMT = 'dd-mmm-yy';
+const col = (key: string, label: string, kind: DocColumn['kind'] = 'text'): DocColumn => ({ key, label, kind });
 
-const toDate = (iso: string) => new Date(`${iso}T00:00:00Z`);
+const SUMMARY_COLUMNS: DocColumn[] = [col('label', 'Summary'), col('gap', ''), col('count', 'Invoices', 'number'), col('amount', 'Amount INR', 'money')];
+const LEDGER_COLUMNS: DocColumn[] = [
+  col('invoiceDate', 'Invoice date', 'date'),
+  col('client', 'Client'),
+  col('invoiceNo', 'Invoice no.'),
+  col('due', 'Due date', 'date'),
+  col('amount', 'Amount INR', 'money'),
+  col('receivedOn', 'Received on', 'date'),
+  col('receivedInr', 'Received INR', 'money'),
+  col('closingInr', 'Closing INR', 'money'),
+  col('days', 'Days overdue', 'number'),
+];
+const RECEIPT_COLUMNS: DocColumn[] = [
+  col('receivedOn', 'Received on', 'date'),
+  col('client', 'Client'),
+  col('invoiceNo', 'Invoice no.'),
+  col('cleared', 'Balance cleared INR', 'money'),
+  col('credited', 'INR credited', 'money'),
+];
+
+const NOTE = 'Part payments are already netted off each balance. Received INR is the balance a receipt cleared; the Receipts sheet shows the INR credited.';
+
+function summaryRows(st: Statement): DocCells[] {
+  return [
+    { label: `Opening balance on ${date(st.from)}`, count: st.opening.count, amount: st.opening.inr },
+    { label: 'Invoiced in the period', count: st.invoiced.count, amount: st.invoiced.inr },
+    { label: 'Received in the period', count: st.received.count, amount: -st.received.inr },
+    { label: `Closing balance on ${date(st.to)}`, count: st.closing.count, amount: st.closing.inr },
+  ];
+}
+
+function ledgerRow(l: Statement['lines'][number]): DocCells {
+  return {
+    invoiceDate: l.invoiceDate,
+    client: l.kind === 'opening' ? `${l.clientName} (brought forward)` : l.clientName,
+    invoiceNo: l.invoiceNo ?? '',
+    due: l.dueDate,
+    amount: l.amountInr,
+    receivedOn: l.receivedOn ?? '',
+    receivedInr: l.receivedInr || '',
+    closingInr: l.closingInr || '',
+    days: l.daysOverdue ?? '',
+  };
+}
+
+function writeSummary(ws: ExcelJS.Worksheet, start: number, st: Statement): number {
+  addHeaderRow(ws, start, SUMMARY_COLUMNS);
+  ws.mergeCells(start, 1, start, 2);
+  const rows = summaryRows(st);
+  const paise = paiseColumns(SUMMARY_COLUMNS, rows);
+  rows.forEach((cells, i) => {
+    const r = start + 1 + i;
+    const last = i === rows.length - 1;
+    if (last) addTotalRow(ws, r, SUMMARY_COLUMNS, cells, paise);
+    else addDataRow(ws, r, SUMMARY_COLUMNS, cells, { paise });
+    ws.mergeCells(r, 1, r, 2);
+  });
+  return start + rows.length + 2;
+}
+
+function writeLedger(ws: ExcelJS.Worksheet, start: number, st: Statement): number {
+  addHeaderRow(ws, start, LEDGER_COLUMNS);
+  const rows = st.lines.map(ledgerRow);
+  const totals: DocCells = { invoiceDate: 'Total', amount: st.opening.inr + st.invoiced.inr, receivedInr: st.received.inr, closingInr: st.closing.inr };
+  const paise = paiseColumns(LEDGER_COLUMNS, [...rows, totals]);
+  st.lines.forEach((l, i) => {
+    const row = addDataRow(ws, start + 1 + i, LEDGER_COLUMNS, rows[i], { paise });
+    if (l.receivedOn) row.eachCell({ includeEmpty: true }, (c, n) => n <= LEDGER_COLUMNS.length && (c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(COLOR.positiveSoft) } }));
+    if (l.daysOverdue) row.getCell(9).font = { name: XLSX_FONT, size: 10, bold: true, color: { argb: argb(COLOR.danger) } };
+  });
+  const totalRow = start + 1 + rows.length;
+  addTotalRow(ws, totalRow, LEDGER_COLUMNS, totals, paise);
+  return totalRow;
+}
 
 export async function statementWorkbook(st: Statement, orgName: string): Promise<Uint8Array> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'VCFO Suite';
-  const ws = wb.addWorksheet('Statement');
-  ws.columns = [{ width: 13 }, { width: 24 }, { width: 16 }, { width: 13 }, { width: 18 }, { width: 13 }, { width: 18 }, { width: 18 }, { width: 12 }];
-  const width = 9;
-  const boxRow = (r: ExcelJS.Row) => r.eachCell({ includeEmpty: true }, (c) => (c.border = BOX));
+  const ws = wb.addWorksheet('Statement', { views: [{ showGridLines: false }] });
+  const period = `${date(st.from)} to ${date(st.to)}`;
+  const head = addTitleBlock(ws, { title: 'Statement of account', client: `${st.client ?? 'All clients'}   ·   ${orgName}`, period });
+  const ledgerStart = writeSummary(ws, head, st);
+  const totalRow = writeLedger(ws, ledgerStart, st);
+  const note = ws.getCell(totalRow + 2, 1);
+  note.value = NOTE;
+  note.font = { name: XLSX_FONT, size: 9, italic: true, color: { argb: argb(COLOR.muted) } };
+  ws.views = [{ showGridLines: false }];
+  autoWidth(ws, LEDGER_COLUMNS, { fromRow: head });
+  ws.getColumn(2).width = Math.max(ws.getColumn(2).width ?? 0, 26);
+  ws.getColumn(1).width = Math.max(ws.getColumn(1).width ?? 0, 14);
+  // Column D also holds the summary amounts, including the red negative "Received" figure.
+  ws.getColumn(4).width = Math.max(ws.getColumn(4).width ?? 0, 18);
+  applyPrintSetup(ws, { orientation: 'landscape' });
 
-  const title = ws.addRow([`Statement of account · ${st.client ?? 'All clients'}`]);
-  ws.mergeCells(title.number, 1, title.number, width);
-  title.getCell(1).fill = BLACK;
-  title.getCell(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
-  title.getCell(1).alignment = { horizontal: 'center' };
-  ws.addRow([`${orgName} · ${sheetDate(st.from)} to ${sheetDate(st.to)}`]).font = { italic: true };
-  ws.addRow([]);
-
-  const summary: Array<[string, number, number]> = [
-    [`Opening balance on ${sheetDate(st.from)}`, st.opening.count, st.opening.inr],
-    ['Invoiced in the period', st.invoiced.count, st.invoiced.inr],
-    ['Received in the period', st.received.count, -st.received.inr],
-    [`Closing balance on ${sheetDate(st.to)}`, st.closing.count, st.closing.inr],
-  ];
-  const sumHead = ws.addRow(['', 'Summary', 'Invoices', 'Amount INR']);
-  sumHead.font = { bold: true };
-  for (const [label, count, amount] of summary) {
-    const r = ws.addRow(['', label, count, amount]);
-    r.getCell(4).numFmt = INR_FMT;
-    if (label.startsWith('Closing')) r.font = { bold: true };
-    [2, 3, 4].forEach((c) => (r.getCell(c).border = BOX));
-  }
-  ws.addRow([]);
-
-  const head = ws.addRow(['Invoice date', 'Client', 'Invoice no.', 'Due date', 'Amount INR', 'Received on', 'Received INR', 'Closing INR', 'Days overdue']);
-  head.font = { bold: true };
-  head.eachCell((c) => (c.fill = GREY));
-  boxRow(head);
-  for (const l of st.lines) {
-    const r = ws.addRow([
-      toDate(l.invoiceDate),
-      l.kind === 'opening' ? `${l.clientName} (brought forward)` : l.clientName,
-      l.invoiceNo ?? '',
-      toDate(l.dueDate),
-      l.amountInr,
-      l.receivedOn ? toDate(l.receivedOn) : '',
-      l.receivedInr || '',
-      l.closingInr || '',
-      l.daysOverdue ?? '',
-    ]);
-    r.getCell(1).numFmt = DATE_FMT;
-    r.getCell(4).numFmt = DATE_FMT;
-    r.getCell(6).numFmt = DATE_FMT;
-    [5, 7, 8].forEach((c) => (r.getCell(c).numFmt = INR_FMT));
-    if (l.receivedOn) r.eachCell({ includeEmpty: true }, (c) => (c.fill = GREEN));
-    boxRow(r);
-  }
-  const total = ws.addRow(['Total', '', '', '', st.opening.inr + st.invoiced.inr, '', st.received.inr, st.closing.inr, '']);
-  total.font = { bold: true };
-  [5, 7, 8].forEach((c) => (total.getCell(c).numFmt = INR_FMT));
-  boxRow(total);
-  ws.addRow([]);
-  ws.addRow(['Part payments are already netted off each balance. Received INR is the balance a receipt cleared; the Receipts sheet shows the INR credited.']).font = {
-    italic: true,
-    color: { argb: 'FF64748B' },
-  };
-
-  const rc = wb.addWorksheet('Receipts');
-  rc.columns = [
-    { header: 'Received on', width: 13 },
-    { header: 'Client', width: 24 },
-    { header: 'Invoice no.', width: 16 },
-    { header: 'Balance cleared INR', width: 20 },
-    { header: 'INR credited', width: 16 },
-  ];
-  rc.getRow(1).font = { bold: true };
-  for (const l of st.receipts) {
-    const r = rc.addRow([toDate(l.receivedOn!), l.clientName, l.invoiceNo ?? '', l.receivedInr, l.creditedInr ?? '']);
-    r.getCell(1).numFmt = DATE_FMT;
-    r.getCell(4).numFmt = INR_FMT;
-    r.getCell(5).numFmt = INR_FMT;
-  }
+  const rc = wb.addWorksheet('Receipts', { views: [{ showGridLines: false }] });
+  const rcHead = addTitleBlock(rc, { title: 'Receipts in the period', client: st.client ?? 'All clients', period });
+  addHeaderRow(rc, rcHead, RECEIPT_COLUMNS);
+  const receipts = st.receipts.map((l): DocCells => ({ receivedOn: l.receivedOn, client: l.clientName, invoiceNo: l.invoiceNo ?? '', cleared: l.receivedInr, credited: l.creditedInr ?? '' }));
+  const paise = paiseColumns(RECEIPT_COLUMNS, receipts);
+  receipts.forEach((cells, i) => addDataRow(rc, rcHead + 1 + i, RECEIPT_COLUMNS, cells, { zebra: i % 2 === 1, paise }));
+  autoWidth(rc, RECEIPT_COLUMNS, { fromRow: rcHead });
+  applyPrintSetup(rc, { headerRow: rcHead });
 
   const buf = await wb.xlsx.writeBuffer();
   return new Uint8Array(buf as ArrayBuffer);

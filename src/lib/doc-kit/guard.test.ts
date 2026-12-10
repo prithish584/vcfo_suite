@@ -46,8 +46,6 @@ export const READER_ALLOWLIST = [
  */
 export const NOT_YET_MIGRATED = [
   'src/lib/exports/table-xlsx.ts',
-  'src/lib/receivables/statement-xlsx.ts',
-  'src/lib/receivables/xlsx.ts',
   'src/lib/statutory-calendar/template.ts',
 ] as const;
 
