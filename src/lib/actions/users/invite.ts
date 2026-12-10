@@ -81,8 +81,9 @@ export const inviteUserAction = defineAction({
     'Add a staff account (a project manager, a project lead or a firm admin) for a work email that has no account yet. The value is the person\'s email; role is manager, intern (project lead) or admin; name is optional. Before preparing it, the tool checks the email: if it already has an account, it answers with that account\'s role and prepares nothing, so name that person directly. When a new project names a lead or manager whose email has no account, prepare this first, wait for the decision, then prepare the project. No email is sent; the person signs in with the usual temporary password or Microsoft.',
   capability: 'Add a staff account (manager, project lead or admin)',
   input: inviteInput,
-  // Role changes are T4: the agent never executes this; a firm admin adds people on the Firm people page.
-  tier: 'T4',
+  // A card (T2): the agent may prepare it, and only a firm admin's Accept creates the account. It was
+  // T4 until Dec 2026, which hid it from the agent, so the agent told admins it could not add staff.
+  tier: 'T2',
   roles: ['super_admin', 'admin'],
   async instead(actx, input) {
     if (!isFirmWideAdmin(actx.auth.role)) return 'Only a firm admin may add people.';
@@ -95,7 +96,6 @@ export const inviteUserAction = defineAction({
     const { managerId: _managerId, ...checked } = await check(actx, input);
     return {
       title: `New ${roleLabel(input.role).toLowerCase()} ${input.name?.trim() || nameFromEmail(input.value)}`,
-      // A card only holds T2 or T3. The agent never reaches this preview, because the action is T4.
       tier: 'T2',
       // A staff account belongs to no client.
       engagementId: null,

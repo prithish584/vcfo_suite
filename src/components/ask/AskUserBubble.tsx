@@ -1,7 +1,6 @@
 'use client';
 
-import { useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { CopyButton } from './CopyButton';
 import { VisorBadge } from './Visor';
 
 /**
@@ -10,8 +9,12 @@ import { VisorBadge } from './Visor';
  */
 export function AskUserBubble({ text, initials }: { text: string; initials?: string | null }) {
   return (
-    <div className="group flex items-start justify-end gap-2">
-      <CopyMessage text={text} />
+    <div data-copy-role="You" className="group flex items-start justify-end gap-2">
+      <CopyButton
+        getText={() => text}
+        label="Copy message"
+        className="mt-1.5 grid h-6 w-6 flex-none place-items-center rounded text-ink-muted opacity-60 transition-opacity hover:bg-hover hover:text-ink hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100"
+      />
       <p className="max-w-[85%] select-text whitespace-pre-wrap rounded-md bg-brand-soft px-3 py-2 text-[13px] text-ink">{text}</p>
       <span
         aria-hidden
@@ -26,29 +29,4 @@ export function AskUserBubble({ text, initials }: { text: string; initials?: str
 /** The Ask VCFO robot beside each answer (owner item F2; the robot replaced the mark on 2 Nov 2026). */
 export function AskAvatar() {
   return <VisorBadge size={28} />;
-}
-
-/** Copies the person's own message, shown when the bubble is hovered or focused. */
-function CopyMessage({ text }: { text: string }) {
-  const [done, setDone] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setDone(true);
-      setTimeout(() => setDone(false), 1500);
-    } catch {
-      // The browser refused the clipboard; the text can still be selected by hand.
-    }
-  };
-  return (
-    <button
-      type="button"
-      onClick={copy}
-      aria-label={done ? 'Copied' : 'Copy message'}
-      title={done ? 'Copied' : 'Copy message'}
-      className="mt-1.5 grid h-6 w-6 flex-none place-items-center rounded text-ink-muted opacity-0 transition-opacity hover:bg-hover hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
-    >
-      {done ? <Check size={14} /> : <Copy size={14} />}
-    </button>
-  );
 }

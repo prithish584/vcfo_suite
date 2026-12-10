@@ -53,7 +53,14 @@ export interface PullResult {
   note?: string;
 }
 
-export async function pullSharepointFiles(ctx: AuthContext, run: Pick<AskRunRow, 'id' | 'conversationId'>, source: DropSharepointSource, onProgress?: PullProgress): Promise<PullResult> {
+export async function pullSharepointFiles(
+  ctx: AuthContext,
+  run: Pick<AskRunRow, 'id' | 'conversationId'>,
+  source: DropSharepointSource,
+  onProgress?: PullProgress,
+  /** At most this many new files are copied, the most useful first (a read inside the web server). */
+  opts: { maxFiles?: number } = {},
+): Promise<PullResult> {
   let link;
   let root;
   try {
@@ -120,12 +127,17 @@ export async function pullSharepointFiles(ctx: AuthContext, run: Pick<AskRunRow,
 
   let copied = 0;
   const recopied: string[] = [];
-  const total = walked.files.length;
-  // A retry starts at the files an earlier try already copied.
-  let handled = walked.files.filter((f) => done.has(`${folderName}/${f.path}`)).length;
-  await onProgress?.(handled, total);
   // A fill copies the most useful files first (KYC, Basic Data, Incorporation, Foreign Entity Docs).
-  const inOrder = source.wholeFolder ? byFetchPriority(walked.files) : walked.files;
+  const ordered = source.wholeFolder ? byFetchPriority(walked.files) : walked.files;
+  const capped = opts.maxFiles !== undefined && ordered.length > opts.maxFiles;
+  const inOrder = capped ? ordered.slice(0, opts.maxFiles) : ordered;
+  const capNote = capped
+    ? `The folder has ${ordered.length} new files; I read the ${opts.maxFiles} most useful ones (KYC, basic data, incorporation papers first). Ask me to read the folder again for more.`
+    : undefined;
+  const total = inOrder.length;
+  // A retry starts at the files an earlier try already copied.
+  let handled = inOrder.filter((f) => done.has(`${folderName}/${f.path}`)).length;
+  await onProgress?.(handled, total);
   for (const file of inOrder) {
     const relativePath = `${folderName}/${file.path}`;
     if (done.has(relativePath)) continue;
@@ -162,5 +174,6 @@ export async function pullSharepointFiles(ctx: AuthContext, run: Pick<AskRunRow,
     handled += 1;
     await onProgress?.(handled, total);
   }
-  return { copied, skipped, stored, ...(recopied.length > 0 ? { recopied } : {}), ...(seenNote ? { note: seenNote } : {}) };
+  const note = [capNote, seenNote].filter(Boolean).join(' ');
+  return { copied, skipped, stored, ...(recopied.length > 0 ? { recopied } : {}), ...(note ? { note } : {}) };
 }

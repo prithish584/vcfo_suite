@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { runInlineInTurn } from '@/lib/ask/inline-queue';
 import type { AuthContext } from '@/auth/guards';
 import type { AnswerEnvelope } from '@/data/ask/schema';
 import { getAskChangesetSummary } from '@/db/repositories/ask-changesets';
@@ -122,7 +123,8 @@ export async function queueAgentRun(ctx: AuthContext, runId: string, event: stri
   } catch (error) {
     // Production has no Inngest keys, so the run goes on in this process, as an auto fill does.
     console.warn('[ask-agent] inngest unavailable; running the agent inline', error instanceof Error ? error.message.slice(0, 200) : error);
-    void runAgentInline(runId);
+    // One agent run per person at a time, as the Inngest job's concurrency key does.
+    void runInlineInTurn(`agent:${ctx.userId}`, () => runAgentInline(runId));
   }
   return line(AGENT_STARTED_COPY, { runId });
 }
@@ -285,13 +287,23 @@ export async function driveAgent(
 }
 
 /** What the person did with the card, as the paused tool's result. Read from the card itself, never from the event. */
-export function describeDecision(summary: { changeset: { status: string }; rows: ReadonlyArray<{ status: string }> } | null): string {
+type DecidedRow = { status: string; label?: string | null; error?: string | null; heldReason?: string | null };
+
+/** One line per row that failed or was held, so the agent can say why instead of "no reason". */
+function rowReasons(rows: ReadonlyArray<DecidedRow>): string {
+  const lines = rows
+    .filter((r) => (r.status === 'failed' && r.error) || (r.status === 'held' && r.heldReason))
+    .map((r) => `${r.label || 'A row'} ${r.status}: ${r.status === 'failed' ? r.error : r.heldReason}`);
+  return lines.length ? ` Reasons: ${lines.join(' | ')} Tell the person this reason in plain words and what to change.` : '';
+}
+
+export function describeDecision(summary: { changeset: { status: string }; rows: ReadonlyArray<DecidedRow> } | null): string {
   if (!summary) return 'The card is no longer available. Nothing was changed. Do not prepare it again unless the person asks.';
   const count = (status: string) => summary.rows.filter((r) => r.status === status).length;
   const { status } = summary.changeset;
   if (status === 'rejected') return 'The person turned the card down. Nothing was changed. Do not prepare it again unless the person asks.';
   if (status === 'expired') return 'The card expired before anyone decided it. Nothing was changed.';
-  return `The person decided the card (${status}). Applied: ${count('applied')}. Held: ${count('held')}. Failed: ${count('failed')}. Not accepted yet: ${count('proposed') + count('edited')}.`;
+  return `The person decided the card (${status}). Applied: ${count('applied')}. Held: ${count('held')}. Failed: ${count('failed')}. Not accepted yet: ${count('proposed') + count('edited')}.${rowReasons(summary.rows)}`;
 }
 
 /** The card was decided: its outcome becomes the paused tool's result and the run carries on. */
@@ -330,12 +342,12 @@ export async function agentTimedOut(runId: string): Promise<'cancelled' | 'skipp
 }
 
 /** The job gave up (retries spent, or too many pauses). */
-export async function failAgentRun(runId: string, error: unknown): Promise<void> {
+export async function failAgentRun(runId: string, error: unknown, chatLine?: string): Promise<void> {
   const actor = await askRunActor(runId);
   if (!actor || actor.run.kind !== 'agent') return;
   const { ctx, run } = actor;
   if (run.status === 'done' || run.status === 'cancelled' || run.status === 'failed') return;
   const text = error instanceof Error ? error.message : String(error ?? 'failed');
-  await say(ctx, run, line('Something went wrong and I stopped this request. What I prepared so far is kept.')).catch(() => null);
+  await say(ctx, run, line(chatLine ?? 'Something went wrong and I stopped this request. What I prepared so far is kept.')).catch(() => null);
   await updateAskRun(ctx, runId, { status: 'failed', error: text, finishedAt: new Date() });
 }

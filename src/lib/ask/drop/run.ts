@@ -19,7 +19,8 @@ import { docTypeWords } from '@/lib/ask/data-router/targeted';
 import type { ReadResult } from '@/lib/ask/data-router/types';
 import { createRunContext, RUN_OVER_BUDGET_COPY, RunOverBudget } from '@/lib/ask/do/run-context';
 import { maskIdentityNumbers, namesFromLabelledText, type KnownPerson } from '@/lib/ask/mask';
-import { DROP_MAX_BYTES, DROP_MAX_FILES, FETCH_MAX_BYTES, FETCH_MAX_FILES } from '@/lib/upload-limits';
+import { runInlineInTurn } from '@/lib/ask/inline-queue';
+import { DROP_MAX_BYTES, DROP_MAX_FILES, FETCH_MAX_BYTES, FETCH_MAX_FILES, INLINE_FETCH_MAX_FILES } from '@/lib/upload-limits';
 import { getObjectBuffer, putObject } from '@/storage/s3';
 import { assembleDrop, type DropRead } from './assemble';
 import { dropSummaryLine, NOT_READ_BUDGET } from './summary';
@@ -91,7 +92,12 @@ function zipFolder(zip: AskAttachmentRow): string {
  * reason, and kept by the unpack step. Files whose stored read is reused are listed here, marked
  * with their origin, so the sorting step takes only their values.
  */
-export async function dropPullStep(runId: string): Promise<{ copied: number; skipped: number; app?: number } | null> {
+/** How a drop runs: inside the web server (no Inngest) it reads a smaller part of a whole folder. */
+export interface DropRunMode {
+  inline?: boolean;
+}
+
+export async function dropPullStep(runId: string, mode: DropRunMode = {}): Promise<{ copied: number; skipped: number; app?: number } | null> {
   const open = await openDrop(runId);
   if (!open) return null;
   const { ctx, run } = open;
@@ -115,9 +121,15 @@ export async function dropPullStep(runId: string): Promise<{ copied: number; ski
     if (project) state = { ...state, fillTargets: fillTargets(checklistStateFromRow(project), { subsidiary: coerceOwnershipType(project.ownershipType) === 'subsidiary' }) };
   }
   if (readsSharepoint) {
-    const result = await pullSharepointFiles(ctx, run, source, async (done, total) => {
-      await updateAskRun(ctx, runId, { state: asJson({ ...state, progress: { done, total, label: COPY_LABEL } }) });
-    });
+    const result = await pullSharepointFiles(
+      ctx,
+      run,
+      source,
+      async (done, total) => {
+        await updateAskRun(ctx, runId, { state: asJson({ ...state, progress: { done, total, label: COPY_LABEL } }) });
+      },
+      mode.inline && source.wholeFolder ? { maxFiles: INLINE_FETCH_MAX_FILES } : {},
+    );
     const notes = result.note ? [...(state.notes ?? []), maskIdentityNumbers(result.note)] : state.notes;
     state = {
       ...state,
@@ -133,7 +145,7 @@ export async function dropPullStep(runId: string): Promise<{ copied: number; ski
   let app: number | undefined;
   if (readsApp) {
     await updateAskRun(ctx, runId, { state: asJson({ ...state, progress: { done: 0, total: 0, label: APP_COPY_LABEL } }) });
-    const room = Math.max(0, (source.wholeFolder ? FETCH_MAX_FILES : DROP_MAX_FILES) - copied);
+    const room = Math.max(0, (source.wholeFolder ? (mode.inline ? INLINE_FETCH_MAX_FILES : FETCH_MAX_FILES) : DROP_MAX_FILES) - copied);
     const result = await pullAppDocuments(ctx, run, source, { room });
     const notes = result.note ? [...(state.notes ?? []), maskIdentityNumbers(result.note)] : state.notes;
     state = { ...state, files: addFiles(result.files), ...(notes ? { notes } : {}), source: { ...(state.source ?? source), appPulled: true } };
@@ -150,7 +162,7 @@ export async function dropPullStep(runId: string): Promise<{ copied: number; ski
  * the ZIP) within what is left of the drop's 50 files and 200 MB, then lists every file to read.
  * Returns the attachment ids still to read, in order, or null when the drop is not to be worked on.
  */
-export async function dropUnpackStep(runId: string): Promise<string[] | null> {
+export async function dropUnpackStep(runId: string, mode: DropRunMode = {}): Promise<string[] | null> {
   const open = await openDrop(runId);
   if (!open) return null;
   const { ctx, run, state } = open;
@@ -163,8 +175,9 @@ export async function dropUnpackStep(runId: string): Promise<string[] | null> {
   const skipped: DropFile[] = [];
   // A whole-folder fetch for a fill has room for the whole folder; every other drop keeps 50 files.
   const whole = state.source?.kind === 'sharepoint' && state.source.wholeFolder === true;
-  const maxFiles = whole ? FETCH_MAX_FILES : DROP_MAX_FILES;
-  const maxBytes = whole ? FETCH_MAX_BYTES : DROP_MAX_BYTES;
+  // Inside the web server a ZIP is unpacked in memory, so it keeps the drop's 200 MB whatever the fetch.
+  const maxFiles = whole ? (mode.inline ? INLINE_FETCH_MAX_FILES : FETCH_MAX_FILES) : DROP_MAX_FILES;
+  const maxBytes = whole && !mode.inline ? FETCH_MAX_BYTES : DROP_MAX_BYTES;
 
   for (const zip of zips) {
     const children = rows.filter((r) => r.parentId === zip.id);
@@ -511,14 +524,14 @@ export async function dropFinishStep(runId: string): Promise<{ status: string } 
 }
 
 /** After the job gave up: the run is failed, and the person is told in the chat. */
-export async function failAskDrop(runId: string, error: unknown): Promise<void> {
+export async function failAskDrop(runId: string, error: unknown, chatLine?: string): Promise<void> {
   const found = await askRunActor(runId);
   if (!found || found.run.workflow !== DROP_WORKFLOW) return;
   const { ctx, run } = found;
   if (run.status !== 'queued' && run.status !== 'running') return;
   console.error('[ask-vcfo] drop failed', runId, maskIdentityNumbers(error instanceof Error ? (error.stack ?? error.message) : String(error)));
   const state = dropStateOf(run);
-  const text = 'Something went wrong while I was working through these files, so I stopped. Nothing was saved. Please try the drop again.';
+  const text = chatLine ?? 'Something went wrong while I was working through these files, so I stopped. Nothing was saved. Please try the drop again.';
   if (!state.answerMessageId && run.conversationId) {
     const message = await appendAskMessage(ctx, run.conversationId, {
       sender: 'assistant',
@@ -541,9 +554,10 @@ export function readBatches(ids: readonly string[]): string[][] {
 
 /** The whole drop in this process, step after step, for when no Inngest is reachable. */
 export async function runAskDrop(runId: string): Promise<{ status: string } | null> {
+  const mode: DropRunMode = { inline: true };
   try {
-    await dropPullStep(runId);
-    const toRead = await dropUnpackStep(runId);
+    await dropPullStep(runId, mode);
+    const toRead = await dropUnpackStep(runId, mode);
     if (toRead === null) return null;
     for (const batch of readBatches(toRead)) await dropReadBatch(runId, batch);
     await dropAssembleStep(runId);
@@ -566,7 +580,8 @@ export async function queueAskDrop(runId: string, opts: { profileId?: string } =
     return 'queued';
   } catch (error) {
     console.warn('[ask-vcfo] inngest unavailable; running the drop inline', error);
-    void runAskDrop(runId);
+    // One folder read per person at a time, as the Inngest job's concurrency key does.
+    void runInlineInTurn(`drop:${opts.profileId ?? runId}`, () => runAskDrop(runId));
     return 'inline';
   }
 }

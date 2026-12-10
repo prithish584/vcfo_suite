@@ -88,8 +88,12 @@ agent run (Inngest `ask-run`)
 - A result cut at `TOOL_RESULT_MAX` cannot be parsed, so it draws no block; its dates still count.
 - An Inngest step retried after a crash runs the segment again from the last saved state, so a card
   prepared just before the crash can be prepared twice. Retries are 1.
-- Without Inngest (no dev server, no event key) the send fails: the run is marked `failed` and the
-  chat says it could not start. There is no in-process fallback, because a run must be able to wait.
+- Without Inngest (no dev server, no event key; production until the keys are added) the run goes on
+  inside the web server (`queueAgentRun` → `runAgentInline`), one at a time per person
+  (`src/lib/ask/inline-queue.ts`). App Runner slows work that no request waits on and may restart the
+  instance, so a whole-folder read there reads the 60 most useful files (`INLINE_FETCH_MAX_FILES`), and
+  a run silent for 30 minutes is marked failed with a chat line when it is next read
+  (`src/lib/ask/stale-run.ts`). The panel retries a failed progress check four times before it gives up.
 - `isOpenMultiStep` is a short list of phrases ("for each", "compare", "and then", "check ... and
   draft"). It sends little on purpose; widen it only with evals.
 - The pipeline's answer path still builds its own read tool list; the agent builds its own from

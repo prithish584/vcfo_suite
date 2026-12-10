@@ -20,7 +20,7 @@ import { useFillState } from './fill/fill-store';
 /** An answer row: the VCFO mark, then the answer (owner item F2). */
 function AnswerRow({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-start gap-2">
+    <div data-copy-role="VCFO" className="flex items-start gap-2">
       <AskAvatar />
       <div className="min-w-0 flex-1">{children}</div>
     </div>
@@ -41,7 +41,7 @@ export function AskThread() {
 
   let lastQuestion = '';
   return (
-    <div className="grid gap-3">
+    <div data-ask-thread className="grid gap-3">
       {ask.thread.map((item) => {
         if (item.kind === 'user') {
           lastQuestion = item.text;
@@ -49,7 +49,7 @@ export function AskThread() {
         }
         if (item.kind === 'error') {
           return (
-            <p key={item.id} role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-[13px] text-danger">
+            <p key={item.id} role="alert" data-copy-role="Error" className="rounded-md bg-danger-soft px-3 py-2 text-[13px] text-danger">
               {item.text}
             </p>
           );

@@ -48,7 +48,7 @@ export function renderAnswerTool(shell: AskShell): LlmTool {
     input_schema: {
       type: 'object',
       properties: {
-        line: { type: 'string', description: 'The plain-English answer, 1-3 short sentences, in the user language' },
+        line: { type: 'string', description: 'The plain-English answer, 1-3 short sentences, in the user language. When the user must answer a question or act before work can go on, start with it.' },
         ...(client ? { why: { type: 'string', description: 'Why it matters to them, 1-2 sentences' } } : {}),
         visual: { type: 'object', description: 'Optional visual, one of the allowed shapes' },
         blocks: {

@@ -19,6 +19,8 @@ import { VisorBadge, VisorCharacter } from './Visor';
 import './ask-avatar.css';
 import { AskResizeHandles } from './AskResizeHandles';
 import { useAskPanelPosition } from './use-ask-panel-position';
+import { CopyButton } from './CopyButton';
+import { copyChatText } from './copy-text';
 import {
   setAskDockedWidth,
   useAskLayoutMode,
@@ -88,6 +90,7 @@ function Header({
             <SquarePen strokeWidth={1.6} aria-hidden />
             New chat
           </button>
+          <CopyButton getText={copyChatText} label="Copy chat" className={iconButton} />
           {size && setSize ? (
             <button
               type="button"

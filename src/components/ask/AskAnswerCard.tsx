@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Check, ExternalLink, ThumbsDown, ThumbsUp } from 'lucide-react';
@@ -17,6 +17,8 @@ import { Tag } from '@/components/ui/spectrum-chip';
 import { cn } from '@/lib/utils';
 import { isAiAnswer } from '@/lib/ask/ai-review';
 import { AiNotice } from './AiNotice';
+import { CopyButton } from './CopyButton';
+import { elementText } from './copy-text';
 import { useAskOptional } from './ask-context';
 import { AskReviewRequest } from './AskReviewRequest';
 import { AskLinkButton } from './AskLinkButton';
@@ -56,6 +58,7 @@ export function AskAnswerCard({
   const [voteId, setVoteId] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [reasonSent, setReasonSent] = useState(false);
+  const cardRef = useRef<HTMLElement>(null);
   if (!ask) return null;
   const client = ask.shell === 'client';
   const has = (a: AnswerEnvelope['actions'][number]) => answer.actions.includes(a);
@@ -101,7 +104,7 @@ export function AskAnswerCard({
   };
 
   return (
-    <article className="grid gap-3 rounded-md border-1.5 border-line bg-surface-raised px-3 py-3 text-[13px]">
+    <article ref={cardRef} className="grid gap-3 rounded-md border-1.5 border-line bg-surface-raised px-3 py-3 text-[13px]">
       <div className="flex flex-wrap items-center gap-1.5">
         <TrustBadge answer={answer} firmName={ask.firmName} staff={!client} />
         {answer.depth !== 'normal' && <Tag>{answer.depth === 'simple' ? 'Simpler' : 'More detail'}</Tag>}
@@ -158,6 +161,7 @@ export function AskAnswerCard({
       )}
 
       <div className="flex flex-wrap gap-1.5">
+        <CopyButton getText={() => (cardRef.current ? elementText(cardRef.current) : answer.line)} label="Copy answer" showLabel className={secondary} />
         {canSave && (
           <button
             type="button"
@@ -246,7 +250,7 @@ export function AskAnswerCard({
       )}
 
       {canVote && (
-        <div className="flex items-center gap-1 border-t border-line-soft pt-2">
+        <div data-copy-skip className="flex items-center gap-1 border-t border-line-soft pt-2">
           <span className="ml-auto text-[12px] text-ink-muted">{vote ? 'Thanks' : 'Helpful?'}</span>
           <button
             type="button"
