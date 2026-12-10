@@ -163,6 +163,11 @@ design-rules, loop-engineer).
 
 ## Next steps / known issues
 
+- Deployed 10 Dec 2026: `main` at 77054ac (client onboarding, via 885113da). RDS on 0081 in both databases; snapshot
+  `vcfo-suite-db-before-onboarding-2026-12-09`; rollback image `vcfo-suite:rollback-before-onboarding`. `CLIENT_MESSAGES` is
+  unset, so nothing reaches a client address. WebPT India loaded with `npm run onboarding:load:prod` (Compliances from
+  Apr 2026, tracker, 360 proofs); its 3 evidence conflicts and 3 errors wait for review on its onboarding page, then Mark
+  live. See `docs/context/notes/onboarding.md`.
 - Deployed 4 Dec 2026 (later): `main` at f4eb8263, via 3f719f25 and 86a058c4. The Ask agent runs inline when Inngest
   is missing (production has no Inngest keys); runs read the last 20 turns; Copy on own messages; the panel header is New
   chat, Dock, Full screen (the full page) and Close, with one Attach menu. No migration. Rollback `vcfo-suite:86a058c4`.
