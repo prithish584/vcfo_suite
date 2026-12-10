@@ -94,6 +94,27 @@ describe('G13 approval', () => {
     expect(out.company.proposedNames[1]).toBeUndefined();
     expect(PROFILE.company.nicCode).toBe('62011');
   });
+
+  it('never deletes from Object.prototype and drops keys the recipe does not hold (LB-03)', () => {
+    const keys = ['__proto__.hasOwnProperty', 'constructor.prototype.toString', 'company.__proto__.valueOf', 'company.class', 'company.type'];
+    const before = Object.getOwnPropertyNames(Object.prototype).sort();
+    const saved = Object.getOwnPropertyDescriptors(Object.prototype);
+    try {
+      const out = withoutTypeOnPortal(PROFILE, recipe, keys) as typeof PROFILE;
+      expect(Object.getOwnPropertyNames(Object.prototype).sort()).toEqual(before);
+      expect(typeof ({} as Record<string, unknown>).hasOwnProperty).toBe('function');
+      // `company.class` and `company.type` are recipe fields, so they are still dropped.
+      expect(out.company.class).toBeUndefined();
+      expect(out.company.type).toBeUndefined();
+      expect(out.company.nicCode).toBe('62011');
+      // A key outside the recipe is ignored, even when it names a real profile path.
+      const other = withoutTypeOnPortal({ ...PROFILE, extra: { x: 1 } }, recipe, ['extra.x']) as { extra: { x: number } };
+      expect(other.extra.x).toBe(1);
+    } finally {
+      // Repair the prototype if the guard failed, so the other tests still run.
+      Object.defineProperties(Object.prototype, saved);
+    }
+  });
 });
 
 describe('status mapping', () => {

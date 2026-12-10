@@ -9,6 +9,7 @@ import { sectionModel, ytdNote, type SectionModel, type TableCell } from '@/lib/
 import { chartKindsFor, exportQuery, SECTION_KEYS, type MisChartKind, type MisSectionKey, type MisViews } from '@/lib/mis/views';
 import { SbcLogo } from '@/components/brand/SbcLogo';
 import { ChartTypeSelect, SectionChart, ViewSelect } from '../dashboard/SectionChart';
+import { detailsOf } from '../dashboard/slice-details';
 import { periodRange } from '../MisHeader';
 
 /**
@@ -209,7 +210,7 @@ function Section<K extends MisSectionKey>({
           {/* Every section's chart sits in a box of the same height, centred, so the three line up. */}
           <div className="flex items-center justify-center px-3">
             <div className="w-full">
-              <SectionChart chart={m.chart} bands={m.bands} compact />
+              <SectionChart chart={m.chart} bands={m.bands} compact details={detailsOf(m)} />
             </div>
           </div>
           <h3 className="mx-2 mb-1 mt-2 self-end border-l-4 pl-1.5 text-[12.5px] font-bold" style={{ color: C.navy, borderColor: C.orange }}>

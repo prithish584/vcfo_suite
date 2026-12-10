@@ -304,6 +304,27 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
 - Colour rule, confirmed by the owner (10 Dec 2026, "keep it as it is"): different colours when the
   slices are different things (clients, lines); one hue in shades when the slices have an order
   (margin ranges, darker = better), with red for a loss.
+
+## Donut pop-up (10 Dec 2026)
+
+- The owner asked that a click on a slice opens a pop-up, so the dashboard stays short. On the
+  dashboard, Expand and the share page, every slice and every legend row of a donut opens
+  `SliceDialog` (`src/views/mis/dashboard/`), built on the shared `Modal`. Legend rows are buttons
+  with a ›, so the keyboard reaches them; the ring itself is mouse only.
+- The pop-up shows the section table's own rows (`detailsOf(model)` in `slice-details.ts`, every
+  column, also those the dashboard's short table drops). One client or line: its row as a list.
+  A group ("Others (n)", a margin range, the loss-makers): a table, with a total row that adds the
+  money and hours columns and leaves % columns blank. A group always shows a table, so a range of
+  one still names its row.
+- The legend stays short: "Others (n)" says "See n clients" in place of the names; a margin range
+  has no second line, since its label holds the count. Two or more items below zero (EBITDA losses)
+  are one red "Loss-making (n)" row with their total, not a list under the ring.
+- Ring figures show only where they fit inside their slice (`ringTextFits` in
+  `src/components/charts/chart-math.ts`: the level text's box against the slice's arc and the
+  ring's thickness). The old 5% floor is gone; on the 152px dashboard ring a 5% slice is now empty,
+  a 7% slice keeps its figure. The owner: "keep the percentages if there is enough space, or else
+  keep that part empty".
+- The PDF and the Excel are unchanged: they cannot open a pop-up, so they keep the legend notes.
 - A view whose Donut is not its own chart turned round carries it in `SectionModel.donut` (EBITDA's
   share of the profit, the margin ranges); `withChartKind` draws it when Donut is picked. The Excel
   MIS sheet and section sheets feed it to their Donut and Pie layers as `uses` / `slices`, so a range

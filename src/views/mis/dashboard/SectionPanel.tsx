@@ -2,13 +2,14 @@
 
 import { useState, type ReactNode } from 'react';
 import { DashSection } from '@/components/dash/DashSection';
-import { compactTable, padToTotals, type SectionModel, type TableCell, type TableRow } from '@/lib/mis/section-views';
+import { compactTable, padToTotals, type SectionModel, type TableRow } from '@/lib/mis/section-views';
 import { chartKindsFor, type MisChartKind, type MisSectionKey, type MisViews } from '@/lib/mis/views';
 import { cn } from '@/lib/utils';
-import { exact, hours, pct } from '../format';
+import { cellText } from './cell-text';
 import { SBC, SbcBanner } from './SbcStyle';
 import { BAND_LABELS, bandHex } from '@/lib/mis/bands';
 import { ChartTypeSelect, SectionChart, ViewSelect } from './SectionChart';
+import { detailsOf } from './slice-details';
 
 /**
  * One section of the MIS dashboard as the seniors' reference lays it out (owner, 2 Dec 2026): the
@@ -26,15 +27,6 @@ import { ChartTypeSelect, SectionChart, ViewSelect } from './SectionChart';
 
 /** The figures: right-aligned tabular digits. The dashboard drops mono, which is wider, so three columns fit in a third of the screen. */
 const NUM = 'whitespace-nowrap text-right text-[12px] tabular-nums';
-
-function cellText(c: TableCell): string {
-  if (c.format === 'text') return String(c.value ?? '');
-  if (c.value === null) return '–';
-  if (typeof c.value === 'string') return c.value;
-  if (c.format === 'pct') return pct(c.value, 2);
-  if (c.format === 'hours') return hours(c.value);
-  return exact(c.value);
-}
 
 /** A padding row: no cells of its own, ruled like the others, shown only while the sections sit side by side. */
 type Shown = TableRow & { pad?: true };
@@ -197,7 +189,7 @@ export function SectionPanel<K extends MisSectionKey>({
     <div className="border-b border-line-soft px-4 py-3">
       {/* The trial look drops the line above the chart; the section banner and the view menu already name it. */}
       {sbc ? null : <h4 className="mb-2 text-[12px] font-semibold text-ink-2">{model.chartTitle}</h4>}
-      <SectionChart chart={model.chart} bands={model.bands} large={large} compact={!large} bare={sbc} />
+      <SectionChart chart={model.chart} bands={model.bands} large={large} compact={!large} bare={sbc} details={detailsOf(model)} />
     </div>
   );
   const table = (

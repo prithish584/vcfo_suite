@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { CHART_DATA, DashDonutChart, DashProfitLine } from '@/components/charts';
 import type { ViewChart } from '@/lib/mis/section-views';
 import { BAND_ORDER, BAND_TEXT, bandHex, bandRuleText, type BandRule } from '@/lib/mis/bands';
@@ -8,6 +8,8 @@ import type { ChartItem } from '@/lib/mis/sections';
 import { CHART_KIND_LABELS, visibleViewOptions, type MisChartKind, type MisSectionKey, type MisViews } from '@/lib/mis/views';
 import { INPUT } from '../ui';
 import { exact, pct } from '../format';
+import { SliceDialog, type PickedSlice } from './SliceDialog';
+import type { ChartDetails } from './slice-details';
 
 /**
  * One section's chart, as the chosen view draws it (src/lib/mis/section-views.ts): a donut, ranked
@@ -30,10 +32,13 @@ const itemColour = (i: ChartItem, n: number) => (i.band ? bandHex(i.band) : misC
 /** A slice's share of the ring to one decimal: "49.9%". */
 const share1 = (_value: number, share: number) => `${(share * 100).toFixed(1)}%`;
 
-/** `compact` (the dashboard): the donut legend shows label and share only, so names are not cut short; the table has the amounts. */
-/** `bare` (the branded trial look, demo books): the donut's centre shows the amount only, without its caption. */
-export function SectionChart({ chart, bands, large = false, compact = false, money = exact, bare = false }: { chart: ViewChart; bands?: BandRule; large?: boolean; compact?: boolean; money?: (n: number) => string; bare?: boolean }) {
-  const drawn = <SectionChartBody chart={chart} bands={bands} large={large} compact={compact} money={money} bare={bare} />;
+/**
+ * `compact` (the dashboard): the donut legend shows label and share only, so names are not cut short; the table has the amounts.
+ * `bare` (the branded trial look, demo books): the donut's centre shows the amount only, without its caption.
+ * `details` (owner, 10 Dec 2026; `detailsOf`): a donut's slices and legend rows open a pop-up with the section table's rows for that slice.
+ */
+export function SectionChart({ chart, bands, large = false, compact = false, money = exact, bare = false, details }: { chart: ViewChart; bands?: BandRule; large?: boolean; compact?: boolean; money?: (n: number) => string; bare?: boolean; details?: ChartDetails }) {
+  const drawn = <SectionChartBody chart={chart} bands={bands} large={large} compact={compact} money={money} bare={bare} details={details} />;
   // The band key sits under bars only: donuts carry no band colours (owner, 10 Dec 2026).
   if (!bands || chart.kind !== 'bar') return drawn;
   return (
@@ -61,7 +66,7 @@ export function BandKey({ bands, dashed = false }: { bands: BandRule; dashed?: b
   );
 }
 
-function SectionChartBody({ chart, bands, large, compact, money, bare }: { chart: ViewChart; bands?: BandRule; large: boolean; compact: boolean; money: (n: number) => string; bare: boolean }) {
+function SectionChartBody({ chart, bands, large, compact, money, bare, details }: { chart: ViewChart; bands?: BandRule; large: boolean; compact: boolean; money: (n: number) => string; bare: boolean; details?: ChartDetails }) {
   if (chart.kind === 'line') {
     const fmt = chart.format === 'pct' ? (v: number) => pct(v, 2) : money;
     return chart.plain ? (
@@ -72,42 +77,7 @@ function SectionChartBody({ chart, bands, large, compact, money, bare }: { chart
   }
   if (chart.kind === 'pair') return <PairBars chart={chart} money={money} />;
   if (!chart.items.length) return <p className="py-8 text-center text-[13px] text-ink-muted">Nothing to draw this month.</p>;
-  if (chart.kind === 'donut') {
-    // A margin donut (`format: 'pct'`): the slices are sized by margin, but the legend shows each
-    // item's own margin and the centre the firm's, since a share of the margins' total means nothing.
-    // The ring carries a label only on slices of 5% or more (owner, 3 Dec 2026); the legend keeps
-    // every item with its exact share (or margin), to one decimal as on the ring.
-    const margins = chart.format === 'pct';
-    // A donut of counts (a Profitability % view drawn as margin ranges) shows whole numbers.
-    const formatOf = (f: 'money' | 'pct' | 'count' | undefined) => (f === 'pct' ? (v: number) => pct(v, 2) : f === 'count' ? (v: number) => String(Math.round(v)) : money);
-    const fmt = formatOf(chart.format);
-    // The centre may be written another way, e.g. the firm's margin in the middle of a donut of margin ranges.
-    const centreFmt = formatOf(chart.centreFormat ?? chart.format);
-    return (
-      <DashDonutChart
-        items={chart.items.map((i, n) => ({
-          label: i.label,
-          value: i.value,
-          color: itemColour(i, n),
-          note: i.note,
-          title: i.members?.length ? `${i.label}: ${i.members.join(', ')}` : undefined,
-          textColor: i.band ? `#${BAND_TEXT[i.band]}` : undefined,
-        }))}
-        valueFormatter={fmt}
-        hideValues={compact || margins}
-        legendValue={margins ? (v) => pct(v, 2) : share1}
-        // A donut of margin ranges writes each range's count on the ring; the legend keeps its share.
-        ringLabel={margins ? (v) => pct(v, 1) : chart.format === 'count' ? (v) => String(Math.round(v)) : share1}
-        size={large ? 220 : 152}
-        centre={
-          <span className="flex flex-col items-center px-2 text-center">
-            {bare ? null : <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-ink-muted">{chart.centreLabel}</span>}
-            <b className="text-[12px] font-semibold tabular-nums text-ink">{centreFmt(chart.centre)}</b>
-          </span>
-        }
-      />
-    );
-  }
+  if (chart.kind === 'donut') return <SectionDonut chart={chart} large={large} compact={compact} money={money} bare={bare} details={details} />;
   const fmt = chart.format === 'pct' ? (v: number) => pct(v, 2) : money;
   // Banded bars with a loss draw it to the left of a zero line, so a loss never looks like a long bar
   // of profit. Other bars keep one direction, sized by their amount.
@@ -142,6 +112,79 @@ function SectionChartBody({ chart, bands, large, compact, money, bare }: { chart
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * A section's donut. The ring carries a figure only where it fits its slice (`ringTextFits`); the
+ * legend keeps every slice with its exact share (or margin), to one decimal as on the ring.
+ *
+ * With `details` (owner, 10 Dec 2026) the legend stays short and the rest is one click away: every
+ * slice and legend row opens `SliceDialog`; "Others (11)" shows "See 11 clients" in place of its names
+ * (a margin range, already counted in its label, shows only its ›); and two or more items below zero (loss-making clients, left off
+ * the ring) are one red "Loss-making (17)" row with their total, not a long list.
+ */
+function SectionDonut({ chart, large, compact, money, bare, details }: { chart: Extract<ViewChart, { kind: 'donut' }>; large: boolean; compact: boolean; money: (n: number) => string; bare: boolean; details?: ChartDetails }) {
+  const [picked, setPicked] = useState<PickedSlice | null>(null);
+  // A margin donut (`format: 'pct'`): the slices are sized by margin, but the legend shows each
+  // item's own margin and the centre the firm's, since a share of the margins' total means nothing.
+  const margins = chart.format === 'pct';
+  // A donut of counts (a Profitability % view drawn as margin ranges) shows whole numbers.
+  const formatOf = (f: 'money' | 'pct' | 'count' | undefined) => (f === 'pct' ? (v: number) => pct(v, 2) : f === 'count' ? (v: number) => String(Math.round(v)) : money);
+  const fmt = formatOf(chart.format);
+  // The centre may be written another way, e.g. the firm's margin in the middle of a donut of margin ranges.
+  const centreFmt = formatOf(chart.centreFormat ?? chart.format);
+  const noun = details?.noun ?? ['item', 'items'];
+  const ring = chart.items.filter((i) => i.value > 0);
+  const total = ring.reduce((t, i) => t + i.value, 0);
+  const below = chart.items.filter((i) => i.value <= 0);
+  const count = (n: number) => `${n} ${n === 1 ? noun[0] : noun[1]}`;
+  const pick = (i: ChartItem, title = i.label): PickedSlice => {
+    const share = i.value > 0 && total ? `${((i.value / total) * 100).toFixed(1)}% of the ring` : 'Not on the ring';
+    // A range's title already holds its count ("40% – 50% · 6 clients"), so its only chip is the share.
+    const figure = chart.format === 'count' ? null : margins ? `Margin ${pct(i.value, 2)}` : fmt(i.value);
+    const group = Boolean(i.members?.length);
+    return { title, names: group ? i.members! : [i.label], group, chips: [{ text: share }, ...(figure ? [{ text: figure, danger: i.value < 0 }] : [])] };
+  };
+  const item = (i: ChartItem, n: number) => ({
+    label: i.label,
+    value: i.value,
+    color: itemColour(i, n),
+    // A group's names wait in the pop-up; the legend only says how many there are.
+    // A range's label already holds its count, so it needs no second line; its › says it opens.
+    note: details && i.members?.length ? (i.label.includes(' · ') ? undefined : `See ${count(i.members.length)}`) : i.note,
+    title: details ? undefined : i.members?.length ? `${i.label}: ${i.members.join(', ')}` : undefined,
+    textColor: i.band ? `#${BAND_TEXT[i.band]}` : undefined,
+    onClick: details ? () => setPicked(pick(i)) : undefined,
+  });
+  const losses = details && below.length > 1 ? below : [];
+  const lossItem: ChartItem | null = losses.length ? { label: `Loss-making (${losses.length})`, value: losses.reduce((t, i) => t + i.value, 0), members: losses.map((i) => i.label) } : null;
+  const items = [
+    ...ring.map(item),
+    ...(lossItem
+      ? [{ label: lossItem.label, value: lossItem.value, color: 'oklch(var(--danger))', note: `See ${count(losses.length)}`, onClick: () => setPicked(pick(lossItem, `Loss-making ${noun[1]} (${losses.length})`)) }]
+      : // A loss is listed under the ring in grey, as before, not in a slice colour.
+        below.map((i, n) => ({ ...item(i, ring.length + n), color: undefined }))),
+  ];
+  return (
+    <>
+      <DashDonutChart
+        items={items}
+        valueFormatter={fmt}
+        hideValues={compact || margins}
+        legendValue={margins ? (v) => pct(v, 2) : share1}
+        // A donut of margin ranges writes each range's count on the ring; the legend keeps its share.
+        ringLabel={margins ? (v) => pct(v, 1) : chart.format === 'count' ? (v) => String(Math.round(v)) : share1}
+        size={large ? 220 : 152}
+        centre={
+          <span className="flex flex-col items-center px-2 text-center">
+            {bare ? null : <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-ink-muted">{chart.centreLabel}</span>}
+            <b className="text-[12px] font-semibold tabular-nums text-ink">{centreFmt(chart.centre)}</b>
+          </span>
+        }
+      />
+      {details ? <SliceDialog picked={picked} table={details.table} eyebrow={details.eyebrow} onClose={() => setPicked(null)} /> : null}
+    </>
   );
 }
 

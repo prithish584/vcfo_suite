@@ -117,6 +117,17 @@ export interface SessionLimits {
  * the engagement scope, the portal host (G11), one session per login (G21) and the hours cap.
  * The recipe is signed by Suite (G15) and the engine checks it again before it touches a page.
  */
+/**
+ * LB-03: true when a client's "type it on the portal" key names this recipe field. A repeating
+ * field's `{i}` stands for any entry number. Suite (start) and the broker (approval) both use it.
+ */
+export function recipeFieldTakesKey(fieldKey: string, key: string): boolean {
+  if (fieldKey === key) return true;
+  if (!fieldKey.includes('{i}')) return false;
+  const pattern = fieldKey.split('{i}').map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\d+');
+  return new RegExp(`^${pattern}$`).test(key);
+}
+
 export interface SessionStartBody {
   sessionId: string;
   /** True when the session belongs to a demo login: Suite then answers callbacks in the demo database. */
@@ -129,6 +140,12 @@ export interface SessionStartBody {
   recipeId: string;
   /** The portal page the browser opens first (the mock page until the pack is live). */
   startUrl: string;
+  /**
+   * LB-02: the hosts the session may show after the start. The start URL's host is always one;
+   * for a live pack Suite adds the pack's other exact hosts. A pop-up elsewhere is closed and a
+   * navigation elsewhere pauses the fill.
+   */
+  allowedHosts?: string[];
   /** G14: the portal login the person said they use (a label, never a password). */
   portalLoginLabel: string;
   /** Suite's catalog body, as `GET /api/assist/catalog` answers it (kill switch, live hosts, firm contacts). */

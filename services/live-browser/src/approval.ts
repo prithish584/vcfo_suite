@@ -11,26 +11,33 @@
  * teach mode (T4), a value that changed, or a field outside the approval waits for the person.
  */
 import { createHash } from 'node:crypto';
-import { valueFor, getPath } from '../../../extensions/vcfo-assist/src/engine/values';
+import { valueFor, getPath, hasOwnData, pathParts } from '../../../extensions/vcfo-assist/src/engine/values';
 import { expandRecipe, hasTemplates } from '../../../extensions/vcfo-assist/src/engine/expand';
 import { normalizeRecipe } from '../../../extensions/vcfo-assist/src/recipes/normalize';
 import type { FieldOutcome, Recipe } from '../../../extensions/vcfo-assist/src/shared/types';
+import { recipeFieldTakesKey } from '../../../src/lib/live-browser/contract';
 
 export const sha256 = (s: string): string => createHash('sha256').update(s, 'utf8').digest('hex');
 
 export type Approval = ReadonlyMap<string, string>;
 
-/** Profile paths of the fields the user will type on the portal, removed so the engine leaves and marks them (G16). */
+/**
+ * Profile paths of the fields the user will type on the portal, removed so the engine leaves and
+ * marks them (G16). The keys come from the client, so only keys of this recipe's own fields are
+ * used, and the walk refuses prototype names and inherited keys (LB-03). Any other key is ignored.
+ */
 export function withoutTypeOnPortal(profile: Record<string, unknown>, recipe: Recipe, keys: readonly string[] | undefined): Record<string, unknown> {
   if (!keys?.length) return profile;
   const copy = structuredClone(profile);
   const fields = recipe.pages.flatMap((p) => p.fields);
   for (const key of keys) {
-    const field = fields.find((f) => f.key === key);
-    const path = (field?.path ?? key).replace(/\[(\d+)\]/g, '.$1').split('.');
-    const leaf = path.pop();
-    const parent = getPath(copy, path.join('.'));
-    if (leaf && parent && typeof parent === 'object') delete (parent as Record<string, unknown>)[leaf];
+    const field = fields.find((f) => recipeFieldTakesKey(f.key, key));
+    if (!field) continue;
+    const path = pathParts(field.key === key && field.path ? field.path : key);
+    const leaf = path?.pop();
+    if (!path || !leaf) continue;
+    const parent = path.length ? getPath(copy, path.join('.')) : copy;
+    if (hasOwnData(parent, leaf)) delete (parent as Record<string, unknown>)[leaf];
   }
   return copy;
 }

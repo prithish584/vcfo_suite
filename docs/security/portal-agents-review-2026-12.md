@@ -1,0 +1,63 @@
+# Security review: card agents and the live portal browser (audit I-059)
+
+Date: 10 Dec 2026. Read-only code review of `src/lib/card-agents/`, `src/lib/assist-agents/`,
+`src/lib/live-browser/`, `services/live-browser/src/`, `extensions/vcfo-assist/src/` and
+`infra/live-browser.tf`. The baseline is `docs/specs/live-portal-browser/DECISIONS.md`.
+There is no separate "Console portal gateway" in this repository.
+
+## Summary
+
+The core controls hold. These include the HMAC between Suite and the broker, viewer tokens bound to
+one session and one user, engagement scoping, the host allowlist at start, the Submit/Pay/OTP guards
+and the profile deletion at the end of a session. There are no CRITICAL findings. There are 3 HIGH,
+5 MEDIUM and 6 LOW findings.
+
+## Findings
+
+| ID | Severity | Where | Issue | Fix |
+|---|---|---|---|---|
+| LB-01 | HIGH | `src/jobs/live-browser-reaper.ts`, `infra/cron.tf`, `src/lib/card-agents/settings.ts:18`, `src/lib/live-browser/callback.ts` | The kill switch does not end open sessions in production. Only the Inngest reaper ends them, and Inngest crons do not run in production. Callback run operations do not check the kill switch. | Run the reaper from an EventBridge cron route. Stop open sessions when the kill switch turns on. Refuse callback run operations while the kill switch is on. |
+| LB-02 | HIGH | `extensions/vcfo-assist/src/engine/runner.ts`, `engine/url.ts`, `services/live-browser/src/session.ts` | The portal host is checked once, at start. Each page check compares only the URL path. The live browser follows redirects and popups to any host. | Check the host on every step. Block or pause navigation to hosts outside the pack. Do not adopt popups on other hosts. |
+| LB-03 | HIGH | `services/live-browser/src/approval.ts:24-35`, `src/lib/live-browser/start.ts:52`, `engine/values.ts` | `typeOnPortal` keys reach `__proto__`. Any staff user can delete `Object.prototype` methods in the broker and break every session on the node. | Accept only keys from the recipe. Refuse `__proto__`, `constructor` and `prototype` in path walks. |
+| LB-04 | MEDIUM | `services/live-browser/src/session.ts:305-331`, `src/input.ts` | Watch viewers can send `CONFIRM_FILL`, `REFILL`, `SKIP_TEACH` and pause or resume. | Accept these only from the act viewer. Record who confirmed. |
+| LB-05 | MEDIUM | `start.ts:50,121`, `approval.ts:39-53`, `contract.ts:103-106` | The G13 approval carries keys only, not the values shown. A value changed after "Before I fill" is filled without a confirm. A missing `approvedKeys` approves everything. | Send `{key, valueSha256}` and compare. Make `approvedKeys` required. |
+| LB-06 | MEDIUM | `services/live-browser/src/inpage/entry.ts`, `playwright-portal.ts` | In the live browser the guards run in the page's main world, so page scripts can change their results. | Run the agent in an isolated world, or at least freeze `__vcfoLive`. |
+| LB-07 | MEDIUM | `services/live-browser/src/config.ts:78`, `infra/live-browser.tf:321-327` | The Chromium sandbox is off and egress is open on all ports. A renderer exploit reaches the shared secret. | Fix LB-02 first. Limit egress to 443 on pack hosts. Plan a runtime that allows the sandbox. |
+| LB-08 | MEDIUM | `services/live-browser/src/session.ts:54-56,525-526` | The browser profile, with portal cookies, is on disk and survives a crash. | Use an in-memory context or tmpfs. Remove leftover profiles at startup. |
+| LB-09 | LOW | `start.ts:83-84` | A "coming" task with a recipe could be started through the API. | Refuse unless the level is `ready` or `practice`. |
+| LB-10 | LOW | `live-browser-sessions.ts:190-201` | One session per login (G21) is keyed on a free-text label. | Normalise the label, or pick from a stored list. |
+| LB-11 | LOW | `contract.ts:60-72` | Signed bodies have no nonce, so replay is possible within 5 minutes. | Add a nonce and a short seen-set. |
+| LB-12 | LOW | `broker-client.ts:64-66`, `server.ts` | The viewer token is in the URL and is not single-use. | Make it single-use, or send it as the first WebSocket message. |
+| LB-13 | LOW | `audit.ts:94-106` | The audit fails open. Viewer joins and confirms are not audited. | Audit joins and confirms with the user id. Alert on write failures. |
+| LB-14 | LOW | `engine/live.ts:10-18`, `wxt.config.ts` | Any port on `127.0.0.1` or `localhost` counts as a mock host. | Pin the mock port. |
+
+Needs check: whether `audit_events` is append-only, and whether any other path runs the reaper in production.
+
+## Controls verified
+
+- The callback HMAC covers the exact raw body, uses `timingSafeEqual` and a 300-second window (`contract.ts:45-72`).
+- A missing secret fails closed in Suite and in the broker.
+- Callback operations run as the session starter, scoped to that session's engagement, task, host and run.
+- Viewer tokens are bound to session, user and role, and expire after 120 seconds.
+- Act is limited to the owner or an admin or manager in scope. A closed session returns 410.
+- The WebSocket checks the origin and the token before upgrade.
+- Broker control routes are signed and limited at the ALB to the NAT address.
+- Start checks run in order: kill switch, config, pilot list, recipe, host allowlist, G21, hours cap and engagement scope.
+- The start URL is built on the server from the pack's host. `packHasHost` fails closed on look-alike hosts.
+- Submit, Pay, Sign, OTP and Login are blocked in code before every click and fill.
+- Downloads are cancelled unless they are a PDF of at most 20 MB at the right step. Frames are never stored. Typed input is never logged.
+- No portal password, OTP or cookie is in the contract.
+- The extension checks the sender on every message and uses the isolated world, except for two narrow bridge calls.
+- The broker runs as a non-root user.
+
+## Gaps against the spec
+
+- **B4:** not met in production (LB-01).
+- **G11:** met at start only (LB-02).
+- **G13:** not bound to the values shown, and watch viewers can confirm (LB-04, LB-05).
+- **G19:** not met after a crash (LB-08).
+- **G20:** not met; any watch viewer counts as attended.
+- **G21:** easy to bypass (LB-10).
+- **G23:** egress destination not limited (LB-07).
+
+Fix order: LB-01, LB-03, LB-02, LB-04, then LB-05 to LB-08.

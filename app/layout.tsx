@@ -28,11 +28,12 @@ export const metadata: Metadata = {
   title: "VCFO Suite",
   description: "VCFO Suite — compliance cockpit for GCC setup, filings, and client collaboration.",
   icons: {
+    // The VCFO mark. The SVG turns its navy wing white when the browser is in dark mode.
     icon: [
-      { url: "/logo-mark.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "any" },
       { url: "/icon.svg", type: "image/svg+xml" },
     ],
-    apple: [{ url: "/apple-icon.svg", type: "image/svg+xml" }],
+    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
   },
 };
 
