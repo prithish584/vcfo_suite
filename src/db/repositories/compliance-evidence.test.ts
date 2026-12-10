@@ -337,3 +337,38 @@ describe('who may approve and apply', () => {
     expect(fake.state.ops.filter((op) => op.kind !== 'select')).toEqual([]);
   });
 });
+
+describe('marking the rest filed on their due date', () => {
+  const rows = [
+    { id: 'no-proof', obligationId: 'gst-gstr-3b', dueDate: '2026-05-20', periodStart: '2026-04-01', periodLabel: 'Apr 2026', evidenceUrl: null },
+    { id: 'with-proof', obligationId: 'gst-gstr-1', dueDate: '2026-05-11', periodStart: '2026-04-01', periodLabel: 'Apr 2026', evidenceUrl: null },
+  ];
+
+  beforeEach(() => {
+    vi.mocked(getEngagementById).mockResolvedValue({ id: ENG_ID } as never);
+    let call = 0;
+    fake.state.select = () => (call++ === 0 ? rows : [{ instanceId: 'with-proof' }]);
+  });
+
+  it('marks only the filings with no proof by default', async () => {
+    const res = await repo.markRestFiledOnDueDate(manager, ENG_ID, { from: '2026-04', to: '2026-05' });
+    expect(res.items.map((i) => i.instanceId)).toEqual(['no-proof']);
+    expect(markFilingFiled).toHaveBeenCalledTimes(1);
+    expect(markFilingFiled).toHaveBeenCalledWith(manager, 'no-proof', { filedOn: '2026-05-20', note: repo.ASSUMED_FILED_NOTE });
+  });
+
+  it('with includeWithProof also marks a filing whose proof showed no filed date, with its own note', async () => {
+    const res = await repo.markRestFiledOnDueDate(manager, ENG_ID, { from: '2026-04', to: '2026-05', includeWithProof: true });
+    expect(res.items.map((i) => [i.instanceId, i.withProof])).toEqual([
+      ['no-proof', false],
+      ['with-proof', true],
+    ]);
+    expect(markFilingFiled).toHaveBeenCalledWith(manager, 'with-proof', { filedOn: '2026-05-11', note: repo.PROOF_NO_DATE_NOTE });
+  });
+
+  it('lists without marking on a dry run', async () => {
+    const res = await repo.markRestFiledOnDueDate(manager, ENG_ID, { from: '2026-04', to: '2026-05', includeWithProof: true, dryRun: true });
+    expect(res.items).toHaveLength(2);
+    expect(markFilingFiled).not.toHaveBeenCalled();
+  });
+});

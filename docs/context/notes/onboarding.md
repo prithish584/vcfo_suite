@@ -58,10 +58,16 @@ The input file holds client data, so keep it outside the repository:
   "incorporationDate": "YYYY-MM-DD", "cin": "…", "pan": "…",
   "registrations": [{ "kind": "gst", "number": "…", "date": "YYYY-MM-DD" }],
   "exclude": [{ "obligationId": "labour-esi-return", "note": "…" }],
-  "dueDateFallback": { "from": "2026-04", "to": "2026-05" }
+  "dueDateFallback": { "from": "2026-04", "to": "2026-05", "includeWithProof": true }
 }
 ```
 
+- `includeWithProof` also marks filings whose proof was attached but showed no filed date (for example a GSTR-3B or
+  PF return PDF), with the note "Proof attached at onboarding, but no filed date could be read from it." The page has the
+  same choice as a tick box. WebPT needed it: 10 April and May filings had proofs but no readable date.
+- A rerun is safe: steps already done are skipped, and step 6 only touches open filings.
+- If a tunnel from an earlier run still holds port 15432, the wrapper now stops at once and says so, and closing a
+  tunnel also stops its session-manager-plugin.
 - Registration kinds: `gst`, `tan`, `pf`, `esi`, `pt`, `se`, `iec`, `stpi`. Numbers already recorded on the project win.
 - SharePoint is read with a person's own Microsoft 365 connection. The `--as` person's is used when it may read
   files; otherwise the first admin or manager whose connection may. `--graph-as <email>` names the person, and

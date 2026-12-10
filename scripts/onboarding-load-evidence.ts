@@ -113,20 +113,23 @@ export async function loadEvidence(input: { ctx: AuthContext; graphCtx: AuthCont
 
 /**
  * Step 6 (owner answer 6): open filings of the given months with no filed date and no proof are
- * marked filed on their due date, with a note saying so. Runs after the evidence step, so a proof
+ * marked filed on their due date, with a note saying so. With `includeWithProof`, filings whose proof
+ * showed no filed date are marked too, with their own note. Runs after the evidence step, so a proof
  * found there wins. A filed row is never changed, and nothing due after today is marked.
  */
 export async function markRestFiledOnDueDate(input: {
   ctx: AuthContext;
   engagementId: string;
   apply: boolean;
-  range: { from: string; to: string };
+  range: { from: string; to: string; includeWithProof?: boolean };
   heading: Heading;
 }): Promise<void> {
   input.heading(`6. The rest of ${input.range.from} to ${input.range.to} filed on their due date`);
-  const result = await markRest(input.ctx, input.engagementId, { ...input.range, dryRun: !input.apply });
+  const { from, to, includeWithProof } = input.range;
+  const result = await markRest(input.ctx, input.engagementId, { from, to, includeWithProof: Boolean(includeWithProof), dryRun: !input.apply });
   for (const item of result.items) {
-    console.log(`  ${item.dueDate}  ${item.name}${item.periodLabel ? ` (${item.periodLabel})` : ''}`);
+    const proof = item.withProof ? '  [proof attached, no date in it]' : '';
+    console.log(`  ${item.dueDate}  ${item.name}${item.periodLabel ? ` (${item.periodLabel})` : ''}${proof}`);
   }
   const later = result.notDueYet ? ` ${result.notDueYet} not due yet stay open.` : '';
   console.log(
