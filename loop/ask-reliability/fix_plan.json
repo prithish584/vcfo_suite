@@ -35,7 +35,8 @@
       "title": "Question or blocker first in answers",
       "done_means": "Agent prompt rule + render_answer 'needs' field rendered at the top of the answer card",
       "test": "src/lib/ask/agent/prompt.test.ts + AskAnswerCard test",
-      "passes": false
+      "passes": true,
+      "notes": "Done with a prompt rule and the line description instead of a new needs field: the line already renders first, so no stored-answer change was needed."
     },
     {
       "id": "R6",

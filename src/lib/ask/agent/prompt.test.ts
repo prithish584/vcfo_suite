@@ -8,6 +8,13 @@ function stableText(): string {
 }
 
 describe('agentSystem', () => {
+  it('puts any question or blocker first and asks every question at once', () => {
+    const text = stableText();
+    expect(text).toMatch(/Put what the person must do first/);
+    expect(text).toMatch(/Ask every question you need at once/);
+    expect(text).toMatch(/starts with any question or blocker/);
+  });
+
   it('no longer limits the agent to one client or one change', () => {
     const text = stableText();
     expect(text).not.toMatch(/one client per request/i);
