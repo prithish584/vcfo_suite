@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { runInlineInTurn } from '@/lib/ask/inline-queue';
 import type { AuthContext } from '@/auth/guards';
 import type { AnswerEnvelope } from '@/data/ask/schema';
 import { getAskChangesetSummary } from '@/db/repositories/ask-changesets';
@@ -122,7 +123,8 @@ export async function queueAgentRun(ctx: AuthContext, runId: string, event: stri
   } catch (error) {
     // Production has no Inngest keys, so the run goes on in this process, as an auto fill does.
     console.warn('[ask-agent] inngest unavailable; running the agent inline', error instanceof Error ? error.message.slice(0, 200) : error);
-    void runAgentInline(runId);
+    // One agent run per person at a time, as the Inngest job's concurrency key does.
+    void runInlineInTurn(`agent:${ctx.userId}`, () => runAgentInline(runId));
   }
   return line(AGENT_STARTED_COPY, { runId });
 }

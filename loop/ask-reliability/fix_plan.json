@@ -66,7 +66,8 @@
       "title": "One inline background run per person",
       "done_means": "A second inline drop or agent run for the same person waits or is refused with a clear line",
       "test": "src/lib/ask/drop/*.test.ts",
-      "passes": false
+      "passes": true,
+      "notes": "Second run waits in turn (not refused), matching Inngest concurrency limit 1 per profile. In-process only."
     },
     {
       "id": "R10",

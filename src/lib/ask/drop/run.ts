@@ -19,6 +19,7 @@ import { docTypeWords } from '@/lib/ask/data-router/targeted';
 import type { ReadResult } from '@/lib/ask/data-router/types';
 import { createRunContext, RUN_OVER_BUDGET_COPY, RunOverBudget } from '@/lib/ask/do/run-context';
 import { maskIdentityNumbers, namesFromLabelledText, type KnownPerson } from '@/lib/ask/mask';
+import { runInlineInTurn } from '@/lib/ask/inline-queue';
 import { DROP_MAX_BYTES, DROP_MAX_FILES, FETCH_MAX_BYTES, FETCH_MAX_FILES, INLINE_FETCH_MAX_FILES } from '@/lib/upload-limits';
 import { getObjectBuffer, putObject } from '@/storage/s3';
 import { assembleDrop, type DropRead } from './assemble';
@@ -579,7 +580,8 @@ export async function queueAskDrop(runId: string, opts: { profileId?: string } =
     return 'queued';
   } catch (error) {
     console.warn('[ask-vcfo] inngest unavailable; running the drop inline', error);
-    void runAskDrop(runId);
+    // One folder read per person at a time, as the Inngest job's concurrency key does.
+    void runInlineInTurn(`drop:${opts.profileId ?? runId}`, () => runAskDrop(runId));
     return 'inline';
   }
 }
