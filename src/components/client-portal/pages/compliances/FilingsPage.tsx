@@ -4,7 +4,7 @@
  * Compliances · Filings (VCFO Spectrum FilingsScreen): "Filings by month" and "Progress by area"
  * for the whole financial year (every column and bar drills down), then the T1 grid with every
  * filter in its head bar (R-08): the two-month window with Full year, the frequency switch with
- * counts, the Area and Status filter chips, the FY stepper, Export (CSV) and the calendar link.
+ * counts, the Area and Status filter chips, the FY stepper, Export (Excel, PDF or CSV) and the calendar link.
  * A row opens the side panel at the right edge (F-10); that row keeps a soft blurple fill.
  *
  * URL state: ?fy= · ?cadence=all|monthly|quarterly|annual · ?area= · ?status=
@@ -23,6 +23,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { CalendarDays, ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { FilingsExportMenu } from '@/components/compliances/FilingsExportMenu';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { Term } from '@/components/ui/term';
 import { SkeletonRows } from '@/components/ui/empty-state';
@@ -325,21 +326,16 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
               </option>
             ))}
         </select>
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          className="w-[30px] min-w-0 px-0"
-          disabled={!after}
-          aria-label={`Export ${fyLabelOf(fy)} filings (CSV)`}
-          title="Export"
-          onClick={() => {
-            download(exportHref);
-            toast(`Download started · ${fyLabelOf(fy)} filings (CSV)`);
+        <FilingsExportMenu
+          onPick={(format) => {
+            download(`${exportHref}&format=${format}`);
+            toast(`Download started · ${fyLabelOf(fy)} filings (${format === 'xlsx' ? 'Excel' : format === 'pdf' ? 'PDF' : 'CSV'})`);
           }}
         >
-          <Download size={16} strokeWidth={1.6} aria-hidden />
-        </Button>
+          <Button type="button" size="sm" variant="secondary" className="w-[30px] min-w-0 px-0" disabled={!after} aria-label={`Export ${fyLabelOf(fy)} filings`} title="Export">
+            <Download size={16} strokeWidth={1.6} aria-hidden />
+          </Button>
+        </FilingsExportMenu>
         <Button type="button" size="sm" variant="secondary" className="w-[30px] min-w-0 px-0" aria-label="Open the calendar" title="Calendar" onClick={() => go(calHref)}>
           <CalendarDays size={16} strokeWidth={1.6} aria-hidden />
         </Button>

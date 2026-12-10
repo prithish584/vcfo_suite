@@ -9,11 +9,13 @@ export type Tone = 'positive' | 'warning' | 'danger' | 'muted' | 'info';
 
 const TONE_OF: Record<string, Tone> = {
   filed: 'positive',
+  'filed-on-time': 'positive',
   received: 'positive',
   paid: 'positive',
   done: 'positive',
   complete: 'positive',
   completed: 'positive',
+  'filed-late': 'warning',
   'due-soon': 'warning',
   'due-today': 'warning',
   today: 'warning',
