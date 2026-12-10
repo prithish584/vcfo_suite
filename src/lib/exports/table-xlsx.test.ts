@@ -71,3 +71,14 @@ describe('columnKind', () => {
     expect(rows[0]).toEqual({ c0: 'a', c1: 'b' });
   });
 });
+
+describe('tablesWorkbook without a title block', () => {
+  it('puts the orange head at row 1 and the first row at row 2', async () => {
+    const t = { sheet: 'Salaries', columns: ['Employee', 'Gross (₹)'], rows: [['A', 52000.5], ['B', 40000]] };
+    const ws = (await load(await tablesWorkbook([t], { titleBlock: false }))).getWorksheet('Salaries')!;
+    expect(ws.getCell('A1').value).toBe('Employee');
+    expect(fillOf(ws.getCell('A1'))).toBe(argb(COLOR.orange));
+    expect(ws.getCell('B2').value).toBe(52000.5);
+    expect(ws.getCell('B3').value).toBe(40000);
+  });
+});

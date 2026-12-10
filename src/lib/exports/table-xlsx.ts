@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import { date, type ColumnKind, type DocCells, type DocColumn } from '@/lib/doc-kit';
-import { addListSheet, applyPrintSetup, FIRST_TABLE_ROW } from '@/lib/doc-kit/xlsx';
+import { addDataRow, addHeaderRow, addListSheet, applyPrintSetup, autoWidth, FIRST_TABLE_ROW, paiseColumns } from '@/lib/doc-kit/xlsx';
 
 export type TableCell = string | number | null;
 
@@ -18,6 +18,8 @@ export type TablesWorkbookOptions = {
   title?: string;
   /** The client or scope the list is about, shown under the title. */
   client?: string | null;
+  /** `false`: no title block, the head row is row 1 (for sheets a person or program reads back by row). Default `true`. */
+  titleBlock?: boolean;
 };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -48,6 +50,26 @@ export function toListSheet(table: ExportTable): { columns: DocColumn[]; rows: D
 /** An Excel tab name's limits are enforced by the kit; "Sheet" stands in for an empty name. */
 const sheetLabel = (name: string) => name.trim() || 'Sheet';
 
+/** A sheet with the head row at row 1: the kit's head, rows and widths, without the title block. */
+function addPlainSheet(wb: ExcelJS.Workbook, name: string, table: ExportTable): ExcelJS.Worksheet {
+  const { columns, rows } = toListSheet(table);
+  const ws = wb.addWorksheet(name, { views: [{ showGridLines: false }] });
+  addHeaderRow(ws, 1, columns);
+  const paise = paiseColumns(columns, rows);
+  rows.forEach((cells, i) => addDataRow(ws, i + 2, columns, cells, { zebra: i % 2 === 1, paise }));
+  autoWidth(ws, columns);
+  return ws;
+}
+
+/** A tab name Excel accepts (no `[]:*?/\\`, at most 31 characters) that is not used yet. */
+function uniqueName(name: string, taken: Set<string>): string {
+  const base = name.replace(/[[\]:*?/\\]/g, ' ').trim().slice(0, 31) || 'Sheet';
+  let candidate = base;
+  for (let n = 2; taken.has(candidate.toLowerCase()); n += 1) candidate = `${base.slice(0, 28)} ${n}`;
+  taken.add(candidate.toLowerCase());
+  return candidate;
+}
+
 /**
  * GL-06: one or more tables as an .xlsx on the SBC document kit: a title block (list name, client,
  * "Prepared on"), an orange frozen head with filter, zebra rows, ₹ / dd-mmm-yyyy / status cells by
@@ -59,7 +81,13 @@ export async function tablesWorkbook(tables: ExportTable[], options: TablesWorkb
   wb.creator = 'VCFO Suite';
   wb.created = new Date();
   const preparedOn = date(new Date());
+  const names = new Set<string>();
   for (const table of tables) {
+    if (options.titleBlock === false) {
+      const name = uniqueName(sheetLabel(table.sheet), names);
+      applyPrintSetup(addPlainSheet(wb, name, table), { headerRow: 1 });
+      continue;
+    }
     const { columns, rows } = toListSheet(table);
     const title = { title: options.title ?? sheetLabel(table.sheet), client: options.client ?? undefined, preparedOn };
     const ws = addListSheet(wb, { name: sheetLabel(table.sheet), columns, rows }, title);
