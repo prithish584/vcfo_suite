@@ -1,8 +1,9 @@
 import { after, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { assertOutlookReady } from '@/db/repositories/outlook-connections';
-import { cleanMisRecipients, createShareLink, getMisSendStatus, getShareLink, managedBook, recordMisSend, resolveReport } from '@/db/repositories/mis';
+import { cleanMisRecipients, createShareLink, getMisSendStatus, getShareLink, managedBook, recordMisSend, resolveReport, saveMisEmailTemplate } from '@/db/repositories/mis';
 import { misEmailLinks, misEmailSubject } from '@/lib/mis/email';
+import { misEmailEditsSchema } from '@/lib/mis/email-template';
 import { deliverMisSend } from '@/lib/mis/send';
 import { parseCharts, parseViews } from '@/lib/mis/views';
 import { outlookErrorCode } from '@/lib/receivables/summary-send';
@@ -22,12 +23,16 @@ const schema = z.object({
   charts: z.string().max(200).optional(),
   attachPdf: z.boolean().default(true),
   attachExcel: z.boolean().default(true),
+  /** What the sender changed in the Edit email tab; `saveTemplate` keeps it for the client's next months. */
+  edits: misEmailEditsSchema.optional(),
+  saveTemplate: z.boolean().default(false),
 });
 
 /**
  * POST /api/mis/books/:id/send — emails a published version from the sender's own Outlook: the
  * headline card (`src/lib/mis/email.ts`) in the body, and the PDF and the Excel report attached
- * unless `attachPdf` or `attachExcel` is false. `views` and `charts` (`src/lib/mis/views.ts`) are how
+ * unless `attachPdf` or `attachExcel` is false. `edits` are the sender's changes to the email; with
+ * `saveTemplate` they become the client's template for its next months. `views` and `charts` (`src/lib/mis/views.ts`) are how
  * the sender's dashboard draws each section; both files and the PDF and Excel buttons follow them. Only the book's manager or
  * an admin sends. Everything that can fail fast is checked first (addresses, the version, the
  * Outlook link: 409 outlook_not_connected or outlook_reconnect). The month's share link is reused,
@@ -53,12 +58,14 @@ export async function POST(request: Request, context: RouteContext) {
     const link = (await getShareLink(ctx, id, snapshot.month)) ?? (await createShareLink(ctx, id, snapshot.month));
     const views = parseViews(input.views);
     const charts = parseCharts(input.charts);
+    if (input.saveTemplate && input.edits) await saveMisEmailTemplate(ctx, id, input.edits);
     const send = await recordMisSend(ctx, id, { versionId: version.versionId, subject, ...recipients });
     after(() =>
       deliverMisSend(ctx, send.id, snapshot, {
         ...recipients,
         subject,
         message: input.message,
+        edits: input.edits ?? null,
         links: misEmailLinks(link.token, views, charts),
         views,
         charts,

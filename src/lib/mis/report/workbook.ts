@@ -6,6 +6,7 @@ import { lateEntriesNote, lateEntriesTitle, reportStatusLabel } from '../close';
 import { paise, type MisSnapshot, type SalarySplit } from '../model';
 import { padToTotals, sectionModel, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
 import { orgPnl } from '../sections';
+import { BAND_COLOURS, BAND_TEXT, bandRuleText, type Band } from '../bands';
 import { DEFAULT_VIEWS, SECTION_KEYS, SECTION_TITLES, visibleViewOptions, type MisCharts, type MisSectionKey, type MisViews } from '../views';
 import { salariesTable } from '../xlsx';
 import { REPORT, REPORT_SERIES, seriesColour } from './brand';
@@ -114,8 +115,13 @@ const LAST = GRID.last;
 /** First hidden column of the views' figures. Each section has `SEC_W` columns of them. */
 const DATA = LAST + 3;
 const SEC_W = 160;
-/** Within a section's data: four views of `VIEW_W` columns, then the switched chart data. */
-const VIEW_W = 14;
+/**
+ * Within a section's data: four views of `VIEW_W` columns, then the switched chart data. A view's
+ * columns: 0–6 its table, 7 each row's kind, 8–10 its chart's labels and series, 11–12 what its Donut
+ * and Pie draw, 13 the walk's steps, 14 each table row's band and 15 each slice's band. Row 1 holds the
+ * table's title (0), the band rule line (7) and the chart's title (8).
+ */
+const VIEW_W = 16;
 const SWITCH = 4 * VIEW_W;
 
 /** The MIS sheet's rows, top to bottom; the tables, the notes and the footer follow the longest table. */
@@ -206,8 +212,19 @@ function cellText(c: TableCell): string {
   return exact(c.value);
 }
 
+/** One point a view's chart plots, with its palette slot and, on a banded section, its performance band. */
+type ChartPoint = { label: string; value: number; tone: number; band?: Band };
+
+/**
+ * A point's colour: its performance band's when it has one (owner, 10 Dec 2026: navy, orange, red,
+ * or grey for a row with no margin of its own), else its palette slot, as the dashboard colours it.
+ */
+const pointColour = (p: { tone: number; band?: Band }) => (p.band ? BAND_COLOURS[p.band] : seriesColour(p.tone));
+/** The colour of a label drawn on a banded point's own fill; a point without a band keeps the chart's dark ink. */
+const pointText = (band: Band | undefined) => (band ? BAND_TEXT[band] : undefined);
+
 /** The figures a view's chart plots: one label and one value per point (percentages as 67.97). */
-function chartPoints(m: SectionModel): Array<{ label: string; value: number; tone: number }> {
+function chartPoints(m: SectionModel): ChartPoint[] {
   const c = m.chart;
   if (m.empty) return [];
   if (c.kind === 'line') {
@@ -225,7 +242,15 @@ function chartPoints(m: SectionModel): Array<{ label: string; value: number; ton
     ]);
   const items = c.kind === 'donut' ? c.items.filter((i) => i.value > 0.5) : c.items;
   // Margins are plotted as 67.97, not 0.6797, so they keep their decimals in the chart's figures.
-  return items.map((i, n) => ({ label: i.label, value: c.format === 'pct' ? i.value * 100 : i.value, tone: i.tone ?? n }));
+  return items.map((i, n) => ({ label: i.label, value: c.format === 'pct' ? i.value * 100 : i.value, tone: i.tone ?? n, ...(i.band ? { band: i.band } : {}) }));
+}
+
+/**
+ * The same view with a chart that keeps each item's band: a banded view chosen as a line plots the
+ * bar version of its figures (the same points in the same order), since a line's steps carry no band.
+ */
+function banded(s: MisSnapshot, key: MisSectionKey, view: string, m: SectionModel): SectionModel {
+  return m.bands && m.chart.kind === 'line' ? sectionModel(s, key, view, 'bar') : m;
 }
 
 const chartTitleOf = (m: SectionModel) =>
@@ -317,6 +342,10 @@ function writeTable(ws: ExcelJS.Worksheet, row: number, col: number, m: SectionM
       if (c.format === 'text' || c.value === null || typeof c.value === 'string') {
         x.value = c.format === 'text' ? String(c.value ?? '') : '–';
         x.font = font(10, c.format === 'text' ? colour : REPORT.muted, bold);
+        // A banded row's name starts with a small dot in its band's colour, as the dashboard draws it.
+        // The dot is rich text in the name's own cell, so no column moves and every formula keeps its references.
+        if (i === 0 && tr.band && c.format === 'text')
+          x.value = { richText: [{ text: '● ', font: font(8, BAND_COLOURS[tr.band], true) }, { text: String(c.value ?? ''), font: font(10, colour, bold) }] };
         x.alignment = { vertical: 'middle', horizontal: c.format === 'text' ? 'left' : 'right', indent: 1, wrapText: i === 0 };
       } else {
         const v = c.format === 'money' ? paise(c.value) : c.value;
@@ -360,6 +389,35 @@ function outlineCells(ws: ExcelJS.Worksheet, r1: number, c1: number, r2: number,
         ...(c === c2 ? { right: thin(hex) } : {}),
       };
     }
+}
+
+/**
+ * Merges cells `c1`..`c2` of `row` and gives each cell back the border it had. exceljs gives every
+ * merged cell the first cell's style, which would drop a card outline's right and bottom edges.
+ * Each cell gets a style object of its own, since the merge leaves them sharing one.
+ */
+function mergeKeepingBorders(ws: ExcelJS.Worksheet, row: number, c1: number, c2: number): void {
+  if (c2 <= c1) return;
+  const borders = Array.from({ length: c2 - c1 + 1 }, (_, i) => ws.getCell(row, c1 + i).border);
+  ws.mergeCells(row, c1, row, c2);
+  borders.forEach((border, i) => {
+    const x = ws.getCell(row, c1 + i);
+    x.style = { ...x.style, border: { ...(border ?? {}) } };
+  });
+}
+
+/**
+ * The small muted line under a banded chart that says how this month's bands were set
+ * (`bandRuleText`), on row `row` from `c1` to `c2`: a dot in each band's colour, then the rule. It
+ * wraps onto a second line when the card is narrow.
+ */
+function bandRuleCell(ws: ExcelJS.Worksheet, row: number, c1: number, c2: number, rule: string): void {
+  mergeKeepingBorders(ws, row, c1, c2);
+  const x = ws.getCell(row, c1);
+  const dots = (['good', 'average', 'bad'] as const).map((b) => ({ text: '●', font: font(8, BAND_COLOURS[b], true) }));
+  x.value = { richText: [...dots, { text: `  ${rule}`, font: font(8, REPORT.muted) }] };
+  x.alignment = { vertical: 'middle', horizontal: 'left', indent: 1, wrapText: true };
+  ws.getRow(row).height = Math.max(ws.getRow(row).height ?? 0, 26);
 }
 
 /**
@@ -470,6 +528,9 @@ function sectionSheetChart(
   let values: number[][];
   let series: Array<{ name: string; nameCell?: { sheet: string; col: number; row: number }; color: string }>;
   let pointColors: string[];
+  let pointTextColors: Array<string | undefined> = [];
+  /** The colour of each point's name in the cell legend: its slice's colour, but the muted ink for a grey 'none' slice. */
+  let legendColours: string[];
   let margin = false;
   if (c.kind === 'pair') {
     if (!c.items.length) return null;
@@ -483,6 +544,7 @@ function sectionSheetChart(
       { name: 'YTD avg', nameCell: { sheet, col: col + 2, row: 2 }, color: REPORT_SERIES[2] },
     ];
     pointColors = labels.map((_, i) => seriesColour(i));
+    legendColours = pointColors;
   } else {
     const pts = chartPoints(src);
     if (!pts.length) return null;
@@ -491,7 +553,9 @@ function sectionSheetChart(
     labels = pts.map((p) => p.label);
     values = [pts.map((p) => paise(p.value))];
     series = [{ name: m.viewLabel, color: REPORT.navyMid }];
-    pointColors = pts.map((p) => seriesColour(p.tone));
+    pointColors = pts.map(pointColour);
+    pointTextColors = pts.map((p) => pointText(p.band));
+    legendColours = pts.map((p) => (p.band ? legendColour(p.band) : seriesColour(p.tone)));
     margin = c.format === 'pct';
   }
   labels.forEach((label, i) => {
@@ -503,7 +567,7 @@ function sectionSheetChart(
   const fmtOf = (v: number) => (margin ? MARGIN_FMT : moneyFormat(v));
 
   // The slices Donut and Pie draw: the view's own first series, or the slices given (written here).
-  const own = { labels, values: values[0], colours: pointColors, labelCells: labels.map((_, i) => absRef(3 + i, col)), valueCells: labels.map((_, i) => absRef(3 + i, col + 1)) };
+  const own = { labels, values: values[0], colours: legendColours, labelCells: labels.map((_, i) => absRef(3 + i, col)), valueCells: labels.map((_, i) => absRef(3 + i, col + 1)) };
   let at = sw.helperCol;
   let slices = own;
   if (sw.slices?.length) {
@@ -570,6 +634,7 @@ function sectionSheetChart(
     values: switchedValues(sw.chosen, roundSource && roundPicked ? [slices.values] : bars && barPicked ? barValues : values),
     series: series.map((x, k) => ({ ...x, valuesRef: helpers.valuesRef[k] })),
     pointColors,
+    pointTextColors,
     numFmt: margin ? MARGIN_FMT : moneyFormat(0),
     labelsFromCells: true,
     negativePoints: barValues.map((vs) => vs.flatMap((v, i) => (v < 0 ? [i] : []))),
@@ -707,6 +772,8 @@ type CardPlot = {
   aLabel: string;
   margin: boolean;
   colours: string[];
+  /** Per point, its performance band on a banded section (undefined elsewhere), which sets its colour. */
+  bands: Array<Band | undefined>;
   /** The profit walk's uses of revenue, which its Donut and Pie draw instead of the walk. */
   uses: { labels: string[]; values: number[] } | null;
   /** The profit walk's own signed step amounts, which its Bar and Column draw; `a` is its running total. */
@@ -717,9 +784,9 @@ type CardPlot = {
 const USE_NAMES: Record<string, string> = { Direct: 'Direct costs', 'Dep + Int': 'Depreciation + Interest' };
 
 function cardPlot(s: MisSnapshot, key: MisSectionKey, view: string, m: SectionModel): CardPlot {
-  const src = m.chart.kind === 'donut' ? sectionModel(s, key, view, 'bar') : m;
+  const src = m.chart.kind === 'donut' ? sectionModel(s, key, view, 'bar') : banded(s, key, view, m);
   const c = src.chart;
-  if (src.empty) return { labels: [], a: [], b: null, aLabel: m.viewLabel, margin: false, colours: [], uses: null, steps: null };
+  if (src.empty) return { labels: [], a: [], b: null, aLabel: m.viewLabel, margin: false, colours: [], bands: [], uses: null, steps: null };
   if (c.kind === 'pair')
     return {
       labels: c.items.map((i) => i.label),
@@ -728,6 +795,7 @@ function cardPlot(s: MisSnapshot, key: MisSectionKey, view: string, m: SectionMo
       aLabel: c.aLabel,
       margin: false,
       colours: c.items.map((_, i) => seriesColour(i)),
+      bands: [],
       uses: null,
       steps: null,
     };
@@ -747,14 +815,15 @@ function cardPlot(s: MisSnapshot, key: MisSectionKey, view: string, m: SectionMo
     b: null,
     aLabel: m.viewLabel,
     margin: (c.kind === 'bar' || c.kind === 'line') && c.format === 'pct',
-    colours: pts.map((p) => seriesColour(p.tone)),
+    colours: pts.map(pointColour),
+    bands: pts.map((p) => p.band),
     uses: uses ? { labels: uses.map((u) => u.label), values: uses.map((u) => paise(u.value)) } : null,
     steps: steps ? steps.map((st) => paise(st.value)) : null,
   };
 }
 
-/** What a view's Donut and Pie draw on an MIS card: the walk's uses of revenue, or the view's own points. */
-const roundOf = (p: CardPlot) => p.uses ?? { labels: p.labels, values: p.a };
+/** What a view's Donut and Pie draw on an MIS card: the walk's uses of revenue, or the view's own points (with their bands). */
+const roundOf = (p: CardPlot): { labels: string[]; values: number[]; bands: Array<Band | undefined> } => (p.uses ? { ...p.uses, bands: [] } : { labels: p.labels, values: p.a, bands: p.bands });
 
 /** Reads a logo for the header; a missing file leaves the logo out rather than failing the export. */
 function logoBytes(which: LogoName): Uint8Array | null {
@@ -767,8 +836,8 @@ function logoBytes(which: LogoName): Uint8Array | null {
  * table are long and a row is shared by the three sections side by side, so they are left to the
  * section sheets, where each table has the full width.
  */
-function linesOf(m: SectionModel): Array<{ cells: string[]; kind: string }> {
-  return m.empty ? [{ cells: [m.empty], kind: 'note' }] : m.rows.map((tr) => ({ cells: spread(tr.cells.map((c) => cellText(c))), kind: tr.kind ?? '' }));
+function linesOf(m: SectionModel): Array<{ cells: string[]; kind: string; band?: Band }> {
+  return m.empty ? [{ cells: [m.empty], kind: 'note' }] : m.rows.map((tr) => ({ cells: spread(tr.cells.map((c) => cellText(c))), kind: tr.kind ?? '', ...(tr.band ? { band: tr.band } : {}) }));
 }
 
 /**
@@ -787,12 +856,29 @@ function spread(cells: string[]): string[] {
  * rows fill the gap between the body and them. A view with no total simply ends in blank rows.
  * The rule itself is `padToTotals`, which the PDF uses too.
  */
-function paddedLines(m: SectionModel, length: number): Array<{ cells: string[]; kind: string }> {
-  return padToTotals(linesOf(m), length, (l) => l.kind === 'total', () => ({ cells: [] as string[], kind: '' }));
+function paddedLines(m: SectionModel, length: number): Array<{ cells: string[]; kind: string; band?: Band }> {
+  return padToTotals<{ cells: string[]; kind: string; band?: Band }>(linesOf(m), length, (l) => l.kind === 'total', () => ({ cells: [] as string[], kind: '' }));
 }
 
 /** A view's head on the MIS sheet, spread like its rows. */
 const headOf = (m: SectionModel): string[] => (m.empty ? [] : spread(m.head));
+
+/**
+ * Conditional formats that colour a cell's text by a performance band held in another cell (`bandRef`,
+ * column absolute and row relative, for the first row of the range): navy, orange, red, and for a
+ * row with no band the band grey (`legend`: the muted ink, since a name in light grey is hard to read).
+ */
+function bandFontRules(bandRef: string, legend = false): ExcelJS.ConditionalFormattingRule[] {
+  return (['good', 'average', 'bad', 'none'] as const).map((b, i) => ({
+    type: 'expression',
+    priority: i + 1,
+    formulae: [`${bandRef}="${b}"`],
+    style: { font: { color: { argb: argbOf(legend ? legendColour(b) : BAND_COLOURS[b]) } } },
+  }));
+}
+
+/** A band's colour for a legend's text: the band's own, but the muted ink for 'none', whose light grey is hard to read as text. */
+const legendColour = (band: Band) => (band === 'none' ? REPORT.muted : BAND_COLOURS[band]);
 
 /** The small white glyph on each band's orange icon cell, standing in for the PDF's icons. */
 const BAND_GLYPH: Record<MisSectionKey, string> = { org: '▮▮▮', clients: '●', lines: '◆' };
@@ -965,12 +1051,15 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       const vc = base + v * VIEW_W;
       ws.getCell(1, vc).value = m.tableTitle;
       ws.getCell(1, vc + 8).value = chartTitleOf(m);
+      // A banded view's rule line, which the card shows under its chart while the view is on screen.
+      ws.getCell(1, vc + 7).value = m.bands ? bandRuleText(m.bands) : '';
       const head = headOf(m);
       for (let i = 0; i < BLOCK; i++) ws.getCell(2, vc + i).value = head[i] ?? '';
       const lines = paddedLines(m, maxRows);
       for (let r = 0; r < maxRows; r++) {
         for (let i = 0; i < BLOCK; i++) ws.getCell(3 + r, vc + i).value = lines[r]?.cells[i] ?? '';
         ws.getCell(3 + r, vc + 7).value = lines[r]?.kind ?? '';
+        ws.getCell(3 + r, vc + 14).value = lines[r]?.band ?? '';
       }
       // The chart's labels and figures: the month (or the only series), then the YTD average.
       const p = plots[v];
@@ -986,6 +1075,7 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         ws.getCell(3 + i, vc + 11).value = r.labels[i] ?? '';
         ws.getCell(3 + i, vc + 12).value = r.values[i] ?? { error: '#N/A' };
         ws.getCell(3 + i, vc + 13).value = p.steps?.[i] ?? { error: '#N/A' };
+        ws.getCell(3 + i, vc + 15).value = r.bands[i] ?? '';
       }
     });
     // The view's labels for the dropdown, and which one is picked.
@@ -1012,7 +1102,12 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       ws.getCell(3 + i, sw + 2).value = pick(3 + i, 10, now.b?.[i] ?? { error: '#N/A' }, false);
       ws.getCell(3 + i, sw + 6).value = pick(3 + i, 11, roundOf(now).labels[i] ?? '');
       ws.getCell(3 + i, sw + 7).value = pick(3 + i, 12, roundOf(now).values[i] ?? { error: '#N/A' }, false);
+      // Each slice's band, which colours its name in the legend beside Donut and Pie.
+      ws.getCell(3 + i, sw + 9).value = pick(3 + i, 15, roundOf(now).bands[i] ?? '');
     }
+    // Each table row's band, which draws the dot before its name.
+    const nowLines = paddedLines(all[cur], maxRows);
+    for (let r = 0; r < maxRows; r++) ws.getCell(3 + r, sw + 8).value = pick(3 + r, 14, nowLines[r]?.band ?? '');
 
     // The band: an orange icon cell, then the section's name in white on navy over an orange rule.
     put(ROW.band, pad, pad, BAND_GLYPH[key], { size: 9, bold: true, color: 'FFFFFF', fill: REPORT.orange, center: true });
@@ -1081,13 +1176,19 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
     // only the picked type of the view on screen draws anything. Every layer sits in the same box
     // under the title (with a row left for the Monthly vs YTD key). Donut and Pie keep the card's left
     // part, beside the legend drawn in cells; the other layers take the full width.
-    // On this sheet a slice's colour follows its position, so the legend's colours fit every view.
+    // On this sheet a slice's colour follows its position, so the legend's colours fit every view;
+    // a banded slice takes its band's colour instead, and the legend follows it by a conditional format.
+    // A section with a banded view keeps the card's last row (above Monthly vs YTD's key, if any) for
+    // the line that says how the bands were set.
     const legendAt = table[4];
-    const bottom = ROW.chart - 1 + CHART_ROWS - (pair ? 1 : 0);
+    const bandedSection = all.some((m) => m.bands);
+    const ruleRow = bandedSection ? ROW.chart + CHART_ROWS - 1 - (pair ? 1 : 0) : null;
+    const bottom = ROW.chart - 1 + CHART_ROWS - (pair ? 1 : 0) - (ruleRow ? 1 : 0);
     const flat: ChartPlacement[] = [];
     const round: ChartPlacement[] = [];
     const slices = Array.from({ length: n }, (_, i) => seriesColour(i));
-    let col = sw + 8;
+    // The gates and switch helpers of each view's stack follow the switched columns (sw to sw + 9).
+    let col = sw + 10;
     plots.forEach((p, v) => {
       if (!p.labels.length) return;
       const on = v === cur;
@@ -1158,8 +1259,10 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         values: switchedValues(type, own),
         series: (p.b ? [p.aLabel, 'YTD avg'] : [options[v].label]).map((name, k) => ({ name, color: p.b ? REPORT_SERIES[1 + k] : REPORT.navyMid, valuesRef: helpers.valuesRef[k] })),
         pointColors: p.labels.map((_, i) => p.colours[i] ?? seriesColour(i)),
+        pointTextColors: p.labels.map((_, i) => pointText(p.bands[i])),
         roundCategories: r.labels.map((l) => (on ? l : '')),
-        roundPointColors: r.labels.map((_, i) => slices[i]),
+        roundPointColors: r.labels.map((_, i) => (r.bands[i] ? BAND_COLOURS[r.bands[i] as Band] : slices[i])),
+        roundPointTextColors: r.labels.map((_, i) => pointText(r.bands[i])),
         sliceValues: r.values,
         numFmt: p.margin ? MARGIN_FMT : moneyFormat(0),
         labelsFromCells: !p.margin,
@@ -1220,6 +1323,20 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       fig.numFmt = '0.00%';
       fig.alignment = { vertical: 'middle', horizontal: 'right', shrinkToFit: true };
     }
+    // A banded slice's name takes its band's colour, read from the switched band beside it (sw + 9),
+    // so the legend matches the slices whichever view is on screen; other views keep the palette.
+    if (bandedSection && rows > 0)
+      ws.addConditionalFormatting({ ref: `${colLetter(legendAt)}${top}:${colLetter(legendAt)}${top + rows - 1}`, rules: bandFontRules(`$${colLetter(sw + 9)}3`, true) });
+
+    // How the bands were set, under the chart, for the view on screen (empty for a view without bands).
+    if (ruleRow) {
+      const text = all[cur].bands ? bandRuleText(all[cur].bands) : '';
+      mergeKeepingBorders(ws, ruleRow, t0, t1);
+      const x = ws.getCell(ruleRow, t0);
+      x.value = pick(1, 7, text);
+      x.font = font(7.5, REPORT.muted);
+      x.alignment = { vertical: 'middle', horizontal: 'left', indent: 1, shrinkToFit: true };
+    }
 
     // Monthly vs YTD's key, on the chart's last row: which colour (or which ring) is the month and
     // which the YTD average. Pie draws the month only, which its title says.
@@ -1273,6 +1390,19 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
         if (r % 2) x.fill = solid(TABLE.band);
         x.border = { bottom: thin(TABLE.grid), ...(c === t1 ? { right: thin(TABLE.grid) } : {}) };
       }
+    }
+    // A banded row's dot sits in the card's pad column, just before the row's name: the name cell is a
+    // formula over the four views, so it cannot hold a dot of another colour. The dot shows while the
+    // row has a band (sw + 8) and takes the band's colour by a conditional format.
+    if (bandedSection) {
+      for (let r = 0; r < maxRows; r++) {
+        const band = curLines[r]?.band;
+        const dot = ws.getCell(HEAD_ROW + 1 + r, pad);
+        dot.value = { formula: `IF(${ref(3 + r, sw + 8)}="","","●")`, result: band ? '●' : '' };
+        dot.font = font(7, band ? BAND_COLOURS[band] : REPORT.muted);
+        dot.alignment = { vertical: 'middle', horizontal: 'right' };
+      }
+      ws.addConditionalFormatting({ ref: `${colLetter(pad)}${HEAD_ROW + 1}:${colLetter(pad)}${HEAD_ROW + maxRows}`, rules: bandFontRules(`$${colLetter(sw + 8)}3`) });
     }
     // Row styles follow the view: totals and subtotals in the reference's soft orange, the costs no
     // client or line carries in grey, negative amounts in red, the note in small grey.
@@ -1410,7 +1540,11 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       }
       const end = writeTable(sh, row, 1, m, width);
       // The card spans the heading row and the table, and at least `SHEET_CHART_ROWS` rows; one empty row follows before the next table.
-      const span = Math.max(end - top, SHEET_CHART_ROWS);
+      // A banded view's card has one row more at its foot, for the line that says how the bands were set.
+      const rule = m.bands ? bandRuleText(m.bands) : null;
+      const span = Math.max(end - top, SHEET_CHART_ROWS) + (rule ? 1 : 0);
+      /** The card's last row the chart and the legend may take: the rule line, when there is one, has the row under it. */
+      const chartEnd = top + span - 1 - (rule ? 1 : 0);
       // The picker opens in the type the export was asked for (owner, 3 Dec 2026). A donut's own
       // figures leave out what is not above zero, so its chart plots the same view's bar figures,
       // which keep every item.
@@ -1418,11 +1552,11 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
       // The profit walk draws as the app does: a line (and area) of the running figure, and bars (and
       // columns) of each step's own signed amount, whichever type the export was asked for.
       const walk = key === 'org' && o.key === 'contribution';
-      const src = walk ? sectionModel(s, key, o.key, 'line') : m.chart.kind === 'donut' ? sectionModel(s, key, o.key, 'bar') : m;
+      const src = walk ? sectionModel(s, key, o.key, 'line') : m.chart.kind === 'donut' ? sectionModel(s, key, o.key, 'bar') : banded(s, key, o.key, m);
       const steps = walk && src.chart.kind === 'line' ? src.chart.steps : null;
       const bars = steps ? steps.map((st) => ({ label: st.label, value: st.value })) : null;
       // The cell legend sits in the card's last two columns, beside the narrower Donut and Pie.
-      const legend = { col: legendCol, firstRow: top + 1, lastRow: top + span - 1 };
+      const legend = { col: legendCol, firstRow: top + 1, lastRow: chartEnd };
       // The profit walk's running figures make no sense as slices: its Donut and Pie show how revenue
       // and other income were used instead (a loss leaves PAT out, and the title says so).
       const pnl = orgPnl(s.statement);
@@ -1462,9 +1596,12 @@ export async function buildReport(s: MisSnapshot, opts: ReportOptions = {}): Pro
             sheet: name,
             name: `${name} · ${o.label} · ${layer.types.join(', ')}`,
             from: { col: card - 1, row: top },
-            to: { col: narrow(layer) ? legendCol - 1 : cardEnd, row: top - 1 + span },
+            to: { col: narrow(layer) ? legendCol - 1 : cardEnd, row: chartEnd },
             xml: layer.xml,
           });
+        // Under the chart, inside the card, how this month's bands were set (owner, 10 Dec 2026). Each
+        // view has its own card here, so the line is fixed text: three dots in the band colours, then the rule.
+        if (rule) bandRuleCell(sh, chartEnd + 1, card, cardEnd, rule);
       }
       row = top + span + 1;
     });

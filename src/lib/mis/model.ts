@@ -357,6 +357,30 @@ export type MisSettings = {
    * book's look from 7 Dec 2026 (owner), so absent = 'sbc'; 'standard' keeps the older look.
    */
   dashboardStyle?: 'sbc' | 'standard';
+  /** The MIS email as this client's senders last saved it (owner, 10 Dec 2026); absent = the default email. */
+  emailTemplate?: MisEmailTemplate;
+};
+
+/** A figure the MIS email can show in its tiles. The amounts always come from the month's snapshot. */
+export type MisEmailFigure = 'revenue' | 'ebitda' | 'ebitdaPct' | 'pat' | 'cash';
+
+/**
+ * What a sender may change in the MIS email and save for the client's next months (owner, 10 Dec 2026).
+ * Text is the sender's own; figures can be shown or hidden but never typed over.
+ */
+export type MisEmailTemplate = {
+  /** A line above the title, e.g. "Dear Acme team,". Empty = none. */
+  greeting?: string;
+  /** The closing lines under the buttons, e.g. "Regards,\nPriya Raman". Empty = none. */
+  signOff?: string;
+  /** One to four tiles, in this order. Absent = Revenue, EBITDA and PAT. */
+  figures?: MisEmailFigure[];
+  /** The change on last month under each tile. Absent = shown. */
+  showChange?: boolean;
+  /** The headline sentence under the client's name. Absent = shown. */
+  showHeadline?: boolean;
+  /** The Good, Average and Bad count of clients. Absent = hidden. */
+  showHealth?: boolean;
 };
 
 export type EmailRecipient = { email: string; name?: string };

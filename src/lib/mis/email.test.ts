@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildMisEmail, misEmailLinks, misEmailSubject, misEmailTitle, misHeadline } from './email';
 import type { MisSnapshot } from './model';
 
-/** The monthly email (design A, headline card): title, headline, three tiles, up to two decisions, buttons. */
+/** The monthly email (design B, navy hero): header, tiles, up to two decisions, buttons, and the sender's edits. */
 
 const snap = {
   orgName: 'Demo Northwind <Advisory>',
@@ -79,13 +79,16 @@ const tileAmounts = (html: string) => [...html.matchAll(/<p class="(sp-ink|sp-wo
 describe('buildMisEmail', () => {
   const e = buildMisEmail(snap, { message: 'November is below.\n\nCall me with questions.', links });
 
-  it('keeps the subject, and has the SBC logo, the title, the headline and the message as live text', () => {
+  it('keeps the subject, and has the VCFO logo on a navy header, the client, the headline and the message as live text', () => {
     expect(e.subject).toBe(misEmailSubject(snap));
     expect(misEmailTitle(snap)).toBe('November 2026 MIS · Demo Northwind <Advisory>');
-    expect(e.html).toContain('alt="SBC"');
-    expect(e.html).toContain('/sbc-logo-light.png');
-    expect(e.html).not.toContain('vcfo-logo');
-    expect(e.html).toContain('November 2026 MIS · Demo Northwind &lt;Advisory&gt;');
+    expect(e.html).toContain('alt="VCFO Suite"');
+    expect(e.html).toContain('/vcfo-logo-email-dark.png');
+    expect(e.html).not.toContain('sbc-logo');
+    expect(e.html).toContain('bgcolor="#0a2540"');
+    expect(e.html).toContain('>Nov 2026 MIS</span>');
+    expect(e.html).toContain('<title>November 2026 MIS · Demo Northwind &lt;Advisory&gt;</title>');
+    expect(e.html).toContain('Demo Northwind &lt;Advisory&gt;</h1>');
     expect(e.html).toContain('EBITDA ₹31,49,807 at a 59.56% margin, up 5.6% on October; cash and bank closed at ₹2,18,38,225.');
     expect(e.html).toContain('November is below.');
     expect(e.html).toContain('Call me with questions.');
@@ -109,13 +112,13 @@ describe('buildMisEmail', () => {
 
   it('has no picture in the body: no inline image, no data URI, no content id', () => {
     for (const html of [e.html, buildMisEmail(loss, { links }).html]) {
-      expect(html.match(/<img /g)).toHaveLength(2); // the SBC logo, light and dark
+      expect(html.match(/<img /g)).toHaveLength(1); // the VCFO logo
       expect(html).not.toContain('cid:');
       expect(html).not.toContain('data:image');
     }
   });
 
-  it('shows at most two decision notes, escaped, in red-edged blocks, and leaves the other notes out', () => {
+  it('shows at most two decision notes, escaped, in orange-edged blocks, and leaves the other notes out', () => {
     expect(e.html).toContain('Needs your decision');
     expect(e.html).toContain('Umbrella hours are rising &lt;fast&gt;; propose a scope review.');
     expect(e.html).not.toContain('Collections were on time.');
@@ -151,9 +154,9 @@ describe('buildMisEmail', () => {
         '',
         'A short note.',
         '',
-        'Revenue: ₹5,35,80,754',
-        'EBITDA: −₹1,59,89,117',
-        'PAT: −₹75,95,469',
+        'Revenue: ₹5,35,80,754 (▲ 952.5% on Oct)',
+        'EBITDA: −₹1,59,89,117 (▼ 636.0% on Oct)',
+        'PAT: −₹75,95,469 (▼ 443.4% on Oct)',
         '',
         'NEEDS YOUR DECISION',
         '- Markup on wages fell; review the pass-through rate.',
@@ -187,3 +190,53 @@ describe('buildMisEmail', () => {
     expect(bare.text).not.toContain('Open the full MIS');
   });
 });
+
+describe('buildMisEmail with the sender’s edits (owner, 10 Dec 2026)', () => {
+  it('shows each tile’s change on last month, and hides it when asked', () => {
+    expect(e().html).toContain('▲ 3.9% on Oct');
+    expect(e().html).toContain('▲ 5.6% on Oct');
+    expect(e({ showChange: false }).html).not.toContain('on Oct</p>');
+    expect(buildMisEmail({ ...snap, kpis: { ...snap.kpis, previous: null } }, { links }).html).not.toContain(' on Oct');
+  });
+
+  it('puts the greeting above the message and the sign-off under the buttons, escaped', () => {
+    const html = e({ greeting: 'Dear <Northwind> team,', signOff: 'Regards,\nPriya' }, 'The month in short.').html;
+    expect(html).toContain('Dear &lt;Northwind&gt; team,');
+    expect(html).toContain('Regards,<br />Priya');
+    expect(html.indexOf('Dear &lt;Northwind&gt;')).toBeLessThan(html.indexOf('The month in short.'));
+    expect(html.indexOf('Open the full MIS')).toBeLessThan(html.indexOf('Regards,'));
+    expect(e({ greeting: 'Dear team,', signOff: 'Regards,\nPriya' }).text.startsWith('Dear team,\n\nNovember 2026 MIS')).toBe(true);
+  });
+
+  it('shows the chosen figures in the standard order of the list given, with the margin in points', () => {
+    const html = e({ figures: ['ebitdaPct', 'cash'] }).html;
+    expect(tileAmounts(html).map((t) => t.text)).toEqual(['59.56%', '₹2,18,38,225']);
+    expect(html).toContain('>EBITDA margin<');
+    expect(html).toContain('▲ 0.97 pts on Oct');
+    expect(html).toContain('▲ 17.0% on Oct');
+    expect(html.match(/class="mis-tile" width="50%"/g)).toHaveLength(2);
+  });
+
+  it('can leave out the headline sentence', () => {
+    expect(e({ showHeadline: false }).html).not.toContain('cash and bank closed at');
+    expect(e({ showHeadline: false }).text).not.toContain('cash and bank closed at');
+  });
+
+  it('sends the decision notes the sender picked, in their wording, and counts the rest', () => {
+    const l = buildMisEmail(loss, { links, edits: { decisions: [{ index: 2 }, { index: 0, text: 'Review the <pass-through> rate this week.' }, { index: 0 }, { index: 7 }] } });
+    expect(l.html).toContain('A third decision that stays in the full MIS.');
+    expect(l.html).toContain('Review the &lt;pass-through&gt; rate this week.');
+    expect(l.html).not.toContain('Markup on wages fell');
+    expect(l.html).not.toContain('One client is past its credit limit.');
+    expect(l.html).toContain('One more note that needs a decision is in the full MIS.');
+    expect(buildMisEmail(loss, { links, edits: { decisions: [] } }).html).not.toContain('Needs your decision');
+  });
+
+  it('leaves the client health line out when there is no client revenue', () => {
+    expect(e({ showHealth: true }).html).not.toContain('Client health');
+  });
+});
+
+function e(edits: Parameters<typeof buildMisEmail>[1]['edits'] = {}, message?: string) {
+  return buildMisEmail(snap, { links, edits, message });
+}

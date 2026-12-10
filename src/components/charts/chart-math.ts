@@ -7,6 +7,12 @@ export interface DonutItem {
   value: number;
   /** A colour of its own; without it the parts take the `data-*` colours in order. */
   color?: string;
+  /** A second, smaller legend line under the label (the MIS band slices: their first names). */
+  note?: string;
+  /** The legend row's hover text, e.g. every name a band slice stands for. */
+  title?: string;
+  /** The colour of the figure on the ring; white (with a soft shadow) when left out. */
+  textColor?: string;
 }
 
 export function donutParts(items: DonutItem[]) {

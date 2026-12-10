@@ -14,7 +14,20 @@ import type { ClientRow, MisSnapshot, OrgPnl, Statement } from './model';
  * 3 pink, 4 amber, 5 lime, as in the seniors' reference); without it the item's position is used,
  * so a client keeps its colour across the views of a section.
  */
-export type ChartItem = { label: string; value: number; tone?: number };
+export type ChartItem = {
+  label: string;
+  value: number;
+  tone?: number;
+  /**
+   * The item's performance band (src/lib/mis/bands.ts), on the Client and Service line sections. When
+   * set it decides the colour instead of `tone`: navy, orange, red, or grey for 'none'.
+   */
+  band?: import('./bands').Band;
+  /** A second legend line, e.g. the first clients of a band or "Good · EBITDA 31.0%". */
+  note?: string;
+  /** Every name a band slice stands for, for the hover pop-up. */
+  members?: string[];
+};
 /** One point of the crypto line: a `total` is a running figure (Revenue, EBITDA, PAT); a `delta` moves it. */
 export type ProfitStep = { label: string; value: number; kind: 'total' | 'delta' };
 

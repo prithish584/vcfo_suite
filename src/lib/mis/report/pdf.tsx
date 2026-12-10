@@ -4,6 +4,7 @@ import { Fragment, type ComponentType, type ReactNode } from 'react';
 import { Circle, Document, G, Image, Line, Link, Page, Path, Polygon, Rect, StyleSheet, Svg, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { niceTicks, profitLine } from '@/components/charts/chart-math';
 import { exact, hours, monthLabel, monthLong, pct } from '../format';
+import { BAND_ORDER, BAND_TEXT, bandHex, bandRuleText, type BandRule } from '../bands';
 import { lateEntriesNote, lateEntriesTitle, reportStatusLabel } from '../close';
 import { sbcLook, type MisLateEntries, type MisSnapshot } from '../model';
 import { padToTotals, sectionModel, ytdNote, type SectionModel, type TableCell, type TableRow } from '../section-views';
@@ -31,6 +32,11 @@ import { reportFileName } from './workbook';
  * with blank ruled rows so their totals sit on one line, by the rule the Excel MIS sheet uses
  * (`padToTotals`). The note under a table is its first sentence only; the full method is said once,
  * in "How figures are worked out" on the last page, beside the only "Prepared with" line.
+ *
+ * The Client and Service line sections carry performance bands (owner, 10 Dec 2026,
+ * src/lib/mis/bands.ts): a banded slice, bar or table dot takes its band's colour, a donut legend
+ * row adds its note as a second line when there is room, banded margin bars show a dashed line at
+ * the group's average, and a short key under each banded chart says how the bands were set.
  *
  * Every figure comes from `src/lib/mis/section-views.ts`, the model the dashboard and the Excel
  * read, and every amount is exact. Roboto is embedded (public/fonts) so ₹ and the true minus sign
@@ -74,7 +80,21 @@ const MAX_ROWS = 8;
 /** A table row, a donut legend row and the smallest bar row, in points. Every row has a fixed height. */
 export const ROW_H = 9.4;
 export const LEGEND_ROW_H = 8.4;
+/** The second, smaller line under a legend row (a band's first names, or "Good · EBITDA 31.0%"). */
+export const LEGEND_NOTE_H = 6;
 const BAR_ROW_MIN = 7.2;
+/**
+ * The band key under a banded chart: three coloured dots and how this month's bands were set, in
+ * one or two lines of small text (`bandKeyH`). On page 1 it is taken out of the chart's own height;
+ * on a section page it is taken out of the table's room, so the smaller charts there keep their size.
+ */
+const BAND_KEY_SIZE = 4.8;
+const BAND_KEY_LINE = BAND_KEY_SIZE * 1.15;
+const BAND_KEY_PAD = 2;
+/** The three dots and their gap before the key's text. */
+const BAND_KEY_DOTS_W = 18.4;
+/** The room a band dot adds before a table row's name: its left pad, the dot and its gap to the name. */
+const BAND_DOT_W = 6;
 /** The note under a table: at most two lines of 6pt. */
 const NOTE_SIZE = 6;
 const NOTE_H = 17;
@@ -146,6 +166,11 @@ const K = {
 };
 
 const tone = (n: number, palette?: readonly string[]) => hexOf(palette ? palette[n % palette.length] : seriesColour(n));
+/**
+ * A chart item's colour: its performance band's (src/lib/mis/bands.ts) when it has one, as on the
+ * dashboard, else its palette slot by `tone` or position.
+ */
+const itemColour = (it: ChartItem, n: number, palette?: readonly string[]) => (it.band ? bandHex(it.band) : tone(it.tone ?? n, palette));
 
 /**
  * One view as the PDF draws it. A book on the branded trial look (MisSettings.dashboardStyle 'sbc',
@@ -274,6 +299,11 @@ const s = StyleSheet.create({
   legendRow: { flexDirection: 'row', alignItems: 'center', height: LEGEND_ROW_H, fontSize: 6.2 },
   legendLabel: { flex: 1, maxLines: 1, textOverflow: 'ellipsis' },
   swatch: { width: 6, height: 6, borderRadius: 1, marginRight: 4 },
+  legendNote: { height: LEGEND_NOTE_H, fontSize: 5, color: C.muted, paddingLeft: 10, marginTop: -1.2, maxLines: 1, textOverflow: 'ellipsis' },
+  bandKey: { flexDirection: 'row', alignItems: 'flex-start', paddingTop: BAND_KEY_PAD, overflow: 'hidden' },
+  bandKeyDots: { flexDirection: 'row', gap: 1.2, marginRight: 3, marginTop: 0.8 },
+  bandKeyText: { flex: 1, fontSize: BAND_KEY_SIZE, lineHeight: 1.15, color: C.muted, textOverflow: 'ellipsis' },
+  dot: { width: 4, height: 4, borderRadius: 2 },
   notes: { flexDirection: 'row', marginTop: 8, backgroundColor: C.white, border: `0.8pt solid ${C.line}`, borderRadius: 5, padding: 6, gap: 10 },
   notesHead: { width: 120, backgroundColor: C.navy, borderRadius: 4, padding: 7, justifyContent: 'center' },
   notesTitle: { fontSize: 9, fontWeight: 700, color: C.white },
@@ -335,10 +365,12 @@ export type DonutSlice = Drawn & { share: number; figure: string; ring: string |
  * legend rows that fit (the rest added up as one grey "Others (n)" slice), and whether a line must
  * say that a figure at or below zero is not a slice. A slice of 5% of the ring or more carries its
  * figure on the ring; a smaller one has no ring label, and its exact figure stays in the legend.
- * The figure is the slice's share, or for a margin donut the item's own margin. Pure.
+ * The figure is the slice's share, or for a margin donut the item's own margin. A banded item takes
+ * its band's colour. `notes` is true when every legend row's second line (`note`) fits in `h` as
+ * well; otherwise the legend shows the names only, so it never runs out of its box. Pure.
  */
-export function donutPlan(items: ChartItem[], h: number, margins: boolean, palette?: readonly string[]): { slices: DonutSlice[]; dropped: boolean } {
-  const all = items.map((it, i) => ({ ...it, colour: tone(it.tone ?? i, palette) }));
+export function donutPlan(items: ChartItem[], h: number, margins: boolean, palette?: readonly string[]): { slices: DonutSlice[]; dropped: boolean; notes: boolean } {
+  const all = items.map((it, i) => ({ ...it, colour: itemColour(it, i, palette) }));
   // Margins are fractions, so the half-rupee floor that hides money dust would hide every slice.
   const shown = all.filter((i) => i.value > (margins ? 0 : 0.5));
   const dropped = shown.length < all.length;
@@ -350,8 +382,13 @@ export function donutPlan(items: ChartItem[], h: number, margins: boolean, palet
     const figure = margins ? (it.colour === C.others ? '' : pct(it.value, 2)) : pct(share, 1);
     return { ...it, share, figure, ring: share >= RING_LABEL_MIN && figure ? (margins ? pct(it.value, 1) : figure) : null };
   });
-  return { slices, dropped };
+  const noted = slices.filter((x) => x.note).length;
+  const notes = noted > 0 && slices.length * LEGEND_ROW_H + noted * LEGEND_NOTE_H + (dropped ? LEGEND_ROW_H : 0) <= h;
+  return { slices, dropped, notes };
 }
+
+/** The ring label's colour on a slice: dark on the light grey of a row with no band, else white. */
+export const ringTextColour = (it: Pick<ChartItem, 'band'>) => (it.band === 'none' ? `#${BAND_TEXT.none}` : C.white);
 
 function Empty({ text }: { text: string }) {
   return <Text style={s.empty}>{pdfText(text)}</Text>;
@@ -361,10 +398,53 @@ function Empty({ text }: { text: string }) {
 /* Charts                                                                                      */
 /* ------------------------------------------------------------------------------------------ */
 
-function BarChart({ items: given, width, format, money, h: chartH, palette }: { items: ChartItem[]; width: number; format: 'money' | 'pct'; money: Money; h: number; palette?: readonly string[] }) {
+/** The bars that fit in `chartH`: money bars add the rest up as "Others"; margin bars say how many more the table has. */
+function barFit(given: ChartItem[], chartH: number, format: 'money' | 'pct') {
+  return fitItems(given, Math.max(2, Math.floor(chartH / BAR_ROW_MIN)), format === 'money');
+}
+
+/** True when margin bars draw the dashed average line: the bands have a positive average that lies on the bars' scale. Pure. */
+export function averageOnScale(items: ChartItem[], format: 'money' | 'pct', bands: BandRule | undefined): boolean {
+  return format === 'pct' && Boolean(bands) && bands!.average > 0 && bands!.average <= Math.max(0, ...items.map((i) => i.value));
+}
+
+/** The line under a banded chart, as the dashboard words it (src/views/mis/dashboard/SectionChart.tsx). Pure. */
+export function bandKeyText(bands: BandRule, dashed: boolean): string {
+  return pdfText(`${bandRuleText(bands)}${dashed ? ' · The dashed line is the average.' : ''}`);
+}
+
+/**
+ * The band key of a view drawn `width` points wide in a chart `h` points tall: its text, its lines
+ * (one, or two when it does not fit on one) and its height. Null when the view has no bands, or its
+ * chart is a line or paired bars, or there is nothing to draw. Pure.
+ */
+export function bandKeyPlan(m: Pick<SectionModel, 'chart' | 'bands'>, width: number, h: number): { text: string; lines: number; height: number } | null {
+  const c = m.chart;
+  if (!m.bands || (c.kind !== 'donut' && c.kind !== 'bar') || !c.items.length) return null;
+  // The dashed-line note goes on only when the line is drawn: margin bars whose scale reaches the average.
+  const dashed = c.kind === 'bar' && averageOnScale(barFit(c.items, h, c.format).items, c.format, m.bands);
+  const text = bandKeyText(m.bands, dashed);
+  const lines = textWidth(text, BAND_KEY_SIZE) + BAND_KEY_DOTS_W <= width ? 1 : 2;
+  return { text, lines, height: Math.ceil(BAND_KEY_PAD + lines * BAND_KEY_LINE + 1) };
+}
+
+/** The band key: the three band colours as dots, then how this month's bands were set. */
+function BandKey({ text, lines, height }: { text: string; lines: number; height: number }) {
+  return (
+    <View style={[s.bandKey, { height }]}>
+      <View style={s.bandKeyDots}>
+        {BAND_ORDER.map((b) => (
+          <View key={b} style={[s.dot, { backgroundColor: bandHex(b) }]} />
+        ))}
+      </View>
+      <Text style={[s.bandKeyText, { maxLines: lines }]}>{text}</Text>
+    </View>
+  );
+}
+
+function BarChart({ items: given, width, format, money, h: chartH, palette, bands }: { items: ChartItem[]; width: number; format: 'money' | 'pct'; money: Money; h: number; palette?: readonly string[]; bands?: BandRule }) {
   if (!given.length) return <Empty text="Nothing to draw this month." />;
-  // The bars that fit: money bars add the rest up as "Others"; margin bars say how many more the table has.
-  const fit = fitItems(given, Math.max(2, Math.floor(chartH / BAR_ROW_MIN)), format === 'money');
+  const fit = barFit(given, chartH, format);
   const items = fit.items;
   const w = width;
   const size = 5.6;
@@ -380,6 +460,8 @@ function BarChart({ items: given, width, format, money, h: chartH, palette }: { 
   const barH = Math.max(3.4, rowH * 0.62);
   const h = rowH * rows;
   const chars = Math.max(6, Math.floor((labelW - 4) / (size * 0.52)));
+  // Banded margin bars carry a dashed line at the group's average margin, the line between Good and Average.
+  const averageX = averageOnScale(items, format, bands) ? zeroX + (bands!.average / span) * area : null;
   return (
     <View style={[s.chart, { height: chartH }]}>
       <Svg width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
@@ -393,7 +475,7 @@ function BarChart({ items: given, width, format, money, h: chartH, palette }: { 
               <SvgText x={labelW - 4} y={mid} fontSize={size} fill={C.ink} textAnchor="end">
                 {clip(it.label, chars)}
               </SvgText>
-              <Rect x={x} y={i * rowH + (rowH - barH) / 2} width={Math.max(bw, 0.6)} height={barH} rx={1.2} fill={it.value < 0 ? C.danger : merged ? C.others : tone(it.tone ?? i, palette)} />
+              <Rect x={x} y={i * rowH + (rowH - barH) / 2} width={Math.max(bw, 0.6)} height={barH} rx={1.2} fill={it.band ? bandHex(it.band) : it.value < 0 ? C.danger : merged ? C.others : itemColour(it, i, palette)} />
               <SvgText x={w} y={mid} fontSize={size} fill={it.value < 0 ? C.danger : C.ink} textAnchor="end">
                 {format === 'pct' ? pct(it.value, 2) : money(it.value)}
               </SvgText>
@@ -406,6 +488,7 @@ function BarChart({ items: given, width, format, money, h: chartH, palette }: { 
           </SvgText>
         ) : null}
         <Line x1={zeroX} x2={zeroX} y1={0} y2={items.length * rowH} stroke={C.line} strokeWidth={0.6} />
+        {averageX !== null ? <Line x1={averageX} x2={averageX} y1={0} y2={items.length * rowH} stroke={C.muted} strokeWidth={0.8} strokeDasharray="2,1.5" /> : null}
       </Svg>
     </View>
   );
@@ -422,17 +505,20 @@ function slicePath(cx: number, cy: number, R: number, r: number, a0: number, a1:
  * The reference's donut: a thick ring, the total in the middle, the legend beside it with each
  * share, capped to the rows that fit in the chart's height. A margin donut (`format: 'pct'`) sizes
  * its slices by margin but shows each item's own margin in the legend and the firm's margin in the
- * middle, since a share of the margins' total means nothing.
+ * middle, since a share of the margins' total means nothing. A count donut (`format: 'count'`, a
+ * banded client view drawn as a donut) sizes its slices by the number of clients in each band, shows
+ * each slice's share on the ring and in the legend like a money donut, and the whole count in the middle.
  */
-function DonutChart({ items, centreLabel, centre, money, format = 'money', h, width, tight = false, palette }: { items: ChartItem[]; centreLabel: string; centre: number; money: Money; format?: 'money' | 'pct'; h: number; width: number; tight?: boolean; palette?: readonly string[] }) {
+function DonutChart({ items, centreLabel, centre, money, format = 'money', h, width, tight = false, palette }: { items: ChartItem[]; centreLabel: string; centre: number; money: Money; format?: 'money' | 'pct' | 'count'; h: number; width: number; tight?: boolean; palette?: readonly string[] }) {
   const margins = format === 'pct';
-  const { slices, dropped } = donutPlan(items, h, margins, palette);
+  const { slices, dropped, notes } = donutPlan(items, h, margins, palette);
   if (!slices.length) return <Empty text="Nothing above zero to draw this month." />;
   // `tight` (the trial look): a bigger ring and a legend only as wide as its longest name, the pair centred, so no gap opens between a name and its share.
   const D = tight ? Math.min(190, h - 4, Math.floor(width * 0.5)) : Math.min(118, h - 4, Math.floor(width * 0.42));
   const figW = margins ? 30 : 26;
-  const longest = Math.max(...slices.map((x) => pdfText(x.label).length));
-  const labelW = Math.max(30, Math.min(longest * 3.25 + 4, width - D - 14 - figW - 10));
+  // A legend note is set smaller than the name, so it needs less room per letter; a long one ends in "…".
+  const longest = Math.max(...slices.map((x) => Math.max(pdfText(x.label).length * 3.25, notes && x.note ? pdfText(x.note).length * 2.6 : 0)));
+  const labelW = Math.max(30, Math.min(longest + 4, width - D - 14 - figW - 10));
   const R = D / 2 - 1;
   const r = R * 0.66;
   const ringSize = D < 90 ? 4.6 : 5.2;
@@ -452,7 +538,7 @@ function DonutChart({ items, centreLabel, centre, money, format = 'money', h, wi
           const mid = (before + it.share / 2) * Math.PI * 2;
           const rad = (R + r) / 2;
           return (
-            <SvgText key={`ring-${i}`} x={D / 2 + rad * Math.sin(mid)} y={D / 2 - rad * Math.cos(mid) + ringSize * 0.36} fontSize={ringSize} fontWeight={700} fill={C.white} textAnchor="middle">
+            <SvgText key={`ring-${i}`} x={D / 2 + rad * Math.sin(mid)} y={D / 2 - rad * Math.cos(mid) + ringSize * 0.36} fontSize={ringSize} fontWeight={700} fill={ringTextColour(it)} textAnchor="middle">
               {it.ring}
             </SvgText>
           );
@@ -461,16 +547,20 @@ function DonutChart({ items, centreLabel, centre, money, format = 'money', h, wi
           {clip(centreLabel, Math.floor((r * 2 - 4) / 3))}
         </SvgText>
         <SvgText x={D / 2} y={D / 2 + 6} fontSize={D < 90 ? 6 : 6.8} fontWeight={700} fill={C.navy} textAnchor="middle">
-          {margins ? pct(centre, 2) : money(centre)}
+          {margins ? pct(centre, 2) : format === 'count' ? String(Math.round(centre)) : money(centre)}
         </SvgText>
       </Svg>
       <View style={[s.legend, { height: h }, tight ? { flexGrow: 0, flexShrink: 0, flexBasis: labelW + figW + 10, marginLeft: 0, width: labelW + figW + 10 } : {}]}>
         {slices.map((it, i) => (
-          <View key={`${it.label}-${i}`} style={s.legendRow}>
-            <View style={[s.swatch, { backgroundColor: it.colour }]} />
-            <Text style={tight ? [s.legendLabel, { flexGrow: 0, flexShrink: 0, flexBasis: labelW, width: labelW }] : s.legendLabel}>{pdfText(it.label)}</Text>
-            <Text style={{ width: figW, textAlign: 'right', fontWeight: 700 }}>{it.figure}</Text>
-          </View>
+          <Fragment key={`${it.label}-${i}`}>
+            <View style={s.legendRow}>
+              <View style={[s.swatch, { backgroundColor: it.colour }]} />
+              <Text style={tight ? [s.legendLabel, { flexGrow: 0, flexShrink: 0, flexBasis: labelW, width: labelW }] : s.legendLabel}>{pdfText(it.label)}</Text>
+              <Text style={{ width: figW, textAlign: 'right', fontWeight: 700 }}>{it.figure}</Text>
+            </View>
+            {/* The second line (a band's first names, or a line's band and margin), under the name and one line only. */}
+            {notes && it.note ? <Text style={[s.legendNote, tight ? { width: labelW + figW } : {}]}>{pdfText(it.note)}</Text> : null}
+          </Fragment>
         ))}
         {dropped ? (
           <Text style={{ fontSize: 5.2, color: C.muted, height: LEGEND_ROW_H, maxLines: 1, textOverflow: 'ellipsis' }}>A figure at or below zero is not a slice; see the table.</Text>
@@ -542,10 +632,27 @@ function LineChart({ points, width, format, money, h: chartH }: { points: LinePo
   );
 }
 
-function ViewChart({ m, width, money, h }: { m: SectionModel; width: number; money: Money; h: number }) {
+/**
+ * A view's chart and, under a banded one, its band key, in `h` points together: the key's height
+ * comes out of the chart's. `keyApart` (a section page) adds the key's height to `h` instead, so the
+ * chart keeps its size; the section page plan leaves the room for it under the table's rows.
+ */
+function ViewChart({ m, width, money, h, keyApart = false }: { m: SectionModel; width: number; money: Money; h: number; keyApart?: boolean }) {
+  const key = bandKeyPlan(m, width, h);
+  if (!key) return <ChartOf m={m} width={width} money={money} h={h} />;
+  const chartH = keyApart ? h : h - key.height;
+  return (
+    <View style={{ height: chartH + key.height }}>
+      <ChartOf m={m} width={width} money={money} h={chartH} />
+      <BandKey {...key} />
+    </View>
+  );
+}
+
+function ChartOf({ m, width, money, h }: { m: SectionModel; width: number; money: Money; h: number }) {
   const c = m.chart;
   if (c.kind === 'donut') return <DonutChart items={c.items} centreLabel={c.centreLabel} centre={c.centre} money={money} format={c.format ?? 'money'} h={h} width={width} tight={(m as PdfModel).tight} palette={(m as PdfModel).palette} />;
-  if (c.kind === 'bar') return <BarChart items={c.items} width={width} format={c.format} money={money} h={h} palette={(m as PdfModel).palette} />;
+  if (c.kind === 'bar') return <BarChart items={c.items} width={width} format={c.format} money={money} h={h} palette={(m as PdfModel).palette} bands={m.bands} />;
   if (c.kind === 'pair') {
     const items = c.items.flatMap((i) => [
       { label: `${i.label} · ${c.aLabel}`, value: i.a, tone: 1 },
@@ -747,18 +854,29 @@ function Table({ plan, money, note, calm = false }: { plan: TablePlan; money: Mo
         const zebra = !r.kind && plain++ % 2 ? { backgroundColor: C.rowAlt } : {};
         return (
           <View key={n} style={[s.tr, { fontSize: font }, r.kind === 'total' ? [s.total, calm ? K.total : {}] : r.kind === 'subtotal' ? [s.sub, calm ? K.sub : {}] : r.kind === 'rest' ? s.rest : zebra]} wrap={false}>
-            {r.cells.map((c, i) => (
-              <Text
-                key={i}
-                style={[
-                  s.cellText,
-                  { width: widths[i], textAlign: i && c.format !== 'text' ? 'right' : 'left' },
-                  typeof c.value === 'number' && c.value < -0.005 && c.format !== 'text' ? s.neg : {},
-                ]}
-              >
-                {cellText(c, money)}
-              </Text>
-            ))}
+            {r.cells.map((c, i) => {
+              const text = (
+                <Text
+                  key={i}
+                  style={[
+                    s.cellText,
+                    i === 0 && r.band ? { flex: 1, paddingLeft: 2 } : { width: widths[i], textAlign: i && c.format !== 'text' ? 'right' : 'left' },
+                    typeof c.value === 'number' && c.value < -0.005 && c.format !== 'text' ? s.neg : {},
+                  ]}
+                >
+                  {cellText(c, money)}
+                </Text>
+              );
+              // A banded row (Client and Service line sections) has a dot of its band's colour before its name, as on the dashboard.
+              return i === 0 && r.band ? (
+                <View key={i} style={{ width: widths[0], flexDirection: 'row', alignItems: 'center', paddingLeft: 3 }}>
+                  <View style={[s.dot, { backgroundColor: bandHex(r.band) }]} />
+                  {text}
+                </View>
+              ) : (
+                text
+              );
+            })}
           </View>
         );
       })}
@@ -962,7 +1080,7 @@ function ViewBlock({ m, money, plan, height, chartH, ytd, cellW = CELL_W }: { m:
             </View>
           ) : (
             <>
-              <ViewChart m={m} width={cellW - CELL_EDGE} money={money} h={chartH} />
+              <ViewChart m={m} width={cellW - CELL_EDGE} money={money} h={chartH} keyApart />
               <View style={{ height: 3 }} />
               <View style={{ width: planWidth(snug(plan, money)), alignSelf: 'center' }}>
                 <Table plan={snug(plan, money)} money={money} note={tableNote(m, ytd, plan.more)} calm={calm} />
@@ -971,7 +1089,7 @@ function ViewBlock({ m, money, plan, height, chartH, ytd, cellW = CELL_W }: { m:
           )
         ) : (
           <>
-            <ViewChart m={m} width={cellW - CELL_EDGE} money={money} h={chartH} />
+            <ViewChart m={m} width={cellW - CELL_EDGE} money={money} h={chartH} keyApart />
             <View style={{ height: 3 }} />
             <Table plan={plan} money={money} note={tableNote(m, ytd, plan.more)} calm={calm} />
           </>
@@ -987,17 +1105,23 @@ function ViewBlock({ m, money, plan, height, chartH, ytd, cellW = CELL_W }: { m:
  */
 function snug(plan: TablePlan, money: Money): TablePlan {
   const names = [plan.head[0] ?? '', ...plan.rows.map((r) => (r ? cellText(r.cells[0], money) : ''))];
-  const natural = Math.max(70, Math.ceil(Math.max(...names.map((n) => n.length)) * plan.font * 0.53) + 10);
+  // A banded table's names follow a band dot, so its name column is a dot wider.
+  const dot = plan.rows.some((r) => r?.band) ? BAND_DOT_W : 0;
+  const natural = Math.max(70, Math.ceil(Math.max(...names.map((n) => n.length)) * plan.font * 0.53) + 10 + dot);
   return { ...plan, widths: [Math.min(plan.widths[0], natural), ...plan.widths.slice(1)] };
 }
 const planWidth = (p: TablePlan) => p.widths.reduce((t, w) => t + w, 0);
 /** The trial look's section boxes: a firmer edge, so the boxes stay apart on a large screen (owner, 3 Dec 2026). */
 const BOX_EDGE = { border: '1.5pt solid #8FA3BF' };
 
-/** The body rows a section-page table may keep: what fits under the chart, less its own total rows. */
-function sectionMaxBody(cellH: number, chartH: number) {
+/**
+ * The body rows a section-page table may keep: what fits under the chart (and its band key, when the
+ * block is `chartW` points wide with the chart above the table), less its own total rows.
+ */
+function sectionMaxBody(cellH: number, chartH: number, chartW: number | null) {
   return (m: SectionModel, headLines: number) => {
-    const room = cellH - CELL_EDGE - CELL_HEAD_H - chartH - 3 - headHeight(headLines, 5.6) - NOTE_H;
+    const key = chartW === null ? 0 : (bandKeyPlan(m, chartW, chartH)?.height ?? 0);
+    const room = cellH - CELL_EDGE - CELL_HEAD_H - chartH - key - 3 - headHeight(headLines, 5.6) - NOTE_H;
     return Math.floor(room / ROW_H) - m.rows.filter((r) => r.kind).length;
   };
 }
@@ -1012,8 +1136,9 @@ export function sectionPagePlan(snap: MisSnapshot, section: MisSectionKey, chart
   const cellW = stacked ? CELL_W * 2 + GAP : CELL_W;
   const width = cellW - CELL_EDGE;
   const plans = stacked
-    ? models.flatMap((m) => alignTables([m], [width], sectionMaxBody(height, chartH), money, { compact: false, minName: 70 }))
-    : [0, 2].flatMap((i) => alignTables(models.slice(i, i + 2), [width, width], sectionMaxBody(height, chartH), money, { compact: false, minName: 70 }));
+    ? // A wide block puts the chart beside its table, so its band key sits inside the chart's height.
+      models.flatMap((m) => alignTables([m], [width], sectionMaxBody(height, chartH, null), money, { compact: false, minName: 70 }))
+    : [0, 2].flatMap((i) => alignTables(models.slice(i, i + 2), [width, width], sectionMaxBody(height, chartH, width), money, { compact: false, minName: 70 }));
   return { models, plans, height, chartH, stacked, cellW };
 }
 

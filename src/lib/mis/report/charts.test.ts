@@ -262,5 +262,25 @@ describe('chart XML', () => {
       const two = switchCharts(spec({ chosen: 'Donut', values: [values[0], values[0]], sliceValues: values[0], series: [spec().series[0], { name: 'YTD avg', valuesRef: perType(2) }] }))[0];
       expect(two.xml).not.toContain('<c:delete val="1"/></c:dLbl>');
     });
+
+    it('gives a banded point’s label the text colour of its fill: white on navy, orange and red, dark ink on grey', () => {
+      // Performance bands (owner, 10 Dec 2026): Good navy, Average orange, Bad red; the dark ink is the chart's own.
+      const banded = spec({ chosen: 'Donut', values: [[500, 300, 200]], pointColors: ['0B2A5B', 'F58220', 'B8BFCC'], pointTextColors: ['FFFFFF', 'FFFFFF', '1D2433'] });
+      const [donut, pie, bar] = switchCharts(banded);
+      const labelColour = (xml: string, idx: number) => new RegExp(`<c:dLbl><c:idx val="${idx}"/>.*?<a:srgbClr val="([0-9A-F]{6})"/>`).exec(xml)?.[1];
+      for (const xml of [donut.xml, pie.xml]) {
+        expect(xml).toContain('<c:dPt><c:idx val="0"/><c:bubble3D val="0"/><c:spPr><a:solidFill><a:srgbClr val="0B2A5B"/>');
+        expect([0, 1, 2].map((i) => labelColour(xml, i))).toEqual(['FFFFFF', 'FFFFFF', '1D2433']);
+      }
+      // A pie's coloured labels stay inside their slices, so white text never lands on the page.
+      expect(pie.xml).toContain('<c:dLblPos val="inEnd"/>');
+      expect(donut.xml).not.toContain('<c:dLblPos');
+      // Bars label their points outside the bar, in the dark ink; a negative bar's label sits inside it in the bar's text colour.
+      expect(bar.xml).not.toContain('<c:dLbl>');
+      const [, , loss] = switchCharts({ ...banded, chosen: 'Bar', values: [[500, -300, 200]], negativePoints: [[1]] });
+      expect(labelColour(loss.xml, 1)).toBe('FFFFFF');
+      // Without text colours a chart is drawn exactly as before.
+      expect(switchCharts(spec({ chosen: 'Donut' }))[0].xml).not.toContain('<c:dLbl>');
+    });
   });
 });

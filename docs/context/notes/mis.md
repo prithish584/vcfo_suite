@@ -120,7 +120,7 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
 
 ## Service lines and new people
 
-- SBC's lines are **Business Support Services (BSS), Talent Acquisition (TA), Real Estate (RE) and Consulting**, with **Corporate** as the overhead pool (`src/lib/mis/service-lines.ts`). A new book starts with them. For an older book, **Use SBC's four lines** in the Service lines dialog renames matching lines, adds the missing ones and marks any other revenue line (such as Advisory) to be retired; the manager sees it before Save and can press Keep. A retired line (`active: false`) keeps its past months and leaves the pickers.
+- Summit's four lines (called SBC's lines until 10 Dec 2026; the button was renamed) are **Business Support Services (BSS), Talent Acquisition (TA), Real Estate (RE) and Consulting**, with **Corporate** as the overhead pool (`src/lib/mis/service-lines.ts`). A new book starts with them. For an older book, **Use Summit's four lines** in the Service lines dialog renames matching lines, adds the missing ones and marks any other revenue line (such as Advisory) to be retired; the manager sees it before Save and can press Keep. A retired line (`active: false`) keeps its past months and leaves the pickers.
 - Every "service line" picker lists the revenue lines first and the overhead pools in their own group (`LineOptions`).
 
 - Full names are set once in the **Service lines** dialog on the Employees tab (managers); codes of saved lines cannot be changed, because lines are saved by code.
@@ -165,7 +165,15 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
 - Sending uses the sender's own Outlook connection (`assertOutlookReady`), so each manager connects
   Outlook once before the first send.
 
-## The monthly email (design A "Headline card", owner 3 Dec 2026)
+## The monthly email (design B "Navy hero" and Edit email, owner 10 Dec 2026)
+
+- The owner chose design B from four mockups (A letterhead, B navy hero, C statement, D minimal letter). `src/lib/mis/email.ts` now draws its own document instead of the shared SBC letterhead: a navy header (`navy-fill`) with the white VCFO Suite logo, a month pill, the client's name and the headline sentence; the tiles sit across the edge of the header (a CSS gradient; clients without gradients show them just under it); the body is white; the footer is navy. `color-scheme: light only` stops mail apps from inverting the navy.
+- The logo is `public/vcfo-logo-email-dark.png` (450×138, shown at 150×46), made from `public/client-portal/vcfo-logo-on-dark.webp`, because Outlook does not show WebP. It is the only image in the email.
+- **Edit email** (Send dialog, second tab; `src/views/mis/send/EditEmailPanel.tsx`, rules in `src/lib/mis/email-template.ts`): greeting, sign-off, one to four figures from Revenue, EBITDA, EBITDA margin, PAT and Cash and bank (the margin changes in points), switches for the change on last month, the headline sentence and the client health line (`clientHealth` in `section-views.ts`, left out without a sales file), and the "needs decision" notes to send (up to five), each with its own wording for this email. Amounts can never be typed.
+- **Save these email choices** (ticked by default) stores the text, figures and switches in `MisSettings.emailTemplate` when they differ from what is saved. The message and the decision notes belong to one month and are never saved. The template comes back with `GET …/sends` (`template`). Whoever may send (the manager, the MIS team, firm-wide admins) may edit and save.
+- Summit keeps seven revenue lines on purpose (owner, 10 Dec 2026): its four (BSS, TA, RE, Consulting) plus Workspace, Markup on Wages and Other Services. Do not press **Use Summit's four lines** on that book, or press Keep for those three.
+
+## The monthly email (design A "Headline card", owner 3 Dec 2026; replaced by design B on 10 Dec 2026)
 
 - The email is built in `src/lib/mis/email.ts` (`buildMisEmail`) inside the app's shared email shell
   (`renderEmailDocument` with the SBC letterhead, `src/lib/email/email-layout.ts`), so it has the Spectrum
@@ -252,3 +260,25 @@ page, `MisManager`, for every staff role) and `src/jobs/mis-notes.ts`.
 - View tests that read the older look set `dashboardStyle: 'standard'` on their fixture.
 - On this Windows machine about 18 view tests fail before and after this change (`localStorage` is
   undefined under jsdom here); compare against a stash before blaming a change.
+
+## Performance bands (10 Dec 2026)
+
+- The owner asked for Good, Average and Bad colours instead of one colour per client, because a donut
+  of 20 clients in 10 colours cannot be read. The rule, the colours and the labels live in
+  `src/lib/mis/bands.ts`; `section-views.ts` marks each chart item and table row with its `band`, and
+  the dashboard, the PDF and the Excel only read that mark.
+- A client or service line is Good at or above its group's average EBITDA margin this month, Average
+  from half the average up to it, and Bad below half, at a loss, or with cost and no revenue. The
+  group is the clients (after their share of other overheads) or the service lines (before the
+  unallocated corporate overhead), so each is judged against itself, not against the firm's EBITDA %.
+  When the group makes a loss, Good is any profit and Average a loss smaller than the group's.
+- Colours: Good is the banner navy `#0B2A5B`, Average the banner orange `#F58220`, Bad the report red
+  `#C0182F`, and rows with no margin of their own (Unallocated, other overheads, the middle group) grey.
+- Client level: Revenue and Cost by Client are donuts of three band slices. EBITDA by Client and
+  Profitability % are bars, best first, with the top 5 and bottom 5 clients and the rest as one grey
+  bar; losses go left of a zero line, and margin bars carry a dashed line at the average. Drawn as a
+  donut, those two views count clients per band (`format: 'count'`). Every table keeps every client,
+  with a band dot before its name.
+- Service line level: one slice or bar per line in its band colour, since there are only a few lines.
+- The Organisation level has no bands: a cost head has no margin of its own.
+- Without a sales file there is no margin, so the client views keep the old palette.

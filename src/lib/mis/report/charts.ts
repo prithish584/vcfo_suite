@@ -108,6 +108,13 @@ export type DoughnutSpec = Common & {
   percentFmt?: string;
   /** Slices whose label is deleted (`c:dLbl` with `c:delete`), so a thin slice carries no label on the ring. */
   hiddenLabels?: number[];
+  /**
+   * Per slice, the colour of its label's text, for a label that sits on its slice: white on a dark
+   * band colour, dark ink on the grey of a row with no band. A slice without one keeps the dark ink.
+   * A pie's slices with a colour of their own keep their label inside the slice (`inEnd`), so white
+   * text never lands on the white page.
+   */
+  labelColors?: Array<string | undefined>;
 };
 /** A pie: one series, a slice per category, labelled like a doughnut. */
 export type PieSpec = DoughnutSpec;
@@ -181,8 +188,11 @@ const NA_AS_BLANK =
   '<c:extLst><c:ext uri="{56B9EC1D-385E-4148-901F-78D8002777C0}" xmlns:c16r3="http://schemas.microsoft.com/office/drawing/2017/03/chart">' +
   '<c16r3:dataDisplayOptions16><c16r3:dispNaAsBlank val="1"/></c16r3:dataDisplayOptions16></c:ext></c:extLst>';
 
-/** One point's own label: its format and, optionally, its position and whether it takes its cell's format. */
-type PointLabel = { idx: number; fmt: string; pos?: string; linked?: boolean };
+/**
+ * One point's own label: its format and, optionally, its position, whether it takes its cell's format,
+ * and its text colour (a label drawn on its own bar, which needs the colour that reads on that fill).
+ */
+type PointLabel = { idx: number; fmt: string; pos?: string; linked?: boolean; color?: string };
 
 /** A data label's text never wraps: a narrow slot would break "52,88,344.00" or a name over several lines. */
 function labelTextProps(size: number, color: string, bold = false): string {
@@ -206,13 +216,13 @@ function legend(show: boolean, pos: 'b' | 'r' = 'b'): string {
 }
 
 /** The body shared by a series' labels and a single point's label: format, look, position and what to show. */
-function labelBody(fmt: string, pos?: string, linked = false): string {
-  return `<c:numFmt formatCode="${escapeXml(fmt)}" sourceLinked="${linked ? 1 : 0}"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${labelTextProps(800, INK)}${pos ? `<c:dLblPos val="${pos}"/>` : ''}<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>`;
+function labelBody(fmt: string, pos?: string, linked = false, color: string = INK): string {
+  return `<c:numFmt formatCode="${escapeXml(fmt)}" sourceLinked="${linked ? 1 : 0}"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${labelTextProps(800, color)}${pos ? `<c:dLblPos val="${pos}"/>` : ''}<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>`;
 }
 
 /** Value labels on each point, in the chart's number format, with any per-point formats first (the schema wants `c:dLbl` before the rest). */
 function valueLabels(fmt: string, pos?: string, pointFmts: PointLabel[] = [], linked = false): string {
-  const one = pointFmts.map((p) => `<c:dLbl><c:idx val="${p.idx}"/>${labelBody(p.fmt, p.pos ?? pos, p.linked ?? false)}</c:dLbl>`).join('');
+  const one = pointFmts.map((p) => `<c:dLbl><c:idx val="${p.idx}"/>${labelBody(p.fmt, p.pos ?? pos, p.linked ?? false, p.color)}</c:dLbl>`).join('');
   return `<c:dLbls>${one}${labelBody(fmt, pos, linked)}</c:dLbls>`;
 }
 
@@ -366,14 +376,24 @@ export function pieChart(spec: PieSpec): string {
 function roundLabels(spec: DoughnutSpec, fmt: string, pos: string | undefined, pointFmts: PointLabel[] = []): string {
   const byValue = !!spec.valueLabels;
   const name = spec.nameLabels ? 1 : 0;
-  const body = (code: string) =>
-    `<c:numFmt formatCode="${escapeXml(code)}" sourceLinked="${byValue && spec.labelsFromCells ? 1 : 0}"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${byValue ? labelTextProps(800, INK) : labelTextProps(900, INK, true)}` +
-    `${pos ? `<c:dLblPos val="${pos}"/>` : ''}<c:showLegendKey val="0"/><c:showVal val="${byValue ? 1 : 0}"/><c:showCatName val="${name}"/><c:showSerName val="0"/>` +
+  const body = (code: string, color: string = INK, at: string | undefined = pos) =>
+    `<c:numFmt formatCode="${escapeXml(code)}" sourceLinked="${byValue && spec.labelsFromCells ? 1 : 0}"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${byValue ? labelTextProps(800, color) : labelTextProps(900, color, true)}` +
+    `${at ? `<c:dLblPos val="${at}"/>` : ''}<c:showLegendKey val="0"/><c:showVal val="${byValue ? 1 : 0}"/><c:showCatName val="${name}"/><c:showSerName val="0"/>` +
     `<c:showPercent val="${byValue ? 0 : 1}"/><c:showBubbleSize val="0"/>${name ? '<c:separator>\n</c:separator>' : ''}`;
-  // The schema wants every point's own label first; a deleted one wins over a format of its own.
+  // The schema wants every point's own label first; a deleted one wins over a format or a colour of its own.
   const hidden = new Set(spec.hiddenLabels ?? []);
+  const formats = new Map<number, string>();
+  if (byValue) for (const p of pointFmts) formats.set(p.idx, p.fmt);
+  const colours = new Map<number, string>();
+  (spec.labelColors ?? []).forEach((c, idx) => (c ? colours.set(idx, c) : 0));
   const own = new Map<number, string>();
-  if (byValue) for (const p of pointFmts) if (!hidden.has(p.idx)) own.set(p.idx, `<c:dLbl><c:idx val="${p.idx}"/>${body(p.fmt)}</c:dLbl>`);
+  for (const idx of new Set([...formats.keys(), ...colours.keys()])) {
+    if (hidden.has(idx)) continue;
+    const colour = colours.get(idx);
+    // A pie's label with a colour of its own stays inside its slice; a doughnut's labels sit on the ring anyway.
+    const at = colour && pos ? 'inEnd' : pos;
+    own.set(idx, `<c:dLbl><c:idx val="${idx}"/>${body(formats.get(idx) ?? (byValue ? fmt : (spec.percentFmt ?? '0%')), colour, at)}</c:dLbl>`);
+  }
   for (const idx of hidden) own.set(idx, `<c:dLbl><c:idx val="${idx}"/><c:delete val="1"/></c:dLbl>`);
   const one = [...own.entries()]
     .sort((a, b) => a[0] - b[0])
@@ -441,6 +461,13 @@ export type SwitchSpec = {
   series: SwitchSeries[];
   /** One colour per point, for slices and for a single series' bars or columns. */
   pointColors?: string[];
+  /**
+   * Optional: per point, the colour of a label drawn on the point's own fill (a slice's label, or a
+   * negative bar's label inside the bar), for points whose fill needs a text colour of its own: white
+   * on a performance band's navy, orange or red, dark ink on the grey of 'none'. A point without one
+   * keeps the dark ink, so a chart without bands is drawn as before.
+   */
+  pointTextColors?: Array<string | undefined>;
   /** The data labels' number format: an Indian money format, or a margin format such as `0.00"%"`. */
   numFmt: string;
   /**
@@ -462,6 +489,8 @@ export type SwitchSpec = {
    */
   roundCategories?: string[];
   roundPointColors?: string[];
+  /** The label text colours of those slices, as `pointTextColors` (left out, the slices take `pointTextColors` only when they are the chart's own points). */
+  roundPointTextColors?: Array<string | undefined>;
   /** Label slices with their own value (margins) instead of their share of the whole. */
   valueLabelsOnSlices?: boolean;
   /**
@@ -553,6 +582,7 @@ export function switchCharts(spec: SwitchSpec): SwitchLayer[] {
       // Slices show only their share, or their own value (margins); the names are in a legend beside
       // the chart. Rings show no labels at all: two rings of labels cannot be read.
       const sliceColors = spec.roundCategories ? (spec.roundPointColors ?? colors) : colors;
+      const sliceText = spec.roundCategories ? spec.roundPointTextColors : spec.pointTextColors;
       const rings = series.map((s, i) => (i && sliceColors ? { ...s, colors: sliceColors.map((c) => tint(c, 0.45)) } : s));
       const labelled = type === 'Pie' || rings.length === 1;
       // A thin slice has no label on the ring; its share is in the legend beside the chart.
@@ -564,10 +594,14 @@ export function switchCharts(spec: SwitchSpec): SwitchLayer[] {
         percentLabels: labelled && !spec.valueLabelsOnSlices,
         percentFmt: '0.0%',
         hiddenLabels,
+        // Only a labelled ring's slices carry their labels, so only they need a text colour of their own.
+        ...(labelled && sliceText?.some(Boolean) ? { labelColors: sliceText } : {}),
       };
       xml = type === 'Donut' ? doughnutChart({ ...shape, series: rings }) : pieChart({ ...shape, series: rings.slice(0, 1) });
     } else if (type === 'Bar' || type === 'Column') {
-      const inside = (i: number) => (spec.negativePoints?.[i] ?? []).map((idx) => ({ idx, fmt: spec.numFmt, pos: 'inBase', linked: !!spec.labelsFromCells }));
+      // A label inside a single series' bar takes the text colour that reads on that bar's own fill.
+      const inside = (i: number) =>
+        (spec.negativePoints?.[i] ?? []).map((idx) => ({ idx, fmt: spec.numFmt, pos: 'inBase', linked: !!spec.labelsFromCells, ...(single && spec.pointTextColors?.[idx] ? { color: spec.pointTextColors[idx] } : {}) }));
       const bars = series.map((s, i) => ({ ...s, labelNumFmts: inside(i), ...(single && colors ? { points: colors.map((fill, idx) => ({ idx, fill })) } : {}) }));
       xml = barChart({ ...common, dir: type === 'Bar' ? 'bar' : 'col', topDown: type === 'Bar' && spec.topDown, dataLabels: true, series: bars });
     } else if (type === 'Line') {

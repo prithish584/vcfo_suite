@@ -209,7 +209,7 @@ function Section<K extends MisSectionKey>({
           {/* Every section's chart sits in a box of the same height, centred, so the three line up. */}
           <div className="flex items-center justify-center px-3">
             <div className="w-full">
-              <SectionChart chart={m.chart} compact />
+              <SectionChart chart={m.chart} bands={m.bands} compact />
             </div>
           </div>
           <h3 className="mx-2 mb-1 mt-2 self-end border-l-4 pl-1.5 text-[12.5px] font-bold" style={{ color: C.navy, borderColor: C.orange }}>

@@ -1,9 +1,9 @@
 import type { ServiceLine, ServiceLineKind } from './model';
 
 /**
- * MIS — SBC's service lines (owner, 1 Dec 2026: "Business Support Services, Talent Acquisition, RE
+ * MIS — Summit's four service lines (named SBC's until 10 Dec 2026) (owner, 1 Dec 2026: "Business Support Services, Talent Acquisition, RE
  * (real estate), Consulting"). A new book starts with these four and the Corporate overhead pool;
- * a book set up before then gets them from "Use SBC's four lines" in the Service lines dialog.
+ * a book set up before then gets them from "Use Summit's four lines" in the Service lines dialog.
  * Pure.
  */
 
