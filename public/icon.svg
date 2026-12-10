@@ -1,16 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" role="img" aria-label="VCFO Suite">
-  <defs>
-    <linearGradient id="trk" x1="4" y1="2" x2="28" y2="30" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#7C5CFC"/>
-      <stop offset="1" stop-color="#5B21B6"/>
-    </linearGradient>
-  </defs>
-  <rect width="32" height="32" rx="8" fill="url(#trk)"/>
-  <path d="M10 9v14" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity="0.3"/>
-  <circle cx="10" cy="9.5" r="2.6" fill="#fff"/>
-  <circle cx="10" cy="16" r="2.6" fill="#fff" fill-opacity="0.8"/>
-  <circle cx="10" cy="22.5" r="2.6" fill="#fff" fill-opacity="0.4"/>
-  <path d="M15 9.5h9" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
-  <path d="M15 16h6.5" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-opacity="0.8"/>
-  <path d="M15 22.5h4" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-opacity="0.4"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-14 -94 802 802" role="img" aria-label="VCFO Suite">
+  <style>.w{fill:#011243}@media (prefers-color-scheme:dark){.w{fill:#ffffff}}</style>
+  <path fill="#f65f00" d="M429,158 L334,224 L334,326 L378,381 L429,344Z"/>
+  <path fill="#f65f00" d="M544,79 L449,144 L449,333 L544,272Z"/>
+  <path fill="#f65f00" d="M664,1 L565,65 L565,260 L664,199Z"/>
+  <path class="w" d="M286,598 L370,395 C292,275 142,209 1,226 C104,344 193,473 286,598Z"/>
+  <path fill="#f65f00" d="M774,150 L378,403 L371,397 L288,599 L297,612 L300,613Z"/>
 </svg>
