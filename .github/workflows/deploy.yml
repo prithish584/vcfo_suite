@@ -89,6 +89,7 @@ jobs:
             NEXT_PUBLIC_SITE_URL=${{ env.SITE_URL }}
             BUILD_SHA=${{ env.DEPLOY_SHA }}
             BUILD_TIME=${{ env.BUILD_TIME }}
+            SKIP_BUILD_TYPECHECK=1
           tags: |
             ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest
             ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ env.DEPLOY_SHA }}

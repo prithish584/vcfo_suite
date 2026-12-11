@@ -21,10 +21,15 @@ ARG NEXT_PUBLIC_MAX_UPLOAD_MB=50
 # --build-arg BUILD_TIME=$(date -u +%FT%TZ)`. The image has no .git, so unset means no sha.
 ARG BUILD_SHA=
 ARG BUILD_TIME=
+# The deploy workflow sets SKIP_BUILD_TYPECHECK=1: CI has already type-checked that exact
+# commit, and the second check inside `next build` ran out of memory on the runner.
+ARG SKIP_BUILD_TYPECHECK=
 ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
     NEXT_PUBLIC_MAX_UPLOAD_MB=$NEXT_PUBLIC_MAX_UPLOAD_MB \
     BUILD_SHA=$BUILD_SHA \
     BUILD_TIME=$BUILD_TIME \
+    SKIP_BUILD_TYPECHECK=$SKIP_BUILD_TYPECHECK \
+    NODE_OPTIONS=--max-old-space-size=4096 \
     NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 

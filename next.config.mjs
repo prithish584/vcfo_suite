@@ -123,6 +123,9 @@ function buildStamp() {
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   env: buildStamp(),
+  // Only the deploy image build sets this (Dockerfile, .github/workflows/deploy.yml). CI type-checks
+  // the same commit first, and a deploy runs only after CI passes.
+  typescript: { ignoreBuildErrors: process.env.SKIP_BUILD_TYPECHECK === '1' },
   reactStrictMode: true,
   poweredByHeader: false,
   // Docker image copies `.next/standalone` + `.next/static` + `public` only.
