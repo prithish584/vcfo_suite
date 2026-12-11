@@ -7,6 +7,7 @@ import { useSearchParams } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import { DashSection } from '@/components/dash/DashSection';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { ExportToExcelButton } from '@/components/ui/export-to-excel-button';
 import { Chip, type ChipTone } from '@/components/ui/spectrum-chip';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -242,6 +243,7 @@ function ListDetail({ id, isClient, onClosed }: { id: string; isClient: boolean;
   const key = [...REQUEST_LISTS_KEY, id];
   const q = useQuery({ queryKey: key, queryFn: () => fetchList(id) });
   const [reviewing, setReviewing] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const change = useMutation({
     mutationFn: (run: () => Promise<RequestListDetail>) => run(),
@@ -257,6 +259,7 @@ function ListDetail({ id, isClient, onClosed }: { id: string; isClient: boolean;
   const draft = list?.status === 'draft';
 
   return (
+    <>
     <DashSection
       title={list?.title ?? 'Request list'}
       meta={list ? `${list.progress.done} of ${list.progress.total} in` : undefined}
@@ -274,9 +277,7 @@ function ListDetail({ id, isClient, onClosed }: { id: string; isClient: boolean;
               <Button
                 size="sm"
                 variant="quiet"
-                onClick={() => {
-                  if (window.confirm('Cancel this list? Reminders stop.')) change.mutate(() => patchList(id, { cancel: true }));
-                }}
+                onClick={() => setConfirmCancel(true)}
               >
                 Cancel list
               </Button>
@@ -326,6 +327,16 @@ function ListDetail({ id, isClient, onClosed }: { id: string; isClient: boolean;
         <div />
       )}
     </DashSection>
+    <ConfirmDialog
+      open={confirmCancel}
+      onOpenChange={setConfirmCancel}
+      title="Cancel this list?"
+      body="Reminders stop."
+      confirm="Cancel list"
+      cancel="Keep list"
+      onConfirm={() => change.mutate(() => patchList(id, { cancel: true }))}
+    />
+    </>
   );
 }
 

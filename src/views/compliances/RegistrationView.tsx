@@ -167,7 +167,7 @@ export function RegistrationView({
                 />
               )}
               <div className="min-w-0">
-                <h1 className="truncate text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">
+                <h1 className="sr-only">
                   {row.name} · {engagement.companyName}
                 </h1>
                 <p className="text-[13.5px] text-ink-muted">

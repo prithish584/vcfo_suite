@@ -122,6 +122,10 @@ async function scopedEngagementIds(ctx: AuthContext): Promise<string[] | 'all'> 
   return listScopedEngagementIds(ctx);
 }
 
+/** Leftover demo and test to-dos stay out of the lists unless the admin switch is on. */
+const liveTasks = (ctx: Pick<AuthContext, 'demo' | 'showDemo'>) =>
+  ctx.demo || ctx.showDemo ? undefined : eq(tasks.isDemo, false);
+
 const notPersonalTodo = or(
   isNull(tasks.stepId),
   notLike(tasks.stepId, `${PERSONAL_TODO_STEP_PREFIX}%`),
@@ -140,7 +144,7 @@ export async function listTasks(ctx: AuthContext): Promise<TaskInstance[]> {
   const rows = await db
     .select()
     .from(tasks)
-    .where(scope === 'all' ? notPersonalTodo : and(inArray(tasks.engagementId, scope), notPersonalTodo))
+    .where(and(scope === 'all' ? notPersonalTodo : and(inArray(tasks.engagementId, scope), notPersonalTodo), liveTasks(ctx)))
     .orderBy(desc(tasks.updatedAt))
     .limit(TASK_LIST_LIMIT);
 
@@ -356,7 +360,7 @@ export async function listPersonalTodos(ctx: AuthContext): Promise<PersonalTodoD
     .select(personalTodoSelect)
     .from(tasks)
     .innerJoin(profiles, eq(profiles.id, tasks.assignedTo))
-    .where(and(personalTodoMarker, ownerFilter))
+    .where(and(personalTodoMarker, ownerFilter, liveTasks(ctx)))
     .orderBy(desc(tasks.updatedAt));
 
   return rows.map(toPersonalTodoDto).filter((row): row is PersonalTodoDto => Boolean(row));

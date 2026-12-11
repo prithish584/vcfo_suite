@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowLeft, Scale } from 'lucide-react';
 
 import { LabourRegistersTheme } from '@/components/labour-registers/LabourRegistersTheme';
 import { LrBanner, LrCard, LrCardHead, LrChip, LrHero } from '@/components/labour-registers/primitives';
+import { WarnNote } from '@/components/ui/warn-note';
 import { lr } from '@/components/labour-registers/theme';
 import { ChecksNav } from '@/components/labour-registers/ChecksNav';
 import type { LrTone } from '@/components/labour-registers/theme';
@@ -97,9 +98,10 @@ export function CodeRulesPage({ view, shellBase }: { view: CodeRulesView; shellB
         ]}
       />
 
-      <LrBanner tone="warn" icon={AlertTriangle}>
-        Not from a gazette; each cell shows its source.
-      </LrBanner>
+      <p className={cn(lr.small, 'm-0 flex items-center gap-1.5 px-1')}>
+        Source
+        <WarnNote message="Not from a gazette; each cell shows its source." />
+      </p>
 
       {actions.error ? (
         <LrBanner tone="bad" icon={AlertTriangle}>

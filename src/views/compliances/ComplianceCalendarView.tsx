@@ -1179,7 +1179,7 @@ function ComingUpCard({
         <span className="text-[11px] text-ink-muted">{items.length}</span>
       </div>
       {days.length === 0 ? (
-        <EmptyState title="Nothing coming up. The next filings due appear here." className="my-2 min-h-[72px] py-4 text-[13px]" />
+        <EmptyState title="Nothing coming up" className="my-2 min-h-[72px] py-4 text-[13px]" />
       ) : (
         days.map(([d, list]) => (
           <div key={d} className="flex items-center gap-2.5 border-t border-line-soft py-2.5 first:border-t-0">

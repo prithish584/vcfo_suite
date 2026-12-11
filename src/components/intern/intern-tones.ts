@@ -1,6 +1,7 @@
 import { TONE_BADGE, type IconChipTone } from '@/components/common/IconChip';
 import type { ChipTone, Owner } from '@/components/ui/spectrum-chip';
 import type { InternChipTone } from '@/lib/intern/intern-work';
+import type { StatusBoxState } from '@/components/ui/status-box';
 
 function internIconTone(tone: InternChipTone): IconChipTone {
   return tone;
@@ -66,4 +67,23 @@ export function internKindOwner(kind: string): Owner | undefined {
   if (kind === 'waiting-client' || kind === 'waiting-request') return 'client';
   if (kind === 'waiting-manager') return 'manager';
   return undefined;
+}
+
+/**
+ * P26: the status sign for work items whose chip word only states the due state (Overdue, Due soon,
+ * Done). Other states (In progress, Waiting, Sent back) say more, so they keep their chip (null).
+ */
+export function internKindBox(item: { kind: string; isOverdue?: boolean }): StatusBoxState | null {
+  switch (item.kind) {
+    case 'overdue':
+      return 'overdue';
+    case 'filing':
+      return item.isOverdue ? 'overdue' : 'soon';
+    case 'task':
+      return item.isOverdue ? 'overdue' : null;
+    case 'done':
+      return 'done';
+    default:
+      return null;
+  }
 }

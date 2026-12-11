@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { DashSection } from '@/components/dash/DashSection';
-import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ClientTile, DateTile } from '@/components/super/parts/super-parts';
@@ -90,11 +89,6 @@ function AttentionRow({ summary, due, days }: { summary: SuperEngagementSummary;
         <Chip fixed tone={chip.tone} title={chip.title} className={urgent ? 'dark:bg-danger-mid/25' : undefined}>
           {chip.word}
         </Chip>
-        {urgent ? (
-          <Button asChild variant="strong" size="sm">
-            <Link href={summary.href}>Open</Link>
-          </Button>
-        ) : null}
       </span>
     </>
   );
@@ -105,13 +99,9 @@ function AttentionRow({ summary, due, days }: { summary: SuperEngagementSummary;
 
   return (
     <li className="border-t border-line-soft first:border-t-0" title={summary.companyName}>
-      {urgent ? (
-        <div className={cls}>{body}</div>
-      ) : (
-        <Link href={summary.href} className={cls}>
-          {body}
-        </Link>
-      )}
+      <Link href={summary.href} className={cls}>
+        {body}
+      </Link>
     </li>
   );
 }

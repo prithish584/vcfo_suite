@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { createPortal } from 'react-dom';
 import { RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { useSignName, useTemplates } from '@/hooks/use-receivables-v2';
@@ -63,6 +64,8 @@ export function TemplatesTab({ sheetId, sheetName, today }: { sheetId: string; s
   const [kind, setKind] = useState<TemplateKind>('summary');
   const [draft, setDraft] = useState<TemplateText>(EMPTY);
   const [view, setView] = useState<'edit' | 'preview'>('edit');
+  const [leaveTo, setLeaveTo] = useState<TemplateKind | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
   const lastField = useRef<{ key: keyof TemplateText; el: HTMLInputElement | HTMLTextAreaElement } | null>(null);
 
   const saved = query.data?.templates[kind];
@@ -80,7 +83,10 @@ export function TemplatesTab({ sheetId, sheetName, today }: { sheetId: string; s
 
   const pick = (k: TemplateKind) => {
     if (k === kind) return;
-    if (dirty && !window.confirm('Leave this template without saving your changes?')) return;
+    if (dirty) {
+      setLeaveTo(k);
+      return;
+    }
     setKind(k);
   };
   /** A placeholder goes where the cursor was in the last field used (the opening text by default). */
@@ -105,7 +111,6 @@ export function TemplatesTab({ sheetId, sheetName, today }: { sheetId: string; s
       },
     );
   const onReset = () => {
-    if (!window.confirm(`Go back to the standard words for "${meta.label}"?`)) return;
     reset.mutate(kind, {
       onSuccess: () => toastSuccess('Back to the standard words', meta.label),
       onError: (e) => toastError('Not reset', e instanceof Error ? e.message : undefined),
@@ -117,6 +122,22 @@ export function TemplatesTab({ sheetId, sheetName, today }: { sheetId: string; s
 
   return (
     <div className="grid gap-3 lg:grid-cols-[260px_minmax(0,1fr)]">
+      <ConfirmDialog
+        open={leaveTo !== null}
+        onOpenChange={(o) => !o && setLeaveTo(null)}
+        title="Leave this template without saving?"
+        body="Your changes will be lost."
+        confirm="Leave"
+        cancel="Keep editing"
+        onConfirm={() => leaveTo && setKind(leaveTo)}
+      />
+      <ConfirmDialog
+        open={confirmReset}
+        onOpenChange={setConfirmReset}
+        title={`Go back to the standard words for "${meta.label}"?`}
+        confirm="Reset"
+        onConfirm={onReset}
+      />
       {/* The email types. */}
       <nav aria-label="Email templates" className="h-fit rounded-md border border-line bg-surface-raised p-1.5">
         {TEMPLATE_KINDS.map((k) => {
@@ -178,7 +199,7 @@ export function TemplatesTab({ sheetId, sheetName, today }: { sheetId: string; s
               ))}
             </span>
           ) : null}
-          <Button size="sm" variant="quiet" className="ml-auto" onClick={onReset} disabled={!changedParts(saved).length || reset.isPending}>
+          <Button size="sm" variant="quiet" className="ml-auto" onClick={() => setConfirmReset(true)} disabled={!changedParts(saved).length || reset.isPending}>
             <RotateCcw aria-hidden className="size-3.5" />
             Reset to standard
           </Button>

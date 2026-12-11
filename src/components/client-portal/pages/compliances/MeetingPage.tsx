@@ -11,6 +11,7 @@ import { DocumentsBlock } from '@/components/documents/DocumentsBlock';
 import { meetingPaperItems } from '@/components/documents/record-documents';
 import { Button } from '@/components/ui/button';
 import { SkeletonRows } from '@/components/ui/empty-state';
+import { WarnNote } from '@/components/ui/warn-note';
 import { Chip, Tag } from '@/components/ui/spectrum-chip';
 import { MODE_LABEL } from '@/lib/board-meetings/model';
 import { noticeTime, shortDate } from '@/lib/board-meetings/dates';
@@ -103,9 +104,12 @@ function MeetingRecord({ m, back }: { m: MeetingDto; back: React.ReactNode }) {
               {signed.some((d) => d.kind === 'mom') ? 'Done' : 'Held'}
             </Chip>
           ) : rescheduling ? (
-            <Chip tone="warn" fixed raw>
-              Being rescheduled
-            </Chip>
+            <span className="inline-flex items-center gap-1">
+              <Chip tone="warn" fixed raw>
+                Being rescheduled
+              </Chip>
+              <WarnNote message="A new date is being agreed. The directors get a fresh notice by email." />
+            </span>
           ) : (
             <Chip tone="teal" fixed raw>
               Upcoming
@@ -114,9 +118,7 @@ function MeetingRecord({ m, back }: { m: MeetingDto; back: React.ReactNode }) {
         </div>
         {m.status === 'cancelled' ? (
           <p className="m-0 text-[13.5px] text-danger">The meeting was cancelled{m.cancelReason ? `: ${m.cancelReason}` : '.'}</p>
-        ) : rescheduling ? (
-          <p className="m-0 text-[13.5px] text-warning">A new date is being agreed. The directors get a fresh notice by email.</p>
-        ) : m.status === 'sent' ? (
+        ) : rescheduling ? null : m.status === 'sent' ? (
           <div className="flex flex-wrap gap-2">
             {m.teamsLink ? (
               <Button size="sm" asChild>

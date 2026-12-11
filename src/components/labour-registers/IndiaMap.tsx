@@ -2,7 +2,9 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { INDIA_OUTLINE, OUTLINE_VIEWBOX } from '@/data/labour-registers/india-outline';
 
 /**
@@ -198,18 +200,33 @@ export function IndiaMap({ states, selected, href, focusRelevant = false, classN
         })}
       </ul>
 
-      <p className="mt-2 text-[12px] leading-relaxed text-[var(--lr-muted)]">
-        Map geometry:{' '}
-        <a href="https://github.com/VictorCazanave/svg-maps/tree/master/packages/india" className="text-[var(--lr-primary)] underline">
-          svg-maps/india
-        </a>{' '}
-        by Victor Cazanave,{' '}
-        <a href="https://creativecommons.org/licenses/by/4.0/" className="text-[var(--lr-primary)] underline">
-          CC BY 4.0
-        </a>
-        . Modified: the two Daman and Diu shapes are served as one union territory, and the states are recoloured. The
-        2019 division of Jammu and Kashmir and Ladakh is not in the source, so that region is offered as both.
-      </p>
+      {/* The licence credit (CC BY 4.0) stays reachable: click or focus the (i) to read it, links included. */}
+      <div className="mt-1 flex justify-end">
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label="Map credit and licence"
+              title="Map credit and licence"
+              className="inline-flex size-6 items-center justify-center rounded text-[var(--lr-muted)] hover:text-[var(--lr-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--lr-primary)]"
+            >
+              <Info className="size-4" strokeWidth={1.8} aria-hidden="true" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent side="top" align="end" className="w-80 p-3 text-[12px] leading-relaxed text-[var(--lr-muted)]">
+            Map geometry:{' '}
+            <a href="https://github.com/VictorCazanave/svg-maps/tree/master/packages/india" className="text-[var(--lr-primary)] underline">
+              svg-maps/india
+            </a>{' '}
+            by Victor Cazanave,{' '}
+            <a href="https://creativecommons.org/licenses/by/4.0/" className="text-[var(--lr-primary)] underline">
+              CC BY 4.0
+            </a>
+            . Modified: the two Daman and Diu shapes are served as one union territory, and the states are recoloured. The
+            2019 division of Jammu and Kashmir and Ladakh is not in the source, so that region is offered as both.
+          </PopoverContent>
+        </Popover>
+      </div>
     </div>
   );
 }

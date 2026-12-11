@@ -225,7 +225,7 @@ function TaskDetailBody({ basePath, task, now }: { basePath: string; task: TaskD
               <DashSection title="Checklist" meta={`${checklistDone} of ${task.checklistItems.length}`} flush>
                 {task.checklistItems.length === 0 ? (
                   <div className="p-3">
-                    <EmptyState title="No checklist on this task. Checklist items appear here when the task has them." className="min-h-[72px] py-4 text-[13px]" />
+                    <EmptyState title="No checklist" className="min-h-[72px] py-4 text-[13px]" />
                   </div>
                 ) : null}
                 <ul>
@@ -300,7 +300,7 @@ function TaskDetailBody({ basePath, task, now }: { basePath: string; task: TaskD
               >
                 {task.attachments.length === 0 ? (
                   <div className="p-3">
-                    <EmptyState title="No files yet. Files uploaded to this task appear here." className="min-h-[72px] py-4 text-[13px]" />
+                    <EmptyState title="No files yet" className="min-h-[72px] py-4 text-[13px]" />
                   </div>
                 ) : (
                   <ul>

@@ -25,6 +25,16 @@ describe('EFilingGrid', () => {
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
+  it('hides the pager line when every row fits on one page', () => {
+    render(<EFilingGrid columns={columns} rows={rows} rowKey={(r) => r.id} />);
+    expect(screen.queryByText(/of 2/)).toBeNull();
+  });
+
+  it('shows the pager line when the rows need more than one page', () => {
+    render(<EFilingGrid columns={columns} rows={rows} rowKey={(r) => r.id} pageSize={1} />);
+    expect(screen.getByText(/1–1 of 2/)).toBeInTheDocument();
+  });
+
   it('makes rows with onRowClick focusable and opens them with Enter', () => {
     const open = vi.fn();
     render(<EFilingGrid columns={columns} rows={rows} rowKey={(r) => r.id} onRowClick={open} />);

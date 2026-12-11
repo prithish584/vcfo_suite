@@ -27,11 +27,14 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as RPointerEvent,
 } from 'react';
+import { Hand, Maximize2, Minus, Move, Plus, RotateCcw, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { HelpHint } from '@/components/ui/help-hint';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { StepMark } from '@/components/ui/step-track';
 import { Bar } from '../../incorporation/spectrum';
 import type { JNode } from './journey-model';
-import { NODE_H, NODE_W, layoutTree } from './layout';
+import { NODE_H, NODE_W, layoutTree, parseSavedView } from './layout';
 import { STATUS_BAR, STATUS_WORD, markOf, pctOf, readStore, useNarrow, writeStore } from './status';
 
 type Pt = { x: number; y: number };
@@ -210,9 +213,30 @@ function Accordion({
   );
 }
 
-const CTRL =
-  'grid h-7 min-w-7 cursor-pointer place-items-center rounded-[4px] border border-line bg-surface-raised px-2 text-[12.5px] font-medium text-ink hover:bg-surface-sunken';
-const SEG = 'h-7 cursor-pointer px-2.5 text-[12.5px] font-medium first:rounded-l-[4px] last:rounded-r-[4px]';
+const ICON =
+  'grid size-7 cursor-pointer place-items-center rounded-[4px] text-ink-muted hover:bg-surface-sunken hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand';
+
+/** One icon button of the map's control group: the label is the aria-label and the hover tip. */
+function MapButton({ label, Icon, pressed, onClick }: { label: string; Icon: LucideIcon; pressed?: boolean; onClick: () => void }) {
+  return (
+    <Tooltip delayDuration={150}>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          aria-pressed={pressed}
+          onClick={onClick}
+          className={cn(ICON, pressed && 'bg-brand-soft text-brand-text')}
+        >
+          <Icon className="size-4" strokeWidth={1.8} aria-hidden="true" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top" className="px-2 py-1 text-xs">
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 export function JourneyTree({
   root,
@@ -236,6 +260,15 @@ export function JourneyTree({
   const [expanded, setExpanded] = useState(() => new Set([root.id, ...currentPath, ...open]));
   const [moved, setMoved] = useState<Record<string, Pt>>(() => loadMoved(storageKey));
   const [view, setView] = useState<View>({ x: PAD, y: PAD, k: 1 });
+  const viewKey = `${storageKey}.view`;
+  /** The pan and zoom this person left last time; it replaces the automatic fit on load. */
+  const savedView = useRef(parseSavedView(readStore(viewKey)));
+  /** True once the person moved or zoomed the map; only then is the view written to storage. */
+  const userView = useRef(false);
+  const setUserView = useCallback((next: View | ((v: View) => View)) => {
+    userView.current = true;
+    setView(next);
+  }, []);
   const [mode, setModeState] = useState<Mode>(loadMode);
   const [panning, setPanning] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -270,7 +303,11 @@ export function JourneyTree({
     const k = clampK(Math.min(1, (width - PAD * 2) / w, (height - PAD * 2) / h));
     setView({ k, x: (width - w * k) / 2 - minX * k, y: (height - h * k) / 2 - minY * k });
   }, []);
-  const fit = () => fitTo(placed);
+  const fit = () => {
+    userView.current = false;
+    writeStore(viewKey, null);
+    fitTo(placed);
+  };
 
   /**
    * The first view: the stage's open subtree at a readable zoom (READ_MIN to READ_MAX). Each axis
@@ -309,6 +346,10 @@ export function JourneyTree({
   });
   useEffect(() => {
     if (narrow) return;
+    if (savedView.current) {
+      setView(savedView.current);
+      return;
+    }
     const nodes = placedRef.current;
     const focusId = [...currentPath].reverse().find((id) => nodes.some((n) => n.id === id));
     const focus = nodes.find((n) => n.id === focusId);
@@ -327,14 +368,19 @@ export function JourneyTree({
       const r = el.getBoundingClientRect();
       const px = e.clientX - r.left;
       const py = e.clientY - r.top;
-      setView((v) => {
+      setUserView((v) => {
         const k = clampK(v.k * Math.exp(-e.deltaY * 0.0015));
         return { k, x: px - ((px - v.x) * k) / v.k, y: py - ((py - v.y) * k) / v.k };
       });
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [narrow]);
+  }, [narrow, setUserView]);
+
+  // Remember the view per person once they have moved or zoomed it ("Fit" and "Reset layout" clear it).
+  useEffect(() => {
+    if (userView.current) writeStore(viewKey, JSON.stringify(view));
+  }, [view, viewKey]);
 
   const setMode = (next: Mode) => {
     setModeState(next);
@@ -345,7 +391,7 @@ export function JourneyTree({
     const el = box.current;
     if (!el) return;
     const { width, height } = el.getBoundingClientRect();
-    setView((v) => {
+    setUserView((v) => {
       const k = clampK(v.k * f);
       return { k, x: width / 2 - ((width / 2 - v.x) * k) / v.k, y: height / 2 - ((height / 2 - v.y) * k) / v.k };
     });
@@ -354,6 +400,8 @@ export function JourneyTree({
   const reset = () => {
     setMoved({});
     writeStore(storageKey, null);
+    writeStore(viewKey, null);
+    userView.current = false;
     fitTo(base.nodes);
   };
 
@@ -399,7 +447,7 @@ export function JourneyTree({
       const mx = (a.x + b.x) / 2 - r.left;
       const my = (a.y + b.y) / 2 - r.top;
       // Keep the content under the first midpoint under the moving midpoint.
-      setView({ k, x: mx - ((d.mid.x - d.from.x) * k) / d.from.k, y: my - ((d.mid.y - d.from.y) * k) / d.from.k });
+      setUserView({ k, x: mx - ((d.mid.x - d.from.x) * k) / d.from.k, y: my - ((d.mid.y - d.from.y) * k) / d.from.k });
       return;
     }
     const dx = e.clientX - d.start.x;
@@ -407,7 +455,7 @@ export function JourneyTree({
     if (!d.moved && Math.hypot(dx, dy) < 4) return;
     if (!d.moved && d.kind === 'pan') setPanning(true);
     d.moved = true;
-    if (d.kind === 'pan') setView({ ...d.from, x: d.from.x + dx, y: d.from.y + dy });
+    if (d.kind === 'pan') setUserView({ ...d.from, x: d.from.x + dx, y: d.from.y + dy });
     else {
       const p = { x: d.from.x + dx / view.k, y: d.from.y + dy / view.k };
       d.last = p;
@@ -450,7 +498,7 @@ export function JourneyTree({
     const step = pan[e.key];
     if (step) {
       e.preventDefault();
-      setView((v) => ({ ...v, x: v.x + step.x, y: v.y + step.y }));
+      setUserView((v) => ({ ...v, x: v.x + step.x, y: v.y + step.y }));
     } else if (e.key === '+' || e.key === '=') {
       e.preventDefault();
       zoom(1.2);
@@ -471,40 +519,8 @@ export function JourneyTree({
   }
 
   return (
-    <div className="grid">
-      {/* The toolbar sits above the canvas, outside the pannable area, so it never covers a card. */}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-t-md border border-b-0 border-line bg-surface-raised px-2 py-1.5">
-        <span id={hintId} className="min-w-0 text-[11.5px] text-ink-muted">
-          {HINT[mode]}
-        </span>
-        <div className="flex flex-none items-center gap-1" role="toolbar" aria-label="Map controls">
-          <div role="group" aria-label="Canvas mode" className="mr-1 flex rounded-[4px] border border-line bg-surface-raised">
-            {(['move', 'arrange'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={mode === m}
-                onClick={() => setMode(m)}
-                className={cn(SEG, mode === m ? 'bg-brand-soft text-brand-text' : 'text-ink hover:bg-surface-sunken')}
-              >
-                {m === 'move' ? '✋ Move map' : 'Arrange cards'}
-              </button>
-            ))}
-          </div>
-          <button type="button" className={CTRL} onClick={() => zoom(1.2)} aria-label="Zoom in">
-            +
-          </button>
-          <button type="button" className={CTRL} onClick={() => zoom(1 / 1.2)} aria-label="Zoom out">
-            −
-          </button>
-          <button type="button" className={CTRL} onClick={fit}>
-            Fit
-          </button>
-          <button type="button" className={CTRL} onClick={reset}>
-            Reset layout
-          </button>
-        </div>
-      </div>
+    <TooltipProvider delayDuration={150}>
+    <div className="relative">
       {/* The canvas is one keyboard-operable widget (role "application" so screen readers pass the
           arrow keys through): focus it, then the arrow keys pan and + / - zoom. jsx-a11y does not
           count "application" as interactive, hence the two disables. */}
@@ -518,7 +534,7 @@ export function JourneyTree({
         aria-describedby={hintId}
         onKeyDown={onKey}
         className={cn(
-          'relative h-[440px] touch-none overflow-hidden rounded-b-md border border-line bg-surface-sunken outline-none focus-visible:ring-2 focus-visible:ring-brand',
+          'relative h-[440px] touch-none overflow-hidden rounded-md border border-line bg-surface-sunken outline-none focus-visible:ring-2 focus-visible:ring-brand',
           panning ? 'cursor-grabbing' : 'cursor-grab',
         )}
         style={{ backgroundImage: 'radial-gradient(oklch(var(--line)) 1px, transparent 1px)', backgroundSize: '18px 18px' }}
@@ -562,6 +578,28 @@ export function JourneyTree({
           ))}
         </div>
       </div>
+      {/* The helper line lives behind a "?" and the controls are one small icon group, both inside the
+          map, so nothing sits above it. The overlay stops pointer-downs so a click never starts a pan. */}
+      <span id={hintId} className="sr-only">
+        {HINT[mode]}
+      </span>
+      <div className="absolute bottom-2 left-2" onPointerDown={(e) => e.stopPropagation()}>
+        <HelpHint text={HINT[mode]} className="size-7 hover:bg-surface-sunken" />
+      </div>
+      <div
+        className="absolute bottom-2 right-2 flex items-center gap-0.5 rounded-md border border-line bg-surface-raised p-0.5 shadow-sm"
+        role="toolbar"
+        aria-label="Map controls"
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <MapButton label="Move map" Icon={Hand} pressed={mode === 'move'} onClick={() => setMode('move')} />
+        <MapButton label="Arrange cards" Icon={Move} pressed={mode === 'arrange'} onClick={() => setMode('arrange')} />
+        <MapButton label="Zoom in" Icon={Plus} onClick={() => zoom(1.2)} />
+        <MapButton label="Zoom out" Icon={Minus} onClick={() => zoom(1 / 1.2)} />
+        <MapButton label="Fit" Icon={Maximize2} onClick={fit} />
+        <MapButton label="Reset layout" Icon={RotateCcw} onClick={reset} />
+      </div>
     </div>
+    </TooltipProvider>
   );
 }

@@ -3,6 +3,7 @@
 'use client';
 
 
+import { WarnNote } from '@/components/ui/warn-note';
 import { useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -255,7 +256,7 @@ export function BoardResolutionEditorView(p: BoardResolutionEditorProps) {
       <header className="mb-5 flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2">
         <div className="min-w-0 flex-[1_1_320px]">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="min-w-0 text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">Board resolution (NOC)</h1>
+            <h1 className="sr-only">Board resolution (NOC)</h1>
             <Chip tone={stageTone} fixed>
               {stageWord}
             </Chip>
@@ -399,24 +400,13 @@ export function BoardResolutionEditorView(p: BoardResolutionEditorProps) {
 
         {!hasPre1Data && !loading && (
 
-          <p className="mb-4 rounded-md border-1.5 border-warning-mid bg-warning-soft px-3 py-2 text-[13.5px] text-warning">
-
-            Submit Client Details first. The board resolution uses this data.{' '}
-
-            <button
-
-              type="button"
-
-              onClick={() => router.push(pre1StepHref)}
-
-              className="font-medium text-ink underline underline-offset-2 hover:text-brand-text"
-
-            >
-
-              Open Client Details
-
-            </button>
-
+          <p className="mb-4 flex items-center gap-1.5 text-[13.5px] text-ink-muted">
+            Client Details are not submitted
+            <WarnNote
+              message="Submit Client Details first. The board resolution uses this data."
+              actionLabel="Open Client Details."
+              onAction={() => router.push(pre1StepHref)}
+            />
           </p>
 
         )}

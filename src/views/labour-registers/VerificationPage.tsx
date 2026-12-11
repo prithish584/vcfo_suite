@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowLeft, BadgeCheck, EyeOff, FileSearch, Paperclip, Sh
 
 import { LabourRegistersTheme } from '@/components/labour-registers/LabourRegistersTheme';
 import { LrBanner, LrCard, LrCardHead, LrChip, LrHero } from '@/components/labour-registers/primitives';
+import { WarnNote } from '@/components/ui/warn-note';
 import { lr } from '@/components/labour-registers/theme';
 import { ChecksNav } from '@/components/labour-registers/ChecksNav';
 import type { LrTone } from '@/components/labour-registers/theme';
@@ -170,9 +171,10 @@ export function VerificationPage({ view, shellBase }: { view: VerificationView; 
       />
 
       {view.counts.gazette === 0 ? (
-        <LrBanner tone="warn" icon={ShieldQuestion}>
-          No form checked against the gazette yet.
-        </LrBanner>
+        <p className={cn(lr.small, 'm-0 flex items-center gap-1.5 px-1')}>
+          Gazette check
+          <WarnNote message="No form checked against the gazette yet." />
+        </p>
       ) : null}
 
       {actions.error ? (

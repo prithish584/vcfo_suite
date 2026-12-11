@@ -85,6 +85,7 @@ export default function FirmPeople() {
     assignDialog,
     emailDialog,
     dangerDialogs,
+    reportsToDialog,
   } = dialogs;
 
   const tabs: { key: PeopleTab; label: string; count: number }[] = [
@@ -188,7 +189,7 @@ export default function FirmPeople() {
         <PeopleCard title="Project leads" count={leads.length}>
           {leads.length === 0 ? (
             <EmptyState
-              title="No project leads yet. Each project lead appears here once they are created."
+              title="No project leads yet"
               className="m-4"
               action={
                 canCreate ? (
@@ -395,6 +396,7 @@ export default function FirmPeople() {
 
       {assignDialog}
       {emailDialog}
+      {reportsToDialog}
       {dangerDialogs}
     </PageTransition>
   );

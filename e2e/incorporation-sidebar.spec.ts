@@ -2,10 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { closeLivePopups, login, type DemoRole } from './helpers/login';
 
 /**
- * NV-02: from a SPICe+ Part A step, one click on the sidebar's Incorporation item (its Overview
- * leaf, since NV-01 made it a dropdown) opens the role's Incorporation main page. The address is
- * the main page's own, with no client or step left in it, and the item stays highlighted on the
- * step page. Same result for the Lead, the Manager and the Admin.
+ * Taste sweep P01 replaces NV-02: the staff sidebar no longer has an Incorporation item, so from a
+ * SPICe+ Part A step there is no sidebar click to the main page. The Incorporation main page is
+ * still reachable at the role's address. Same result for the Lead, the Manager and the Admin.
  *
  * Needs the demo data (`npm run db:seed && npm run db:seed-demo`).
  */
@@ -45,37 +44,23 @@ async function openPartAStep(page: Page, main: string): Promise<void> {
   await expect(page).toHaveURL(/\/(projects|engagements)\/[^/]+\/step\/[a-z0-9-]+$/);
 }
 
-/** The Incorporation item of the staff sidebar (`SidebarNavGroup` marks each group with its id). */
+/** The Incorporation group id the sidebar used to carry (`SidebarNavGroup` marks each group with its id). */
 function incorporationItem(page: Page) {
   return page.locator('[data-sidebar-nav-group^="incorporation:"]');
 }
 
 for (const { role, main } of ROLES) {
-  test(`${role}: Incorporation in the sidebar returns to the main page from a SPICe+ Part A step`, async ({ page }) => {
+  test(`${role}: the staff sidebar has no Incorporation item; the main page is reached from the Incorporation page itself`, async ({ page }) => {
     await closeLivePopups(page);
     await login(page, role);
     await openPartAStep(page, main);
 
-    // The sidebar draws the item in one of two ways. As the narrow rail it is one link to the
-    // main page. Opened wide it is a dropdown whose first leaf, Overview, is the main page.
-    const item = incorporationItem(page);
-    const railLink = item.getByRole('link', { name: 'Incorporation', exact: true });
-    const group = item.getByRole('button', { name: 'Incorporation', exact: true });
-    await expect(railLink.or(group).first()).toBeVisible();
+    // Taste sweep P01: Incorporation left the staff sidebar (its parts are tabs of the page).
+    await expect(incorporationItem(page)).toHaveCount(0);
+    await expect(page.locator('aside nav').first().getByRole('link', { name: /^Incorporation/ })).toHaveCount(0);
 
-    if (await group.isVisible()) {
-      // The group stays highlighted while a page below Incorporation is open.
-      await expect(group).toHaveAttribute('data-active', 'true');
-      const overview = item.getByRole('link', { name: 'Overview' });
-      if (!(await overview.isVisible())) await group.click();
-      await overview.click();
-    } else {
-      // The item stays highlighted while a page below Incorporation is open.
-      await expect(railLink).toHaveAttribute('aria-current', 'page');
-      await railLink.click();
-    }
-
-    await expect(page).toHaveURL((url) => url.pathname === main && url.search === '');
+    await page.goto(main);
+    await expect(page).toHaveURL((url) => url.pathname === main);
     await expect(page.locator('main').first()).not.toBeEmpty();
   });
 }

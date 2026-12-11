@@ -7,7 +7,9 @@ import { AlertCircle, ArrowLeft, Check, CheckCheck, Columns3, Sparkles } from 'l
 
 import { LabourRegistersTheme } from '@/components/labour-registers/LabourRegistersTheme';
 import { LrBanner, LrCard, LrCardHead, LrChip, LrHero } from '@/components/labour-registers/primitives';
+import { WarnNote } from '@/components/ui/warn-note';
 import { lr } from '@/components/labour-registers/theme';
+import { cn } from '@/lib/utils';
 import type { MatchBucket, MatchReason } from '@/lib/labour-registers/match';
 import type { UploadSlot } from '@/lib/labour-registers/parse';
 
@@ -246,11 +248,16 @@ export function MappingPage({ view, shellBase }: { view: MappingView; shellBase:
         ]}
       />
 
-      {view.shapeNote ? (
-        <LrBanner icon={view.unchanged ? CheckCheck : AlertCircle} tone={view.unchanged ? 'ok' : 'warn'}>
-          {view.shapeNote}
-          {view.unchanged ? ' Last month’s mapping still holds, so there is nothing to do here.' : ''}
+      {view.shapeNote && view.unchanged ? (
+        <LrBanner icon={CheckCheck} tone="ok">
+          {view.shapeNote} Last month’s mapping still holds, so there is nothing to do here.
         </LrBanner>
+      ) : null}
+      {view.shapeNote && !view.unchanged ? (
+        <p className={cn(lr.small, 'm-0 flex items-center gap-1.5 px-1')}>
+          The file changed
+          <WarnNote message={view.shapeNote} />
+        </p>
       ) : null}
 
       {view.locked ? (

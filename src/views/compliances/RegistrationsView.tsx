@@ -18,7 +18,7 @@ import { REG_SHORT } from '@/lib/client-portal/credentials';
 import { cn } from '@/lib/utils';
 import { ALL_COMPANIES, normaliseCompanyParam, recordItemHref, soleCompany, type ComplianceScope } from '@/views/compliances/compliance-scope';
 import { isIdentifier, plainDate } from '@/lib/compliance/spectrum-status';
-import { FilterStrip, FlowCard, RailCard, WordChip, type StripItem } from '@/views/compliances/spectrum-parts';
+import { FilterStrip, FlowCard, RailCard, StatusCell, type StripItem } from '@/views/compliances/spectrum-parts';
 import { useViewParams } from '@/views/compliances/view-params';
 import { useRegistrationFacts, type RegistrationFacts } from '@/hooks/use-registration-facts';
 import { renewalOf } from '@/lib/registrations/registration-facts';
@@ -216,7 +216,7 @@ export function RegistrationsView({
             Not needed
           </Chip>
         ) : (
-          <WordChip word={r.word} />
+          <StatusCell word={r.word} />
         ),
     },
     {
@@ -412,7 +412,7 @@ export function RegistrationsView({
             />
             <RailCard
               title="Recently granted"
-              empty="Nothing granted yet. A registration appears here once it is marked granted."
+              empty="Nothing granted yet"
               items={done.map((r) => ({
                 key: r.key,
                 title: r.name,
@@ -423,7 +423,7 @@ export function RegistrationsView({
             />
             <RailCard
               title="Next to start"
-              empty="Every registration has started. Registrations not yet begun appear here."
+              empty="Every registration has started"
               items={nextToStart.map((r) => ({
                 key: r.key,
                 title: r.name,

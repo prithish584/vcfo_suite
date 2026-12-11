@@ -72,7 +72,7 @@ export function WorkAreaCard({ items, title = 'By area', loading }: { items: Cou
   return (
     <DashSection title={title} loading={loading}>
       {rows.length === 0 ? (
-        <EmptyState title="No work items yet. Steps, filings and tasks appear here once a client project starts." />
+        <EmptyState title="No work items yet" />
       ) : (
         <>
         <ul className="grid gap-3">

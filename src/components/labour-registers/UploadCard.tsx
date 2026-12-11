@@ -7,7 +7,7 @@ import type { UploadSlot } from '@/lib/labour-registers/parse';
 import { cn } from '@/lib/utils';
 import { maxUploadSizeLabel } from '@/lib/upload-limits';
 import { lr } from './theme';
-import { WarnNote } from './WarnNote';
+import { WarnNote } from '@/components/ui/warn-note';
 import { LrCard, LrCardHead, LrChip } from './primitives';
 
 /**

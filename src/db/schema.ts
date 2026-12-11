@@ -839,6 +839,8 @@ export const tasks = pgTable(
     sortOrder: integer('sort_order'),
     /** When the task moved to done; cleared when it reopens (home trend lines). */
     completedAt: timestamp('completed_at', { withTimezone: true }),
+    /** A demo or test record; staff lists leave it out unless the admin switch is on (docs/context/notes/demo-data.md). */
+    isDemo: boolean('is_demo').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

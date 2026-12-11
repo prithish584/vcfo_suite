@@ -95,7 +95,7 @@ function MeetingBody({ basePath, meeting: m, locked }: { basePath: string; meeti
         <section aria-label="Header" className="surface flex flex-col gap-4 px-4 py-4 md:px-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="m-0 text-[24px] font-medium leading-8 tracking-[-0.01em] text-ink">
+              <h1 className="sr-only">
                 {m.kind === 'board' ? m.typeLabel : m.kindLabel}
               </h1>
               <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-2 text-[14px]">

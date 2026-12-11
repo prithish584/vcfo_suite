@@ -412,7 +412,7 @@ export default function EngagementDetail() {
               <RecordTile name={eng.companyName} />
               <div className="min-w-0">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                  <h1 className="min-w-0 text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">{eng.companyName}</h1>
+                  <h1 className="sr-only">{eng.companyName}</h1>
                   <StageChip stage={eng.stage} />
                 </div>
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13.5px] text-ink-muted">

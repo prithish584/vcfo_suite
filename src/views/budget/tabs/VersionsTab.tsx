@@ -37,7 +37,7 @@ export function VersionsTab({ ready, siblings }: { ready: Ready; siblings: { id:
   const others = siblings.filter((s) => s.id !== view.id);
   const options = [...view.versions.map((v) => ({ value: v.id, label: `Version ${v.version}` })), ...others.map((s) => ({ value: `year:${s.id}`, label: s.fyName }))];
 
-  if (!view.versions.length && !others.length) return <EmptyState title="No versions yet. Publishing freezes a version that cannot change." />;
+  if (!view.versions.length && !others.length) return <EmptyState title="No versions yet" />;
 
   return (
     <div className="flex flex-col gap-4">

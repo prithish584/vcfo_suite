@@ -80,6 +80,16 @@ export function rowOwnedByManager(
   );
 }
 
+/**
+ * List and count queries leave out engagements flagged `is_demo` (leftover demo and test
+ * records on the live site). Not applied inside the demo database, where every company is
+ * flagged on purpose, nor when a firm-wide admin has switched demo records on. Single-record
+ * reads do not use it, so a flagged record can still be opened by its link.
+ */
+export function liveOnly(ctx: Pick<AuthContext, 'demo' | 'showDemo'>) {
+  return ctx.demo || ctx.showDemo ? undefined : eq(engagements.isDemo, false);
+}
+
 /** Build the role-scoped WHERE clause used by list/get. Soft-deleted rows excluded. */
 export async function scopeFor(ctx: AuthContext) {
   const notDeleted = isNull(engagements.deletedAt);

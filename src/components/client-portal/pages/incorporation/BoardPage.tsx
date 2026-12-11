@@ -342,7 +342,7 @@ export default function BoardPage() {
         ) : undefined
       }
     >
-      {signedUrl ? 'The Word draft is not on file. The signed copy from step 3 is.' : 'The board resolution file is not on file yet'}
+      {signedUrl ? 'The Word draft is not on file' : 'The board resolution file is not on file yet'}
     </Empty>
   ) : doc?.content?.trim() && mergeFields ? (
     <div className="pvw">

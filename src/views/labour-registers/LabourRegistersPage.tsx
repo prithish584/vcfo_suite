@@ -16,8 +16,8 @@ import {
 } from '@/lib/labour-registers/catalogue';
 import { IndiaMap, IndiaMapLegend, type MapState } from '@/components/labour-registers/IndiaMap';
 import { LabourRegistersTheme } from '@/components/labour-registers/LabourRegistersTheme';
-import { LrBanner, LrCard, LrCardHead, LrChip, LrHero, type LrStat } from '@/components/labour-registers/primitives';
-import { WarnNote } from '@/components/labour-registers/WarnNote';
+import { LrBanner, LrCard, LrCardHead, LrChip } from '@/components/labour-registers/primitives';
+import { WarnNote } from '@/components/ui/warn-note';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { actSource } from '@/data/labour-registers/sources';
 import { lr, statusTone } from '@/components/labour-registers/theme';
@@ -201,35 +201,32 @@ export function LabourRegistersPage({
     }
   }
 
-  const stats: LrStat[] = [
-    { label: 'States live', value: configured.length },
-    { label: 'Forms in catalogue', value: catalogueTotal },
-    { label: `Due in ${selected.name}`, value: forms.length, tone: forms.length ? 'warn' : 'neutral' },
-    { label: 'Retention', value: retentionYears(forms) ? `${retentionYears(forms)} yr` : '—' },
-  ];
+  const retention = retentionYears(forms);
+  /* One low strip in place of the hero and four stat boxes. Every figure is counted above. */
+  const strip = [
+    `${configured.length} states`,
+    `${catalogueTotal} forms`,
+    `${forms.length} due in ${selected.name}`,
+    retention ? `${retention} yr retention` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <LabourRegistersTheme className="flex flex-col gap-3">
       {embedded ? null : (
-      <LrHero
-        eyebrow={`Labour registers · ${periodLabel}`}
-        title="Pick a state to open its registers"
-        titleAddon={
-          summary.hybrid && selected.configured ? (
-            <WarnNote message="Old and new rules both apply this month" />
-          ) : undefined
-        }
-        blurb="Pick a state."
-        stats={stats}
-        action={
-          canPrepare ? (
+        <LrCard className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
+          <h1 className="sr-only">Labour registers</h1>
+          <span className="text-[13px] font-semibold text-[var(--lr-ink)]">{strip}</span>
+          {summary.hybrid && selected.configured ? <WarnNote message="Old and new rules both apply this month" /> : null}
+          <div className="flex-grow" />
+          {canPrepare ? (
             <Link href={`${shellBase}/labour-registers?codes=1`} className={lr.quiet}>
               <Scale className="size-4" strokeWidth={1.8} aria-hidden={true} />
               Rules and checks
             </Link>
-          ) : undefined
-        }
-      />
+          ) : null}
+        </LrCard>
       )}
 
       <div className="flex flex-wrap gap-3">

@@ -567,11 +567,13 @@ export function EFilingGrid<T>({
           }
         />
       ) : null}
-      {rows.length > 0 && !loading ? (
+      {rows.length > 0 && !loading && (pages > 1 || footer) ? (
         <footer className="flex flex-wrap items-center gap-3 px-4 py-2 text-[13px] text-ink-muted md:px-5">
-          <span className="tabular-nums">
-            {current * pageSize + 1}–{Math.min(rows.length, (current + 1) * pageSize)} of {rows.length}
-          </span>
+          {pages > 1 ? (
+            <span className="tabular-nums">
+              {current * pageSize + 1}–{Math.min(rows.length, (current + 1) * pageSize)} of {rows.length}
+            </span>
+          ) : null}
           {footer}
           {pages > 1 ? (
             <nav aria-label="Pages" className="ml-auto flex items-center gap-1">

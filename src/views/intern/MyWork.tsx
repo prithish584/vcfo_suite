@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { BellRing, CheckCheck, CheckCircle2, Download, MoreVertical, Plus, Sparkles } from 'lucide-react';
+import { BellRing, CheckCheck, Download, MoreVertical, Plus, Sparkles } from 'lucide-react';
 import { ActionMenu } from '@/components/ui/action-menu';
 import { DashSection } from '@/components/dash/DashSection';
 import { PlanTimeline } from '@/components/work/PlanTimeline';
@@ -12,6 +12,7 @@ import type { Engagement } from '@/data/engagements';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { SEO } from '@/components/SEO';
 import { InternWorkKindChip } from '@/components/intern/InternWorkRow';
+import { StatusBox } from '@/components/ui/status-box';
 import { WorkBoard } from '@/components/work/WorkBoard';
 import { InternWorkDrawer } from '@/components/intern/InternWorkDrawer';
 import { LeadCompanyChip } from '@/components/intern/LeadCompanyChip';
@@ -35,7 +36,7 @@ import {
   useReassignMany,
   useSetTaskStatus,
 } from '@/components/staff/today/work-actions';
-import { internKindStatus } from '@/components/intern/intern-tones';
+import { internKindBox, internKindStatus } from '@/components/intern/intern-tones';
 import { remindableItemKey } from '@/lib/reminders/reminder-rules';
 import type { StatusCode } from '@/data/checklist';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
@@ -817,9 +818,8 @@ function ListView({
     if (targets.length > 0) void remindMany(targets);
   };
 
-  const statusCell = (item: InternWorkItem) => {
-    const chip = <InternWorkKindChip item={item} />;
-    // E-03 only where a status write exists: a task (PATCH /api/tasks/:id).
+  /** Wraps the status sign or chip in the status menu where a status write exists (E-03: a task, PATCH /api/tasks/:id). */
+  const withStatusMenu = (item: InternWorkItem, chip: ReactNode) => {
     if (!scope || item.source !== 'task' || !item.taskId) return chip;
     return (
       <StatusMenu
@@ -832,8 +832,16 @@ function ListView({
       </StatusMenu>
     );
   };
+  /** P26: the sign at the start of a row where the status only states the due state; the chip stays for the rest. */
+  const signCell = (item: InternWorkItem) => {
+    const box = internKindBox(item);
+    if (!box) return null;
+    return withStatusMenu(item, <StatusBox state={box} label={internKindStatus(item).word} />);
+  };
+  const statusCell = (item: InternWorkItem) => (internKindBox(item) ? null : withStatusMenu(item, <InternWorkKindChip item={item} />));
 
   const columns: EFilingColumn<InternWorkItem>[] = [
+    { key: 'sign', header: '', width: '36px', render: signCell },
     {
       key: 'title',
       header: 'Step or filing',
@@ -841,7 +849,6 @@ function ListView({
         <span className="flex min-w-0 flex-col">
           {/* G3: a done row shows a green tick and a muted title, never a strikethrough. */}
           <span title={item.title} className={cn('flex min-w-0 items-center gap-1.5 font-medium text-ink', item.kind === 'done' && 'text-ink-muted')}>
-            {item.kind === 'done' ? <CheckCircle2 className="h-4 w-4 flex-none text-positive" strokeWidth={1.8} aria-label="Done" /> : null}
             <span className="truncate">{item.title}</span>
           </span>
           <span className={cn('truncate text-[12px] text-ink-muted md:hidden', GRID_SUB)}>{item.companyName}</span>

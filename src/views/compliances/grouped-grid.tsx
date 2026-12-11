@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { CardHeadTile } from '@/components/common/CardHeadTile';
 import { cn } from '@/lib/utils';
+import { useRememberedState } from '@/hooks/use-remembered-state';
 import { CountBadge } from '@/views/compliances/spectrum-parts';
 
 /**
@@ -135,6 +136,9 @@ export function KeyHint() {
   );
 }
 
+const isFlagMap = (v: unknown): v is Record<string, boolean> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every((x) => typeof x === 'boolean');
+
 type Entry<T> = { kind: 'g'; g: GridGroup<T>; open: boolean } | { kind: 'r'; row: T };
 
 export function GroupedGrid<T>({
@@ -150,7 +154,13 @@ export function GroupedGrid<T>({
   empty = 'None',
   count,
   meta,
+  flat = false,
+  openKey,
 }: {
+  /** One client in view: the rows list straight, with no group band (P21). */
+  flat?: boolean;
+  /** Remember the open groups in this browser under this key (P27). */
+  openKey?: string;
   title: string;
   /** A muted line beside the title, such as the period in view. */
   meta?: ReactNode;
@@ -169,10 +179,11 @@ export function GroupedGrid<T>({
 }) {
   const router = useRouter();
   // Every group starts closed; a click opens it.
-  const [opened, setOpened] = useState<Record<string, boolean>>({});
+  const [opened, setOpened] = useRememberedState<Record<string, boolean>>(openKey ? `grid-open:${openKey}` : null, {}, isFlagMap);
   const [page, setPage] = useState(1);
   const shown = groups.filter((g) => g.rows.length > 0);
   const entries: Entry<T>[] = shown.flatMap((g) => {
+    if (flat) return g.rows.map((row) => ({ kind: 'r' as const, row }));
     const open = Boolean(opened[g.id]);
     return [{ kind: 'g' as const, g, open }, ...(open ? g.rows.map((row) => ({ kind: 'r' as const, row })) : [])];
   });
@@ -275,10 +286,13 @@ export function GroupedGrid<T>({
           </tbody>
         </table>
       </div>
+      {pages > 1 || footer ? (
       <footer className="flex flex-wrap items-center gap-3 border-t border-line-soft px-4 py-2 text-[13px] text-ink-muted">
-        <span>
-          {shownCount} row{shownCount === 1 ? '' : 's'} · page {cur} of {pages}
-        </span>
+        {pages > 1 ? (
+          <span>
+            {shownCount} row{shownCount === 1 ? '' : 's'} · page {cur} of {pages}
+          </span>
+        ) : null}
         {footer}
         {pages > 1 ? (
           <nav className="ml-auto flex items-center gap-1" aria-label="Pages">
@@ -314,6 +328,7 @@ export function GroupedGrid<T>({
           </nav>
         ) : null}
       </footer>
+      ) : null}
     </section>
   );
 }

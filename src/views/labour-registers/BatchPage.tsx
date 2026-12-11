@@ -17,7 +17,9 @@ import { ProvenanceBar } from '@/components/labour-registers/ProvenanceBar';
 import { ReadinessDialog } from '@/components/labour-registers/ReadinessDialog';
 import { cn } from '@/lib/utils';
 import { LrBanner } from '@/components/labour-registers/primitives';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { lr } from '@/components/labour-registers/theme';
+import { UPLOAD_SLOTS } from '@/lib/labour-registers/parse';
 import type { ReadinessSummary } from '@/lib/labour-registers/readiness';
 import { stateByCode } from '@/data/labour-registers/states';
 
@@ -104,6 +106,16 @@ function periodLabel(from: string, to: string): string {
     return `${MONTHS[a.getUTCMonth()]} ${a.getUTCFullYear()}`;
   }
   return `${from} to ${to}`;
+}
+
+/** "Nov 2026" for the one-line summary; a range falls back to the full label. */
+function shortPeriod(from: string, to: string): string {
+  const a = new Date(from);
+  const b = new Date(to);
+  if (a.getUTCMonth() === b.getUTCMonth() && a.getUTCFullYear() === b.getUTCFullYear()) {
+    return `${SHORT[a.getUTCMonth()]} ${a.getUTCFullYear()}`;
+  }
+  return periodLabel(from, to);
 }
 
 /** "Sep-2026", as the file names inside the zip are stamped. */
@@ -213,6 +225,10 @@ export function BatchPage({
   /* The paysheet is the roll, so its row count is the employee count. It comes from the live
      upload state rather than the server view, so it updates the moment a file is read. */
   const employees = uploads.paysheet?.rowCount;
+  const inputsDone = Object.values(uploads).filter(Boolean).length;
+  const summaryLine = `${shortPeriod(view.period.from, view.period.to)} · Inputs ${inputsDone} of ${UPLOAD_SLOTS.length} · Registers ${registers ?? 0}`;
+  /* Live count, not the server's readiness snapshot, which is stale until the page reloads. */
+  const notReady = inputsDone === 0;
 
   return (
     <LabourRegistersTheme className="flex flex-col gap-3">
@@ -226,8 +242,6 @@ export function BatchPage({
         <span className="text-[12px] font-semibold text-[var(--lr-ink)]">
           {state?.name ?? view.stateCode} · {label}
         </span>
-        <div className="flex-grow" />
-        <span className={`${lr.code} text-[12px] text-[var(--lr-muted)]`}>batch {view.batchId.slice(0, 8)}</span>
       </div>
 
       <ProvenanceBar
@@ -242,6 +256,7 @@ export function BatchPage({
         fromStorage={fromStorage}
         reopenCount={view.provenance?.reopenCount ?? 0}
         reopenReason={view.provenance?.reopenReason}
+        summaryLine={summaryLine}
         actions={
           view.locked ? (
             <>
@@ -262,15 +277,27 @@ export function BatchPage({
               </a>
             </>
           ) : canPrepare ? (
-            <button
-              type="button"
-              onClick={() => setDialogOpen(true)}
-              disabled={actions.busy !== null}
-              className={lr.primary}
-            >
-              <Lock className="size-4" strokeWidth={1.8} aria-hidden="true" />
-              {actions.busy === 'closing' ? 'Closing…' : actions.busy === 'generating' ? 'Building…' : 'Build registers'}
-            </button>
+            <Tooltip delayDuration={150}>
+              <TooltipTrigger asChild>
+                {/* aria-disabled, not disabled: a disabled button gets no hover and no focus, so the hint
+                    could not show. The click is ignored until an input is in. */}
+                <button
+                  type="button"
+                  onClick={() => (notReady ? undefined : setDialogOpen(true))}
+                  disabled={actions.busy !== null}
+                  aria-disabled={notReady}
+                  className={cn(lr.primary, notReady && 'cursor-not-allowed opacity-50')}
+                >
+                  <Lock className="size-4" strokeWidth={1.8} aria-hidden="true" />
+                  {actions.busy === 'closing' ? 'Closing…' : actions.busy === 'generating' ? 'Building…' : 'Build registers'}
+                </button>
+              </TooltipTrigger>
+              {notReady ? (
+                <TooltipContent side="top" className="px-2 py-1 text-xs">
+                  Mark the inputs ready first
+                </TooltipContent>
+              ) : null}
+            </Tooltip>
           ) : null
         }
       />

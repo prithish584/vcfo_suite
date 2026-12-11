@@ -16,7 +16,7 @@ import { ExportToExcelButton } from '@/components/ui/export-to-excel-button';
 import { ClientIdentityTile } from '@/views/client-record/client-identity';
 import {
   CLIENT_HEALTHS,
-  ClientsLegend,
+  ClientsLegendTip,
   NowCell,
   STAGE_CHIP_TONE,
   STAGE_WORD,
@@ -217,7 +217,12 @@ function InternClientsInner() {
     },
     {
       key: 'phases',
-      header: 'Phases',
+      header: (
+        <span className="inline-flex items-center">
+          Phases
+          <ClientsLegendTip />
+        </span>
+      ),
       width: '210px',
       render: (r) => (
         <PhaseBar
@@ -338,7 +343,6 @@ function InternClientsInner() {
               bulkActions={bulkActions}
               bulkNoun={['client', 'clients']}
               actionsColumn="now"
-              footer={<ClientsLegend className="p-0 md:px-0" />}
               rowActions={(r) => (
                 <RowQuickActions
                   onOpen={() => router.push(internEngagementPath(r.e))}

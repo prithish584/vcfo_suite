@@ -18,6 +18,7 @@ import { MeetingPage } from '@/views/board-meetings/MeetingPage';
 import { useRegister } from '@/views/compliances/use-register';
 import { lockedClientOf, preIncorporationIdsOf, RECORD_ITEM_PARAMS, type ComplianceScope } from '@/views/compliances/compliance-scope';
 import { registrationRows } from '@/views/compliances/registration-rows';
+import { PlannedDirectors, PlannedDocuments, PlannedRegistrations } from '@/views/client-record/PlannedTabs';
 import { useRecordDocuments } from '@/views/client-record/RecordDocuments';
 import { RecordVaultExplorer } from '@/views/vault/DocumentVaultPage';
 import { DirectorsPanel } from '@/views/board-meetings/DirectorsPanel';
@@ -140,14 +141,14 @@ export function RecordTabBar({
       className={className}
       items={[
         { key: 'overview', label: overviewLabel, count: overviewCount },
-        { key: 'registrations', label: 'Registrations', count: regCount },
+        { key: 'registrations', label: 'Registrations', count: regCount || undefined },
         { key: 'compliances', label: 'Compliances', count: obligationCount || undefined },
         { key: 'filings', label: 'Filings' },
         { key: 'calendar', label: 'Calendar' },
         { key: 'directors', label: 'Directors' },
-        { key: 'documents', label: 'Documents', count: docs.data ? docs.data.length : undefined },
+        { key: 'documents', label: 'Documents', count: docs.data?.length || undefined },
         { key: 'team', label: 'Team' },
-        { key: 'notes', label: 'Notes', count: notes.data ? notes.data.length : undefined },
+        { key: 'notes', label: 'Notes', count: notes.data?.length || undefined },
         { key: 'settings', label: 'Settings' },
       ]}
       value={value}
@@ -168,6 +169,9 @@ export function RecordTabPanel({ tab, engagement, shellBase }: { tab: Exclude<Re
   if (tab === 'compliances') return <RecordCompliances engagement={engagement} shellBase={shellBase} scope={scope} />;
   if (tab === 'filings') return <StaffClientFilings engagementId={engagement.id} projectHref={pathname} />;
   if (tab === 'calendar') return <ComplianceCalendarView basePath={`${shellBase}/compliances`} scope={scope} embedded />;
+  const planned = scope.preIncorporationIds.has(engagement.id);
+  if (tab === 'directors' && planned) return <PlannedDirectors engagement={engagement} />;
+  if (tab === 'documents' && planned) return <PlannedDocuments engagement={engagement} />;
   if (tab === 'directors') return <DirectorsPanel engagementId={engagement.id} compliancesBase={`${shellBase === '/app/super' ? '/app/admin' : shellBase}/compliances`} />;
   if (tab === 'documents') return <RecordVaultExplorer engagementId={engagement.id} />;
   if (tab === 'team') return <StaffClientTeam engagementId={engagement.id} projectHref={pathname} />;
@@ -198,6 +202,7 @@ function RecordBack({ label }: { label: string }) {
  */
 function RecordRegistrations({ engagement, shellBase, scope }: { engagement: Engagement; shellBase: string; scope: ComplianceScope }) {
   const recordKey = useSearchParams().get('item');
+  if (!recordKey && scope.preIncorporationIds.has(engagement.id)) return <PlannedRegistrations engagement={engagement} />;
   if (!recordKey) return <RegistrationsView shellBase={shellBase} scope={scope} embedded />;
   return (
     <div className="grid gap-3">

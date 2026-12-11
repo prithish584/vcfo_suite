@@ -5,13 +5,13 @@ import { DashSection } from '@/components/dash/DashSection';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useMyDay } from '@/hooks/use-my-day';
 import { MY_DAY_LABEL, type MyDayKind } from '@/lib/my-day/rank';
-import { cn } from '@/lib/utils';
+import { StatusBox, type StatusBoxState } from '@/components/ui/status-box';
 
-/** The checkbox at the start of a row: red when overdue, amber when due today, grey otherwise. */
-function boxClass(kind: MyDayKind): string {
-  if (kind === 'overdue') return 'border-danger';
-  if (kind === 'due_today') return 'border-warning';
-  return 'border-line';
+/** The status box at the start of a row: red when overdue, amber when due today, grey otherwise. */
+function boxState(kind: MyDayKind): StatusBoxState {
+  if (kind === 'overdue') return 'overdue';
+  if (kind === 'due_today') return 'soon';
+  return 'todo';
 }
 
 /**
@@ -45,8 +45,7 @@ export function MyDayCard({ limit = 8, className }: { limit?: number; className?
                 title={MY_DAY_LABEL[item.kind]}
                 className="flex min-w-0 items-center gap-2.5 px-4 py-2 transition-colors hover:bg-hover"
               >
-                <span aria-hidden className={cn('h-3.5 w-3.5 flex-none rounded-[3px] border-[1.5px]', boxClass(item.kind))} />
-                <span className="sr-only">{MY_DAY_LABEL[item.kind]}:</span>
+                <StatusBox state={boxState(item.kind)} label={MY_DAY_LABEL[item.kind]} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-[13px] text-ink">{item.title}</span>
                   <span className="truncate text-[11.5px] text-ink-muted">

@@ -3,7 +3,7 @@ import { login, type DemoRole } from './helpers/login';
 
 /**
  * Staff sidebar rail (R-49, R-51): every nav icon sits in the same column, the nav scrolls on a
- * 768 px tall screen, and Incorporation is on every practice rail. Needs `npm run db:seed-demo`.
+ * 768 px tall screen. Needs `npm run db:seed-demo`.
  */
 const ROLES: DemoRole[] = ['admin', 'manager', 'lead', 'super'];
 
@@ -14,7 +14,6 @@ for (const role of ROLES) {
     await page.getByRole('button', { name: 'Collapse sidebar' }).first().click();
     await page.mouse.move(900, 400);
     const nav = page.locator('aside nav').first();
-    await expect(nav.getByRole('link', { name: /^Incorporation/ })).toHaveCount(1);
     const centres = await nav
       .locator('a svg, button svg')
       .evaluateAll((els) =>

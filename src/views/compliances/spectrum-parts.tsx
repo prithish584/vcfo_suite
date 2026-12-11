@@ -19,6 +19,8 @@ import {
   type SixWord,
 } from '@/lib/compliance/spectrum-status';
 import { exactDate } from '@/lib/relative-due';
+import { StatusBox } from '@/components/ui/status-box';
+import { statusBoxHeldBy, statusBoxOfWord } from '@/lib/compliance/status-box-state';
 
 /**
  * Small Spectrum pieces shared by the staff compliance screens (Calendar,
@@ -34,6 +36,20 @@ export function WordChip({ word, fixed = true, className, filing }: { word: SixW
     <Chip tone={SIX_TONE[word]} fixed={fixed} className={className}>
       {filing ? FILING_SHOWN[word] : word}
     </Chip>
+  );
+}
+
+/**
+ * P26: the one status sign. A StatusBox for the due state; a word only when it says who holds the
+ * work (Waiting, In progress), as muted text. The state word stays in the box's tooltip.
+ */
+export function StatusCell({ word, dueIso, now, filing, className }: { word: SixWord; dueIso?: string | null; now?: Date; filing?: boolean; className?: string }) {
+  const held = statusBoxHeldBy(word);
+  return (
+    <span className={cn('inline-flex items-center gap-2', className)}>
+      <StatusBox state={statusBoxOfWord(word, dueIso, now)} label={filing ? FILING_SHOWN[word] : word} />
+      {held ? <span className="text-[12.5px] text-ink-muted">{held}</span> : null}
+    </span>
   );
 }
 
@@ -194,6 +210,8 @@ export interface StripItem {
  * the picked segment is tinted.
  */
 export function FilterStrip({ items, value, onChange }: { items: StripItem[]; value: string; onChange: (key: string) => void }) {
+  // Every number is 0 and nothing is picked: a strip of zeros says nothing, so it is not drawn.
+  if (!value && items.every((s) => s.value === 0)) return null;
   return (
     <div role="group" aria-label="Filter by state" className="flex flex-wrap overflow-hidden rounded-md border-1.5 border-line bg-surface-raised">
       {items.map((s, i) => {
@@ -284,6 +302,14 @@ export function RailCard({ title, items, empty }: { title: string; items: RailIt
 
 /** Boxes with a chevron between: the progress flow of the work in view. */
 export function FlowCard({ title, steps }: { title: string; steps: Array<{ label: string; value: number }> }) {
+  // Only zeros: one line instead of a card of empty boxes.
+  if (steps.every((s) => s.value === 0)) {
+    return (
+      <p className="surface px-4 py-3 text-[13.5px] text-ink-muted">
+        {title}: nothing yet
+      </p>
+    );
+  }
   return (
     <DashSection title={title} bodyClassName="px-3 py-4">
       <div className="flex items-stretch">

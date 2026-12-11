@@ -11,6 +11,7 @@
  * v7p_timeline_client board. The mode is the user's role (no toggle): the
  * client portal only ever edits as the client.
  */
+import { HelpHint } from '@/components/ui/help-hint';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Lock, X as XIcon } from 'lucide-react';
@@ -397,7 +398,7 @@ export function TimelineEditor({
           >
             Reset
           </button>
-          <span className="hint">Drag a bar to move it · drag its edges to change dates · snaps to {snap === 7 ? 'weeks' : 'days'} · ctrl + scroll or pinch to zoom</span>
+          <HelpHint text={`Drag a bar to move it · drag its edges to change dates · snaps to ${snap === 7 ? 'weeks' : 'days'} · ctrl + scroll or pinch to zoom`} />
           <span className="zoom" role="group" aria-label="Zoom the timeline">
             <button type="button" aria-label="Zoom out" disabled={z <= minPpd + 0.01} onClick={() => zoomTo(z / 1.5)}>
               −

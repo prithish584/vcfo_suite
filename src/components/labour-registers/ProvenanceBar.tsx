@@ -1,10 +1,11 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { CheckCircle2, RotateCcw } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { lr } from './theme';
 import { LrBanner, LrCard } from './primitives';
+import { WarnNote } from '@/components/ui/warn-note';
 
 /**
  * What happened to this batch, said out loud.
@@ -36,6 +37,8 @@ export interface ProvenanceBarProps {
   fromStorage?: number;
   reopenCount?: number;
   reopenReason?: string;
+  /** One line of facts for a batch that has not been built yet; replaces the field grid. */
+  summaryLine?: string;
   /** The buttons for this batch, in the footer. */
   actions?: ReactNode;
   className?: string;
@@ -74,6 +77,7 @@ export function ProvenanceBar({
   fromStorage,
   reopenCount = 0,
   reopenReason,
+  summaryLine,
   actions,
   className,
 }: ProvenanceBarProps) {
@@ -84,6 +88,9 @@ export function ProvenanceBar({
 
   return (
     <LrCard className={className}>
+      {summaryLine && !locked && status === 'open' ? (
+        <p className="m-0 px-5 py-3 text-[13px] font-semibold text-[var(--lr-ink)]">{summaryLine}</p>
+      ) : (
       <div className="flex flex-wrap gap-x-8 gap-y-4 p-5">
         <Field label="Register period" value={periodLabel} />
         <Field label="Inputs marked ready" value={locked ? day(markedReadyAt) : 'Not yet'} />
@@ -100,6 +107,7 @@ export function ProvenanceBar({
           />
         ) : null}
       </div>
+      )}
 
       {locked ? (
         <LrBanner icon={CheckCircle2} tone="ok" inset>
@@ -110,16 +118,11 @@ export function ProvenanceBar({
       ) : null}
 
       {reopenCount > 0 ? (
-        <LrBanner icon={RotateCcw} tone="warn" inset>
+        <div className="flex items-center gap-1.5 border-t border-[var(--lr-raised)] px-5 py-2 text-[13px]">
           Reopened {reopenCount === 1 ? 'once' : `${reopenCount} times`}
-          {reopenReason ? ` — ${reopenReason}` : ''}. Registers were regenerated from the inputs as they stood
-          afterwards; the earlier files are kept.
-        </LrBanner>
-      ) : null}
-
-      {status === 'open' && !locked ? (
-        <div className={cn(lr.small, 'border-t border-[var(--lr-raised)] px-5 py-3')}>
-          Nothing is generated until the inputs are marked ready.
+          <WarnNote
+            message={`${reopenReason ? `${reopenReason}. ` : ''}Registers were regenerated from the inputs as they stood afterwards; the earlier files are kept.`}
+          />
         </div>
       ) : null}
 

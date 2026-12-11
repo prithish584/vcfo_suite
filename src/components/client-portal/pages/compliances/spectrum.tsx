@@ -12,12 +12,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Check, ChevronDown, ExternalLink, Plus, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { AreaPill, Chip, type ChipTone } from '@/components/ui/spectrum-chip';
+import { AreaPill, type ChipTone } from '@/components/ui/spectrum-chip';
 import { regOf, type Regulator } from '@/lib/ui/regulator';
 import { CardHeadTile } from '@/components/common/CardHeadTile';
 import { AvatarStack } from '@/components/ui/avatar-stack';
 import { InfoButton } from '@/components/ui/info-button';
 import { StepLink, StepMark } from '@/components/ui/step-track';
+import { StatusBox, type StatusBoxState } from '@/components/ui/status-box';
 import {
   AREA_FULL,
   AREA_LABEL,
@@ -66,7 +67,10 @@ export const TINT: Record<CompStatus, string> = {
 /** Legend and drill order, as in the prototype: Filed first, then Due soon, Overdue and Upcoming. */
 export const STATUS_ORDER: CompStatus[] = ['ok', 'due', 'over', 'up'];
 
-/** R-13 status chip, 104px. `compact` keeps only the square dot for narrow rails (the word stays for screen readers). */
+/** The one status sign (P26) for each register bucket. */
+const BOX_OF: Record<CompStatus, StatusBoxState> = { ok: 'done', due: 'soon', over: 'overdue', up: 'todo' };
+
+/** One status sign (P26): a small checkbox, the word in its tooltip and for screen readers (was the R-13 chip, 104px). `compact` keeps only the square dot for narrow rails (the word stays for screen readers). */
 export function StatusChip({ s, compact, className }: { s: CompStatus; compact?: boolean; className?: string }) {
   if (compact)
     return (
@@ -75,11 +79,7 @@ export function StatusChip({ s, compact, className }: { s: CompStatus; compact?:
         <span className="sr-only">{WORD[s]}</span>
       </span>
     );
-  return (
-    <Chip tone={TONE[s]} fixed raw className={className}>
-      {WORD[s]}
-    </Chip>
-  );
+  return <StatusBox state={BOX_OF[s]} label={WORD[s]} className={className} />;
 }
 
 const REG_OF_AREA: Record<AreaCode, Regulator> = { MCA: 'mca', GST: 'gst', IT: 'it', PAY: 'payroll', FEMA: 'fema' };

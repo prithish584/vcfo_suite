@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { LegendTip } from '@/components/ui/legend-tip';
 import type { ClientHolder, ClientNow } from '@/lib/projects/client-row-facts';
 
 /**
@@ -37,40 +38,44 @@ export function NowCell({ now, className }: { now: ClientNow | null; className?:
 }
 
 /**
- * Footer legend of the Clients lists (lg and up): the phase bar colours and the holder squares.
+ * The colour key of the Clients lists (phase bar colours and holder squares). It shows in a
+ * tooltip behind a small (i) on the Phases column head, not as a line under the table.
  */
-export function ClientsLegend({ className }: { className?: string }) {
+export function ClientsLegendTip() {
   const sw = 'inline-block h-2 w-2 flex-none rounded-[2px]';
+  const item = 'flex items-center gap-1.5 whitespace-nowrap';
   return (
-    <div className={cn('hidden flex-wrap items-center gap-x-4 gap-y-1 px-4 pt-2 text-[12.5px] text-ink-muted md:px-5 lg:flex', className)} aria-hidden>
-      <span className="flex items-center gap-1.5">
-        <i className={cn(sw, 'bg-positive-mid')} />
-        Done
+    <LegendTip label="Colour key">
+      <span className="grid gap-1">
+        <span className={item}>
+          <i className={cn(sw, 'bg-positive-mid')} />
+          Done
+        </span>
+        <span className={item}>
+          <i className={cn(sw, 'bg-brand')} />
+          Current phase
+        </span>
+        <span className={item}>
+          <i className={cn(sw, 'bg-danger-mid')} />
+          Stuck
+        </span>
+        <span className={item}>
+          <i className={cn(sw, 'bg-surface-sunken shadow-[inset_0_0_0_1px_oklch(var(--line))]')} />
+          Not started
+        </span>
+        <span className={item}>
+          <HolderSquare holder="sbc" />
+          SBC step
+        </span>
+        <span className={item}>
+          <HolderSquare holder="client" />
+          Waiting on the client
+        </span>
+        <span className={item}>
+          <HolderSquare holder="mca" />
+          With MCA
+        </span>
       </span>
-      <span className="flex items-center gap-1.5">
-        <i className={cn(sw, 'bg-brand')} />
-        Current phase
-      </span>
-      <span className="flex items-center gap-1.5">
-        <i className={cn(sw, 'bg-danger-mid')} />
-        Stuck
-      </span>
-      <span className="flex items-center gap-1.5">
-        <i className={cn(sw, 'bg-surface-sunken shadow-[inset_0_0_0_1px_oklch(var(--line))]')} />
-        Not started
-      </span>
-      <span className="flex items-center gap-1.5">
-        <HolderSquare holder="sbc" />
-        SBC step
-      </span>
-      <span className="flex items-center gap-1.5">
-        <HolderSquare holder="client" />
-        Waiting on the client
-      </span>
-      <span className="flex items-center gap-1.5">
-        <HolderSquare holder="mca" />
-        With MCA
-      </span>
-    </div>
+    </LegendTip>
   );
 }

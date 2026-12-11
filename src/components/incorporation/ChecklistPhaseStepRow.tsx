@@ -6,7 +6,7 @@ import type { Engagement } from '@/data/engagements';
 import type { ChecklistStepGate } from '@/lib/checklist/checklist-step-gate';
 import type { PortalStep } from '@/lib/client-portal/step-model';
 import { StepLink, StepMark, type StepTone } from '@/components/ui/step-track';
-import { Chip } from '@/components/ui/spectrum-chip';
+import { StatusBox } from '@/components/ui/status-box';
 import { UserFace } from '@/components/common/UserFace';
 import { initialsOf } from '@/components/ui/avatar-stack';
 import { stepMarkForGate } from '@/components/incorporation/step-mark-for-gate';
@@ -179,7 +179,12 @@ export function ChecklistPhaseStepRow({
         {state === 'next' ? (
           <span className="hidden w-[104px] sm:block" aria-hidden />
         ) : (
-          <Chip fixed>{chipWord}</Chip>
+          <span className="inline-flex items-center justify-end gap-2 sm:min-w-[104px]">
+            {chipWord === 'Done' || chipWord === 'Overdue' ? null : (
+              <span className={cn('text-[12.5px]', chipWord === 'Sent back' ? 'text-danger' : 'text-ink-muted')}>{chipWord}</span>
+            )}
+            <StatusBox state={state === 'done' ? 'done' : late ? 'overdue' : 'todo'} label={chipWord} />
+          </span>
         )}
       </span>
     </div>

@@ -154,8 +154,8 @@ const createProjectForm: RouteCheck = async (page) => {
 /** Firm People: the role groups render and the create dialog opens. */
 const firmPeople: RouteCheck = async (page) => {
   await expect(page.getByRole('heading', { name: 'People' }).first()).toBeVisible();
-  // Admins see a Managers group; a manager sees only their Project leads.
-  await expect(page.getByRole('heading', { name: /^(Managers|Project leads)$/ }).first()).toBeVisible();
+  // Admins see a Managers tab; a manager sees Project leads as a tab (it left the sidebar).
+  await expect(page.getByRole('tab', { name: /^(Managers|Project leads)/ }).first()).toBeVisible();
   const create = page.getByRole('button', { name: 'Create person' });
   if (await create.isVisible()) {
     await create.click();

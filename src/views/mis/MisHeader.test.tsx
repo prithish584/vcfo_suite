@@ -11,7 +11,8 @@ describe('MisHeader', () => {
         <button type="button">Export</button>
       </MisHeader>,
     );
-    expect(screen.getByText('Monthly MIS Dashboard')).toBeTruthy();
+    // The top bar names the page: the title stays for screen readers only.
+    expect(screen.getByRole('heading', { level: 1, name: 'Monthly MIS Dashboard' })).toHaveClass('sr-only');
     expect(screen.getByText('Demo Northwind Advisory')).toBeTruthy();
     expect(screen.getAllByAltText('VCFO Suite').length).toBeGreaterThan(0);
     expect(screen.getByText('November 2026')).toBeTruthy();

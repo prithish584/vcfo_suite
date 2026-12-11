@@ -33,7 +33,7 @@ import {
   FilterStrip,
   FlowCard,
   RailCard,
-  WordChip,
+  StatusCell,
   type RailItem,
   type StripItem,
 } from '@/views/compliances/spectrum-parts';
@@ -94,6 +94,9 @@ function dueWords(iso: string, now: Date): string {
   return `In ${d} day${d === 1 ? '' : 's'}`;
 }
 
+/** P27: the state tile, the grouping, the category and the task type come back on a bare visit. */
+const OBLIGATIONS_MEMORY = { key: 'obligations:params', params: ['state', 'by', 'cat', 'type'] } as const;
+
 /**
  * OBLIGATIONS — the staff register grouped by filing (prototype C-0108).
  *
@@ -111,7 +114,7 @@ function dueWords(iso: string, now: Date): string {
  * in memory and the page head is left to the record.
  */
 export function ObligationsView({ basePath, scope, embedded = false }: { basePath: string; scope: ComplianceScope; embedded?: boolean }) {
-  const params = useViewParams(`${basePath}/obligations`, embedded);
+  const params = useViewParams(`${basePath}/obligations`, embedded, OBLIGATIONS_MEMORY);
   const now = useMemo(() => new Date(), []);
   const { engagements } = scope;
   // Locked to one client (inside its record): no picker, no client names, links stay in the record.
@@ -182,7 +185,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
       : { id: b.id, label: b.label, rows: b.rows, dot: groupBy === 'law' ? areaSwatch(b.id) : FREQ_DOT[b.id] },
   );
 
-  const statusCol: GridColumn<FlatRow> = { key: 'status', label: 'Status', width: 128, render: (r) => <WordChip word={r.word} /> };
+  const statusCol: GridColumn<FlatRow> = { key: 'status', label: 'Status', width: 128, render: (r) => <StatusCell word={r.word} dueIso={r.nextDue ?? r.row.dueDate} /> };
   const dueCol: GridColumn<FlatRow> = {
     key: 'due',
     label: 'Next due',
@@ -479,8 +482,8 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
               items={soonItems}
               empty={
                 cat === 'ns'
-                  ? 'Nothing due this week. Tasks due this week appear here.'
-                  : 'Nothing due in the next 15 days. Filings appear here 15 days before their due date.'
+                  ? 'Nothing due this week'
+                  : 'Nothing due'
               }
             />
             <RailCard
@@ -493,8 +496,8 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
               items={doneItems}
               empty={
                 cat === 'stat'
-                  ? 'Nothing filed yet. Filings appear here once they are marked filed.'
-                  : 'Nothing done yet. Work appears here once it is marked done.'
+                  ? 'No filings yet'
+                  : 'Nothing done yet'
               }
             />
           </div>

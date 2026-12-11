@@ -1,5 +1,6 @@
 'use client';
 
+import { WarnNote } from '@/components/ui/warn-note';
 import { m as motion } from 'framer-motion';
 import {
   CheckCircle2,
@@ -138,10 +139,9 @@ export function MilestoneResponseFormView(p: MilestoneResponseFormViewModel) {
       ) : null}
 
       {isPre6 && pre1SubmittedForPre6 && pre6DirectorSlots.length === 0 && (
-        <output
-          className="rounded-md border border-warning/25 bg-warning-soft/40 px-4 py-3 text-sm text-ink block"
-        >
-          <p className="font-medium">No director KYC sections yet</p>
+        <output className="flex items-center gap-1.5 text-sm text-ink">
+          No director KYC sections yet
+          <WarnNote message="The director KYC sections open after the first step is submitted." />
         </output>
       )}
 

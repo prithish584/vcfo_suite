@@ -152,7 +152,7 @@ export function ResolutionsTab({ meeting }: { meeting: MeetingDto }) {
         }
       >
         {docs.length === 0 ? (
-          <EmptyState className="m-5" title={meeting.can.addResolution ? 'No resolution added after this meeting.' : 'Resolutions open after the meeting.'} />
+          <EmptyState className="m-5" title={meeting.can.addResolution ? 'No resolution yet' : 'Resolutions open after the meeting.'} />
         ) : (
           <ul className="m-0 list-none p-0">
             {docs.map((d) => (

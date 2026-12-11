@@ -126,10 +126,7 @@ function pageLabel(segment: string | undefined): string {
 }
 
 function pageIcon(segment: string | undefined, group: string | null): ShellCrumbIcon {
-  if (group === 'Docs') return 'folder';
-  if (group === 'Updates') {
-    return segment === 'notifications' ? 'bell' : 'megaphone';
-  }
+  if (group === 'Documents') return 'folder';
   if (group === 'Clients' || segment === 'engagements') return 'users';
   if (group === 'Projects' || segment === 'projects') return 'briefcase';
   if (!segment) return 'home';
@@ -141,10 +138,9 @@ function roleBase(parts: string[]): string {
   return '/app';
 }
 
-/** Parent group for Docs / Updates / Compliances sidebar disclosures. */
+/** Parent group for Documents / Compliances sidebar disclosures. */
 export function shellCrumbParent(segment: string | undefined): string | null {
-  if (segment === 'vault' || segment === 'knowledge-bank') return 'Docs';
-  if (segment === 'announcements' || segment === 'notifications' || segment === 'watch') return 'Updates';
+  if (segment === 'vault' || segment === 'knowledge-bank') return 'Documents';
   if (segment === 'compliances') return 'Compliances';
   if (segment === 'engagements') return 'Clients';
   return null;
@@ -340,20 +336,14 @@ export function shellBreadcrumb(pathname: string): ShellCrumb {
   }
 
   const group = shellCrumbParent(page);
-  if (group === 'Docs') {
+  if (group === 'Documents') {
     return trail(pageIcon(page, group), [
-      { label: 'Docs', href: `${base}/vault` },
-      { label: pageLabel(page), href: `${base}/${page}` },
-    ]);
-  }
-  if (group === 'Updates') {
-    return trail(pageIcon(page, group), [
-      { label: 'Updates', href: `${base}/announcements` },
+      { label: 'Documents', href: `${base}/vault` },
       { label: pageLabel(page), href: `${base}/${page}` },
     ]);
   }
   // Compliances is a nested group: `{base}/compliances/{calendar|filings}`.
-  // The parent links to its landing child (the calendar), as Docs → Vault does.
+  // The parent links to its landing child (the calendar), as Documents → Vault does.
   if (group === 'Compliances') {
     // The calendar is a sidebar entry of its own ("Compliance calendar"), so it gets one crumb.
     if ((nested ?? 'calendar') === 'calendar') {

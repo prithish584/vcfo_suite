@@ -54,10 +54,12 @@ function client(
 let calls: string[] = [];
 let incorporation: { status: number; body: unknown };
 const push = vi.fn();
+const replace = vi.fn();
 
 beforeEach(() => {
   calls = [];
   push.mockReset();
+  replace.mockReset();
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string) => {
@@ -81,7 +83,7 @@ afterEach(() => {
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const router = { push, replace: vi.fn(), prefetch: vi.fn(), back: vi.fn(), forward: vi.fn(), refresh: vi.fn() };
+  const router = { push, replace, prefetch: vi.fn(), back: vi.fn(), forward: vi.fn(), refresh: vi.fn() };
   return render(
     <AppRouterContext.Provider value={router as never}>
       <QueryClientProvider client={qc}>
@@ -139,6 +141,17 @@ describe('staff Incorporation page (R-51)', () => {
     // A row opens the client record in this shell.
     fireEvent.click(screen.getByText('Solstice Foods'));
     expect(push).toHaveBeenCalledWith('/app/manager/projects/solstice');
+  });
+
+  it('has underline tabs for Overview, Part A, Part B, Board resolutions and Documents that set ?view= (P01)', async () => {
+    incorporation = { status: 200, body: { clients: [client('kestrel', 'Kestrel Labs Private Limited')] } };
+    renderPage();
+    await screen.findByText('Kestrel Labs');
+    const tabs = screen.getByRole('tablist', { name: 'Incorporation views' });
+    expect(within(tabs).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Part A', 'Part B', 'Board resolutions', 'Documents']);
+    expect(within(tabs).getByRole('tab', { name: 'Overview' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(within(tabs).getByRole('tab', { name: 'Part B' }));
+    expect(replace).toHaveBeenCalledWith('?view=part-b', { scroll: false });
   });
 
   it('shows "No client is incorporating yet" with one "View clients" button', async () => {

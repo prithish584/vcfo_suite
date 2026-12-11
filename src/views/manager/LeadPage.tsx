@@ -91,7 +91,7 @@ function LeadPageInner({ leadKey }: { leadKey: string }) {
     <div className="mb-4 flex min-w-0 flex-wrap items-center gap-3">
       <PersonAvatar name={name} size={36} />
       <div className="min-w-0 flex-[1_1_240px]">
-        <h1 className="truncate text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">{name}</h1>
+        <h1 className="sr-only">{name}</h1>
         <p className="truncate text-[13.5px] text-ink-muted tabular-nums">
           Project lead · {open.length} open · {overdue} overdue · {clients} {clients === 1 ? 'client' : 'clients'}
         </p>
@@ -275,7 +275,7 @@ function LeadPlanner({ items, now, profileId, leadKey }: { items: TeamWorkItem[]
         }
       >
         {tasks.length === 0 && ownTodos.length === 0 ? (
-          <EmptyState title="No to-dos for this lead. Tasks you assign and the lead's own to-dos appear here." className="m-4" />
+          <EmptyState title="No to-dos for this lead" className="m-4" />
         ) : (
           <ul>
             {tasks.map((t) => (

@@ -99,6 +99,8 @@ function ctx(role: AuthContext['role'], extra: Partial<AuthContext> = {}): AuthC
     role,
     ...(role === 'intern' ? { internId: 'i-own' } : {}),
     ...(role === 'client' ? { clientId: 'c-own' } : {}),
+    /* These tests pin the role scope itself; the is_demo filter is covered in engagements/live-only.test.ts. */
+    showDemo: true,
     ...extra,
   };
 }

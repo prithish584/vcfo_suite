@@ -129,7 +129,7 @@ describe('listTasks', () => {
       const w = q(calls[0]);
       expect(w.sql).not.toContain('engagement_id');
       expect(w.sql).toContain('not like');
-      expect(w.params).toEqual(['todo:%']);
+      expect(w.params).toEqual(['todo:%', false]);
     },
   );
 
@@ -139,7 +139,7 @@ describe('listTasks', () => {
       await repo.listTasks(ctx(role));
       const w = q(calls[0]);
       expect(w.sql).toContain('"tasks"."engagement_id" in');
-      expect(w.params).toEqual([OWN, 'todo:%']);
+      expect(w.params).toEqual([OWN, 'todo:%', false]);
       expect(calls[0].limit).toBe(repo.TASK_LIST_LIMIT);
     },
   );
@@ -152,6 +152,23 @@ describe('listTasks', () => {
       expect(calls).toHaveLength(0);
     },
   );
+});
+
+describe('listTasks demo flag', () => {
+  it('leaves is_demo tasks out by default', async () => {
+    await repo.listTasks(ctx('admin'));
+    expect(q(calls[0]).sql).toContain('"is_demo" = $');
+  });
+
+  it('keeps them when a firm-wide admin switched demo records on', async () => {
+    await repo.listTasks({ ...ctx('admin'), showDemo: true });
+    expect(q(calls[0]).sql).not.toContain('is_demo');
+  });
+
+  it('keeps them inside the demo database', async () => {
+    await repo.listTasks({ ...ctx('admin'), demo: true });
+    expect(q(calls[0]).sql).not.toContain('is_demo');
+  });
 });
 
 describe('getTaskById', () => {

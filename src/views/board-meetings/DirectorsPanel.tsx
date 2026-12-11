@@ -1,5 +1,6 @@
 'use client';
 
+import { WarnNote } from '@/components/ui/warn-note';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Pencil, Plus, UserMinus } from 'lucide-react';
@@ -14,6 +15,7 @@ import { errorMessage, toastError } from '@/lib/toast-errors';
 import { shortDate, todayIst } from '@/lib/board-meetings/dates';
 import { useDirectorActions, useDirectors, useMeetings, type DirectorDto } from '@/hooks/use-board-meetings';
 import { MeetingWord } from './MeetingWord';
+import { IdPortalLink } from '@/views/compliances/identity';
 import { Field } from './parts';
 
 type Form = { name: string; din: string; email: string; phone: string; designation: string; appointedOn: string };
@@ -118,8 +120,9 @@ export function DirectorsPanel({ engagementId, compliancesBase }: { engagementId
         ) : (
           <>
           {current.some((d) => !d.din) ? (
-            <p className="m-0 border-b border-line-soft bg-warning-soft px-4 py-2 text-[13px] text-warning">
-              Add each director&apos;s DIN (pencil).
+            <p className="m-0 flex items-center gap-1.5 border-b border-line-soft px-4 py-2 text-[13px] text-ink-muted">
+              DIN missing
+              <WarnNote message="Add each director's DIN (pencil)." />
             </p>
           ) : null}
           <table className="w-full text-[14px]">
@@ -140,7 +143,12 @@ export function DirectorsPanel({ engagementId, compliancesBase }: { engagementId
                     <span className="block text-[12.5px] text-ink-muted">{d.designation}</span>
                   </td>
                   <td className="px-3 py-2.5 font-mono text-[13px]">
-                    {d.din ?? (
+                    {d.din ? (
+                      <>
+                        {d.din}
+                        <IdPortalLink kind="din" className="ml-1" />
+                      </>
+                    ) : (
                       <span className="text-warning" title="8-digit DIN; printed on the notice.">
                         Missing
                       </span>
@@ -194,7 +202,7 @@ export function DirectorsPanel({ engagementId, compliancesBase }: { engagementId
               {current.length + past.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="border-t border-line-soft px-4 py-4 text-ink-muted">
-                    No directors yet. They come from the incorporation form, or add them here.
+                    No directors yet
                   </td>
                 </tr>
               ) : null}

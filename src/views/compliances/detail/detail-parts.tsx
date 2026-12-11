@@ -68,7 +68,7 @@ export function DetailHeader({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <DateTile iso={dateIso} status={status} accent={!done} />
         <div className="min-w-0 flex-[1_1_300px]">
-          <h1 className="text-[24px] font-medium leading-8 tracking-[-0.01em] text-ink">{title}</h1>
+          <h1 className="sr-only">{title}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-2">
             <span className="inline-flex min-w-0 items-center gap-2 text-[14px] font-medium text-ink">
               <ClientTile id={clientId} name={clientName} />

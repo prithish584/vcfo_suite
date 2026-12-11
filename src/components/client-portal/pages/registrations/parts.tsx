@@ -5,7 +5,8 @@
  * key as the Credentials page), the status chip, the owner chip and the date tile.
  */
 import { useQuery } from '@tanstack/react-query';
-import { Chip, type ChipTone } from '@/components/ui/spectrum-chip';
+import { cn } from '@/lib/utils';
+import { StatusBox, type StatusBoxState } from '@/components/ui/status-box';
 import type { CredentialsPayload } from '@/lib/client-portal/credentials';
 import { useRegistrationFacts } from '@/hooks/use-registration-facts';
 import type { RegistrationFactsMap } from '@/lib/registrations/registration-facts';
@@ -49,14 +50,13 @@ export const REG_FILL: Record<RegStatus, string> = {
   Overdue: 'bg-danger-mid',
   'Not started': 'bg-upcoming-mid',
 };
-/** Chip tone per status word (R-13); "Not started" is grey, not the blue `toneFor` gives /started/. */
-const REG_TONE: Record<RegStatus, ChipTone> = {
-  Done: 'ok',
-  'In progress': 'prog',
-  Waiting: 'teal',
-  'Due soon': 'warn',
-  Overdue: 'bad',
-  'Not started': 'idle',
+const REG_BOX: Record<RegStatus, StatusBoxState> = {
+  Done: 'done',
+  'In progress': 'todo',
+  Waiting: 'todo',
+  'Due soon': 'soon',
+  Overdue: 'overdue',
+  'Not started': 'todo',
 };
 export const REG_ORDER: RegStatus[] = ['Overdue', 'Waiting', 'In progress', 'Not started', 'Done'];
 
@@ -66,17 +66,11 @@ export function regWord(s: RegStatus): string {
 }
 
 export function RegChip({ r, className }: { r: Pick<RegItem, 'status' | 'notNeeded'>; className?: string }) {
-  if (r.notNeeded)
-    return (
-      <Chip tone="idle" fixed className={className}>
-        Not needed
-      </Chip>
-    );
-  return (
-    <Chip tone={REG_TONE[r.status]} fixed raw className={className}>
-      {regWord(r.status)}
-    </Chip>
-  );
+  if (r.notNeeded) return <span className={cn('text-[12.5px] text-ink-muted', className)}>Not needed</span>;
+  // Who holds the work stays a plain word; the due state is the one status sign (P26).
+  if (r.status === 'Waiting' || r.status === 'In progress')
+    return <span className={cn('text-[12.5px] text-ink-muted', className)}>{r.status}</span>;
+  return <StatusBox state={REG_BOX[r.status]} label={regWord(r.status)} className={className} />;
 }
 
 /** The date a row shows: the done date, else the due date. */

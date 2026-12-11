@@ -5,6 +5,7 @@ import type { Engagement } from '@/data/engagements';
 /** The client record's tab row has a Calendar tab after Filings (the Obligations tab is now called Compliances), and it opens that client's calendar. */
 
 let query = 'tab=calendar';
+let preIncorporated = true;
 const replace = vi.fn();
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace, push: vi.fn() }),
@@ -53,7 +54,12 @@ vi.mock('@/views/compliances/ComplianceCalendarView', () => ({
 vi.mock('@/views/compliances/compliance-scope', () => ({
   RECORD_ITEM_PARAMS: ['item', 'task', 'meeting', 'mtab'],
   lockedClientOf: (e: Engagement) => ({ id: e.id, name: e.companyName }),
-  preIncorporationIdsOf: (engagements: Engagement[]) => new Set(engagements.map((e) => e.id)),
+  preIncorporationIdsOf: (engagements: Engagement[]) => new Set(preIncorporated ? engagements.map((e) => e.id) : []),
+}));
+vi.mock('@/views/client-record/PlannedTabs', () => ({
+  PlannedDirectors: () => <div data-testid="planned-directors" />,
+  PlannedRegistrations: () => <div data-testid="planned-registrations" />,
+  PlannedDocuments: () => <div data-testid="planned-documents" />,
 }));
 
 const { RecordTabBar, RecordTabPanel, useRecordTab } = await import('./RecordTabs');
@@ -87,13 +93,9 @@ describe('RecordTabs Calendar', () => {
 describe('RecordTabs locked client', () => {
   type ListProps = { scope: { lockedClient?: { id: string; name: string } }; embedded: boolean };
 
-  it('locks the Registrations and Calendar views to this client; Compliances lists the planned filings before COI', () => {
-    // Every client in this file's scope mock is not yet incorporated, so Compliances shows the plan.
-    query = 'tab=compliances';
-    const planned = render(<RecordTabPanel tab="compliances" engagement={bonterra} shellBase="/app/admin" />);
-    expect(screen.getByText(/Compliances start at incorporation/)).toBeInTheDocument();
-    planned.unmount();
-    for (const tab of ['registrations', 'calendar'] as const) {
+  it('locks the Registrations, Compliances and Calendar views to this client', () => {
+    preIncorporated = false;
+    for (const tab of ['registrations', 'compliances', 'calendar'] as const) {
       query = `tab=${tab}`;
       listProps.mockClear();
       calendarProps.mockClear();
@@ -107,6 +109,7 @@ describe('RecordTabs locked client', () => {
 
   it('opens one registration in place from ?item=, locked to the client', () => {
     query = 'tab=registrations&item=bonterra~reg-4';
+    preIncorporated = false;
     render(<RecordTabPanel tab="registrations" engagement={bonterra} shellBase="/app/admin" />);
     expect(screen.getByTestId('registration')).toHaveAttribute('data-key', 'bonterra~reg-4');
     expect(screen.getByTestId('registration')).toHaveAttribute('data-locked', 'true');
@@ -152,5 +155,38 @@ describe('RecordTabs switching tabs', () => {
     render(<RecordTabPanel tab="compliances" engagement={bonterra} shellBase="/app/admin" />);
     act(() => screen.getByRole('button', { name: /All compliances of Bonterra/ }).click());
     expect(String(replace.mock.calls.at(-1)![0])).toBe('/app/admin/projects/bonterra?tab=compliances');
+  });
+});
+
+describe('RecordTabs before incorporation', () => {
+  it('shows the planned Directors, Registrations and Documents tabs, greyed', () => {
+    preIncorporated = true;
+    query = 'tab=directors';
+    for (const [tab, id] of [['directors', 'planned-directors'], ['registrations', 'planned-registrations'], ['documents', 'planned-documents']] as const) {
+      const { unmount } = render(<RecordTabPanel tab={tab} engagement={bonterra} shellBase="/app/admin" />);
+      expect(screen.getByTestId(id)).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('shows the real Registrations list once the client is incorporated', () => {
+    preIncorporated = false;
+    query = 'tab=registrations';
+    render(<RecordTabPanel tab="registrations" engagement={bonterra} shellBase="/app/admin" />);
+    expect(screen.getByTestId('registrations-list')).toBeInTheDocument();
+    expect(screen.queryByTestId('planned-registrations')).toBeNull();
+  });
+});
+
+describe('RecordTabs zero counts', () => {
+  it('shows no number on a tab whose count is 0', () => {
+    function Bar() {
+      const [tab, setTab] = useRecordTab();
+      return <RecordTabBar engagement={bonterra} value={tab} onChange={setTab} />;
+    }
+    render(<Bar />);
+    for (const name of ['Documents', 'Notes', 'Registrations']) {
+      expect(screen.getByRole('tab', { name }).textContent).not.toMatch(/\d/);
+    }
   });
 });

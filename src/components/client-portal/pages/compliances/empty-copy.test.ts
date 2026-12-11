@@ -1,17 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { filingsEmptyMessage, registrationsProgressNotStarted } from './empty-copy';
+import { CALENDAR_BEFORE, dueSoonEmpty, filingsEmptyMessage, obligationsProgressBefore, registrationsProgressNotStarted, waitingEmpty } from './empty-copy';
 
 const base = { rows: 0, category: 'all' as const, fy: 2026, currentFy: 2026, fyLabel: 'FY 2026-27' };
 
 describe('Filings empty message', () => {
   it('tells a client before incorporation that compliances have not started', () => {
-    expect(filingsEmptyMessage({ ...base, after: false })).toBe(
-      "Your compliances haven't started yet. Your filings will appear here once compliances begin after incorporation.",
-    );
+    expect(filingsEmptyMessage({ ...base, after: false })).toBe('No filings yet. Compliances start after incorporation.');
   });
 
   it('shows the message before incorporation even if rows were somehow present', () => {
-    expect(filingsEmptyMessage({ ...base, after: false, rows: 5 })).toMatch(/haven't started yet/);
+    expect(filingsEmptyMessage({ ...base, after: false, rows: 5 })).toMatch(/^No filings yet/);
   });
 
   it('shows nothing once the register has rows', () => {
@@ -19,9 +17,7 @@ describe('Filings empty message', () => {
   });
 
   it('says compliances have not started for an empty current year after incorporation', () => {
-    expect(filingsEmptyMessage({ ...base, after: true })).toBe(
-      "Your compliances haven't started yet. Your filings for FY 2026-27 will appear here once SBC starts your compliances.",
-    );
+    expect(filingsEmptyMessage({ ...base, after: true })).toBe('No filings in FY 2026-27 yet');
   });
 
   it('says plainly that nothing was due in an empty past year', () => {
@@ -33,9 +29,20 @@ describe('Filings empty message', () => {
   });
 });
 
+describe('Short empty lines', () => {
+  it('keeps each to one sentence', () => {
+    expect(dueSoonEmpty(true)).toBe('Nothing due in the next 15 days');
+    expect(dueSoonEmpty(false)).toBe('Nothing due yet');
+    expect(waitingEmpty(true)).toBe('Nothing waiting on you');
+    expect(waitingEmpty(false)).toBe('Nothing waiting on you');
+    expect(obligationsProgressBefore(4)).toBe('Not started yet');
+    expect(CALENDAR_BEFORE).toEqual(['Compliances start after incorporation']);
+  });
+});
+
 describe('Registrations progress before anything starts', () => {
   it('mentions incorporation only before it', () => {
-    expect(registrationsProgressNotStarted(23, false)).toBe('None of your 23 registrations have started yet. Progress will show here once SBC begins them after incorporation.');
-    expect(registrationsProgressNotStarted(1, true)).toBe("Your registration hasn't started yet. Progress will show here once SBC begins it.");
+    expect(registrationsProgressNotStarted(23, false)).toBe('Not started yet');
+    expect(registrationsProgressNotStarted(1, true)).toBe('Not started yet');
   });
 });

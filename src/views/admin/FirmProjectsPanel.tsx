@@ -21,7 +21,7 @@ import { ClientIdentityTile } from '@/views/client-record/client-identity';
 import { AssignClientDialog, assignManagerInDb } from '@/views/admin/clients/AssignClientDialog';
 import {
   CLIENT_HEALTHS,
-  ClientsLegend,
+  ClientsLegendTip,
   HEALTH_TONE,
   HolderSquare,
   STAGE_CHIP_TONE,
@@ -170,7 +170,14 @@ export function FirmProjectsPanel({
     // Progress per phase (Part A, Part B, Post-inc.): a bar and "done/total", as Phase progress drew it.
     ...PHASE_LABELS.map((label, i): EFilingColumn<(typeof rows)[number]> => ({
       key: `p${i}`,
-      header: label,
+      header: i === 0 ? (
+        <span className="inline-flex items-center">
+          {label}
+          <ClientsLegendTip />
+        </span>
+      ) : (
+        label
+      ),
       width: '110px',
       render: (r) => <PhaseCell done={r.phaseDone} totals={r.phaseTotals} stuck={r.phaseStuck} i={i} />,
     })),
@@ -441,7 +448,6 @@ export function FirmProjectsPanel({
     return (
       <DashSection title={title} meta={String(rows.length)} right={todayFilters} flush>
         {grid}
-        <ClientsLegend className="px-4 py-2 md:px-5" />
       </DashSection>
     );
   }
@@ -474,7 +480,6 @@ export function FirmProjectsPanel({
       {phoneCards}
       <div className="hidden md:block">
         {grid}
-        <ClientsLegend />
       </div>
       {tools.dialog}
       {assignDialog}

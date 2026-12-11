@@ -10,16 +10,13 @@ export function normalizeShellPathname(pathname: string): string {
 
 /**
  * Sidebar primary destinations (exact path, no extra segments).
- * Keep in sync with `RoleSidebar` item `to` values. Settings lives in chrome
+ * Keep in sync with `RoleSidebar` item `to` values (Updates, Project leads, Docs groups are gone, taste sweep P02-P04). Settings lives in chrome
  * (Profile / footer), not this list — nested back should show there.
  */
 const SHELL_PRIMARY_PATHS: ReadonlySet<string> = new Set([
   '/app/lead/today',
   '/app/lead/tasks',
-  '/app/lead/announcements',
-  '/app/lead/watch',
   '/app/lead/assist-runs',
-  '/app/lead/notifications',
   INTERN_CLIENTS_HREF,
   '/app/lead/vault',
   '/app/lead/mail',
@@ -36,15 +33,11 @@ const SHELL_PRIMARY_PATHS: ReadonlySet<string> = new Set([
   '/app/lead/analytics',
   '/app/lead/audit-log',
   '/app/manager/dashboard',
-  '/app/manager/announcements',
-  '/app/manager/watch',
   '/app/manager/assist-runs',
-  '/app/manager/notifications',
   '/app/manager/projects',
   '/app/manager/approvals',
   '/app/manager/people',
   '/app/manager/mail',
-  '/app/manager/team',
   '/app/manager/compliances/calendar',
   '/app/manager/compliances/filings',
   '/app/manager/compliances/obligations',
@@ -59,11 +52,8 @@ const SHELL_PRIMARY_PATHS: ReadonlySet<string> = new Set([
   '/app/manager/analytics',
   '/app/manager/audit-log',
   '/app/admin/dashboard',
-  '/app/admin/announcements',
-  '/app/admin/watch',
   '/app/admin/assist-runs',
   '/app/admin/agent-results',
-  '/app/admin/notifications',
   '/app/admin/projects',
   '/app/admin/people',
   '/app/admin/mail',
@@ -95,11 +85,9 @@ const SHELL_PRIMARY_PATHS: ReadonlySet<string> = new Set([
   '/app/super/team',
   '/app/super/growth',
   '/app/super/reports',
-  '/app/super/announcements',
-  '/app/super/watch',
+  '/app/super/vault',
   '/app/super/assist-runs',
   '/app/super/agent-results',
-  '/app/super/notifications',
   '/app/client/overview',
   '/app/client/announcements',
   '/app/client/notifications',

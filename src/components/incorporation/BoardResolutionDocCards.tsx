@@ -178,7 +178,7 @@ export function BoardResolutionDocCards({
         </>
       ) : (
         <div className="grid gap-2 py-2 text-[13px] text-ink-muted">
-          <p>{isClient ? 'The draft appears here once your SBC team sends it to you.' : 'No draft yet.'}</p>
+          <p>{isClient ? 'No draft yet' : 'No draft yet.'}</p>
           {role === 'intern' ? (
             <Link href={page} className={cn(buttonVariants({ size: 'sm' }), 'justify-self-start')}>
               <FilePlus2 className="mr-1 h-3.5 w-3.5" aria-hidden />
@@ -244,7 +244,7 @@ export function BoardResolutionDocCards({
           </div>
         ) : (
           <div className="grid gap-2 py-2 text-[13px] text-ink-muted">
-            <p>No signed copy yet. It can be uploaded once the draft is finalized.</p>
+            <p>No signed copy yet</p>
           </div>
         )}
       </section>

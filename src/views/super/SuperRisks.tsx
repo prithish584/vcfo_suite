@@ -145,7 +145,7 @@ export default function SuperRisks() {
       header: <span className="sr-only">Action</span>,
       width: '110px',
       align: 'right',
-      // One action per row, as in the prototype: Remind, Assign or Open.
+      // One action per row: Remind or Assign. The row itself opens the client.
       render: (r) => {
         const key = remindKeyOf(r);
         if (key) {
@@ -166,11 +166,8 @@ export default function SuperRisks() {
             </Button>
           );
         }
-        return (
-          <Button asChild size="sm" variant="outline" className="w-[84px]">
-            <Link href={r.href}>Open</Link>
-          </Button>
-        );
+        // Nothing to do here: the whole row opens the client (rowHref).
+        return null;
       },
     },
   ];
@@ -200,6 +197,7 @@ export default function SuperRisks() {
           columns={columns}
           rows={rows}
           rowKey={(r) => r.id}
+          rowHref={(r) => r.href}
           empty={
             risks.length === 0
               ? 'No risk right now. Overdue steps and filings, stuck clients and missing owners appear here as they arise.'

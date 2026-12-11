@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Landmark } from 'lucide-react';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { SEO } from '@/components/SEO';
@@ -47,6 +47,15 @@ const VIEW_TITLE: Record<IncorporationView, string> = {
   'board-resolutions': 'Board resolutions',
   documents: 'Documents',
 };
+
+/** The page's underline tabs: Overview (no `?view=`) and one tab per view, so old links keep working. */
+const VIEW_TABS: Array<{ key: IncorporationView | 'overview'; label: string }> = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'part-a', label: 'Part A' },
+  { key: 'part-b', label: 'Part B' },
+  { key: 'board-resolutions', label: 'Board resolutions' },
+  { key: 'documents', label: 'Documents' },
+];
 
 function viewOf(value: string | null): IncorporationView | null {
   return (INCORPORATION_VIEWS as readonly string[]).includes(value ?? '') ? (value as IncorporationView) : null;
@@ -104,6 +113,8 @@ export default function StaffPracticeIncorporation({ base }: { base: PracticeShe
   const steps = practiceQuery.data?.currentStep;
   const [withWho, setWithWho] = useState<WithKey>('');
   const view = viewOf(useSearchParams()?.get('view') ?? null);
+  const pathname = usePathname();
+  const router = useRouter();
   const today = todayKey();
   const clientsHref = practiceClientsHref(base);
 
@@ -231,6 +242,14 @@ export default function StaffPracticeIncorporation({ base }: { base: PracticeShe
     <PageTransition>
       {seo}
       <div className="flex flex-col gap-4">
+        <h1 className="sr-only">Incorporation</h1>
+        <SpectrumTabs
+          variant="underline"
+          label="Incorporation views"
+          items={VIEW_TABS}
+          value={view ?? 'overview'}
+          onChange={(k) => router.replace(k === 'overview' ? (pathname ?? '') : `${pathname ?? ''}?view=${k}`, { scroll: false })}
+        />
         <SuperNumberStrip
           items={[
             { label: 'Clients incorporating', value: loading ? '–' : all.length },

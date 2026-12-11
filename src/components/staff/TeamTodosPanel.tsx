@@ -42,7 +42,7 @@ export function TeamTodosPanel({
         <p className="px-4 py-3 text-[13px] text-ink-muted">Couldn’t load todos.</p>
       ) : groups.length === 0 ? (
         <div className="p-4">
-          <EmptyState title="No open to-dos. To-dos your team adds appear here, grouped by person." />
+          <EmptyState title="No open to-dos" />
         </div>
       ) : (
         <div className="max-h-[min(24rem,50vh)] overflow-y-auto">

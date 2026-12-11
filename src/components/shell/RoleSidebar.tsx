@@ -11,15 +11,14 @@ import { cn } from '@/lib/utils';
 import { ROLE_UI_LABEL, type Role } from '@/lib/auth';
 import { UserFace } from '@/components/common/UserFace';
 import { AskLauncher } from '@/components/ask/AskLauncher';
+import { buildLabel } from '@/lib/build-info';
 import type { SidebarMode } from '@/context/AppContext';
 import { Tip } from '@/components/ui/tip';
 import { useShellNav } from '@/components/shell/shell-nav-context';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useStaffBasePath } from '@/hooks/use-staff-base-path';
 import { SidebarComplianceMini } from '@/components/shell/SidebarComplianceMini';
-import { isNavGroup, isNavSectionBreak, sidebarItemsFor, withAssistRuns, withOfficialUpdates } from '@/components/shell/sidebar-items';
-import { useWatchEnabled } from '@/hooks/use-watch';
-import { isWatchStaff } from '@/lib/watch/recipients';
+import { isNavGroup, isNavSectionBreak, sidebarItemsFor, withAssistRuns } from '@/components/shell/sidebar-items';
 import {
   showsIncorporationCount,
   useComplianceDueCount,
@@ -180,7 +179,6 @@ function SidebarNavBody({
   const complianceDueCount = useComplianceDueCount(user?.role);
   const pathname = usePathname();
   const staffBase = useStaffBasePath();
-  const watchEnabled = useWatchEnabled(isWatchStaff(user?.role));
   const osReduce = useReducedMotion();
   const { reduceMotion: prefReduce, motion: motionStyle } = useShellAppearance();
   const reduceMotion = Boolean(osReduce) || prefReduce;
@@ -196,7 +194,7 @@ function SidebarNavBody({
   /* P-255: inside the developer console the super admin sees the console's own items. */
   const inDevConsole = user.role === 'super_admin' && pathname.startsWith('/app/dev');
   const baseItems = withAssistRuns(sidebarItemsFor(user.role, staffBase, inDevConsole), user.role, staffBase, inDevConsole);
-  const items = watchEnabled && !inDevConsole ? withOfficialUpdates(baseItems) : baseItems;
+  const items = baseItems;
 
   return (
     <>
@@ -421,10 +419,8 @@ function SidebarNavBody({
         </LayoutGroup>
       </nav>
 
-      {/* R-45: Ask VCFO is a sidebar button at the bottom of the rail, with the "/" key. */}
-      <div className="px-2 pb-2 pt-1 empty:hidden">
-        <AskLauncher variant="sidebar" expanded={expanded} withShortcut={layoutIdPrefix === 'sidebar-desktop'} />
-      </div>
+      {/* Ask VCFO has no sidebar entry (taste sweep P05): the corner robot opens it; this only keeps the "/" key. */}
+      <AskLauncher variant="keys" withShortcut={layoutIdPrefix === 'sidebar-desktop'} />
       <div className={cn('p-2', ink === 'light' ? 'border-t-1.5 border-side-line' : 'border-t border-line')}>
         <div
           className={cn(
@@ -505,6 +501,15 @@ function SidebarNavBody({
             </>
           ) : null}
         </div>
+        {expanded && buildLabel() ? (
+          <p
+            data-build-stamp=""
+            title="This version of VCFO Suite"
+            className={cn('mt-1 truncate px-2 text-[11px] tabular-nums', ink === 'light' ? 'text-side-muted' : 'text-ink-muted')}
+          >
+            {buildLabel()}
+          </p>
+        ) : null}
       </div>
     </>
   );

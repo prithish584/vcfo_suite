@@ -61,3 +61,22 @@ export function layoutTree(root: JNode, expanded: Set<string>, opts: LayoutOpts 
   nodes.reverse();
   return { nodes, edges };
 }
+
+/** The zoom range the journey map allows. */
+export const VIEW_MIN_K = 0.35;
+export const VIEW_MAX_K = 1.75;
+
+/** A remembered pan and zoom, or null when the text is missing, corrupt or out of range. */
+export function parseSavedView(raw: string | null): { x: number; y: number; k: number } | null {
+  if (!raw) return null;
+  try {
+    const v: unknown = JSON.parse(raw);
+    if (!v || typeof v !== 'object') return null;
+    const { x, y, k } = v as Record<string, unknown>;
+    if (typeof x !== 'number' || typeof y !== 'number' || typeof k !== 'number') return null;
+    if (![x, y, k].every(Number.isFinite) || k < VIEW_MIN_K || k > VIEW_MAX_K) return null;
+    return { x, y, k };
+  } catch {
+    return null;
+  }
+}

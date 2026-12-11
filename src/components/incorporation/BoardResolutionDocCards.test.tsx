@@ -92,7 +92,7 @@ describe('BoardResolutionDocCards (signed step)', () => {
     render(<BoardResolutionDocCards engagement={engagement} doc={{ ...finalized, status: 'draft' }} step="signed" viewerRole="intern" />);
     await screen.findByText('Draft v2');
     expect(screen.queryByLabelText('Choose Upload the signed copy')).toBeNull();
-    expect(screen.getByText(/once the draft is finalized/)).toBeTruthy();
+    expect(screen.getByText('No signed copy yet')).toBeTruthy();
   });
 });
 

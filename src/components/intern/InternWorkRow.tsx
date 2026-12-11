@@ -13,8 +13,9 @@ import {
   Undo2,
   Zap,
 } from 'lucide-react';
-import { internKindStatus, internToneBadge, KIND_TONE } from '@/components/intern/intern-tones';
+import { internKindBox, internKindStatus, internToneBadge, KIND_TONE } from '@/components/intern/intern-tones';
 import { Chip } from '@/components/ui/spectrum-chip';
+import { StatusBox } from '@/components/ui/status-box';
 import { InternWorkCtaButton } from '@/components/intern/InternWorkCtaButton';
 import { InternWorkDenseLayout } from '@/components/intern/InternWorkDenseLayout';
 import { LeadCompanyChip } from '@/components/intern/LeadCompanyChip';
@@ -45,6 +46,8 @@ export function InternWorkKindChip({
   className?: string;
 }) {
   const status = internKindStatus(item);
+  const box = internKindBox(item);
+  if (box) return <StatusBox state={box} label={status.word} className={className} />;
   return (
     <Chip tone={status.tone} title={item.why} className={cn('max-w-full', className)}>
       {status.word}
@@ -135,8 +138,8 @@ export function InternWorkBoardCard({
   onOpen?: (item: InternWorkItem) => void;
 }) {
   const late = item.isOverdue && item.kind !== 'done';
-  const done = item.kind === 'done';
-  // G3: a done card shows a green tick, the Done chip and a muted card; never a strikethrough.
+  const boxState = internKindBox(item);
+  // G3: a done card shows the green tick box and a muted card; never a strikethrough.
   const titleClass = cn(
     'block text-left text-[14px] font-medium leading-snug text-ink hover:underline',
     dim && 'text-ink-muted',
@@ -158,7 +161,7 @@ export function InternWorkBoardCard({
         {item.catalogLabel ? <span className="ml-auto flex-none font-mono">{item.catalogLabel}</span> : null}
       </div>
       <div className="flex min-w-0 items-start gap-1.5">
-        {done ? <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-positive" strokeWidth={1.8} aria-label="Done" /> : null}
+        {boxState ? <StatusBox state={boxState} label={internKindStatus(item).word} className="mt-1" /> : null}
         {onOpen ? (
           <button type="button" onClick={() => onOpen(item)} title={item.title} className={cn(titleClass, 'line-clamp-2 min-w-0')}>
             {item.title}
@@ -170,7 +173,7 @@ export function InternWorkBoardCard({
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <InternWorkKindChip item={item} className="min-w-0" />
+        {boxState ? null : <InternWorkKindChip item={item} className="min-w-0" />}
         {now ? (
           <span className={cn('text-[12px] tabular-nums', late ? 'font-medium text-danger' : 'text-ink-muted')}>
             {formatDueLabel(item.dueAt, now)}

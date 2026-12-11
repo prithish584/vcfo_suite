@@ -106,7 +106,7 @@ export function SuperCapacityLines({
     <DashSection title="Capacity" headIcon={{ icon: Gauge, tone: 'violet' }} flush>
       {managers.length === 0 ? (
         <div className="p-4">
-          <EmptyState title="No manager yet. Each manager's clients against capacity appear here once one is added." />
+          <EmptyState title="No manager yet" />
         </div>
       ) : (
         <ul className="grid gap-2.5 px-4 py-3 md:px-5">

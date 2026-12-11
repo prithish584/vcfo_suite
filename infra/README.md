@@ -58,7 +58,7 @@ npm run db:migrate
 Push a new `:latest` — `auto_deployments_enabled` redeploys App Runner:
 
 ```bash
-docker build -t vcfo-suite:local . && docker tag vcfo-suite:local 600627321277.dkr.ecr.ap-south-1.amazonaws.com/vcfo-suite:latest && docker push 600627321277.dkr.ecr.ap-south-1.amazonaws.com/vcfo-suite:latest
+docker build --build-arg BUILD_SHA=$(git rev-parse --short=7 HEAD) --build-arg BUILD_TIME=$(date -u +%FT%TZ) -t vcfo-suite:local . && docker tag vcfo-suite:local 600627321277.dkr.ecr.ap-south-1.amazonaws.com/vcfo-suite:latest && docker push 600627321277.dkr.ecr.ap-south-1.amazonaws.com/vcfo-suite:latest
 ```
 
 Schema changes: run `npm run db:migrate` through the SSM tunnel (`node

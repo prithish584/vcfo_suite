@@ -31,16 +31,17 @@ describe('shellBreadcrumb', () => {
     expect(labels('/app/admin/people')).toEqual(['People']);
   });
 
-  it('nests announcements and notifications under Updates', () => {
-    expect(labels('/app/lead/announcements')).toEqual(['Updates', 'Announcements']);
-    expect(hrefs('/app/lead/announcements')).toEqual(['/app/lead/announcements', null]);
+  it('shows announcements, notifications and official updates as one crumb (the bell holds them)', () => {
+    expect(labels('/app/lead/announcements')).toEqual(['Announcements']);
+    expect(labels('/app/lead/watch')).toEqual(['Official updates']);
+    expect(shellCrumbParent('announcements')).toBeNull();
     expect(shellBreadcrumb('/app/manager/notifications').icon).toBe('bell');
   });
 
-  it('nests vault and knowledge bank under Docs', () => {
-    expect(labels('/app/lead/vault')).toEqual(['Docs', 'Vault']);
-    expect(labels('/app/manager/knowledge-bank')).toEqual(['Docs', 'Knowledge bank']);
-    expect(shellCrumbParent('knowledge-bank')).toBe('Docs');
+  it('nests vault and knowledge bank under Documents', () => {
+    expect(labels('/app/lead/vault')).toEqual(['Documents', 'Vault']);
+    expect(labels('/app/manager/knowledge-bank')).toEqual(['Documents', 'Knowledge bank']);
+    expect(shellCrumbParent('knowledge-bank')).toBe('Documents');
     expect(shellCrumbParent('compliances')).toBe('Compliances');
   });
 

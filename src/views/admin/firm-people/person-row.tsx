@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { Briefcase, FolderPlus, KeyRound, Loader2, Mail, MoreVertical, Trash2 } from 'lucide-react';
+import { Briefcase, FolderPlus, KeyRound, UserCog, Loader2, Mail, MoreVertical, Trash2 } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,21 +8,19 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { shortCompany } from '@/components/super/parts/super-text';
+import { clientIdentityTone } from '@/views/client-record/client-identity';
 import { adminProjectPath } from '@/lib/projects/project-step-path';
 import { cn } from '@/lib/utils';
 import { PersonAvatar } from './parts';
 import type { StaffRow } from './types';
 import type { FirmPeopleState } from './use-firm-people';
 
-/** Select value for "reports to no admin" (Radix Select items cannot be empty). */
-const NO_ADMIN = '__none';
-
 /**
  * One person in a list, with their attached projects and the actions menu.
  * Built per render inside the page (as before the split), so it closes over
- * the page's current state. A project manager row also carries the "Reports to
- * admin" picker for firm-wide admins (G-20), which saves on change.
+ * the page's current state. A project manager row names the admin it reports to
+ * ("› Krishna"); the picker (G-20) and Assign project live in the row's menu.
  */
 export function createPersonRow(ctx: FirmPeopleState) {
   const {
@@ -37,9 +35,8 @@ export function createPersonRow(ctx: FirmPeopleState) {
     isAdmin,
     admins,
     reportingQuery,
-    reportingSaving,
     adminIdOfManager,
-    setManagerAdmin,
+    setReportsToTarget,
   } = ctx;
 
   function PersonRow({
@@ -57,6 +54,10 @@ export function createPersonRow(ctx: FirmPeopleState) {
   }) {
     const attachedProjects = canAssign ? projectsForPerson(person) : [];
     const showMenu = canManage && person.id !== user?.id;
+    const canPickAdmin = isAdmin && person.role === 'manager' && !reportingQuery.isPending;
+    const adminId = person.role === 'manager' ? adminIdOfManager(person.id) : null;
+    const adminFirst = adminId ? admins.find((a) => a.id === adminId)?.name.split(/\s+/)[0] : undefined;
+    const hasMenu = showMenu || canPickAdmin || Boolean(canAssign);
     // Firm admins and the super admin reset a staff member's two-step sign-in, only when it is on.
     const canResetTwoStep = isAdmin && person.role !== 'client' && Boolean(person.twoStepOn);
     return (
@@ -70,7 +71,10 @@ export function createPersonRow(ctx: FirmPeopleState) {
             >
               <PersonAvatar name={person.name} />
               <span className="min-w-0">
-                <span className="block truncate text-[14px] font-medium text-ink">{person.name}</span>
+                <span className="block truncate text-[14px] font-medium text-ink">
+                  {person.name}
+                  {adminFirst ? <span className="font-normal text-ink-muted"> › {adminFirst}</span> : null}
+                </span>
                 <span className="block truncate text-[12.5px] text-ink-muted">
                   {person.email}
                   {meta ? ` · ${meta}` : ''}
@@ -81,7 +85,10 @@ export function createPersonRow(ctx: FirmPeopleState) {
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
               <PersonAvatar name={person.name} />
               <span className="min-w-0">
-                <span className="block truncate text-[14px] font-medium text-ink">{person.name}</span>
+                <span className="block truncate text-[14px] font-medium text-ink">
+                  {person.name}
+                  {adminFirst ? <span className="font-normal text-ink-muted"> › {adminFirst}</span> : null}
+                </span>
                 <span className="block truncate text-[12.5px] text-ink-muted">
                   {person.email}
                   {meta ? ` · ${meta}` : ''}
@@ -90,37 +97,7 @@ export function createPersonRow(ctx: FirmPeopleState) {
             </div>
           )}
           <div className="flex shrink-0 items-center gap-1">
-            {isAdmin && person.role === 'manager' && !reportingQuery.isPending ? (
-              <Select
-                value={adminIdOfManager(person.id) ?? NO_ADMIN}
-                disabled={reportingSaving === person.id}
-                onValueChange={(v) => void setManagerAdmin(person, v === NO_ADMIN ? null : v)}
-              >
-                <SelectTrigger className="h-control-sm w-44 text-[13px]" aria-label={`${person.name} reports to admin`}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NO_ADMIN}>No admin</SelectItem>
-                  {admins.map((a) => (
-                    <SelectItem key={a.id} value={a.id}>
-                      Reports to {a.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : null}
-            {canAssign ? (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => openAssign(person)}
-              >
-                <FolderPlus className="h-4 w-4" strokeWidth={1.6} />
-                Assign project
-              </Button>
-            ) : null}
-            {showMenu ? (
+            {hasMenu ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -139,27 +116,37 @@ export function createPersonRow(ctx: FirmPeopleState) {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48">
-                  <DropdownMenuItem
-                    className="gap-2"
-                    onSelect={() => openChangeEmail(person)}
-                  >
-                    <Mail className="h-3.5 w-3.5" />
-                    Change email
-                  </DropdownMenuItem>
-                  {canResetTwoStep ? (
-                    <DropdownMenuItem className="gap-2" onSelect={() => setResetTarget(person)}>
-                      <KeyRound className="h-3.5 w-3.5" />
-                      Reset two-step sign-in
+                  {canPickAdmin ? (
+                    <DropdownMenuItem className="gap-2" onSelect={() => setReportsToTarget(person)}>
+                      <UserCog className="h-3.5 w-3.5" />
+                      Reports to…
                     </DropdownMenuItem>
                   ) : null}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    className="gap-2 text-danger focus:text-danger"
-                    onSelect={() => onDelete(person)}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Delete person
-                  </DropdownMenuItem>
+                  {canAssign ? (
+                    <DropdownMenuItem className="gap-2" onSelect={() => openAssign(person)}>
+                      <FolderPlus className="h-3.5 w-3.5" />
+                      Assign project
+                    </DropdownMenuItem>
+                  ) : null}
+                  {showMenu ? (
+                    <>
+                      <DropdownMenuItem className="gap-2" onSelect={() => openChangeEmail(person)}>
+                        <Mail className="h-3.5 w-3.5" />
+                        Change email
+                      </DropdownMenuItem>
+                      {canResetTwoStep ? (
+                        <DropdownMenuItem className="gap-2" onSelect={() => setResetTarget(person)}>
+                          <KeyRound className="h-3.5 w-3.5" />
+                          Reset two-step sign-in
+                        </DropdownMenuItem>
+                      ) : null}
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem className="gap-2 text-danger focus:text-danger" onSelect={() => onDelete(person)}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete person
+                      </DropdownMenuItem>
+                    </>
+                  ) : null}
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
@@ -171,13 +158,15 @@ export function createPersonRow(ctx: FirmPeopleState) {
               <Link
                 key={p.id}
                 href={adminProjectPath({ id: p.id, slug: p.slug }, staffBase)}
+                title={p.company}
                 className={cn(
-                  'inline-flex h-6 max-w-48 items-center gap-1.5 rounded-md border-1.5 bg-surface-raised px-2 text-[12px] font-medium text-ink-2 transition-colors hover:bg-surface-sunken',
-                  p.stuck ? 'border-warning-mid' : 'border-line',
+                  'inline-flex h-6 max-w-48 items-center gap-1.5 rounded-md border-1.5 px-2 text-[12px] font-medium transition-opacity hover:opacity-80',
+                  clientIdentityTone(p.id),
+                  p.stuck ? 'border-warning-mid' : 'border-transparent',
                 )}
               >
-                <Briefcase className="h-3 w-3 shrink-0 text-ink-muted" strokeWidth={1.6} aria-hidden />
-                <span className="truncate">{p.company}</span>
+                <Briefcase className="h-3 w-3 shrink-0 opacity-70" strokeWidth={1.6} aria-hidden />
+                <span className="truncate">{shortCompany(p.company)}</span>
               </Link>
             ))}
             {attachedProjects.length > 4 ? (

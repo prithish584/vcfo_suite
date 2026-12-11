@@ -261,3 +261,33 @@ built from those PANs with a valid check character, DINs `9991xxxx`.
   fails closed.
 - Old demo placeholder objects written by PLAN H at unprefixed keys (`.../vcfodemo/...`) stay in
   the bucket; they hold only placeholder PDFs.
+
+## Leftover demo and test records on the live site (`is_demo`)
+
+Records such as "Bonterra Demo", the to-do "HI" or "Client question: Change 123" are test data in
+the main database. Two tables carry an `is_demo` flag (default false): `engagements` (migration
+0072) and `tasks` (migration 0083, also used by personal to-dos). Staff lists, counts, dashboards
+and People leave a flagged record out: `listEngagements`, `listScopedEngagementIds`,
+`listChecklistIndex` (so every list that scopes by engagement id), `listTasks` and
+`listPersonalTodos`. A single record opened by its link still loads, so a flagged one can be
+reached and un-flagged. Nothing is deleted and nothing was flagged by the code change.
+
+The filter is not applied inside the demo database (`ctx.demo`), where every company is flagged
+on purpose.
+
+**Flag a record** (the owner runs this in the database; take a backup first):
+
+```sql
+-- a project, and its tasks with it
+UPDATE engagements SET is_demo = true WHERE company_name = 'Bonterra Demo';
+UPDATE tasks SET is_demo = true
+ WHERE engagement_id IN (SELECT id FROM engagements WHERE is_demo = true);
+-- single test to-dos
+UPDATE tasks SET is_demo = true WHERE title IN ('HI', 'Client question: Change 123');
+```
+
+**Show them again** (firm-wide admin, this browser only): set the cookie `vcfo_show_demo=1`
+(`document.cookie = 'vcfo_show_demo=1; path=/'`) and reload; clear it to hide them. Flagged rows
+that other repositories read directly (joins on `engagements` outside the list above, for example
+some dashboard counts) can still appear until those queries adopt `liveOnly()`
+(`src/db/repositories/engagements/scope.ts`).

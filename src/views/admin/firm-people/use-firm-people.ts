@@ -42,6 +42,8 @@ export function useFirmPeople() {
   const [assignProjectId, setAssignProjectId] = useState<string | null>(null);
   const [assigning, setAssigning] = useState(false);
   const [reportingSaving, setReportingSaving] = useState<string | null>(null);
+  /** The manager whose "Reports to" picker is open (opened from the row menu). */
+  const [reportsToTarget, setReportsToTarget] = useState<StaffRow | null>(null);
   const isAdmin = isFirmWideAdmin(user?.role);
   const isSuperAdmin = user?.role === 'super_admin';
   const isManager = user?.role === 'manager';
@@ -475,6 +477,8 @@ export function useFirmPeople() {
     setEmailSaving,
     assignTarget,
     setAssignTarget,
+    reportsToTarget,
+    setReportsToTarget,
     assignProjectId,
     setAssignProjectId,
     assigning,

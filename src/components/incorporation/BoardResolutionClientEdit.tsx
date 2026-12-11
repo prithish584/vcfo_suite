@@ -1,5 +1,6 @@
 'use client';
 
+import { WarnNote } from '@/components/ui/warn-note';
 import { useCallback, useEffect, useState } from 'react';
 import { Download, PencilLine } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -167,14 +168,16 @@ export function BoardResolutionClientEdit({
         <p className="text-[13px] text-ink-muted">Your edits go to the firm for approval.</p>
       ) : null}
       {view.returnNote && view.stage === 'returned' ? (
-        <div className="space-y-1 rounded-md bg-warning-soft px-3 py-2 text-[13px] text-ink">
-          <p>Returned: {view.returnNote}</p>
-          <p className="text-ink-muted">
-            {isClient
-              ? 'You and your Lead can both edit it now. Your Lead sends it to the Manager again.'
-              : 'The Lead and the Client can both edit it now. The Lead sends it to the Manager again.'}
-          </p>
-        </div>
+        <p className="flex items-center gap-1.5 text-[13px] text-ink">
+          Returned
+          <WarnNote
+            message={`${view.returnNote} ${
+              isClient
+                ? 'You and your Lead can both edit it now. Your Lead sends it to the Manager again.'
+                : 'The Lead and the Client can both edit it now. The Lead sends it to the Manager again.'
+            }`}
+          />
+        </p>
       ) : null}
 
       {editing ? (

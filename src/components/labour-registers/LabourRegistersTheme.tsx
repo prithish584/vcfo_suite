@@ -2,6 +2,7 @@
 
 import type { CSSProperties, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { LR_TOKENS, lr } from './theme';
 
 /**
@@ -21,7 +22,8 @@ import { LR_TOKENS, lr } from './theme';
 export function LabourRegistersTheme({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div style={LR_TOKENS as CSSProperties} className={cn('cp-tw', lr.page, 'bg-[var(--lr-canvas)]', className)}>
-      {children}
+      {/* The hover hints on these screens (warning marker, source links, the Build hint) need one. */}
+      <TooltipProvider delayDuration={150}>{children}</TooltipProvider>
     </div>
   );
 }

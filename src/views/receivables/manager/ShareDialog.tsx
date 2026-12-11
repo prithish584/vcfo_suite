@@ -2,6 +2,7 @@
 
 import { Copy, Download, FileText, Mail, MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { WarnNote } from '@/components/ui/warn-note';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
@@ -32,13 +33,11 @@ export function ShareDialog({ data, onClose, onEmail }: { data: ManagerSheetDto;
         <p className="text-[14px] text-ink-muted">Nothing is published yet. Click Update first, then share.</p>
       ) : (
         <div className="grid gap-3">
-          {data.unpublishedChanges ? (
-            <p className="rounded-md bg-warning-soft px-3 py-2 text-[13px] text-warning">
-              {data.unpublishedChanges} unpublished change{data.unpublishedChanges === 1 ? '' : 's'}. Shared links show the published version until you click Update.
-            </p>
-          ) : null}
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
             <Input readOnly value={data.publicUrl} className="font-mono text-[12px]" aria-label="Client page link" onFocus={(e) => e.target.select()} />
+            {data.unpublishedChanges ? (
+              <WarnNote message={`${data.unpublishedChanges} unpublished change${data.unpublishedChanges === 1 ? '' : 's'}. Shared links show the published version until you click Update.`} />
+            ) : null}
             <Button onClick={copy}>
               <Copy aria-hidden /> Copy
             </Button>

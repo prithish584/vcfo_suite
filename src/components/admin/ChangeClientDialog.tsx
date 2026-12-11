@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle } from 'lucide-react';
 import type { Engagement } from '@/data/engagements';
 import {
   Dialog,
@@ -13,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { WarnNote } from '@/components/ui/warn-note';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -271,18 +271,12 @@ export function ChangeClientDialog({
           ) : null}
 
           {adding ? null : (
-          <div
-            className={cn(
-              'flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-soft p-3',
-              'text-[12px] text-warning',
-            )}
-          >
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-            <p>
-              {replaced?.email ?? 'The current client'} will no longer be able to open{' '}
-              {engagement.companyName}. Their documents and submissions stay on the project.
-            </p>
-          </div>
+          <p className="flex items-center gap-1.5 text-[12px] text-ink-muted">
+            The current client loses access.
+            <WarnNote
+              message={`${replaced?.email ?? 'The current client'} will no longer be able to open ${engagement.companyName}. Their documents and submissions stay on the project.`}
+            />
+          </p>
           )}
         </div>
 

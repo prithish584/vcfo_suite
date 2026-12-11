@@ -190,10 +190,10 @@ export default function SuperProjectDetail() {
           <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
             <ClientTile id={summary.id} name={summary.companyName} className="mt-1 hidden h-9 w-9 text-[12.5px] sm:inline-grid" />
             <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-1">
-              <h1 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[22px] font-medium tracking-[-0.01em] text-ink md:text-[28px]">
-                <span className="min-w-0">{summary.companyName}</span>
+              <h1 className="sr-only">{summary.companyName}</h1>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <AreaPill area={superStageWord(summary)} reg={summary.incorporated ? undefined : 'mca'} />
-              </h1>
+              </div>
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-ink-muted">
                 {adminName ? (
                   <>

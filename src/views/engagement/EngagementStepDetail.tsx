@@ -1,5 +1,6 @@
 "use client";
 
+import { WarnNote } from '@/components/ui/warn-note';
 import { NOT_PERMITTED_HASH } from '@/lib/projects/project-step-path';
 import { StepEmailsSent } from '@/components/email/StepEmailsSent';
 import { ClientFileRequestsPanel } from "@/components/incorporation/ClientFileRequestsPanel";
@@ -184,7 +185,7 @@ export default function EngagementStepDetail() {
     <header data-notified-target className="mb-4 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
       {selfMark ? <StepMark state={selfMark.state} tone={selfMark.tone} label={selfMark.label} /> : null}
       <div className="min-w-0 flex-[1_1_280px]">
-        <h1 className="min-w-0 text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">
+        <h1 className="sr-only">
           {item.title}
         </h1>
         <p className="flex min-w-0 flex-wrap items-center gap-x-2 text-[13.5px] text-ink-muted">
@@ -232,8 +233,9 @@ export default function EngagementStepDetail() {
           </p>
         ) : null}
         {sentBackNotice ? (
-          <p role="status" className="rounded-md border-1.5 border-warning bg-warning-soft px-3 py-2 text-[13.5px] text-ink">
-            {sentBackNotice}
+          <p role="status" className="flex items-center gap-1.5 text-[13.5px] text-ink">
+            Sent back
+            <WarnNote message={sentBackNotice} />
           </p>
         ) : null}
         {leadWaitingNotice ? (

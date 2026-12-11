@@ -1,3 +1,4 @@
+import { DocumentsTabs } from '@/components/shell/ShellTabLinks';
 import DocumentVaultPage from '@/views/vault/DocumentVaultPage';
 
 /**
@@ -7,6 +8,7 @@ import DocumentVaultPage from '@/views/vault/DocumentVaultPage';
 export default function VaultLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
+      <DocumentsTabs base="/app/manager" />
       <DocumentVaultPage />
       {children}
     </>

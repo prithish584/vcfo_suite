@@ -3,7 +3,7 @@
 import { GlossaryText } from '@/components/ask/GlossaryTerm';
 import { remindWithEmail } from '@/hooks/use-remind-client';
 import { WhatsThisButton } from '@/components/ask/WhatsThisButton';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertTriangle, BellRing, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Clock, Download, ListChecks, Search, ShieldCheck } from 'lucide-react';
@@ -78,7 +78,7 @@ import {
   FilingBand,
   FilterStrip,
   Swatch,
-  WordChip,
+  StatusCell,
   type StripItem,
 } from '@/views/compliances/spectrum-parts';
 import { areaSwatch } from '@/views/compliances/area-swatch';
@@ -170,6 +170,30 @@ const ON_TIME_MONTHS = 6;
  * (derived by the caller from `isIncorporated`); on "All companies" the
  * portfolio keeps its real rows and prints at most the one-line count.
  */
+const FILINGS_MEMORY_KEY = 'vcfo:remember:filings:params';
+type FilingsMemory = { cadence: string; area: string; status: string; lead: string };
+
+function readFilingsMemory(): FilingsMemory | null {
+  try {
+    const raw: unknown = JSON.parse(window.localStorage.getItem(FILINGS_MEMORY_KEY) ?? 'null');
+    if (typeof raw !== 'object' || raw === null) return null;
+    const o = raw as Record<string, unknown>;
+    const pick = (k: string) => (typeof o[k] === 'string' ? (o[k] as string) : '');
+    const mem = { cadence: pick('cadence'), area: pick('area'), status: pick('status'), lead: pick('lead') };
+    return Object.values(mem).some(Boolean) ? mem : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeFilingsMemory(mem: FilingsMemory): void {
+  try {
+    window.localStorage.setItem(FILINGS_MEMORY_KEY, JSON.stringify(mem));
+  } catch {
+    // Private mode: the filters are just not remembered.
+  }
+}
+
 export function FilingsView({
   basePath,
   scope,
@@ -294,6 +318,32 @@ export function FilingsView({
     }
     router.replace(`${basePath}/filings?${search.toString()}`, { scroll: false });
   };
+
+  // P27: the period and the regulator, status and lead filters come back when the page opens with no
+  // params of its own. A link with params (a calendar cross-link, a tile) always wins.
+  const firstRun = useRef(true);
+  useEffect(() => {
+    const cur = {
+      cadence: params.get('cadence') ?? '',
+      area: params.get('area') ?? '',
+      status: params.get('status') ?? '',
+      lead: params.get('lead') ?? '',
+    };
+    if (firstRun.current) {
+      firstRun.current = false;
+      const own = ['cadence', 'area', 'status', 'lead', 'period', 'fy', 'kpi', 'view', 'matrix', 'tab', 'cat', 'company'];
+      if (!own.some((k) => params.has(k))) {
+        const saved = readFilingsMemory();
+        if (saved) {
+          setParams({ cadence: saved.cadence, area: saved.area, status: saved.status, lead: saved.lead });
+          return;
+        }
+      }
+    }
+    writeFilingsMemory(cur);
+    // setParams only reads the URL; the four values are what this effect follows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
 
   const prevAnchor = stepAnchor(monthKeys, period, win, -1);
   const nextAnchor = stepAnchor(monthKeys, period, win, 1);
@@ -567,7 +617,7 @@ export function FilingsView({
       </span>
     ),
   };
-  const statusCol: GridColumn<FilingRow> = { key: 'status', label: 'Status', width: 128, render: (row) => <WordChip filing word={boardWord(row, details.get(row.id), now)} /> };
+  const statusCol: GridColumn<FilingRow> = { key: 'status', label: 'Status', width: 128, render: (row) => <StatusCell filing word={boardWord(row, details.get(row.id), now)} dueIso={row.dueDate} now={now} /> };
   const noteCol: GridColumn<FilingRow> = {
     key: 'note',
     label: 'Note',
@@ -637,6 +687,33 @@ export function FilingsView({
     noteCol,
     statusCol,
     actionCol,
+  ];
+
+  // P21: one client in view means one row per filing (date tile, name, area, lead, status, action); no band, no filed bar.
+  const singleClient = tab === 'filing' && (!!sole || companyId !== ALL_COMPANIES);
+  const flatCols: GridColumn<FilingRow>[] = [
+    {
+      key: 'filing',
+      label: 'Filing',
+      render: (row) => (
+        <span className="flex min-w-0 items-center gap-3">
+          <DateTile iso={row.dueDate} status={filingStatus(row, now)} accent />
+          <span className="min-w-0">
+            <b className="block truncate text-[14px] font-medium text-ink">{row.particular}</b>
+            <span className="block truncate text-[12.5px] text-ink-muted">
+              {[row.periodLabel, `due ${plainDate(row.dueDate, now)}`].filter(Boolean).join(' · ')}
+            </span>
+          </span>
+        </span>
+      ),
+    },
+    { key: 'area', label: 'Area', width: 124, className: 'hidden md:table-cell', render: (row) => <AreaPill area={areaLabel(row.compliance)} /> },
+    ...(showLead ? [leadCol] : []),
+    statusCol,
+    actionCol,
+  ];
+  const flatGroups: GridGroup<FilingRow>[] = [
+    { id: 'all', label: 'Filings', rows: [...shownRows].sort((a, b) => a.dueDate.localeCompare(b.dueDate)) },
   ];
 
   const filingGroups: GridGroup<FilingRow>[] = byFiling.map((g: BoardGroup) => ({
@@ -757,8 +834,10 @@ export function FilingsView({
       <GroupedGrid
         title={listTitle}
         meta={periodMeta}
-        columns={tab === 'filing' ? filingCols : clientCols}
-        groups={tab === 'filing' ? filingGroups : clientGroups}
+        columns={singleClient ? flatCols : tab === 'filing' ? filingCols : clientCols}
+        groups={singleClient ? flatGroups : tab === 'filing' ? filingGroups : clientGroups}
+        flat={singleClient}
+        openKey={`filings:${tab}`}
         rowKey={(row) => row.id}
         rowHref={recordHref}
         pageSize={60}
@@ -1116,7 +1195,7 @@ function RegisterTable({
           <FilingWindowCell row={row} mayWrite={mayWrite} />
         ),
     },
-    { key: 'status', header: 'Status', width: '128px', render: (row) => <WordChip filing word={boardWord(row, details.get(row.id), now)} /> },
+    { key: 'status', header: 'Status', width: '128px', render: (row) => <StatusCell filing word={boardWord(row, details.get(row.id), now)} dueIso={row.dueDate} now={now} /> },
     {
       key: 'proof',
       header: 'Proof',

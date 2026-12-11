@@ -18,6 +18,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { HelpHint } from '@/components/ui/help-hint';
 import { usePortal } from '../../PortalProvider';
 import { COMP_KEY } from './api';
 import {
@@ -388,7 +389,7 @@ export function TimelineView({ fyStart, rows, today, onOpen }: { fyStart: number
         <button type="button" className="btn btn-o btn-s" disabled={!histN} onClick={undo}>
           ↶ Undo
         </button>
-        <span className="hint">Drag a filing window to move it · drag its edges to resize · snaps to {snap === 7 ? 'weeks' : 'days'} · ctrl + scroll or pinch to zoom</span>
+        <HelpHint text={`Drag a filing window to move it · drag its edges to resize · snaps to ${snap === 7 ? 'weeks' : 'days'} · ctrl + scroll or pinch to zoom`} />
         <span className="tlv-z" role="group" aria-label="Zoom the timeline">
           <button type="button" aria-label="Zoom out" disabled={ppd <= minP + 0.01} onClick={() => zoomTo(ppd / 1.5)}>
             −

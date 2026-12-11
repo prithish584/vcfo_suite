@@ -320,7 +320,7 @@ export function PartnerPage() {
             empty('overdue invoices')
           ) : (
             <div className="p-4">
-              <EmptyState title="Nothing is overdue. Thank you." />
+              <EmptyState title="Nothing is overdue" />
             </div>
           )}
         </DashSection>

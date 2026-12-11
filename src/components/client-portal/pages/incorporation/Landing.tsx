@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Chip, OwnerChip } from '@/components/ui/spectrum-chip';
 import { StepMark } from '@/components/ui/step-track';
 import { SkeletonRows } from '@/components/ui/empty-state';
+import { OfficialPortalLink } from '../home/official-portal-link';
 import { phaseHref, portalHref } from '../../routes';
 import { usePortal, type DrillConfig, type DrillRow } from '../../PortalProvider';
 import { useDocViewer, type ViewerDoc } from '../documents/DocViewer';
@@ -340,7 +341,14 @@ export default function IncorporationLanding() {
 
   const headMeta = showAfter ? (
     <>
-      {d.identifiers.cin ? <span className="font-mono text-[13px] text-ink-2">{d.identifiers.cin}</span> : <span>{d.companyName}</span>}
+      {d.identifiers.cin ? (
+        <span className="inline-flex items-center gap-0.5">
+          <span className="font-mono text-[13px] text-ink-2">{d.identifiers.cin}</span>
+          <OfficialPortalLink kind="CIN" />
+        </span>
+      ) : (
+        <span>{d.companyName}</span>
+      )}
       {d.identifiers.cin || d.identifiers.pan || d.identifiers.tan ? (
         <>
           <Dot />

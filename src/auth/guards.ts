@@ -1,4 +1,5 @@
 import 'server-only';
+import { cookies } from 'next/headers';
 import { auth } from './config';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db/client';
@@ -63,6 +64,11 @@ export interface AuthContext {
    * firm-wide in chat (loop/DECISIONS.md #8). Never set on a context that writes.
    */
   chat?: boolean;
+  /**
+   * Firm-wide admins only: the `vcfo_show_demo=1` cookie is set, so staff lists include records
+   * flagged `is_demo` (leftover demo and test data) instead of leaving them out.
+   */
+  showDemo?: boolean;
 }
 
 type Ok = { ok: true; ctx: AuthContext };
@@ -208,6 +214,7 @@ async function currentContext(opts: ContextOptions = {}): Promise<{ ctx: AuthCon
     clientId: row.clientId ?? undefined,
     sessionId: sid,
     ...(row.isDemo ? { demo: true } : {}),
+    ...((await showDemoRequested(row.role)) ? { showDemo: true } : {}),
   };
   // Never for a demo login (one shared password) or a Microsoft sign-in (H1: no password used).
   const mustChangePassword = effectiveMustChangePassword({
@@ -216,6 +223,17 @@ async function currentContext(opts: ContextOptions = {}): Promise<{ ctx: AuthCon
     authMethod: u.authMethod,
   });
   return { ctx, mustChangePassword };
+}
+
+/** The firm-wide admin switch for leftover demo records: the `vcfo_show_demo=1` cookie. */
+export const SHOW_DEMO_COOKIE = 'vcfo_show_demo';
+async function showDemoRequested(role: string): Promise<boolean> {
+  if (!isFirmWideAdmin(role)) return false;
+  try {
+    return (await cookies()).get(SHOW_DEMO_COOKIE)?.value === '1';
+  } catch {
+    return false; // outside a request (scripts, jobs): the lists stay clean
+  }
 }
 
 /** Any authenticated user. */

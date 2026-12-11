@@ -370,7 +370,7 @@ export function Phase1Pre7Panel(props: Phase1StepPanelRoutesProps) {
                 )}
               </>
             ) : (
-              <p>KYC review and DSC proof appear here when delivered.</p>
+              <p>Not delivered yet</p>
             )}
           </PanelShell>
         </div>
@@ -435,7 +435,7 @@ export function Phase1Pre8Panel(props: Phase1StepPanelRoutesProps) {
             ) : pre7Delivered && !hasCoreDrafts ? (
               <p>DIR-2, DIR-8, INC-9 or PAN files missing.</p>
             ) : (
-              <p>Draft DIR-2, DIR-8, INC-9, and PAN files appear here when shared.</p>
+              <p>Not shared yet</p>
             )}
             {clientSubmitted ? (
               <p className="flex items-center gap-1.5 text-positive">
@@ -564,7 +564,7 @@ export function Phase1Pre10Panel(props: Phase1StepPanelRoutesProps) {
               <p className="text-ink-faint">{filedNotes}</p>
             </>
           ) : (
-            <p>SPICe+ filing details appear here when delivered.</p>
+            <p>Not delivered yet</p>
           )}
         </PanelShell>
       </div>

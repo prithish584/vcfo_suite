@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { CalendarDays } from 'lucide-react';
 import { DashSection } from '@/components/dash/DashSection';
-import { Button } from '@/components/ui/button';
 import { Chip, type ChipTone } from '@/components/ui/spectrum-chip';
 import { useStaffBasePath } from '@/hooks/use-staff-base-path';
 import { sep } from '@/lib/date-format';
@@ -106,11 +105,6 @@ export function AdminDashboardFilingsPanel({
                 <Chip tone={chip.tone} fixed className="relative">
                   {chip.word}
                 </Chip>
-                {urgent ? (
-                  <Button size="sm" variant="strong" asChild className="relative">
-                    <Link href={calendarHref}>Open</Link>
-                  </Button>
-                ) : null}
               </li>
             );
           })}

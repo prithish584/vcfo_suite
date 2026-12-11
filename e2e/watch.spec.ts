@@ -49,7 +49,10 @@ test.describe.serial('official updates', () => {
     await page.goto('/app/admin/watch');
     await expect(page.getByText('Review queue')).toBeVisible();
     await expect(page.getByText('Official sources')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Official updates' })).toBeVisible();
+    // Official updates has no sidebar row: it is the Official tab of the bell's panel.
+    await page.locator('[data-notifications-bell]').first().click();
+    await expect(page.getByRole('tab', { name: 'Official' })).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(page.getByText('Added by hand').first()).toBeVisible();
     await expect(page.getByText('Not read automatically').first()).toBeVisible();
   });

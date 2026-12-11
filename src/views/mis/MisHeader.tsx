@@ -106,7 +106,7 @@ export function MisHeader({ orgName, month, ytd, children }: { orgName: string; 
           <img src="/client-portal/vcfo-logo-on-black.webp" alt="VCFO Suite" className="hidden h-8 w-auto dark:block" />
         </div>
         <div className="min-w-0">
-          <h1 className="text-[18px] font-semibold leading-tight text-ink">Monthly MIS Dashboard</h1>
+          <h1 className="sr-only">Monthly MIS Dashboard</h1>
           <p className="text-[13px] text-ink-2">{orgName}</p>
         </div>
         <MonthBlock month={month} ytd={ytd} />

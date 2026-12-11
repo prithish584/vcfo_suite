@@ -23,19 +23,19 @@ import {
   listLeadMemberEngagementIds,
 } from '@/db/repositories/engagement-leads-membership';
 import { listManagerMemberEngagementIds } from '@/db/repositories/engagement-managers-membership';
-import { type EngagementDbRow, type EngagementChecklistState, type EngagementListRow, engagementListColumns, checklistIndexSql, rowOwnedByManager, scopeFor } from './scope';
+import { type EngagementDbRow, type EngagementChecklistState, type EngagementListRow, engagementListColumns, checklistIndexSql, rowOwnedByManager, scopeFor, liveOnly } from './scope';
 
 /** Role-scoped reads of engagements and their checklist state, and the app-shape mapping. */
 
 export async function listEngagements(ctx: AuthContext): Promise<EngagementListRow[]> {
   const scope = await scopeFor(ctx);
-  return db.select(engagementListColumns).from(engagements).where(scope);
+  return db.select(engagementListColumns).from(engagements).where(and(scope, liveOnly(ctx)));
 }
 
 /** Role-scoped ids only — used by tasks/requests/activity/invites/audit. */
 export async function listScopedEngagementIds(ctx: AuthContext): Promise<string[]> {
   const scope = await scopeFor(ctx);
-  const rows = await db.select({ id: engagements.id }).from(engagements).where(scope);
+  const rows = await db.select({ id: engagements.id }).from(engagements).where(and(scope, liveOnly(ctx)));
   return rows.map((row) => row.id);
 }
 
@@ -53,7 +53,7 @@ export async function listChecklistIndex(
       checklistIndex: checklistIndexSql,
     })
     .from(engagements)
-    .where(scope);
+    .where(and(scope, liveOnly(ctx)));
 
   const out: Record<string, EngagementChecklistState> = {};
   for (const row of rows) {

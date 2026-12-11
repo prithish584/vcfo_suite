@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { MessageCircle, Plus, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useTeam, type TeamMember } from '@/hooks/use-receivables-v2';
@@ -21,6 +22,7 @@ const EMPTY = { name: '', role: '', email: '', phone: '' };
 export function TeamPane({ sheetId }: { sheetId: string }) {
   const { query, add, update, remove } = useTeam(sheetId);
   const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<TeamMember | null>(null);
   const [form, setForm] = useState(EMPTY);
   const team = query.data?.team ?? [];
   const save = (m: TeamMember, patch: Partial<TeamMember>) =>
@@ -50,6 +52,14 @@ export function TeamPane({ sheetId }: { sheetId: string }) {
           </Button>
         </span>
       </div>
+      <ConfirmDialog
+        open={removing !== null}
+        onOpenChange={(o) => !o && setRemoving(null)}
+        title={`Take ${removing?.name ?? 'this person'} off the team?`}
+        body="Their login stays."
+        confirm="Take off team"
+        onConfirm={() => removing && remove.mutate(removing.userId, { onError: (e) => toastError('Not removed', errorText(e)) })}
+      />
       {adding ? (
         <form
           className="flex flex-wrap items-center gap-2 border-b border-line bg-surface-sunken px-4 py-2"
@@ -124,9 +134,7 @@ export function TeamPane({ sheetId }: { sheetId: string }) {
                       variant="quiet"
                       className={ROW_BTN}
                       aria-label={`Remove ${m.name} from the team`}
-                      onClick={() => {
-                        if (window.confirm(`Take ${m.name} off this sheet's team? Their login stays.`)) remove.mutate(m.userId, { onError: (e) => toastError('Not removed', errorText(e)) });
-                      }}
+                      onClick={() => setRemoving(m)}
                     >
                       <Trash2 aria-hidden />
                     </Button>

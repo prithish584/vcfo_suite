@@ -8,7 +8,6 @@ import {
   isNavSectionBreak,
   sidebarItemsFor,
   withAssistRuns,
-  withOfficialUpdates,
   type NavEntry,
 } from './sidebar-items';
 
@@ -45,7 +44,7 @@ function expectStaffShape(two: NavEntry[]) {
 
 const STAFF: Array<{ role: Role; base: string; before: string }> = [
   { role: 'intern', base: '/app/lead', before: 'Clients' },
-  { role: 'manager', base: '/app/manager', before: 'Project leads' },
+  { role: 'manager', base: '/app/manager', before: 'People' },
   // Managers is a tab of People now, so People sits right before the block.
   { role: 'admin', base: '/app/admin', before: 'People' },
 ];
@@ -110,12 +109,42 @@ describe('practice block (R-51)', () => {
   });
 });
 
-describe('withOfficialUpdates', () => {
-  it('adds the leaf to the Updates group only, on the role base', () => {
-    const items = withOfficialUpdates(sidebarItemsFor('intern', '/app/lead'));
-    const updates = items.find((entry) => isNavGroup(entry) && entry.label === 'Updates');
-    expect(isNavGroup(updates!) && updates.items.map((leaf) => leaf.to)).toContain('/app/lead/watch');
-    expect(sidebarItemsFor('intern', '/app/lead').flatMap((entry) => (isNavGroup(entry) ? entry.items : [])).some((leaf) => leaf.to.endsWith('/watch'))).toBe(false);
+describe('taste sweep: one item per topic (P02, P03, P04, P06)', () => {
+  const STAFF_ROLES: Array<[Role, string]> = [
+    ['super_admin', '/app/super'],
+    ['admin', '/app/admin'],
+    ['manager', '/app/manager'],
+    ['intern', '/app/lead'],
+  ];
+  const labels = (role: Role, base: string) => sidebarItemsFor(role, base).map(label);
+
+  it.each(STAFF_ROLES)('%s: no Updates group, no Announcements/Notifications/Official rows, no Docs group', (role, base) => {
+    const items = sidebarItemsFor(role, base);
+    for (const name of ['Updates', 'Announcements', 'Notifications', 'Official updates', 'Docs']) expect(items.map(label)).not.toContain(name);
+    expect(items.some((e) => isNavGroup(e))).toBe(false);
+  });
+
+  it.each([
+    ['admin', '/app/admin'],
+    ['manager', '/app/manager'],
+    ['intern', '/app/lead'],
+    ['super_admin', '/app/super'],
+  ] as Array<[Role, string]>)('%s: one Documents item that opens the Vault', (role, base) => {
+    const docs = sidebarItemsFor(role, base).filter((e) => label(e) === 'Documents');
+    expect(docs).toHaveLength(1);
+    expect(hrefs(docs[0]!)).toEqual([`${base}/vault`]);
+  });
+
+  it('manager: no Project leads row (a tab of People)', () => {
+    expect(labels('manager', '/app/manager')).not.toContain('Project leads');
+    expect(hrefs(sidebarItemsFor('manager', '/app/manager').find((e) => label(e) === 'People')!)).toEqual(['/app/manager/people']);
+  });
+
+  it('super admin: one Audit item, no Firm log or Client log', () => {
+    const names = labels('super_admin', '/app/super');
+    expect(names).not.toContain('Firm log');
+    expect(names).not.toContain('Client log');
+    expect(names.filter((n) => n === 'Audit')).toHaveLength(1);
   });
 });
 

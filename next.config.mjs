@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -101,8 +102,27 @@ function lanAllowedDevOrigins() {
 
 warnIfAuthUrlPinnedToQuickTunnel();
 
+/**
+ * The build stamp shown in the account menu (`src/lib/build-info.ts`). A Docker build passes
+ * BUILD_SHA and BUILD_TIME as build args (the image has no .git); a local build reads git here,
+ * once, at build time. Nothing reads git at run time: the values are inlined into the bundles.
+ */
+function buildStamp() {
+  let sha = process.env.BUILD_SHA?.trim() ?? '';
+  if (!sha && process.env.NEXT_PHASE !== 'phase-production-server') {
+    try {
+      sha = execSync('git rev-parse --short=7 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    } catch {
+      sha = '';
+    }
+  }
+  const time = process.env.BUILD_TIME?.trim() || new Date().toISOString();
+  return { NEXT_PUBLIC_BUILD_SHA: sha, NEXT_PUBLIC_BUILD_TIME: time };
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  env: buildStamp(),
   reactStrictMode: true,
   poweredByHeader: false,
   // Docker image copies `.next/standalone` + `.next/static` + `public` only.

@@ -1,8 +1,9 @@
 'use client';
 
+import { WarnNote } from '@/components/ui/warn-note';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CalendarDays, Check, CircleAlert, Info, Loader2, ShieldCheck, Upload } from 'lucide-react';
+import { CalendarDays, Check, CircleAlert, Info, Loader2, ShieldCheck, Upload } from 'lucide-react';
 import { REGISTRATION_FACTS_KEY } from '@/hooks/use-registration-facts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +17,7 @@ import { errorMessage, toastError } from '@/lib/toast-errors';
 import { cn } from '@/lib/utils';
 import { useInputsAction, useSubjectInputs } from '@/components/compliances/use-compliance-records';
 import { TrackerCard } from '@/components/compliances/tracker-card';
+import { IdPortalLink, type IdKind } from '@/views/compliances/identity';
 import { GstinCheck } from '@/components/gstzen/GstinCheck';
 import { GstNoticesSection } from '@/components/gstzen/GstNoticesSection';
 import { useApp } from '@/context/AppContext';
@@ -147,14 +149,21 @@ const STATE_TONE: Record<GstStageState, string> = {
 /* ------------------------------------------------------------------ */
 
 export function NoticeBar({ tone, text }: { tone: 'info' | 'warning' | 'positive' | 'danger'; text: string }) {
-  const Icon = tone === 'positive' ? ShieldCheck : tone === 'info' ? Info : tone === 'warning' ? AlertTriangle : CircleAlert;
+  if (tone === 'warning') {
+    return (
+      <div role="status" className="flex items-center gap-1.5 border-t border-line-soft px-5 py-2 text-[13px] text-ink-muted">
+        Needs attention
+        <WarnNote message={text} />
+      </div>
+    );
+  }
+  const Icon = tone === 'positive' ? ShieldCheck : tone === 'info' ? Info : CircleAlert;
   return (
     <p
       role="status"
       className={cn(
         'flex items-start gap-2.5 border-t border-line-soft px-5 py-2.5 text-[13.5px]',
         tone === 'info' && 'bg-info-soft text-ink',
-        tone === 'warning' && 'bg-warning-soft text-ink',
         tone === 'positive' && 'bg-positive-soft text-ink',
         tone === 'danger' && 'bg-danger-soft text-ink',
       )}
@@ -164,7 +173,6 @@ export function NoticeBar({ tone, text }: { tone: 'info' | 'warning' | 'positive
         className={cn(
           'mt-0.5 h-4 w-4 flex-none',
           tone === 'info' && 'text-info',
-          tone === 'warning' && 'text-warning',
           tone === 'positive' && 'text-positive',
           tone === 'danger' && 'text-danger',
         )}
@@ -246,7 +254,7 @@ export function Fields({ children }: { children: ReactNode }) {
   return <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">{children}</div>;
 }
 
-export function RecordList({ rows }: { rows: Array<{ k: string; v: string | null; mono?: boolean }> }) {
+export function RecordList({ rows }: { rows: Array<{ k: string; v: string | null; mono?: boolean; id?: IdKind }> }) {
   return (
     <dl className="grid grid-cols-1 gap-x-6 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
       {rows.map((r) => (
@@ -254,6 +262,7 @@ export function RecordList({ rows }: { rows: Array<{ k: string; v: string | null
           <dt className="text-[12.5px] text-ink-muted">{r.k}</dt>
           <dd className={cn('mt-0.5 break-words text-[14px] font-medium', r.v ? 'text-ink' : 'font-normal text-ink-faint', r.v && r.mono && 'font-mono text-[13.5px]')}>
             {r.v || 'Not recorded'}
+            {r.v && r.id ? <IdPortalLink kind={r.id} className="ml-1" /> : null}
           </dd>
         </div>
       ))}
@@ -395,7 +404,7 @@ function OutcomeStage({
         <div className="grid gap-3">
           <RecordList
             rows={[
-              { k: 'GSTIN', v: val(values, GST_FIELD.gstin) || null, mono: true },
+              { k: 'GSTIN', v: val(values, GST_FIELD.gstin) || null, mono: true, id: 'gstin' },
               { k: 'Date of registration', v: fmtLong(val(values, GST_FIELD.registeredOn)) || null },
               { k: 'Jurisdiction', v: val(values, GST_FIELD.jurisdiction) || null },
             ]}

@@ -4,11 +4,9 @@ import {
   PieChart,
   BadgeCheck,
   BarChart3,
-  Bell,
   ListChecks,
   BookMarked,
   Bot,
-  BookOpen,
   Briefcase,
   Building2,
   CalendarCheck,
@@ -28,7 +26,6 @@ import {
   LayoutDashboard,
   Lock,
   Mail,
-  Megaphone,
   Plug,
   ScrollText,
   Calculator,
@@ -37,7 +34,6 @@ import {
   Text as TextIcon,
   TrendingUp,
   TriangleAlert,
-  UserSquare2,
   Users,
 } from 'lucide-react';
 import type { Role } from '@/lib/auth';
@@ -117,17 +113,9 @@ export function isNavGroup(entry: NavEntry): entry is NavGroupDef {
   return 'items' in entry;
 }
 
-function docsGroup(base: string, vaultIcon: NavIcon = FolderClosed): NavGroupDef {
-  return {
-    id: `docs:${base}`,
-    label: 'Docs',
-    icon: FolderOpen,
-    iconTone: TONE.files,
-    items: [
-      { to: `${base}/vault`, label: 'Vault', icon: vaultIcon, iconTone: TONE.files },
-      { to: `${base}/knowledge-bank`, label: 'Knowledge bank', icon: BookOpen, iconTone: TONE.knowledge },
-    ],
-  };
+/** One Documents item; its page has the tabs Vault and Knowledge bank (`DocumentsTabs`). */
+function documentsItem(base: string, icon: NavIcon = FolderOpen): NavItem {
+  return { to: `${base}/vault`, label: 'Documents', icon, iconTone: TONE.files };
 }
 
 /** Compliances → Obligations, Calendar and Filings, the same disclosure shape as Updates. */
@@ -139,28 +127,6 @@ function compliancesGroup(base: string, items: SidebarNavLeaf[] = complianceLeav
     iconTone: TONE.calendar,
     items,
   };
-}
-
-function updatesGroup(base: string): NavGroupDef {
-  return {
-    id: `updates:${base}`,
-    label: 'Updates',
-    icon: Megaphone,
-    iconTone: TONE.news,
-    items: [
-      { to: `${base}/announcements`, label: 'Announcements', icon: Megaphone, iconTone: TONE.news },
-      { to: `${base}/notifications`, label: 'Notifications', icon: Bell, iconTone: TONE.work },
-    ],
-  };
-}
-
-/** Staff read official updates in the Updates group while the Watch flag is on. */
-export function withOfficialUpdates(items: NavEntry[]): NavEntry[] {
-  return items.map((entry) =>
-    !isNavSectionBreak(entry) && isNavGroup(entry) && entry.id.startsWith('updates:')
-      ? { ...entry, items: [...entry.items, { to: `${entry.id.slice('updates:'.length)}/watch`, label: 'Official updates', icon: Landmark, iconTone: TONE.news }] }
-      : entry,
-  );
 }
 
 /**
@@ -257,9 +223,8 @@ const firmAdminItems: NavEntry[] = [
   labourRegistersItem('/app/admin'),
   budgetsItem('/app/admin'),
   misItem('/app/admin'),
-  updatesGroup('/app/admin'),
   { to: '/app/admin/mail', label: 'Email', icon: Mail, iconTone: TONE.work },
-  docsGroup('/app/admin'),
+  documentsItem('/app/admin'),
   NAV_TOOLS_BREAK,
   { to: '/app/admin/analytics', label: 'Analytics', icon: BarChart3, iconTone: TONE.analytics },
   { to: '/app/admin/ask-vcfo/sources', label: 'Ask VCFO sources', icon: BookMarked, iconTone: TONE.knowledge },
@@ -274,7 +239,6 @@ const clientItems: NavEntry[] = [
   ...practiceBlock('client', '/app/client'),
   labourRegistersItem('/app/client'),
   budgetsItem('/app/client'),
-  updatesGroup('/app/client'),
   requestsItem('/app/client'),
   { to: '/app/client/documents', label: 'Documents', icon: FolderClosed, iconTone: TONE.files },
   { to: '/app/client/library', label: 'Library', icon: BookMarked, iconTone: TONE.knowledge },
@@ -297,15 +261,13 @@ const superAdminItems: NavEntry[] = [
   { to: '/app/super/team', label: 'Team', icon: Users, iconTone: TONE.people },
   { to: '/app/super/growth', label: 'Growth', icon: TrendingUp, iconTone: TONE.analytics },
   { to: '/app/super/reports', label: 'Reports', icon: FileText, iconTone: TONE.analytics },
-  { to: '/app/super/vault', label: 'Documents', icon: FolderOpen, iconTone: TONE.files },
-  updatesGroup('/app/super'),
+  documentsItem('/app/super'),
   NAV_TOOLS_BREAK,
   { to: '/app/admin/dashboard', label: 'Firm', icon: Building2, iconTone: TONE.work },
   { to: '/app/admin/people', label: 'People', icon: Users, iconTone: TONE.people },
   { to: '/app/admin/mail', label: 'Email', icon: Mail, iconTone: TONE.work },
-  { to: '/app/admin/audit-log', label: 'Firm log', icon: HistoryIcon, iconTone: TONE.audit },
+  { to: '/app/admin/audit-log', label: 'Audit', icon: HistoryIcon, iconTone: TONE.audit },
   { to: '/app/client/overview', label: 'Portal', icon: Inbox, iconTone: TONE.home },
-  { to: '/app/client/audit', label: 'Client log', icon: ScrollText, iconTone: TONE.audit },
   { to: '/app/super/settings', label: 'Firm settings', icon: Settings, iconTone: TONE.audit },
   { to: '/app/dev/overview', label: 'Developer console', icon: Plug, iconTone: TONE.work },
 ];
@@ -333,15 +295,13 @@ function managerItems(staffBase: string): NavEntry[] {
     { to: `${staffBase}/approvals`, label: 'Approvals', icon: ClipboardCheck, iconTone: TONE.queue },
     requestsItem(staffBase),
     { to: `${staffBase}/people`, label: 'People', icon: Users, iconTone: TONE.people },
-    { to: `${staffBase}/team`, label: 'Project leads', icon: UserSquare2, iconTone: TONE.people },
     ...practiceBlock('manager', staffBase),
     labourRegistersItem(staffBase),
     budgetsItem(staffBase),
     misItem(staffBase),
     receivablesItem(staffBase),
-    updatesGroup(staffBase),
-    { to: `${staffBase}/mail`, label: 'Email', icon: Mail, iconTone: TONE.work },
-    docsGroup(staffBase),
+      { to: `${staffBase}/mail`, label: 'Email', icon: Mail, iconTone: TONE.work },
+    documentsItem(staffBase),
     NAV_TOOLS_BREAK,
     { to: `${staffBase}/analytics`, label: 'Analytics', icon: BarChart3, iconTone: TONE.analytics },
     { to: `${staffBase}/audit-log`, label: 'Audit', icon: HistoryIcon, iconTone: TONE.audit },
@@ -364,9 +324,8 @@ const internItems: NavEntry[] = [
   budgetsItem('/app/lead'),
   misItem('/app/lead'),
   receivablesItem('/app/lead'),
-  updatesGroup('/app/lead'),
   { to: '/app/lead/mail', label: 'Email', icon: Mail, iconTone: TONE.work },
-  docsGroup('/app/lead', Archive),
+  documentsItem('/app/lead', Archive),
   NAV_TOOLS_BREAK,
   { to: '/app/lead/analytics', label: 'Analytics', icon: BarChart3, iconTone: TONE.analytics },
   { to: '/app/lead/audit-log', label: 'Audit', icon: HistoryIcon, iconTone: TONE.audit },

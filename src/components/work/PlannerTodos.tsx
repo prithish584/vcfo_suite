@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Draggable } from '@fullcalendar/interaction';
 import { Lock, UserRoundPlus, X } from 'lucide-react';
 import { DashSection } from '@/components/dash/DashSection';
+import { StatusBox } from '@/components/ui/status-box';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ClientDot } from '@/components/staff/today/today-parts';
@@ -139,10 +140,11 @@ export function PlannerTodos({
         <TodoGroup
           title="Assigned by manager"
           count={assigned.length}
-          empty={assigned.length === 0 ? 'No task from a manager. Tasks a manager gives you appear here with their due date.' : null}
+          empty={assigned.length === 0 ? 'No task from a manager' : null}
         >
           {assigned.map((item) => (
             <li key={item.id} {...dragOf(planKeyOf?.(item), item.title)} className={ROW}>
+              <StatusBox state={item.isOverdue ? 'overdue' : 'todo'} />
               <ClientDot name={item.companyName} />
               <button type="button" onClick={() => onOpenItem(item.id)} className="min-w-0 flex-1 text-left">
                 <b className="block truncate font-medium text-ink hover:underline">{item.title}</b>
@@ -152,8 +154,8 @@ export function PlannerTodos({
               </button>
               <Lock className="h-[13px] w-[13px] flex-none text-ink-muted" strokeWidth={1.6} aria-label="Due date set by manager" />
               {item.dueAt ? (
-                <Chip tone={item.isOverdue ? 'bad' : 'idle'} fixed>
-                  {item.isOverdue ? 'Overdue' : dayMonth(item.dueAt)}
+                <Chip tone="idle" fixed>
+                  {dayMonth(item.dueAt)}
                 </Chip>
               ) : null}
             </li>
@@ -162,7 +164,7 @@ export function PlannerTodos({
         <TodoGroup
           title="My to-dos"
           count={mine}
-          empty={focus.length === 0 ? 'No to-dos yet. Type one in the box above and it appears here.' : null}
+          empty={focus.length === 0 ? 'No to-dos yet' : null}
         >
           {focus.map((entry) => {
             const item = isCustomInternFocus(entry) ? undefined : byId.get(entry.id);
@@ -213,7 +215,7 @@ export function PlannerTodos({
         <TodoGroup
           title="Waiting on client"
           count={waiting.length}
-          empty={waiting.length === 0 ? 'Nothing is waiting on a client. Items a client owes you appear here, each with Remind.' : null}
+          empty={waiting.length === 0 ? 'Nothing is waiting on a client' : null}
         >
           {waiting.map((item) => {
             const key = remindableItemKey(item);

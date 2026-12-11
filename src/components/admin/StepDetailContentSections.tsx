@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils';
 import { fadeUp, staggerKids } from '@/lib/shell/motion';
 import { UNDERLINE_TAB_LIST } from '@/components/admin/step-tab-classes';
 import { StepMark } from '@/components/ui/step-track';
+import { WarnNote } from '@/components/ui/warn-note';
 
 const PHASE1_PANEL_IDS = [
   'pre-2',
@@ -517,8 +518,9 @@ export function StepDetailContentView(props: any) {
               </>
             )}
             {stepGate?.kind === 'waiting' && stepGate.message && (
-              <div className="rounded-md border-1.5 border-warning-mid bg-warning-soft px-3 py-2.5 text-[13.5px] text-warning">
-                {stepGate.message}
+              <div className="flex items-center gap-1.5 text-[13.5px] text-ink-muted">
+                Waiting
+                <WarnNote message={stepGate.message} />
               </div>
             )}
             {responseForm}

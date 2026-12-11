@@ -19,7 +19,7 @@ import { CardHeadTile } from '@/components/common/CardHeadTile';
 import { ClientIdentityTile } from '@/views/client-record/client-identity';
 import {
   CLIENT_HEALTHS,
-  ClientsLegend,
+  ClientsLegendTip,
   HEALTH_TONE,
   NowCell,
   STAGE_CHIP_TONE,
@@ -168,7 +168,12 @@ export function ProjectsView(props: ProjectsViewProps) {
     },
     {
       key: 'progress',
-      header: 'Phases',
+      header: (
+        <span className="inline-flex items-center">
+          Phases
+          <ClientsLegendTip />
+        </span>
+      ),
       width: '150px',
       render: (item) =>
         item.phases && item.phases.length > 0 ? (
@@ -321,7 +326,7 @@ export function ProjectsView(props: ProjectsViewProps) {
           {engagementsLoading ? <SkeletonRows className="p-4" /> : null}
           {!engagementsLoading && enriched.length === 0 ? (
             <EmptyState
-              title="No GCC setup projects yet. Each client appears here once its project is started."
+              title="No GCC setup projects yet"
               className="m-4"
               action={
                 <Button size="sm" onClick={() => router.push(newProjectHref)}>
@@ -397,7 +402,6 @@ export function ProjectsView(props: ProjectsViewProps) {
                   actionsColumn="now"
                   {...tools.gridProps}
                 />
-                <ClientsLegend className="px-4 py-2 md:px-5" />
               </div>
             </>
           ) : null}
@@ -417,7 +421,7 @@ export function ProjectsView(props: ProjectsViewProps) {
                   <Tag>{items.length}</Tag>
                 </header>
                 <div className="grid gap-2 p-3">
-                  {items.length === 0 ? <EmptyState title="No project at this stage. A project moves here when it reaches this stage." className="min-h-[72px] py-4" /> : null}
+                  {items.length === 0 ? <EmptyState title="No project at this stage" className="min-h-[72px] py-4" /> : null}
                   {items.map((item) => (
                     <button
                       key={item.e.id}

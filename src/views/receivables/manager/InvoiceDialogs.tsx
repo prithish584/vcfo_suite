@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { WarnNote } from '@/components/ui/warn-note';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
@@ -193,8 +194,9 @@ export function MarkReceivedDialog({
         )}
         {rate !== null ? (
           off !== null && Math.abs(off) > RATE_CHECK ? (
-            <p role="status" className="rounded-md bg-warning-soft px-3 py-2 text-[12.5px] text-warning">
-              {`⚠ Rate ₹${rateText(rate)} per ${SYMBOL[cur] ?? cur} is ${Math.round(Math.abs(off) * 100)}% ${off < 0 ? 'below' : 'above'} the reference ₹${rateText(ref)}. Check the two amounts.`}
+            <p role="status" className="flex items-center gap-1.5 rounded-md bg-surface-sunken px-3 py-2 text-[12.5px]">
+              {`Rate ₹${rateText(rate)} per ${SYMBOL[cur] ?? cur}`}
+              <WarnNote message={`${Math.round(Math.abs(off) * 100)}% ${off < 0 ? 'below' : 'above'} the reference ₹${rateText(ref)}. Check the two amounts.`} />
             </p>
           ) : (
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-md bg-surface-sunken px-3 py-2 text-[12.5px]">

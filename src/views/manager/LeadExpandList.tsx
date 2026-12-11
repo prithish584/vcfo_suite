@@ -14,6 +14,8 @@ import type { PersonMetrics } from '@/lib/metrics/practice-metrics';
 import type { Engagement } from '@/data/engagements';
 import { adminProjectPath } from '@/lib/projects/project-step-path';
 import { cn } from '@/lib/utils';
+import { shortCompany } from '@/components/super/parts/super-text';
+import { clientIdentityTone } from '@/views/client-record/client-identity';
 import { PersonAvatar } from '@/views/admin/firm-people/parts';
 import { ReassignDialog, canMoveItem } from '@/views/admin/work/ReassignDialog';
 import type { TeamLead, TeamWorkItem } from '@/views/manager/team-work';
@@ -52,7 +54,7 @@ export function LeadExpandList({
   return (
     <DashSection title={title} meta={leads.length} flush>
       {leads.length === 0 ? (
-        <EmptyState title="No project leads yet. Each lead on your team appears here with their open work." className="m-4" />
+        <EmptyState title="No project leads yet" className="m-4" />
       ) : (
         <>
           <div className="hidden h-9 grid-cols-[minmax(0,1fr)_64px_64px_140px_16px] items-center gap-3 border-b-1.5 border-line px-5 text-[11.5px] font-medium uppercase tracking-[.07em] text-ink-muted md:grid">
@@ -104,9 +106,10 @@ export function LeadExpandList({
                         <Link
                           key={c.id}
                           href={adminProjectPath(c, projectBase)}
-                          className="inline-flex h-6 items-center gap-1.5 rounded-md border-1.5 border-line bg-surface-raised px-2 text-[12px] font-medium text-ink-2 hover:bg-surface-sunken"
+                          title={c.companyName}
+                          className={cn('inline-flex h-6 items-center gap-1.5 rounded-md px-2 text-[12px] font-medium hover:opacity-80', clientIdentityTone(c.id))}
                         >
-                          {c.companyName}
+                          {shortCompany(c.companyName)}
                         </Link>
                       ))}
                       <span className="ml-auto flex items-center gap-2 text-[12px] text-ink-muted">
@@ -117,7 +120,7 @@ export function LeadExpandList({
                       </span>
                     </div>
                     {openItems.length === 0 ? (
-                      <EmptyState title="Nothing open for this lead. Their open steps, filings and tasks appear here." className="mx-4 mb-3 min-h-[64px] py-3 md:mx-5" />
+                      <EmptyState title="Nothing open for this lead" className="mx-4 mb-3 min-h-[64px] py-3 md:mx-5" />
                     ) : (
                       openItems.map((t) => (
                         <div key={t.id} className="flex flex-wrap items-center gap-3 border-t border-line-soft px-4 py-2.5 text-[13.5px] md:flex-nowrap md:px-5">

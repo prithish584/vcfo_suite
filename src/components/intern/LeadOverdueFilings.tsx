@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { DashSection } from '@/components/dash/DashSection';
-import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/spectrum-chip';
 import type { ComplianceFiling } from '@/data/compliance';
 import type { Engagement } from '@/data/engagements';
@@ -78,11 +77,6 @@ export function LeadOverdueFilings({ filings, engagements, now }: { filings: Com
                 <Chip tone={late ? 'bad' : 'warn'} fixed className="relative">
                   {late ? 'Overdue' : 'Due soon'}
                 </Chip>
-                {late ? (
-                  <Button size="sm" variant="strong" asChild className="relative">
-                    <Link href="/app/lead/compliances/calendar">Open</Link>
-                  </Button>
-                ) : null}
               </li>
             );
           })}

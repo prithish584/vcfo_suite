@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
+import { WarnNote } from '@/components/ui/warn-note';
 import { Label } from '@/components/ui/label';
 import { FilterSelect } from '@/components/ui/native-select';
 import { useStatutoryCalendarImport } from '@/hooks/use-statutory-calendar';
@@ -284,14 +285,17 @@ function ImportResult({ result }: { result: StatutoryCalendarImportResponse }) {
         {result.fileName}. The file is ready to publish.
       </p>
       {replaces ? (
-        <p className="rounded-md bg-warning-soft px-3 py-2 text-warning">
-          {fy.label} already has a calendar of {plural(replaces.rowCount, 'deadline')}
-          {replaces.source === 'built-in'
-            ? ' built into the app'
-            : replaces.importedAt
-              ? `, imported on ${dateLabel(replaces.importedAt)}${replaces.importedByName ? ` by ${replaces.importedByName}` : ''}`
-              : ''}
-          . Publishing replaces it.
+        <p className="flex items-center gap-1.5">
+          Publishing replaces the current calendar.
+          <WarnNote
+            message={`${fy.label} already has a calendar of ${plural(replaces.rowCount, 'deadline')}${
+              replaces.source === 'built-in'
+                ? ' built into the app'
+                : replaces.importedAt
+                  ? `, imported on ${dateLabel(replaces.importedAt)}${replaces.importedByName ? ` by ${replaces.importedByName}` : ''}`
+                  : ''
+            }.`}
+          />
         </p>
       ) : null}
       <div className="grid gap-3 sm:grid-cols-2">

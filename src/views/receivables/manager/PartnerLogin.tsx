@@ -1,6 +1,8 @@
 'use client';
 
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import { sheetDate } from '@/lib/receivables/dates';
@@ -31,8 +33,8 @@ const DONE: Record<PartnerLoginActionName, string> = {
 export function PartnerLoginCell({ sheetId, partner }: { sheetId: string; partner: PartnerDto }) {
   const login = usePartnerLogin(sheetId);
   const first = partner.name.split(' ')[0] || partner.name;
+  const [confirmOff, setConfirmOff] = useState(false);
   const run = (action: PartnerLoginActionName) => {
-    if (action === 'disable' && !window.confirm(`Turn off ${first}'s login? They cannot sign in until you enable it again. A partner on several sheets loses all of them.`)) return;
     login.mutate(
       { id: partner.id, action },
       {
@@ -74,7 +76,7 @@ export function PartnerLoginCell({ sheetId, partner }: { sheetId: string; partne
         </Button>
       ) : null}
       {partner.loginState === 'invited' || partner.loginState === 'active' ? (
-        <Button size="sm" variant="quiet" disabled={busy} onClick={() => run('disable')}>
+        <Button size="sm" variant="quiet" disabled={busy} onClick={() => setConfirmOff(true)}>
           Disable
         </Button>
       ) : null}
@@ -83,6 +85,14 @@ export function PartnerLoginCell({ sheetId, partner }: { sheetId: string; partne
           Enable
         </Button>
       ) : null}
+      <ConfirmDialog
+        open={confirmOff}
+        onOpenChange={setConfirmOff}
+        title={`Turn off ${first}'s login?`}
+        body="They cannot sign in until you enable it again. A partner on several sheets loses all of them."
+        confirm="Turn off login"
+        onConfirm={() => run('disable')}
+      />
     </span>
   );
 }

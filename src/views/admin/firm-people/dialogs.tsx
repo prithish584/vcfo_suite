@@ -9,10 +9,11 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Briefcase, Check, FolderPlus, KeyRound, Loader2, Mail } from 'lucide-react';
 import { DangerConfirm } from '@/components/ui/danger-confirm';
 import { cn } from '@/lib/utils';
-import { ROLE_LABEL } from './types';
+import { NO_ADMIN, ROLE_LABEL } from './types';
 import type { FirmPeopleState } from './use-firm-people';
 
 /**
@@ -43,7 +44,46 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
     resetTarget,
     setResetTarget,
     confirmResetTwoStep,
+    reportsToTarget,
+    setReportsToTarget,
+    admins,
+    adminIdOfManager,
+    reportingSaving,
+    setManagerAdmin,
   } = ctx;
+
+  // "Reports to" opens from the row menu; picking an admin saves and closes (G-20).
+  const reportsToDialog = (
+    <Dialog open={reportsToTarget !== null} onOpenChange={(open) => !open && setReportsToTarget(null)}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Reports to</DialogTitle>
+        </DialogHeader>
+        {reportsToTarget ? (
+          <Select
+            value={adminIdOfManager(reportsToTarget.id) ?? NO_ADMIN}
+            disabled={reportingSaving === reportsToTarget.id}
+            onValueChange={(v) => {
+              void setManagerAdmin(reportsToTarget, v === NO_ADMIN ? null : v);
+              setReportsToTarget(null);
+            }}
+          >
+            <SelectTrigger aria-label={`${reportsToTarget.name} reports to admin`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_ADMIN}>No admin</SelectItem>
+              {admins.map((a) => (
+                <SelectItem key={a.id} value={a.id}>
+                  {a.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
 
   const assignDialog = (
     <Dialog
@@ -215,7 +255,7 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
     </>
   );
 
-  return { assignDialog, emailDialog, dangerDialogs };
+  return { assignDialog, emailDialog, dangerDialogs, reportsToDialog };
 }
 
 export type FirmPeopleDialogs = ReturnType<typeof createFirmPeopleDialogs>;

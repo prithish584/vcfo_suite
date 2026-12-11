@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { TriangleAlert } from 'lucide-react';
+import { WarnNote } from '@/components/ui/warn-note';
 import { DashSection } from '@/components/dash/DashSection';
 import { EFilingGrid } from '@/components/dash/EFilingGrid';
 import { useApp } from '@/context/AppContext';
@@ -32,13 +32,22 @@ export function PlannedCompliances({ engagement }: { engagement: Engagement }) {
 
   return (
     <div className="grid gap-3">
-      <p className="flex items-center gap-2 text-[13.5px] text-ink-muted">
-        <TriangleAlert className="h-4 w-4 flex-none text-warning" strokeWidth={1.75} aria-hidden />
-        {plan.coiOn
-          ? `Compliances start at incorporation · expected COI ${plainDate(plan.coiOn, now)}`
-          : 'Compliances start at incorporation · set the expected COI date to see due dates'}
-      </p>
-      <DashSection title="Planned" meta={plan.rows.length || undefined} flush>
+      <DashSection
+        title="Planned"
+        meta={
+          <span className="inline-flex items-center gap-1.5">
+            {plan.rows.length || null}
+            <WarnNote
+              message={
+                plan.coiOn
+                  ? `Compliances start at incorporation · expected COI ${plainDate(plan.coiOn, now)}`
+                  : 'Compliances start at incorporation · set the expected COI date to see due dates'
+              }
+            />
+          </span>
+        }
+        flush
+      >
         <EFilingGrid
           caption="Planned compliances"
           rows={plan.rows}

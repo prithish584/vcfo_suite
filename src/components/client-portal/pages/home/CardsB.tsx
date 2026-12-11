@@ -10,7 +10,7 @@ import { ChevronLeft, ChevronRight, Copy, Download, ExternalLink, Eye, Paperclip
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { AreaPill, Chip, OwnerChip, type ChipTone } from '@/components/ui/spectrum-chip';
+import { AreaPill, Chip, OwnerChip } from '@/components/ui/spectrum-chip';
 import { regOf, type Regulator } from '@/lib/ui/regulator';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { StepMark } from '@/components/ui/step-track';
@@ -20,6 +20,7 @@ import type { DrillConfig } from '@/components/client-portal/PortalProvider';
 import type { HomeFiling } from '@/lib/client/client-home';
 import type { PortalStep } from '@/lib/client-portal/step-model';
 import { RevealCountdown, useRevealedIdentifier } from '@/components/client-portal/pages/credentials/IdsRevealDialog';
+import { StatusBox } from '@/components/ui/status-box';
 import { Bar, DateTile, Empty, HeadLink, ListRow, SCard, StackedBar, stepChip, type BarTone } from '../incorporation/spectrum';
 import { exactDate } from '@/lib/relative-due';
 import { copyText, DueWords } from './ui';
@@ -552,7 +553,6 @@ export function AreaCard({ h, className }: { h: HomeData; className?: string }) 
 
 /* ---------------------------------------------------------- registrations */
 
-const REG_TONE: Record<RegRow['status'], ChipTone> = { Registered: 'ok', 'In progress': 'prog', Upcoming: 'idle' };
 const CAT_REG: Partial<Record<RegRow['cat'], Regulator>> = { Labour: 'labour', FEMA: 'fema' };
 const PAGE = 8;
 
@@ -615,9 +615,11 @@ export function RegCard({ h, onProof, className }: { h: HomeData; onProof: (r: R
                   <td className="font-mono">{r.number ?? <span className="text-ink-faint">-</span>}</td>
                   <td className="whitespace-nowrap">{r.dateLabel}</td>
                   <td>
-                    <Chip tone={REG_TONE[r.status]} fixed>
-                      {r.status}
-                    </Chip>
+                    {r.status === 'In progress' ? (
+                      <span className="text-[12.5px] text-ink-muted">In progress</span>
+                    ) : (
+                      <StatusBox state={r.status === 'Registered' ? 'done' : 'todo'} label={r.status} />
+                    )}
                   </td>
                   <td>
                     <span className="flex items-center justify-end gap-1">

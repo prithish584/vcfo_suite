@@ -17,8 +17,14 @@ COPY . .
 # SITE_URL env (src/lib/site-url.ts); the browser always uses its own origin.
 ARG NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ARG NEXT_PUBLIC_MAX_UPLOAD_MB=50
+# The build stamp in the account menu: `--build-arg BUILD_SHA=$(git rev-parse --short=7 HEAD)
+# --build-arg BUILD_TIME=$(date -u +%FT%TZ)`. The image has no .git, so unset means no sha.
+ARG BUILD_SHA=
+ARG BUILD_TIME=
 ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
     NEXT_PUBLIC_MAX_UPLOAD_MB=$NEXT_PUBLIC_MAX_UPLOAD_MB \
+    BUILD_SHA=$BUILD_SHA \
+    BUILD_TIME=$BUILD_TIME \
     NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 

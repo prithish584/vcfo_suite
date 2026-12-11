@@ -22,7 +22,6 @@ import {
   Settings,
   Users,
 } from "lucide-react";
-import { AnnouncementsBell } from "@/components/shell/AnnouncementsBell";
 import { NotificationsBell } from "@/components/shell/NotificationsBell";
 import { ThemeToggle } from "@/components/common/ThemeToggle";
 import { useShellNav } from "@/components/shell/shell-nav-context";
@@ -104,10 +103,6 @@ export function TopBar() {
   const crumb = shellBreadcrumb(pathname);
   const segments = resolveShellCrumbSegments(crumb, engagements);
   const homeHref = user ? roleHomePath(user.role) : "/";
-  /* Owner, 30 Oct 2026: every practice role keeps the Notifications bell and its popup (the
-     prototype's F-329 dropped it for the super admin). The developer keeps one bell. */
-  const notificationsBell = user?.role !== "developer";
-
   return (
     <header className="relative flex h-[var(--shell-rail-height)] items-center gap-2 border-b-1.5 border-line bg-surface-raised px-4 sm:gap-3 sm:px-7">
       {/* F-317: phones get a menu button (20 px Menu icon) and the VCFO mark beside it. */}
@@ -155,8 +150,7 @@ export function TopBar() {
         >
           <Search className="h-4 w-4" strokeWidth={1.75} />
         </button>
-        <AnnouncementsBell />
-        {notificationsBell ? <NotificationsBell /> : null}
+        <NotificationsBell />
         <ThemeToggle />
         {/* F-335: Profile opens from the sidebar's profile row (and the rail's avatar), so the
             top bar repeats no profile link. */}

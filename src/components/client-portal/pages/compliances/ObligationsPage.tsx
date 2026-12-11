@@ -14,6 +14,7 @@
  * the rail follows the switch. There is no New task button and no reviewer on this page.
  */
 import { useMemo, useRef, useState } from 'react';
+import { useRememberedState } from '@/hooks/use-remembered-state';
 import { ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Chip as SChip } from '@/components/ui/spectrum-chip';
@@ -64,7 +65,7 @@ import { CategoryTabs } from './task-marks';
 import { TaskList } from './TaskList';
 import { taskHref, useClientTasks } from './task-api';
 import { STATUS_WORDS, showStat, showTasks, taskWord, type Category, type ClientTask } from './tasks';
-import { COMPLIANCES_NOT_STARTED, dueSoonEmpty, obligationsProgressBefore, waitingEmpty } from './empty-copy';
+import { dueSoonEmpty, obligationsProgressBefore, waitingEmpty } from './empty-copy';
 import '../../css/compliances-board.css';
 
 export const OBLIGATIONS_BASE = portalHref('obligations');
@@ -96,16 +97,22 @@ export function CompliancesObligations() {
   );
 }
 
+const isViewKey = (v: unknown): v is 'freq' | 'area' => v === 'freq' || v === 'area';
+const isStatusOrNull = (v: unknown): v is CompStatus | null => v === null || v === 'ok' || v === 'due' || v === 'over' || v === 'up';
+const isFlagMap = (v: unknown): v is Record<string, boolean> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every((x) => typeof x === 'boolean');
+
 function ObligationsBody({ today }: { today: string }) {
   const { after, shell, go } = usePortal();
   const root = useRef<HTMLDivElement>(null);
   usePageTips(root);
   const q = useAllFilings(after);
   const obligations = useMemo(() => groupCompanyObligations(after ? q.data?.rows ?? [] : [], today), [after, q.data, today]);
-  const [view, setView] = useState<'freq' | 'area'>('freq');
+  // P27: the view, the status filter and the open groups are remembered per person in this browser.
+  const [view, setView] = useRememberedState<'freq' | 'area'>('portal-obligations:view', 'freq', isViewKey);
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<CompStatus | null>(null);
-  const [closed, setClosed] = useState<Record<string, boolean>>({});
+  const [status, setStatus] = useRememberedState<CompStatus | null>('portal-obligations:status', null, isStatusOrNull);
+  const [closed, setClosed] = useRememberedState<Record<string, boolean>>('portal-obligations:closed', {}, isFlagMap);
   const companyShort = shell?.companyShort || 'Your company';
   // C-395: before the certificate, the obligations to come (static library, legal form, questionnaire).
   const starts = useComplianceStarts(undefined, !after);
@@ -168,7 +175,7 @@ function ObligationsBody({ today }: { today: string }) {
     ) : starts.isError ? (
       <Empty action={<Button size="sm" variant="secondary" onClick={() => void starts.refetch()}>Try again</Button>}>Could not load the obligations</Empty>
     ) : !beforeGroups.length ? (
-      <Empty>{needle ? 'No obligations match your search' : `${COMPLIANCES_NOT_STARTED} Your obligations will appear here once compliances begin after incorporation.`}</Empty>
+      <Empty>{needle ? 'No obligations match your search' : 'No obligations yet'}</Empty>
     ) : (
       <div>
         {beforeGroups.map((g) => {
@@ -421,7 +428,6 @@ function TaskDueRow({ t, today }: { t: ClientTask; today: string }) {
           <DueWords today={today} due={t.endDate} /> · Task
         </span>
       </span>
-      {late ? <span className={buttonVariants({ variant: 'strong', size: 'sm', className: 'h-7 px-2 text-[12px]' })}>Open</span> : null}
       <SChip tone={rel.tone} fixed>
         {rel.label}
       </SChip>

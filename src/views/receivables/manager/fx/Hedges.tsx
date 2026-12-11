@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -110,6 +111,7 @@ function ForwardDialog({ sheetId, forward, today, currencies, onClose }: { sheet
 function ForwardRow({ f, today, onEdit, sheetId }: { f: FxForwardDto; today: string; onEdit: () => void; sheetId: string }) {
   const act = useFxDeskActions(sheetId);
   const busy = act.updateForward.isPending || act.cancelForward.isPending;
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const matured = f.status === 'open' && f.maturityOn < today;
   const used = f.amountFc > 0 ? Math.min(100, Math.round((f.utilisedFc / f.amountFc) * 100)) : 0;
   return (
@@ -161,14 +163,20 @@ function ForwardRow({ f, today, onEdit, sheetId }: { f: FxForwardDto; today: str
               variant="quiet"
               className="text-danger"
               disabled={busy}
-              onClick={() => {
-                if (window.confirm(`Cancel the ${f.currency} contract with ${f.bank}? It stays in the list but no longer counts as cover.`))
-                  act.cancelForward.mutate(f.id, { onSuccess: () => toastSuccess('Contract cancelled'), onError: (e) => toastError('Not saved', errorText(e)) });
-              }}
+              onClick={() => setConfirmCancel(true)}
             >
               Cancel
             </Button>
           ) : null}
+          <ConfirmDialog
+            open={confirmCancel}
+            onOpenChange={setConfirmCancel}
+            title={`Cancel the ${f.currency} contract with ${f.bank}?`}
+            body="It stays in the list but no longer counts as cover."
+            confirm="Cancel contract"
+            cancel="Keep contract"
+            onConfirm={() => act.cancelForward.mutate(f.id, { onSuccess: () => toastSuccess('Contract cancelled'), onError: (e) => toastError('Not saved', errorText(e)) })}
+          />
         </div>
       </td>
     </tr>

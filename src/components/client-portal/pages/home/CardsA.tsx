@@ -295,7 +295,7 @@ export function NeedsCard({ h, onUpload, className }: { h: HomeData; onUpload: (
   return (
     <SCard title={`Needs from ${h.company}`} meta={rows.length} flush className={className}>
       {rows.length === 0 ? (
-        <Empty>Nothing is waiting on you right now.</Empty>
+        <Empty>Nothing waiting on you</Empty>
       ) : (
         rows.map((n) => {
           const sub = `${n.sub}${n.askedBy ? ` · asked by ${n.askedBy}` : ''}`;
@@ -380,7 +380,7 @@ export function HoldsCard({ h, className }: { h: HomeData; className?: string })
 
 /** R-20: full-width rows, 44px date tile, chip on the right, the urgent row soft red with a navy action. */
 function AttentionRows({ h, hero, rows, onRow }: { h: HomeData; hero?: AlertRow; rows: AlertRow[]; onRow?: (a: AlertRow) => void }) {
-  if (!hero && rows.length === 0) return <Empty>No dates coming up in this window.</Empty>;
+  if (!hero && rows.length === 0) return <Empty>No dates in this window</Empty>;
   const chipOf = (a: AlertRow): { label: string; tone: ChipTone } => {
     const n = days(h.today, a.date);
     if (n < 0 || a.tone === 'over') return { label: 'Overdue', tone: 'bad' };
@@ -531,7 +531,7 @@ export function SbcCard({ h, className }: { h: HomeData; className?: string }) {
   return (
     <SCard title="What SBC is doing" flush className={className}>
       {rows.length === 0 ? (
-        <Empty>Work SBC is doing for you will show here.</Empty>
+        <Empty>No work in progress</Empty>
       ) : (
         <ul>
           {rows.map((r, i) => (

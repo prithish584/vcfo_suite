@@ -30,6 +30,13 @@ import {
 import { toast } from "@/lib/toast-errors";
 import { cn } from "@/lib/utils";
 import { SpectrumTabs } from "@/components/ui/spectrum-tabs";
+import { AnnouncementsPanel } from "@/components/shell/AnnouncementsPanel";
+import { useAnnouncementFeed } from "@/components/shell/use-announcement-feed";
+import { panelTabItems, type BellPanel } from "@/components/shell/bell-panel-tabs";
+import { OfficialPanel } from "@/components/shell/OfficialPanel";
+import { ANNOUNCEMENT_GENIE_LAND_EVENT } from "@/lib/notifications/announcements";
+import { useWatchEnabled } from "@/hooks/use-watch";
+import { isWatchStaff } from "@/lib/watch/recipients";
 
 const FILTERS: Array<{ id: NotificationDirection; label: string }> = [
   { id: "received", label: "Received" },
@@ -99,6 +106,12 @@ export function NotificationsBell() {
   } = useApp();
 
   const [open, setOpen] = useState(false);
+  // One bell, one panel with tabs: Notifications, Announcements, Official (taste sweep P02).
+  // The developer console has no notifications, so its panel opens on Announcements.
+  const isDeveloper = user?.role === "developer";
+  const [panel, setPanel] = useState<BellPanel>(isDeveloper ? "announcements" : "notifications");
+  const feed = useAnnouncementFeed();
+  const officialOn = useWatchEnabled(isWatchStaff(user?.role));
   const [filter, setFilter] = useState<NotificationDirection>("received");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [exitingIds, setExitingIds] = useState<Set<string>>(() => new Set());
@@ -114,7 +127,11 @@ export function NotificationsBell() {
       window.setTimeout(() => setCatching(false), 480);
     };
     window.addEventListener(NOTIFICATION_GENIE_LAND_EVENT, land);
-    return () => window.removeEventListener(NOTIFICATION_GENIE_LAND_EVENT, land);
+    window.addEventListener(ANNOUNCEMENT_GENIE_LAND_EVENT, land);
+    return () => {
+      window.removeEventListener(NOTIFICATION_GENIE_LAND_EVENT, land);
+      window.removeEventListener(ANNOUNCEMENT_GENIE_LAND_EVENT, land);
+    };
   }, []);
 
   const historyHref = user ? roleNotificationsPath(user.role) : "/";
@@ -147,6 +164,7 @@ export function NotificationsBell() {
   }, [tabItems, exitingRows, filter]);
 
   const tabCount = filter === "sent" ? counts.sent : counts.received;
+  const totalUnread = (isDeveloper ? 0 : unreadNotificationCount) + feed.unread;
   const hasUnread = unreadNotificationCount > 0;
 
   const now = useMemo(() => new Date(), [notifications, filter, open]);
@@ -257,10 +275,13 @@ export function NotificationsBell() {
     }
   };
 
-  // F-329: the developer console has no notifications page and gets no bell notifications, so
-  // the developer has only the Announcements bell (prototype). Super admin keeps both: it has a
-  // real notification history page.
-  if (user?.role === "developer") return null;
+  const panelTabs = panelTabItems({
+    isDeveloper,
+    officialOn,
+    notificationsUnread: unreadNotificationCount,
+    announcementsUnread: feed.unread,
+  });
+  const closePanel = () => setOpen(false);
 
   return (
     <Popover
@@ -273,14 +294,15 @@ export function NotificationsBell() {
     >
       <PopoverTrigger
         data-notifications-bell=""
+        data-announcements-bell=""
         className={cn(
           "relative flex h-9 w-9 min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/40 sm:min-h-9 sm:min-w-9",
           catching && "text-ink",
         )}
         aria-label={
-          hasUnread
-            ? `View notifications, ${unreadNotificationCount} unread`
-            : "View notifications"
+          totalUnread > 0
+            ? `View notifications and announcements, ${totalUnread} unread`
+            : "View notifications and announcements"
         }
       >
         {catching ? (
@@ -288,18 +310,19 @@ export function NotificationsBell() {
         ) : null}
         <m.span
           data-notifications-bell-target=""
+          data-announcements-bell-target=""
           className="relative inline-flex"
           animate={catching && !osReduce ? { scale: [1, 1.38, 0.94, 1.08, 1] } : { scale: 1 }}
           transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
         >
           <Bell className="h-4 w-4 shrink-0" strokeWidth={1.6} aria-hidden />
         </m.span>
-        {hasUnread && (
+        {totalUnread > 0 && (
           <span
             className="absolute right-[5px] top-[5px] flex h-4 min-w-4 items-center justify-center rounded-sm bg-danger-mid px-1 text-[10.5px] font-medium leading-none text-white ring-2 ring-surface-raised"
             aria-hidden
           >
-            {unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}
+            {totalUnread > 9 ? "9+" : totalUnread}
           </span>
         )}
       </PopoverTrigger>
@@ -310,11 +333,23 @@ export function NotificationsBell() {
         onPointerDownOutside={guardOutside}
         onInteractOutside={guardOutside}
       >
-        {/* Prototype StaffNotificationsBell: the title with Received and Sent at the right. */}
-        <div className="flex h-[52px] flex-none items-center gap-2 border-b border-line-soft px-4">
-          <p className="text-[15px] font-medium leading-tight text-ink">Notifications</p>
+        {/* One panel, three tabs (taste sweep P02). */}
+        <SpectrumTabs
+          variant="underline"
+          label="Bell panel"
+          className="flex-none px-2"
+          items={panelTabs}
+          value={panel}
+          onChange={(next) => setPanel(next as BellPanel)}
+        />
+        {panel === "announcements" ? (
+          <AnnouncementsPanel feed={feed} onClose={closePanel} />
+        ) : panel === "official" ? (
+          <OfficialPanel onClose={closePanel} />
+        ) : (
+          <>
+        <div className="flex flex-none items-center gap-2 border-b border-line-soft px-4 py-2">
           <SpectrumTabs
-            className="ml-auto"
             label="Filter notifications"
             items={FILTERS.map((tab) => {
               const unread = tab.id === "sent" ? counts.sentUnread : counts.receivedUnread;
@@ -400,6 +435,8 @@ export function NotificationsBell() {
             Notification history ›
           </Link>
         </div>
+          </>
+        )}
       </PopoverContent>
     </Popover>
   );

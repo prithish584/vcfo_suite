@@ -125,7 +125,6 @@ export default function DocPackView() {
         {engagementsSettled ? (
           <EmptyStateIllustrated
             title="Project not found"
-            description="This project is not in your list, or the link is out of date."
             art="empty"
           />
         ) : (
@@ -167,7 +166,7 @@ export default function DocPackView() {
           the one main button on the right. No back link (R-09). */}
       <header className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="min-w-0 flex-[1_1_260px]">
-          <h1 className="text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">Incorporation Documents</h1>
+          <h1 className="sr-only">Incorporation Documents</h1>
           <p className="flex flex-wrap items-center gap-1.5 pt-1 text-[13.5px] text-ink-muted">
             {summary
               ? (['ready', 'needs-inputs', 'waiting-release'] as const).map((status) => (

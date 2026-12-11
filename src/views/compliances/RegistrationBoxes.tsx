@@ -20,7 +20,7 @@ import type { CardAgentInfo } from '@/lib/card-agents/card-agents';
 import { cn } from '@/lib/utils';
 import { apiFetch } from '@/lib/projects/engagements-db';
 import { AppApiError, toastError, toastSuccess } from '@/lib/toast-errors';
-import { WordChip } from '@/views/compliances/spectrum-parts';
+import { StatusCell, WordChip } from '@/views/compliances/spectrum-parts';
 import { HoverClients } from '@/views/compliances/HoverClients';
 import type { RegCategory, RegistrationRow } from '@/views/compliances/registration-rows';
 
@@ -269,7 +269,7 @@ function OwnProcessList({ box, hrefOf }: { box: RegBox; hrefOf: (row: Registrati
             className="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">{row.engagement.companyName}</span>
-            <WordChip word={row.word === 'Not needed' ? 'Not started' : row.word} />
+            <StatusCell word={row.word === 'Not needed' ? 'Not started' : row.word} />
             <ChevronRight className="h-4 w-4 flex-none text-ink-faint" aria-hidden />
           </Link>
         </li>

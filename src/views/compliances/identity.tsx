@@ -161,6 +161,33 @@ export function PortalLink({ area, className }: { area: string; className?: stri
   );
 }
 
+/** The identifiers a record shows, each with the government portal where it can be checked. */
+export type IdKind = 'gstin' | 'cin' | 'din' | 'pan';
+const ID_PORTAL: Record<IdKind, { name: string; url: string }> = {
+  gstin: { name: 'GST portal', url: 'https://services.gst.gov.in/services/searchtp' },
+  cin: { name: 'MCA portal', url: 'https://www.mca.gov.in/' },
+  din: { name: 'MCA portal', url: 'https://www.mca.gov.in/' },
+  pan: { name: 'Income-tax portal', url: 'https://www.incometax.gov.in/' },
+};
+
+/** Small ↗ link beside a GSTIN, CIN, DIN or PAN: opens the official portal in a new tab. */
+export function IdPortalLink({ kind, className }: { kind: IdKind; className?: string }) {
+  const p = ID_PORTAL[kind];
+  return (
+    <a
+      href={p.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => e.stopPropagation()}
+      className={cn('inline-grid h-5 w-5 flex-none place-items-center rounded-sm align-middle text-ink-faint hover:bg-surface-sunken hover:text-brand-text', className)}
+      aria-label={`Official portal · ${p.name}`}
+      title={`Official portal · ${p.name}`}
+    >
+      <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden />
+    </a>
+  );
+}
+
 /** 24 px initials circle of a person (R-44: people avatars are circles), with the name after it. */
 export function PersonCell({ name }: { name: string | null | undefined }) {
   if (!name) return <span className="text-ink-faint">—</span>;

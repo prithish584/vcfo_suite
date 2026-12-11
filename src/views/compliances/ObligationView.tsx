@@ -22,7 +22,7 @@ import {
   type ComplianceScope,
 } from '@/views/compliances/compliance-scope';
 import { areaLabel, daysUntil, filingWord, isIdentifier, plainDate } from '@/lib/compliance/spectrum-status';
-import { Fact, FlowCard, HeadRing, RailCard, WordChip } from '@/views/compliances/spectrum-parts';
+import { Fact, FlowCard, HeadRing, RailCard, StatusCell } from '@/views/compliances/spectrum-parts';
 import { areaOf, focusNodes, portalFor } from '@/lib/client-portal/compliances';
 import { AssistCard } from '@/components/compliances/AssistParts';
 import { StaffFromClientCard, StaffSbcFieldsCard } from '@/views/compliances/input-cards';
@@ -158,7 +158,7 @@ export function ObligationView({
       width: '14%',
       render: (row) => register.details.get(row.id)?.ownerName ?? <span className="text-ink-faint">—</span>,
     },
-    { key: 'status', header: 'Status', width: '128px', render: (row) => <WordChip filing word={filingWord(row, now)} /> },
+    { key: 'status', header: 'Status', width: '128px', render: (row) => <StatusCell filing word={filingWord(row, now)} dueIso={row.dueDate} now={now} /> },
     { key: 'lateFee', header: 'Late fee', width: '128px', render: (row) => <LateFeeAmount filing={row} now={now} /> },
     { key: 'window', header: 'Window', width: '176px', render: (row) => <FilingWindowCell row={row} mayWrite={mayWrite} /> },
     {
@@ -198,7 +198,7 @@ export function ObligationView({
     },
     { key: 'ref', header: 'Reference', render: refCell },
     { key: 'lateFee', header: 'Late fee', width: '128px', render: (row) => <LateFeeAmount filing={row} now={now} /> },
-    { key: 'status', header: 'Status', width: '128px', render: (row) => <WordChip filing word={filingWord(row, now)} /> },
+    { key: 'status', header: 'Status', width: '128px', render: (row) => <StatusCell filing word={filingWord(row, now)} dueIso={row.dueDate} now={now} /> },
   ];
   const history = [...scoped].sort((a, b) => b.dueDate.localeCompare(a.dueDate) || a.companyName.localeCompare(b.companyName));
   const dueDays = daysUntil(group.dueDate, now);
@@ -226,13 +226,11 @@ export function ObligationView({
             <div className="flex min-w-0 flex-[1_1_320px] items-center gap-3.5">
               <HeadRing done={ringDone} total={ringTotal} lateDays={ringLate} label={ringLabel} />
               <div className="min-w-0">
-                <h1 className="flex min-w-0 items-center gap-1.5 text-[28px] font-medium leading-9 tracking-[-0.01em] text-ink">
-                  <span className="truncate">
-                    {group.name}
-                    {oneClient ? ` · ${oneClient.companyName}` : ''}
-                  </span>
-                  <WhatsThisButton compact kind="compliance" refId={group.obligationId} label={group.name} />
+                <h1 className="sr-only">
+                  {group.name}
+                  {oneClient ? ` · ${oneClient.companyName}` : ''}
                 </h1>
+                <WhatsThisButton compact kind="compliance" refId={group.obligationId} label={group.name} />
                 <p className="flex flex-wrap items-center gap-2 text-[13.5px] text-ink-muted">
                   <AreaPill area={areaLabel(group.area)} />
                   <span>

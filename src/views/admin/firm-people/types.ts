@@ -4,6 +4,9 @@
 /** The shared temporary password; the person must change it at first sign-in (audit I-058). */
 export const TEMP_PASSWORD = 'SBC@2026';
 
+/** Select value for "reports to no admin" (Radix Select items cannot be empty). */
+export const NO_ADMIN = '__none';
+
 export type PersonRole = 'super_admin' | 'admin' | 'manager' | 'intern' | 'client' | 'developer';
 
 export type StaffRow = {

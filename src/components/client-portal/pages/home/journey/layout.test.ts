@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { JNode } from './journey-model';
-import { layoutTree } from './layout';
+import { layoutTree, parseSavedView } from './layout';
 
 const leaf = (id: string): JNode => ({ id, label: id, kind: 'step', status: 'up', done: 0, total: 1, children: [] });
 const group = (id: string, children: JNode[]): JNode => ({ id, label: id, kind: 'group', status: 'up', done: 0, total: children.length, children });
@@ -36,5 +36,19 @@ describe('layoutTree', () => {
     expect(at.a1!.x).toBe(240);
     expect(out.nodes[0]!.id).toBe('root');
     expect(at.root!.y).toBe(100);
+  });
+});
+
+describe('parseSavedView', () => {
+  it('returns the saved pan and zoom', () => {
+    expect(parseSavedView('{"x":10,"y":-4,"k":0.8}')).toEqual({ x: 10, y: -4, k: 0.8 });
+  });
+
+  it('returns null for missing, corrupt or out-of-range data', () => {
+    expect(parseSavedView(null)).toBeNull();
+    expect(parseSavedView('nope')).toBeNull();
+    expect(parseSavedView('{"x":1,"y":2}')).toBeNull();
+    expect(parseSavedView('{"x":1,"y":2,"k":99}')).toBeNull();
+    expect(parseSavedView('{"x":"a","y":2,"k":1}')).toBeNull();
   });
 });

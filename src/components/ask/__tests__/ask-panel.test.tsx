@@ -166,10 +166,11 @@ describe('robot launcher and sidebar link (owner decision 2 Nov 2026)', () => {
     expect(await screen.findByRole('complementary', { name: 'Ask VCFO' })).toBeInTheDocument();
   });
 
-  it('makes the sidebar Ask VCFO a link to the full page', () => {
+  it('draws no sidebar Ask VCFO entry: the keys variant renders nothing, the corner pill stays', () => {
     role = 'intern';
-    render(wrap(<AskShellMount userRole="intern"><AskLauncher variant="sidebar" withShortcut={false} /></AskShellMount>));
-    expect(screen.getByRole('link', { name: /Ask VCFO/ })).toHaveAttribute('href', '/app/lead/ask');
+    const { container } = render(wrap(<AskShellMount userRole="intern"><AskLauncher variant="keys" withShortcut={false} /></AskShellMount>));
+    expect(screen.queryByRole('link', { name: /Ask VCFO/ })).toBeNull();
+    expect(container.querySelector('#ask-avatar')).not.toBeNull();
   });
 });
 

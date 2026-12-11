@@ -284,7 +284,7 @@ describe('RegistrationsView', () => {
     openBands(grid);
     const gst = within(grid).getAllByRole('link').find((a) => a.textContent?.includes('GST Registration'));
     expect(gst?.getAttribute('href')).toBe(`/app/manager/registrations/${encodeURIComponent('acme~reg-4')}`);
-    expect(within(grid).getAllByText('Done').length).toBeGreaterThan(0);
+    expect(within(grid).getAllByRole('img', { name: 'Done' }).length).toBeGreaterThan(0);
     expect(within(grid).getAllByText('Waiting').length).toBeGreaterThan(0);
   });
 
@@ -529,8 +529,8 @@ describe('FilingsView and ComplianceCalendarView', () => {
     render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
     const grid = screen.getByRole('region', { name: 'Filings' });
     expect(within(grid).getAllByText('GSTR-3B').length).toBe(2);
-    expect(within(grid).getByText('Done')).toBeInTheDocument();
-    expect(within(grid).getByText('Not started')).toBeInTheDocument();
+    expect(within(grid).getByRole('img', { name: 'Filed' })).toBeInTheDocument();
+    expect(within(grid).getByRole('img', { name: 'Upcoming' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Export/ })).toBeEnabled();
   });
 
@@ -576,10 +576,21 @@ describe('FilingsView and ComplianceCalendarView', () => {
     expect(within(grid).queryByRole('link', { name: /^Open: / })).toBeNull();
     act(() => within(grid).getByText('Acme Pvt Ltd').closest('tr')!.click());
     expect(push).toHaveBeenLastCalledWith('/app/manager/compliances/obligations/gst-3b/a');
-    expect(screen.getByRole('group', { name: 'Filter by state' })).toHaveTextContent('Due this month');
+    // The period is far ahead, so every number is 0 and the KPI strip is not drawn (P19).
+    expect(screen.queryByRole('group', { name: 'Filter by state' })).toBeNull();
     const regulators = screen.getByRole('heading', { name: 'By area' }).closest('section')!;
     expect(within(regulators).getByRole('button', { name: /^GST: 1 of 2 filed/ })).toBeInTheDocument();
     expect(within(regulators).getByRole('button', { name: /^Labour: 0 of 0 filed/ })).toBeInTheDocument();
+  });
+
+  it('shows one row per filing, with no band and no filed bar, when one client is in view (P21)', () => {
+    search = new URLSearchParams('period=2099-10&fy=2099&cat=statutory&company=acme');
+    render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
+    const grid = screen.getByRole('region', { name: 'Filings' });
+    expect(within(grid).queryByText(/\d of \d filed/)).toBeNull();
+    expect(within(grid).queryByRole('button', { expanded: false })).toBeNull();
+    expect(within(grid).getAllByText('GSTR-3B').length).toBeGreaterThan(0);
+    expect(within(grid).queryByText('Birch LLP')).toBeNull();
   });
 
   it('adds done tasks with their deliverable under the All filter (F-1 to F-3)', () => {
@@ -620,5 +631,27 @@ describe('FilingsView and ComplianceCalendarView', () => {
     const coming = screen.getByRole('region', { name: 'Coming up', hidden: true });
     expect(within(coming).getByText('TDS payment')).toBeInTheDocument();
     expect(within(coming).getByText('MIS report · Oct 2099')).toBeInTheDocument();
+  });
+});
+
+describe('FilingsView remembers the period and filters (P27)', () => {
+  it('restores the saved cadence and regulator when the page opens with no params, and lets URL params win', () => {
+    window.localStorage.setItem(
+      'vcfo:remember:filings:params',
+      JSON.stringify({ cadence: 'quarterly', area: 'gst', status: '', lead: '' }),
+    );
+    replace.mockClear();
+    search = new URLSearchParams('');
+    render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
+    expect(replace).toHaveBeenCalledWith(expect.stringContaining('cadence=quarterly'), expect.anything());
+    expect(replace).toHaveBeenCalledWith(expect.stringContaining('area=gst'), expect.anything());
+  });
+
+  it('does not restore when the URL has its own params', () => {
+    window.localStorage.setItem('vcfo:remember:filings:params', JSON.stringify({ cadence: 'annual', area: '', status: '', lead: '' }));
+    replace.mockClear();
+    search = new URLSearchParams('period=2099-10&fy=2099');
+    render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
+    expect(replace).not.toHaveBeenCalled();
   });
 });
