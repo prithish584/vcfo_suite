@@ -55,7 +55,25 @@ npm run db:migrate
 
 ## Every later deploy
 
-Push a new `:latest` — `auto_deployments_enabled` redeploys App Runner:
+Automatic. When CI passes on `main` (a merged pull request), `.github/workflows/deploy.yml` runs.
+It logs in to AWS with OIDC (the role in `github-deploy.tf`, no stored keys),
+builds the image, pushes `:latest` and `:<commit sha>`, and waits until App Runner
+finishes the redeploy. The run turns red if App Runner fails; the old version
+keeps running then. Daily work happens on the `development` branch; a pull
+request from `development` into `main` is the deploy.
+
+The workflow does not run database migrations (RDS is private). If a merge holds
+a migration, run it through the SSM tunnel first (below), then merge.
+
+Rollback: point `:latest` at an older commit's image. App Runner redeploys it.
+
+```bash
+SHA=<older commit sha>
+MANIFEST=$(aws ecr batch-get-image --repository-name vcfo-suite --image-ids imageTag=$SHA --query 'images[0].imageManifest' --output text)
+aws ecr put-image --repository-name vcfo-suite --image-tag latest --image-manifest "$MANIFEST"
+```
+
+Manual deploy (the workflow is down) — push a new `:latest` by hand:
 
 ```bash
 docker build --build-arg BUILD_SHA=$(git rev-parse --short=7 HEAD) --build-arg BUILD_TIME=$(date -u +%FT%TZ) -t vcfo-suite:local . && docker tag vcfo-suite:local 600627321277.dkr.ecr.ap-south-1.amazonaws.com/vcfo-suite:latest && docker push 600627321277.dkr.ecr.ap-south-1.amazonaws.com/vcfo-suite:latest

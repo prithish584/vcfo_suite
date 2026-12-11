@@ -1,0 +1,125 @@
+# Auto-deploy: when CI passes on a push to main (a merged PR), this builds the image,
+# pushes it to ECR as :latest and :<commit sha>, then waits for App Runner to finish
+# the redeploy it starts by itself (auto_deployments_enabled in infra/app.tf).
+# A main commit whose CI fails or is cancelled is never deployed.
+#
+# AWS login is OIDC (infra/github-deploy.tf): no AWS keys are stored in GitHub.
+# Database migrations are NOT run here (RDS is private). Run them first by hand:
+# infra/README.md "Every later deploy".
+#
+# Rollback: re-tag an older :<sha> image as :latest (infra/README.md "Rollback").
+name: Deploy
+
+on:
+  # Runs after the CI workflow (ci.yml) finishes on main, so a red main never ships.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # lets the job ask GitHub for the OIDC token AWS trusts
+
+# One deploy at a time, in merge order. A newer merge waits; it never cancels a
+# deploy that is already pushing.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-south-1
+  AWS_ROLE_ARN: arn:aws:iam::600627321277:role/vcfo-suite-github-deploy
+  ECR_REPOSITORY: vcfo-suite
+  APPRUNNER_SERVICE_ARN: arn:aws:apprunner:ap-south-1:600627321277:service/vcfo-suite/b8f750deece74acc91276672372ab573
+  SITE_URL: https://vcfosuite.com
+  # The commit CI checked (workflow_run), or the main tip for a manual run.
+  DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  deploy:
+    # Only a CI run that passed on a push to main; a manual run always goes.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+
+      # The account menu shows "v<sha> · built <time>" from these (src/lib/build-info.ts).
+      - name: Build stamp
+        run: echo "BUILD_TIME=$(date -u +%FT%TZ)" >> "$GITHUB_ENV"
+
+      - name: AWS login (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: ECR login
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Remember App Runner's newest operation, so the wait below follows the new
+      # redeploy and not an older one that already finished.
+      - name: Note current App Runner operation
+        run: |
+          PREV=$(aws apprunner list-operations --service-arn "$APPRUNNER_SERVICE_ARN" \
+            --max-results 1 --query 'OperationSummaryList[0].Id' --output text)
+          echo "PREV_OP=$PREV" >> "$GITHUB_ENV"
+          OLD=$(aws ecr describe-images --repository-name "$ECR_REPOSITORY" \
+            --image-ids imageTag=latest --query 'imageDetails[0].imageDigest' --output text 2>/dev/null || echo none)
+          echo "OLD_DIGEST=$OLD" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v3
+
+      # The GitHub layer cache skips npm ci when package-lock.json is unchanged.
+      - name: Build and push image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          provenance: false
+          build-args: |
+            NEXT_PUBLIC_SITE_URL=${{ env.SITE_URL }}
+            BUILD_SHA=${{ env.DEPLOY_SHA }}
+            BUILD_TIME=${{ env.BUILD_TIME }}
+          tags: |
+            ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest
+            ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ env.DEPLOY_SHA }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # App Runner starts the redeploy on its own when :latest changes. Wait for it
+      # so this run turns red if the new version fails its health check.
+      - name: Wait for App Runner
+        env:
+          NEW_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          # A docs-only merge can rebuild the same image. Then App Runner has nothing to do.
+          if [ "$NEW_DIGEST" = "$OLD_DIGEST" ]; then
+            echo "Image unchanged ($NEW_DIGEST). Production already runs this code."
+            exit 0
+          fi
+          for i in $(seq 1 60); do
+            read -r ID TYPE STATUS < <(aws apprunner list-operations --service-arn "$APPRUNNER_SERVICE_ARN" \
+              --max-results 1 --query 'OperationSummaryList[0].[Id,Type,Status]' --output text)
+            if [ "$ID" = "$PREV_OP" ]; then
+              echo "Waiting for App Runner to start the redeploy..."
+            else
+              echo "App Runner: $TYPE $STATUS"
+              case "$STATUS" in
+                SUCCEEDED) echo "Deployed ${DEPLOY_SHA} to production"; exit 0 ;;
+                FAILED|ROLLBACK_*) echo "::error::App Runner deploy failed ($STATUS). The old version keeps running."; exit 1 ;;
+              esac
+            fi
+            sleep 15
+          done
+          echo "::error::App Runner did not finish within 15 minutes"
+          exit 1
