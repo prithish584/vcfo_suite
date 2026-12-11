@@ -15,6 +15,15 @@ variable "github_repo" {
   default     = "sbcllp/vcfo_suite"
 }
 
+# The repo uses GitHub's immutable OIDC subject (owner and repo carry their numeric ids),
+# so the token's `sub` is "repo:sbcllp@<owner id>/vcfo_suite@<repo id>:ref:...".
+# See `gh api repos/sbcllp/vcfo_suite/actions/oidc/customization/sub`.
+variable "github_repo_immutable" {
+  description = "owner@id/name@id form of the repo, as it appears in the immutable OIDC subject"
+  type        = string
+  default     = "sbcllp@334908348/vcfo_suite@1327496494"
+}
+
 # ARNs are built from names, not resource references. A reference would pull
 # aws_apprunner_service.app into a targeted apply of this role, and its live env
 # vars drift from this stack (some are set by hand on App Runner).
@@ -43,7 +52,10 @@ data "aws_iam_policy_document" "github_deploy_assume" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:ref:refs/heads/main"]
+      values = [
+        "repo:${var.github_repo_immutable}:ref:refs/heads/main",
+        "repo:${var.github_repo}:ref:refs/heads/main",
+      ]
     }
   }
 }
