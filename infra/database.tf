@@ -186,8 +186,31 @@ data "aws_iam_policy_document" "secret_lockdown" {
   }
 }
 
+# The RDS master secret alone also lets in the GitHub deploy role, whose migration step
+# (scripts/deploy-migrate.ts) reads it through the SSM tunnel. Its IAM policy
+# (github-deploy.tf) allows only GetSecretValue on this one secret.
+data "aws_iam_policy_document" "secret_lockdown_db_master" {
+  statement {
+    sid       = "DenyAllButVcfo"
+    effect    = "Deny"
+    actions   = ["secretsmanager:*"]
+    resources = ["*"]
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    condition {
+      test     = "StringNotEquals"
+      variable = "aws:PrincipalArn"
+      values   = concat([aws_iam_role.app.arn, aws_iam_role.github_deploy.arn], var.secret_admin_arns)
+    }
+  }
+}
+
 resource "aws_secretsmanager_secret_policy" "vcfo" {
   for_each   = nonsensitive(local.vcfo_secret_arns) # ARNs only; outlook_enabled reads a sensitive var
   secret_arn = each.value
-  policy     = data.aws_iam_policy_document.secret_lockdown.json
+  policy = (each.key == "db_master"
+    ? data.aws_iam_policy_document.secret_lockdown_db_master.json
+  : data.aws_iam_policy_document.secret_lockdown.json)
 }
