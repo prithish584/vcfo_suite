@@ -28,6 +28,30 @@ import {
   type HeldRegistration,
   type StartPoint,
 } from '@/lib/projects/start-point';
+import { getCachedCinLookup } from '@/db/repositories/cin-lookup';
+import { companyToChecklistFacts } from '@/lib/cin-lookup/prefill';
+import type { NormalizedCompanyData } from '@/lib/cin-lookup/types';
+
+/**
+ * How old a cached MCA record may be and still be saved on create. The form shows a record at most
+ * 24 hours old; 48 hours lets a form left open overnight still save it, and an older record (one
+ * nobody fetched for this form) is never written as the company's current directors.
+ */
+const MCA_RECORD_MAX_AGE_HOURS = 48;
+
+/**
+ * The MCA record the New project form fetched for this CIN, read from the lookup cache. Only an
+ * existing company (a later start) has one. A missing table, row or a stale record never fails the create.
+ */
+async function cachedCompanyFor(ctx: AuthContext, cin: string | undefined, laterStart: boolean): Promise<NormalizedCompanyData | null> {
+  if (!laterStart || !cin?.trim()) return null;
+  try {
+    return (await getCachedCinLookup(ctx, cin, { maxAgeHours: MCA_RECORD_MAX_AGE_HOURS }))?.data ?? null;
+  } catch (err) {
+    console.warn('[create-project] MCA record not read from the CIN cache', err instanceof Error ? err.message : err);
+    return null;
+  }
+}
 
 /** Client provisioning: the client profile lookup for welcome-email resend and the create-project flow. */
 
@@ -289,15 +313,28 @@ export async function createProjectWithClient(
   if (input.gstin?.trim() && !registrations.some((r) => r.kind === 'gst')) {
     registrations.push({ kind: 'gst', number: input.gstin.trim() });
   }
+  // A CIN fetched on the form left its MCA record in the cache: the capital, the registered office
+  // and the directors come from it. A subsidiary's typed legal name and address win over MCA; a
+  // standalone company has no legal-name field, so MCA's name goes on the certificate step rather
+  // than the project name, which is often a short label.
+  const company = await cachedCompanyFor(ctx, input.cin, laterStart);
+  const companyFacts = company ? companyToChecklistFacts(company) : null;
   const checklistState = laterStart
     ? startPointChecklistState(
         {
           startPoint,
           incorporationDate,
-          companyName: (needsSubsidiary ? subsidiaryLegalName : null) || input.companyName.trim(),
+          companyName: (needsSubsidiary ? subsidiaryLegalName : null) || company?.name || input.companyName.trim(),
           cin: input.cin,
           pan: input.pan,
           registrations,
+          capital: companyFacts?.capital,
+          registeredOffice: companyFacts
+            ? {
+                ...companyFacts.registeredOffice,
+                ...(needsSubsidiary && subsidiaryRegisteredAddress ? { registeredOfficeCompleteAddress: subsidiaryRegisteredAddress } : {}),
+              }
+            : null,
         },
         baseChecklist,
       )
@@ -346,6 +383,16 @@ export async function createProjectWithClient(
         managerId: mid,
         invitedBy: ctx.userId,
       });
+    }
+
+    if (company?.directors.length) {
+      try {
+        const { seedDirectorsFromMca } = await import('@/db/repositories/board-meetings/directors');
+        await seedDirectorsFromMca(row.id, company.directors, ctx.userId);
+      } catch (err) {
+        // The directors can be added by hand on the client record; the project itself is made.
+        console.warn('[create-project] MCA directors not saved', row.id, err instanceof Error ? err.message : err);
+      }
     }
 
     if (laterStart) {

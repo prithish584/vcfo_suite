@@ -5,6 +5,7 @@ import {
   engagementStageSchema,
   internIdSchema,
 } from '@/lib/api/engagement-schemas';
+import { CIN_REGEX } from '@/lib/cin-lookup/validate';
 import {
   HELD_REGISTRATION_KINDS,
   START_POINTS,
@@ -185,7 +186,7 @@ export const createProjectBodySchema = z
     subsidiaryRegisteredAddress: z.string().trim().max(2000).optional(),
     /** Already incorporated: GSTIN and CIN, seeded into the registration and certificate steps. */
     gstin: z.string().trim().toUpperCase().regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/, 'invalid_gstin').optional(),
-    cin: z.string().trim().toUpperCase().regex(/^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$/, 'invalid_cin').optional(),
+    cin: z.string().trim().toUpperCase().regex(CIN_REGEX, 'invalid_cin').optional(),
     /** The company's PAN, kept on the certificate step (pre-12) for a later start. */
     pan: z.string().trim().toUpperCase().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'invalid_pan').optional(),
     /** Compliance questionnaire answers (question id → yes/no, count, or pick). */

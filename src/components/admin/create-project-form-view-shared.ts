@@ -2,6 +2,7 @@
 import type { QuestionnaireAnswers } from '@/data/compliance-questionnaire';
 import type { Stage } from '@/lib/projects/stage';
 import type { HeldRegistration } from '@/lib/projects/start-point';
+import type { NormalizedCompanyData } from '@/lib/cin-lookup/types';
 import type {
   CompanyType,
   EntityLegalForm,
@@ -56,6 +57,8 @@ export type CreateProjectFormViewProps = {
   setGstin: (value: string) => void;
   cin: string;
   setCin: (value: string) => void;
+  /** A new project's CIN was found on MCA: fill the form from the record. */
+  onCompanyFound?: (data: NormalizedCompanyData) => void;
   parentEntityName: string;
   setParentEntityName: (value: string) => void;
   parentEntityAddress: string;

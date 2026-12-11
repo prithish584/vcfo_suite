@@ -97,3 +97,17 @@ describe('createProjectBodySchema: client and welcome email', () => {
     expect(issues({ ...laterStart, pan: '12345' })).toContain('invalid_pan');
   });
 });
+
+describe('createProjectBodySchema: CIN', () => {
+  const standalone = { ...base, ownershipType: 'independent', startPoint: 'compliances', incorporationDate: '2015-08-06' };
+
+  it('takes the CIN of a standalone company that already exists, upper-cased', () => {
+    const parsed = createProjectBodySchema.safeParse({ ...standalone, cin: 'u93000mh2015ptc267169' });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.cin).toBe('U93000MH2015PTC267169');
+  });
+
+  it('refuses a malformed CIN', () => {
+    expect(issues({ ...standalone, cin: 'U93000MH2015PTC26716' })).toContain('invalid_cin');
+  });
+});

@@ -73,7 +73,24 @@ vi.mock('@/db/repositories/engagement-managers-membership', () => ({
   listManagerMemberEngagementIds: async () => [],
 }));
 
+const getCachedCinLookup = vi.fn();
+vi.mock('@/db/repositories/cin-lookup', () => ({
+  getCachedCinLookup: (...a: unknown[]) => getCachedCinLookup(...a),
+}));
+const seedDirectorsFromMca = vi.fn();
+vi.mock('@/db/repositories/board-meetings/directors', () => ({
+  seedDirectorsFromMca: (...a: unknown[]) => seedDirectorsFromMca(...a),
+}));
+vi.mock('@/db/repositories/engagement-onboarding', () => ({
+  recordOnboardingStart: async () => undefined,
+}));
+vi.mock('@/lib/compliance/regenerate-event', () => ({
+  requestComplianceRegenerate: async () => undefined,
+}));
+
 const { createProjectWithClient } = await import('@/db/repositories/engagements');
+const { normalizeCompanyResponse } = await import('@/lib/cin-lookup/normalize');
+const { FALCON_COMPANY_SAMPLE_FLAT } = await import('@/lib/cin-lookup/fixtures');
 const { mayCreateProject } = await import('@/lib/projects/create-project-scope');
 
 const intern = { userId: 'u-lead', email: 'l@vcfo.local', name: 'Lena', role: 'intern' } as AuthContext;
@@ -86,6 +103,8 @@ beforeEach(() => {
   insertValues.length = 0;
   updateSets.length = 0;
   createClientProfile.mockClear();
+  getCachedCinLookup.mockReset();
+  seedDirectorsFromMca.mockReset();
 });
 
 describe('mayCreateProject', () => {
@@ -125,5 +144,50 @@ describe('createProjectWithClient for a project lead', () => {
   it('refuses a lead with no manager to report to', async () => {
     selectRows = [];
     await expect(createProjectWithClient(intern, input, { origin: 'ask_card' })).rejects.toThrow('managerId is required');
+  });
+});
+
+describe('createProjectWithClient with a CIN fetched from MCA', () => {
+  const admin = { userId: 'u-admin', email: 'a@vcfo.local', name: 'Ada', role: 'admin' } as AuthContext;
+  const existingCompany = {
+    ...input,
+    companyName: 'Acme GCC',
+    ownershipType: 'independent',
+    managerIds: ['22222222-2222-4222-8222-222222222222'],
+    internIds: ['lead-1'],
+    startPoint: 'compliances',
+    incorporationDate: '2015-08-06',
+    cin: 'U93000MH2015PTC267169',
+  };
+  const acme = normalizeCompanyResponse(FALCON_COMPANY_SAMPLE_FLAT, 'U93000MH2015PTC267169');
+
+  function engagementInsert(): Record<string, unknown> {
+    return insertValues.find((v) => 'checklistState' in v)!;
+  }
+
+  it('saves the capital, the registered office, the MCA legal name and the directors', async () => {
+    getCachedCinLookup.mockResolvedValue({ data: acme, fetchedAt: new Date() });
+    await createProjectWithClient(admin, existingCompany as never);
+    expect(getCachedCinLookup).toHaveBeenCalledWith(admin, 'U93000MH2015PTC267169', { maxAgeHours: 48 });
+    const state = engagementInsert().checklistState as Record<string, { status: string; responses?: Record<string, string> }>;
+    expect(state['pre-1']).toMatchObject({ status: 'completed', responses: { authorisedShareCapital: '1,00,000', paidUpShareCapital: '1,00,000' } });
+    expect(state['pre-14']?.responses).toMatchObject({ registeredOfficeState: 'Maharashtra' });
+    expect(state['pre-12']?.responses).toMatchObject({ incorporatedCompanyName: 'ACME SERVICES PRIVATE LIMITED', cin: 'U93000MH2015PTC267169' });
+    expect(seedDirectorsFromMca).toHaveBeenCalledWith('eng-1', acme.directors, 'u-admin');
+  });
+
+  it('still creates the project when the cache cannot be read', async () => {
+    getCachedCinLookup.mockRejectedValue(new Error('relation "cin_lookup_cache" does not exist'));
+    const res = await createProjectWithClient(admin, existingCompany as never);
+    expect(res.engagement).toBeTruthy();
+    const state = engagementInsert().checklistState as Record<string, { status: string }>;
+    expect(state['pre-1']?.status).toBe('not-applicable');
+    expect(seedDirectorsFromMca).not.toHaveBeenCalled();
+  });
+
+  it('does not look MCA up for a company still to be incorporated', async () => {
+    const { startPoint: _s, incorporationDate: _d, ...fresh } = existingCompany;
+    await createProjectWithClient(admin, fresh as never);
+    expect(getCachedCinLookup).not.toHaveBeenCalled();
   });
 });

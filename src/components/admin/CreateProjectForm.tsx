@@ -38,6 +38,9 @@ import {
   startPointFieldsForSubmit,
   type CreateProjectState,
 } from '@/components/admin/create-project-form-utils';
+import { companyToFormFacts } from '@/lib/cin-lookup/prefill';
+import { isValidCin } from '@/lib/cin-lookup/validate';
+import type { NormalizedCompanyData } from '@/lib/cin-lookup/types';
 import type { HeldRegistration } from '@/lib/projects/start-point';
 import { isAdminOrManager, isFirmWideAdmin } from '@/lib/auth';
 import { normalizeToE164 } from '@/lib/notify/phone';
@@ -406,6 +409,9 @@ export function CreateProjectForm({
     dispatch({ type: 'patch', patch: { subsidiaryRegisteredAddress: value } });
   const setGstin = (value: string) => dispatch({ type: 'patch', patch: { gstin: value.toUpperCase() } });
   const setCin = (value: string) => dispatch({ type: 'patch', patch: { cin: value.toUpperCase() } });
+  /** The CIN was found on MCA: fill every field the record answers in one patch. */
+  const onCompanyFound = (data: NormalizedCompanyData) =>
+    dispatch({ type: 'patch', patch: companyToFormFacts(data, { stage }) });
   const setParentEntityName = (value: string) =>
     dispatch({ type: 'patch', patch: { parentEntityName: value } });
   const setParentEntityAddress = (value: string) =>
@@ -544,7 +550,8 @@ export function CreateProjectForm({
           : undefined,
         // Only well-formed numbers are sent; a half-typed one is left out rather than failing the create.
         gstin: needsSubsidiary && /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/.test(gstin.trim()) ? gstin.trim() : undefined,
-        cin: needsSubsidiary && /^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$/.test(cin.trim()) ? cin.trim() : undefined,
+        // Any existing company (a later start), standalone or subsidiary, keeps its CIN.
+        cin: startPointFields.startPoint && isValidCin(cin) ? cin.trim().toUpperCase() : undefined,
         ...(needsParent
           ? {
               parentEntityName: parentEntityName.trim(),
@@ -675,6 +682,7 @@ export function CreateProjectForm({
     setGstin,
     cin,
     setCin,
+    onCompanyFound,
     parentEntityName,
     setParentEntityName,
     parentEntityAddress,

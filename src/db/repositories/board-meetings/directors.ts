@@ -10,6 +10,7 @@ import { displayName, readProposedDirectors } from '@/lib/incorporation/proposed
 import { addDaysIso, isIsoDate, todayIst } from '@/lib/board-meetings/dates';
 import { UUID, invalid, notFound, scopedEngagement } from './shared';
 import { isDemoEmail } from '@/lib/demo-logins';
+import type { CompanyDirector } from '@/lib/cin-lookup/types';
 
 /**
  * COMPANY DIRECTORS — the director list of one client company over time. The director picker
@@ -77,6 +78,31 @@ export async function systemSeedDirectors(engagement: EngagementDbRow): Promise<
     })
     .filter((x): x is NonNullable<typeof x> => Boolean(x));
   if (rows.length) await db.insert(companyDirectors).values(rows);
+}
+
+/**
+ * The current directors MCA lists for a company that already exists, written when its project is
+ * created (owner decision, 11 Dec 2026). Like {@link systemSeedDirectors} it runs only on an empty
+ * list and writes rows directly: these appointments are history, so no DIR-12 event is recorded.
+ * The caller has just created the project, so there is no scope to check.
+ */
+export async function seedDirectorsFromMca(engagementId: string, directors: readonly CompanyDirector[], createdBy: string): Promise<number> {
+  const rows = directors
+    .filter((d) => d.name.trim())
+    .map((d) => ({
+      engagementId,
+      name: d.name.trim(),
+      din: d.din || null,
+      designation: d.designation.trim() || 'Director',
+      appointedOn: isIsoDate(d.appointmentDate) ? d.appointmentDate : null,
+      source: 'mca',
+      createdBy,
+    }));
+  if (rows.length === 0) return 0;
+  const existing = await db.select({ id: companyDirectors.id }).from(companyDirectors).where(eq(companyDirectors.engagementId, engagementId)).limit(1);
+  if (existing.length) return 0;
+  await db.insert(companyDirectors).values(rows);
+  return rows.length;
 }
 
 export async function listDirectors(ctx: AuthContext, engagementId: string, opts: { includePast?: boolean; onDate?: string } = {}): Promise<DirectorDto[]> {

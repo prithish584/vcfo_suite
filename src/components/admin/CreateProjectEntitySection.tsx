@@ -219,8 +219,6 @@ export function renderEntitySection(ctx: CreateProjectFormViewProps & CreateProj
         <CreateProjectNumbersLookup
           gstin={ctx.gstin}
           setGstin={ctx.setGstin}
-          cin={ctx.cin}
-          setCin={ctx.setCin}
           onFound={({ legalName, address }) => {
             if (legalName) setSubsidiaryLegalName(legalName);
             if (address) setSubsidiaryRegisteredAddress(address);

@@ -39,7 +39,7 @@ export const companyDirectors = pgTable(
     ceasedOn: date('ceased_on'),
     /** resigned | removed | disqualified | other. */
     ceaseReason: text('cease_reason'),
-    /** incorporation (copied from the checklist) | manual. */
+    /** incorporation (copied from the checklist) | mca (read from MCA when the project was created) | manual. */
     source: text('source').notNull().default('manual'),
     createdBy: uuid('created_by').references(() => base.profiles.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

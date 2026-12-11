@@ -89,6 +89,10 @@ export interface StartPointInput {
   /** The TAN, when it is not given as a held registration. */
   tan?: string | null;
   registrations?: readonly HeldRegistration[] | null;
+  /** From MCA for a company that exists: answers for the capital step (pre-1), e.g. authorisedShareCapital. */
+  capital?: Readonly<Record<string, string>> | null;
+  /** From MCA for a company that exists: answers for the registered office step (pre-14). */
+  registeredOffice?: Readonly<Record<string, string>> | null;
 }
 
 /** Notes this module writes. A step carrying one of them was closed here, not by a person. */
@@ -98,6 +102,8 @@ export const HELD_AT_ONBOARDING = 'Held at onboarding';
 const OUR_NOTES = [DONE_BEFORE_ONBOARDING, NOT_HELD_AT_ONBOARDING, HELD_AT_ONBOARDING];
 
 const CERTIFICATE_STEP_ID = 'pre-12';
+const CAPITAL_STEP_ID = 'pre-1';
+const REGISTERED_OFFICE_STEP_ID = 'pre-14';
 /** Legacy PAN and TAN step: not on the registration phase, but its allotment date dates TDS. */
 const PAN_TAN_STEP_ID = 'reg-2';
 
@@ -242,9 +248,21 @@ export function startPointChecklistState(
   const held = heldByKind(input.registrations);
   const incorporatedOn = clean(input.incorporationDate) || null;
 
+  // Steps done before onboarding close, except those MCA gave answers for (capital, registered
+  // office): they complete with the answers, so the documents and Ask read them later.
+  const known: Record<string, Readonly<Record<string, string>> | null | undefined> = {
+    [CAPITAL_STEP_ID]: input.capital,
+    [REGISTERED_OFFICE_STEP_ID]: input.registeredOffice,
+  };
   for (const id of [...preIds, ...postIds]) {
     if (id === CERTIFICATE_STEP_ID) continue;
-    set(id, close(next[id], DONE_BEFORE_ONBOARDING));
+    const facts = Object.fromEntries(Object.entries(known[id] ?? {}).map(([k, v]) => [k, clean(v)]).filter(([, v]) => v));
+    set(
+      id,
+      Object.keys(facts).length > 0
+        ? complete(next[id], facts, DONE_BEFORE_ONBOARDING, null)
+        : close(next[id], DONE_BEFORE_ONBOARDING),
+    );
   }
 
   // pre-12 keeps the company's identity numbers and the date of incorporation.
