@@ -8,12 +8,10 @@
  * (DEMO_DB_NAME, default `vcfo_demo`). CREATE DATABASE cannot run inside the database it makes,
  * so the check and the create go through a connection to the main database.
  */
-import path from 'node:path';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
 import { poolConfig } from '../src/db/client';
 import { demoDbName } from '../src/db/demo-scope';
+import { applyMigrations } from './migration-journal';
 
 export function requireDemoDbName(): string {
   const name = demoDbName();
@@ -63,13 +61,7 @@ export async function ensureDemoDatabase(): Promise<{ name: string; created: boo
 /** Apply every migration in src/db/migrations to the demo database. */
 export async function migrateDemoDatabase(): Promise<void> {
   const name = requireDemoDbName();
-  const pool = rawPool(name);
-  try {
-    console.log(`Migrating ${describeTarget(name)}…`);
-    await migrate(drizzle(pool), { migrationsFolder: path.resolve(process.cwd(), 'src/db/migrations') });
-    const { rows } = await pool.query<{ n: string }>('SELECT count(*)::text AS n FROM drizzle.__drizzle_migrations');
-    console.log(`  ${rows[0]?.n ?? '?'} migrations applied.`);
-  } finally {
-    await pool.end();
-  }
+  console.log(`Migrating ${describeTarget(name)}…`);
+  const applied = await applyMigrations(name);
+  console.log(`  ${applied} migrations applied.`);
 }

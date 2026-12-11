@@ -45,6 +45,11 @@
  * values the app seals Microsoft 365 tokens with, so the script can read SharePoint as that person.
  * Those values go to the child process only; nothing is printed. CLIENT_MESSAGES is forced off.
  *
+ * `--deploy-migrate` runs scripts/deploy-migrate.ts (npm run db:deploy-migrate:prod; the deploy
+ * workflow's migration step): when the main or demo database lacks a migration, it takes a manual
+ * RDS snapshot, waits for it, applies the migrations to both and checks them. Add `--check` to only
+ * list what it would apply.
+ *
  * `--reset-clients` runs scripts/reset-client-data.ts instead of the demo seed
  * (npm run clients:reset:prod). It only counts unless `--yes` is also given; with
  * `--yes` it first takes a manual RDS snapshot and waits for it, so the deleted
@@ -70,6 +75,7 @@ const onboardLoad = process.argv.includes('--onboard-load');
 // `--migration-status` runs scripts/migration-status.ts (npm run db:migration-status:prod): read-only,
 // the migrations each database holds against this checkout.
 const migrationStatus = process.argv.includes('--migration-status');
+const deployMigrate = process.argv.includes('--deploy-migrate');
 const onboardArgs = onboardLoad ? process.argv.slice(process.argv.indexOf('--onboard-load') + 1) : [];
 const confirmed = process.argv.includes('--yes');
 const dbId = arg('db', 'vcfo-suite-db');
@@ -299,6 +305,8 @@ const seed = (child = spawn(
         ? ['scripts/onboarding-load.ts', ...onboardArgs]
       : migrationStatus
         ? ['scripts/migration-status.ts']
+      : deployMigrate
+        ? ['scripts/deploy-migrate.ts', ...(process.argv.includes('--check') ? ['--check'] : [])]
       : demoLogins
         ? ['scripts/seed-demo-logins.ts']
         : ['scripts/seed-demo-clients.ts', ...(remove ? ['--remove'] : [])]),
@@ -326,6 +334,8 @@ const seed = (child = spawn(
       ...(storageEnv.S3_BUCKET ? { S3_BUCKET: storageEnv.S3_BUCKET } : {}),
       ...(storageEnv.DEMO_DB_NAME ? { DEMO_DB_NAME: storageEnv.DEMO_DB_NAME } : {}),
       ...onboardEnv,
+      // The deploy's migration step snapshots this instance before it changes anything.
+      ...(deployMigrate ? { DB_INSTANCE_ID: dbId } : {}),
       // The loader sends nothing, and the gate stays shut for anything it might reach.
       ...(onboardLoad ? { CLIENT_MESSAGES: 'off' } : {}),
     },
