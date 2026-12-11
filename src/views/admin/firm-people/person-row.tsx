@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { Briefcase, FolderPlus, KeyRound, UserCog, Loader2, Mail, MoreVertical, Trash2 } from 'lucide-react';
+import { Briefcase, FolderPlus, KeyRound, UserCog, Loader2, Mail, MoreVertical, ShieldCheck, Trash2 } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,6 +37,7 @@ export function createPersonRow(ctx: FirmPeopleState) {
     reportingQuery,
     adminIdOfManager,
     setReportsToTarget,
+    setAccessTarget,
   } = ctx;
 
   function PersonRow({
@@ -57,7 +58,10 @@ export function createPersonRow(ctx: FirmPeopleState) {
     const canPickAdmin = isAdmin && person.role === 'manager' && !reportingQuery.isPending;
     const adminId = person.role === 'manager' ? adminIdOfManager(person.id) : null;
     const adminFirst = adminId ? admins.find((a) => a.id === adminId)?.name.split(/\s+/)[0] : undefined;
-    const hasMenu = showMenu || canPickAdmin || Boolean(canAssign);
+    // Access boxes (docs/specs/access-control/PLAN.md): admins set them for staff, never their own.
+    const canEditAccess =
+      isAdmin && person.id !== user?.id && (person.role === 'admin' || person.role === 'manager' || person.role === 'intern');
+    const hasMenu = showMenu || canPickAdmin || Boolean(canAssign) || canEditAccess;
     // Firm admins and the super admin reset a staff member's two-step sign-in, only when it is on.
     const canResetTwoStep = isAdmin && person.role !== 'client' && Boolean(person.twoStepOn);
     return (
@@ -126,6 +130,12 @@ export function createPersonRow(ctx: FirmPeopleState) {
                     <DropdownMenuItem className="gap-2" onSelect={() => openAssign(person)}>
                       <FolderPlus className="h-3.5 w-3.5" />
                       Assign project
+                    </DropdownMenuItem>
+                  ) : null}
+                  {canEditAccess ? (
+                    <DropdownMenuItem className="gap-2" onSelect={() => setAccessTarget(person)}>
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      Access
                     </DropdownMenuItem>
                   ) : null}
                   {showMenu ? (

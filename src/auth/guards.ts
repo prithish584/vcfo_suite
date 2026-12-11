@@ -8,6 +8,10 @@ import { isFirmWideAdmin, isValidDbRole } from '@/lib/auth';
 import { systemIsSessionActive, systemTouchLastSeen } from '@/db/repositories/user-sessions';
 import { demoEnabled, isDemoScope } from '@/db/demo-scope';
 import { PASSWORD_CHANGE_REQUIRED, effectiveMustChangePassword } from '@/lib/password/policy';
+import { systemAccessRoleKeys } from '@/db/repositories/access';
+import { accessLevelOf, can, effectiveAccess } from '@/lib/access/effective';
+import { keyForApiRequest } from '@/lib/access/paths';
+import { ACCESS_PATH_HEADER, ACCESS_METHOD_HEADER } from '@/lib/access/headers';
 
 /**
  * Role guards for API routes and server actions.
@@ -69,6 +73,12 @@ export interface AuthContext {
    * flagged `is_demo` (leftover demo and test data) instead of leaving them out.
    */
   showDemo?: boolean;
+  /**
+   * The module keys this staff person holds (src/lib/access/catalog.ts), for example `mis.view`.
+   * Every key for the super admin; absent for clients, partners and developers, whom the catalog
+   * does not cover. Check it with `can(ctx, key)` from src/lib/access/effective.ts.
+   */
+  access?: readonly string[];
 }
 
 type Ok = { ok: true; ctx: AuthContext };
@@ -99,6 +109,8 @@ type PersonLookup = {
       }
     | undefined;
   sessionActive: boolean;
+  /** The person's module keys; null outside the catalog (clients, partners, developers). */
+  access: string[] | null;
 };
 const lookups = new Map<string, { at: number; value: Promise<PersonLookup> }>();
 
@@ -122,16 +134,54 @@ function lookupPerson(userId: string, sid: string | undefined, demo: boolean): P
         status: profiles.status,
         isDemo: profiles.isDemo,
         mustChangePassword: profiles.mustChangePassword,
+        accessRoleId: profiles.accessRoleId,
+        accessAdded: profiles.accessAdded,
+        accessRemoved: profiles.accessRemoved,
       })
       .from(profiles)
       .where(eq(profiles.id, userId))
       .limit(1),
     sid ? systemIsSessionActive(sid, userId) : Promise.resolve(true),
-  ]).then(([[row], sessionActive]) => ({ row, sessionActive }));
+  ]).then(async ([[row], sessionActive]) => ({ row, sessionActive, access: row ? await loadAccess(row) : null }));
   lookups.set(key, { at: now, value });
   // A failed lookup is not kept, so the next call tries again.
   value.catch(() => lookups.delete(key));
   return value;
+}
+
+/** The person's module keys from their level, access role and own boxes (null outside the catalog). */
+async function loadAccess(row: {
+  role: string;
+  accessRoleId?: string | null;
+  accessAdded?: string[] | null;
+  accessRemoved?: string[] | null;
+}): Promise<string[] | null> {
+  if (row.role === 'super_admin') return effectiveAccess({ role: row.role, roleKeys: [] });
+  const level = accessLevelOf(row.role);
+  if (!level) return null;
+  const roleKeys = await systemAccessRoleKeys(row.accessRoleId ?? null, level);
+  return effectiveAccess({ role: row.role, roleKeys, added: row.accessAdded, removed: row.accessRemoved });
+}
+
+/**
+ * The module key the current API request needs, from the path and method the proxy stamped on it
+ * (proxy.ts). Null outside a request, for a page, or for a core API path.
+ */
+async function requestAccessKey(): Promise<string | null> {
+  try {
+    const { headers } = await import('next/headers');
+    const h = await headers();
+    const path = h.get(ACCESS_PATH_HEADER);
+    if (!path || !path.startsWith('/api/')) return null;
+    return keyForApiRequest(path, h.get(ACCESS_METHOD_HEADER) ?? 'GET');
+  } catch {
+    return null;
+  }
+}
+
+/** The 403 for a module the person was not given (docs/specs/access-control/PLAN.md). */
+function noModuleAccess(key: string): Err {
+  return { ok: false, status: 403, error: `no_access:${key}` };
 }
 
 /** Forget every shared lookup (tests, and anything that must see a change at once). */
@@ -159,6 +209,9 @@ async function signedIn(opts: ContextOptions = {}): Promise<GuardResult> {
   const found = await currentContext(opts);
   if (!found) return NOT_AUTHENTICATED;
   if (found.mustChangePassword && !opts.allowPasswordChange) return PASSWORD_CHANGE_REFUSAL;
+  // The module gate: one check for every API route, from the catalog's path rules.
+  const key = await requestAccessKey();
+  if (key && !can(found.ctx, key)) return noModuleAccess(key);
   return { ok: true, ctx: found.ctx };
 }
 
@@ -190,7 +243,7 @@ async function currentContext(opts: ContextOptions = {}): Promise<{ ctx: AuthCon
   if (demo && !demoEnabled()) return null;
 
   // Prefer live profile row over JWT custom claims (source of truth).
-  const { row, sessionActive } = await lookupPerson(u.id, sid, demo);
+  const { row, sessionActive, access } = await lookupPerson(u.id, sid, demo);
 
   if (!sessionActive) return null;
   if (!row || row.status !== 'active') return null;
@@ -215,6 +268,7 @@ async function currentContext(opts: ContextOptions = {}): Promise<{ ctx: AuthCon
     sessionId: sid,
     ...(row.isDemo ? { demo: true } : {}),
     ...((await showDemoRequested(row.role)) ? { showDemo: true } : {}),
+    ...(access ? { access } : {}),
   };
   // Never for a demo login (one shared password) or a Microsoft sign-in (H1: no password used).
   const mustChangePassword = effectiveMustChangePassword({

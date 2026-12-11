@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { can } from '@/lib/access/effective';
 import { getDraftMonth, resolveReport } from '@/db/repositories/mis';
 import { monthLabel } from '@/lib/mis/format';
 import { misReportPdf, reportPdfFileName } from '@/lib/mis/report/pdf';
@@ -43,6 +44,8 @@ export async function GET(request: Request, context: RouteContext) {
   const q = new URL(request.url).searchParams;
   try {
     if (q.get('kind') === 'salaries') {
+      // Access control: per-person pay needs the Salaries box (docs/specs/access-control/PLAN.md).
+      if (!can(guard.ctx, 'mis_salaries.view')) return NextResponse.json({ error: 'no_access:mis_salaries.view' }, { status: 403 });
       const m = month.parse(q.get('month') ?? '');
       const draft = await getDraftMonth(guard.ctx, id, m);
       if (!draft.manages || !draft.splits) return NextResponse.json({ error: 'manager_only' }, { status: 403 });
@@ -59,7 +62,8 @@ export async function GET(request: Request, context: RouteContext) {
     }
     const draft = await getDraftMonth(guard.ctx, id, snapshot.month);
     const lineName = (lineId: string | null) => draft.snapshot.serviceLines.find((l) => l.id === lineId)?.name ?? '–';
-    const splits = draft.manages ? draft.splits : null;
+    // The Salary detail sheet only for people with the Salaries box.
+    const splits = draft.manages && can(guard.ctx, 'mis_salaries.view') ? draft.splits : null;
     return xlsx(await misReportWorkbook(snapshot, { splits, lineName, views, charts }), reportFileName(snapshot));
   } catch (e) {
     return misError(e);

@@ -1,3 +1,4 @@
+import { useNewPersonAccess } from '@/components/access/use-access-editor';
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -35,6 +36,8 @@ export function useFirmPeople() {
   const [deleteTarget, setDeleteTarget] = useState<StaffRow | null>(null);
   /** The person waiting on the typed RESET confirm for two-step sign-in. */
   const [resetTarget, setResetTarget] = useState<StaffRow | null>(null);
+  /** The person whose Access dialog is open (docs/specs/access-control/PLAN.md). */
+  const [accessTarget, setAccessTarget] = useState<StaffRow | null>(null);
   const [emailTarget, setEmailTarget] = useState<StaffRow | null>(null);
   const [emailDraft, setEmailDraft] = useState('');
   const [emailSaving, setEmailSaving] = useState(false);
@@ -126,6 +129,12 @@ export function useFirmPeople() {
     submitting: false,
   } satisfies FormState);
 
+  // Access control: only firm admins pick the new person's role and boxes (docs/specs/access-control/PLAN.md).
+  const newAccess = useNewPersonAccess(
+    isAdmin && (form.role === 'admin' || form.role === 'manager' || form.role === 'intern') ? form.role : null,
+    createOpen,
+  );
+
   useEffect(() => {
     if (!createOpen) return;
     dispatch({
@@ -191,6 +200,7 @@ export function useFirmPeople() {
           toastError('Manager created, but the admin was not set', errorMessage(err));
         }
       }
+      await newAccess.apply(created.userId);
       toastSuccess(`${ROLE_LABEL[form.role]} created`, form.email);
       dispatch({ type: 'reset' });
       setCreateOpen(false);
@@ -500,6 +510,9 @@ export function useFirmPeople() {
     form,
     dispatch,
     onCreate,
+    newAccess,
+    accessTarget,
+    setAccessTarget,
     onDelete,
     openChangeEmail,
     closeChangeEmail,

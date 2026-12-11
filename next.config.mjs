@@ -132,6 +132,12 @@ const nextConfig = {
   turbopack: {
     root: projectRoot,
   },
+  experimental: {
+    // Every API request passes the proxy for the module gate (proxy.ts). Next.js buffers a body
+    // that passes the proxy and cuts it at this size, so it sits above the largest upload: an Ask
+    // drop (200 MB, src/lib/upload-limits.ts) or NEXT_PUBLIC_MAX_UPLOAD_MB, plus form overhead.
+    proxyClientMaxBodySize: `${Math.max(200, Number.parseInt(process.env.NEXT_PUBLIC_MAX_UPLOAD_MB ?? '', 10) || 50) + 16}mb`,
+  },
   // fs.readFileSync(process.cwd(), 'public/templates/...') is not auto-traced on Vercel.
   // react-pdf ships its own font/layout engine; bundling it breaks at runtime. pdfjs-dist reads
   // the text of MCA PDFs on the server and loads its worker file by import. @napi-rs/canvas is a

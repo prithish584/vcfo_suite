@@ -1,5 +1,6 @@
 'use client';
 
+import { useMyAccess } from '@/hooks/use-my-access';
 import { usePathname } from 'next/navigation';
 import { StatCard } from '@/components/dash/StatCard';
 import { useDraftMonth } from '@/hooks/use-mis';
@@ -76,19 +77,28 @@ function KpiStrip({ snapshot }: { snapshot: MisSnapshot }) {
  * section takes as a subgrid, and every short table is padded to the row count of the longest one
  * with its totals last (`padToTotals`), so the totals of the three sections sit on one line.
  */
-export function DashboardView({ snapshot, expandHref }: { snapshot: MisSnapshot; expandHref?: (section: MisSectionKey, view: string) => string }) {
+export function DashboardView({
+  snapshot,
+  expandHref,
+  showProfitability = true,
+}: {
+  snapshot: MisSnapshot;
+  expandHref?: (section: MisSectionKey, view: string) => string;
+  /** False hides the client and service line sections (access key `mis_profitability.view`). */
+  showProfitability?: boolean;
+}) {
   const { views, charts, setView, setChart } = useMisViews();
   const models = {
     org: sectionModel(snapshot, 'org', views.org, charts.org),
     clients: sectionModel(snapshot, 'clients', views.clients, charts.clients),
     lines: sectionModel(snapshot, 'lines', views.lines, charts.lines),
   };
-  const padTo = alignedRowCount(Object.values(models));
+  const padTo = alignedRowCount(showProfitability ? Object.values(models) : [models.org]);
   const sbc = sbcLook(snapshot);
   return (
     <div className={cn('flex flex-col', sbc ? 'gap-3' : 'gap-2')} style={sbc ? SBC_CHART_VARS : undefined}>
       {sbc ? <SbcKpiStrip snapshot={snapshot} /> : <KpiStrip snapshot={snapshot} />}
-      <div className="grid gap-3 xl:grid-cols-3 xl:gap-y-0">
+      <div className={cn('grid gap-3 xl:gap-y-0', showProfitability ? 'xl:grid-cols-3' : 'xl:grid-cols-1')}>
         <SectionPanel
           model={models.org}
           section="org"
@@ -100,6 +110,8 @@ export function DashboardView({ snapshot, expandHref }: { snapshot: MisSnapshot;
           padTo={padTo}
           sbc={sbc}
         />
+        {showProfitability ? (
+        <>
         <SectionPanel
           model={models.clients}
           section="clients"
@@ -122,6 +134,8 @@ export function DashboardView({ snapshot, expandHref }: { snapshot: MisSnapshot;
           padTo={padTo}
           sbc={sbc}
         />
+        </>
+        ) : null}
       </div>
       {sbc ? <SbcNotesStrip snapshot={snapshot} /> : null}
     </div>
@@ -154,13 +168,14 @@ export function DashboardTab({
 }) {
   const draft = useDraftMonth(bookId, month);
   const pathname = usePathname();
+  const access = useMyAccess();
   const snap = draft.data?.snapshot;
   const expandHref = (section: MisSectionKey, view: string) => `${(pathname ?? '').replace(/\/$/, '')}/view?${new URLSearchParams({ book: bookId, month, section, view }).toString()}`;
   return (
     <div className="flex flex-col gap-3">
       <DataCards bookId={bookId} month={month} staged={staged} onStagedRemove={onStagedRemove} skipped={skipped} onSkippedDismiss={onSkippedDismiss} onOpenMonth={onOpenMonth} />
       {snap && draft.data?.uploads.tb ? (
-        <DashboardView snapshot={snap} expandHref={expandHref} />
+        <DashboardView snapshot={snap} expandHref={expandHref} showProfitability={access.can('mis_profitability.view')} />
       ) : draft.isLoading ? null : (
         <p className="px-1 text-[13px] text-ink-muted">No trial balance applied for {monthLabel(month)} yet. Use Upload data at the top, then Upload Tally, to see the figures.</p>
       )}

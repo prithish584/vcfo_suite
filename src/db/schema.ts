@@ -134,6 +134,14 @@ export const profiles = pgTable('profiles', {
    * account, user-management, integration and firm-wide writes are refused.
    */
   isDemo: boolean('is_demo').notNull().default(false),
+  /**
+   * Access control (docs/specs/access-control/PLAN.md): the person's access role
+   * (`access_roles.id`); null means the system role of their level. `access_added` and
+   * `access_removed` hold the boxes an admin ticked or unticked for this person only.
+   */
+  accessRoleId: uuid('access_role_id'),
+  accessAdded: text('access_added').array().notNull().default([]),
+  accessRemoved: text('access_removed').array().notNull().default([]),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -1398,3 +1406,4 @@ export * from './schema-integrations';
 export * from './schema-agents';
 export * from './schema-mis';
 export * from './schema-onboarding';
+export * from './schema-access';

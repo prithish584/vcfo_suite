@@ -29,6 +29,7 @@ import { TEMP_PASSWORD, ROLE_LABEL } from './firm-people/types';
 import { useFirmPeople } from './firm-people/use-firm-people';
 import { createPersonRow } from './firm-people/person-row';
 import { createFirmPeopleDialogs } from './firm-people/dialogs';
+import { NewPersonAccessFields } from '@/components/access/AccessEditor';
 import { renderManagerView } from './firm-people/manager-view';
 import { PeopleCard, PeopleProjectsGrid } from './firm-people/parts';
 
@@ -68,6 +69,7 @@ export default function FirmPeople() {
     form,
     dispatch,
     onCreate,
+    newAccess,
     admins,
     developers,
     isSuperAdmin,
@@ -285,7 +287,7 @@ export default function FirmPeople() {
       ) : null}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent>
+        <DialogContent className={newAccess.level ? 'sm:max-w-3xl' : undefined}>
           <DialogHeader>
             <DialogTitle>Create person</DialogTitle>
           </DialogHeader>
@@ -381,6 +383,7 @@ export default function FirmPeople() {
                 </Select>
               </div>
             ) : null}
+            <NewPersonAccessFields state={newAccess} disabled={form.submitting} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
                 Cancel

@@ -1,5 +1,6 @@
 'use client';
 
+import { useMyAccess } from '@/hooks/use-my-access';
 import { useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Plus } from 'lucide-react';
@@ -45,7 +46,10 @@ export function MisManager({ shellBase }: { shellBase: string }) {
   const list = books.data?.books ?? [];
   const bookId = list.find((b) => b.id === params.get('book'))?.id ?? list[0]?.id ?? null;
   const month = MONTH_RE.test(params.get('month') ?? '') ? (params.get('month') as string) : closingMonth();
-  const tab = (MIS_TABS.find((t) => t.key === params.get('tab'))?.key ?? 'dashboard') as MisTab;
+  // Access control: Salaries and Employees need `mis_salaries.view` (docs/specs/access-control/PLAN.md).
+  const access = useMyAccess();
+  const tabs = MIS_TABS.filter((t) => (t.key === 'salaries' || t.key === 'employees' ? access.can('mis_salaries.view') : true));
+  const tab = (tabs.find((t) => t.key === params.get('tab'))?.key ?? 'dashboard') as MisTab;
   const draft = useDraftMonth(bookId, month);
 
   const go = (patch: Record<string, string>) => {
@@ -132,7 +136,7 @@ export function MisManager({ shellBase }: { shellBase: string }) {
         ) : null}
       </MisHeader>
 
-      <SpectrumTabs label="MIS" variant="underline" items={MIS_TABS} value={tab} onChange={(k) => go({ tab: k })} />
+      <SpectrumTabs label="MIS" variant="underline" items={tabs} value={tab} onChange={(k) => go({ tab: k })} />
 
       {bookId ? (
         <TabBody tab={tab} bookId={bookId} month={month} onOpenMonth={(m) => go({ month: m })} staged={staged} onStagedRemove={onStagedRemove} skipped={skipped} onSkippedDismiss={onSkippedDismiss} />

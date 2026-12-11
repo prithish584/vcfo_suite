@@ -18,6 +18,7 @@ import { AuthBootScreen } from "@/components/common/AuthBootScreen";
 import { roleHomePath } from "@/lib/auth-routes";
 import { useShellAppearance } from "@/hooks/use-shell-appearance";
 import { AskPushColumn, AskShellMount } from "@/components/ask/AskShellMount";
+import { AccessGate } from "./AccessGate";
 
 export function AppShell({
   requireRole,
@@ -118,7 +119,7 @@ export function AppShell({
               fillPage ? "max-w-none" : ["px-4 pb-28 pt-5 md:px-8 md:pb-32 md:pt-7", mainMaxWidth],
             )}
           >
-            {children}
+            <AccessGate>{children}</AccessGate>
           </main>
         </AskPushColumn>
       </div>
