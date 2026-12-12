@@ -237,6 +237,30 @@ Last updated: 2026-11-09 (GST registration (`reg-4`) rebuilt as the GST portal's
 | Receivables Send email unblocked | on `main` 23 Nov 2026, **deployed** with the security deposits section (84e515de): image `vcfo-suite:cf91c3b2` (= `:latest`), App Runner deploy SUCCEEDED 18:22 to 18:25 IST, `/login` answers 200; rollback image `vcfo-suite:rollback-f3cbcf0f`. The leaders' email was blocked on its second send of a week, because a received invoice goes to a person once and each one had to be removed by hand. The pop-up now leaves those invoices out when it opens, says how many, and lists them under "Removed from this send"; the warning is one line per invoice. The team's WhatsApp update for emails that wait for approval now says nothing is sent until someone presses Approve in Email log (WhatsApp never approves; a member with "can approve" does, in the tool). Checked in a browser on the local demo sheet with the deposits section; no email was sent. Gate: typecheck and lint clean; `src/jobs/receivables-fx-rates.test.ts` still fails (not touched), and `src/lib/ask/capabilities.test.ts` failed once under load and passes alone. No migration. |
 | Receivables security deposits section | on branch `receivables/sd-section` 23 Nov 2026 (owner's request), **not yet deployed**. The receivables update (Send email on the Sheet tab, leaders only) can carry a separate section, "Security deposits" by default: Client, Status, ETA for closure, Total SD (₹) and SD due now / post signing, with its own heading, its own orange-headed table and its own total row (sum and crore figure), after the receivables total box. The rows are typed or pasted (from Excel, Outlook or a chat) in a folding block at the bottom of the Send email pop-up (`src/views/receivables/manager/compose/DepositsSection.tsx`, state in `use-deposits-draft.ts`); the parser and amount reader are `src/lib/receivables/deposits.ts`. They are not saved on the server: they travel with the send request as `deposits`, and this browser remembers the last rows per sheet. The send route checks them (`checkDeposits` in `summary-send.ts`: title up to 80 characters, up to 50 rows, cells up to 200 characters and the due column 300, amount 0 to 1e13 or null; 400 `deposits_*`), refuses them on the Collections report (`deposits_summary_only`) and draws the section again from the checked rows (`depositsSectionHtml`, `withDepositsSection` in `summary-email.ts`). A partner's email never gets it; the leaders-only check is unchanged. Without deposits the email is byte for byte what it was. The weekly leadership digest and the Templates tab are unchanged. No migration. |
 
+## Filing Status Report by frequency (12 Dec 2026, branch `claude/intelligent-newton-voolwj`, not merged or deployed)
+
+The owner asked for the filings export to read as clearly as the MIS profitability report, with
+monthly, quarterly and yearly as the main factor. The Export button and the CSV are unchanged; the
+PDF and the Excel are new. Both the staff Filings page and the client portal use them, because both
+routes call `buildReportFile`.
+
+- **PDF** (`src/lib/compliance/filing-report/filing-report-pdf.tsx`). Page 1: the five counts, one
+  card per frequency (a ring of on time, late, overdue and pending, the on-time %, the next due
+  date), and "Needs attention" (overdue first, then due in 14 days, at most 10 rows). Then a
+  monthly grid (one row per client and filing, April to March, a status mark per month), a
+  quarterly grid (Q1 to Q4, half-yearly shown as H1 and H2) and a yearly list grouped by client.
+  The current month and quarter are orange. Each mark has its own shape, so it reads in black and white.
+- **Excel** (`filing-report-xlsx.ts`). Sheets: Summary (COUNTIFS formulas over the Filings sheet,
+  with cached values), Needs attention, Monthly, Quarterly, Yearly, Filings (every row).
+- **Logic** (`cadence.ts`, pure, tested). Frequency groups follow the Filings page tabs. A filing
+  sits in the month or quarter it reports on, read from its period label; without a month in the
+  label, from the due date (the month before it, or the last quarter end before it). Filings for a
+  period outside the report's FY go to "Other periods".
+- `buildFilingReport` now gives only the header and the five counts; the area sections went.
+- Demo: `npm run filings:demo-pdf -- <path>.pdf` writes the PDF and the Excel from 8 invented clients.
+- Verified: `npm run check` passes (after `node scripts/cp-css.mjs`, which a fresh checkout needs).
+- Left: the owner's review of the layout, then merge and deploy. No migration and no new env vars.
+
 ## Record documents and tab-safe downloads (10 Dec 2026, branch `feat/record-documents`, not deployed)
 
 - Owner rule: a download never replaces the app tab. `src/lib/open-file.ts` holds the only two ways to hand

@@ -229,3 +229,98 @@ export function needsAttention(rows: readonly ReportRow[], today: string, window
   soon.sort((a, b) => a.days - b.days || a.row.client.localeCompare(b.row.client));
   return [...overdue, ...soon];
 }
+
+/* ------------------------------------------------------------------------------------------ */
+/* Words shared by the PDF and the Excel                                                       */
+/* ------------------------------------------------------------------------------------------ */
+
+const MONTH_WORDS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "28 Jul" from an ISO date. */
+export const shortDate = (iso: string): string => `${iso.slice(8, 10)} ${MONTH_WORDS[Number(iso.slice(5, 7)) - 1]}`;
+
+export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
+export const pctText = (share: number | null): string => (share === null ? '–' : `${Math.round(share * 100)}%`);
+
+/** The status word of an outcome, as the yearly list and the Excel write it. */
+export const OUTCOME_STATUS: Record<FilingOutcome, string> = { 'on-time': 'Filed', late: 'Filed late', pending: 'Pending', overdue: 'Overdue' };
+
+/** "9 days late", "in 20 days", or empty for a filing made on time. */
+export function daysText(row: Pick<ReportRow, 'dueDate' | 'filedOn'>, today: string): string {
+  const o = classifyFiling(row.dueDate, row.filedOn, today);
+  const gap = daysBetween(row.dueDate, row.filedOn ?? today);
+  if (o === 'late' || o === 'overdue') return `${plural(gap, 'day')} late`;
+  if (o === 'pending') return gap === 0 ? 'Today' : `in ${plural(-gap, 'day')}`;
+  return '';
+}
+
+/** A quarterly cell in words: "Filed 28 Jul", "H1 · Filed 07 Nov · 7d late", "Due 31 Jan". Empty when the quarter has no filing. */
+export function quarterCellText(cell: GridCell): string {
+  const r = cell.row;
+  if (!r) return '';
+  const half = cell.half ? `${cell.half} · ` : '';
+  if (cell.outcome === 'on-time') return `${half}Filed ${shortDate(r.filedOn!)}`;
+  if (cell.outcome === 'late') return `${half}Filed ${shortDate(r.filedOn!)} · ${cell.daysLate}d late`;
+  if (cell.outcome === 'overdue') return `${half}Due ${shortDate(r.dueDate)} · ${cell.daysLate}d late`;
+  return `${half}Due ${shortDate(r.dueDate)}`;
+}
+
+/** A monthly cell in words, for the Excel: "On time", "Late 3d", "Overdue 21d", "Pending". */
+export function monthCellText(cell: GridCell): string {
+  if (cell.outcome === 'none') return '';
+  if (cell.outcome === 'on-time') return 'On time';
+  if (cell.outcome === 'late') return `Late ${cell.daysLate}d`;
+  if (cell.outcome === 'overdue') return `Overdue ${cell.daysLate}d`;
+  return 'Pending';
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* The whole model                                                                             */
+/* ------------------------------------------------------------------------------------------ */
+
+export type CadenceReport = {
+  fyStart: number;
+  fyLabel: string;
+  /** One client in the report: the grids and lists leave the client column out. */
+  oneClient: boolean;
+  rows: Record<Cadence, ReportRow[]>;
+  counts: Record<Cadence, Counts>;
+  monthly: GridRow[];
+  quarterly: GridRow[];
+  /** Monthly and quarterly filings for a period outside the report's FY. */
+  outside: ReportRow[];
+  attention: AttentionRow[];
+  /** The month and quarter column that hold today, or -1. */
+  nowMonth: number;
+  nowQuarter: number;
+};
+
+/** Everything the PDF and the Excel draw, worked out once. */
+export function buildCadenceReport(rows: readonly ReportRow[], fyLabel: string | undefined, today: string): CadenceReport {
+  const fyStart = reportFyStart(rows, fyLabel, today);
+  const by: Record<Cadence, ReportRow[]> = { monthly: [], quarterly: [], yearly: [] };
+  for (const r of rows) by[cadenceOf(r.frequency)].push(r);
+  const monthly = monthlyGrid(by.monthly, fyStart, today);
+  const quarterly = quarterlyGrid(by.quarterly, fyStart, today);
+  const nowMonth = currentMonthSlot(fyStart, today);
+  return {
+    fyStart,
+    fyLabel: fyLabel ?? `FY ${fyStart}-${String((fyStart + 1) % 100).padStart(2, '0')}`,
+    oneClient: new Set(rows.map((r) => r.client)).size <= 1,
+    rows: by,
+    counts: { monthly: countOutcomes(by.monthly, today), quarterly: countOutcomes(by.quarterly, today), yearly: countOutcomes(by.yearly, today) },
+    monthly: monthly.rows,
+    quarterly: quarterly.rows,
+    outside: [...monthly.outside, ...quarterly.outside],
+    attention: needsAttention(rows, today),
+    nowMonth,
+    nowQuarter: nowMonth < 0 ? -1 : Math.floor(nowMonth / 3),
+  };
+}
+
+/** The sort the yearly list uses: by client, then due date, then filing. */
+export const byClientDue = (a: ReportRow, b: ReportRow): number => a.client.localeCompare(b.client) || a.dueDate.localeCompare(b.dueDate) || a.filing.localeCompare(b.filing);
+
+/** A row's outcome from its dates. */
+export const classifyOutcome = (row: Pick<ReportRow, 'dueDate' | 'filedOn'>, today: string): FilingOutcome => classifyFiling(row.dueDate, row.filedOn, today);

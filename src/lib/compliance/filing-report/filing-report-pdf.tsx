@@ -4,26 +4,29 @@ import { toTableRows } from '@/lib/doc-kit';
 import { DataTable, DocFrame, DocHeader, KpiRow, NotesBox, SectionBand } from '@/lib/doc-kit/pdf';
 import { COLOR } from '@/lib/doc-kit/tokens';
 import type { DocCells, DocColumn } from '@/lib/doc-kit/types';
-import { buildFilingReport, classifyFiling, type ReportOptions, type ReportRow } from './filing-report';
+import { buildFilingReport, type ReportOptions, type ReportRow } from './filing-report';
 import {
+  buildCadenceReport,
+  byClientDue,
   CADENCE_TITLE,
   CADENCES,
-  cadenceOf,
+  classifyOutcome,
   countOutcomes,
-  currentMonthSlot,
-  daysBetween,
+  daysText,
   FY_MONTHS,
   FY_QUARTERS,
-  monthlyGrid,
-  needsAttention,
   nextDue,
   onTimeShare,
-  quarterlyGrid,
-  reportFyStart,
+  OUTCOME_STATUS,
+  pctText,
+  plural,
+  quarterCellText,
+  shortDate as short,
   type Cadence,
   type Counts,
   type GridCell,
   type GridRow,
+  type CadenceReport,
   type SlotOutcome,
 } from './cadence';
 
@@ -36,11 +39,6 @@ import {
  * the shared document kit: navy bands, one orange, white cards on a pale blue page, Roboto.
  */
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-/** "28 Jul" from an ISO date. */
-const short = (iso: string) => `${iso.slice(8, 10)} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const pctText = (share: number | null) => (share === null ? '–' : `${Math.round(share * 100)}%`);
 
 /** Each outcome's colour and word. Colour is information only: green on time, amber late, red overdue, grey pending. */
 const OUTCOME: Record<SlotOutcome, { colour: string; word: string }> = {
@@ -216,8 +214,7 @@ function CadenceCard({ cadence, rows, today }: { cadence: Cadence; rows: readonl
 
 const ATTENTION_MAX = 10;
 
-function Attention({ rows, today, oneClient }: { rows: readonly ReportRow[]; today: string; oneClient: boolean }) {
-  const all = needsAttention(rows, today);
+function Attention({ all, oneClient }: { all: CadenceReport['attention']; oneClient: boolean }) {
   const overdue = all.filter((a) => a.kind === 'overdue').length;
   const soon = all.length - overdue;
   const shown = all.slice(0, ATTENTION_MAX);
@@ -322,8 +319,7 @@ function MonthCell({ cell, current }: { cell: GridCell; current: boolean }) {
   );
 }
 
-function MonthlyGrid({ rows, fyStart, today, oneClient }: { rows: GridRow[]; fyStart: number; today: string; oneClient: boolean }) {
-  const now = currentMonthSlot(fyStart, today);
+function MonthlyGrid({ rows, fyStart, now, oneClient }: { rows: GridRow[]; fyStart: number; now: number; oneClient: boolean }) {
   return (
     <View style={s.grid}>
       <View style={s.gHead} fixed>
@@ -352,23 +348,9 @@ function MonthlyGrid({ rows, fyStart, today, oneClient }: { rows: GridRow[]; fyS
   );
 }
 
-function quarterText(cell: GridCell): { text: string; colour: string } {
-  const r = cell.row;
-  const half = cell.half ? `${cell.half} · ` : '';
-  if (!r) return { text: '', colour: COLOR.muted };
-  if (cell.outcome === 'on-time') return { text: `${half}Filed ${short(r.filedOn!)}`, colour: COLOR.ink };
-  if (cell.outcome === 'late') return { text: `${half}Filed ${short(r.filedOn!)} · ${cell.daysLate}d late`, colour: COLOR.warning };
-  if (cell.outcome === 'overdue') return { text: `${half}Due ${short(r.dueDate)} · ${cell.daysLate}d late`, colour: COLOR.danger };
-  return { text: `${half}Due ${short(r.dueDate)}`, colour: COLOR.muted };
-}
+const QUARTER_COLOUR: Record<SlotOutcome, string> = { 'on-time': COLOR.ink, late: COLOR.warning, overdue: COLOR.danger, pending: COLOR.muted, none: COLOR.muted };
 
-function currentQuarterSlot(fyStart: number, today: string): number {
-  const m = currentMonthSlot(fyStart, today);
-  return m < 0 ? -1 : Math.floor(m / 3);
-}
-
-function QuarterlyGrid({ rows, fyStart, today, oneClient }: { rows: GridRow[]; fyStart: number; today: string; oneClient: boolean }) {
-  const now = currentQuarterSlot(fyStart, today);
+function QuarterlyGrid({ rows, now, oneClient }: { rows: GridRow[]; now: number; oneClient: boolean }) {
   return (
     <View style={s.grid}>
       <View style={s.gHead} fixed>
@@ -387,7 +369,7 @@ function QuarterlyGrid({ rows, fyStart, today, oneClient }: { rows: GridRow[]; f
           <View key={`${r.client}-${r.filing}`} style={[s.gRow, { minHeight: 16 }, first && n > 0 && !oneClient ? s.gClientEdge : {}]} wrap={false}>
             <NameCells row={r} first={first} oneClient={oneClient} />
             {r.cells.map((c, i) => {
-              const t = quarterText(c);
+              const t = { text: quarterCellText(c), colour: QUARTER_COLOUR[c.outcome] };
               return (
                 <View key={i} style={[s.slot, { flexGrow: W.quarter, flexBasis: 0, justifyContent: 'flex-start' }, i === now ? { backgroundColor: CURRENT } : {}]}>
                   <Mark outcome={c.outcome} />
@@ -403,8 +385,6 @@ function QuarterlyGrid({ rows, fyStart, today, oneClient }: { rows: GridRow[]; f
   );
 }
 
-const STATUS_WORD = { 'on-time': 'Filed', late: 'Filed late', pending: 'Pending', overdue: 'Overdue' } as const;
-
 function YearlyList({ rows, today, oneClient, title, right }: { rows: readonly ReportRow[]; today: string; oneClient: boolean; title: string; right: string }) {
   const columns: DocColumn[] = [
     { key: 'filing', label: 'Filing', width: 2.4 },
@@ -416,10 +396,9 @@ function YearlyList({ rows, today, oneClient, title, right }: { rows: readonly R
     { key: 'days', label: 'Days', width: 1, align: 'right' as const },
     { key: 'status', label: 'Status', width: 1, kind: 'status' as const },
   ];
-  const sorted = [...rows].sort((a, b) => a.client.localeCompare(b.client) || a.dueDate.localeCompare(b.dueDate) || a.filing.localeCompare(b.filing));
+  const sorted = [...rows].sort(byClientDue);
   const cellsOf = (r: ReportRow): DocCells => {
-    const o = classifyFiling(r.dueDate, r.filedOn, today);
-    const gap = daysBetween(r.dueDate, r.filedOn ?? today);
+    const o = classifyOutcome(r, today);
     return {
       client: r.client,
       filing: r.filing,
@@ -428,8 +407,8 @@ function YearlyList({ rows, today, oneClient, title, right }: { rows: readonly R
       due: r.dueDate,
       filedOn: r.filedOn,
       reference: r.reference,
-      days: o === 'late' || o === 'overdue' ? `${plural(gap, 'day')} late` : o === 'pending' ? `in ${plural(-gap, 'day')}` : '',
-      status: STATUS_WORD[o],
+      days: daysText(r, today),
+      status: OUTCOME_STATUS[o],
     };
   };
   const clients = [...new Set(sorted.map((r) => r.client))];
@@ -452,49 +431,42 @@ export type FilingStatusDocProps = { rows: readonly ReportRow[]; options: Report
 
 export function FilingStatusDoc({ rows, options, today }: FilingStatusDocProps) {
   const report = buildFilingReport(rows, options, today);
-  const fyStart = reportFyStart(rows, options.fyLabel, today);
-  const fyLabel = options.fyLabel ?? `FY ${fyStart}-${String((fyStart + 1) % 100).padStart(2, '0')}`;
-  const oneClient = new Set(rows.map((r) => r.client)).size <= 1;
-  const by: Record<Cadence, ReportRow[]> = { monthly: [], quarterly: [], yearly: [] };
-  for (const r of rows) by[cadenceOf(r.frequency)].push(r);
-  const monthly = monthlyGrid(by.monthly, fyStart, today);
-  const quarterly = quarterlyGrid(by.quarterly, fyStart, today);
-  const outside = [...monthly.outside, ...quarterly.outside];
+  const m = buildCadenceReport(rows, options.fyLabel, today);
+  const { fyStart, fyLabel, oneClient, counts } = m;
   const filters = options.filters?.filter(Boolean) ?? [];
   const meta = { ...report.meta, period: { label: fyLabel, lines: [`As on ${short(today)} ${today.slice(0, 4)}`, filters.length ? `Filters: ${filters.length} applied` : 'All filings in view'] } };
-  const counts = { monthly: countOutcomes(by.monthly, today), quarterly: countOutcomes(by.quarterly, today), yearly: countOutcomes(by.yearly, today) };
   const title = [meta.title, meta.client].filter(Boolean).join(' · ');
   return (
     <DocFrame title={meta.title} orientation="landscape" header={<DocHeader {...meta} />} runningTitle={title}>
       <KpiRow tiles={report.kpis} />
       <View style={s.cards}>
         {CADENCES.map((c) => (
-          <CadenceCard key={c} cadence={c} rows={by[c]} today={today} />
+          <CadenceCard key={c} cadence={c} rows={m.rows[c]} today={today} />
         ))}
       </View>
-      <Attention rows={rows} today={today} oneClient={oneClient} />
+      <Attention all={m.attention} oneClient={oneClient} />
 
-      {monthly.rows.length ? (
+      {m.monthly.length ? (
         <Fragment>
           <View break />
           <SectionBand title={`Monthly · ${fyLabel}`} right={bandRight(counts.monthly)} />
           <MarkKey note="The figure beside a mark is days late. The orange column is this month." />
-          <MonthlyGrid rows={monthly.rows} fyStart={fyStart} today={today} oneClient={oneClient} />
+          <MonthlyGrid rows={m.monthly} fyStart={fyStart} now={m.nowMonth} oneClient={oneClient} />
           <View style={{ height: 10 }} />
         </Fragment>
       ) : null}
 
-      {quarterly.rows.length ? (
+      {m.quarterly.length ? (
         <Fragment>
           <SectionBand title={`Quarterly · ${fyLabel}`} right={bandRight(counts.quarterly)} />
           <MarkKey note="Half-yearly filings show H1 in Q2 and H2 in Q4. The orange column is this quarter." />
-          <QuarterlyGrid rows={quarterly.rows} fyStart={fyStart} today={today} oneClient={oneClient} />
+          <QuarterlyGrid rows={m.quarterly} now={m.nowQuarter} oneClient={oneClient} />
           <View style={{ height: 10 }} />
         </Fragment>
       ) : null}
 
-      {by.yearly.length ? <YearlyList rows={by.yearly} today={today} oneClient={oneClient} title={`Yearly · ${fyLabel}`} right={bandRight(counts.yearly)} /> : null}
-      {outside.length ? <YearlyList rows={outside} today={today} oneClient={oneClient} title="Other periods" right={`${plural(outside.length, 'filing')} for a period outside ${fyLabel}`} /> : null}
+      {m.rows.yearly.length ? <YearlyList rows={m.rows.yearly} today={today} oneClient={oneClient} title={`Yearly · ${fyLabel}`} right={bandRight(counts.yearly)} /> : null}
+      {m.outside.length ? <YearlyList rows={m.outside} today={today} oneClient={oneClient} title="Other periods" right={`${plural(m.outside.length, 'filing')} for a period outside ${fyLabel}`} /> : null}
 
       <NotesBox
         title="How to read this report"

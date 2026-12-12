@@ -1,12 +1,11 @@
 /**
- * Renders the Filing Status Report PDF from made-up filings, so the layout can be checked without a
- * database. Run: `npm run filings:demo-pdf` (writes `filings-demo.pdf` in the working folder, or the
- * path given as the first argument). Every client name and reference here is invented.
+ * Renders the Filing Status Report PDF and Excel from made-up filings, through the same builder as the
+ * Export button, so the layout can be checked without a database. Run: `npm run filings:demo-pdf`
+ * (writes `filings-demo.pdf` and `filings-demo.xlsx` in the working folder, or next to the path given
+ * as the first argument). Every client name and reference here is invented.
  */
 import { writeFileSync } from 'node:fs';
-import { createElement } from 'react';
-import { renderDocPdf } from '../src/lib/doc-kit/pdf';
-import { FilingStatusDoc } from '../src/lib/compliance/filing-report/filing-report-pdf';
+import { buildReportFile } from '../src/lib/compliance/filing-report/filing-report-files';
 import type { ReportRow } from '../src/lib/compliance/filing-report/filing-report';
 
 const TODAY = '2026-12-11';
@@ -101,6 +100,11 @@ CLIENTS.forEach((_, c) => {
   if (c === 3) add(c, 'MCA', 'ADT-1', 'one-time', 'FY 2026-27', iso(2026, 9, 14));
 });
 
-const pdf = await renderDocPdf(createElement(FilingStatusDoc, { rows, options: { fyLabel: 'FY 2026-27' }, today: TODAY }));
-writeFileSync(out, pdf);
-console.log(`Wrote ${out} (${rows.length} filings, ${CLIENTS.length} clients, ${Math.round(pdf.length / 1024)} KB)`);
+// Noon in India on the demo day, so todayIST gives TODAY.
+const now = new Date(`${TODAY}T06:30:00Z`);
+for (const format of ['pdf', 'xlsx'] as const) {
+  const file = await buildReportFile(format, rows, { fyLabel: 'FY 2026-27' }, 'demo', now);
+  const path = out.replace(/\.pdf$/, '') + `.${format}`;
+  writeFileSync(path, file.body);
+  console.log(`Wrote ${path} (${rows.length} filings, ${CLIENTS.length} clients, ${Math.round(file.body.length / 1024)} KB)`);
+}
