@@ -35,7 +35,7 @@ export type Phase1StepPanelRoutesProps = {
   role?: string;
   deliveredToClient: boolean;
   itemState?: ChecklistItemState;
-  incorpDraftLabelOptions: { pre6: ChecklistItemResponses };
+  incorpDraftLabelOptions: { pre6: ChecklistItemResponses; ownershipType?: string | null };
   getStateForEngagement: (engagement: Engagement) => Record<string, ChecklistItemState | undefined>;
 };
 
