@@ -337,7 +337,7 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
               return;
             }
             download(`${exportHref}&format=${format}`);
-            toast(`Download started · ${fyLabelOf(fy)} filings (${format === 'xlsx' ? 'Excel' : format === 'pdf' ? 'PDF' : 'CSV'})`);
+            toast(`Download started · ${fyLabelOf(fy)} filings (${format === 'xlsx' ? 'Excel' : 'CSV'})`);
           }}
         >
           <Button type="button" size="sm" variant="secondary" className="w-[30px] min-w-0 px-0" disabled={!after} aria-label={`Export ${fyLabelOf(fy)} filings`} title="Export">
