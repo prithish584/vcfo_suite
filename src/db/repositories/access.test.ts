@@ -158,3 +158,39 @@ describe('owner powers (docs/specs/access-control/ONE-APP.md)', () => {
     expect(updates[0]).toMatchObject({ role: 'admin', accessRoleId: null });
   });
 });
+
+describe('the Client role (ONE-APP.md, P6)', () => {
+  const clientRow = { id: 'r-client', name: 'Client', systemKey: 'client', keys: ['portal.ids'], description: null, createdAt: new Date(), updatedAt: new Date() };
+
+  it('day one: no row means every card is on (null)', async () => {
+    results = [[]];
+    expect(await repo.clientRoleKeys()).toBeNull();
+  });
+
+  it('reads the saved cards, known keys only', async () => {
+    results = [[{ keys: ['portal.messages', 'mis.view', 'portal.ids'] }]];
+    expect(await repo.clientRoleKeys()).toEqual(['portal.ids', 'portal.messages']);
+  });
+
+  it('only firm admins save it, and only known card keys are kept', async () => {
+    await expect(repo.setClientRoleKeys({ ...ADMIN, role: 'manager' }, ['portal.ids'])).rejects.toMatchObject({ status: 403 });
+    results = [[clientRow]];
+    expect(await repo.setClientRoleKeys(ADMIN, ['portal.ids', 'mis.view'])).toEqual(['portal.ids']);
+    expect(updates[0]).toMatchObject({ keys: ['portal.ids'] });
+  });
+
+  it('creates the row on the first save', async () => {
+    results = [[], []];
+    await repo.setClientRoleKeys(SUPER, ['portal.messages']);
+    expect(inserts[0]).toMatchObject({ name: 'Client', systemKey: 'client', keys: ['portal.messages'] });
+  });
+
+  it('is never listed, edited or given as a staff role', async () => {
+    results = [SYSTEM_ROWS, [clientRow, leadRole], []];
+    expect((await repo.listAccessRoles(ADMIN)).map((r) => r.id)).toEqual(['r-lead']);
+    results = [[clientRow]];
+    await expect(repo.updateAccessRole(ADMIN, 'r-client', { keys: [] })).rejects.toMatchObject({ status: 400 });
+    results = [[leadRow], [leadRow], SYSTEM_ROWS, [leadRole], SYSTEM_ROWS, [clientRow]];
+    await expect(repo.setPersonAccess(ADMIN, 'lead-1', { accessRoleId: 'r-client' })).rejects.toMatchObject({ status: 400 });
+  });
+});

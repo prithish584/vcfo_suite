@@ -83,3 +83,60 @@ Moving the 207 page files into one folder was not needed for this, and stays a l
 | P5   | One Home made of cards; default layout per access role               |
 | P6   | Client portal on the same cards, with a Client access role          |
 | P7   | Personal Home layout; retire the old role homes                      |
+
+## P4: one menu
+
+Every staff person (super admin, admin, manager, project lead) now gets one menu, in one order,
+with the same names (`STAFF_MENU` in `src/components/shell/sidebar-items.ts`).
+
+- Each row names a short address (`/app/mis`). The menu shows it at the person's own workspace
+  address (`/app/lead/mis`), with `shortAppPathTarget`. A row whose page is not in that workspace
+  is left out.
+- The access boxes then remove the modules a person cannot open (`filterNavByAccess`). A row can
+  name its own module: the Team load view follows Firm health, so admins and managers do not get a
+  Team row until the owner ticks that box.
+- The same page has the same name everywhere: "Today" (was "Overview" for the owner) and
+  "Clients" (was "Projects" for admins and managers).
+- Only the super admin gets the owner rows: Firm, Portal and Developer console.
+- Clients and developers keep their own menus.
+
+Day one: every row a person had is still there. Admins now also see Receivables, and the owner
+also sees Approvals, Receivables, Analytics and Ask VCFO sources, because those pages are already
+open to them.
+
+## P5: one Home
+
+The Home page is one board of cards (`src/lib/home/widgets.ts`, `src/views/home/HomeBoard.tsx`).
+
+- Every staff person chooses from the same cards. Each card belongs to one access module, and a
+  person sees it only when they hold that module.
+- Each role starts with a default layout that is close to its old Home.
+- Each card loads its own data, so the board has no page-level read to fail.
+- The old Homes stay and are the default. A "Try the new Home" button turns the board on in this
+  browser, and "Back to the old Home" turns it off (`HomeSwitch`). `?home=board` sets it from a
+  link. Day one is unchanged.
+
+## P6: the client portal on the same cards
+
+Clients get one access role, the Client role (`src/lib/access/client-portal.ts`).
+
+- It is a system row in `access_roles` with `system_key` = `client`, so no table changes.
+- Its boxes are the client Home cards (`portal.<card>`). Firm settings › Roles › "Client role" ticks
+  them. The client Home draws a card only when its box is ticked.
+- Day one: there is no row, and no row means every card is on. While the role loads, or if the read
+  fails, every card is on.
+- The role only hides cards. It does not change what data a client can read; the client data rules
+  stay as they are.
+- The Client role is never listed, edited or given as a staff role.
+
+## P7: your own Home layout
+
+On the new Home board, "Edit cards" lets each person show, hide and move their cards
+(`src/lib/home/layout-prefs.ts`). The layout is kept in this browser, like the saved table views.
+"Use the default" goes back to the role's layout. The access boxes still decide which cards a
+person can show; a layout only chooses among them.
+
+The old Homes are not retired yet. The board does not yet carry every part of them: the project
+lead's action queue and inbox, the super admin's number tiles with Assign client and Assign task,
+and the admin's managers table. Each becomes a card first; then the board becomes the default, and
+then the old Homes go.
