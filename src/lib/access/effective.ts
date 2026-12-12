@@ -127,3 +127,15 @@ export function toggleAccessKey(keys: readonly string[], key: string, on: boolea
   }
   return ALL_ACCESS_KEYS.filter((k) => set.has(k));
 }
+
+/**
+ * True when a firm-wide admin (or the super admin) holds the key. For areas that only the firm's
+ * admins can ever be given (docs/specs/access-control/ONE-APP.md, Firm overview): a repository
+ * calls it before its first query, so a manager, a lead or a client never passes, whatever boxes
+ * they hold.
+ */
+export function adminHolds(holder: AccessHolder | null | undefined, key: string): boolean {
+  if (!holder) return false;
+  if (holder.role !== 'super_admin' && holder.role !== 'admin') return false;
+  return can(holder, key);
+}
