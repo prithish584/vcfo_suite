@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next-auth/react', () => ({ signOut: vi.fn() }));
 
-const { portalNav, currentLeaf } = await import('./Sidebar');
+const { portalNav, currentLeaf, isSameNavPage } = await import('./Sidebar');
 
 /**
  * R-51 (D-29): the client sidebar keeps its order — Incorporation, Compliances, Registrations
@@ -57,5 +57,14 @@ describe('Updates still opens into its children', () => {
     expect(updates.kids?.map((k) => k.t)).toEqual(['Announcements', 'Notifications']);
     expect(currentLeaf(updates.kids!, 'notifications', '/app/client/notifications')?.t).toBe('Notifications');
     expect(currentLeaf(updates.kids!, 'home', '/app/client')).toBeUndefined();
+  });
+});
+
+describe('client portal sidebar: going back to a main page', () => {
+  it('counts only the page itself as "already there", not a page under it', () => {
+    expect(isSameNavPage('/app/client/registrations', '/app/client/registrations')).toBe(true);
+    expect(isSameNavPage('/app/client/registrations/', '/app/client/registrations')).toBe(true);
+    expect(isSameNavPage('/app/client/registrations/gst', '/app/client/registrations')).toBe(false);
+    expect(isSameNavPage('/app/client/notifications', '/app/client/notifications?tab=all')).toBe(true);
   });
 });
