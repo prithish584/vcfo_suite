@@ -897,7 +897,7 @@ export async function applyEvidenceGroup(ctx: AuthContext, group: EvidenceApplyG
     let appDate = isFiled(instance) ? instance.filedOn : null;
     if (!appDate) {
       try {
-        await markFilingFiled(ctx, instance.id, { filedOn: choice.date, note: `From SharePoint evidence: ${choice.fileName}` });
+        await markFilingFiled(ctx, instance.id, { filedOn: choice.date, note: `From SharePoint evidence: ${choice.fileName}`, source: 'import' });
         dateFile = { outcome: 'filed_date_set', message: `${base.get(choice.fileId)} Marked filed on ${showIsoDay(choice.date)} from this file.`, instanceId: instance.id };
         others = ` Filed on ${showIsoDay(choice.date)}.`;
       } catch (error) {
@@ -1444,7 +1444,7 @@ export async function markRestFiledOnDueDate(ctx: AuthContext, engagementId: str
   if (input.dryRun) return result;
   for (const item of items) {
     try {
-      await markFilingFiled(ctx, item.instanceId, { filedOn: item.dueDate, note: item.withProof ? PROOF_NO_DATE_NOTE : ASSUMED_FILED_NOTE });
+      await markFilingFiled(ctx, item.instanceId, { filedOn: item.dueDate, note: item.withProof ? PROOF_NO_DATE_NOTE : ASSUMED_FILED_NOTE, source: 'import' });
       result.marked += 1;
     } catch (error) {
       // A filing filed meanwhile is left as it is.
