@@ -46,6 +46,7 @@ export const WATCH_SOURCES: readonly WatchSourceSeed[] = [
   { name: 'ICAI notifications', url: 'https://www.icai.org/category/notifications', type: 'page', adapter: 'icai', area: 'audit', audience: 'staff' },
   { name: 'ICAI announcements', url: 'https://www.icai.org/category/announcements', type: 'page', adapter: 'icai', area: 'audit', audience: 'staff' },
   { name: 'EPFO circulars', url: 'https://www.epfo.gov.in/circulars/', type: 'page', adapter: 'epfo', area: 'labour', audience: 'everyone' },
+  { name: 'EPFO notices', url: 'https://www.epfo.gov.in/?post_type=notices&feed=rss2', type: 'feed', adapter: 'epfo-notices', area: 'labour', audience: 'everyone' },
   { name: 'IBBI circulars', url: 'https://ibbi.gov.in/legal-framework/circulars', type: 'page', adapter: 'ibbi', area: 'insolvency', audience: 'everyone' },
   { name: 'IBBI notifications', url: 'https://ibbi.gov.in/legal-framework/notifications', type: 'page', adapter: 'ibbi', area: 'insolvency', audience: 'everyone' },
   { name: 'DGFT notifications', url: 'https://www.dgft.gov.in/CP/?opt=notification', type: 'page', adapter: 'dgft', area: 'general', audience: 'everyone' },
