@@ -128,3 +128,15 @@ Clients get one access role, the Client role (`src/lib/access/client-portal.ts`)
 - The role only hides cards. It does not change what data a client can read; the client data rules
   stay as they are.
 - The Client role is never listed, edited or given as a staff role.
+
+## P7: your own Home layout
+
+On the new Home board, "Edit cards" lets each person show, hide and move their cards
+(`src/lib/home/layout-prefs.ts`). The layout is kept in this browser, like the saved table views.
+"Use the default" goes back to the role's layout. The access boxes still decide which cards a
+person can show; a layout only chooses among them.
+
+The old Homes are not retired yet. The board does not yet carry every part of them: the project
+lead's action queue and inbox, the super admin's number tiles with Assign client and Assign task,
+and the admin's managers table. Each becomes a card first; then the board becomes the default, and
+then the old Homes go.

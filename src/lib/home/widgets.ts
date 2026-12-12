@@ -63,7 +63,8 @@ export function isHomeRole(role: string | null | undefined): role is HomeRole {
 /** The cards a person sees, in layout order: their own layout when they have one, else their role's. */
 export function homeWidgetsFor(holder: AccessHolder | null, layout?: readonly string[] | null): HomeWidgetDef[] {
   if (!holder || !isHomeRole(holder.role)) return [];
-  const order = layout && layout.length > 0 ? layout : DEFAULT_HOME_LAYOUTS[holder.role];
+  // An empty saved layout means the person hid every card; only no layout means the role's default.
+  const order = layout ?? DEFAULT_HOME_LAYOUTS[holder.role];
   const out: HomeWidgetDef[] = [];
   const seen = new Set<string>();
   for (const id of order) {

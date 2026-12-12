@@ -1,6 +1,9 @@
 'use client';
 
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ArrowDown, ArrowUp } from 'lucide-react';
+import { DashSection } from '@/components/dash/DashSection';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useApp } from '@/context/AppContext';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { SEO } from '@/components/SEO';
@@ -19,7 +22,8 @@ import { SuperTeamLoadPanel } from '@/components/super/overview/SuperTeamLoadPan
 import { useSuperInsights } from '@/views/super/use-super-insights';
 import { useMyAccess } from '@/hooks/use-my-access';
 import { internFirstName, internGreeting, internGreetingHour } from '@/lib/intern/intern-work';
-import { homeWidgetsFor, type HomeWidgetDef, type HomeWidgetId } from '@/lib/home/widgets';
+import { DEFAULT_HOME_LAYOUTS, availableHomeWidgets, homeWidgetsFor, isHomeRole, type HomeWidgetDef, type HomeWidgetId } from '@/lib/home/widgets';
+import { hideCard, moveCard, readHomeLayout, showCard, writeHomeLayout } from '@/lib/home/layout-prefs';
 import type { SuperInsights } from '@/lib/super/super-insights-model';
 
 /**
@@ -30,7 +34,17 @@ import type { SuperInsights } from '@/lib/super/super-insights-model';
 export default function HomeBoard({ onClassic }: { onClassic?: () => void }) {
   const { user } = useApp();
   const access = useMyAccess();
-  const widgets = useMemo(() => homeWidgetsFor(access.holder), [access.holder]);
+  // P7: the person's own layout, kept in this browser; null means the role's default.
+  const [layout, setLayout] = useState<string[] | null>(null);
+  const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    if (user?.id) setLayout(readHomeLayout(user.id));
+  }, [user?.id]);
+  const widgets = useMemo(() => homeWidgetsFor(access.holder, layout), [access.holder, layout]);
+  const saveLayout = (next: string[] | null) => {
+    setLayout(next);
+    if (user?.id) writeHomeLayout(user.id, next);
+  };
 
   const greeting = useMemo(() => {
     const first = internFirstName(user?.name ?? '');
@@ -46,12 +60,23 @@ export default function HomeBoard({ onClassic }: { onClassic?: () => void }) {
       <SEO title="Today — VCFO Suite" description="Your cards for today." path="/app/home" />
       <div className="flex flex-col gap-5">
         <DashHero title={greeting}>
+          <Button variant="outline" onClick={() => setEditing((v) => !v)}>
+            {editing ? 'Done' : 'Edit cards'}
+          </Button>
           {onClassic ? (
             <Button variant="outline" onClick={onClassic}>
               Back to the old Home
             </Button>
           ) : null}
         </DashHero>
+        {editing && access.ready ? (
+          <CardEditor
+            role={access.holder?.role}
+            available={availableHomeWidgets(access.holder)}
+            shown={widgets.map((w) => w.id)}
+            onChange={saveLayout}
+          />
+        ) : null}
         {!access.ready ? (
           <Shapes count={2} />
         ) : (
@@ -130,5 +155,63 @@ function Shapes({ count }: { count: number }) {
         <span key={i} className="block h-[220px] animate-pulse rounded-md bg-surface-sunken" />
       ))}
     </div>
+  );
+}
+
+/**
+ * P7: the person picks their cards. Each card the person may see can be shown or hidden and moved
+ * up or down. "Use the default" goes back to the role's layout.
+ */
+function CardEditor({
+  role,
+  available,
+  shown,
+  onChange,
+}: {
+  role: string | undefined;
+  available: HomeWidgetDef[];
+  shown: HomeWidgetId[];
+  onChange: (layout: string[] | null) => void;
+}) {
+  const hidden = available.filter((w) => !shown.includes(w.id));
+  const byId = new Map(available.map((w) => [w.id, w]));
+  const rows = [...shown.map((id) => byId.get(id)).filter((w): w is HomeWidgetDef => Boolean(w)), ...hidden];
+  const fallback = isHomeRole(role) ? DEFAULT_HOME_LAYOUTS[role] : [];
+  return (
+    <DashSection title="Your cards" meta="Kept in this browser">
+      <ul className="m-0 flex list-none flex-col gap-1 p-0">
+        {rows.map((w) => {
+          const on = shown.includes(w.id);
+          const at = shown.indexOf(w.id);
+          return (
+            <li key={w.id} className="flex items-center gap-2 text-[13.5px] text-ink">
+              <Checkbox
+                checked={on}
+                aria-label={`Show ${w.title}`}
+                onCheckedChange={(v) => onChange(v === true ? showCard(shown, w.id) : hideCard(shown, w.id))}
+              />
+              <span className="flex-1">{w.title}</span>
+              <Button variant="ghost" size="icon" aria-label={`Move ${w.title} up`} disabled={!on || at === 0} onClick={() => onChange(moveCard(shown, w.id, -1))}>
+                <ArrowUp aria-hidden />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Move ${w.title} down`}
+                disabled={!on || at === shown.length - 1}
+                onClick={() => onChange(moveCard(shown, w.id, 1))}
+              >
+                <ArrowDown aria-hidden />
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-3">
+        <Button variant="outline" onClick={() => onChange(null)} disabled={fallback.length === 0}>
+          Use the default
+        </Button>
+      </div>
+    </DashSection>
   );
 }
