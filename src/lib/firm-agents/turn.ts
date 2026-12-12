@@ -87,8 +87,6 @@ function stateOf(events: readonly SessionEvent[], hasPending: boolean): { state:
       return { state: 'completed', problem: null };
     case 'requires_action':
       return { state: hasPending ? 'needs_approval' : 'running', problem: null };
-    case 'refusal':
-      return { state: 'failed', problem: 'Claude declined to do this one.' };
     case 'budget_reached':
       return { state: 'failed', problem: 'The session reached its spend limit on the Claude console.' };
     default:
