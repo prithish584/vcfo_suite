@@ -59,6 +59,19 @@ it answers. Client profitability (`mis_profitability.view`) is now removed on th
 MIS month and from published versions; before, only the screen hid it. The salary split
 (`mis_salaries.view`) was already removed on the server.
 
+## One set of web addresses (P3, was P4 in the plan)
+
+Built before the one menu, because the menu links to these addresses.
+
+Every page has a short address, `/app/<page>`, that works for every role. The proxy sends it to
+the same page in the person's own workspace: `/app/mis` is `/app/lead/mis` for a project lead and
+`/app/admin/mis` for a firm admin. A few words differ by workspace and are mapped
+(`home`/`today`/`dashboard`, `work`/`tasks`, `clients`/`projects`, `documents`/`vault`). The role
+addresses keep working, so no bookmark or email link breaks. The list of pages is
+`APP_PAGES` in `src/lib/access/app-pages.ts`; a test keeps it equal to the `app` folder.
+
+Moving the 207 page files into one folder was not needed for this, and stays a later clean-up.
+
 ## Build order
 
 | Step | What                                                                 |
