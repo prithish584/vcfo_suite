@@ -37,8 +37,8 @@ import { isIncorporated } from '@/lib/compliance/incorporation-state';
 import { LutRegistrationTracker, LutScheduleDate } from '@/components/compliances/LutRegistrationTracker';
 import { getItem } from '@/data/checklist';
 import { todayIST } from '@/lib/compliance/filings';
-import {
 import { PortalNeedsCard } from '@/views/compliances/PortalNeedsCard';
+import {
   parseRegistrationKey,
   regDateLabel,
   registrationRows,
