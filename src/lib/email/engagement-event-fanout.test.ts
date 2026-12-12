@@ -193,6 +193,14 @@ describe('channel rules', () => {
   });
 });
 
+describe('registration milestones', () => {
+  it('opens no client email when a manager accepts a registration step; the client’s turn still does', () => {
+    expect(opensClientOutgoingDraft('review_accepted', 'reg-1')).toBe(false);
+    expect(opensClientOutgoingDraft('step_awaiting_client_approval', 'reg-1')).toBe(true);
+    expect(opensClientOutgoingDraft('review_accepted', 'pre-4')).toBe(true);
+  });
+});
+
 describe('pre-incorporation direct flow notifications (section 3.13)', () => {
   const table: Array<{
     event: Parameters<typeof directFlowBellAudience>[0];

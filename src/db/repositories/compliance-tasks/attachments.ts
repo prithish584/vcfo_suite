@@ -61,7 +61,7 @@ export async function addTaskAttachment(
     .returning();
   await db.insert(complianceTaskEvents).values({ taskId: task.id, actorId: ctx.userId, label: `Uploaded ${safe}${deliverable ? ' (deliverable)' : ''}` });
   if (byClient) {
-    await notifyTask(ctx, { task, companyName: engagement.companyName, title: `File added: ${task.name}`, body: safe, recipientIds: [task.ownerId] });
+    await notifyTask(ctx, { task, companyName: engagement.companyName, event: 'client_uploaded', text: safe, recipientIds: [task.ownerId] });
   }
   return {
     id: row!.id,

@@ -260,10 +260,11 @@ export function opensClientOutgoingDraft(
   actorRole?: string | null,
 ): boolean {
   if (itemId && isBoardResolutionSendBack(event, itemId)) return false;
-  if (event === 'step_submitted') {
-    // Milestone-only notifications: a lead's submit on a minor step opens no client email.
-    return !isProgressOnlyStepUpdate(event, itemId) && directFlowEmailPlan(event, actorRole) === 'clients';
-  }
+  // Milestone-only notifications: a minor update (a submit on a minor pre-incorporation step, a
+  // manager accepting a registration step) opens no client email. The client's own turn comes as
+  // its own event (`step_awaiting_client_approval`), which still opens one.
+  if (isProgressOnlyStepUpdate(event, itemId)) return false;
+  if (event === 'step_submitted') return directFlowEmailPlan(event, actorRole) === 'clients';
   return (
     event === 'client_fill_approved' ||
     event === 'step_awaiting_client_approval' ||

@@ -9,6 +9,8 @@ import type { EngagementDbRow } from '@/db/repositories/engagements';
 import { createNotificationsForUsers } from '@/db/repositories/notifications';
 import { appEngagementId } from '@/lib/projects/legacy-engagement-ids';
 import { todayIso } from '@/lib/client-portal/compliances';
+import { complianceTaskNotice } from '@/lib/compliance-tasks/notice';
+import type { ComplianceTaskEvent } from '@/lib/notifications/step-milestones';
 
 /**
  * Shared parts of the compliance task repositories: roles, errors, the one scope check, people
@@ -157,29 +159,51 @@ export function statutoryHref(role: string, obligationId: string, instanceId: st
  */
 export async function notifyTask(
   ctx: AuthContext,
-  input: { task: TaskRow; companyName: string; title: string; body: string; recipientIds: Array<string | null | undefined> },
+  input: {
+    task: TaskRow;
+    companyName: string;
+    event: ComplianceTaskEvent;
+    /** The stage before a submit, the reviewer's note, the comment or the file name. */
+    from?: string | null;
+    note?: string | null;
+    text?: string | null;
+    recipientIds: Array<string | null | undefined>;
+  },
 ): Promise<void> {
   try {
     const ids = [...new Set(input.recipientIds.filter((x): x is string => Boolean(x) && x !== ctx.userId))];
     if (ids.length === 0) return;
+    const notice = complianceTaskNotice(input.event, input.task, { from: input.from, note: input.note, text: input.text });
     const people = await peopleById(ids);
-    const items = ids
+    const recipients = ids
       .map((id) => people.get(id))
       .filter((p): p is { id: string; name: string; role: string } => Boolean(p))
       // A client hears only about tasks it can see.
-      .filter((p) => p.role !== 'client' || clientMaySee(input.task.visibility))
-      .map((p) => ({
-        userId: p.id,
-        kind: 'compliance.task' as const,
-        title: input.title,
-        body: input.body,
-        engagementId: appEngagementId(input.task.engagementId),
-        companyName: input.companyName,
-        itemId: input.task.id,
-        href: taskHref(p.role, input.task.id),
-        actorId: ctx.userId,
-        actorName: ctx.name,
-      }));
+      .filter((p) => p.role !== 'client' || clientMaySee(input.task.visibility));
+    // A minor update stays in the bell without a pop-up, unless the person chose "All updates".
+    let loud = new Set<string>();
+    if (notice.weight === 'minor' && recipients.length > 0) {
+      try {
+        const { systemAllStepPopupProfileIds } = await import('@/db/repositories/notification-prefs');
+        loud = await systemAllStepPopupProfileIds(recipients.map((p) => p.id));
+      } catch (err) {
+        console.error('[compliance-tasks] pop-up prefs read failed; minor rows stay quiet', err);
+      }
+    }
+    const items = recipients.map((p) => ({
+      userId: p.id,
+      kind: 'compliance.task' as const,
+      title: notice.title,
+      body: notice.body,
+      engagementId: appEngagementId(input.task.engagementId),
+      companyName: input.companyName,
+      itemId: input.task.id,
+      href: taskHref(p.role, input.task.id),
+      actorId: ctx.userId,
+      actorName: ctx.name,
+      detail: notice.detail,
+      ...(notice.weight === 'minor' && !loud.has(p.id) ? { quiet: true } : {}),
+    }));
     await createNotificationsForUsers(items);
   } catch (err) {
     console.error('[compliance-tasks] bell notification failed', err);

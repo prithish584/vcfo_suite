@@ -13,14 +13,37 @@ Gotchas already paid for once. Append when something costs more than a minute to
 - Close (X / backdrop / Esc) genies into `[data-notifications-bell-target]`
   via shared `measureGenieDock`. Reduce-motion skips the flight. Landing
   pulses the bell. Auto-popup does **not** mark read. No Got it / parks copy.
-- Clicking a received row in the bell panel reopens the card
-  (`requestNotificationPopup` / `vcfo-notifications-show`).
+- Every notification click opens the same card (`requestNotificationPopup` /
+  `vcfo-notifications-show`) and marks the row read: bell rows received **and
+  sent**, history page rows, client portal rows (12 Dec 2026). The client portal
+  mounts `NotificationLivePopup` in `ClientPortalShell` with the portal theme
+  (`data-theme` wrapper, because the card is portaled to `body`, outside `.cp`).
+- The card shows title, message and a key–value list from
+  `notificationDetailRows` (`src/lib/notifications/notification-detail.ts`):
+  received → By, Client, Phase, Step, Status (from → to), Reason, Due, When;
+  sent → To, Subject, Status, Reason, Client, Phase, Step, When. One primary
+  action: Open step / Open / Download; Noted turns quiet beside it.
+- Detail comes from `payload.detail` (`{ phase, step, from, to, reason,
+  dueDate }`) in `notifications.description`. Old rows have none: phase and
+  step are worked out from `itemId`, else the `/step/<slug>` in `href`. Sent
+  rows store `recipients` (every address); old sent rows parse the body.
+- BUG-06: an empty body reads as the title, never the raw JSON. Any JSON object
+  in `description` is a payload.
+- Links are resolved for the reader's role at display time
+  (`resolveNotificationHrefForRole` in `notification-target.ts`, used by
+  `notificationOpenHref`): a step opens the same step in the reader's pages, a
+  shared page (`/app/manager/approvals` → `/app/admin/approvals`) swaps the
+  role segment, anything else falls back to the reader's record of the client
+  or home. `ROLE_PAGE_SECTIONS` is tested against the `app/app/<segment>`
+  folders: add a page folder, add it there.
+- The client portal has one bell (top bar). The sidebar's Updates group
+  (Announcements, Notifications) is gone; both live behind the top bar.
 
 ## Notifications dismiss / history
 
-- Bell is a **Popover** (click outside or Esc to close). Received row click
-  marks read and reopens the live popup. Sent row click expands detail
-  **inside the panel**. Unread is `.unread-edge` (left primary bar), not a dot.
+- Bell is a **Popover** (click outside or Esc to close). Any row click marks
+  read, closes the panel and opens the detail card. Unread is `.unread-edge`
+  (left primary bar), not a dot.
 - Clear (today / this week / all) **hides from the inbox** via
   `notifications.dismissed_at`. Rows are not deleted. Undo undismisses
   (`dismissed_at = null`). Legacy `action: 'delete'` maps to dismiss.
@@ -193,4 +216,23 @@ the lead, the managers and the admins, and an email, for every minor step. That 
   rows stay quiet. The choice brings back the pop-up only, not the email.
 - Gotcha: the "step emails are locked on" rule elsewhere in this file still stands for other
   events. For minor direct-flow submits the owner chose milestones only (12 Dec 2026).
+
+## Registrations and compliances plan (12 Dec 2026)
+
+Owner's plan: every notice is **major** (pop-up, and email where the event mails at all) or
+**minor** (bell only, unread, silent, no email). "All updates" brings minor pop-ups back, never the
+email. Requests to act are always major. The table lives in `step-milestones.ts`.
+
+- `engagementEventWeight(event, itemId)`: minor = `step_submitted` on a non-milestone `pre-` step,
+  and `review_accepted` on a `reg-` step (the client's turn arrives as its own
+  `step_awaiting_client_approval`, which stays major). `isProgressOnlyStepUpdate` reads it, so
+  `notify-engagement-event.ts` needed no change. `opensClientOutgoingDraft` returns false for every
+  minor update.
+- Compliance tasks (`compliance.task`): `notifyTask` takes an event; `complianceTaskNotice`
+  (`src/lib/compliance-tasks/notice.ts`) builds title, body, weight and detail. Minor = approved,
+  comment; major = created, assigned, submitted, sent back (note → Reason), client upload. Minor
+  rows are quiet unless the person chose All updates.
+- No event or kind yet for: application filed with ARN, return filed with acknowledgement,
+  registration granted, department query or rejection. Filing overdue is `compliance.reminder`
+  (already loud).
 

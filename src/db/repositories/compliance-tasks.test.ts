@@ -67,8 +67,11 @@ vi.mock('@/db/repositories/compliance-activities', () => ({
   ActivityError: class extends Error {},
 }));
 vi.mock('@/lib/compliance-tasks/events', () => ({ queueTaskCompleted: vi.fn() }));
+const systemAllStepPopupProfileIds = vi.fn(async (_ids: string[]) => new Set<string>());
+vi.mock('@/db/repositories/notification-prefs', () => ({ systemAllStepPopupProfileIds: (ids: string[]) => systemAllStepPopupProfileIds(ids) }));
 
 const tasks = await import('@/db/repositories/compliance-tasks');
+const shared = await import('@/db/repositories/compliance-tasks/shared');
 const statutory = await import('@/db/repositories/compliance-statutory');
 const schedule = await import('@/db/repositories/compliance-reminder-schedule');
 const counts = await import('@/db/repositories/compliance-counts');
@@ -251,5 +254,40 @@ describe('reminder schedule and counts', () => {
     const foreign = await counts.getComplianceCounts(ctx('client'), { engagementId: OTHER });
     expect(foreign.statutory.total + foreign.nonStatutory.total).toBe(0);
     expect(calls).toHaveLength(0);
+  });
+});
+
+/** The owner's notification plan for compliances (12 Dec 2026). */
+describe('task notifications', () => {
+  const LEAD = '55555555-5555-5555-5555-555555555505';
+  const lead = { id: LEAD, name: 'Lead', email: 'lead@vcfo.local', role: 'intern' };
+  type Item = { quiet?: boolean; body: string; detail?: Record<string, string>; title: string };
+  const sentItems = () => (createNotificationsForUsers.mock.calls[0] as unknown as [Item[]])[0];
+
+  it('sends a send-back loud, with the note as its reason and the status change', async () => {
+    results = [[lead]];
+    await shared.notifyTask(ctx('manager'), { task: taskRow({ stage: 'rework' }) as never, companyName: 'Acme', event: 'sent_back', note: 'Fix ITC', recipientIds: [LEAD] });
+    const [item] = sentItems();
+    expect(item).toMatchObject({ title: 'Sent back: Receivables update', body: 'Fix ITC', detail: { from: 'Submitted for review', to: 'Rework required', reason: 'Fix ITC', step: 'Receivables update' } });
+    expect(item!.quiet).toBeUndefined();
+    expect(systemAllStepPopupProfileIds).not.toHaveBeenCalled();
+  });
+
+  it('sends an approval quiet unless the person chose All updates', async () => {
+    results = [[lead]];
+    await shared.notifyTask(ctx('manager'), { task: taskRow({ stage: 'completed' }) as never, companyName: 'Acme', event: 'approved', recipientIds: [LEAD] });
+    expect(sentItems()[0]).toMatchObject({ quiet: true, body: 'Closed' });
+
+    createNotificationsForUsers.mockClear();
+    systemAllStepPopupProfileIds.mockResolvedValueOnce(new Set([LEAD]));
+    results = [[lead]];
+    await shared.notifyTask(ctx('manager'), { task: taskRow({ stage: 'completed' }) as never, companyName: 'Acme', event: 'approved', recipientIds: [LEAD] });
+    expect(sentItems()[0]!.quiet).toBeUndefined();
+  });
+
+  it('never writes an empty body for a submit (BUG-06)', async () => {
+    results = [[{ ...lead, role: 'manager' }]];
+    await shared.notifyTask(ctx('intern'), { task: taskRow({ stage: 'review', dueDate: null }) as never, companyName: 'Acme', event: 'submitted', from: 'in-progress', recipientIds: [LEAD] });
+    expect(sentItems()[0]).toMatchObject({ body: 'Ready for review: Receivables update', detail: { from: 'In progress', to: 'Submitted for review' } });
   });
 });
