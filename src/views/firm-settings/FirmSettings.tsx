@@ -20,6 +20,7 @@ import {
   WorkingCalendarSection,
 } from './sections';
 import { IntegrationsSection, PeopleRolesSection, ServiceTargetsSection } from './sections-extra';
+import { OwnerPowersSection } from './OwnerPowersSection';
 import { AccessRolesSection } from './AccessRolesSection';
 import { useMyAccess } from '@/hooks/use-my-access';
 
@@ -101,8 +102,9 @@ export function FirmSettingsBody() {
       ) : null}
       {tab === 'roles' && canEdit ? (
         <>
-          <PeopleRolesSection />
-          {access.can('access.view') ? <AccessRolesSection canEdit={access.can('access.edit')} /> : null}
+          <PeopleRolesSection isSuper={isSuper} />
+          {isSuper ? <OwnerPowersSection /> : null}
+          {access.can('access.view') ? <AccessRolesSection canEdit={access.can('access.edit')} isSuper={isSuper} /> : null}
         </>
       ) : null}
       {tab === 'integrations' && canEdit ? (
