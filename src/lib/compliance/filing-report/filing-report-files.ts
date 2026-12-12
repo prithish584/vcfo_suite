@@ -1,50 +1,28 @@
 import { createElement } from 'react';
 import { CSV_MIME } from '@/lib/doc-kit';
 import { date } from '@/lib/doc-kit/format';
-import { ListDoc, renderDocPdf } from '@/lib/doc-kit/pdf';
-import { buildListWorkbook } from '@/lib/doc-kit/xlsx';
+import { renderDocPdf } from '@/lib/doc-kit/pdf';
 import { todayIST } from '@/lib/compliance/filings';
-import { buildFilingReport, filingReportCsv, filingReportFileName, type FilingReport, type ReportFormat, type ReportOptions, type ReportRow } from './filing-report';
+import { buildCadenceReport } from './cadence';
+import { buildFilingReport, filingReportCsv, filingReportFileName, type ReportFormat, type ReportOptions, type ReportRow } from './filing-report';
+import { FilingStatusDoc } from './filing-report-pdf';
+import { filingStatusWorkbook } from './filing-report-xlsx';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const PDF_MIME = 'application/pdf';
 
 export type ReportFile = { body: Buffer | string; contentType: string; fileName: string };
 
-const pdfOf = (report: FilingReport): Promise<Buffer> =>
-  renderDocPdf(createElement(ListDoc, { meta: report.meta, kpis: report.kpis, sections: report.sections, notes: report.notes, orientation: 'landscape' }));
-
-const summaryRows = (report: FilingReport) => [
-  { measure: 'Total filings', count: report.counts.total },
-  { measure: 'Filed on time', count: report.counts['on-time'] },
-  { measure: 'Filed late', count: report.counts.late },
-  { measure: 'Pending', count: report.counts.pending },
-  { measure: 'Overdue', count: report.counts.overdue },
-];
-
-/** One "Filings" sheet with every row, then a "Summary" sheet with the KPI counts. */
-function xlsxOf(report: FilingReport, today: string): Promise<Buffer> {
-  return buildListWorkbook({
-    title: report.meta.title,
-    client: report.meta.client,
-    period: report.meta.period?.label,
-    preparedOn: date(today),
-    orientation: 'landscape',
-    sheets: [
-      { name: 'Filings', columns: report.sheetColumns, rows: report.sheetRows },
-      { name: 'Summary', columns: [{ key: 'measure', label: 'Measure', width: 3 }, { key: 'count', label: 'Filings', kind: 'number' }], rows: summaryRows(report) },
-    ],
-  });
-}
-
 /** The file for one export: the PDF or Excel report, or the raw CSV. `fileKey` is the part after "filings-" in the name. */
 export async function buildReportFile(format: ReportFormat, rows: readonly ReportRow[], options: ReportOptions, fileKey: string, now: Date = new Date()): Promise<ReportFile> {
   const fileName = filingReportFileName(fileKey, format);
   if (format === 'csv') return { body: filingReportCsv(rows), contentType: CSV_MIME, fileName };
   const today = todayIST(now);
+  // Frequency first (owner, 11 Dec 2026): Monthly, Quarterly and Yearly, in the PDF and the Excel alike.
+  if (format === 'pdf') return { body: await renderDocPdf(createElement(FilingStatusDoc, { rows, options, today })), contentType: PDF_MIME, fileName };
   const report = buildFilingReport(rows, options, today);
-  if (format === 'pdf') return { body: await pdfOf(report), contentType: PDF_MIME, fileName };
-  return { body: await xlsxOf(report, today), contentType: XLSX_MIME, fileName };
+  const model = buildCadenceReport(rows, options.fyLabel, today);
+  return { body: await filingStatusWorkbook({ rows, report, model, today, preparedOn: date(today) }), contentType: XLSX_MIME, fileName };
 }
 
 /** The download response for a built file. */
