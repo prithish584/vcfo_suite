@@ -8,7 +8,16 @@ import { toastError, toastSuccess, errorMessage } from '@/lib/toast-errors';
 import { getChangedPartial } from '@/views/incorporation/milestone-response-form-utils';
 import { internFormNextTarget } from '@/lib/intern/intern-overview-progress';
 import { clientIncorporationPath, clientIncorporationStepPath } from '@/lib/projects/project-step-path';
-import { canRoleEditField, stripLeadOnlyResponses } from '@/lib/incorporation/pre-inc-direct-flow';
+import {
+  canRoleEditField,
+  MANAGER_APPROVAL_STEP_ID,
+  stripLeadOnlyResponses,
+} from '@/lib/incorporation/pre-inc-direct-flow';
+import { requestBoardResolutionApprovalInDb } from '@/lib/projects/engagements-db';
+import {
+  formatBoardResolutionErrorDisplay,
+  type BoardResolutionApiErrorBody,
+} from '@/lib/api/board-resolution-errors';
 import { errorKeyInFields } from './helpers';
 import type { MilestoneFormCtx } from './types';
 
@@ -22,6 +31,8 @@ export function createSubmitActions(ctx: MilestoneFormCtx) {
     updateItem,
     submitChecklistItem,
     submitDirectStep,
+    refreshEngagementChecklist,
+    engagement,
     user,
     fields,
     itemState,
@@ -301,6 +312,35 @@ export function createSubmitActions(ctx: MilestoneFormCtx) {
     }
 
     setSubmitting(true);
+    // The board resolution goes to the manager only through the server's request route, which
+    // checks the draft and emails the manager. The plain save below drops the request fields on
+    // this step, so Submit used to say "Submitted for approval" while nothing was sent
+    // (Acumatica, 12 Dec 2026).
+    if (item.id === MANAGER_APPROVAL_STEP_ID && engagement?.id) {
+      try {
+        await updateItem(scopeId, item.id, { responses: submitDraft });
+        if (submitDraft !== draft) setDraft(submitDraft);
+        await requestBoardResolutionApprovalInDb(engagement.id);
+        await refreshEngagementChecklist(engagement.id);
+        toastSuccess(
+          'Sent for manager approval',
+          'Your manager approves the board resolution and sends it to the client.',
+          { id: `intern-submit:${scopeId}:${item.id}` },
+        );
+        navigateInternAfterLastTab();
+      } catch (err) {
+        // The request route's refusal carries `code` and `missingFields`; keep its message.
+        const body =
+          typeof err === 'object' && err !== null && 'error' in err
+            ? (err as BoardResolutionApiErrorBody)
+            : { ok: false as const, error: errorMessage(err, 'Try again in a moment.') };
+        const shown = formatBoardResolutionErrorDisplay(body, 'Could not send for approval');
+        toastError(shown.title, shown.description);
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
     try {
       await updateItem(scopeId, item.id, {
         responses: submitDraft,

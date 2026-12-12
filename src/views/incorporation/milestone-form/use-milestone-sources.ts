@@ -43,6 +43,7 @@ export function useMilestoneSources({
     submitChecklistItem,
     submitDirectStep,
     setUnlockedFields,
+    refreshEngagementChecklist,
     user,
     engagements,
   } = useApp();
@@ -129,6 +130,7 @@ export function useMilestoneSources({
     submitChecklistItem,
     submitDirectStep,
     setUnlockedFields,
+    refreshEngagementChecklist,
     user,
     engagements,
     engagement,
