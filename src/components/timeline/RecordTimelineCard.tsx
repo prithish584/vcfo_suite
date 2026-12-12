@@ -24,8 +24,8 @@ import { buildRecordTimeline } from './timeline-model';
  *
  * "Edit the timeline" writes only what the real tool stores for a plan: the incorporation window
  * (SPICe+ Part A and Part B, `POST /api/engagements/:id/schedule`) and, before the certificate,
- * the expected COI (`PUT /api/engagements/:id/expected-coi`). Post-incorporation and registration
- * dates follow their steps' own windows, which the step pages set. Managers, admins and super
+ * the expected COI (`PUT /api/engagements/:id/expected-coi`). Post-incorporation dates follow
+ * their steps' own windows, which the step pages set. The registrations are on their own tab. Managers, admins and super
  * admins edit (`canSetScheduleWindows`, the same rule the repository enforces); project leads
  * read the card without "Edit".
  */

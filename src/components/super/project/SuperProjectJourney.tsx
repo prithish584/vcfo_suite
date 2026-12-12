@@ -30,28 +30,41 @@ function incorporationDocumentsRow(kyc: SuperJourneyStep): PhaseStep {
   };
 }
 
+/** The registrations phase: the record's Registrations tab lists it, so the Steps card does not. */
+const REGISTRATION_PHASE = 'registration-phase-4';
+
 /**
- * The whole journey for one engagement, as the firm sees it (ST5, rule R-22).
+ * The incorporation journey for one engagement, as the firm sees it (ST5, rule R-22).
  *
- * The phase track sits on top: four bars sized by step count, done green, the current phase
+ * The phase track sits on top: three bars sized by step count, done green, the current phase
  * blurple with a soft ring, the name above and the count and step codes below. Under it, one
  * row per phase with its bar and status; the live phase opens by default and each opens to a
  * table of #, Step, Owner, Status and Typical time (`PhaseRows`). Every state comes from the same
  * `gateActiveCatalog` result the wizard uses; a locked step stays locked. "What's this?" opens
  * the step's About panel (P-095, the staff `StepAboutPanel`).
+ *
+ * The registrations are left out: the record has a Registrations tab beside this one (owner,
+ * 12 Dec 2026), as the firm record and the client's Incorporation page do.
  */
 export function SuperProjectJourney({ detail }: { detail: SuperEngagementDetail }) {
-  const { progress } = detail.summary;
-  const track = superPhaseTrack(detail.summary);
-  const liveIndex = detail.summary.currentStep ? detail.journey.findIndex((step) => step.id === detail.summary.currentStep?.id) : -1;
-  const live = liveIndex >= 0 ? detail.journey[liveIndex] : undefined;
+  const shownPhases = detail.summary.phases.filter((phase) => phase.id !== REGISTRATION_PHASE);
+  const progress = {
+    done: shownPhases.reduce((n, phase) => n + phase.done, 0),
+    total: shownPhases.reduce((n, phase) => n + phase.total, 0),
+  };
+  const full = superPhaseTrack(detail.summary);
+  const keep = detail.summary.phases.map((phase) => phase.id !== REGISTRATION_PHASE);
+  const track = { done: full.done.filter((_, i) => keep[i]), totals: full.totals.filter((_, i) => keep[i]) };
+  const journey = detail.journey.filter((step) => step.phaseId !== REGISTRATION_PHASE);
+  const liveIndex = detail.summary.currentStep ? journey.findIndex((step) => step.id === detail.summary.currentStep?.id) : -1;
+  const live = liveIndex >= 0 ? journey[liveIndex] : undefined;
   const [about, setAbout] = useState<{ id: string; label: string } | null>(null);
   const phases = useMemo(() => phaseRows(detail), [detail]);
 
   return (
     <DashSection
       title="Steps"
-      meta={liveIndex >= 0 ? `${progress.done} of ${progress.total} steps · Step ${liveIndex + 1} of ${detail.journey.length}` : `${progress.done} of ${progress.total} steps`}
+      meta={liveIndex >= 0 ? `${progress.done} of ${progress.total} steps · Step ${liveIndex + 1} of ${journey.length}` : `${progress.done} of ${progress.total} steps`}
       href={live?.href}
       hrefLabel={live ? 'Open current step' : undefined}
       flush
@@ -81,7 +94,7 @@ export function SuperProjectJourney({ detail }: { detail: SuperEngagementDetail 
   );
 }
 
-/** ST5 (a): the four parts by name, each bar sized by its step count, with the count and codes under it. */
+/** ST5 (a): the parts by name, each bar sized by its step count, with the count and codes under it. */
 function PhaseTrack({ done: doneByPhase, totals }: { done: number[]; totals: number[] }) {
   const current = totals.findIndex((t, i) => (doneByPhase[i] ?? 0) < t);
   const codes = phaseCodes(totals);
@@ -127,6 +140,7 @@ function phaseRows(detail: SuperEngagementDetail): Phase[] {
   const shortName = shortCompany(detail.summary.companyName);
   const groups: { phaseId: string; steps: Array<{ step: SuperJourneyStep; n: number }> }[] = [];
   detail.journey.forEach((step, i) => {
+    if (step.phaseId === REGISTRATION_PHASE) return;
     let group = groups.find((entry) => entry.phaseId === step.phaseId);
     if (!group) {
       group = { phaseId: step.phaseId, steps: [] };

@@ -386,7 +386,6 @@ export default function EngagementDetail() {
                   hrefFor={(item) => internEngagementStepPath(eng, item)}
                   onOpen={(item) => router.push(internEngagementStepPath(eng, item))}
                   leadName={intern?.name ?? (user?.id === eng.internId ? user?.name : null)}
-                  onOpenRegistrations={() => setRecordTab('registrations')}
                 />
               ) : (
                 <InternPhaseEntryCards
