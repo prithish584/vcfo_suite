@@ -131,6 +131,11 @@ export function leafHref(c: NavLeaf): string {
   return c.href ?? portalHref(c.k);
 }
 
+/** True when the address is the nav item's own page, not a page under it. */
+export function isSameNavPage(pathname: string, target: string): boolean {
+  return pathname.replace(/\/+$/, '') === target.split(/[?#]/)[0]!.replace(/\/+$/, '');
+}
+
 /**
  * The current child of a group: one whose own page holds the path, else the first child
  * whose route key is current.
@@ -397,7 +402,9 @@ function SidebarFull({ drawer, onPin }: { drawer?: boolean; onPin?: () => void }
   };
   const onLeaf = (e: React.MouseEvent, k: PortalRouteKey, label: string, href?: string, current?: boolean) => {
     e.preventDefault();
-    if ((current ?? k === act) && k !== 'home') {
+    // Only the page itself counts as "already there". From a page under it the item goes back
+    // to its main page.
+    if (isSameNavPage(pathname, href ?? portalHref(k)) && (current ?? k === act) && k !== 'home') {
       toast(`You are already on ${label}`);
       return;
     }
@@ -705,7 +712,7 @@ function SidebarRail({ onPin, onPeek }: { onPin?: () => void; onPeek?: (open: bo
               onClick={(e) => {
                 e.preventDefault();
                 closeFly();
-                if (c === flyCur) toast(`You are already on ${c.t}`);
+                if (c === flyCur && isSameNavPage(pathname, leafHref(c))) toast(`You are already on ${c.t}`);
                 else go(c.href ?? c.k);
               }}
             >
