@@ -165,7 +165,7 @@ describe('applyEvidenceGroup', () => {
       sourceCTag: 'ctag-1',
     });
     expect(upsertFilingDetails).toHaveBeenCalledWith(manager, 'inst-1', { acknowledgementNo: '00012340705202600001', amountPaid: '1000.00' });
-    expect(markFilingFiled).toHaveBeenCalledWith(manager, 'inst-1', { filedOn: '2026-05-07', note: 'From SharePoint evidence: Challan 281.pdf' });
+    expect(markFilingFiled).toHaveBeenCalledWith(manager, 'inst-1', { filedOn: '2026-05-07', note: 'From SharePoint evidence: Challan 281.pdf', source: 'import' });
 
     const result = results.get('file-challan');
     expect(result?.outcome).toBe('filed_date_set');
@@ -285,7 +285,7 @@ describe('applyEvidenceGroup', () => {
 
   it('marks a return filed on its acknowledgement date and saves the ARN', async () => {
     const results = await applyEvidenceGroup(manager, { obligationId: 'gst-gstr-3b', instance: openFiling(), files: [challan(), ack()] }, io());
-    expect(markFilingFiled).toHaveBeenCalledWith(manager, 'inst-1', { filedOn: '2026-05-20', note: 'From SharePoint evidence: GSTR-3B acknowledgement.pdf' });
+    expect(markFilingFiled).toHaveBeenCalledWith(manager, 'inst-1', { filedOn: '2026-05-20', note: 'From SharePoint evidence: GSTR-3B acknowledgement.pdf', source: 'import' });
     expect(upsertFilingDetails).toHaveBeenCalledWith(manager, 'inst-1', expect.objectContaining({ acknowledgementNo: 'AA360526000123X' }));
     expect(results.get('file-ack')?.outcome).toBe('filed_date_set');
     expect(results.get('file-challan')?.outcome).toBe('attached');
@@ -354,7 +354,7 @@ describe('marking the rest filed on their due date', () => {
     const res = await repo.markRestFiledOnDueDate(manager, ENG_ID, { from: '2026-04', to: '2026-05' });
     expect(res.items.map((i) => i.instanceId)).toEqual(['no-proof']);
     expect(markFilingFiled).toHaveBeenCalledTimes(1);
-    expect(markFilingFiled).toHaveBeenCalledWith(manager, 'no-proof', { filedOn: '2026-05-20', note: repo.ASSUMED_FILED_NOTE });
+    expect(markFilingFiled).toHaveBeenCalledWith(manager, 'no-proof', { filedOn: '2026-05-20', note: repo.ASSUMED_FILED_NOTE, source: 'import' });
   });
 
   it('with includeWithProof also marks a filing whose proof showed no filed date, with its own note', async () => {
@@ -363,7 +363,7 @@ describe('marking the rest filed on their due date', () => {
       ['no-proof', false],
       ['with-proof', true],
     ]);
-    expect(markFilingFiled).toHaveBeenCalledWith(manager, 'with-proof', { filedOn: '2026-05-11', note: repo.PROOF_NO_DATE_NOTE });
+    expect(markFilingFiled).toHaveBeenCalledWith(manager, 'with-proof', { filedOn: '2026-05-11', note: repo.PROOF_NO_DATE_NOTE, source: 'import' });
   });
 
   it('lists without marking on a dry run', async () => {

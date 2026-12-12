@@ -10,6 +10,15 @@ describe('leadWritablePatch', () => {
     });
   });
 
+  it('clears the last send-back reason on a new request, even after JSON transport (BUG-04)', () => {
+    const sent = JSON.parse(JSON.stringify(internLeadManagerRequestPatch({ status: 'in-progress' })));
+    expect(sent).not.toHaveProperty('rejectionNote');
+    const stored = { reviewStatus: 'rejected', rejectionNote: 'Use the new PAN.' };
+    const merged = JSON.parse(JSON.stringify({ ...stored, ...leadWritablePatch(sent) }));
+    expect(merged.reviewStatus).toBe('reviewing');
+    expect(merged).not.toHaveProperty('rejectionNote');
+  });
+
   it('drops everything that would release or decide the step', () => {
     expect(
       leadWritablePatch({

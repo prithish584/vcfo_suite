@@ -157,6 +157,23 @@ export function isBoardResolutionSendBack(event: EngagementProcessEvent, itemId:
   return event === 'review_rejected' && itemId.trim() === 'pre-2';
 }
 
+/** Who sent a step for review: the client's own submit, or the lead asking the manager. */
+export type ReviewSource = 'client_submission' | 'lead_manager_request';
+
+/**
+ * A send-back that stays inside the firm: the manager returns the lead's request (or the board
+ * resolution) to the lead. The lead gets the reason as a request to act; the client never hears
+ * of it, because the step never reached them (`isStepReleasedToClient`).
+ */
+export function isInternalSendBack(
+  event: EngagementProcessEvent,
+  itemId: string,
+  reviewSource?: ReviewSource | null,
+): boolean {
+  if (event !== 'review_rejected') return false;
+  return isBoardResolutionSendBack(event, itemId) || reviewSource === 'lead_manager_request';
+}
+
 export type DirectFlowEmailPlan = 'staff' | 'clients' | 'none';
 
 /**
@@ -258,8 +275,9 @@ export function opensClientOutgoingDraft(
   event: EngagementProcessEvent,
   itemId?: string,
   actorRole?: string | null,
+  reviewSource?: ReviewSource | null,
 ): boolean {
-  if (itemId && isBoardResolutionSendBack(event, itemId)) return false;
+  if (isInternalSendBack(event, itemId ?? '', reviewSource)) return false;
   // Milestone-only notifications: a minor update (a submit on a minor pre-incorporation step, a
   // manager accepting a registration step) opens no client email. The client's own turn comes as
   // its own event (`step_awaiting_client_approval`), which still opens one.

@@ -1,5 +1,6 @@
 import 'server-only';
 import type { AuthContext } from '@/auth/guards';
+import { getItem } from '@/data/checklist';
 import {
   type ChecklistItemStateSlice,
   type ClientFillRequest,
@@ -31,16 +32,39 @@ import {
 import { validateStepAgainstState } from '@/lib/checklist/checklist-step-validation';
 import { clientChangesNameExpiry } from '@/lib/checklist/name-approval-expiry';
 import { LEGACY_ENGAGEMENT_IDS, engagementDbId } from '@/lib/projects/legacy-engagement-ids';
-import { auditChecklistItemPatch } from '@/db/repositories/audit-events';
+import { auditChecklistItemPatch, recordAuditEvent } from '@/db/repositories/audit-events';
 import { isFirmWideAdmin } from '@/lib/auth';
 import {
   ChecklistStepLockedError,
   sequentialLockMessage,
   staffStatusLockMessage,
 } from '@/lib/checklist/checklist-step-gate';
+import { isAwaitingReview } from '@/lib/checklist/checklist-item-review';
+import { pre1DefaultsToStore } from '@/lib/checklist/checklist-pre1-validation';
+import { complianceTriggersChanged } from '@/lib/compliance/extract-triggers';
 import type { EngagementChecklistState } from './scope';
 import { getEngagementById, toAppEngagement, assertEngagementAccess, checklistStateFromRow } from './read';
-import { updateChecklistState, updateEngagement } from './write';
+import { recordIncorporation, updateChecklistState, updateEngagement } from './write';
+
+/** A send-back on a step nobody sent for approval (BUG-03). The review route answers 409. */
+export const NOTHING_TO_REVIEW = 'nothing_to_review';
+
+/** The certificate of incorporation step: completing it starts the post-incorporation stage. */
+const COI_STEP_ID = 'pre-12';
+
+/**
+ * Rebuilds the compliance calendar after a save changed one of its dates (the incorporation date,
+ * or a GST, TAN, PF, ESI or PT registration date). Periods before a registration's date then
+ * leave the calendar instead of staying overdue (BUG-15). Never throws.
+ */
+async function regenerateCalendar(engagementDbId: string): Promise<void> {
+  try {
+    const { requestComplianceRegenerate } = await import('@/lib/compliance/regenerate-event');
+    await requestComplianceRegenerate(engagementDbId);
+  } catch (err) {
+    console.error('[checklist] compliance regenerate failed', engagementDbId, err);
+  }
+}
 
 /** Checklist item writes: save, client submit, direct-flow submit, review, client fill requests, unlocks. */
 
@@ -89,6 +113,7 @@ export async function patchChecklistItem(
     return normalized;
   });
   auditChecklistItemPatch(ctx, LEGACY_ENGAGEMENT_IDS[existing.id] ?? existing.id, itemId, patch, base);
+  if (complianceTriggersChanged(base, normalized)) await regenerateCalendar(existing.id);
   return normalized;
 }
 
@@ -228,23 +253,33 @@ export async function submitDirectFlowStep(
     return { outcome: 'invalid', checklistState, fieldErrors: blocking };
   }
 
+  // BUG-14: a Part A answer the validator filled from its default (paid-up capital, say) is
+  // stored too, so the step keeps what it was checked with.
+  const defaults = itemId === 'pre-1' ? pre1DefaultsToStore(merged, toAppEngagement(existing)) : {};
+  const stored =
+    Object.keys(defaults).length > 0
+      ? { ...answers, responses: { ...(answers.responses ?? {}), ...defaults } }
+      : answers;
+
   if (Object.keys(validation.errors).length > 0) {
     const checklistState = await patchChecklistItem(ctx, appEngagementId, itemId, {
-      ...answers,
+      ...stored,
       ...waitingOnLeadPatch({ actorId: ctx.userId, actorName: ctx.name, now }),
     });
     return { outcome: 'waiting_on_lead', checklistState };
   }
 
   const checklistState = await patchChecklistItem(ctx, appEngagementId, itemId, {
-    ...answers,
+    ...stored,
     ...directSubmitPatch({ actorId: ctx.userId, actorName: ctx.name, actorRole: ctx.role, now }),
   });
-  // Moved here from the manager's Accept: the certificate step carries the
-  // date of incorporation onto the engagement.
-  const incorporationDate = checklistState[itemId]?.responses?.dateOfIncorporation?.trim();
-  if (itemId === 'pre-12' && incorporationDate && existing.incorporationDate !== incorporationDate) {
-    await updateEngagement(ctx, existing.id, { incorporationDate });
+  if (itemId === COI_STEP_ID) {
+    // BUG-09: the certificate completes incorporation, as the admin's stage change does
+    // (PATCH /api/engagements/:id): the date of incorporation reaches the engagement, the stage
+    // moves to Post-Incorporation and the compliance calendar is built.
+    const incorporationDate = checklistState[itemId]?.responses?.dateOfIncorporation?.trim() || null;
+    const changed = await recordIncorporation(ctx, existing.id, { incorporationDate });
+    if (changed) await regenerateCalendar(existing.id);
   }
   return { outcome: 'submitted', checklistState };
 }
@@ -308,15 +343,36 @@ export async function reviewChecklistItem(
     }
     return next;
   }
-  return patchChecklistItem(ctx, appEngagementId, itemId, {
+  // BUG-03: only a step that waits for approval can be sent back, and the step order holds for a
+  // send-back as it does for an accept.
+  const existing = await getEngagementById(ctx, engagementDbId(appEngagementId));
+  if (!existing) throw new Error('Engagement not found or not permitted');
+  const persisted = checklistStateFromRow(existing);
+  const slice = persisted[itemId];
+  if (!isAwaitingReview(slice)) throw new Error(NOTHING_TO_REVIEW);
+  const lockMessage = sequentialLockMessage(itemId, persisted);
+  if (lockMessage) throw new ChecklistStepLockedError(lockMessage);
+
+  const reason = note?.trim() || undefined;
+  const next = await patchChecklistItem(ctx, appEngagementId, itemId, {
     reviewStatus: 'rejected',
     reviewedAt: now,
     reviewedBy: ctx.userId,
-    rejectionNote: note?.trim() || undefined,
+    rejectionNote: reason,
     locked: true,
     // Auto-reopen all response fields so the client can fix and resubmit.
     unlockedFields: responseFieldIdsForItem(itemId),
   });
+  // The reason stays in the history after a new request clears it from the step (BUG-04). A
+  // lead's request sent back is internal, so its line is not one the client's audit shows.
+  const internal = slice?.reviewSource === 'lead_manager_request' || itemId === 'pre-2';
+  void recordAuditEvent(ctx, {
+    engagementId: LEGACY_ENGAGEMENT_IDS[existing.id] ?? existing.id,
+    action: internal ? 'review.sent_back' : 'checklist.review',
+    summary: `Sent back: ${getItem(itemId)?.title ?? itemId}`,
+    metadata: { itemId, reason: reason ?? null, reviewSource: slice?.reviewSource ?? null },
+  });
+  return next;
 }
 
 export type ClientFillRequestOutcome = {
@@ -342,7 +398,12 @@ export async function requestClientFill(
   }
   const existing = await getEngagementById(ctx, engagementDbId(appEngagementId));
   if (!existing) throw new Error('Engagement not found or not permitted');
-  const current = checklistStateFromRow(existing)[itemId]?.clientFillRequest;
+  const persisted = checklistStateFromRow(existing);
+  // BUG-07: the same step-order rule as the manager's approval, up front, so a request the
+  // manager could never approve is not sent.
+  const lockMessage = sequentialLockMessage(itemId, persisted);
+  if (lockMessage) throw new ChecklistStepLockedError(lockMessage);
+  const current = persisted[itemId]?.clientFillRequest;
   if (!canRequestClientFill(current)) {
     throw new Error(
       current?.status === 'pending_manager'

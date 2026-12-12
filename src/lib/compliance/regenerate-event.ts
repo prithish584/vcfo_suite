@@ -1,5 +1,6 @@
 import 'server-only';
 import { inngest } from '@/jobs/client';
+import { inngestCanSend } from '@/jobs/inngest-can-send';
 
 /** Inngest event that regenerates one engagement's compliance periods (`complianceRegenerate`). */
 export const COMPLIANCE_REGENERATE_EVENT = 'compliance/engagement.changed';
@@ -7,13 +8,6 @@ export const COMPLIANCE_REGENERATE_EVENT = 'compliance/engagement.changed';
 /** How the regeneration went: sent to the job, run in this process, or failed (logged). */
 export type ComplianceRegenerateOutcome = 'queued' | 'inline' | 'failed';
 
-/**
- * True when this process can hand an event to Inngest: an event key is set, or `INNGEST_DEV` points
- * the SDK at a local dev server. Production has neither today, so `inngest.send` would only throw.
- */
-function inngestCanSend(): boolean {
-  return Boolean(process.env.INNGEST_EVENT_KEY?.trim() || process.env.INNGEST_DEV?.trim());
-}
 
 /**
  * Runs the one-engagement generation in this process, as the `compliance-regenerate` job would.

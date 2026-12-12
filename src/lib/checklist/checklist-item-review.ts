@@ -136,8 +136,10 @@ export function leadWritablePatch(
   } = patch;
   return {
     ...safe,
-    // `reviewing` is the request itself; accepted / rejected are decisions.
-    ...(reviewStatus === 'reviewing' ? { reviewStatus } : {}),
+    // `reviewing` is the request itself; accepted / rejected are decisions. A new request clears
+    // the last send-back's reason here, on the server, because an undefined key does not survive
+    // the trip from the browser (BUG-04). The send-back stays in the audit history.
+    ...(reviewStatus === 'reviewing' ? { reviewStatus, rejectionNote: undefined } : {}),
     ...(status && status !== 'completed' && status !== 'not-applicable' ? { status } : {}),
   };
 }

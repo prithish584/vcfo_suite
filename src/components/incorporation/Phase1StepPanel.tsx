@@ -64,9 +64,10 @@ export function Phase1StepPanel({
     if (!engagement) return {} as ChecklistItemResponses;
     return directorResponsesFromState(getStateForEngagement(engagement)).pre6;
   }, [engagement, getStateForEngagement]);
+  const ownershipType = engagement?.ownershipType ?? null;
   const incorpDraftLabelOptions = useMemo(
-    () => ({ pre6: pre6Responses }),
-    [pre6Responses],
+    () => ({ pre6: pre6Responses, ownershipType }),
+    [pre6Responses, ownershipType],
   );
 
   useEffect(() => {

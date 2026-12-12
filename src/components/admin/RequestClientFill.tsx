@@ -186,13 +186,13 @@ export function RequestClientFill({
             <DialogTitle>Decline this request</DialogTitle>
           </DialogHeader>
           <div className="space-y-2 py-2">
-            <Label htmlFor="client-fill-decline-note">Reason for the lead</Label>
+            <Label htmlFor="client-fill-decline-note">Reason</Label>
             <Textarea
               id="client-fill-decline-note"
               rows={3}
               value={declineNote}
               onChange={(e) => setDeclineNote(e.target.value)}
-              placeholder="Optional"
+              placeholder="What should the lead change?"
             />
           </div>
           <DialogFooter>
@@ -206,7 +206,7 @@ export function RequestClientFill({
             <Button
               variant="destructive"
               onClick={() => void run('decline', declineNote)}
-              disabled={busy !== null}
+              disabled={busy !== null || !declineNote.trim()}
             >
               {busy === 'decline' ? 'Declining…' : 'Decline'}
             </Button>

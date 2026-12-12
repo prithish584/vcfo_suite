@@ -209,6 +209,36 @@ describe('sender (C-759)', () => {
   });
 });
 
+describe('stored detail (notification detail pop-up)', () => {
+  it('keeps the known detail keys as strings and drops the rest', async () => {
+    results = [[row('user-intern')]];
+    await repo.createNotificationsForUsers([
+      {
+        userId: 'user-intern',
+        kind: 'checklist.review',
+        title: 'Sent back to you',
+        body: 'ESI Registration for Kaveri: add the challan',
+        engagementId: 'e',
+        companyName: 'Kaveri',
+        href: '#',
+        detail: { phase: 'Registrations', step: 'ESI Registration', to: 'Sent back', reason: 'add the challan', other: 'x', from: '' },
+      } as Parameters<typeof repo.createNotificationsForUsers>[0][number],
+    ]);
+    const values = calls[0]!.values as Array<{ description: string }>;
+    const stored = JSON.parse(values[0]!.description);
+    expect(stored.detail).toEqual({ phase: 'Registrations', step: 'ESI Registration', to: 'Sent back', reason: 'add the challan' });
+  });
+
+  it('stores no detail when none is given', async () => {
+    results = [[row('user-intern')]];
+    await repo.createNotificationsForUsers([
+      { userId: 'user-intern', kind: 'checklist.review', title: 'T', body: 'b', engagementId: 'e', companyName: 'C', href: '#' },
+    ]);
+    const values = calls[0]!.values as Array<{ description: string }>;
+    expect(JSON.parse(values[0]!.description).detail).toBeUndefined();
+  });
+});
+
 describe('body and detail (BUG-06, notification pop-up)', () => {
   const base = { id: 'n-1', title: 'Ready for review: GST', status: 'unread' as const, createdAt: new Date('2026-09-01T00:00:00Z'), dismissedAt: null };
 

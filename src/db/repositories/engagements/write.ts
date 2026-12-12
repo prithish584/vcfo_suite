@@ -179,6 +179,33 @@ export async function updateEngagement(
   return row;
 }
 
+/**
+ * The certificate of incorporation step was completed (BUG-09): the date of incorporation reaches
+ * the engagement and a pre-incorporation engagement moves to Post-Incorporation, as an admin's
+ * stage change would. The caller completed the step, so whoever may submit it (the client or the
+ * project lead) may record this; nothing else on the row changes. A stage already past
+ * pre-incorporation is left as it is. Returns true when the row changed.
+ */
+export async function recordIncorporation(
+  ctx: AuthContext,
+  id: string,
+  input: { incorporationDate: string | null },
+): Promise<boolean> {
+  const existing = await getEngagementById(ctx, id);
+  if (!existing) throw new Error('Engagement not found or not permitted');
+  const patch: Partial<typeof engagements.$inferInsert> = {};
+  if (input.incorporationDate && existing.incorporationDate !== input.incorporationDate) {
+    patch.incorporationDate = input.incorporationDate;
+  }
+  if ((existing.stage ?? 'Pre-Incorporation') === 'Pre-Incorporation') patch.stage = 'Post-Incorporation';
+  if (Object.keys(patch).length === 0) return false;
+  await db
+    .update(engagements)
+    .set({ ...patch, updatedAt: new Date() })
+    .where(eq(engagements.id, existing.id));
+  return true;
+}
+
 export interface SharepointFolderLink {
   driveId: string;
   folderId: string;

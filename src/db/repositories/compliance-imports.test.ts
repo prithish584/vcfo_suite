@@ -109,7 +109,7 @@ describe('publishImportRow', () => {
     markFilingFiled.mockResolvedValue(undefined as never);
     const result = await publishImportRow(manager, row(), open, { fileName: 'Nimbus Tracker.xlsx' });
     expect(result).toMatchObject({ outcome: 'filed', instanceId: 'inst-1' });
-    expect(markFilingFiled).toHaveBeenCalledWith(manager, 'inst-1', { filedOn: '2026-05-10', note: "Imported from Nimbus Tracker.xlsx · Apr'26 row 7" });
+    expect(markFilingFiled).toHaveBeenCalledWith(manager, 'inst-1', { filedOn: '2026-05-10', note: "Imported from Nimbus Tracker.xlsx · Apr'26 row 7", source: 'import' });
     expect(upsertFilingDetails).not.toHaveBeenCalled();
   });
 
@@ -267,7 +267,7 @@ describe('systemPublishTrackerChunk', () => {
     expect(systemGenerateComplianceInstances).toHaveBeenCalledWith(expect.any(Date), { engagementDbId: ENG_ID });
     expect(vi.mocked(systemGenerateComplianceInstances).mock.invocationCallOrder[0]!).toBeLessThan(markFilingFiled.mock.invocationCallOrder[0]!);
     expect(markFilingFiled.mock.calls.every(([ctx]) => ctx === manager)).toBe(true);
-    expect(markFilingFiled).toHaveBeenCalledWith(manager, 'i-apr', { filedOn: '2026-05-10', note: "Imported from Tracker.xlsx · Apr'26 row 5" });
+    expect(markFilingFiled).toHaveBeenCalledWith(manager, 'i-apr', { filedOn: '2026-05-10', note: "Imported from Tracker.xlsx · Apr'26 row 5", source: 'import' });
     expect(rowOutcomes()).toEqual(['filed', 'already_filed', 'conflict', 'invalid_date', 'error']);
     expect(upsertFilingDetails).toHaveBeenCalledWith(manager, 'i-apr', { acknowledgementNo: 'AA0705260123456' });
 
