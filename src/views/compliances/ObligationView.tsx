@@ -25,7 +25,9 @@ import { areaLabel, daysUntil, filingWord, isIdentifier, plainDate } from '@/lib
 import { Fact, FlowCard, HeadRing, RailCard, StatusCell } from '@/views/compliances/spectrum-parts';
 import { areaOf, focusNodes, portalFor } from '@/lib/client-portal/compliances';
 import { AssistCard } from '@/components/compliances/AssistParts';
-import { StaffFromClientCard, StaffSbcFieldsCard } from '@/views/compliances/input-cards';
+import { StaffSbcFieldsCard } from '@/views/compliances/input-cards';
+import { RecordNeedsCard } from '@/views/compliances/record-work';
+import { RunOnPortalCard } from '@/views/compliances/RunOnPortalCard';
 import { BeforeFilingCard, FilingThreadCard } from '@/views/compliances/record-cards';
 import { obligationChecklist } from '@/data/before-filing';
 import { FilingProofCell, FilingWindowCell } from '@/views/compliances/filing-actions';
@@ -35,8 +37,6 @@ import { formatRupees, totalLateFees } from '@/lib/compliance/late-fees';
 import { useMayWriteFilings, useRegister } from '@/views/compliances/use-register';
 import { useCardAgent } from '@/hooks/use-card-agent';
 import { statHref } from '@/views/compliances/tasks/task-list';
-import { PortalNeedsCard } from '@/views/compliances/PortalNeedsCard';
-import { RunOnPortalCard } from '@/views/compliances/RunOnPortalCard';
 import {
   dueWithinSoon,
   flowCounts,
@@ -300,14 +300,14 @@ export function ObligationView({
             </DashSection>
             {oneRow ? (
               <>
-                {/* S-774, S-773: one client's period — what the client gave, SBC's values and VCFO Assist (migration 0029). */}
-                <StaffFromClientCard engagementId={oneRow.row.engagementId} kind="obligation" subjectKey={oneRow.row.id} clientName={oneRow.row.companyName} />
-                <StaffSbcFieldsCard engagementId={oneRow.row.engagementId} kind="obligation" subjectKey={oneRow.row.id} locked={Boolean(oneRow.row.filedOn)} />
-                {/* CEO request (Dec 2026): what the portal needs for this period, have and missing. */}
-                <PortalNeedsCard
+                {/* One client's period: what is needed (with the one Ask client button), SBC's values and VCFO Assist. */}
+                <RecordNeedsCard
                   engagementId={oneRow.row.engagementId}
                   subject={{ kind: 'obligation', instanceId: oneRow.row.id, obligationId: group.obligationId, authority: group.authority, area: group.area, name: group.name }}
+                  subjectName={oneRow.row.periodLabel ? `${group.name} · ${oneRow.row.periodLabel}` : group.name}
+                  clientName={oneRow.row.companyName}
                 />
+                <StaffSbcFieldsCard engagementId={oneRow.row.engagementId} kind="obligation" subjectKey={oneRow.row.id} locked={Boolean(oneRow.row.filedOn)} />
                 <RunOnPortalCard engagementId={oneRow.row.engagementId} subject={{ kind: 'obligation', instanceId: oneRow.row.id, obligationId: group.obligationId }} />
                 <AssistCard
                   engagementId={oneRow.row.engagementId}

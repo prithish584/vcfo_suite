@@ -311,12 +311,42 @@ describe('RegistrationsView', () => {
     const grid = screen.getByRole('region', { name: 'Registrations' });
     openBands(grid);
     expect(within(grid).getByText('29ABCDE1234F1Z5')).toBeInTheDocument();
-    const renewals = screen.getByRole('heading', { name: 'Renewals and expiry' }).closest('section')!;
-    expect(within(renewals).getByText('GST Registration')).toBeInTheDocument();
   });
 
-  it('opens in boxes: GST keeps its tracker, other registrations ask for the portal login', () => {
+  it('opens firm-wide on the list, with who-acts tabs in place of the strip and side cards', () => {
     search = new URLSearchParams('company=acme');
+    render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
+    expect(screen.getByRole('tab', { name: 'List' })).toHaveAttribute('aria-selected', 'true');
+    const who = screen.getByRole('tablist', { name: 'Who acts next' });
+    expect(within(who).getAllByRole('tab').map((t) => t.textContent?.replace(/\d+$/, ''))).toEqual([
+      'All',
+      'Waiting on client',
+      'With SBC',
+      'With authority',
+      'Done',
+      'Renewals',
+    ]);
+    expect(screen.queryByRole('heading', { name: 'Renewals and expiry' })).toBeNull();
+    expect(screen.getByText('Sorted by what needs action first')).toBeInTheDocument();
+  });
+
+  it('shows a renewal from the slim facts read on the Renewals tab', () => {
+    search = new URLSearchParams('company=acme&state=renewals');
+    render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
+    const grid = screen.getByRole('region', { name: 'Registrations' });
+    openBands(grid);
+    expect(within(grid).getAllByRole('link').some((a) => a.textContent?.includes('GST Registration'))).toBe(true);
+    expect(within(grid).queryAllByRole('link').some((a) => a.textContent?.includes('PF Registration'))).toBe(false);
+  });
+
+  it('opens an old Waiting link on the Waiting on client tab', () => {
+    search = new URLSearchParams('company=acme&state=waiting');
+    render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
+    expect(screen.getByRole('tab', { name: /^Waiting on client/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('keeps the boxes: GST keeps its tracker, other registrations ask for the portal login', () => {
+    search = new URLSearchParams('company=acme&view=boxes');
     render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
     expect(screen.getByRole('tab', { name: 'Boxes' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('button', { name: /GST Registration/ })).toHaveTextContent('GST AgentPrepares data');
@@ -348,7 +378,7 @@ describe('RegistrationsView by role', () => {
   });
 
   it('gives a manager the Labour Registers link in their own shell', () => {
-    search = new URLSearchParams('company=acme');
+    search = new URLSearchParams('company=acme&view=boxes');
     render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
     expect(screen.getByRole('link', { name: /Labour Registers/ }).getAttribute('href')).toBe('/app/manager/labour-registers');
   });
@@ -462,8 +492,6 @@ describe('views locked to one client (inside the client record)', () => {
     expect(screen.queryByText('Acme Pvt Ltd')).toBeNull();
     const gst = screen.getAllByRole('link').find((a) => a.textContent?.includes('GST Registration'));
     expect(gst?.getAttribute('href')).toBe(`${RECORD}?tab=registrations&item=${encodeURIComponent('acme~reg-4')}`);
-    const rail = screen.getByRole('heading', { name: 'Renewals and expiry' }).closest('section')!;
-    expect(within(rail).queryByText(/Acme/)).toBeNull();
     for (const a of screen.getAllByRole('link')) expect(a.getAttribute('href') ?? '').not.toMatch(/\/registrations\//);
     // The Documents buttons do not name the client either (no aria-label or title with it).
     const docButtons = screen.getAllByRole('button', { name: /^Documents of / });
@@ -563,6 +591,7 @@ describe('views locked to one client (inside the client record)', () => {
     expect(clientPickers()).toHaveLength(1);
     unmount();
 
+    search = new URLSearchParams('view=boxes');
     const regs = render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
     expect(clientPickers()).toHaveLength(1);
     act(() => screen.getByRole('button', { name: /GST Registration/ }).click());
