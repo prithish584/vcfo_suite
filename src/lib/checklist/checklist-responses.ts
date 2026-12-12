@@ -351,11 +351,11 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
     {
       // Stored under the old passport key so uploads made before 2026-11-02 still resolve.
       id: 'passportUrl',
-      label: 'KYC of the person signing (passport copy)',
+      label: 'KYC of the person signing (passport copy, optional)',
       type: 'file',
       section: 'Person Signing the Board Resolution',
       accept: '.pdf,image/*',
-      required: true,
+      required: false,
     },
     {
       id: 'nicCode',

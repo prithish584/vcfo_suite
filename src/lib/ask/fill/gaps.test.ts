@@ -41,7 +41,8 @@ describe('fillGaps', () => {
 
   it('asks the client for what only the client knows, and leaves the lead\'s fields with a reason', () => {
     expect(byKey('pre-1', 'boardResolutionDate')).toMatchObject({ rung: 'ask_client', kind: 'answer' });
-    expect(byKey('pre-1', 'passportUrl')).toMatchObject({ rung: 'ask_client', kind: 'document' });
+    // The signer's passport copy is optional (owner, 2026-12-12), so it is not a gap.
+    expect(byKey('pre-1', 'passportUrl')).toBeUndefined();
     expect(byKey('pre-1', 'nicCode')).toMatchObject({ rung: 'left', reason: expect.stringMatching(/project lead/) });
     expect(askClientItems(gaps).map((i) => i.label)).toContain('Client Details: Date of Board Resolution');
   });
