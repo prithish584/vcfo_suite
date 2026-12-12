@@ -154,16 +154,47 @@ describe('progress steps', () => {
       acknowledgementNo: null,
       ackProof: null,
     };
-    expect(statutorySteps(base).map((s) => s.state)).toEqual(['now', 'next', 'next', 'next', 'next', 'next']);
+    expect(statutorySteps(base).map((s) => s.state)).toEqual(['now', 'next', 'next', 'next', 'next', 'next', 'next']);
     const filed = statutorySteps({ ...base, stage: 'completed', filedOn: '2026-10-19', acknowledgementNo: 'AA36' });
-    expect(filed.map((s) => s.state)).toEqual(['done', 'done', 'done', 'done', 'done', 'done']);
-    expect(filed[5]!.evidence).toBe('AA36');
+    expect(filed.map((s) => s.state)).toEqual(['done', 'done', 'done', 'done', 'done', 'done', 'done']);
+    expect(filed[6]!.evidence).toBe('AA36');
   });
 });
 
 describe('statutory stage label', () => {
-  it('reads "Approved, ready to file" once the reviewer approves and before the filing is filed', () => {
-    expect(statutoryStageLabel('in-progress', '2026-12-12', false)).toBe('Approved, ready to file');
+  it('reads "Awaiting signatory" once the checker approves and before the filing is filed', () => {
+    expect(statutoryStageLabel('in-progress', '2026-12-12', false)).toBe('Awaiting signatory');
+  });
+
+  it('puts the signatory step after Approved and makes it the step now once approved', () => {
+    const approved = statutorySteps({
+      stage: 'in-progress',
+      clientShort: 'Acme',
+      owner: 'Bharath',
+      reviewer: 'Pranay',
+      authority: 'GSTN',
+      docsAsked: 0,
+      docsAccepted: 0,
+      dataReceivedOn: '2026-12-01',
+      preparingSince: '2026-12-02',
+      submittedAt: '2026-12-03',
+      submittedBy: 'Bharath',
+      approvedOn: '2026-12-04',
+      filedOn: null,
+      filedBy: null,
+      challan: null,
+      acknowledgementNo: null,
+      ackProof: null,
+    });
+    expect(approved.map((s) => [s.key, s.state])).toEqual([
+      ['data', 'done'],
+      ['prepared', 'done'],
+      ['submitted', 'done'],
+      ['approved', 'done'],
+      ['signatory', 'now'],
+      ['filed', 'next'],
+      ['acknowledged', 'next'],
+    ]);
   });
 
   it('keeps the stage words when nothing is approved, the filing is filed, or the filing is back in review', () => {
