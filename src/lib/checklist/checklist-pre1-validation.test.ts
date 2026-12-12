@@ -6,6 +6,7 @@ import {
   isValidPre1Gender,
   isValidPre1NominalValuePerEquityShare,
   pre1CompanyKind,
+  pre1DefaultsToStore,
   pre1GenderLabel,
   pre1TooFewDirectorsMessage,
   PRE1_MIN_DIRECTORS_BY_KIND,
@@ -62,6 +63,25 @@ describe('applyPre1EngagementDefaults share capital', () => {
   it('defaults nominal value per equity share to 10', () => {
     const next = applyPre1EngagementDefaults({});
     expect(next.nominalValuePerEquityShare).toBe('10');
+  });
+});
+
+describe('pre1DefaultsToStore (BUG-14)', () => {
+  it('returns the defaults for empty answers so a submit stores them', () => {
+    const stored = pre1DefaultsToStore({ paidUpShareCapital: '  ', authorisedShareCapital: '500000' });
+    expect(stored.paidUpShareCapital).toBe(applyPre1EngagementDefaults({}).paidUpShareCapital);
+    expect(stored.paidUpShareCapital?.trim()).not.toBe('');
+    expect(stored).not.toHaveProperty('authorisedShareCapital');
+  });
+
+  it('never replaces an answer that was typed', () => {
+    const stored = pre1DefaultsToStore({
+      paidUpShareCapital: '200000',
+      authorisedShareCapital: '500000',
+      nominalValuePerEquityShare: '10',
+      directorCount: '2',
+    });
+    expect(stored).toEqual({});
   });
 });
 

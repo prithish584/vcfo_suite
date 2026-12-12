@@ -38,4 +38,19 @@ describe('buildProgressEmail', () => {
     expect(copy.text).toMatch(/download and sign/i);
     expect(copy.html).toContain('Open board resolution');
   });
+
+  it('asks the lead to act on a send-back and carries the reason (BUG-01)', () => {
+    const copy = buildProgressEmail({
+      kind: 'review_rejected',
+      companyName: 'Acme Pvt Ltd',
+      itemId: 'reg-1',
+      note: 'Use the new PAN.',
+      portalHref: 'https://example.test/app/intern/projects/acme/step/reg-1',
+      audience: 'lead',
+      sentBackToLead: true,
+    });
+    expect(copy.subject).toContain('was sent back to you');
+    expect(copy.text).toContain('Reason: Use the new PAN.');
+    expect(copy.text).toContain('ask for approval again');
+  });
 });

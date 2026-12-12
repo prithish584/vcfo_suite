@@ -10,6 +10,7 @@ import {
   decideClientFillRequest,
   requestClientFill,
 } from '@/db/repositories/engagements';
+import { SEND_BACK_REASON_REQUIRED, sendBackReason } from '@/lib/checklist/send-back-reason';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -65,6 +66,10 @@ export async function POST(request: Request, context: RouteContext) {
     }
 
     const decision = action === 'approve' ? 'approve' : 'decline';
+    // A decline sends the lead's ask back, so it carries a reason like every send-back (BUG-02).
+    if (decision === 'decline' && !sendBackReason(note)) {
+      return NextResponse.json({ error: SEND_BACK_REASON_REQUIRED }, { status: 400 });
+    }
     const { checklistState, request: fillRequest } = await decideClientFillRequest(
       guard.ctx,
       id,

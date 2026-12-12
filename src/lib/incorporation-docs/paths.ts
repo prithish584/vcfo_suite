@@ -3,6 +3,7 @@ import { properNameCase } from '@/lib/names/name-casing';
 import {
   audiencesForDoc,
   draftUrlFieldFor,
+  incorpDocAppliesToEngagement,
   INCORP_DOC_DEFINITIONS,
   isCompanyIncorpDoc,
   type IncorpDocKind,
@@ -40,6 +41,11 @@ export type IncorpDraftLabelOptions = {
    * per-director generation become optional so finished work does not reopen.
    */
   frozen?: boolean;
+  /**
+   * The engagement's ownership type. An independent company has no slot for a subsidiary-only
+   * letter, so "Share all" does not wait for one (BUG-10). Left out, every doc has a slot.
+   */
+  ownershipType?: string | null;
 };
 
 function directorDisplayName(
@@ -194,10 +200,14 @@ export function incorpDraftDocSlotsFromResponses(
   const slots: IncorpDraftDocSlot[] = [];
   const directors = incorpDirectorAudiences(responses, options);
   for (const doc of Object.keys(INCORP_DOC_DEFINITIONS) as IncorpDocKind[]) {
+    const applies =
+      options?.ownershipType === undefined || incorpDocAppliesToEngagement(doc, { ownershipType: options.ownershipType });
     for (const audience of audiencesForDoc(doc, directors, options?.pre6)) {
       const fieldId = draftUrlFieldFor(doc, audience);
       if (!fieldId) continue;
       const path = responses[fieldId]?.trim() ?? '';
+      // A doc that does not apply keeps its row only when one was already generated.
+      if (!applies && !path) continue;
       slots.push({
         doc,
         audience,

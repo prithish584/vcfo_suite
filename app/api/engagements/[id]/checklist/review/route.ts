@@ -4,14 +4,17 @@ import { announceOpenedSteps } from '@/lib/checklist/step-opened-notify';
 import { z } from 'zod';
 import { requireAnyRole } from '@/auth/guards';
 import { parseJsonBody } from '@/lib/api/parse-body';
-import { checklistStateForViewer, reviewChecklistItem } from '@/db/repositories/engagements';
+import { checklistStateForViewer, NOTHING_TO_REVIEW, reviewChecklistItem } from '@/db/repositories/engagements';
 import { notifyEngagementEvent } from '@/lib/email/notify-engagement-event';
 import { approveBoardResolution } from '@/db/repositories/board-resolution';
 import { MANAGER_APPROVAL_STEP_ID } from '@/lib/incorporation/pre-inc-direct-flow';
 import { publicErrorMessage } from '@/lib/api-error';
 import { ChecklistStepLockedError } from '@/lib/checklist/checklist-step-gate';
+import { SEND_BACK_REASON_REQUIRED, sendBackReason } from '@/lib/checklist/send-back-reason';
 
 type RouteContext = { params: Promise<{ id: string }> };
+
+const NOTHING_TO_REVIEW_MESSAGE = 'There is nothing to send back: this step was not sent for approval.';
 
 const bodySchema = z.object({
   itemId: z.string().trim().min(1),
@@ -30,6 +33,11 @@ export async function POST(request: Request, context: RouteContext) {
   const body = await parseJsonBody(request, bodySchema);
   if (body.ok === false) {
     return NextResponse.json({ error: body.error }, { status: body.status });
+  }
+
+  // BUG-02: every send-back carries a short reason, on every step.
+  if (body.data.action === 'reject' && !sendBackReason(body.data.note)) {
+    return NextResponse.json({ error: SEND_BACK_REASON_REQUIRED }, { status: 400 });
   }
 
   // The board resolution: Accept is "Approve and send to client" (the same
@@ -53,6 +61,8 @@ export async function POST(request: Request, context: RouteContext) {
       note: body.data.note,
       actorUserId: guard.ctx.userId,
       outlookCtx: guard.ctx,
+      // BUG-01: a lead's request sent back is internal; the client hears nothing of it.
+      reviewSource: checklistState[body.data.itemId]?.reviewSource ?? null,
     });
 
     // Accepting also hands the step to the client, so they are told it is their
@@ -72,14 +82,20 @@ export async function POST(request: Request, context: RouteContext) {
       }).catch(() => null);
     }
 
+    // BUG-05: the client gets one message for an accept, "ready for you to check and approve".
+    // The "Send email" pop-up opens with that draft rather than a "was approved" one.
+    const clientDraft = clientApprovalEmail?.outgoingDraft;
     return NextResponse.json({
       checklistState: checklistStateForViewer(guard.ctx, checklistState),
-      email,
+      email: clientDraft ? { ...email, outgoingDraft: clientDraft } : email,
       clientApprovalEmail,
     });
   } catch (err) {
     if (err instanceof ChecklistStepLockedError) return NextResponse.json({ error: err.message }, { status: 409 });
     const message = publicErrorMessage(err, 'review_failed');
+    if (message === NOTHING_TO_REVIEW) {
+      return NextResponse.json({ error: NOTHING_TO_REVIEW_MESSAGE }, { status: 409 });
+    }
     if (message === 'step_has_no_approval') {
       return NextResponse.json(
         { error: 'The client and the project lead submit this step directly. There is nothing to approve.' },
@@ -112,9 +128,6 @@ async function reviewBoardResolution(
       });
       return NextResponse.json({ checklistState: checklistStateForViewer(ctx, checklistState), email });
     }
-    if (!note?.trim()) {
-      return NextResponse.json({ error: 'Add a note so the project lead knows what to change.' }, { status: 400 });
-    }
     const checklistState = await reviewChecklistItem(ctx, engagementId, MANAGER_APPROVAL_STEP_ID, 'reject', note);
     // Sent back to the lead only: the client never hears about a draft.
     const email = await notifyEngagementEventSoon({
@@ -128,7 +141,7 @@ async function reviewBoardResolution(
   } catch (err) {
     if (err instanceof ChecklistStepLockedError) return NextResponse.json({ error: err.message }, { status: 409 });
     const message = publicErrorMessage(err, 'review_failed');
-    if (message === 'board_resolution_not_pending') {
+    if (message === 'board_resolution_not_pending' || message === NOTHING_TO_REVIEW) {
       return NextResponse.json(
         { error: 'The project lead has not sent the board resolution for approval.' },
         { status: 409 },

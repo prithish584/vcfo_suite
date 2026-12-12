@@ -36,7 +36,23 @@ type StoredPayload = {
   actorName?: string;
   /** A progress update that does not pop up (milestone-only notifications). */
   quiet?: boolean;
+  /** Structured detail for the notification detail pop-up: phase, step, from, to, reason, dueDate. */
+  detail?: Record<string, string>;
 };
+
+const DETAIL_KEYS = ['phase', 'step', 'from', 'to', 'reason', 'dueDate'] as const;
+
+/** The draft's `detail`, when a fan-out gave one: its known keys with non-empty strings only. */
+function storedDetail(n: object): Record<string, string> | undefined {
+  const raw = (n as { detail?: unknown }).detail;
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: Record<string, string> = {};
+  for (const key of DETAIL_KEYS) {
+    const value = (raw as Record<string, unknown>)[key];
+    if (typeof value === 'string' && value.trim()) out[key] = value.trim();
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
 
 function parsePayload(description: string | null): StoredPayload & { body: string } {
   if (!description) return { body: '' };
@@ -65,6 +81,7 @@ function encodePayload(n: Omit<AppNotification, 'id' | 'read' | 'createdAt' | 'd
     actorId: n.actorId || undefined,
     actorName: n.actorName?.trim() || undefined,
     quiet: n.quiet ? true : undefined,
+    detail: storedDetail(n),
   } satisfies StoredPayload);
 }
 

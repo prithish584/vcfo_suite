@@ -79,6 +79,7 @@ export async function POST(request: Request, context: RouteContext) {
     const slots = incorpDraftDocSlotsFromResponses(pre7Responses, {
       pre6: directorResponsesFromState(checklistState).pre6,
       frozen: isIncorpSlotSetFrozen(pre7State),
+      ownershipType: engagement.ownershipType ?? null,
     });
     if (!allIncorpDraftSlotsGenerated(slots)) {
       const required = slots.filter((s) => !s.optional);

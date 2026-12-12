@@ -37,3 +37,26 @@ export function extractTriggersFromChecklist(
     agmDate: existing?.agmDate ?? null,
   };
 }
+
+const TRIGGER_KEYS = [
+  'incorporationDate',
+  'gstRegistrationDate',
+  'pfRegistrationDate',
+  'esiRegistrationDate',
+  'tanRegistrationDate',
+  'tdsLiabilityStartDate',
+  'ptRegistrationDate',
+] as const;
+
+/**
+ * True when a checklist save changed a date the compliance calendar starts from: the date of
+ * incorporation or a registration date. The save then rebuilds the calendar, so periods before a
+ * new registration date leave it instead of staying overdue (BUG-15).
+ */
+export function complianceTriggersChanged(before: unknown, after: unknown): boolean {
+  const asState = (value: unknown): ChecklistState =>
+    value && typeof value === 'object' && !Array.isArray(value) ? (value as ChecklistState) : {};
+  const a = extractTriggersFromChecklist(asState(before));
+  const b = extractTriggersFromChecklist(asState(after));
+  return TRIGGER_KEYS.some((key) => (a[key] ?? null) !== (b[key] ?? null));
+}

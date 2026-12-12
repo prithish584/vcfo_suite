@@ -85,8 +85,9 @@ export async function sendWhatsAppTemplate(input: {
  * Queue one WhatsApp template onto the background path.
  *
  * Fire-and-forget by design: this is called from request handlers AFTER email
- * has been dispatched, and it never throws. A queue failure is logged and the
- * request continues — email remains the system of record.
+ * has been dispatched, and it never throws. When Inngest is off (no event key) or
+ * refuses the event, the message is sent in this process instead, so it is not lost
+ * (BUG-13); see `deliverWhatsAppNow`.
  */
 export async function queueWhatsAppSend(input: {
   engagementId: string | null;
@@ -99,22 +100,29 @@ export async function queueWhatsAppSend(input: {
    */
   dedupeId?: string;
 }): Promise<void> {
-  try {
-    const { inngest } = await import('@/jobs/client');
-    const { WHATSAPP_SEND_EVENT } = await import('@/jobs/whatsapp-send');
-    await inngest.send({
-      name: WHATSAPP_SEND_EVENT,
-      ...(input.dedupeId ? { id: input.dedupeId } : {}),
-      data: {
-        engagementId: input.engagementId,
-        recipientProfileId: input.recipientProfileId,
-        event: input.event,
-        variables: input.variables,
-      },
-    });
-  } catch (err) {
-    console.error('[whatsapp] queue failed', input.event, err);
+  const request = {
+    engagementId: input.engagementId,
+    recipientProfileId: input.recipientProfileId,
+    event: input.event,
+    variables: input.variables,
+  };
+  const { inngestCanSend } = await import('@/jobs/inngest-can-send');
+  if (inngestCanSend()) {
+    try {
+      const { inngest } = await import('@/jobs/client');
+      const { WHATSAPP_SEND_EVENT } = await import('@/jobs/whatsapp-send');
+      await inngest.send({
+        name: WHATSAPP_SEND_EVENT,
+        ...(input.dedupeId ? { id: input.dedupeId } : {}),
+        data: request,
+      });
+      return;
+    } catch (err) {
+      console.warn('[whatsapp] queue unavailable; sending in this process', input.event, err instanceof Error ? err.message.slice(0, 200) : err);
+    }
   }
+  const { deliverWhatsAppNow } = await import('@/lib/notify/whatsapp-delivery');
+  await deliverWhatsAppNow(request);
 }
 
 /**

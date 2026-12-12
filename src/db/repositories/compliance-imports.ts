@@ -783,7 +783,7 @@ export async function publishImportRow(
   let outcome: ImportRowOutcome;
   let message: string;
   try {
-    await markFilingFiled(ctx, instance.id, { filedOn: row.filedOn, note });
+    await markFilingFiled(ctx, instance.id, { filedOn: row.filedOn, note, source: 'import' });
     outcome = 'filed';
     message = `Marked filed on ${formatIsoDay(row.filedOn)}.`;
   } catch (error) {
