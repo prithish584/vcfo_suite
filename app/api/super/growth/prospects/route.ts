@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireSuperAdmin } from '@/auth/guards';
+import { requireAdmin } from '@/auth/guards';
 import { parseJsonBody } from '@/lib/api/parse-body';
 import {
   createProspect,
@@ -15,7 +15,8 @@ import { publicErrorMessage } from '@/lib/api-error';
  * POST /api/super/growth/prospects — add a prospect, or `{ demoRequestId }` to add one from a
  * demo request ("Add as prospect").
  *
- * Super admin only (`requireSuperAdmin`); the repository refuses every other role again.
+ * Super admin, or a firm admin with the Growth box (`requireAdmin` plus the catalog key); the
+ * repository checks the box again.
  */
 function errorStatus(message: string): number {
   if (message === 'invalid_owner' || message === 'already_added') return 400;
@@ -24,7 +25,7 @@ function errorStatus(message: string): number {
 }
 
 export async function GET() {
-  const guard = await requireSuperAdmin();
+  const guard = await requireAdmin();
   if (guard.ok === false) {
     return NextResponse.json({ error: guard.error }, { status: guard.status });
   }
@@ -33,7 +34,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const guard = await requireSuperAdmin();
+  const guard = await requireAdmin();
   if (guard.ok === false) {
     return NextResponse.json({ error: guard.error }, { status: guard.status });
   }

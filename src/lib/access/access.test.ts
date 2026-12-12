@@ -9,7 +9,9 @@ import {
   levelAllows,
   parseAccessKey,
 } from './catalog';
-import { can, canOpen, effectiveAccess, normaliseKeys, overridesFor } from './effective';
+import { adminHolds, can, canOpen, effectiveAccess, normaliseKeys, overridesFor } from './effective';
+import { FIELD_LOCKS, stripMisSnapshot } from './fields';
+import type { MisSnapshot } from '@/lib/mis/model';
 import { keyForApiRequest, moduleForAppPath } from './paths';
 
 describe('access catalog', () => {
@@ -182,5 +184,41 @@ describe('toggleAccessKey', () => {
   it('clears the row and the modules that need it when View is unticked', async () => {
     const { toggleAccessKey } = await import('./effective');
     expect(toggleAccessKey(['mis.view', 'mis.edit', 'mis_profitability.view', 'budgets.view'], 'mis.view', false)).toEqual(['budgets.view']);
+  });
+});
+
+describe('firm overview modules and field locks (docs/specs/access-control/ONE-APP.md, P2)', () => {
+  it('gives the new modules to nobody by default, so day one is unchanged', () => {
+    for (const id of ['firm_health', 'risks', 'growth', 'firm_reports']) {
+      const m = ACCESS_MODULES.find((x) => x.id === id);
+      expect(m, id).toBeDefined();
+      expect(m!.defaults).toEqual({});
+      for (const level of ['intern', 'manager', 'admin'] as const) {
+        expect(defaultKeysFor(level).some((k) => k.startsWith(`${id}.`))).toBe(false);
+      }
+    }
+  });
+
+  it('maps the overview and growth APIs to their keys', () => {
+    expect(keyForApiRequest('/api/super/overview', 'GET')).toBe('firm_health.view');
+    expect(keyForApiRequest('/api/super/insights', 'GET')).toBe('firm_health.view');
+    expect(keyForApiRequest('/api/super/growth/prospects', 'GET')).toBe('growth.view');
+    expect(keyForApiRequest('/api/super/growth/prospects/p1', 'PATCH')).toBe('growth.edit');
+    expect(moduleForAppPath('/app/super/risks')).toBe('risks');
+  });
+
+  it('lets only firm admins hold firm overview keys', () => {
+    expect(adminHolds({ role: 'super_admin', access: [] }, 'growth.view')).toBe(true);
+    expect(adminHolds({ role: 'admin', access: ['growth.view'] }, 'growth.view')).toBe(true);
+    expect(adminHolds({ role: 'admin', access: [] }, 'growth.view')).toBe(false);
+    expect(adminHolds({ role: 'manager', access: ['growth.view'] }, 'growth.view')).toBe(false);
+    expect(adminHolds({ role: 'client' }, 'growth.view')).toBe(false);
+  });
+
+  it('removes client profitability without its box', () => {
+    const snap = { clients: { rows: [] } } as unknown as MisSnapshot;
+    expect(stripMisSnapshot({ role: 'intern', access: [] }, snap).clients).toBeNull();
+    expect(stripMisSnapshot({ role: 'intern', access: ['mis_profitability.view'] }, snap).clients).toEqual({ rows: [] });
+    expect(FIELD_LOCKS.every((f) => isAccessKey(f.key))).toBe(true);
   });
 });

@@ -31,7 +31,7 @@ function moduleCount(keys: readonly string[]): number {
   return ACCESS_MODULES.filter((m) => canOpen({ role: 'admin', access: keys }, m.id)).length;
 }
 
-export function AccessRolesSection({ canEdit }: { canEdit: boolean }) {
+export function AccessRolesSection({ canEdit, isSuper = false }: { canEdit: boolean; isSuper?: boolean }) {
   const roles = useAccessRoles();
   const remove = useDeleteAccessRole();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -72,7 +72,14 @@ export function AccessRolesSection({ canEdit }: { canEdit: boolean }) {
       render: (r) =>
         canEdit ? (
           <span className="flex justify-end gap-0.5">
-            <Button size="sm" variant="quiet" aria-label={`Edit ${r.name}`} onClick={() => setDraft({ id: r.id, name: r.name, keys: r.keys, system: Boolean(r.systemKey) })}>
+            <Button
+              size="sm"
+              variant="quiet"
+              aria-label={`Edit ${r.name}`}
+              // Only the super admin (the owner) changes the Admin role's boxes.
+              disabled={r.systemKey === 'admin' && !isSuper}
+              title={r.systemKey === 'admin' && !isSuper ? 'Only the super admin can change the Admin role' : undefined}
+              onClick={() => setDraft({ id: r.id, name: r.name, keys: r.keys, system: Boolean(r.systemKey) })}>
               <Pencil className="h-3.5 w-3.5" />
             </Button>
             <Button size="sm" variant="quiet" aria-label={`Copy ${r.name}`} onClick={() => setDraft({ name: `${r.name} copy`, keys: r.keys, system: false })}>
