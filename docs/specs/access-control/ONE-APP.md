@@ -83,3 +83,23 @@ Moving the 207 page files into one folder was not needed for this, and stays a l
 | P5   | One Home made of cards; default layout per access role               |
 | P6   | Client portal on the same cards, with a Client access role          |
 | P7   | Personal Home layout; retire the old role homes                      |
+
+## P4: one menu
+
+Every staff person (super admin, admin, manager, project lead) now gets one menu, in one order,
+with the same names (`STAFF_MENU` in `src/components/shell/sidebar-items.ts`).
+
+- Each row names a short address (`/app/mis`). The menu shows it at the person's own workspace
+  address (`/app/lead/mis`), with `shortAppPathTarget`. A row whose page is not in that workspace
+  is left out.
+- The access boxes then remove the modules a person cannot open (`filterNavByAccess`). A row can
+  name its own module: the Team load view follows Firm health, so admins and managers do not get a
+  Team row until the owner ticks that box.
+- The same page has the same name everywhere: "Today" (was "Overview" for the owner) and
+  "Clients" (was "Projects" for admins and managers).
+- Only the super admin gets the owner rows: Firm, Portal and Developer console.
+- Clients and developers keep their own menus.
+
+Day one: every row a person had is still there. Admins now also see Receivables, and the owner
+also sees Approvals, Receivables, Analytics and Ask VCFO sources, because those pages are already
+open to them.
