@@ -12,6 +12,7 @@ import {
   NOTIFICATION_HISTORY_LIMIT,
   NOTIFICATION_INBOX_LIMIT,
 } from '@/lib/notifications/notification-dismiss';
+import { parseNotificationDetail, parseNotificationRecipients } from '@/lib/notifications/notification-detail';
 
 /**
  * NOTIFICATIONS REPOSITORY — replaces vcfo.notifications localStorage.
@@ -36,20 +37,28 @@ type StoredPayload = {
   actorName?: string;
   /** A progress update that does not pop up (milestone-only notifications). */
   quiet?: boolean;
+  /** The pop-up's detail (phase, step, from → to, reason, due date); see `AppNotification.detail`. */
+  detail?: unknown;
+  /** Sent rows: every address. */
+  recipients?: unknown;
 };
 
-function parsePayload(description: string | null): StoredPayload & { body: string } {
+/**
+ * The JSON payload of `description`, or a plain-text body for a row written as text. Any JSON
+ * object counts as a payload, so the raw JSON never becomes the body (BUG-06).
+ */
+export function parseNotificationPayload(description: string | null): StoredPayload & { body: string } {
   if (!description) return { body: '' };
-  try {
-    const parsed = JSON.parse(description) as StoredPayload;
-    if (parsed && typeof parsed === 'object' && ('kind' in parsed || 'body' in parsed || 'href' in parsed)) {
-      return {
-        ...parsed,
-        body: typeof parsed.body === 'string' ? parsed.body : '',
-      };
+  const text = description.trim();
+  if (text.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(text) as StoredPayload;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return { ...parsed, body: typeof parsed.body === 'string' ? parsed.body : '' };
+      }
+    } catch {
+      /* plain text body */
     }
-  } catch {
-    /* plain text body */
   }
   return { body: description };
 }
@@ -65,16 +74,22 @@ function encodePayload(n: Omit<AppNotification, 'id' | 'read' | 'createdAt' | 'd
     actorId: n.actorId || undefined,
     actorName: n.actorName?.trim() || undefined,
     quiet: n.quiet ? true : undefined,
+    detail: parseNotificationDetail(n.detail),
+    recipients: parseNotificationRecipients(n.recipients),
   } satisfies StoredPayload);
 }
 
-function toAppNotification(row: Row): AppNotification {
-  const payload = parsePayload(row.description);
+/** Exported for tests. */
+export function toAppNotification(row: Pick<Row, 'id' | 'title' | 'description' | 'status' | 'createdAt' | 'dismissedAt'>): AppNotification {
+  const payload = parseNotificationPayload(row.description);
+  const detail = parseNotificationDetail(payload.detail);
+  const recipients = parseNotificationRecipients(payload.recipients);
   return {
     id: row.id,
     kind: payload.kind ?? 'checklist.deliver',
     title: row.title,
-    body: payload.body || row.description || '',
+    // BUG-06: an empty body shows the title, never the stored JSON.
+    body: payload.body.trim() || row.title,
     engagementId: payload.engagementId ?? '',
     companyName: payload.companyName ?? '',
     itemId: payload.itemId,
@@ -84,6 +99,8 @@ function toAppNotification(row: Row): AppNotification {
     dismissedAt: row.dismissedAt ? row.dismissedAt.toISOString() : null,
     ...(payload.actorName ? { actorId: payload.actorId, actorName: payload.actorName } : {}),
     ...(payload.quiet === true ? { quiet: true } : {}),
+    ...(detail ? { detail } : {}),
+    ...(recipients ? { recipients } : {}),
   };
 }
 

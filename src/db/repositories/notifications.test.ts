@@ -208,3 +208,40 @@ describe('sender (C-759)', () => {
     expect(n!.actorName).toBeUndefined();
   });
 });
+
+describe('body and detail (BUG-06, notification pop-up)', () => {
+  const base = { id: 'n-1', title: 'Ready for review: GST', status: 'unread' as const, createdAt: new Date('2026-09-01T00:00:00Z'), dismissedAt: null };
+
+  it('never shows the stored JSON when the body is empty; the title stands in', () => {
+    const n = repo.toAppNotification({ ...base, description: JSON.stringify({ body: '', kind: 'compliance.task', href: '/app/lead/compliances' }) });
+    expect(n.body).toBe('Ready for review: GST');
+    expect(n.kind).toBe('compliance.task');
+    const noBody = repo.toAppNotification({ ...base, description: JSON.stringify({ kind: 'compliance.task' }) });
+    expect(noBody.body).toBe('Ready for review: GST');
+    expect(noBody.body).not.toContain('{');
+  });
+
+  it('keeps a plain-text description as the body', () => {
+    expect(repo.toAppNotification({ ...base, description: 'Hello there' }).body).toBe('Hello there');
+    expect(repo.toAppNotification({ ...base, description: null }).body).toBe('Ready for review: GST');
+  });
+
+  it('reads the stored detail and recipients back, and writes them on create', async () => {
+    const description = JSON.stringify({
+      body: 'b',
+      kind: 'email.sent',
+      detail: { phase: 'Compliances', step: 'GST', from: 'In progress', to: 'Submitted for review', bogus: 1 },
+      recipients: ['a@x.in'],
+    });
+    const n = repo.toAppNotification({ ...base, description });
+    expect(n.detail).toEqual({ phase: 'Compliances', step: 'GST', from: 'In progress', to: 'Submitted for review' });
+    expect(n.recipients).toEqual(['a@x.in']);
+    expect(repo.toAppNotification({ ...base, description: JSON.stringify({ body: 'b', detail: 'x' }) }).detail).toBeUndefined();
+
+    results = [[row('user-manager')]];
+    await repo.createNotification(ctx('manager'), { ...notif, detail: { reason: 'Fix it', dueDate: '2026-10-14' }, recipients: ['b@x.in'] });
+    const stored = JSON.parse((calls[0]!.values as { description: string }).description);
+    expect(stored.detail).toEqual({ reason: 'Fix it', dueDate: '2026-10-14' });
+    expect(stored.recipients).toEqual(['b@x.in']);
+  });
+});

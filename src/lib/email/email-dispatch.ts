@@ -99,8 +99,11 @@ export function emailDispatchNotice(
   companyName: string;
   itemId?: string;
   href: string;
+  /** Every address, for the pop-up's To line (the body shortens a long list). */
+  recipients: string[];
 } | null {
   if (email.attempted === 0) return null;
+  const everyone = (list: string[]) => [...new Set(list.map((e) => e.trim()).filter(Boolean))];
 
   const subjects = [...new Set((email.subjects ?? []).map((s) => s.trim()).filter(Boolean))];
   const subjectLine =
@@ -121,6 +124,7 @@ export function emailDispatchNotice(
       companyName: meta?.companyName ?? '',
       itemId: meta?.itemId,
       href: meta?.href ?? '#',
+      recipients: everyone(email.sent),
     };
   }
   if (email.skipped.length > 0) {
@@ -134,6 +138,7 @@ export function emailDispatchNotice(
       companyName: meta?.companyName ?? '',
       itemId: meta?.itemId,
       href: meta?.href ?? '#',
+      recipients: everyone(email.skipped),
     };
   }
   if (email.failed.length > 0) {
@@ -147,6 +152,7 @@ export function emailDispatchNotice(
       companyName: meta?.companyName ?? '',
       itemId: meta?.itemId,
       href: meta?.href ?? '#',
+      recipients: everyone(email.failed),
     };
   }
   return null;
