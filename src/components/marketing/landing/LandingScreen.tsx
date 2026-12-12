@@ -5,7 +5,8 @@ import "./landing.css";
 import * as React from "react";
 import Link from "next/link";
 import { SIGN_IN_HREF, SWAP_WORDS } from "./content";
-import { CompareSection, ComplianceRing, Ic, SwapWord } from "./LandingParts";
+import { ComplianceOrbit } from "./ComplianceOrbit";
+import { CompareSection, Ic, SwapWord } from "./LandingParts";
 import { st, useLandingMotion } from "./landing-motion";
 import { playIntro } from "./intro";
 import { AskGuide } from "./AskGuide";
@@ -25,6 +26,7 @@ export function LandingScreen({ fontClass = "" }: { fontClass?: string }) {
   const root = React.useRef<HTMLDivElement>(null);
   const [menu, setMenu] = React.useState(false);
   const [scrolled, setScrolled] = React.useState(false);
+  const [tucked, setTucked] = React.useState(false);
   const [demo, setDemo] = React.useState(false);
   const [intro, setIntro] = React.useState<Intro>("pre");
   useLandingMotion(root, setScrolled);
@@ -46,6 +48,30 @@ export function LandingScreen({ fontClass = "" }: { fontClass?: string }) {
     }
     setDark(next);
   };
+
+  // The sticky bar tucks away on the way down the page and returns on the first scroll up, so a tall
+  // thing below it — an open filing on the compliance orbit, say — is never clipped by it. The first
+  // 120px are exempt, or the bar would flicker at the top of the page.
+  React.useEffect(() => {
+    let last = window.scrollY;
+    let frame = 0;
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const y = window.scrollY;
+        if (Math.abs(y - last) > 6) {
+          setTucked(y > last && y > 120);
+          last = y;
+        }
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, []);
 
   // The logo reveal plays on every load, from the top of the page, and never under reduced motion.
   // A link from another page to a section ("/#journey" from /roles) lands on that section once the reveal ends.
@@ -87,7 +113,7 @@ export function LandingScreen({ fontClass = "" }: { fontClass?: string }) {
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- one delegated handler for the data-app items; each item is focusable with role="button" and the keys are handled by onKeyDown
     <div ref={root} className={`lp ${fontClass} ${intro === "pre" ? "pre-reveal reveal-logo" : intro === "logo" ? "reveal-logo" : ""}`} onClick={(e) => open(e.target, e)} onKeyDown={onKeyDown}>
       <div className="nav-sentinel" aria-hidden="true" />
-      <header className={`nav${scrolled ? " scrolled" : ""}${menu ? " open" : ""}`} id="top">
+      <header className={`nav${scrolled ? " scrolled" : ""}${tucked ? " tucked" : ""}${menu ? " open" : ""}`} id="top">
         <div className="container nav-row">
           <a className="nav-logo" href="#top" aria-label="VCFO Suite by SBC, home">
             <img className="logo-light" src="/landing/vcfo-logo-on-white.webp" alt="VCFO Suite by SBC" width="138" height="30" />
@@ -377,19 +403,19 @@ export function LandingScreen({ fontClass = "" }: { fontClass?: string }) {
         </div>
       </section>
 
-      {/* Compliance ring */}
+      {/* Compliance orbit */}
       <section className="section" id="comply">
         <div className="glow glow-brand" style={st("width:900px;height:600px;left:-300px;top:10%")}></div>
         <div className="container">
           <div className="section-head reveal">
             <span className="stage loop"><b>∞</b>Every year</span>
             <h2 className="h2">Then the calendar takes over.</h2>
-            <p className="body">A private company files something almost every week of the year. Every filing on this ring has a due date, an owner and a reminder in the portal. Nothing depends on someone remembering.</p>
+            <p className="body">A private company files something almost every week of the year. Every point on this orbit is a statutory due date with an owner, a reminder and a proof behind it. Open one and it says what it is, who it is filed with, how often it comes round and what it costs if it slips. Nothing depends on someone remembering.</p>
           </div>
-          <div className="comply-grid">
-            <div className="ring-wrap reveal" data-reveal="ring" data-app="compliances" aria-label="Book a demo to see the compliance calendar" role="button" aria-haspopup="dialog" tabIndex={0}>
-              <ComplianceRing />
-            </div>
+
+          <ComplianceOrbit onDemo={openDemo} />
+
+          <div className="comply-grid comply-under">
             <div className="reveal">
               <h3 className="h3">What a financial year looks like</h3>
               <ul className="legend">
@@ -399,6 +425,9 @@ export function LandingScreen({ fontClass = "" }: { fontClass?: string }) {
                 <li><i style={st("background:var(--lp-d4)")}></i><span><b>Labour.</b> Professional tax by the 10th, PF and ESI by the 15th, every month.</span></li>
                 <li><i style={st("background:var(--lp-d2)")}></i><span><b>RBI.</b> The FLA return by 15 July for every company with foreign capital.</span></li>
               </ul>
+            </div>
+            <div className="reveal">
+              <h3 className="h3">How a date becomes a reminder</h3>
               <div className="card nudge" data-app="notifications" aria-label="How a reminder works. Book a demo to see notifications." role="button" aria-haspopup="dialog" tabIndex={0}>
                 <div className="box"><span className="icon"><Ic><path d="M8 2v3" /><path d="M16 2v3" /><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18" /><path d="M8 13h.01" /><path d="M12 13h.01" /><path d="M16 13h.01" /><path d="M8 17h.01" /><path d="M12 17h.01" /><path d="M16 17h.01" /></Ic></span><b>Due date</b><span>from the calendar</span></div>
                 <div className="arr a"><i></i></div>

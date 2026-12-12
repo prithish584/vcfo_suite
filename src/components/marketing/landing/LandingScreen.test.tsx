@@ -3,8 +3,15 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { LandingScreen } from './LandingScreen';
 import { COMPARE, COMPARE_COLS, GUIDE, SIGN_IN_HREF } from './content';
 
-// jsdom has no element scrolling; the Ask VCFO log scrolls to its last message.
+// jsdom has no element scrolling; the Ask VCFO log scrolls to its last message, and opening a filing on
+// the compliance orbit brings the dial to the middle of the screen.
 Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;
+Element.prototype.scrollIntoView = vi.fn() as unknown as typeof Element.prototype.scrollIntoView;
+
+// The compliance orbit names a button for every statutory date, so a getByRole sweep of this page walks
+// about a hundred and sixty buttons. Computing that many accessible names takes jsdom seconds, where a
+// browser does it instantly, so the whole file gets a longer budget than the 5 s default.
+vi.setConfig({ testTimeout: 30_000 });
 
 // Reduced motion skips the logo reveal (which needs real layout and fonts) and shows every section at once.
 const realMatchMedia = window.matchMedia;

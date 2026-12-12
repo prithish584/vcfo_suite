@@ -391,3 +391,53 @@ A view-only QA pass over the Lead, Admin, Manager and Client portals produced th
 - The work-email placeholder reads `name@sbcllp.in` instead of `name@vcfosuite.com`.
 
 Still open from that run: there are no Terms or Privacy pages to link to (legal text needed from the firm), the Manager/Admin "Team tasks" count shows 8 overdue compliance tasks for an unincorporated client while the Lead portal shows 0, and new accounts are pre-filled with the shared default password `DEFAULT_CLIENT_TEMP_PASSWORD` in `src/lib/api/schemas.ts`.
+
+## The compliance orbit on the public landing (12 Dec 2026, on `PRITHISH`, not deployed)
+
+The single-track year ring in the landing's compliance section ("Then the calendar takes
+over.") was replaced by an interactive orbit, ported from the owner's "compliance year in
+orbit" prototype.
+
+- Five concentric rings, one per body of law (income tax and TP, payroll, GST, Companies Act,
+  FEMA/RBI/STPI), with every statutory date of one sample financial year drawn as a point on
+  its ring. The financial year opens at the top and runs clockwise; a hand marks where the year
+  stands, the quarters already behind it sit a shade lighter.
+- Clicking a point opens that filing in the middle of the dial: what the instrument is, who it
+  is filed with, how often it comes round in the year, every other date in its series, the
+  papers it needs, what a slip costs, anything else due that day, and who touches it in order.
+  Earlier / Later walk the year from inside the card; Escape, the close button and a click on
+  the dial behind it close it. "See it in the portal" opens Book a demo.
+- Hovering a point reads it out; the chips above mute a body of law (never the last one); a
+  month pill picks its month out of the year; the arrow keys walk the points and Enter opens
+  one, with one tab stop for the whole dial.
+- Files: `src/components/marketing/landing/orbit-data.ts` (the sample year: 166 filings and 28
+  flows, marketing copy, not client data), `orbit-model.ts` (rings, statuses, instruments,
+  series: pure and tested), `ComplianceOrbit.tsx`, and the orbit block at the end of
+  `landing.css`. `ComplianceRing` and `ringItems()` are gone, with their CSS.
+- The sample year is drawn as at a fixed date, 16 Oct 2026, so the page reads the same for
+  every visitor and renders identically on the server and in the browser. One row is overdue,
+  one waits on the client and one is due that week; `ORBIT_META` in `orbit-data.ts` is the only
+  place to change that date.
+- LP-01: the dial follows the page theme. Every colour it draws with is an `--orb-*` token
+  declared light-first and again under `html[data-lp-theme="dark"]`, the way the landing
+  declares its own palette. Status is never carried by hue alone (overdue also breathes and is
+  labelled, due-this-week has an open ring, filed is smaller and quieter).
+- `LandingScreen.test.tsx` now sets a 30 s test timeout: the orbit names a button for every
+  statutory date, so a `getByRole` sweep of the page walks about 160 buttons, which takes jsdom
+  seconds and a browser no time at all.
+- Gate: typecheck 0, lint 0 errors on the landing folder, 57 tests in `src/components/marketing`.
+  Checked in Chrome at 1272 px in both themes.
+
+Owner review the same day, applied:
+
+- The open filing no longer blacks out the dial behind it. `--orb-scrim` is transparent in both
+  themes and the card sits on a plain `backdrop-filter: blur(6px)`, so the orbit stays visible
+  and simply recedes.
+- The card is smaller: 440px wide and at most 62vh tall, with tighter padding and an 18px title.
+  The dial is smaller too, 620px instead of 760px.
+- A statutory date still to come is a little brighter on the dark field (the five law colours
+  were lifted a step, plus a small white drop-shadow on every point that is not filed). A filed
+  date is unchanged and still quiet.
+- The sticky landing bar now tucks away on the way down the page and returns on the first scroll
+  up (`.nav.tucked`, driven by scroll direction in `LandingScreen.tsx`, past the first 120px, and
+  never while the mobile menu is open). It used to clip the top of an open filing.

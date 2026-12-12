@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import { ArrowRight, Check, Minus, X } from "lucide-react";
-import { COMPARE, COMPARE_COLS, ringItems, type Mark } from "./content";
+import { COMPARE, COMPARE_COLS, type Mark } from "./content";
 import { reduceMotion } from "./landing-motion";
 
 /** A 24 px line icon, drawn the way the old landing drew them (stroke 1.75). */
@@ -44,60 +44,6 @@ export function SwapWord({ words, start }: { words: string[]; start: boolean }) 
     return () => clearTimeout(timer);
   }, [words, start]);
   return <span className="swap">{text}</span>;
-}
-
-/** Fixed decimals, so the server and the browser print the same coordinates. */
-const f2 = (n: number) => n.toFixed(2);
-
-/** The year ring: one track per regulator, a dot for every statutory date, a sweeping hand. */
-export function ComplianceRing() {
-  const C = 260;
-  const MONTHS = ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar"];
-  const R = { gst: 214, it: 192, mca: 170, lab: 148, rbi: 126 } as const;
-  const items = ringItems();
-  const pos = (m: number, d: number, r: number) => {
-    const a = ((m + (d - 1) / 31) / 12) * Math.PI * 2 - Math.PI / 2;
-    return [C + r * Math.cos(a), C + r * Math.sin(a)];
-  };
-  return (
-    <svg id="ring" viewBox="0 0 520 520" role="img" aria-label="A year ring from April to March with dots for every statutory filing: GST, income tax, MCA, labour and RBI.">
-      {Object.entries(R).map(([k, r]) => (
-        <circle key={k} className="track" cx={C} cy={C} r={r} />
-      ))}
-      {MONTHS.map((mo, i) => {
-        const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
-        const am = ((i + 0.5) / 12) * Math.PI * 2 - Math.PI / 2;
-        return (
-          <React.Fragment key={mo}>
-            <line className="mline" x1={f2(C + 112 * Math.cos(a))} y1={f2(C + 112 * Math.sin(a))} x2={f2(C + 228 * Math.cos(a))} y2={f2(C + 228 * Math.sin(a))} />
-            <text className="month" x={f2(C + 246 * Math.cos(am))} y={f2(C + 246 * Math.sin(am) + 4)}>
-              {mo.toUpperCase()}
-            </text>
-          </React.Fragment>
-        );
-      })}
-      {items.map((it, idx) => {
-        const [x, y] = pos(it.m, it.d, R[it.s]);
-        const small = it.t.indexOf("GSTR") === 0 || it.t === "TDS payment" || it.s === "lab";
-        return (
-          <circle key={idx} className={`dot s-${it.s}`} cx={x.toFixed(1)} cy={y.toFixed(1)} r={small ? 3.2 : 4.6} style={{ "--i": idx } as React.CSSProperties}>
-            <title>{`${it.t}, ${it.d} ${MONTHS[it.m]}`}</title>
-          </circle>
-        );
-      })}
-      <g className="hand-g">
-        <line className="hand" x1={C} y1={C} x2={C} y2={C - 222} />
-        <circle className="hand-cap" cx={C} cy={C - 222} r={3} />
-      </g>
-      <circle className="ctr" cx={C} cy={C} r={100} />
-      <text className="ctr-t" x={C} y={C - 2}>
-        FY 2026-27
-      </text>
-      <text className="ctr-s" x={C} y={C + 20}>
-        {items.length} statutory dates
-      </text>
-    </svg>
-  );
 }
 
 function CompareMark({ m }: { m: Mark }) {

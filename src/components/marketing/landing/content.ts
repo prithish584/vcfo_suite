@@ -7,45 +7,6 @@ export const SIGN_IN_HREF = "/login";
 
 export const SWAP_WORDS = ["compliance", "incorporation", "registration"];
 
-export type Series = "gst" | "it" | "mca" | "lab" | "rbi";
-/** Every statutory date on the year ring. m = month index from April (0) to March (11). */
-export function ringItems() {
-  const items: { m: number; d: number; s: Series; t: string }[] = [];
-  for (let m = 0; m < 12; m++) {
-    items.push({ m, d: 11, s: "gst", t: "GSTR-1" }, { m, d: 20, s: "gst", t: "GSTR-3B" });
-    items.push({ m, d: 7, s: "it", t: "TDS payment" });
-    items.push({ m, d: 10, s: "lab", t: "Professional tax" }, { m, d: 15, s: "lab", t: "PF and ESI" });
-  }
-  (
-    [
-      [2, 15, "Advance tax Q1"],
-      [5, 15, "Advance tax Q2"],
-      [8, 15, "Advance tax Q3"],
-      [11, 15, "Advance tax Q4"],
-      [3, 31, "TDS return Q4"],
-      [6, 31, "TDS return Q1"],
-      [9, 31, "TDS return Q2"],
-      [1, 31, "TDS return Q3"],
-      [2, 15, "Form 16"],
-      [6, 31, "Income tax return"],
-    ] as const
-  ).forEach(([m, d, t]) => items.push({ m, d, s: "it", t }));
-  (
-    [
-      [0, 1, "MBP-1 and DIR-8"],
-      [0, 30, "MSME-1"],
-      [2, 30, "DPT-3"],
-      [5, 30, "DIR-3 KYC"],
-      [6, 30, "AOC-4"],
-      [6, 31, "MSME-1"],
-      [7, 29, "MGT-7"],
-    ] as const
-  ).forEach(([m, d, t]) => items.push({ m, d, s: "mca", t }));
-  items.push({ m: 8, d: 31, s: "gst", t: "GSTR-9" });
-  items.push({ m: 3, d: 15, s: "rbi", t: "FLA return" });
-  return items;
-}
-
 /** Board C2: the comparison under "Every step has an owner, a date and a proof". */
 export type Mark = "yes" | "no" | "part";
 export const COMPARE_COLS = ["VCFO Suite", "Generic task tool", "Spreadsheets and email"] as const;

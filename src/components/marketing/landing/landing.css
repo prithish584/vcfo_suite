@@ -113,6 +113,11 @@ html:has(.lp) { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; overflo
 .lp .glow-info { background: radial-gradient(closest-side, var(--lp-glow-info), transparent); }
 .lp .nav { position: sticky; top: 0; z-index: 30; background: var(--lp-nav-bg); border-bottom: 1px solid var(--lp-line-soft); transition: box-shadow 200ms ease, border-color 200ms ease; }
 .lp .nav.scrolled { border-bottom-color: var(--lp-line); box-shadow: 0 10px 30px -20px var(--lp-nav-shadow); }
+/* The bar gets out of the way on the way down the page and comes back the moment the reader scrolls up,
+   so nothing below it is ever clipped by it. It never hides while its own mobile menu is open. */
+.lp .nav { transition: box-shadow 200ms ease, border-color 200ms ease, transform 260ms var(--lp-ease); }
+.lp .nav.tucked:not(.open) { transform: translateY(-100%); }
+@media (prefers-reduced-motion: reduce) { .lp .nav { transition: box-shadow 200ms ease, border-color 200ms ease; } }
 .lp .nav-row { display: flex; align-items: center; justify-content: space-between; height: 68px; gap: 16px; }
 .lp .nav-logo img { height: 30px; width: auto; }
 .lp .nav-links { display: flex; align-items: center; gap: 2px; }
@@ -300,20 +305,8 @@ html:has(.lp) { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; overflo
 .lp .c-ip { left: 50%; top: 87.5%; }
 .lp .c-mca { left: 50%; top: 12.3%; width: 300px; }
 .lp .comply-grid { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: 56px; align-items: center; }
-.lp .ring-wrap { position: relative; }
-.lp .ring-wrap svg { width: 100%; height: auto; display: block; overflow: visible; }
-.lp .ring-wrap .month { fill: var(--lp-ink-faint); font-family: var(--lp-font-mono); font-size: 11px; letter-spacing: 0.06em; text-anchor: middle; }
-.lp .ring-wrap .track { fill: none; stroke: var(--lp-line); stroke-width: 1; }
-.lp .ring-wrap .dot { transition: opacity 400ms ease; transition-delay: calc(var(--i) * 6ms + 100ms); }
-.lp .ring-wrap .dot:hover { stroke: var(--lp-ink); stroke-width: 2; }
-.lp .ring-wrap .hand { stroke: var(--lp-ink); stroke-width: 1.5; stroke-linecap: round; opacity: 0.8; transform-origin: 260px 260px; }
-.lp .ring-wrap .hand-cap { fill: var(--lp-ink); }
-.lp .ring-wrap .ctr-t { fill: var(--lp-ink); font-size: 22px; font-weight: 600; text-anchor: middle; letter-spacing: -0.01em; }
-.lp .ring-wrap .ctr-s { fill: var(--lp-ink-muted); font-size: 12px; text-anchor: middle; }
-@media (prefers-reduced-motion: no-preference) {
-  .lp .ring-wrap .hand-g { transform-origin: 260px 260px; animation: lp-sweep 24s linear infinite; }
-  @keyframes lp-sweep { to { transform: rotate(360deg); } }
-}
+/* The two readings under the orbit: the year by regulator, and how a date becomes a reminder. */
+.lp .comply-under { align-items: start; margin-top: 52px; }
 .lp .legend { display: grid; gap: 14px; margin-top: 28px; }
 .lp .legend li { display: grid; grid-template-columns: 12px 1fr; gap: 12px; align-items: start; font-size: 14px; color: var(--lp-ink-muted); line-height: 1.5; }
 .lp .legend li i { width: 12px; height: 12px; border-radius: 3px; margin-top: 5px; }
@@ -343,11 +336,11 @@ html:has(.lp) { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; overflo
 .lp #reveal svg text { font-family: var(--lp-poppins), Poppins, system-ui, sans-serif; }
 /* Click-through items (prototype [data-app] rules): each opens the Book a demo dialog. */
 .lp [data-app] { cursor: pointer; }
-.lp .frame[data-app], .lp .panel[data-app], .lp .ring-wrap[data-app] { position: relative; }
-.lp .frame[data-app]::after, .lp .panel[data-app]::after, .lp .ring-wrap[data-app]::after { content: "Book a demo"; position: absolute; top: 14px; right: 14px; z-index: 2; height: 30px; padding: 0 12px; display: inline-flex; align-items: center;
+.lp .frame[data-app], .lp .panel[data-app] { position: relative; }
+.lp .frame[data-app]::after, .lp .panel[data-app]::after { content: "Book a demo"; position: absolute; top: 14px; right: 14px; z-index: 2; height: 30px; padding: 0 12px; display: inline-flex; align-items: center;
   border-radius: 999px; background: var(--lp-brand); color: var(--lp-on-brand); font: 600 12.5px/1 var(--lp-font); box-shadow: var(--lp-shadow-float);
   opacity: 0; transform: translateY(-4px); transition: opacity 180ms ease, transform 180ms ease; pointer-events: none; }
-.lp .frame[data-app]:hover::after, .lp .frame[data-app]:focus-visible::after, .lp .panel[data-app]:hover::after, .lp .panel[data-app]:focus-visible::after, .lp .ring-wrap[data-app]:hover::after, .lp .ring-wrap[data-app]:focus-visible::after { opacity: 1; transform: none; }
+.lp .frame[data-app]:hover::after, .lp .frame[data-app]:focus-visible::after, .lp .panel[data-app]:hover::after, .lp .panel[data-app]:focus-visible::after { opacity: 1; transform: none; }
 .lp .frame[data-app], .lp .panel[data-app] { transition: border-color 180ms ease, box-shadow 180ms ease; }
 .lp .frame[data-app]:hover, .lp .panel[data-app]:hover { border-color: var(--lp-brand) !important; }
 .lp .card[data-app], .lp .fact[data-app], .lp .chip[data-app], .lp .float[data-app], .lp .qs li[data-app], .lp .journey-list li[data-app] { transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease; }
@@ -519,7 +512,6 @@ html:has(.lp) { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; overflo
 .lp[data-motion] .tl:not(.in) .pin { opacity: 0.35; }
 .lp[data-motion] .hub:not(.in) .wire { stroke-dashoffset: 600; }
 .lp[data-motion] .hub:not(.in) .cluster { opacity: 0.35; }
-.lp[data-motion] .ring-wrap:not(.in) .dot { opacity: 0.35; }
 .lp[data-motion] .cta .reveal:not(.in) .big span { opacity: 0.35; transform: translateY(14px); }
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
@@ -607,13 +599,6 @@ html:has(.lp) { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; overflo
 .lp .journey .loop-i { fill: none; stroke: var(--lp-positive); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .lp .ah { fill: var(--lp-brand); }
 .lp .ah2 { fill: var(--lp-highlight); }
-.lp .ring-wrap .mline { stroke: var(--lp-line); stroke-width: 1; }
-.lp .ring-wrap .ctr { fill: var(--lp-surface); stroke: var(--lp-line); }
-.lp .ring-wrap .s-gst { fill: var(--lp-d3); }
-.lp .ring-wrap .s-it { fill: var(--lp-d1); }
-.lp .ring-wrap .s-mca { fill: var(--lp-d5); }
-.lp .ring-wrap .s-lab { fill: var(--lp-d4); }
-.lp .ring-wrap .s-rbi { fill: var(--lp-d2); }
 /* Logo reveal colours: the three stage cards and the word mark */
 .lp #reveal .c0 { fill: #ffc517; }
 .lp #reveal .c1 { fill: #f08a21; }
@@ -681,3 +666,337 @@ html:has(.lp) { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; overflo
 .lp .theme-toggle:hover { color: var(--lp-ink); background: var(--lp-sunken); }
 .lp .theme-toggle .ic-sun { display: var(--lp-logo-dark); }
 .lp .theme-toggle .ic-moon { display: var(--lp-logo-light); }
+
+/* ============================================================================
+   The compliance orbit (ComplianceOrbit.tsx), which replaced the old year ring.
+
+   LP-01: the dial turns over with the page. Every colour it draws with is an
+   --orb-* token declared twice, light first and dark under html[data-lp-theme],
+   exactly as the landing declares its own palette, so the instrument reads as
+   part of whichever theme the visitor chose.
+
+   Status is never carried by hue alone: an overdue filing also has a breathing
+   halo and a label, one due this week an open ring, a filed one a smaller and
+   quieter point.
+   ========================================================================== */
+
+/* light: the dial on paper */
+.lp .orbit {
+  --orb-bg: #eef3fa;
+  --orb-edge: #d3dfee;
+  --orb-ink: #0b1521; --orb-ink-2: #44546a; --orb-ink-3: #64748d;
+  --orb-line: rgba(11, 21, 33, 0.20); --orb-line-2: rgba(11, 21, 33, 0.08);
+  --orb-tint-1: rgba(11, 21, 33, 0.014);     /* a quarter still ahead */
+  --orb-tint-2: rgba(11, 21, 33, 0.045);     /* a quarter already behind */
+  --orb-tint-3: rgba(31, 95, 191, 0.07);     /* the month under the pointer */
+  --orb-tint-4: rgba(11, 21, 33, 0.04);      /* a surface inside the card */
+  --orb-tint-5: rgba(11, 21, 33, 0.09);      /* the same, hovered */
+  --orb-hub-fill: url(#orb-hub-light);
+  --orb-glow-fill: url(#orb-glow-light);
+  --orb-sel: #0b1521;
+  --orb-hand: #0b1521;
+  --orb-card: linear-gradient(180deg, #ffffff, #f4f7fc);
+  --orb-card-shadow: 0 30px 70px -20px rgba(11, 21, 33, 0.3);
+  --orb-scrim: transparent;
+  --orb-tip-bg: #ffffff;
+  --orb-tip-shadow: 0 18px 44px rgba(11, 21, 33, 0.22);
+  --orb-field-shadow: 0 30px 80px -40px rgba(11, 21, 33, 0.3), inset 0 1px 0 #ffffff;
+  --orb-aurora:
+    radial-gradient(42% 38% at 18% 10%, rgba(31, 95, 191, 0.10), transparent 70%),
+    radial-gradient(38% 34% at 86% 16%, rgba(107, 63, 179, 0.09), transparent 70%),
+    radial-gradient(52% 46% at 50% 104%, rgba(10, 143, 141, 0.08), transparent 70%);
+  --orb-IT: #1668c4; --orb-PAY: #0a8f8d; --orb-GST: #a66d00; --orb-MCA: #6b3fb3; --orb-FEMA: #c2374f;
+  --orb-over: #c62a1e; --orb-due: #b06500; --orb-soon: #6b7b96; --orb-filed: #a8b4c6;
+  --orb-over-ink: #9e2017; --orb-due-ink: #8a5000;
+  --orb-over-soft: rgba(198, 42, 30, 0.08); --orb-due-soft: rgba(176, 101, 0, 0.09);
+  --orb-cta: var(--lp-brand); --orb-cta-ink: #ffffff; --orb-cta-hover: var(--lp-brand-strong);
+  margin-top: 40px;
+}
+/* dark: the dial as an instrument, which is where the points glow */
+html[data-lp-theme="dark"] .lp .orbit {
+  --orb-bg: #070b18;
+  --orb-edge: #1b2746;
+  --orb-ink: #eef3fd; --orb-ink-2: #a3b0ca; --orb-ink-3: #717e97;
+  --orb-line: rgba(150, 175, 230, 0.18); --orb-line-2: rgba(150, 175, 230, 0.08);
+  --orb-tint-1: rgba(255, 255, 255, 0.012);
+  --orb-tint-2: rgba(255, 255, 255, 0.03);
+  --orb-tint-3: rgba(130, 165, 235, 0.06);
+  --orb-tint-4: rgba(255, 255, 255, 0.05);
+  --orb-tint-5: rgba(255, 255, 255, 0.12);
+  --orb-hub-fill: url(#orb-hub-dark);
+  --orb-glow-fill: url(#orb-glow-dark);
+  --orb-sel: #ffffff;
+  --orb-hand: #ffffff;
+  --orb-card: linear-gradient(180deg, rgba(23, 33, 60, 0.97), rgba(10, 16, 32, 0.98));
+  --orb-card-shadow: 0 40px 90px -20px rgba(0, 0, 0, 0.8);
+  --orb-scrim: transparent;
+  --orb-tip-bg: rgba(9, 15, 31, 0.97);
+  --orb-tip-shadow: 0 18px 44px rgba(0, 0, 0, 0.6);
+  --orb-field-shadow: 0 40px 110px -40px rgba(4, 8, 20, 0.9), inset 0 1px 0 rgba(150, 180, 255, 0.07);
+  --orb-aurora:
+    radial-gradient(42% 38% at 18% 10%, rgba(47, 144, 228, 0.20), transparent 70%),
+    radial-gradient(38% 34% at 86% 16%, rgba(154, 95, 219, 0.18), transparent 70%),
+    radial-gradient(52% 46% at 50% 104%, rgba(18, 196, 194, 0.12), transparent 70%);
+  --orb-IT: #4aa3f0; --orb-PAY: #2ad6d4; --orb-GST: #ecb834; --orb-MCA: #ac76e9; --orb-FEMA: #f87d95;
+  --orb-over: #ff5a5f; --orb-due: #f5a524; --orb-soon: #90a2c6; --orb-filed: #5b6885;
+  --orb-over-ink: #ff9093; --orb-due-ink: #ffc266;
+  --orb-over-soft: rgba(255, 90, 95, 0.12); --orb-due-soft: rgba(245, 165, 36, 0.1);
+  --orb-cta: #e9f1ff; --orb-cta-ink: #0b1521; --orb-cta-hover: #ffffff;
+}
+
+/* ------------------------------------------------------------------ heading */
+.lp .orb-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px 32px; }
+.lp .orb-tag { display: inline-flex; align-items: center; gap: 9px; margin: 0; padding: 7px 14px 7px 12px;
+  border: 1px solid var(--lp-line); border-radius: 999px; background: var(--lp-raised);
+  font-family: var(--lp-font-mono); font-size: 12px; letter-spacing: 0.01em; color: var(--lp-ink-muted); }
+.lp .orb-tag i { width: 7px; height: 7px; border-radius: 999px; background: var(--lp-positive); flex: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lp-positive) 22%, transparent); }
+.lp .orb-figs { display: flex; flex-wrap: wrap; gap: 14px 36px; }
+.lp .orb-fig b { display: block; font-size: 30px; font-weight: 600; line-height: 1; letter-spacing: -0.025em;
+  color: var(--lp-ink); font-variant-numeric: tabular-nums; }
+.lp .orb-fig span { display: block; margin-top: 6px; max-width: 16ch; font-size: 12.5px; color: var(--lp-ink-faint); }
+
+/* -------------------------------------------------------------------- chips */
+.lp .orb-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 26px 0 14px; }
+.lp .orb-chip { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; cursor: pointer;
+  border: 1px solid var(--lp-line); border-radius: 999px; background: var(--lp-raised);
+  font-family: var(--lp-font); font-size: 13px; font-weight: 500; color: var(--lp-ink-muted);
+  transition: color 160ms var(--lp-ease), border-color 160ms var(--lp-ease), background 160ms var(--lp-ease); }
+.lp .orb-chip i { width: 9px; height: 9px; border-radius: 999px; background: var(--c); flex: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 20%, transparent); }
+.lp .orb-chip b { font-family: var(--lp-font-mono); font-size: 11.5px; font-weight: 500; color: var(--lp-ink-faint); }
+.lp .orb-chip:hover { color: var(--lp-ink); border-color: var(--lp-line-strong); }
+.lp .orb-chip[aria-pressed="false"] { opacity: 0.5; }
+.lp .orb-chip[aria-pressed="false"] i { box-shadow: none; background: var(--lp-ink-faint); }
+.lp .orb-chip.clear { font-family: var(--lp-font-mono); font-size: 12px; color: var(--lp-brand);
+  border-color: color-mix(in srgb, var(--lp-brand) 40%, transparent); background: var(--lp-brand-soft); }
+
+/* -------------------------------------------------------------------- field */
+.lp .orb-field { position: relative; padding: clamp(14px, 2vw, 30px) clamp(12px, 2vw, 30px) clamp(16px, 2vw, 24px);
+  border: 1px solid var(--orb-edge); border-radius: 28px; background: var(--orb-bg); overflow: hidden;
+  box-shadow: var(--orb-field-shadow); }
+/* three soft lights behind the instrument */
+.lp .orb-field::before { content: ""; position: absolute; inset: -10%; pointer-events: none; background: var(--orb-aurora); }
+.lp .orb-box { position: relative; z-index: 1; width: 100%; max-width: 620px; margin: 0 auto; aspect-ratio: 1; }
+.lp .orb-svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+/* ---------------------------------------------------------- rings and dial */
+.lp .orb-glow { fill: var(--orb-glow-fill); }
+.lp .orb-quarter { fill: var(--orb-tint-1); }
+.lp .orb-quarter.past { fill: var(--orb-tint-2); }
+.lp .orb-wedge { fill: transparent; transition: fill 180ms var(--lp-ease); }
+.lp .orb-wedge.on { fill: var(--orb-tint-3); }
+.lp .orb-spoke { stroke: var(--orb-line-2); stroke-width: 1; }
+.lp .orb-spoke.q { stroke: var(--orb-line); }
+.lp .orb-ring { fill: none; stroke-width: 1; opacity: 0.32; transition: opacity 200ms var(--lp-ease); }
+.lp .orb-ring.muted { opacity: 0.1; }
+.lp .orb-ringtag { font-family: var(--lp-font); font-size: 10.5px; font-weight: 600; letter-spacing: 0.17em;
+  pointer-events: none; paint-order: stroke; stroke-width: 3.5px; stroke-linejoin: round; }
+
+.lp .orb-mhit { cursor: pointer; }
+.lp .orb-mpill { fill: transparent; stroke: transparent; transition: fill 160ms var(--lp-ease), stroke 160ms var(--lp-ease); }
+.lp .orb-mhit:hover .orb-mpill, .lp .orb-mhit:focus-visible .orb-mpill, .lp .orb-mhit.on .orb-mpill {
+  fill: var(--orb-tint-4); stroke: var(--orb-line); }
+.lp .orb-mhit:focus-visible { outline: none; }
+.lp .orb-mhit:focus-visible .orb-mpill { stroke: var(--lp-focus); stroke-width: 2; }
+.lp .orb-month { font-family: var(--lp-font); font-size: 12.5px; font-weight: 600; letter-spacing: 0.11em;
+  fill: var(--orb-ink-3); pointer-events: none; transition: fill 160ms var(--lp-ease); }
+.lp .orb-mhit:hover .orb-month, .lp .orb-mhit.on .orb-month, .lp .orb-month.now { fill: var(--orb-ink); }
+
+.lp .orb-hand { stroke: var(--orb-hand); stroke-width: 1.4; opacity: 0.8; }
+.lp .orb-hand-cap { fill: var(--orb-hand); }
+
+/* --------------------------------------------------------------- the points */
+.lp .orb-dotg { transition: opacity 220ms var(--lp-ease); }
+.lp .orb-dotg.dim { opacity: 0.16; }
+.lp .orb-dot { stroke: var(--orb-bg); stroke-width: 1.8; transition: r 140ms var(--lp-ease); }
+/* A date still to come carries a little light of its own, so the dial reads as live against the dark
+   field. A filed one stays quiet: it is history, and the eye should pass over it. */
+html[data-lp-theme="dark"] .lp .orb-dot:not(.filed) { filter: brightness(1.06) drop-shadow(0 0 3px rgba(255, 255, 255, 0.2)); }
+.lp .orb-dot.filed { opacity: 0.55; filter: none; }
+.lp .orb-hit { fill: transparent; cursor: pointer; }
+.lp .orb-hit:focus-visible { outline: none; }
+.lp .orb-sel { fill: none; stroke: var(--orb-sel); stroke-width: 2.2; opacity: 0; transition: opacity 160ms var(--lp-ease); }
+.lp .orb-sel.on { opacity: 1; }
+.lp .orb-dotg:hover .orb-sel { opacity: 0.45; }
+.lp .orb-dotg:focus-within .orb-sel { opacity: 1; }
+.lp .orb-halo { fill: none; stroke: var(--orb-over); stroke-width: 1.6; opacity: 0.5; }
+.lp .orb-duering { fill: none; stroke: var(--orb-due); stroke-width: 2; opacity: 0.9; }
+.lp .orb-overlabel { font-family: var(--lp-font-mono); font-size: 10.5px; font-weight: 600; letter-spacing: 0.07em;
+  fill: var(--orb-over); pointer-events: none; paint-order: stroke; stroke: var(--orb-bg); stroke-width: 3px;
+  stroke-linejoin: round; }
+
+/* ----------------------------------------------------------------- the hub */
+.lp .orb-hub { fill: var(--orb-hub-fill); stroke: var(--orb-line); }
+.lp .orb-hub-k { font-family: var(--lp-font); font-size: 11px; font-weight: 600; letter-spacing: 0.2em; fill: var(--orb-ink-3); }
+.lp .orb-hub-n { font-family: var(--lp-font); font-size: 54px; font-weight: 600; letter-spacing: -0.03em; fill: var(--orb-ink); }
+.lp .orb-hub-s { font-family: var(--lp-font); font-size: 11.5px; fill: var(--orb-ink-2); }
+.lp .orb-hub-s.faint { fill: var(--orb-ink-3); }
+
+/* --------------------------------------------------------------- the readout */
+.lp .orb-tip { position: absolute; z-index: 6; pointer-events: none; max-width: 280px;
+  transform: translate(-50%, calc(-100% - 16px));
+  padding: 10px 13px; border: 1px solid var(--orb-line); border-radius: 12px;
+  background: var(--orb-tip-bg); box-shadow: var(--orb-tip-shadow); }
+.lp .orb-tip .d { display: block; font-family: var(--lp-font-mono); font-size: 10.5px; letter-spacing: 0.06em; color: var(--orb-ink-3); }
+.lp .orb-tip .t { display: block; margin-top: 3px; font-size: 13.5px; font-weight: 600; line-height: 1.35; color: var(--orb-ink); }
+.lp .orb-tip .m { display: block; margin-top: 5px; font-size: 11.5px; line-height: 1.45; color: var(--orb-ink-2); }
+.lp .orb-tip .o { display: block; margin-top: 7px; font-family: var(--lp-font-mono); font-size: 10px;
+  letter-spacing: 0.14em; text-transform: uppercase; color: var(--orb-PAY); }
+
+/* ------------------------------------------------- the filing, in the middle */
+.lp .orb-pop-wrap { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center;
+  padding: 8px; background: var(--orb-scrim); backdrop-filter: blur(6px) saturate(0.92); }
+.lp .orb-scrim { position: absolute; inset: 0; z-index: 0; border: 0; padding: 0; background: transparent; cursor: default; }
+.lp .orb-pop { position: relative; z-index: 1; width: min(440px, 100%); max-height: min(100%, 62vh);
+  display: flex; flex-direction: column; border: 1px solid var(--orb-line); border-radius: 20px;
+  overflow: hidden; color: var(--orb-ink); background: var(--orb-card); box-shadow: var(--orb-card-shadow); }
+.lp .orb-pop:focus { outline: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .lp .orb-pop { animation: lp-orb-pop 260ms var(--lp-ease) both; }
+  @keyframes lp-orb-pop { from { opacity: 0; transform: scale(0.965); } to { opacity: 1; transform: none; } }
+}
+
+.lp .orb-pop-top { padding: 15px 48px 12px 17px; border-bottom: 1px solid var(--orb-line-2); }
+.lp .orb-pop-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lp .orb-law { display: inline-flex; align-items: center; font-size: 11px; font-weight: 600; letter-spacing: 0.1em;
+  text-transform: uppercase; color: var(--c); padding: 6px 11px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--c) 42%, transparent); background: color-mix(in srgb, var(--c) 12%, transparent); }
+.lp .orb-state { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em;
+  text-transform: uppercase; padding: 6px 10px; border-radius: 999px; }
+.lp .orb-state.over { color: var(--orb-over-ink); background: var(--orb-over-soft);
+  border: 1px solid color-mix(in srgb, var(--orb-over) 45%, transparent); }
+.lp .orb-state.due { color: var(--orb-due-ink); background: var(--orb-due-soft);
+  border: 1px solid color-mix(in srgb, var(--orb-due) 45%, transparent); }
+.lp .orb-state.you { color: var(--orb-ink); background: var(--orb-tint-5); border: 1px solid var(--orb-line); }
+.lp .orb-state.soon, .lp .orb-state.filed { color: var(--orb-ink-2); background: var(--orb-tint-4); border: 1px solid var(--orb-line-2); }
+.lp .orb-pop-date { font-family: var(--lp-font-mono); font-size: 11.5px; letter-spacing: 0.05em; color: var(--orb-ink-3); }
+.lp .orb-pop-title { margin: 11px 0 0; font-size: 18px; font-weight: 600; line-height: 1.24; letter-spacing: -0.015em; }
+.lp .orb-x { position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; display: grid; place-items: center;
+  border: 1px solid var(--orb-line); border-radius: 10px; background: var(--orb-tint-4);
+  color: var(--orb-ink-2); cursor: pointer; }
+.lp .orb-x svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.lp .orb-x:hover { color: var(--orb-ink); background: var(--orb-tint-5); }
+
+.lp .orb-pop-body { padding: 14px 17px 17px; overflow-y: auto; }
+.lp .orb-pop-body::-webkit-scrollbar { width: 9px; }
+.lp .orb-pop-body::-webkit-scrollbar-thumb { background: var(--orb-line); border-radius: 99px; }
+
+.lp .orb-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin-bottom: 18px;
+  border: 1px solid var(--orb-line-2); border-radius: 12px; background: var(--orb-line-2); overflow: hidden; }
+.lp .orb-facts > div { padding: 9px 11px; background: var(--orb-tint-1); }
+.lp .orb-facts span { display: block; font-size: 9px; font-weight: 700; letter-spacing: 0.17em;
+  text-transform: uppercase; color: var(--orb-ink-3); }
+.lp .orb-facts b { display: block; margin-top: 6px; font-size: 13px; font-weight: 600; line-height: 1.3; }
+
+.lp .orb-sec { margin-bottom: 18px; }
+.lp .orb-sec:last-child { margin-bottom: 0; }
+.lp .orb-sec h4 { margin: 0 0 9px; font-size: 10px; font-weight: 700; letter-spacing: 0.2em;
+  text-transform: uppercase; color: var(--orb-ink-3); }
+.lp .orb-sec p { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--orb-ink-2); }
+.lp .orb-sec .orb-sec-more { margin-top: 9px; }
+.lp .orb-place { margin-bottom: 11px; }
+.lp .orb-place b { color: var(--orb-ink); }
+
+.lp .orb-series { display: flex; flex-wrap: wrap; gap: 5px; }
+.lp .orb-sd { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; cursor: pointer;
+  border: 1px solid var(--orb-line); border-radius: 8px; background: var(--orb-tint-4);
+  font-family: var(--lp-font-mono); font-size: 10.5px; color: var(--orb-ink-3);
+  transition: color 140ms var(--lp-ease), background 140ms var(--lp-ease); }
+.lp .orb-sd i { width: 6px; height: 6px; border-radius: 999px; background: var(--orb-ink-3); flex: none; }
+.lp .orb-sd.filed i { background: var(--orb-filed); }
+.lp .orb-sd.soon i { background: var(--orb-soon); }
+.lp .orb-sd.due i, .lp .orb-sd.you i { background: var(--orb-due); }
+.lp .orb-sd.over i { background: var(--orb-over); }
+.lp .orb-sd:hover { color: var(--orb-ink); background: var(--orb-tint-5); }
+.lp .orb-sd.now { color: var(--orb-ink); background: var(--orb-tint-5); border-color: var(--orb-line); font-weight: 600; }
+
+.lp .orb-docs { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 7px; }
+.lp .orb-docs li { display: flex; gap: 9px; font-size: 13px; line-height: 1.45; color: var(--orb-ink-2); }
+.lp .orb-docs li::before { content: ""; flex: none; width: 5px; height: 5px; margin-top: 8px;
+  border-radius: 999px; background: var(--orb-ink-3); }
+
+.lp .orb-sec .orb-pen { padding: 12px 14px; border-left: 2.5px solid var(--orb-over); border-radius: 0 10px 10px 0;
+  background: var(--orb-over-soft); color: var(--orb-over-ink); font-size: 13px; }
+.lp .orb-sec .orb-needs { padding: 12px 14px; border-left: 2.5px solid var(--orb-due); border-radius: 0 10px 10px 0;
+  background: var(--orb-due-soft); color: var(--orb-due-ink); font-size: 13px; }
+.lp .orb-sec .orb-needs b { color: var(--orb-ink); }
+
+.lp .orb-proc { margin-top: 18px; padding-top: 15px; border-top: 1px solid var(--orb-line-2); }
+.lp .orb-proc summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none;
+  font-size: 10px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: var(--orb-ink-3); }
+.lp .orb-proc summary::-webkit-details-marker { display: none; }
+.lp .orb-proc summary::after { content: "+"; font-size: 14px; line-height: 1; }
+.lp .orb-proc[open] summary::after { content: "\2212"; }
+.lp .orb-proc summary:hover { color: var(--orb-ink-2); }
+.lp .orb-chain { margin-top: 14px; }
+.lp .orb-step { position: relative; display: flex; gap: 12px; padding-bottom: 14px; }
+.lp .orb-step:last-child { padding-bottom: 0; }
+.lp .orb-step::before { content: ""; position: absolute; left: 19px; top: 24px; bottom: 0; width: 1.5px; background: var(--orb-line); }
+.lp .orb-step:last-child::before { display: none; }
+.lp .orb-who { flex: none; z-index: 1; width: 40px; height: 24px; display: grid; place-items: center;
+  border: 1px solid var(--orb-line); border-radius: 6px; background: var(--orb-tint-4);
+  font-size: 8.5px; font-weight: 700; letter-spacing: 0.08em; color: var(--orb-ink-2); }
+.lp .orb-who.YOU { color: var(--orb-ink); background: var(--orb-tint-5); border-color: var(--orb-line); }
+.lp .orb-who.SBC { color: var(--orb-IT); background: color-mix(in srgb, var(--orb-IT) 14%, transparent);
+  border-color: color-mix(in srgb, var(--orb-IT) 45%, transparent); }
+.lp .orb-who.GOVT { color: var(--orb-MCA); background: color-mix(in srgb, var(--orb-MCA) 14%, transparent);
+  border-color: color-mix(in srgb, var(--orb-MCA) 45%, transparent); }
+.lp .orb-who.BANK { color: var(--orb-PAY); background: color-mix(in srgb, var(--orb-PAY) 14%, transparent);
+  border-color: color-mix(in srgb, var(--orb-PAY) 45%, transparent); }
+.lp .orb-step-x { flex: 1; min-width: 0; padding-top: 3px; }
+.lp .orb-step-x p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--orb-ink); }
+.lp .orb-step-x small { display: block; margin-top: 4px; font-size: 11.5px; line-height: 1.45; color: var(--orb-ink-3); }
+.lp .orb-step.done .orb-step-x p { color: var(--orb-ink-3); }
+.lp .orb-step.done .orb-who { opacity: 0.6; }
+.lp .orb-step.stuck .orb-step-x p { color: var(--orb-due-ink); }
+.lp .orb-tick { margin-left: 6px; font-family: var(--lp-font-mono); font-size: 10px; letter-spacing: 0.1em; color: var(--orb-ink-3); }
+
+.lp .orb-pop-nav { display: flex; align-items: center; gap: 7px; padding: 11px 17px;
+  border-top: 1px solid var(--orb-line-2); background: var(--orb-tint-1); }
+.lp .orb-pop-nav button { padding: 9px 13px; cursor: pointer; border: 1px solid var(--orb-line);
+  border-radius: 9px; background: var(--orb-tint-4); font-family: var(--lp-font); font-size: 12px;
+  font-weight: 500; color: var(--orb-ink-2); transition: color 150ms var(--lp-ease), background 150ms var(--lp-ease); }
+.lp .orb-pop-nav button:hover { color: var(--orb-ink); background: var(--orb-tint-5); }
+.lp .orb-pop-pos { flex: 1; text-align: center; font-family: var(--lp-font-mono); font-size: 11px; color: var(--orb-ink-3); }
+.lp .orb-pop-nav .orb-demo { color: var(--orb-cta-ink); background: var(--orb-cta); border-color: transparent; font-weight: 600; }
+.lp .orb-pop-nav .orb-demo:hover { color: var(--orb-cta-ink); background: var(--orb-cta-hover); }
+
+/* ------------------------------------------------------------ key and caption */
+.lp .orb-legend { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 9px 24px; margin: 14px 4px 2px; }
+.lp .orb-legend span { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--orb-ink-2); }
+.lp .orb-legend i { flex: none; width: 11px; height: 11px; border-radius: 999px; }
+.lp .orb-legend .k-over { background: var(--orb-over); box-shadow: 0 0 0 3px color-mix(in srgb, var(--orb-over) 22%, transparent); }
+.lp .orb-legend .k-due { background: transparent; border: 2px solid var(--orb-due); }
+.lp .orb-legend .k-soon { background: var(--orb-soon); }
+.lp .orb-legend .k-filed { background: var(--orb-filed); opacity: 0.7; width: 8px; height: 8px; }
+.lp .orb-legend .k-hand { width: 2px; height: 13px; border-radius: 2px; background: var(--orb-hand); }
+.lp .orb-hint { margin: 16px 2px 0; max-width: 92ch; font-size: 13.5px; line-height: 1.6; color: var(--lp-ink-faint); }
+
+/* ------------------------------------------------------------------- motion */
+@media (prefers-reduced-motion: no-preference) {
+  .lp .orb-halo { animation: lp-orb-breathe 2.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes lp-orb-breathe { 0%, 100% { opacity: 0.22; } 50% { opacity: 0.8; } }
+  .lp .orb-dotg { transition: opacity 500ms var(--lp-ease); transition-delay: calc(var(--i) * 4ms + 80ms); }
+}
+.lp[data-motion] .orb-field:not(.in) .orb-dotg { opacity: 0; }
+.lp[data-motion] .orb-field:not(.in) .orb-hand, .lp[data-motion] .orb-field:not(.in) .orb-hand-cap { opacity: 0; }
+
+/* --------------------------------------------------------------- responsive */
+@media (max-width: 860px) {
+  .lp .orb-figs { gap: 12px 26px; }
+  .lp .orb-fig b { font-size: 24px; }
+  .lp .orb-field { border-radius: 22px; }
+  .lp .orb-month { font-size: 15px; }
+  .lp .orb-ringtag { font-size: 12.5px; }
+  .lp .orb-overlabel { display: none; }
+  .lp .orb-pop { width: 100%; }
+  .lp .orb-pop-nav { flex-wrap: wrap; }
+  .lp .orb-pop-pos { order: 3; flex: 1 0 100%; text-align: left; }
+}
+@media (max-width: 560px) {
+  .lp .orb-facts { grid-template-columns: 1fr; }
+  .lp .orb-pop-top { padding-right: 50px; }
+  .lp .orb-pop-title { font-size: 18px; }
+  .lp .orb-hub-n { font-size: 46px; }
+}
