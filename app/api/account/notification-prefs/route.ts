@@ -21,6 +21,8 @@ const patchSchema = z
     remindDays: z.union([z.literal(7), z.literal(3), z.literal(1), z.null()]).optional(),
     /** Daily digest time; null turns it off (P-626). */
     digestTime: z.union([clock, z.null()]).optional(),
+    /** Step pop-ups: milestones only (the default) or every step update. */
+    stepPopups: z.enum(['milestones', 'all']).optional(),
   })
   .strict();
 

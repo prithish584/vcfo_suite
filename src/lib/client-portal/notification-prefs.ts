@@ -1,3 +1,4 @@
+import { DEFAULT_STEP_POPUP_MODE, isStepPopupMode, type StepPopupMode } from '@/lib/notifications/step-milestones';
 
 const EMAIL_OPTIONAL = ['announcements', 'feed', 'weeklyDigest'] as const;
 const WHATSAPP_CATEGORIES = ['docs', 'steps', 'deadlines', 'timeline', 'announcements', 'feed'] as const;
@@ -30,6 +31,12 @@ export interface NotificationPrefs {
   remindDays?: RemindDays | null;
   /** Daily digest time, "HH:MM"; null is no daily digest (P-626). */
   digestTime?: string | null;
+  /**
+   * Step pop-ups: "milestones" (the default) pops up only the milestone steps, "all" pops up
+   * every step update too (`src/lib/notifications/step-milestones.ts`). Stored as the
+   * `allStepPopups` key in the `email` jsonb, like the staff alerts.
+   */
+  stepPopups?: StepPopupMode;
 }
 
 export interface NotificationPrefsPatch {
@@ -44,6 +51,7 @@ export interface NotificationPrefsPatch {
   remindDays?: RemindDays | null;
   /** "HH:MM"; null turns the daily digest off. */
   digestTime?: string | null;
+  stepPopups?: StepPopupMode;
 }
 
 /** The board's defaults (settings_redesign: em {ann:on, feed:off, digest:on}, wa on except news). */
@@ -56,6 +64,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   alerts: { approvalsWaiting: true, escalations: true, partnerReport: true, myDayEmail: false },
   remindDays: null,
   digestTime: null,
+  stepPopups: DEFAULT_STEP_POPUP_MODE,
 };
 
 export function normalizeNotificationPrefsPatch(input: unknown): NotificationPrefsPatch {
@@ -92,5 +101,6 @@ export function normalizeNotificationPrefsPatch(input: unknown): NotificationPre
   }
   if (p.remindDays === null || (REMIND_DAYS as readonly unknown[]).includes(p.remindDays)) out.remindDays = p.remindDays as RemindDays | null;
   if (p.digestTime === null || (typeof p.digestTime === 'string' && clock.test(p.digestTime))) out.digestTime = p.digestTime as string | null;
+  if (isStepPopupMode(p.stepPopups)) out.stepPopups = p.stepPopups;
   return out;
 }

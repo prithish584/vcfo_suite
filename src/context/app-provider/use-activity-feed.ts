@@ -81,7 +81,8 @@ export function useActivityFeed({
         );
         if (isNotificationSuppressed(suppressKey)) continue;
 
-        toastSuccess(draft.title, draft.body);
+        // A minor step's progress update stays quiet: the bell gets it, the screen does not.
+        if (!draft.quiet) toastSuccess(draft.title, draft.body);
 
         const verb =
           draft.kind === 'checklist.deliver'

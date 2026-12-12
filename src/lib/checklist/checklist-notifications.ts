@@ -5,6 +5,7 @@ import type { ChecklistItemStateSlice } from '@/lib/checklist/checklist-state-ke
 import { stepPathForRole } from '@/lib/projects/project-step-path';
 import type { Engagement } from '@/data/engagements';
 import { directFlowRoleLabel, isDirectFlowStep } from '@/lib/incorporation/pre-inc-direct-flow';
+import { isProgressOnlyStepUpdate } from '@/lib/notifications/step-milestones';
 
 const NOTIFICATION_KINDS = [
   'checklist.deliver',
@@ -73,6 +74,11 @@ export interface AppNotification {
   /** Who caused it (C-759): the person's profile id and name; absent for system notices. */
   actorId?: string;
   actorName?: string;
+  /**
+   * A progress update on a step that is not a milestone (`src/lib/notifications/step-milestones.ts`):
+   * it stays in the bell as unread but does not pop up. Absent or false pops up as before.
+   */
+  quiet?: boolean;
 }
 
 export type NotificationDraft = Omit<AppNotification, 'id' | 'read' | 'createdAt'>;
@@ -152,6 +158,8 @@ export function diffChecklistForNotifications(
           companyName,
           itemId,
           href: notificationHref(ctx.viewerRole, ctx.engagement, itemId, 'checklist.submit'),
+          // Milestone-only notifications: a minor step's submit shows no toast.
+          ...(isProgressOnlyStepUpdate('step_submitted', itemId) ? { quiet: true } : {}),
         });
       }
     }

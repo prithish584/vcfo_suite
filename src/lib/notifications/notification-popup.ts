@@ -102,6 +102,8 @@ export function requestNotificationPopup(item: AppNotification): void {
 function isLivePopupCandidate(item: AppNotification): boolean {
   if (!isPersistedNotificationId(item.id)) return false;
   if (item.dismissedAt) return false;
+  // Milestone-only notifications: a quiet progress row stays in the bell and never pops up.
+  if (item.quiet) return false;
   return notificationDirection(item.kind) === 'received';
 }
 

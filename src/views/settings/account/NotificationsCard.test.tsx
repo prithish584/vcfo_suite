@@ -29,11 +29,19 @@ describe('NotificationsCard (P-626, P-627)', () => {
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Escalations' })).toBeTruthy());
   });
 
+  it('gives staff and clients the step pop-up choice, milestones only by default', async () => {
+    mockPrefs();
+    render(<NotificationsCard id="n" title="Notifications" whatsappOn={false} userRole="intern" />);
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Step pop-ups' })).toBeTruthy());
+    expect(screen.getByRole('tab', { name: 'Milestones only' }).getAttribute('aria-selected')).toBe('true');
+  });
+
   it('shows the developer the channels and quiet hours only', async () => {
     mockPrefs();
     render(<NotificationsCard id="n" title="Notifications" whatsappOn={false} userRole="developer" />);
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Quiet hours' })).toBeTruthy());
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.queryByRole('switch', { name: 'Daily digest' })).toBeNull();
+    expect(screen.queryByRole('tablist', { name: 'Step pop-ups' })).toBeNull();
   });
 });

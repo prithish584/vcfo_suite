@@ -167,3 +167,30 @@ a copy, and a person is vouching for it.
   sends nothing.
 - Direct-flow Submit by the client already reached the lead (`step_submitted` /
   `step_waiting_on_lead`); unchanged.
+
+## Milestone-only step notifications (12 Dec 2026)
+
+Owner decision (Farhath, 12 Dec 2026): a pre-incorporation step submit sent a pop-up to the client,
+the lead, the managers and the admins, and an email, for every minor step. That was too much noise.
+
+- The list is `MILESTONE_STEP_IDS` in `src/lib/notifications/step-milestones.ts`: `pre-2` Draft
+  Board Resolution, `pre-3` Signed Board Resolution, `pre-5` Name Approval, `pre-10` SPICe+ Filing,
+  `pre-11` MCA Remarks, `pre-12` Certificate of Incorporation. Do not write the list anywhere else.
+- `isProgressOnlyStepUpdate(event, itemId)` is true only for `step_submitted` on a `pre-` step that
+  is not a milestone. Requests to act (`step_waiting_on_lead`, `step_reopened`, approvals, send-backs,
+  change requests, steps that open) are never progress updates and keep their pop-up and email.
+- A progress update still writes the bell row for every party, but the row carries `quiet: true`
+  in its JSON payload (`notifications.description`, no migration). `isLivePopupCandidate` skips a
+  quiet row, so it stays unread in the bell with no genie pop-up. The client's realtime toast
+  (`use-activity-feed.ts`) skips a quiet draft too.
+- A progress update sends no email: no staff Resend email for a client's submit, and no client
+  "Send email" draft for a lead's submit (`opensClientOutgoingDraft` returns false, so the submit
+  runs after the response).
+- Each person can choose **Milestones only** (default) or **All updates** in Profile ›
+  Notifications (clients: Settings › Notifications). It is stored as the key `allStepPopups` in the
+  `notification_prefs.email` jsonb (no migration). The fan-out reads it with
+  `systemAllStepPopupProfileIds` and leaves the row loud for those people. If that read fails, the
+  rows stay quiet. The choice brings back the pop-up only, not the email.
+- Gotcha: the "step emails are locked on" rule elsewhere in this file still stands for other
+  events. For minor direct-flow submits the owner chose milestones only (12 Dec 2026).
+

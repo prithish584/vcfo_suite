@@ -34,6 +34,8 @@ type StoredPayload = {
   href?: string;
   actorId?: string;
   actorName?: string;
+  /** A progress update that does not pop up (milestone-only notifications). */
+  quiet?: boolean;
 };
 
 function parsePayload(description: string | null): StoredPayload & { body: string } {
@@ -62,6 +64,7 @@ function encodePayload(n: Omit<AppNotification, 'id' | 'read' | 'createdAt' | 'd
     href: n.href,
     actorId: n.actorId || undefined,
     actorName: n.actorName?.trim() || undefined,
+    quiet: n.quiet ? true : undefined,
   } satisfies StoredPayload);
 }
 
@@ -80,6 +83,7 @@ function toAppNotification(row: Row): AppNotification {
     read: row.status === 'read',
     dismissedAt: row.dismissedAt ? row.dismissedAt.toISOString() : null,
     ...(payload.actorName ? { actorId: payload.actorId, actorName: payload.actorName } : {}),
+    ...(payload.quiet === true ? { quiet: true } : {}),
   };
 }
 
