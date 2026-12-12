@@ -31,7 +31,8 @@ function shortDate(iso: string): string {
  * The dates are the manager-set window (`windowForStep`). Only a manager, admin or super admin
  * sees "Edit" (`canEdit`, from `canSetScheduleWindows`); the save goes through the existing
  * schedule route, which checks the same rule in the repository. Leads read the dates. An unset
- * window is normal and reads "Not set".
+ * window is normal: an editor sees "Not set" and "Set window"; anyone else sees no bar at all
+ * (owner, 2026-12-12), unless the step adds something at the right, which then shows alone.
  */
 export function StepWindowBar({
   value,
@@ -59,6 +60,9 @@ export function StepWindowBar({
   const [busy, setBusy] = useState(false);
   const valid = isValidWindowRange(from, to);
 
+  // Nothing to read and nothing to do: leads and clients get no empty bar.
+  if (!value && !canEdit && !trailing) return null;
+
   const commit = async (next: { from: string; to: string } | null) => {
     setBusy(true);
     try {
@@ -84,8 +88,12 @@ export function StepWindowBar({
       role="group"
       aria-label="Step window"
     >
-      <Calendar size={15} strokeWidth={1.6} className="text-ink-muted" aria-hidden />
-      <span className="text-[13px] text-ink-muted">Window</span>
+      {value || canEdit ? (
+        <>
+          <Calendar size={15} strokeWidth={1.6} className="text-ink-muted" aria-hidden />
+          <span className="text-[13px] text-ink-muted">Window</span>
+        </>
+      ) : null}
       {value ? (
         <>
           <span className="text-[14px] font-medium tabular-nums text-ink">From {shortDate(value.from)}</span>
@@ -94,9 +102,9 @@ export function StepWindowBar({
           </span>
           <span className="text-[14px] font-medium tabular-nums text-ink">To {shortDate(value.to)}</span>
         </>
-      ) : (
+      ) : canEdit ? (
         <span className="text-[14px] text-ink-muted">Not set</span>
-      )}
+      ) : null}
       {canEdit ? (
         <Button
           type="button"
