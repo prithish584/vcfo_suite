@@ -36,6 +36,7 @@ import { useMayWriteFilings, useRegister } from '@/views/compliances/use-registe
 import { useCardAgent } from '@/hooks/use-card-agent';
 import { statHref } from '@/views/compliances/tasks/task-list';
 import { PortalNeedsCard } from '@/views/compliances/PortalNeedsCard';
+import { RunOnPortalCard } from '@/views/compliances/RunOnPortalCard';
 import {
   dueWithinSoon,
   flowCounts,
@@ -307,6 +308,7 @@ export function ObligationView({
                   engagementId={oneRow.row.engagementId}
                   subject={{ kind: 'obligation', instanceId: oneRow.row.id, obligationId: group.obligationId, authority: group.authority, area: group.area, name: group.name }}
                 />
+                <RunOnPortalCard engagementId={oneRow.row.engagementId} subject={{ kind: 'obligation', instanceId: oneRow.row.id, obligationId: group.obligationId }} />
                 <AssistCard
                   engagementId={oneRow.row.engagementId}
                   kind="filing"
