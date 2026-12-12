@@ -21,6 +21,15 @@ vi.mock('@/lib/firm-os-link/server-tools', () => ({
   linkServerFor: (...a: unknown[]) => linkServerFor(...a),
 }));
 
+const accessTokenContext = vi.fn();
+vi.mock('@/lib/mcp-oauth/server', async () => {
+  const { readMcpOAuthConfig } = await import('@/lib/mcp-oauth/config');
+  return {
+    mcpOAuthConfig: () => readMcpOAuthConfig(process.env, 'https://vcfo.test'),
+    accessTokenContext: (...a: unknown[]) => accessTokenContext(...a),
+  };
+});
+
 const { POST, GET } = await import('../../app/api/mcp/route');
 
 const ASHA = { userId: 'p-1', email: 'asha@sbc.test', name: 'Asha', role: 'manager' };
@@ -43,6 +52,8 @@ const post = (body: unknown, headers: Record<string, string> = {}) =>
 beforeEach(() => {
   vi.stubEnv('FIRM_OS_MCP_TOKEN', KEY);
   vi.stubEnv('FIRM_OS_MCP_OFF', '');
+  vi.stubEnv('MCP_OAUTH_OFF', '');
+  accessTokenContext.mockReset().mockResolvedValue(null);
   resolveActor.mockReset().mockResolvedValue({ ok: true, ctx: ASHA, via: 'person' });
   linkServerFor.mockReset().mockResolvedValue(fakeServer);
 });
@@ -65,18 +76,44 @@ describe('POST /api/mcp', () => {
     await client.close();
   });
 
-  it('is hidden (404) until the key is set, and when switched off', async () => {
+  it('is hidden (404) when the sign-in is off and no key is set, and when switched off', async () => {
     vi.stubEnv('FIRM_OS_MCP_TOKEN', '');
+    vi.stubEnv('MCP_OAUTH_OFF', '1');
     expect((await post({ jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(404);
+    vi.stubEnv('MCP_OAUTH_OFF', '');
     vi.stubEnv('FIRM_OS_MCP_TOKEN', KEY);
     vi.stubEnv('FIRM_OS_MCP_OFF', '1');
     expect((await post({ jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(404);
   });
 
-  it('refuses a wrong or missing key with 401 and runs nothing', async () => {
-    expect((await post({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { authorization: 'Bearer wrong-key-wrong-key-wrong-key-wrong' })).status).toBe(401);
+  it('refuses a wrong or missing key with 401, points to the sign-in, and runs nothing', async () => {
+    const wrong = await post({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { authorization: 'Bearer wrong-key-wrong-key-wrong-key-wrong' });
+    expect(wrong.status).toBe(401);
+    expect(wrong.headers.get('www-authenticate')).toBe('Bearer resource_metadata="https://vcfo.test/.well-known/oauth-protected-resource", scope="mcp"');
     const none = await POST(new Request('https://vcfo.test/api/mcp', { method: 'POST', body: '{}' }));
     expect(none.status).toBe(401);
+    expect(resolveActor).not.toHaveBeenCalled();
+    expect(linkServerFor).not.toHaveBeenCalled();
+  });
+
+  it('with no key set, answers 401 with the sign-in challenge instead of hiding', async () => {
+    vi.stubEnv('FIRM_OS_MCP_TOKEN', '');
+    const res = await POST(new Request('https://vcfo.test/api/mcp', { method: 'POST', body: '{}' }));
+    expect(res.status).toBe(401);
+    expect(res.headers.get('www-authenticate')).toMatch(/^Bearer resource_metadata="https:\/\/vcfo\.test\/\.well-known\/oauth-protected-resource"/);
+    vi.stubEnv('MCP_OAUTH_OFF', '1');
+    vi.stubEnv('FIRM_OS_MCP_TOKEN', KEY);
+    const keyOnly = await post({}, { authorization: 'Bearer nope' });
+    expect(keyOnly.headers.get('www-authenticate')).toBe('Bearer realm="vcfo-suite"');
+  });
+
+  it('acts as the signed-in person for a sign-in access token, and ignores X-VCFO-Acting-User', async () => {
+    vi.stubEnv('FIRM_OS_MCP_TOKEN', '');
+    accessTokenContext.mockResolvedValue(ASHA);
+    const res = await post({ jsonrpc: '2.0', id: 3, method: 'tools/list' }, { authorization: 'Bearer signed-in-token', 'x-vcfo-acting-user': 'boss@sbc.test' });
+    expect(res.status).toBe(200);
+    expect(accessTokenContext).toHaveBeenCalledWith('signed-in-token');
+    expect(linkServerFor).toHaveBeenCalledWith(ASHA, 'oauth', expect.objectContaining({ off: false }));
     expect(resolveActor).not.toHaveBeenCalled();
   });
 

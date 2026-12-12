@@ -24,7 +24,7 @@ from a Run on portal card) is `src/lib/firm-agents/`, PR #162.
 
 | File | What it does |
 | --- | --- |
-| `app/api/mcp/route.ts` | The endpoint. 404 until a key is set or while `FIRM_OS_MCP_OFF=1`; 401 for a wrong key; 403 when nobody with a staff login is asking. GET and DELETE are 405 (no event stream, no sessions). |
+| `app/api/mcp/route.ts` | The endpoint. Takes a sign-in access token or the shared key. 404 only while `FIRM_OS_MCP_OFF=1`, or with the sign-in off (`MCP_OAUTH_OFF=1`) and no key; 401 with the sign-in challenge otherwise; 403 when nobody with a staff login is asking (key path). GET and DELETE are 405 (no event stream, no sessions). |
 | `src/lib/firm-os-link/config.ts` | Settings (pure). |
 | `src/lib/firm-os-link/auth.ts` | Key check (`timingSafeEqual`, 32 characters at least) and the acting person. |
 | `src/lib/firm-os-link/protocol.ts` | JSON-RPC: initialize, ping, tools/list, tools/call (pure). |
@@ -51,11 +51,57 @@ there are two gates. Never T3 or T4: no mail, WhatsApp, filing, payment, signing
 - Reads use the person's chat scope (`chatScope`): firm-wide for staff, as in Ask VCFO. A person
   limited to chosen clients keeps that limit.
 - Proposals use the person's own scope: a card only on their own clients.
-- Only active staff logins (`systemActorContextByEmail` + `isStaffRole`); never a client, partner or
-  developer.
+- Only active staff logins with Ask VCFO (`ask.view`), read by `systemTokenContext` and checked by
+  `mayUseLink` (`src/lib/mcp-oauth/server.ts`) on both ways in; never a client, partner, developer,
+  demo login or view-as. The person's module keys and client scope (roles plus) come with them.
 - Results are masked with `maskIdentityNumbers` (PAN, Aadhaar, passport, DIN); GSTIN and CIN stay.
 - Audit rows `firm_os.mcp.read` and `firm_os.mcp.propose` hold the tool name and argument keys,
   never values or results.
+
+## Sign in with a VCFO login (OAuth 2.1, Dec 2026)
+
+`/api/mcp` also works the standard MCP way: paste `https://vcfosuite.com/api/mcp` into Claude's custom
+connectors, or press Connect in Firm OS, and sign in with a VCFO Suite login. The app then acts as that
+person, with their role, module keys and client scope. No table: clients, codes and tokens are signed
+(HS256, a key per kind from `AUTH_SECRET` by HKDF, the previous secret still verifies). A sign-in
+makes one row in `user_sessions` ("MCP connector: <app>" in the person's Devices list); signing that
+row out, or the revocation endpoint, ends the connection at once.
+
+```
+ App (Claude, Firm OS)                    VCFO Suite
+ ─────────────────────                    ──────────
+ POST /api/mcp (no token)  ─────────────► 401  WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource"
+ GET /.well-known/oauth-protected-resource ► { resource: .../api/mcp, authorization_servers: [origin] }
+ GET /.well-known/oauth-authorization-server ► endpoints below
+ POST /api/oauth/register  ─────────────► 201 { client_id (signed: name + callbacks) }
+ browser ► /oauth/authorize?...&code_challenge (S256)&resource
+           signed out ► /login?next=/oauth/authorize?... ► back after sign-in
+           not staff with Ask VCFO ► refusal page
+           consent: "<app> wants to use VCFO Suite as you"  [Allow] [Cancel]
+           POST /api/oauth/authorize (consent token bound to person + request)
+ callback ◄── 303 ?code (120 s) &state &iss
+ POST /api/oauth/token  code + verifier ► person read again, device row made
+                        ◄── access token (1 h, aud = /api/mcp) + refresh token (30 days)
+ POST /api/mcp  Bearer <access>  ───────► device row live? person still allowed? ► tools as that person
+ POST /api/oauth/token  refresh_token ──► same device row, new tokens
+ POST /api/oauth/revoke token ──────────► device row signed out
+```
+
+| File | What it does |
+| --- | --- |
+| `src/lib/mcp-oauth/config.ts` | Origin, endpoints, metadata (pure). |
+| `src/lib/mcp-oauth/jwt.ts` | Signed tokens with `node:crypto`; a kind never passes as another. |
+| `src/lib/mcp-oauth/clients.ts` | Registration (RFC 7591), callback match (loopback any port), PKCE. |
+| `src/lib/mcp-oauth/grants.ts` | Authorize check, consent token, code, token endpoint, access token read. |
+| `src/lib/mcp-oauth/http.ts` | Body limit 16 KB, form or JSON fields, CORS. |
+| `src/lib/mcp-oauth/server.ts` | `mayUseLink`, the person (`systemTokenContext`), device row, audit `firm_os.mcp.connected`. |
+| `app/.well-known/*/[[...path]]/route.ts`, `app/api/oauth/*/route.ts`, `app/oauth/authorize/page.tsx` | The thin routes and the consent page. |
+
+Limits: a code has no table, so it can be replayed within its 120 s, and PKCE means only the app that
+started the sign-in can use it. A refresh token is not single use; revoking the device row ends it.
+Microsoft sign-in returns to the role home, not to the consent page (`next` is lost): open the
+connect link again after signing in. A client id stops working if both `AUTH_SECRET` and
+`AUTH_SECRET_PREVIOUS` rotate away; the app registers again.
 
 ## Settings
 
@@ -65,7 +111,11 @@ there are two gates. Never T3 or T4: no mail, WhatsApp, filing, payment, signing
 | VCFO Suite | `FIRM_OS_MCP_SERVICE_EMAIL` | optional fallback login |
 | VCFO Suite | `FIRM_OS_MCP_WRITES` | optional, `cards` |
 | Firm OS | `VCFO_MCP_URL` | `https://vcfosuite.com/api/mcp` |
-| Firm OS | `VCFO_MCP_TOKEN` | the same shared key |
+| Firm OS | `VCFO_MCP_TOKEN` | the same shared key (only for the shared-key fallback) |
+| VCFO Suite | `MCP_OAUTH_ISSUER` | optional, the public https origin (default: `SITE_URL`) |
+| VCFO Suite | `MCP_OAUTH_OFF` | optional, `1` switches the sign-in off |
 
-Tests: `src/lib/firm-os-link/*.test.ts` (fakes), `tests/firm-os-link/route.test.ts` (the official
-MCP SDK client against the route over a fake fetch). No call to live data.
+Tests: `src/lib/firm-os-link/*.test.ts` and `src/lib/mcp-oauth/*.test.ts` (fakes),
+`tests/firm-os-link/route.test.ts` and `tests/mcp-oauth/flow.test.ts` (the official MCP SDK client
+against the routes over a fake fetch; the flow test goes register → consent → token → tools/list →
+refresh → revoke). No call to live data.

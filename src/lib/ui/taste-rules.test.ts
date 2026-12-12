@@ -30,6 +30,7 @@ const VISIBLE_H1_ALLOWED = [
   'app/approval-link/page.tsx',
   'app/contact/page.tsx',
   'app/meeting-reply/page.tsx',
+  'app/oauth/authorize/page.tsx',
   'app/mis/s/[token]/page.tsx',
   'app/portals/page.tsx',
   'app/roles/page.tsx',

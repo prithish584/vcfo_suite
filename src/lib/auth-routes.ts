@@ -31,6 +31,12 @@ const RECEIVABLES_SHARE_NEXT = /^\/receivables\/s\/[A-Za-z0-9_-]{16,64}$/;
 const ASK_ANSWER_NEXT = /^\/ask\/answer\/[0-9a-f-]{36}$/;
 
 /**
+ * The MCP sign-in's consent page (`/oauth/authorize?<query>`), where an app such as Claude or SBC
+ * Firm OS sends a signed-out person. Only a plain query: no `//`, no fragment, no other host.
+ */
+const OAUTH_AUTHORIZE_NEXT = /^\/oauth\/authorize\?[A-Za-z0-9=&_.%~+-]*$/;
+
+/**
  * The client partner pages: `/receivables` and its sub-pages, with an optional plain query such as
  * the `?invoice=<id>` of a reminder email. The manager area and the partner login page are not
  * partner destinations, and `//` never matches, so another host cannot be reached.
@@ -52,6 +58,7 @@ export function postLoginPath(role: Role, next: string | null | undefined): stri
   }
   if (next && (RECEIVABLES_MANAGER_NEXT.test(next) || RECEIVABLES_SHARE_NEXT.test(next))) return next;
   if (next && role !== 'client' && ASK_ANSWER_NEXT.test(next)) return next;
+  if (next && role !== 'client' && OAUTH_AUTHORIZE_NEXT.test(next)) return next;
   return roleHomePath(role);
 }
 
