@@ -45,6 +45,7 @@ export const ACCESS_GROUPS = [
   { id: 'communication', label: 'Communication' },
   { id: 'knowledge', label: 'Knowledge' },
   { id: 'reports', label: 'Reports' },
+  { id: 'overview', label: 'Firm overview' },
   { id: 'firm', label: 'Firm admin' },
 ] as const;
 export type AccessGroupId = (typeof ACCESS_GROUPS)[number]['id'];
@@ -426,6 +427,55 @@ export const ACCESS_MODULES: readonly AccessModule[] = [
       { pattern: /^\/api\/audit-logs(\/|$)/, action: 'view' },
       { pattern: /^\/api\/admin\/audit-logs(\/|$)/, action: 'view' },
     ],
+  },
+
+  /* ---------- Firm overview (docs/specs/access-control/ONE-APP.md, P2) ----------
+   * These areas were the super admin's own pages. Nobody else holds them by default, so nothing
+   * changes on day one. The super admin can now tick them for an admin. Until step P4 (one set of
+   * web addresses) the pages still open only under the super admin's menu; the data behind them
+   * already follows these boxes. */
+  {
+    id: 'firm_health',
+    label: 'Firm health',
+    group: 'overview',
+    hint: 'Whole-firm attention, load and practice numbers',
+    sensitive: true,
+    actions: { view: ADM },
+    defaults: {},
+    api: [{ pattern: /^\/api\/super\/(overview|insights)(\/|$)/, methods: 'read', action: 'view' }],
+  },
+  {
+    id: 'risks',
+    label: 'Risks',
+    group: 'overview',
+    hint: 'Overdue steps, overdue filings and stuck clients',
+    needs: 'firm_health.view',
+    actions: { view: ADM },
+    defaults: {},
+    pages: ['risks'],
+  },
+  {
+    id: 'growth',
+    label: 'Growth',
+    group: 'overview',
+    hint: 'Sales pipeline, demo requests, new work over time',
+    sensitive: true,
+    needs: 'firm_health.view',
+    actions: { view: ADM, edit: ADM },
+    defaults: {},
+    pages: ['growth'],
+    api: [{ pattern: /^\/api\/super\/growth(\/|$)/ }],
+  },
+  {
+    id: 'firm_reports',
+    label: 'Partner reports',
+    group: 'overview',
+    hint: 'The monthly partner report. Saved and scheduled reports stay with the super admin.',
+    sensitive: true,
+    needs: 'firm_health.view',
+    actions: { view: ADM },
+    defaults: {},
+    pages: ['reports'],
   },
 
   /* ---------- Firm admin ---------- */

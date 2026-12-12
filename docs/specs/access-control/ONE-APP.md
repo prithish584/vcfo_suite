@@ -35,6 +35,30 @@ API: `GET/POST /api/access/owner`.
 Day-one rule: nobody loses access they have. The only change is that a firm admin can no longer
 create or remove another firm admin, or change the Admin role.
 
+## Firm overview modules and field locks (P2)
+
+Four new modules in a new group, Firm overview. They were the super admin's own pages. Nobody
+holds them by default, so day one is unchanged. The super admin can tick them for a firm admin;
+managers and leads can never hold them (`adminHolds` in `src/lib/access/effective.ts`).
+
+| Module        | Key(s)                       | Data it opens                                  |
+|---------------|------------------------------|------------------------------------------------|
+| firm_health   | `firm_health.view`           | `/api/super/overview`, `/api/super/insights`   |
+| risks         | `risks.view`                 | the Risks page (needs firm health)             |
+| growth        | `growth.view`, `growth.edit` | `/api/super/growth/*` (pipeline, demo requests)|
+| firm_reports  | `firm_reports.view`          | the partner report page (needs firm health)    |
+
+Saved and scheduled partner reports stay with the super admin for now, because a scheduled
+email runs as its owner. The Team overview page stays under People.
+
+Until P4 the pages still open only under the super admin's menu; the data already follows the
+boxes.
+
+Field locks (`src/lib/access/fields.ts`, `FIELD_LOCKS`): the server removes a locked field before
+it answers. Client profitability (`mis_profitability.view`) is now removed on the server from the
+MIS month and from published versions; before, only the screen hid it. The salary split
+(`mis_salaries.view`) was already removed on the server.
+
 ## Build order
 
 | Step | What                                                                 |
