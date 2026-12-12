@@ -721,6 +721,51 @@ describe('FilingsView Dashboard tab', () => {
   });
 });
 
+describe('FilingsView Matrix tab (clients × compliances)', () => {
+  it('shows the matrix for staff without the period controls, and a cell opens its forms', () => {
+    // Rows in the current IST month, so "This month" holds them whatever day the test runs.
+    const ist = new Date(Date.now() + 330 * 60_000);
+    const ym = ist.toISOString().slice(0, 7);
+    const saved = register.rows;
+    register.rows = [
+      row({ id: 'm1', dueDate: `${ym}-01`, filedOn: `${ym}-01` }),
+      row({ id: 'm2', obligationId: 'tds', particular: 'TDS Payment', compliance: 'Income Tax', authority: 'IT', dueDate: `${ym}-01` }),
+      row({ id: 'm3', engagementId: 'birch', companyName: 'Birch LLP', dueDate: `${ym}-01`, filedOn: `${ym}-01` }),
+    ];
+    try {
+      search = new URLSearchParams('tab=matrix');
+      render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
+      expect(screen.getByRole('tab', { name: 'Matrix' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByText(/^Clients × compliances · /)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Previous period' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Remove Status filter' })).toBeNull();
+      expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Client', 'GST', 'TDS']);
+      fireEvent.click(screen.getByRole('button', { name: 'Acme · TDS · overdue' }));
+      const pop = screen.getByRole('dialog', { name: 'Acme · TDS' });
+      expect(within(pop).getByRole('link').getAttribute('href')).toBe('/app/manager/compliances/obligations/tds/m2');
+    } finally {
+      register.rows = saved;
+    }
+  });
+
+  it('opens the matrix on the current year, clearing the period, the tile and the status', () => {
+    replace.mockClear();
+    search = new URLSearchParams('period=2099-10&fy=2099&kpi=late&status=overdue');
+    render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
+    act(() => screen.getByRole('tab', { name: 'Matrix' }).click());
+    const url = String(replace.mock.calls.at(-1)?.[0]);
+    expect(url).toContain('tab=matrix');
+    expect(url).not.toMatch(/fy=|period=|kpi=|status=/);
+  });
+
+  it('has no Matrix tab for a client audience', () => {
+    search = new URLSearchParams('tab=matrix&period=2099-10&fy=2099');
+    render(<FilingsView basePath="/app/client/compliances" scope={{ ...scope, audience: 'client' as const }} />);
+    expect(screen.queryByRole('tab', { name: 'Matrix' })).toBeNull();
+    expect(screen.getByRole('tab', { name: /By filing/ })).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
 describe('FilingsView remembers the period and filters (P27)', () => {
   it('restores the saved cadence and regulator when the page opens with no params, and lets URL params win', () => {
     window.localStorage.setItem(
