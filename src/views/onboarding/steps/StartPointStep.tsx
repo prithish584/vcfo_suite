@@ -39,7 +39,7 @@ export function StartPointStep({ engagementId, onboarding, canEdit }: Onboarding
         <dd className="text-ink">{START_POINT_LABEL[onboarding.startPoint]}</dd>
         <dt className="text-ink-muted">Date of incorporation</dt>
         <dd className="text-ink">{showDay(onboarding.incorporationDate)}</dd>
-        <dt className="text-ink-muted">Track compliances from</dt>
+        <dt className="text-ink-muted">Go-live month</dt>
         <dd className="text-ink">{showDay(onboarding.complianceStartOn)}</dd>
       </dl>
     );
@@ -95,7 +95,7 @@ export function StartPointStep({ engagementId, onboarding, canEdit }: Onboarding
           </div>
           <div>
             <Label htmlFor="onboarding-track-from" className="text-[12.5px] text-ink-muted">
-              Track compliances from
+              Go-live month
             </Label>
             <Input
               id="onboarding-track-from"
@@ -104,7 +104,7 @@ export function StartPointStep({ engagementId, onboarding, canEdit }: Onboarding
               onChange={(e) => setTrackMonth(e.target.value)}
               className="mt-2"
             />
-            <p className="mt-1 text-[11.5px] text-ink-muted">Earlier periods stay out of the app.</p>
+            <p className="mt-1 text-[11.5px] text-ink-muted">Work before this month goes in Past filings as history. It makes no tasks.</p>
           </div>
           <div>
             <Label htmlFor="onboarding-cin" className="text-[12.5px] text-ink-muted">

@@ -23,13 +23,14 @@ const OUTCOME_TONE: Record<ImportRowOutcome, ChipTone> = {
   unmapped: 'warn',
   ignored: 'idle',
   before_start: 'idle',
+  history: 'ok',
   invalid_date: 'warn',
   duplicate: 'idle',
   error: 'bad',
 };
 
 /** The order outcomes are listed in: what needs a person first. */
-const OUTCOME_ORDER: ImportRowOutcome[] = ['conflict', 'error', 'invalid_date', 'unmapped', 'matched', 'filed', 'already_filed', 'duplicate', 'ignored', 'before_start'];
+const OUTCOME_ORDER: ImportRowOutcome[] = ['conflict', 'error', 'invalid_date', 'unmapped', 'matched', 'filed', 'already_filed', 'duplicate', 'ignored', 'history', 'before_start'];
 
 const STATUS_WORD: Record<TrackerImportView['status'], string> = {
   preview: 'Preview',

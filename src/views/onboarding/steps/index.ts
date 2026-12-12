@@ -2,6 +2,7 @@ import { CalendarStep } from '@/views/onboarding/steps/CalendarStep';
 import { EvidenceStep } from '@/views/onboarding/steps/EvidenceStep';
 import { ImportStep } from '@/views/onboarding/steps/ImportStep';
 import { LiveStep } from '@/views/onboarding/steps/LiveStep';
+import { PastFilingsStep } from '@/views/onboarding/steps/PastFilingsStep';
 import { ProfileStep } from '@/views/onboarding/steps/ProfileStep';
 import { RegistrationsStep } from '@/views/onboarding/steps/RegistrationsStep';
 import { StartPointStep } from '@/views/onboarding/steps/StartPointStep';
@@ -18,6 +19,7 @@ export const ONBOARDING_STEPS: readonly OnboardingStepDef[] = [
   { key: 'profile', title: 'Compliance profile', Component: ProfileStep },
   { key: 'calendar', title: 'Build calendar', Component: CalendarStep },
   { key: 'import', title: 'Import tracker', Component: ImportStep },
+  { key: 'history', title: 'Past filings (before go-live)', Component: PastFilingsStep },
   { key: 'evidence', title: 'Attach evidence', Component: EvidenceStep },
   { key: 'live', title: 'Mark live', Component: LiveStep },
 ];

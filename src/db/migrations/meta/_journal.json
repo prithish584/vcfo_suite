@@ -624,6 +624,13 @@
       "when": 1797107952298,
       "tag": "0088_roles_plus",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1797115818705,
+      "tag": "0089_compliance_history",
+      "breakpoints": true
     }
   ]
 }

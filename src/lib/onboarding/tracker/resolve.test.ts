@@ -93,7 +93,7 @@ describe('resolveTrackerRows', () => {
       ['matched', 'gst-gstr-3b|m|2026-04', null],
       ['matched', 'gst-gstr-3b|m|2026-06', '2026-07-19'],
     ]);
-    expect(rows[0]!.message).toBe('Before tracking starts (April 2026).');
+    expect(rows[0]!.message).toBe('Before go-live (April 2026). It is kept as history when the tracker is published.');
     expect(rows[3]!.message).toMatch(/No filed date in the tracker/);
   });
 

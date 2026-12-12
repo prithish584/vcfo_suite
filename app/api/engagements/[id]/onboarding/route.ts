@@ -43,7 +43,7 @@ export async function GET(_request: Request, context: RouteContext) {
   return NextResponse.json({ onboarding: state, calendar });
 }
 
-const stepKeySchema = z.enum(['start', 'registrations', 'profile', 'calendar', 'import', 'evidence']);
+const stepKeySchema = z.enum(['start', 'registrations', 'profile', 'calendar', 'import', 'history', 'evidence']);
 
 const putSchema = z.discriminatedUnion('action', [
   z.object({
