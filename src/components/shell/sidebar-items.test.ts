@@ -5,6 +5,9 @@ import type { Role } from '@/lib/auth';
 import {
   PRACTICE_BLOCK_LABELS,
   developerItems,
+  filterNavByAccess,
+  staffMenuFor,
+  STAFF_MENU_ORDER,
   isNavGroup,
   isNavSectionBreak,
   sidebarItemsFor,
@@ -77,7 +80,8 @@ describe('practice block (R-51)', () => {
 
   it('super admin: the block replaces Practice areas, before Labour registers', () => {
     const b = staffBlock('super_admin', '/app/super');
-    expect(b.before).toBe('Onboarding');
+    // One menu (ONE-APP.md, P4): the super admin's People row now sits with everyone else's.
+    expect(b.before).toBe('People');
     expect(b.after).toBe('Labour registers');
     expectStaffShape(b.three);
     expect(b.items.map(label)).not.toContain('Practice areas');
@@ -209,5 +213,63 @@ describe('MIS row', () => {
 
   it('a client has no MIS row', () => {
     expect(sidebarItemsFor('client', '/app/client').some((e) => !isNavSectionBreak(e) && e.label === 'MIS')).toBe(false);
+  });
+});
+
+describe('one menu (ONE-APP.md, P4)', () => {
+  const STAFF_ROLES: Array<[Role, string]> = [
+    ['super_admin', '/app/super'],
+    ['admin', '/app/admin'],
+    ['manager', '/app/manager'],
+    ['intern', '/app/lead'],
+  ];
+  const rows = (role: Role) => staffMenuFor(role).filter((e) => !isNavSectionBreak(e)).map(label);
+  const OWNER_ONLY = ['Firm', 'Portal', 'Developer console'];
+
+  it('every staff role gets its rows in the one shared order, with the same names', () => {
+    const master = [...STAFF_MENU_ORDER];
+    for (const [role] of STAFF_ROLES) {
+      const mine = rows(role).filter((n) => !OWNER_ONLY.includes(n));
+      const order = mine.map((n) => master.indexOf(n));
+      expect(order.every((i) => i >= 0)).toBe(true);
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+    }
+  });
+
+  it.each(STAFF_ROLES)('%s: the rows link inside the person\'s own workspace', (role, base) => {
+    for (const e of staffMenuFor(role)) {
+      if (isNavSectionBreak(e) || isNavGroup(e)) continue;
+      if (role === 'super_admin') continue;
+      expect(e.to.startsWith(`${base}/`)).toBe(true);
+    }
+  });
+
+  it('the same names for the same page in every workspace', () => {
+    expect(rows('manager')).toContain('Clients');
+    expect(rows('admin')).toContain('Clients');
+    expect(rows('intern')).toContain('Clients');
+    expect(rows('super_admin')[0]).toBe('Today');
+    for (const [role] of STAFF_ROLES) expect(rows(role)).not.toContain('Projects');
+  });
+
+  it('only the super admin gets the owner rows', () => {
+    for (const name of OWNER_ONLY) expect(rows('super_admin')).toContain(name);
+    for (const role of ['admin', 'manager', 'intern'] as const) for (const name of OWNER_ONLY) expect(rows(role)).not.toContain(name);
+  });
+
+  it('a row whose page is not in the workspace is left out', () => {
+    expect(rows('intern')).not.toContain('Firm settings');
+    expect(rows('manager')).not.toContain('Ask VCFO sources');
+    expect(rows('intern')).not.toContain('Risks');
+  });
+
+  it('the Team row follows the Firm health box, so day one is unchanged for admins and managers', () => {
+    const none = (key: string) => key !== 'firm_health';
+    for (const role of ['admin', 'manager'] as const) {
+      const shown = filterNavByAccess(staffMenuFor(role), none).map(label);
+      expect(shown).not.toContain('Team');
+      const withBox = filterNavByAccess(staffMenuFor(role), () => true).map(label);
+      expect(withBox).toContain('Team');
+    }
   });
 });
