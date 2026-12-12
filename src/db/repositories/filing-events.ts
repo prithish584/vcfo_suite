@@ -4,6 +4,7 @@ import { db } from '@/db/client';
 import { complianceInstances, filingEvents, profiles } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
 import { isFirmWideAdmin } from '@/lib/auth';
+import { isInternalSendBackLabel } from '@/lib/compliance-tasks/model';
 import { assertEngagementAccess, listScopedEngagementIds } from '@/db/repositories/engagements';
 
 /**
@@ -92,7 +93,7 @@ export async function listFilingEvents(ctx: AuthContext, instanceIds: string[]):
     .where(inArray(filingEvents.instanceId, allowed))
     .orderBy(asc(filingEvents.at));
 
-  return rows.map((r) => ({
+  return clientVisibleFilingEvents(ctx.role, rows).map((r) => ({
     id: r.id,
     instanceId: r.instanceId,
     side: r.side === 'client' ? 'client' : 'sbc',
@@ -100,6 +101,14 @@ export async function listFilingEvents(ctx: AuthContext, instanceIds: string[]):
     actorName: r.actorName ?? null,
     at: r.at instanceof Date ? r.at.toISOString() : String(r.at),
   }));
+}
+
+/**
+ * Q11: a client does not see an internal send-back ("Sent back for rework", or a stage moved to
+ * "Rework required") in a filing's history. Staff see every line.
+ */
+export function clientVisibleFilingEvents<T extends { label: string }>(role: string, rows: T[]): T[] {
+  return role === 'client' ? rows.filter((r) => !isInternalSendBackLabel(r.label)) : rows;
 }
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

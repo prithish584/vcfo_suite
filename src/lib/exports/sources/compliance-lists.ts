@@ -10,6 +10,7 @@ import { CALENDAR_EXPORT_HEAD, calendarExportRows, calendarSelection } from '@/l
 import { financialYearForDate, todayIST } from '@/lib/compliance/filings';
 import { OBLIGATIONS_EXPORT_HEAD, mergeRegisterDetails, mergeRegisterRows, obligationsListExport } from '@/lib/compliance/obligations-list';
 import type { ListSource } from '@/lib/exports/list-source-schema';
+import { rowsInServiceLine } from '@/lib/compliance/service-lines';
 import type { ColumnKind } from '@/lib/doc-kit';
 import type { ExportTable } from '@/lib/exports/table-xlsx';
 import { REQUEST_LISTS_EXPORT_HEAD, requestListExportCells, requestListsInTab } from '@/lib/request-lists/model';
@@ -45,7 +46,7 @@ export async function obligationsTable(ctx: AuthContext, f: SourceOf<'obligation
     f.cat !== 'stat' ? listTasks(ctx, { engagementId: companyFilter(f.companyId) }) : Promise.resolve({ tasks: [] }),
   ]);
   const rows = obligationsListExport({
-    registerRows: mergeRegisterRows(last.rows, current.rows),
+    registerRows: rowsInServiceLine(mergeRegisterRows(last.rows, current.rows), f.line),
     details: mergeRegisterDetails(lastFacts, currentFacts),
     tasks: tasks.tasks,
     companyId: f.companyId,

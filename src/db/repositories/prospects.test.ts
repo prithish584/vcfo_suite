@@ -205,3 +205,17 @@ describe('createProspectFromDemoRequest', () => {
     expect(calls.some((c) => c.op === 'insert')).toBe(false);
   });
 });
+
+describe('the Growth box (docs/specs/access-control/ONE-APP.md, P2)', () => {
+  it('lets a firm admin with growth.view read, and only growth.edit write', async () => {
+    const viewer: AuthContext = { ...ctx('admin'), access: ['growth.view'] };
+    results = [[prospectRow()]];
+    await expect(repo.listProspects(viewer)).resolves.toHaveLength(1);
+    await expect(repo.createProspect(viewer, { name: 'X' })).rejects.toThrow('super admin');
+  });
+
+  it('never opens the pipeline to a manager, whatever boxes they hold', async () => {
+    const manager: AuthContext = { ...ctx('manager'), access: ['growth.view', 'growth.edit'] };
+    await expect(repo.listProspects(manager)).rejects.toThrow('super admin');
+  });
+});

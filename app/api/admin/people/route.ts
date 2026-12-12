@@ -122,6 +122,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, ...created, role: 'intern' }, { status: 201 });
   } catch (err) {
     const message = publicErrorMessage(err, 'create_failed');
+    if (message === 'only_super_admin_creates_admins') {
+      return NextResponse.json({ ok: false, error: 'Only the super admin can create a firm admin.' }, { status: 403 });
+    }
     if (message === 'email_already_registered') {
       return NextResponse.json({ ok: false, error: message }, { status: 409 });
     }

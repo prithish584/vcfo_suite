@@ -926,6 +926,8 @@ export const notifications = pgTable(
   (t) => ({
     userIdx: index('notifications_user_idx').on(t.userId),
     userDismissedIdx: index('notifications_user_dismissed_idx').on(t.userId, t.dismissedAt),
+    /** The one-year retention job deletes by age (Q13, `systemDeleteNotificationsOlderThan`). */
+    createdIdx: index('notifications_created_idx').on(t.createdAt),
   }),
 );
 
@@ -970,6 +972,37 @@ export const notificationDeliveries = pgTable(
     recipientIdx: index('notification_deliveries_recipient_idx').on(t.recipientProfileId),
     // Status webhooks arrive keyed only by the provider id.
     providerIdx: index('notification_deliveries_provider_idx').on(t.providerMessageId),
+  }),
+);
+
+/**
+ * QUIET-HOURS HOLDS (owner answer Q10, 12 Dec 2026): an automatic email or WhatsApp nudge that
+ * fell inside the firm's quiet hours (20:00 to 08:00 India time) and was not urgent. The 9 AM
+ * morning digest (`src/jobs/morning-digest.ts`) lists them in one email per address, then stamps
+ * `released_at`. `digest_day` is the India date of the digest that claimed the row. Rules:
+ * `src/lib/notifications/quiet-hours.ts`. Written and read only by system* repository functions.
+ */
+export const notificationHolds = pgTable(
+  'notification_holds',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    recipientProfileId: uuid('recipient_profile_id').references(() => profiles.id, { onDelete: 'set null' }),
+    /** The email address the digest goes to (lower case). */
+    toAddress: text('to_address').notNull(),
+    /** email | whatsapp: the channel that was held. */
+    channel: text('channel').notNull(),
+    /** The email purpose or the WhatsApp event that was held. */
+    purpose: text('purpose').notNull(),
+    /** The digest line: the mail's subject, or the nudge in words. */
+    title: text('title').notNull(),
+    /** A short plain-text summary, at most 240 characters. */
+    summary: text('summary'),
+    heldAt: timestamp('held_at', { withTimezone: true }).notNull().defaultNow(),
+    digestDay: text('digest_day'),
+    releasedAt: timestamp('released_at', { withTimezone: true }),
+  },
+  (t) => ({
+    pendingIdx: index('notification_holds_pending_idx').on(t.releasedAt, t.toAddress),
   }),
 );
 

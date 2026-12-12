@@ -40,7 +40,7 @@ import type { Role } from '@/lib/auth';
 import { ASSIST_LEAD_IDS, type AssistAgentId } from '@/lib/assist-agents/catalog';
 import { leadTitle } from '@/lib/assist-agents/leads';
 import { AgentsAvatar, LeadAvatar, VcfoAvatar } from '@/components/agents/agent-faces';
-import { complianceLeaves, compliancesBasePath } from '@/components/shell/compliance-nav';
+import { complianceLeaves, compliancesBasePath, serviceLineLeaves } from '@/components/shell/compliance-nav';
 import { TONE } from '@/components/shell/nav-tones';
 import type { SidebarNavLeaf } from '@/components/shell/SidebarNavGroup';
 import { moduleForAppPath } from '@/lib/access/paths';
@@ -190,10 +190,11 @@ export function withAssistRuns(items: NavEntry[], role: Role, staffBase: string,
 }
 
 /** The practice block's labels, in order (owner taste pass, 4 Dec 2026). */
-export const PRACTICE_BLOCK_LABELS = ['Compliance calendar', 'Registrations'] as const;
+export const PRACTICE_BLOCK_LABELS = ['Compliances', 'Compliance calendar', 'Registrations'] as const;
 
 /**
- * The staff practice block (owner taste pass, 4 Dec 2026): one Compliance calendar entry and one
+ * The staff practice block (owner taste pass, 4 Dec 2026; service lines added Dec 2026): a
+ * Compliances group with one entry per service line, one Compliance calendar entry and one
  * Registrations entry. Incorporation, Obligations and Filings live inside each client record, so
  * the sidebar no longer repeats them; their routes stay alive for deep links. The super admin
  * jumps to the firm calendar (`compliancesBasePath`) and its own Practice registrations page.
@@ -208,8 +209,11 @@ function practiceBlock(role: Role, base: string): NavEntry[] {
     ];
   }
   const registrations = role === 'super_admin' ? '/app/super/practice/registrations' : `${base}/registrations`;
+  const compliancesRoot = compliancesBasePath(role, base);
   return [
-    { to: `${compliancesBasePath(role, base)}/compliances/calendar`, label: 'Compliance calendar', icon: CalendarCheck, iconTone: TONE.calendar },
+    // CEO request (Dec 2026): Compliances opens the firm's service lines, each with its own compliances.
+    compliancesGroup(compliancesRoot, serviceLineLeaves(compliancesRoot)),
+    { to: `${compliancesRoot}/compliances/calendar`, label: 'Compliance calendar', icon: CalendarCheck, iconTone: TONE.calendar },
     { to: registrations, label: 'Registrations', icon: BadgeCheck, iconTone: TONE.work },
   ];
 }

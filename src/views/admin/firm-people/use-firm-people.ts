@@ -53,11 +53,12 @@ export function useFirmPeople() {
   const isSuperAdmin = user?.role === 'super_admin';
   const isManager = user?.role === 'manager';
   const canCreate = isAdmin || isManager;
-  // Developer accounts reach only the developer console; only the super admin may create one.
+  // Developer accounts reach only the developer console. Only the super admin (the owner) may
+  // create a developer or a firm admin (docs/specs/access-control/ONE-APP.md, owner powers).
   const createRoles: PersonRole[] = isSuperAdmin
     ? ['admin', 'manager', 'intern', 'developer']
     : isAdmin
-      ? ['admin', 'manager', 'intern']
+      ? ['manager', 'intern']
       : ['intern'];
   const selectedManagerId = searchParams.get('managerId');
 

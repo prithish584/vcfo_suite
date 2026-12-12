@@ -30,6 +30,12 @@ export interface SendEmailInput {
   purpose?: string;
   /** Optional files (for example a report PDF). Existing callers send none. */
   attachments?: EmailAttachment[];
+  /**
+   * Quiet hours (Q10): the due date ("YYYY-MM-DD") of the item this notice is about. A notice
+   * whose item falls due today goes out at once even between 8 PM and 8 AM; any other
+   * holdable notice waits for the 9 AM digest (`src/lib/notifications/quiet-hours.ts`).
+   */
+  dueDate?: string | null;
 }
 
 
@@ -43,6 +49,11 @@ export interface SendEmailResult {
   provider?: EmailProvider;
   /** Provider message id (e.g. Resend) when the API accepted the send. */
   providerMessageId?: string;
+  /**
+   * Quiet hours held the mail for the 9 AM digest (Q10). `ok` is true: the notice is accepted and
+   * will reach the person in the digest; the bell row was already written.
+   */
+  held?: boolean;
 }
 
 

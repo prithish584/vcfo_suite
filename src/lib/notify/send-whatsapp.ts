@@ -9,7 +9,8 @@ import { sendViaEum } from '@/lib/notify/send-whatsapp-eum';
 import { sendDoubleTickMessage } from '@/lib/notify/send-whatsapp-doubletick';
 import { orderedVariables } from '@/lib/notify/templates';
 import { isDemoRequest } from '@/lib/demo-request';
-import type { NotifyEvent, NotifyRecipient, NotifyVariables } from '@/lib/notify/types';
+import type { NotifyEvent, NotifyRecipient, NotifyVariables, SkipReason } from '@/lib/notify/types';
+import { needsActionNow } from '@/lib/notifications/act-now';
 
 /**
  * WhatsApp dispatcher — AWS End User Messaging (Social) by default, or DoubleTick when
@@ -99,7 +100,20 @@ export async function queueWhatsAppSend(input: {
    * with the same id, so a job re-run on the same day cannot double-message.
    */
   dedupeId?: string;
+  /**
+   * Days from today (India date) to the item's due date, for a due-date nudge: 0 is today,
+   * negative is overdue. Decides "act now" (Q8) and urgency in quiet hours (Q10).
+   */
+  daysToDue?: number | null;
 }): Promise<void> {
+  // Q8: WhatsApp only for a notice that needs the person to act now. Everything else reaches
+  // them by the bell and by email only.
+  if (!needsActionNow({ event: input.event, daysToDue: input.daysToDue })) {
+    await recordWhatsAppSkip(input, 'not_act_now');
+    return;
+  }
+  // Q10: between 8 PM and 8 AM India time a nudge that is not urgent waits for the 9 AM digest.
+  if (await holdWhatsAppForQuietHours(input)) return;
   const request = {
     engagementId: input.engagementId,
     recipientProfileId: input.recipientProfileId,
@@ -136,6 +150,7 @@ export async function queueWhatsAppSends(
     event: NotifyEvent;
     variables: NotifyVariables;
     dedupeId?: string;
+    daysToDue?: number | null;
   }>,
 ): Promise<void> {
   await Promise.all(
@@ -143,4 +158,63 @@ export async function queueWhatsAppSends(
       .filter((i) => i.recipientProfileId?.trim())
       .map((i) => queueWhatsAppSend(i)),
   );
+}
+
+type QueueInput = {
+  engagementId: string | null;
+  recipientProfileId: string;
+  event: NotifyEvent;
+  variables: NotifyVariables;
+  daysToDue?: number | null;
+};
+
+/** One `notification_deliveries` skip row for a nudge that was not queued. Never throws. */
+async function recordWhatsAppSkip(input: QueueInput, skipReason: SkipReason): Promise<void> {
+  try {
+    const { systemRecordDelivery } = await import('@/db/repositories/notification-deliveries');
+    await systemRecordDelivery({
+      engagementId: input.engagementId,
+      recipientProfileId: input.recipientProfileId,
+      eventType: input.event,
+      channel: 'whatsapp',
+      status: 'skipped',
+      skipReason,
+    });
+  } catch (err) {
+    console.warn('[whatsapp] could not record the skip', input.event, skipReason, err instanceof Error ? err.message : err);
+  }
+}
+
+/**
+ * Quiet hours (Q10): hold a non-urgent nudge as a line in the person's 9 AM digest email. True
+ * when it was held. When the hold cannot be written (no email on file, a database error) the
+ * nudge is queued as before, and the job's own per-person quiet hours still apply. Never throws.
+ */
+async function holdWhatsAppForQuietHours(input: QueueInput, now: Date = new Date()): Promise<boolean> {
+  try {
+    const { shouldHoldForQuietHours } = await import('@/lib/notifications/quiet-hours');
+    if (!shouldHoldForQuietHours({ now, daysToDue: input.daysToDue })) return false;
+    const [{ systemGetNotifyRecipient }, { systemRecordNotificationHolds }, { whatsappNoticeTitle }] = await Promise.all([
+      import('@/db/repositories/profiles'),
+      import('@/db/repositories/notification-holds'),
+      import('@/lib/notify/templates'),
+    ]);
+    const person = await systemGetNotifyRecipient(input.recipientProfileId);
+    if (!person?.email?.trim()) return false;
+    const written = await systemRecordNotificationHolds([
+      {
+        toAddress: person.email,
+        recipientProfileId: input.recipientProfileId,
+        channel: 'whatsapp',
+        purpose: input.event,
+        title: whatsappNoticeTitle(input.event, input.variables ?? {}),
+        heldAt: now,
+      },
+    ]);
+    if (written > 0) console.log('[whatsapp] quiet hours, held for the 9 AM digest', input.event);
+    return written > 0;
+  } catch (err) {
+    console.warn('[whatsapp] could not hold for quiet hours; queueing as before', input.event, err instanceof Error ? err.message : err);
+    return false;
+  }
 }

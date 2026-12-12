@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { requireSuperAdmin } from '@/auth/guards';
+import { requireAdmin } from '@/auth/guards';
 import { parseJsonBody } from '@/lib/api/parse-body';
 import { convertProspect } from '@/db/repositories/prospects';
 import { prospectConvertSchema } from '@/lib/growth/prospect-schema';
@@ -10,14 +10,14 @@ import { publicErrorMessage } from '@/lib/api-error';
  * POST /api/super/growth/prospects/:id/convert — "Convert to client" (G-21).
  *
  * Links a won prospect to an existing engagement the super admin picked, `{ engagementId }`.
- * It never creates an engagement. Super admin only.
+ * It never creates an engagement. Super admin, or a firm admin with the Growth box.
  */
 type RouteContext = { params: Promise<{ id: string }> };
 
 const idSchema = z.string().uuid();
 
 export async function POST(request: Request, context: RouteContext) {
-  const guard = await requireSuperAdmin();
+  const guard = await requireAdmin();
   if (guard.ok === false) {
     return NextResponse.json({ error: guard.error }, { status: guard.status });
   }
