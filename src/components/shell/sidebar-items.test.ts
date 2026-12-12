@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BadgeCheck, CalendarCheck, Landmark } from 'lucide-react';
+import { SERVICE_LINES } from '@/lib/compliance/service-lines';
 import type { Role } from '@/lib/auth';
 import {
   PRACTICE_BLOCK_LABELS,
@@ -12,9 +13,9 @@ import {
 } from './sidebar-items';
 
 /**
- * R-51 (D-29), as changed by the owner taste pass (4 Dec 2026): staff get a short practice block,
- * Compliance calendar and Registrations (Incorporation, Obligations and Filings live inside each
- * client record). The client keeps the full block: Incorporation, Compliances (group), Registrations.
+ * R-51 (D-29), as changed by the owner taste pass (4 Dec 2026) and the CEO's service lines
+ * (Dec 2026): staff get a short practice block, Compliances (a group with one leaf per service line),
+ * Compliance calendar and Registrations (Incorporation lives inside each client record). The client keeps the full block: Incorporation, Compliances (group), Registrations.
  * The block sits after the role's own daily rows and before Labour registers. The developer has no block.
  */
 
@@ -27,19 +28,25 @@ function hrefs(e: NavEntry): string[] {
   return isNavGroup(e) ? e.items.map((leaf) => leaf.to) : [e.to];
 }
 
-/** Staff block: the row before, the two entries, and the row after. */
+/** Staff block: the row before, the three entries, and the row after. */
 function staffBlock(role: Role, staffBase: string) {
   const items = sidebarItemsFor(role, staffBase);
-  const at = items.findIndex((e) => label(e) === 'Compliance calendar');
+  const at = items.findIndex((e) => label(e) === 'Compliances');
   expect(at).toBeGreaterThan(0);
-  return { before: label(items[at - 1]), two: items.slice(at, at + 2), after: label(items[at + 2]), items };
+  return { before: label(items[at - 1]), three: items.slice(at, at + 3), after: label(items[at + 3]), items };
 }
 
-function expectStaffShape(two: NavEntry[]) {
-  expect(two.map(label)).toEqual([...PRACTICE_BLOCK_LABELS]);
-  const [cal, reg] = two;
+function expectStaffShape(three: NavEntry[]) {
+  expect(three.map(label)).toEqual([...PRACTICE_BLOCK_LABELS]);
+  const [group, cal, reg] = three;
+  expect(isNavGroup(group) ? group.items.map((l) => l.label) : null).toEqual(SERVICE_LINES.map((l) => l.label));
   expect(isNavSectionBreak(cal) ? null : cal.icon).toBe(CalendarCheck);
   expect(isNavSectionBreak(reg) ? null : reg.icon).toBe(BadgeCheck);
+}
+
+/** The service-line leaves under one compliances root, in menu order. */
+function lineHrefs(root: string): string[] {
+  return SERVICE_LINES.map((l) => `${root}/compliances/obligations?line=${l.id}`);
 }
 
 const STAFF: Array<{ role: Role; base: string; before: string }> = [
@@ -51,15 +58,15 @@ const STAFF: Array<{ role: Role; base: string; before: string }> = [
 
 describe('practice block (R-51)', () => {
   for (const { role, base, before } of STAFF) {
-    it(`${role}: Compliance calendar, Registrations after ${before}, before Labour registers`, () => {
+    it(`${role}: Compliances (service lines), Compliance calendar, Registrations after ${before}, before Labour registers`, () => {
       const b = staffBlock(role, base);
       expect(b.before).toBe(before);
       expect(b.after).toBe('Labour registers');
-      expectStaffShape(b.two);
-      expect(b.two.flatMap(hrefs)).toEqual([`${base}/compliances/calendar`, `${base}/registrations`]);
-      // Incorporation, Compliances and the old Registrations group are no longer in the staff sidebar.
+      expectStaffShape(b.three);
+      expect(b.three.flatMap(hrefs)).toEqual([...lineHrefs(base), `${base}/compliances/calendar`, `${base}/registrations`]);
+      // Incorporation and the old Registrations group are no longer in the staff sidebar.
       expect(b.items.map(label)).not.toContain('Incorporation');
-      expect(b.items.map(label)).not.toContain('Compliances');
+      expect(b.items.filter((e) => label(e) === 'Compliances')).toHaveLength(1);
       expect(b.items.filter((e) => label(e) === 'Registrations')).toHaveLength(1);
     });
   }
@@ -72,10 +79,14 @@ describe('practice block (R-51)', () => {
     const b = staffBlock('super_admin', '/app/super');
     expect(b.before).toBe('Onboarding');
     expect(b.after).toBe('Labour registers');
-    expectStaffShape(b.two);
+    expectStaffShape(b.three);
     expect(b.items.map(label)).not.toContain('Practice areas');
-    // The super admin jumps to the firm calendar and its own Practice registrations page.
-    expect(b.two.flatMap(hrefs)).toEqual(['/app/admin/compliances/calendar', '/app/super/practice/registrations']);
+    // The super admin jumps to the firm's compliances and calendar and its own Practice registrations page.
+    expect(b.three.flatMap(hrefs)).toEqual([
+      ...lineHrefs('/app/admin'),
+      '/app/admin/compliances/calendar',
+      '/app/super/practice/registrations',
+    ]);
   });
 
   it('client (staff-shell fallback): the full block after Home', () => {
@@ -121,7 +132,8 @@ describe('taste sweep: one item per topic (P02, P03, P04, P06)', () => {
   it.each(STAFF_ROLES)('%s: no Updates group, no Announcements/Notifications/Official rows, no Docs group', (role, base) => {
     const items = sidebarItemsFor(role, base);
     for (const name of ['Updates', 'Announcements', 'Notifications', 'Official updates', 'Docs']) expect(items.map(label)).not.toContain(name);
-    expect(items.some((e) => isNavGroup(e))).toBe(false);
+    // The one group staff keep is Compliances, which holds the service lines (CEO request, Dec 2026).
+    expect(items.filter((e) => isNavGroup(e)).map(label)).toEqual(['Compliances']);
   });
 
   it.each([
