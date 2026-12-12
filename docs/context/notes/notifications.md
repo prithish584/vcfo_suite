@@ -98,6 +98,14 @@ Gotchas already paid for once. Append when something costs more than a minute to
   them show `Out of date`. Current GST notifications come through manual intake until CBIC has a plain list.
 - RBI: `rbidocs.rbi.org.in` answers with a bot check, so a PDF-only paper fails with the upload message.
   Papers with text on their `NotificationUser.aspx` page are read from there.
+- Ported from the old `feat/ask-feeds-whatsapp` watchers (12 Dec 2026, not yet tried against the live
+  sites): DGFT public notices, circulars and trade notices (same table as notifications); EPFO's notices
+  feed, where the new site posts its circulars (the circulars page had nothing after March 2026); and
+  Telangana Commercial Taxes "Announcements" (undated PDFs, so the first check is the baseline).
+- Still manual, each waiting on an owner decision: CBIC GST papers (the old branch read the portal's
+  internal JSON API and shipped the Sectigo intermediate the server leaves out), GST portal news (needs a
+  real browser to pass an F5 bot check, which Watch never does), and MCA through the e-Gazette (a
+  browser click-through, plus a Let's Encrypt chain the server leaves out).
 - Due-date changes: publishing writes `reg_calendar_proposals` in its own transaction, and only a reviewer's
   approval moves rows (`moveFilingPeriod`). The due date is part of the instance's unique key, so a moved row
   would come back beside itself on the next generation. `systemGenerateComplianceInstances` runs approved
