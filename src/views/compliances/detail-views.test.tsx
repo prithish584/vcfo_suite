@@ -29,6 +29,7 @@ vi.mock('@/views/compliances/record-cards', () => ({
   BeforeFilingCard: () => <section aria-label="Before filing" />,
 }));
 vi.mock('@/views/compliances/record-work', () => ({ RecordNeedsCard: () => <section aria-label="What is needed" /> }));
+vi.mock('@/views/compliances/RunOnPortalCard', () => ({ RunOnPortalCard: () => null }));
 vi.mock('@/components/compliances/AssistParts', () => ({ AssistCard: () => <section aria-label="VCFO Assist" /> }));
 vi.mock('@/views/compliances/filing-actions', () => ({ FilingWindowCell: () => null, FilingProofCell: () => null }));
 vi.mock('@/views/compliances/use-register', () => ({

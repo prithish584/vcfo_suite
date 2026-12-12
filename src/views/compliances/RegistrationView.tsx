@@ -25,6 +25,7 @@ import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { portalFor } from '@/components/client-portal/pages/incorporation/portals';
 import { useComplianceStarts } from '@/components/compliances/use-compliance-records';
 import { RecordNeedsCard } from '@/views/compliances/record-work';
+import { RunOnPortalCard } from '@/views/compliances/RunOnPortalCard';
 import { BeforeFilingCard } from '@/views/compliances/record-cards';
 import { AssistCard } from '@/components/compliances/AssistParts';
 import { AppliesLine, StaffSbcFieldsCard, StartsList } from '@/views/compliances/input-cards';
@@ -285,6 +286,12 @@ export function RegistrationView({
                 {/* 1. What is needed: documents and details, have and missing, and the one Ask client button. */}
                 {notNeeded ? null : (
                   <RecordNeedsCard engagementId={engagement.id} subject={needsSubject} subjectName={row.name} clientName={engagement.companyName} />
+                )}
+
+                {/* Plan A (Dec 2026): the Firm OS agent fills the real portal in the live browser; a person does
+                    the sign-in, captcha, OTP, Aadhaar, signing, payment and Submit. Shows only where Firm OS has an agent. */}
+                {notNeeded || row.word === 'Done' ? null : (
+                  <RunOnPortalCard engagementId={engagement.id} subject={{ kind: 'registration', stepId: item.id }} />
                 )}
 
                 {/* 2. Steps: the GST and LUT trackers keep their own milestones; the rest show four steps. */}

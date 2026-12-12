@@ -27,6 +27,7 @@ import { areaOf, focusNodes, portalFor } from '@/lib/client-portal/compliances';
 import { AssistCard } from '@/components/compliances/AssistParts';
 import { StaffSbcFieldsCard } from '@/views/compliances/input-cards';
 import { RecordNeedsCard } from '@/views/compliances/record-work';
+import { RunOnPortalCard } from '@/views/compliances/RunOnPortalCard';
 import { BeforeFilingCard, FilingThreadCard } from '@/views/compliances/record-cards';
 import { obligationChecklist } from '@/data/before-filing';
 import { FilingProofCell, FilingWindowCell } from '@/views/compliances/filing-actions';
@@ -307,6 +308,7 @@ export function ObligationView({
                   clientName={oneRow.row.companyName}
                 />
                 <StaffSbcFieldsCard engagementId={oneRow.row.engagementId} kind="obligation" subjectKey={oneRow.row.id} locked={Boolean(oneRow.row.filedOn)} />
+                <RunOnPortalCard engagementId={oneRow.row.engagementId} subject={{ kind: 'obligation', instanceId: oneRow.row.id, obligationId: group.obligationId }} />
                 <AssistCard
                   engagementId={oneRow.row.engagementId}
                   kind="filing"

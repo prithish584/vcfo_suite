@@ -26,20 +26,33 @@ export function toReportRows(rows: readonly FilingRow[], now: Date, details?: Ma
 
 export type ExportRequest = { format: ReportFormat; rows: ReportRow[]; fileKey: string; filters: string[]; fyLabel?: string };
 
-/** Ask the export route for the file and hand it to the browser. Throws with a short message when the route refuses. */
-export async function downloadFilingsExport({ format, rows, fileKey, filters, fyLabel }: ExportRequest): Promise<void> {
+/** A file the export route made, ready to show or save. */
+export type ExportFile = { blob: Blob; fileName: string };
+
+/** Ask the export route for the file. Throws with a short message when the route refuses. */
+export async function fetchFilingsExport({ format, rows, fileKey, filters, fyLabel }: ExportRequest): Promise<ExportFile> {
   const res = await fetch(`/api/compliances/filings/export?format=${format}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ rows, fileKey, filters, fyLabel }),
   });
   if (!res.ok) throw new Error(res.status === 413 ? 'Too many rows to export at once' : 'The export failed');
-  const url = URL.createObjectURL(await res.blob());
+  return { blob: await res.blob(), fileName: standardNameFromFile(`filings-${fileKey}.${format}`) };
+}
+
+/** Hand a file to the browser as a download. */
+export function saveExportFile({ blob, fileName }: ExportFile): void {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = standardNameFromFile(`filings-${fileKey}.${format}`);
+  a.download = fileName;
   document.body.appendChild(a);
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+/** Ask the export route for the file and hand it to the browser. Throws with a short message when the route refuses. */
+export async function downloadFilingsExport(request: ExportRequest): Promise<void> {
+  saveExportFile(await fetchFilingsExport(request));
 }

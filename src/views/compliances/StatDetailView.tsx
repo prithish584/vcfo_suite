@@ -31,6 +31,7 @@ import { activityEntries, blockedLine, reminderViews } from '@/views/compliances
 import { FilingProofCell, FilingWindowCell } from '@/views/compliances/filing-actions';
 import { StaffSbcFieldsCard } from '@/views/compliances/input-cards';
 import { RecordNeedsCard } from '@/views/compliances/record-work';
+import { RunOnPortalCard } from '@/views/compliances/RunOnPortalCard';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { BeforeFilingCard, FilingThreadCard } from '@/views/compliances/record-cards';
 import { areaLabel, plainDate } from '@/lib/compliance/spectrum-status';
@@ -273,6 +274,7 @@ function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: Sta
               <>
                 {/* 1. What is needed: documents and details, have and missing, and the one Ask client button. */}
                 <RecordNeedsCard engagementId={d.engagementId} subject={needsSubject} subjectName={d.title} clientName={d.companyName} />
+                <RunOnPortalCard engagementId={d.engagementId} subject={{ kind: 'obligation', instanceId: d.id, obligationId: d.obligationId }} />
                 {/* D-2.2: what SBC records on the filing. */}
                 <StaffSbcFieldsCard
                   engagementId={d.engagementId}
