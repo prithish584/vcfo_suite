@@ -35,7 +35,68 @@ export const MILESTONE_STEP_IDS: ReadonlySet<string> = new Set([
 ]);
 
 export function isMilestoneStep(itemId: string | null | undefined): boolean {
-  return MILESTONE_STEP_IDS.has((itemId ?? '').trim());
+  return majorStepsFor().incorporation.has((itemId ?? '').trim());
+}
+
+/*
+ * MAJOR STEPS (owner answer Q9, 12 Dec 2026): one fixed list for the whole firm today, kept as a
+ * code constant. Every reader goes through `majorStepsFor(firm)`, which takes the firm's settings
+ * and ignores them for now. A per-firm list can be added later by reading a `majorSteps` override
+ * there; no caller changes.
+ *
+ * | Area           | Keys                                     | What a key names                                   |
+ * |----------------|------------------------------------------|----------------------------------------------------|
+ * | incorporation  | pre-2, pre-3, pre-5, pre-10, pre-11, pre-12 | checklist step ids (`MILESTONE_STEP_IDS`)       |
+ * | registrations  | needs-you, filed, query, approved, rejected | the client status a registration moves to (`ClientRegStatus`) |
+ * | compliances    | submitted, filed, acknowledged           | the statutory flow keys of `statutorySteps`        |
+ * | compliance task events | created, assigned, submitted, sent_back, client_uploaded | `ComplianceTaskEvent` |
+ *
+ * Minor, by leaving them out: a registration moving to "in progress" or "not started"; a filing
+ * "data from client" or "prepared" or "approved" tick; a task approved or commented on.
+ */
+
+/** The areas a major-step list covers. */
+export type MajorStepArea = 'incorporation' | 'registrations' | 'compliances' | 'complianceTaskEvents';
+
+export type MajorStepPlan = Readonly<Record<MajorStepArea, ReadonlySet<string>>>;
+
+/** The firm's fixed list (Q9). Do not write a major-step list anywhere else. */
+export const DEFAULT_MAJOR_STEPS: MajorStepPlan = {
+  incorporation: MILESTONE_STEP_IDS,
+  registrations: new Set(['needs-you', 'filed', 'query', 'approved', 'rejected']),
+  compliances: new Set(['submitted', 'filed', 'acknowledged']),
+  complianceTaskEvents: new Set(['created', 'assigned', 'submitted', 'sent_back', 'client_uploaded']),
+};
+
+/**
+ * The firm's notification settings, as far as major steps go. Nothing stores this yet; the shape
+ * is here so a later per-firm list has one place to land (for example a `firms.settings` jsonb).
+ */
+export type FirmMajorStepSettings = {
+  majorSteps?: Partial<Record<MajorStepArea, readonly string[]>> | null;
+} | null;
+
+/**
+ * The major steps for a firm. Today every firm gets the fixed list, whatever `firm` says, so the
+ * answer is the same with or without settings.
+ */
+export function majorStepsFor(_firm?: FirmMajorStepSettings): MajorStepPlan {
+  return DEFAULT_MAJOR_STEPS;
+}
+
+/** True when `key` is a major step in `area` for this firm. */
+export function isMajorStep(area: MajorStepArea, key: string | null | undefined, firm?: FirmMajorStepSettings): boolean {
+  return majorStepsFor(firm)[area].has((key ?? '').trim());
+}
+
+/** The weight of a registration moving to a new client status (`ClientRegStatus`). */
+export function registrationStatusWeight(status: string, firm?: FirmMajorStepSettings): NotificationWeight {
+  return isMajorStep('registrations', status, firm) ? 'major' : 'minor';
+}
+
+/** The weight of a statutory filing reaching one of its flow steps (`statutorySteps` keys). */
+export function statutoryStepWeight(stepKey: string, firm?: FirmMajorStepSettings): NotificationWeight {
+  return isMajorStep('compliances', stepKey, firm) ? 'major' : 'minor';
 }
 
 /**
@@ -91,8 +152,8 @@ export function isProgressOnlyStepUpdate(event: string, itemId: string | null | 
 export type ComplianceTaskEvent = 'created' | 'assigned' | 'submitted' | 'approved' | 'sent_back' | 'comment' | 'client_uploaded';
 
 /** The weight of a compliance task event: an approval or a comment is minor. */
-export function complianceTaskEventWeight(event: ComplianceTaskEvent): NotificationWeight {
-  return event === 'approved' || event === 'comment' ? 'minor' : 'major';
+export function complianceTaskEventWeight(event: ComplianceTaskEvent, firm?: FirmMajorStepSettings): NotificationWeight {
+  return isMajorStep('complianceTaskEvents', event, firm) ? 'major' : 'minor';
 }
 
 /** The person's choice for step pop-ups. "milestones" is the default for everyone. */
