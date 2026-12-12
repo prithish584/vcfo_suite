@@ -23,6 +23,7 @@ import { IntegrationsSection, PeopleRolesSection, ServiceTargetsSection } from '
 import { OwnerPowersSection } from './OwnerPowersSection';
 import { AccessRolesSection } from './AccessRolesSection';
 import { PendingAccessChanges } from './PendingAccessChanges';
+import { ClientRoleSection } from './ClientRoleSection';
 import { useMyAccess } from '@/hooks/use-my-access';
 
 /**
@@ -107,6 +108,7 @@ export function FirmSettingsBody() {
           {isSuper ? <OwnerPowersSection /> : null}
           {access.can('access.view') ? <PendingAccessChanges /> : null}
           {access.can('access.view') ? <AccessRolesSection canEdit={access.can('access.edit')} isSuper={isSuper} /> : null}
+          {access.can('access.view') ? <ClientRoleSection canEdit={access.can('access.edit')} /> : null}
         </>
       ) : null}
       {tab === 'integrations' && canEdit ? (
