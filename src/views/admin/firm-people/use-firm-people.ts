@@ -38,6 +38,8 @@ export function useFirmPeople() {
   const [resetTarget, setResetTarget] = useState<StaffRow | null>(null);
   /** The person whose Access dialog is open (docs/specs/access-control/PLAN.md). */
   const [accessTarget, setAccessTarget] = useState<StaffRow | null>(null);
+  /** The person whose Set leave dialog is open (delegate on leave, Q6). */
+  const [leaveTarget, setLeaveTarget] = useState<StaffRow | null>(null);
   const [emailTarget, setEmailTarget] = useState<StaffRow | null>(null);
   const [emailDraft, setEmailDraft] = useState('');
   const [emailSaving, setEmailSaving] = useState(false);
@@ -513,6 +515,8 @@ export function useFirmPeople() {
     newAccess,
     accessTarget,
     setAccessTarget,
+    leaveTarget,
+    setLeaveTarget,
     onDelete,
     openChangeEmail,
     closeChangeEmail,

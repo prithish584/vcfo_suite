@@ -7,6 +7,7 @@ import { readsFirmWide } from '@/lib/auth';
 import { listClientMemberEngagementIds } from '@/db/repositories/engagement-clients';
 import { listLeadMemberEngagementIds } from '@/db/repositories/engagement-leads-membership';
 import { listManagerMemberEngagementIds } from '@/db/repositories/engagement-managers-membership';
+import { listDelegatedEngagementIds } from '@/db/repositories/staff-leave';
 
 export type EngagementDbRow = typeof engagements.$inferSelect;
 export type EngagementChecklistState = Record<string, ChecklistItemStateSlice>;
@@ -57,6 +58,8 @@ export const checklistIndexSql = sql<Record<string, unknown>>`
  *   manager — engagements where manager_id = ctx.userId
  *             (legacy fallback: manager_id IS NULL AND admin_id = ctx.userId)
  *   intern  — intern_id = ctx.internId
+ *   (manager and intern also cover the engagements of a person on leave who named them as the
+ *    delegate, while the leave is on: `listDelegatedEngagementIds`, owner answer Q6)
  *   chat    — staff with `ctx.chat` (chatScope, read tools only) read firm-wide, like admin
  *   client  — client_user_id = ctx.userId OR client_id = ctx.clientId
  */
@@ -97,16 +100,21 @@ export async function scopeFor(ctx: AuthContext) {
   if (readsFirmWide(ctx)) return notDeleted;
   if (ctx.role === 'manager') {
     const memberIds = await listManagerMemberEngagementIds(ctx.userId);
+    // Delegate on leave (Q6): the engagements of a person on leave who named this manager.
+    const covered = await listDelegatedEngagementIds(ctx);
     const conds = [managerOwnsEngagement(ctx.userId)];
     if (memberIds.length > 0) conds.push(inArray(engagements.id, memberIds));
+    if (covered.length > 0) conds.push(inArray(engagements.id, covered));
     const roleScope = conds.length === 1 ? conds[0] : or(...conds);
     return and(notDeleted, roleScope);
   }
   if (ctx.role === 'intern') {
     if (!ctx.internId) return eq(engagements.id, '__none__');
     const memberIds = await listLeadMemberEngagementIds(ctx.internId);
+    const covered = await listDelegatedEngagementIds(ctx);
     const conds = [eq(engagements.internId, ctx.internId)];
     if (memberIds.length > 0) conds.push(inArray(engagements.id, memberIds));
+    if (covered.length > 0) conds.push(inArray(engagements.id, covered));
     const roleScope = conds.length === 1 ? conds[0] : or(...conds);
     return and(notDeleted, roleScope);
   }
