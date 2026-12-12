@@ -125,6 +125,47 @@ describe('reminder days, daily digest and role alerts (P-626, P-627)', () => {
   });
 });
 
+describe('step pop-ups (milestone-only notifications)', () => {
+  it('defaults to milestones only when nothing was saved', async () => {
+    results = [[]];
+    const prefs = await repo.getOwnNotificationPrefs(ctx());
+    expect(prefs.stepPopups).toBe('milestones');
+  });
+
+  it('stores "All updates" as a key in the email jsonb and reads it back', async () => {
+    results = [[], []];
+    const next = await repo.updateOwnNotificationPrefs(ctx(), { stepPopups: 'all' });
+    const insert = calls.find((c) => c.op === 'insert')!;
+    expect(insert.values?.email).toMatchObject({ allStepPopups: true });
+    expect(next.stepPopups).toBe('all');
+
+    results = [[{ profileId: ME, email: { allStepPopups: true }, whatsapp: {}, quietHours: true, quietStart: '21:00', quietEnd: '08:00', tz: 'Asia/Kolkata', remindDays: null, digestTime: null }]];
+    expect((await repo.getOwnNotificationPrefs(ctx())).stepPopups).toBe('all');
+  });
+
+  it('ignores an unknown mode', async () => {
+    results = [[], []];
+    const next = await repo.updateOwnNotificationPrefs(ctx(), { stepPopups: 'none' as never });
+    expect(next.stepPopups).toBe('milestones');
+  });
+
+  it('the fan-out reader returns only the people who chose "All updates"', async () => {
+    results = [[
+      { profileId: ME, email: { allStepPopups: true } },
+      { profileId: OTHER, email: { allStepPopups: false } },
+    ]];
+    const ids = await repo.systemAllStepPopupProfileIds([ME, OTHER, 'not-a-uuid']);
+    expect([...ids]).toEqual([ME]);
+    expect(params(calls[0])).toEqual([ME, OTHER]);
+  });
+
+  it('reads nothing for an empty list', async () => {
+    const ids = await repo.systemAllStepPopupProfileIds([]);
+    expect(ids.size).toBe(0);
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe('systemGetWhatsAppGatePrefs', () => {
   it('returns the defaults with the India time zone when nothing was saved', async () => {
     results = [[]];

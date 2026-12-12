@@ -83,6 +83,15 @@ describe('notification live popup', () => {
     expect(queue.length).toBeLessThanOrEqual(NOTIFICATION_LIVE_POPUP_CAP);
   });
 
+  it('milestone-only notifications: a quiet progress row stays in the bell with no pop-up', () => {
+    const items = [
+      note({ id: uuid(1), kind: 'checklist.submit', quiet: true }),
+      note({ id: uuid(2), kind: 'checklist.submit' }),
+    ];
+    const { queue } = selectNotificationPopups({ items, poppedIds: new Set([uuid(0)]) });
+    expect(queue.map((row) => row.id)).toEqual([uuid(2)]);
+  });
+
   it('does not auto-popup outbound email rows', () => {
     const items = [
       note({ id: uuid(1), kind: 'email.sent' }),

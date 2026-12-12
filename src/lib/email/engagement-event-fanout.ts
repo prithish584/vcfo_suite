@@ -3,6 +3,8 @@
  * Kept free of `db` / Resend so tests can lock recipient targeting.
  */
 
+import { isProgressOnlyStepUpdate } from '@/lib/notifications/step-milestones';
+
 export type FanoutParty = {
   userId: string;
   email: string;
@@ -258,7 +260,10 @@ export function opensClientOutgoingDraft(
   actorRole?: string | null,
 ): boolean {
   if (itemId && isBoardResolutionSendBack(event, itemId)) return false;
-  if (event === 'step_submitted') return directFlowEmailPlan(event, actorRole) === 'clients';
+  if (event === 'step_submitted') {
+    // Milestone-only notifications: a lead's submit on a minor step opens no client email.
+    return !isProgressOnlyStepUpdate(event, itemId) && directFlowEmailPlan(event, actorRole) === 'clients';
+  }
   return (
     event === 'client_fill_approved' ||
     event === 'step_awaiting_client_approval' ||

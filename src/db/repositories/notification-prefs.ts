@@ -27,9 +27,14 @@ import {
 
 type Row = typeof notificationPrefs.$inferSelect;
 
+/** The `email` jsonb key that holds the "All updates" choice for step pop-ups (milestone-only notifications). */
+const ALL_STEP_POPUPS_KEY = 'allStepPopups';
+
 function toPrefs(row: Row | undefined): NotificationPrefs {
   const d = DEFAULT_NOTIFICATION_PREFS;
-  if (!row) return { ...d, email: { ...d.email }, whatsapp: { ...d.whatsapp }, alerts: { ...d.alerts! } };
+  if (!row) {
+    return { ...d, email: { ...d.email }, whatsapp: { ...d.whatsapp }, alerts: { ...d.alerts! }, stepPopups: 'milestones' };
+  }
   const em = row.email ?? {};
   const wa = row.whatsapp ?? {};
   const pick = <T extends Record<string, boolean>>(def: T, src: Record<string, boolean>): T => {
@@ -50,6 +55,7 @@ function toPrefs(row: Row | undefined): NotificationPrefs {
     alerts: pick(d.alerts!, em),
     remindDays: (REMIND_DAYS as readonly number[]).includes(row.remindDays ?? -1) ? (row.remindDays as RemindDays) : null,
     digestTime: row.digestTime ?? null,
+    stepPopups: em[ALL_STEP_POPUPS_KEY] === true ? 'all' : 'milestones',
   };
 }
 
@@ -74,9 +80,10 @@ export async function updateOwnNotificationPrefs(
     alerts: { ...current.alerts!, ...(clean.alerts ?? {}) },
     remindDays: clean.remindDays !== undefined ? clean.remindDays : current.remindDays ?? null,
     digestTime: clean.digestTime !== undefined ? clean.digestTime : current.digestTime ?? null,
+    stepPopups: clean.stepPopups ?? current.stepPopups ?? 'milestones',
   };
-  // The email jsonb holds the optional categories and the role alerts side by side.
-  const emailStore = { ...next.email, ...next.alerts };
+  // The email jsonb holds the optional categories, the role alerts and the step pop-up choice side by side.
+  const emailStore = { ...next.email, ...next.alerts, [ALL_STEP_POPUPS_KEY]: next.stepPopups === 'all' };
   const now = new Date();
   await db
     .insert(notificationPrefs)
@@ -127,6 +134,26 @@ export async function systemGetWhatsAppGatePrefs(profileId: string): Promise<Wha
     quietEnd: prefs.quietEnd,
     tz: row?.tz || 'Asia/Kolkata',
   };
+}
+
+/**
+ * SYSTEM READER — the step fan-out (`notifyEngagementEvent`), which runs after the request.
+ * Of the listed people, the ones who chose "All updates" for step pop-ups. Everyone else,
+ * including a person with no saved row, keeps the default "Milestones only". Keyed by the
+ * recipient ids the fan-out already resolved, nothing else.
+ */
+export async function systemAllStepPopupProfileIds(profileIds: string[]): Promise<Set<string>> {
+  const ids = [...new Set(profileIds.map((id) => id.trim()).filter((id) => isUuid(id)))];
+  const out = new Set<string>();
+  if (ids.length === 0) return out;
+  const rows = await db
+    .select({ profileId: notificationPrefs.profileId, email: notificationPrefs.email })
+    .from(notificationPrefs)
+    .where(inArray(notificationPrefs.profileId, ids));
+  for (const r of rows) {
+    if (r.email?.[ALL_STEP_POPUPS_KEY] === true) out.add(r.profileId);
+  }
+  return out;
 }
 
 /** When the caller last changed their password (null = never through the portal). */

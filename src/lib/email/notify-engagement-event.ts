@@ -44,6 +44,7 @@ import {
   stepPathForRole,
 } from '@/lib/projects/project-step-path';
 import { siteUrl } from '@/lib/site-url';
+import { isProgressOnlyStepUpdate } from '@/lib/notifications/step-milestones';
 import { directFlowRoleLabel } from '@/lib/incorporation/pre-inc-direct-flow';
 
 export type { EmailDispatchResult };
@@ -621,6 +622,23 @@ export async function notifyEngagementEvent(input: NotifyInput): Promise<EmailDi
     }
     }
 
+    // Milestone-only notifications (owner decision, 12 Dec 2026): a submit on a minor step is a
+    // progress update. Its bell rows are quiet (no pop-up) unless the person chose "All updates",
+    // and it sends no email and opens no client email draft.
+    const progressOnly = isProgressOnlyStepUpdate(input.event, input.itemId);
+    if (progressOnly && notifDrafts.length > 0) {
+      let loud = new Set<string>();
+      try {
+        const { systemAllStepPopupProfileIds } = await import('@/db/repositories/notification-prefs');
+        loud = await systemAllStepPopupProfileIds(notifDrafts.map((d) => d.userId));
+      } catch (err) {
+        console.error('[notify] step pop-up prefs read failed; progress rows stay quiet', err);
+      }
+      for (const draft of notifDrafts) {
+        if (!loud.has(draft.userId)) draft.quiet = true;
+      }
+    }
+
     if (notifDrafts.length > 0) {
       try {
         await createNotificationsForUsers(notifDrafts);
@@ -748,7 +766,7 @@ export async function notifyEngagementEvent(input: NotifyInput): Promise<EmailDi
         : undefined;
 
     // A lead's direct-flow submit: the clients hear it, managers on CC.
-    if (!input.inAppOnly && directPlan === 'clients' && progressKind) {
+    if (!input.inAppOnly && !progressOnly && directPlan === 'clients' && progressKind) {
       const to = clientParties(recipients).map((p) => p.email.trim()).filter(Boolean);
       const cc = collectManagerParties(recipients)
         .map((m) => m.email.trim())
@@ -812,6 +830,7 @@ export async function notifyEngagementEvent(input: NotifyInput): Promise<EmailDi
       !input.inAppOnly &&
       emailsStaffViaResend(input.event) &&
       directPlan !== 'clients' &&
+      !progressOnly &&
       progressKind &&
       !skippedResendBecauseOutlook
     ) {

@@ -171,7 +171,9 @@ describe('channel rules', () => {
       expect(opensClientOutgoingDraft(event)).toBe(true);
     }
     // A lead's direct-flow submit goes to the client through the pop-up; a client's own submit is staff news.
-    expect(opensClientOutgoingDraft('step_submitted', 'pre-4', 'intern')).toBe(true);
+    expect(opensClientOutgoingDraft('step_submitted', 'pre-5', 'intern')).toBe(true);
+    // Milestone-only notifications: a lead's submit on a minor step opens no client email.
+    expect(opensClientOutgoingDraft('step_submitted', 'pre-4', 'intern')).toBe(false);
     expect(opensClientOutgoingDraft('step_submitted', 'pre-1', 'client')).toBe(false);
     // The board resolution sent back is the lead's news, never a client email.
     expect(opensClientOutgoingDraft('review_rejected', 'pre-2')).toBe(false);
