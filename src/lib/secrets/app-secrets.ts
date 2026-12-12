@@ -59,3 +59,14 @@ export const zohoClientSecret = runtimeSecret({
   secretIdVar: 'ZOHO_CLIENT_SECRET_SECRET_ID',
   jsonKeys: ['ZOHO_CLIENT_SECRET', 'clientSecret', 'client_secret', 'value'],
 });
+
+/**
+ * Firm OS link (Dec 2026): the key SBC Firm OS sends to `/api/mcp` to read VCFO Suite as a person
+ * (src/lib/firm-os-link/). FIRM_OS_MCP_TOKEN locally; on AWS set FIRM_OS_MCP_TOKEN_SECRET_ID to the
+ * Secrets Manager secret that holds it. The same value is VCFO_MCP_TOKEN on the Firm OS side.
+ */
+export const firmOsMcpToken = runtimeSecret({
+  envVar: 'FIRM_OS_MCP_TOKEN',
+  secretIdVar: 'FIRM_OS_MCP_TOKEN_SECRET_ID',
+  jsonKeys: ['FIRM_OS_MCP_TOKEN', 'VCFO_MCP_TOKEN', 'token', 'key', 'value'],
+});
