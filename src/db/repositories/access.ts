@@ -7,6 +7,7 @@ import { isFirmWideAdmin } from '@/lib/auth';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
 import { assertNotDemo } from '@/lib/demo-logins';
 import { ACCESS_LEVELS, SYSTEM_ROLE_NAME, defaultKeysFor, isAccessLevel, type AccessLevel } from '@/lib/access/catalog';
+import { CLIENT_ROLE_KEY, CLIENT_ROLE_NAME, normalisePortalKeys } from '@/lib/access/client-portal';
 import { accessLevelOf, effectiveAccess, normaliseKeys, overridesFor } from '@/lib/access/effective';
 import { isOwner } from '@/lib/access/owner';
 
@@ -120,7 +121,8 @@ export async function listAccessRoles(ctx: AuthContext): Promise<AccessRoleRow[]
     const id = p.accessRoleId ?? bySystem.get(p.role);
     if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
   }
-  const rows = roles.map((r) => toRoleRow(r, counts.get(r.id) ?? 0));
+  // The Client role has its own panel (P6); it is never a staff role.
+  const rows = roles.filter((r) => r.systemKey !== CLIENT_ROLE_KEY).map((r) => toRoleRow(r, counts.get(r.id) ?? 0));
   return [...rows.filter((r) => r.systemKey), ...rows.filter((r) => !r.systemKey)];
 }
 
@@ -145,7 +147,7 @@ export async function createAccessRole(
 ): Promise<AccessRoleRow> {
   assertAccessEditor(ctx);
   const name = cleanName(input.name);
-  if (Object.values(SYSTEM_ROLE_NAME).some((n) => n.toLowerCase() === name.toLowerCase())) {
+  if ([...Object.values(SYSTEM_ROLE_NAME), CLIENT_ROLE_NAME].some((n) => n.toLowerCase() === name.toLowerCase())) {
     throw new AccessError('That name belongs to a system role', 409);
   }
   await assertNameFree(name);
@@ -168,6 +170,7 @@ export async function updateAccessRole(
   assertAccessEditor(ctx);
   const [current] = await db.select().from(accessRoles).where(eq(accessRoles.id, id)).limit(1);
   if (!current) throw new AccessError('Role not found', 404);
+  if (current.systemKey === CLIENT_ROLE_KEY) throw new AccessError('Change the Client role on its own panel');
   if (current.systemKey === 'admin' && !isOwner(ctx.role)) {
     throw new AccessError('Only the super admin can change the Admin role', 403);
   }
@@ -237,6 +240,7 @@ async function roleFor(accessRoleId: string | null, level: AccessLevel) {
     ? await db.select().from(accessRoles).where(eq(accessRoles.id, accessRoleId)).limit(1)
     : await db.select().from(accessRoles).where(eq(accessRoles.systemKey, level)).limit(1);
   if (!row) throw new AccessError('Role not found', 404);
+  if (row.systemKey === CLIENT_ROLE_KEY) throw new AccessError('The Client role is for clients only');
   return row;
 }
 
@@ -351,4 +355,35 @@ export async function stepDownFromSuperAdmin(ctx: AuthContext): Promise<void> {
     .set({ role: 'admin', accessRoleId: null, accessAdded: [], accessRemoved: [], updatedAt: new Date() })
     .where(eq(profiles.id, ctx.userId));
   await recordAuditEvent(ctx, { action: 'owner.step_down', summary: 'Stepped down from super admin to admin', metadata: { userId: ctx.userId } });
+}
+
+/**
+ * The Client role's card keys (docs/specs/access-control/ONE-APP.md, P6). Null means no row yet,
+ * which means every client Home card is on (day one).
+ * system: read for any signed-in client or staff person; it only hides Home cards.
+ */
+export async function clientRoleKeys(): Promise<string[] | null> {
+  const [row] = await db.select({ keys: accessRoles.keys }).from(accessRoles).where(eq(accessRoles.systemKey, CLIENT_ROLE_KEY)).limit(1);
+  return row ? normalisePortalKeys(row.keys) : null;
+}
+
+/** Save the Client role's card keys. Firm admins and the super admin only. */
+export async function setClientRoleKeys(ctx: AuthContext, keys: readonly string[]): Promise<string[]> {
+  assertAccessEditor(ctx);
+  const clean = normalisePortalKeys(keys);
+  const [current] = await db.select().from(accessRoles).where(eq(accessRoles.systemKey, CLIENT_ROLE_KEY)).limit(1);
+  if (current) {
+    await db.update(accessRoles).set({ keys: clean, updatedAt: new Date() }).where(eq(accessRoles.id, current.id));
+  } else {
+    // A custom staff role may already be called "Client"; the row then takes a longer name.
+    const [taken] = await db
+      .select({ id: accessRoles.id })
+      .from(accessRoles)
+      .where(sql`lower(${accessRoles.name}) = lower(${CLIENT_ROLE_NAME})`)
+      .limit(1);
+    const name = taken ? `${CLIENT_ROLE_NAME} portal` : CLIENT_ROLE_NAME;
+    await db.insert(accessRoles).values({ name, systemKey: CLIENT_ROLE_KEY, keys: clean, createdBy: ctx.userId }).onConflictDoNothing();
+  }
+  await recordAuditEvent(ctx, { action: 'access.client_role.update', summary: 'Changed the Client role', metadata: { keys: clean } });
+  return clean;
 }
