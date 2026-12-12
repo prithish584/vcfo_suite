@@ -34,6 +34,8 @@ export const complianceReminders = inngest.createFunction(
           text: `Hi ${r.name ?? ''},\n\n${line} for ${r.companyName ?? ''}.\nOpen your compliance calendar in VCFO Suite to see the details.\n`,
           html: `<p>Hi ${escapeHtml(r.name ?? '')},</p><p><b>${escapeHtml(line)}</b> for ${escapeHtml(r.companyName ?? '')}.</p><p>Open your compliance calendar in VCFO Suite to see the details.</p>`,
           purpose: 'compliance.reminder',
+          // Quiet hours (Q10): a filing due today goes out even between 8 PM and 8 AM.
+          dueDate: r.dueDate ?? null,
         });
         if (res.ok || res.skipped) {
           await systemMarkComplianceReminderSent(r.id ?? '');
