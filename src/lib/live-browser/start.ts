@@ -157,6 +157,7 @@ export async function startLiveSession(ctx: AuthContext, input: StartLiveSession
   const found = browserTask(input.taskId);
   if (!found) return fail(400, 'no_recipe');
   const { task, recipe } = found;
+  if (settings.tasksOff.includes(task.id)) return fail(423, 'task_off');
   const pack = getPack(task.pack ?? recipe.pack ?? '') ?? null;
   // LB-09: the card's own level decides; a task still "coming" cannot start through the API.
   const level = cardAgentLevel(task, { packLive: pack ? packLive(pack) : false, browserOpen: true, gstzenOpen: false, killed: false });

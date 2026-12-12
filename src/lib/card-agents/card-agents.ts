@@ -38,12 +38,19 @@ export function dataSourceOf(task: Pick<AssistSubAgent, 'id' | 'portal' | 'recip
   return null;
 }
 
-/** The robot's colour: one data token per top-level agent. */
+/**
+ * The robot's colour: one data token per lead. There are six data tokens for eight leads, so two
+ * pairs share one; Incorporation and Registrations keep the colour they had before the regroup.
+ */
 export const CARD_AGENT_COLOUR: Record<AssistAgentId, string> = {
+  onboarding: 'oklch(var(--data-5))',
   incorporation: 'oklch(var(--data-1))',
-  'post-incorporation': 'oklch(var(--data-2))',
   registration: 'oklch(var(--data-3))',
-  compliance: 'oklch(var(--data-4))',
+  gst: 'oklch(var(--data-4))',
+  mca: 'oklch(var(--data-2))',
+  labour: 'oklch(var(--data-6))',
+  tax: 'oklch(var(--data-5))',
+  notices: 'oklch(var(--data-6))',
 };
 
 export interface CardAgentLiveInputs {

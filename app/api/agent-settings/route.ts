@@ -6,7 +6,7 @@ import { browserHoursThisMonth } from '@/db/repositories/agent-runs-overview';
 import { listPatches } from '@/db/repositories/assist-patches';
 import { listStaffPeople } from '@/db/repositories/profiles';
 import { parseJsonBody } from '@/lib/api/parse-body';
-import { assistPackStatus } from '@/lib/assist-agents/catalog';
+import { assistPackStatus, findSubAgent } from '@/lib/assist-agents/catalog';
 import { assistStaffGuard, guardFailure, json } from '@/lib/assist-agents/http';
 import { isFirmWideAdmin } from '@/lib/auth';
 import { browserConfigured, gstzenConfigured } from '@/lib/card-agents/config';
@@ -23,7 +23,7 @@ import { stopAllLiveSessions } from '@/lib/live-browser/reap';
  *         the portal packs' legal status (the card agents read these). Firm-wide admins also get
  *         the staff list for the pilot picker, this month's live browser hours, the recipe counts
  *         and the patch proposals waiting for review. Clients and developers get 403.
- *   PUT — firm-wide admins only, never a demo login: `{ key, value }` for one setting, through
+ *   PUT — firm-wide admins only, never a demo login: `{ key, value }` for one setting (`tasksOff` keeps catalog task ids only), through
  *         `setAgentSetting`, which validates the value and writes an audit event. A route's live
  *         switch cannot be turned on while the deployment is not configured for it (409
  *         `not_configured`), and the pilot list keeps active staff only. Turning the kill switch
@@ -90,6 +90,8 @@ export async function PUT(request: Request) {
       if (v.live === true && !configured) return json({ ok: false, error: 'not_configured' }, 409);
       value = keepKnownPilots({ live: v.live === true, pilotUserIds: Array.isArray(v.pilotUserIds) ? v.pilotUserIds.filter((x) => typeof x === 'string') : [] }, staffIds);
     }
+    // The workers switched off on the Agents page: catalog task ids only.
+    if (key === 'tasksOff' && Array.isArray(value)) value = value.filter((id) => typeof id === 'string' && Boolean(findSubAgent(id)));
     const settings = await setAgentSetting(guard.ctx, key, value);
     if (key === 'killSwitch' && settings.killSwitch) {
       const sessionsStopped = await stopAllLiveSessions('kill_switch').catch((error: Error) => {

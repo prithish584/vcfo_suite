@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ComponentType, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { m, useReducedMotion } from 'framer-motion';
 import { ChevronDown } from 'lucide-react';
 import { fadeOpacity, sidebarPanelStagger, springGentle } from '@/lib/shell/motion';
@@ -330,12 +330,15 @@ export function SidebarNavDisclosure({
   countSlot,
   railSlot,
   tag,
+  flyoutOnHover = false,
 }: {
   id: string;
   label: string;
   icon: ComponentType<{ className?: string; strokeWidth?: number }>;
   iconTone?: string;
   badge?: number;
+  /** On the rail, hovering the icon opens the fly-out too (the Agents group). */
+  flyoutOnHover?: boolean;
   sidebarExpanded: boolean;
   sectionActive: boolean;
   layoutIdPrefix: string;
@@ -371,6 +374,20 @@ export function SidebarNavDisclosure({
   const panelId = useId();
   const [open, setOpen] = useState(sectionActive || defaultOpen);
   const [flyoutOpen, setFlyoutOpen] = useState(false);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hoverFlyout = (next: boolean) => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    hoverTimer.current = setTimeout(() => setFlyoutOpen(next), next ? 150 : 220);
+  };
+  useEffect(() => () => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+  }, []);
+  const hoverProps = flyoutOnHover
+    ? {
+        onPointerEnter: (e: ReactPointerEvent) => e.pointerType !== 'touch' && hoverFlyout(true),
+        onPointerLeave: (e: ReactPointerEvent) => e.pointerType !== 'touch' && hoverFlyout(false),
+      }
+    : undefined;
   const [wideReady, setWideReady] = useState(sidebarExpanded);
   const wideMounted = useRef(sidebarExpanded);
   const compactMounted = useRef(!sidebarExpanded);
@@ -458,6 +475,7 @@ export function SidebarNavDisclosure({
             className={triggerClass}
             tabIndex={sidebarExpanded ? -1 : undefined}
             {...hoverAttrs}
+            {...hoverProps}
           >
             {triggerFace(sidebarExpanded ? true : reduceMotion, !sidebarExpanded)}
           </button>
@@ -474,6 +492,8 @@ export function SidebarNavDisclosure({
           )}
           data-ink={sidebar.ink}
           style={surfaceCssVars(sidebar, 'sidebar')}
+          {...(flyoutOnHover ? { onOpenAutoFocus: (e: Event) => e.preventDefault() } : {})}
+          {...hoverProps}
         >
           <div className="mb-1.5 flex items-center justify-between px-1.5 pt-0.5">
             <span

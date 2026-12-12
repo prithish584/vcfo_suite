@@ -51,6 +51,7 @@ const SETTING_LABEL: Record<AgentSettingKey, string> = {
   idleMinutes: 'the idle stop',
   maxMinutes: 'the hard stop',
   onePerLogin: 'one run per portal login',
+  tasksOff: 'the workers switched off',
 };
 
 function Row({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {

@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import { createElement, type ComponentType } from 'react';
 import {
   Archive,
   PieChart,
@@ -37,6 +37,9 @@ import {
   Users,
 } from 'lucide-react';
 import type { Role } from '@/lib/auth';
+import { ASSIST_LEAD_IDS, type AssistAgentId } from '@/lib/assist-agents/catalog';
+import { leadTitle } from '@/lib/assist-agents/leads';
+import { AgentsAvatar, LeadAvatar, VcfoAvatar } from '@/components/agents/agent-faces';
 import { complianceLeaves, compliancesBasePath } from '@/components/shell/compliance-nav';
 import { TONE } from '@/components/shell/nav-tones';
 import type { SidebarNavLeaf } from '@/components/shell/SidebarNavGroup';
@@ -130,13 +133,50 @@ function compliancesGroup(base: string, items: SidebarNavLeaf[] = complianceLeav
   };
 }
 
+/** A lead's tiny avatar as a sidebar icon (16 px open, 18 px on the rail; the size comes from the class). */
+const leadIcons = new Map<AssistAgentId, NavIcon>();
+export function leadNavIcon(lead: AssistAgentId): NavIcon {
+  let icon = leadIcons.get(lead);
+  if (!icon) {
+    const LeadNavIcon: NavIcon = ({ className }) => createElement(LeadAvatar, { lead, className });
+    LeadNavIcon.displayName = `LeadNavIcon(${lead})`;
+    icon = LeadNavIcon;
+    leadIcons.set(lead, icon);
+  }
+  return icon;
+}
+const VcfoNavIcon: NavIcon = ({ className }) => createElement(VcfoAvatar, { className });
+const AgentsNavIcon: NavIcon = ({ className }) => createElement(AgentsAvatar, { className });
+
+/** The group id prefix `RoleSidebar` draws with `SidebarAgentsGroup`. */
+export const AGENTS_GROUP_PREFIX = 'agents:';
+
+/**
+ * The Agents group (owner plan, 5 Dec 2026): VCFO (opens the Ask VCFO chat) and the eight leads,
+ * each with its own tiny avatar. A lead opens `/agents?lead=<id>`; its workers show on hover.
+ * Workers are never listed in the sidebar (there are about sixty).
+ */
+export function agentsGroup(base: string, askHref: string): NavGroupDef {
+  return {
+    id: `${AGENTS_GROUP_PREFIX}${base}`,
+    label: 'Agents',
+    icon: AgentsNavIcon,
+    iconTone: TONE.work,
+    items: [
+      { to: askHref, label: 'VCFO', icon: VcfoNavIcon },
+      ...ASSIST_LEAD_IDS.map((lead) => ({ to: `${base}/agents?lead=${lead}`, label: leadTitle(lead), icon: leadNavIcon(lead) })),
+    ],
+    activeAlso: /^\/app\/(?:super|admin|manager)\/agents(?:\/|$)/,
+  };
+}
+
 /**
  * Card agents (docs/specs/vcfo-assist-agents/PLAN.md, docs/specs/live-portal-browser/MASTER-PLAN.md):
- * every staff role gets "Agent runs" (the control room, at `/assist-runs` so older links keep
- * working) at the top of the tools cluster; the super admin and the admin also get "Agent results"
- * right after it. Clients, partners and the developer console never do. Applied by `RoleSidebar`
- * on top of `sidebarItemsFor`, so the base lists (and their tests) stay as they are. Settings >
- * Agents is reached from Firm settings and from the Agent runs page.
+ * the super admin, the admin and the manager get the Agents group at the top of the tools cluster
+ * (it replaced "Agent runs" and "Agent results", 5 Dec 2026; `/assist-runs` stays for run links). A
+ * project lead keeps "Agent runs". Clients, partners and the developer console never get either.
+ * Applied by `RoleSidebar` on top of `sidebarItemsFor`, so the base lists (and their tests) stay as
+ * they are.
  */
 export function withAssistRuns(items: NavEntry[], role: Role, staffBase: string, inDevConsole = false): NavEntry[] {
   if (inDevConsole) return items;
@@ -144,8 +184,8 @@ export function withAssistRuns(items: NavEntry[], role: Role, staffBase: string,
     role === 'super_admin' ? '/app/super' : role === 'admin' ? '/app/admin' : role === 'intern' ? '/app/lead' : role === 'manager' ? staffBase : null;
   if (!base) return items;
   const at = items.findIndex((entry) => isNavSectionBreak(entry) && entry.id === NAV_TOOLS_BREAK.id);
-  const added: NavItem[] = [{ to: `${base}/assist-runs`, label: 'Agent runs', icon: Bot, iconTone: TONE.work }];
-  if (role === 'super_admin' || role === 'admin') added.push({ to: `${base}/agent-results`, label: 'Agent results', icon: BarChart3, iconTone: TONE.analytics });
+  const askHref = role === 'super_admin' ? '/app/super/ask' : `${base}/ask`;
+  const added: NavEntry[] = role === 'intern' ? [{ to: `${base}/assist-runs`, label: 'Agent runs', icon: Bot, iconTone: TONE.work }] : [agentsGroup(base, askHref)];
   return at < 0 ? [...items, ...added] : [...items.slice(0, at + 1), ...added, ...items.slice(at + 1)];
 }
 
