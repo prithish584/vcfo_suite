@@ -21,6 +21,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { todayIST } from "@/lib/compliance/filings";
+import { PROOF_SHAREPOINT_COPY, type ProofSharepointResult } from "@/lib/sharepoint/proof-path";
 
 interface Proof {
   id: string;
@@ -28,6 +29,8 @@ interface Proof {
   kind: string;
   uploadedAt: string;
   legacy?: boolean;
+  /** Where the proof sits in SharePoint, when it was saved there or copied from there. */
+  sharepointWebUrl?: string | null;
 }
 
 interface Details {
@@ -101,9 +104,21 @@ export function FilingProofEditorDialog({ instanceId, label, onClose }: { instan
       form.set("kind", kind);
       const res = await fetch(`${base}/proofs`, { method: "POST", body: form });
       if (!res.ok) throw new Error("Upload failed");
+      const body = (await res.json().catch(() => ({}))) as { sharepoint?: ProofSharepointResult };
+      return body.sharepoint ?? null;
     },
-    onSuccess: () => {
-      toastSaved("Proof uploaded", { kind: "uploaded" });
+    onSuccess: (sharepoint) => {
+      if (sharepoint?.status === "saved") {
+        const url = sharepoint.webUrl;
+        toastSaved("Proof uploaded", {
+          kind: "uploaded",
+          sub: `Also saved to SharePoint: ${sharepoint.folder}`,
+          action: url ? { label: "Open", onClick: () => window.open(url, "_blank", "noopener,noreferrer") } : undefined,
+        });
+      } else {
+        const why = sharepoint ? PROOF_SHAREPOINT_COPY[sharepoint.reason] : "";
+        toastSaved("Proof uploaded", { kind: "uploaded", ...(why ? { sub: why } : {}) });
+      }
       refresh();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -175,6 +190,11 @@ export function FilingProofEditorDialog({ instanceId, label, onClose }: { instan
               <li key={p.id} className="flex items-center gap-2 px-3 py-2 text-sm">
                 <span className="min-w-0 flex-1 truncate">{p.fileName}</span>
                 <span className="text-xs text-ink-muted">{p.kind}</span>
+                {p.sharepointWebUrl ? (
+                  <a href={p.sharepointWebUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-brand-text hover:underline">
+                    In SharePoint
+                  </a>
+                ) : null}
                 {!p.legacy ? (
                   <Button size="sm" variant="ghost" onClick={() => remove.mutate(p.id)} disabled={remove.isPending}>
                     Remove

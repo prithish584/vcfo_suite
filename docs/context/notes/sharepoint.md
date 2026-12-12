@@ -45,7 +45,16 @@ person accepts. Built 24 Nov 2026 on `feat/sharepoint`.
   closing message with a reason. A retry does not copy a file twice (same path).
 - The folder's Graph ids stay on the project row, never in the run state, because the run state is
   masked and a drive id could look like an identity number.
-- Nothing writes to SharePoint. The scopes are read only.
+- Reading is read only. One write exists (13 Dec 2026): when `SHAREPOINT_WRITE_ENABLED=true`, a
+  proof a staff member uploads on a filing (Proof dialog, `POST /api/client/compliances/:id/proofs`)
+  is also saved to `<client folder>/Compliance proofs/<filing name>/` as that person
+  (`src/lib/sharepoint/proof-copy.ts`, `graphUploadFile`). A file of the same name is kept and the new
+  one is renamed. The item's ids and web URL go on the proof row, so the dialog shows "In SharePoint"
+  and the evidence crawl does not copy it back. The flag adds the delegated `Files.ReadWrite.All`
+  scope to connect, so add that permission to the Azure app registration first (with admin consent
+  where the tenant blocks user consent), then set the flag, then each person reconnects once. The
+  app upload never fails because of SharePoint; the toast says why a copy was not saved. Demo logins
+  never save to SharePoint.
 
 ## Testing
 

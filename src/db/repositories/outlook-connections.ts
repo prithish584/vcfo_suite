@@ -13,6 +13,7 @@ import {
   graphUpdateTeamsEvent,
   hasCalendarReadScope,
   hasFileScope,
+  hasFileWriteScope,
   hasMailReadScope,
   refreshAccessToken,
   type GraphFileAttachment,
@@ -192,6 +193,30 @@ export async function getGraphFileAccess(ctx: AuthContext): Promise<GraphFileAcc
     return { ok: true, access, msEmail };
   } catch (err) {
     console.error('[outlook] token for SharePoint failed', err instanceof Error ? err.message.slice(0, 200) : err);
+    return { ok: false, code: 'reconnect' };
+  }
+}
+
+/**
+ * A Graph token that may save files into SharePoint as the caller (Files.ReadWrite.All), for a
+ * filing proof copied into the client's folder. The same three answers as `getGraphFileAccess`:
+ * `reconnect` when the person connected before the write scope was asked for. Staff only; the token
+ * never leaves the server.
+ */
+export async function getGraphFileWriteAccess(ctx: AuthContext): Promise<GraphFileAccess> {
+  assertStaff(ctx);
+  const [row] = await db
+    .select({ scopes: outlookConnections.scopes })
+    .from(outlookConnections)
+    .where(eq(outlookConnections.userId, ctx.userId))
+    .limit(1);
+  if (!row) return { ok: false, code: 'not_connected' };
+  if (!hasFileWriteScope(row.scopes)) return { ok: false, code: 'reconnect' };
+  try {
+    const { access, msEmail } = await validAccessToken(ctx);
+    return { ok: true, access, msEmail };
+  } catch (err) {
+    console.error('[outlook] token for SharePoint writing failed', err instanceof Error ? err.message.slice(0, 200) : err);
     return { ok: false, code: 'reconnect' };
   }
 }
