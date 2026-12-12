@@ -12,6 +12,8 @@ import { systemAccessRoleKeys } from '@/db/repositories/access';
 import { accessLevelOf, can, effectiveAccess } from '@/lib/access/effective';
 import { keyForApiRequest } from '@/lib/access/paths';
 import { ACCESS_PATH_HEADER, ACCESS_METHOD_HEADER } from '@/lib/access/headers';
+import { VIEW_AS_COOKIE, mayViewAs } from '@/lib/access/view-as-cookie';
+import { verifyViewAs } from '@/lib/access/view-as';
 
 /**
  * Role guards for API routes and server actions.
@@ -79,6 +81,18 @@ export interface AuthContext {
    * does not cover. Check it with `can(ctx, key)` from src/lib/access/effective.ts.
    */
   access?: readonly string[];
+  /**
+   * Roles plus (owner Q4): the engagements (database ids) this manager or project lead is limited
+   * to, on top of their level's scope. Absent means no limit. The engagement scope (`scopeFor`,
+   * `assertEngagementAccess`) applies it, so every repository that reads through it does too.
+   */
+  clientScope?: readonly string[];
+  /**
+   * Roles plus (owner Q4): set while a firm admin views the app as this person. The context is the
+   * viewed person's (their scope and keys), `viewAs` names the admin who is looking. The guard
+   * refuses every write, and audit rows name the admin (src/db/repositories/audit-events.ts).
+   */
+  viewAs?: { userId: string; name: string; email: string; role: AppRole };
 }
 
 type Ok = { ok: true; ctx: AuthContext };
@@ -106,6 +120,7 @@ type PersonLookup = {
         status: string;
         isDemo: boolean | null;
         mustChangePassword: boolean | null;
+        accessClientIds?: string[] | null;
       }
     | undefined;
   sessionActive: boolean;
@@ -137,6 +152,7 @@ function lookupPerson(userId: string, sid: string | undefined, demo: boolean): P
         accessRoleId: profiles.accessRoleId,
         accessAdded: profiles.accessAdded,
         accessRemoved: profiles.accessRemoved,
+        accessClientIds: profiles.accessClientIds,
       })
       .from(profiles)
       .where(eq(profiles.id, userId))
@@ -179,6 +195,17 @@ async function requestAccessKey(): Promise<string | null> {
   }
 }
 
+/** The request's method as the proxy stamped it on an API call, upper case; null outside an API call. */
+async function requestMethod(): Promise<string | null> {
+  try {
+    const { headers } = await import('next/headers');
+    const h = await headers();
+    return h.get(ACCESS_METHOD_HEADER)?.toUpperCase() ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** The 403 for a module the person was not given (docs/specs/access-control/PLAN.md). */
 function noModuleAccess(key: string): Err {
   return { ok: false, status: 403, error: `no_access:${key}` };
@@ -195,7 +222,16 @@ export function clearGuardLookups(): void {
  * account), because the repositories were written for the five firm and client roles and some
  * treat an unknown role as firm-wide.
  */
-type ContextOptions = { allowDeveloper?: boolean; allowPartner?: boolean; allowPasswordChange?: boolean };
+type ContextOptions = {
+  allowDeveloper?: boolean;
+  allowPartner?: boolean;
+  allowPasswordChange?: boolean;
+  /** The signed-in admin's own context, never the person they view as (the view-as routes). */
+  real?: boolean;
+};
+
+/** The 403 for a write while an admin views the app as someone (roles plus). */
+export const VIEW_AS_READ_ONLY = 'view_as_read_only';
 
 /** The 403 every guard sends while the person must still change the password (audit I-058). */
 const PASSWORD_CHANGE_REFUSAL: Err = { ok: false, status: 403, error: PASSWORD_CHANGE_REQUIRED };
@@ -209,6 +245,12 @@ async function signedIn(opts: ContextOptions = {}): Promise<GuardResult> {
   const found = await currentContext(opts);
   if (!found) return NOT_AUTHENTICATED;
   if (found.mustChangePassword && !opts.allowPasswordChange) return PASSWORD_CHANGE_REFUSAL;
+  // View as (roles plus): read only. Any write method is refused before the route runs. A page
+  // render carries no method header and only reads; there are no server actions in this app.
+  if (found.ctx.viewAs) {
+    const method = await requestMethod();
+    if (method && method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') return { ok: false, status: 403, error: VIEW_AS_READ_ONLY };
+  }
   // The module gate: one check for every API route, from the catalog's path rules.
   const key = await requestAccessKey();
   if (key && !can(found.ctx, key)) return noModuleAccess(key);
@@ -269,6 +311,7 @@ async function currentContext(opts: ContextOptions = {}): Promise<{ ctx: AuthCon
     ...(row.isDemo ? { demo: true } : {}),
     ...((await showDemoRequested(row.role)) ? { showDemo: true } : {}),
     ...(access ? { access } : {}),
+    ...clientScopeOf(row),
   };
   // Never for a demo login (one shared password) or a Microsoft sign-in (H1: no password used).
   const mustChangePassword = effectiveMustChangePassword({
@@ -276,7 +319,50 @@ async function currentContext(opts: ContextOptions = {}): Promise<{ ctx: AuthCon
     isDemo: row.isDemo,
     authMethod: u.authMethod,
   });
+  if (!opts.real && isFirmWideAdmin(row.role)) {
+    const viewed = await viewAsContext(ctx, demo);
+    if (viewed) return { ctx: viewed, mustChangePassword };
+  }
   return { ctx, mustChangePassword };
+}
+
+/** The client limit of a manager or project lead, as a context field (roles plus). */
+function clientScopeOf(row: { role: string; accessClientIds?: string[] | null }): Pick<AuthContext, 'clientScope'> {
+  if (row.role !== 'manager' && row.role !== 'intern') return {};
+  return Array.isArray(row.accessClientIds) ? { clientScope: row.accessClientIds } : {};
+}
+
+/**
+ * View as (roles plus): when the signed-in firm admin holds a valid view-as cookie, the viewed
+ * person's context with `viewAs` naming the admin. Null when there is no cookie, it does not check
+ * out, or the viewed person is no longer an active person the admin may view.
+ */
+async function viewAsContext(real: AuthContext, demo: boolean): Promise<AuthContext | null> {
+  let raw: string | undefined;
+  try {
+    raw = (await cookies()).get(VIEW_AS_COOKIE)?.value;
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  const p = verifyViewAs(raw, { id: real.userId, role: real.role });
+  if (!p) return null;
+  const { row, access } = await lookupPerson(p.t, undefined, demo);
+  if (!row || row.status !== 'active' || row.role !== p.r || !mayViewAs(real.role, row.role)) return null;
+  if (Boolean(row.isDemo) !== demo) return null;
+  if (row.role === 'intern' && !row.internId?.trim()) return null;
+  return {
+    userId: row.id,
+    email: row.email,
+    name: row.name?.trim() || row.email.split('@')[0] || 'User',
+    role: row.role as AppRole,
+    internId: row.internId ?? undefined,
+    clientId: row.clientId ?? undefined,
+    ...(row.isDemo ? { demo: true } : {}),
+    ...(access ? { access } : {}),
+    ...clientScopeOf(row),
+    viewAs: { userId: real.userId, name: real.name, email: real.email, role: real.role },
+  };
 }
 
 /** The firm-wide admin switch for leftover demo records: the `vcfo_show_demo=1` cookie. */
@@ -315,6 +401,17 @@ export async function requireAdmin(): Promise<GuardResult> {
     return { ok: false, status: 403, error: 'Requires admin role' };
   }
   return { ok: true, ctx };
+}
+
+/**
+ * The view-as routes only (roles plus): the signed-in firm admin's own context, never the person
+ * they view as, so they can always see and stop a view.
+ */
+export async function requireRealAdmin(): Promise<GuardResult> {
+  const g = await signedIn({ real: true });
+  if (g.ok === false) return g;
+  if (!isFirmWideAdmin(g.ctx.role)) return { ok: false, status: 403, error: 'Requires admin role' };
+  return g;
 }
 
 /** Firm Admin, Super Admin, or Project Manager. */
