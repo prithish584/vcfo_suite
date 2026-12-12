@@ -33,6 +33,8 @@ const NOTIFICATION_KINDS = [
   'watch.update',
   /** An official source stopped working, for the reviewers (Watch). */
   'watch.alert',
+  /** A person's access change waits for the super admin, or was decided (roles plus). */
+  'access.change',
   'team.assigned',
   'team.removed',
   'email.sent',
