@@ -117,3 +117,44 @@ describe('access repository rules', () => {
     expect(inserts).toHaveLength(0);
   });
 });
+
+describe('owner powers (docs/specs/access-control/ONE-APP.md)', () => {
+  const adminRole = { ...leadRole, id: 'r-admin', name: 'Admin', systemKey: 'admin', createdAt: new Date() };
+
+  it('lets only the super admin change the Admin role', async () => {
+    results = [[adminRole]];
+    await expect(repo.updateAccessRole(ADMIN, 'r-admin', { keys: [] })).rejects.toMatchObject({ status: 403 });
+    expect(updates).toHaveLength(0);
+  });
+
+  it("lets only the super admin change another admin's boxes", async () => {
+    const otherAdmin = { ...leadRow, id: 'admin-2', role: 'admin' };
+    results = [[otherAdmin]];
+    await expect(repo.setPersonAccess(ADMIN, 'admin-2', { accessRoleId: 'r-admin' })).rejects.toMatchObject({ status: 403 });
+    expect(updates).toHaveLength(0);
+  });
+
+  it('refuses owner actions to a firm admin', async () => {
+    await expect(repo.listSuperAdmins(ADMIN)).rejects.toMatchObject({ status: 403 });
+    await expect(repo.promoteToSuperAdmin(ADMIN, 'admin-2')).rejects.toMatchObject({ status: 403 });
+    await expect(repo.stepDownFromSuperAdmin(ADMIN)).rejects.toMatchObject({ status: 403 });
+    expect(updates).toHaveLength(0);
+  });
+
+  it('promotes only an active firm admin', async () => {
+    results = [[{ id: 'lead-1', name: 'Lead', email: 'l@x', role: 'intern', status: 'active' }]];
+    await expect(repo.promoteToSuperAdmin(SUPER, 'lead-1')).rejects.toThrow('Only an active admin');
+    results = [[{ id: 'admin-2', name: 'Krish', email: 'k@x', role: 'admin', status: 'active' }]];
+    await expect(repo.promoteToSuperAdmin(SUPER, 'admin-2')).resolves.toMatchObject({ userId: 'admin-2', name: 'Krish' });
+    expect(updates[0]).toMatchObject({ role: 'super_admin' });
+  });
+
+  it('keeps at least one super admin', async () => {
+    results = [[{ n: 0 }]];
+    await expect(repo.stepDownFromSuperAdmin(SUPER)).rejects.toMatchObject({ status: 409 });
+    expect(updates).toHaveLength(0);
+    results = [[{ n: 1 }]];
+    await repo.stepDownFromSuperAdmin(SUPER);
+    expect(updates[0]).toMatchObject({ role: 'admin', accessRoleId: null });
+  });
+});

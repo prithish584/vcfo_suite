@@ -30,6 +30,7 @@ import { trendWithLive, useHomeTrends } from '@/hooks/use-home-trends';
 import { useStampHomeTiles } from '@/hooks/use-stamp-home-tiles';
 import { clientRowFacts } from '@/views/admin/clients/client-row';
 import { MyDayCard } from '@/views/my-day/MyDayCard';
+import { ServiceLinesCard } from '@/components/dash/ServiceLinesCard';
 
 type ManagerOption = { id: string; name: string; email: string };
 
@@ -218,6 +219,9 @@ export default function FirmDashboard() {
             </Button>
           </DashHero>
         ) : null}
+
+        {/* CEO request (Dec 2026): the firm's compliance work by service line, each opening its compliances. */}
+        <ServiceLinesCard role={user?.role} base="/app/admin" />
 
         <FirmProjectsPanel title="Clients" />
 

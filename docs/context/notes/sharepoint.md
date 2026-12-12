@@ -161,3 +161,17 @@ and no new env var.
   `skipped`). A row held because its step is finished says so; an admin or a manager gets Update anyway
   (`updateFinishedRow`), which sets `updateFinished` on the row's target, checks it again and writes
   an `ask.changeset.update_finished` audit line. The row is still saved only when accepted.
+
+## One person, filled once (Dec 2026)
+
+- A fill for one client made 11 directors from a KYC sheet of 4: "Mr. John" and "John Warden" were read as two
+  people, and "Mr" was filled as a first name. The person matching now lives in
+  `src/lib/ask/data-router/person-name.ts` and `personTargeter` (`plan.ts`).
+- Titles (Mr, Mrs, Ms, Dr, Shri, Smt …) are left out before names are compared or split.
+- Order of trust: PAN, DIN, passport, personal e-mail, mobile; then the same name in any order and case; then
+  "director 2"; then a likely name ("Mr. John", "J. Warden", "Warden John Michael") only when it fits one
+  person, with a line on the card saying who it was taken to be. A likely name that fits two people makes
+  no entry; the card asks. An entry whose PAN, DIN, passport, e-mail or mobile differs is never taken.
+- The fullest names in a run are placed first, so a short name joins a full one and never the other way.
+- A KYC sheet with First, Middle and Last Name columns and no Name column is read by code, row by row,
+  with the joined name as each row's person; a title row above the header and short rows are allowed.

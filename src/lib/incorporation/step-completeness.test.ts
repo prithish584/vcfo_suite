@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completenessLabel, stepCompleteness } from './step-completeness';
+import { completenessLabel, isRailRowTicked, stepCompleteness } from './step-completeness';
 
 /** The completeness marks read the step's own validator: a tick only when Submit would pass. */
 describe('stepCompleteness', () => {
@@ -16,5 +16,18 @@ describe('stepCompleteness', () => {
     expect(completenessLabel({ complete: true, missing: 0 })).toBe('All required answers filled');
     expect(stepCompleteness({ stepId: 'pre-2', state: {} })).toBeNull();
     expect(stepCompleteness({ stepId: 'no-such-step', state: {} })).toBeNull();
+  });
+});
+
+describe('isRailRowTicked', () => {
+  it('ticks a Done step and a step with every required answer saved', () => {
+    expect(isRailRowTicked({ gate: { kind: 'done' } })).toBe(true);
+    expect(isRailRowTicked({ gate: { kind: 'active' }, completeness: { complete: true } })).toBe(true);
+  });
+
+  it('does not tick an unfinished step or a step that is not needed', () => {
+    expect(isRailRowTicked({ gate: { kind: 'active' }, completeness: { complete: false } })).toBe(false);
+    expect(isRailRowTicked({ gate: { kind: 'active' } })).toBe(false);
+    expect(isRailRowTicked({ gate: { kind: 'locked', notApplicable: true }, completeness: { complete: true } })).toBe(false);
   });
 });
