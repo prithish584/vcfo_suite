@@ -23,7 +23,9 @@ import { initialsOf } from '@/components/ui/avatar-stack';
 import { BULK_BUTTON, type BulkAction } from '@/components/ui/bulk-bar';
 import { FilingsExportMenu } from '@/components/compliances/FilingsExportMenu';
 import type { ReportFormat } from '@/lib/compliance/filing-report/filing-report';
-import { downloadFilingsExport, toReportRows } from '@/views/compliances/filings-export';
+import { downloadFilingsExport, fetchFilingsExport, toReportRows, type ExportRequest } from '@/views/compliances/filings-export';
+import { FilingsDashboard } from '@/components/compliances/FilingsDashboard';
+import { PdfPreviewModal } from '@/components/compliances/PdfPreviewModal';
 import { toastUndo } from '@/components/ui/undo-toast';
 import { useQueryClient } from '@tanstack/react-query';
 import { OnTimeColumns } from '@/components/compliances/OnTimeColumns';
@@ -123,8 +125,11 @@ import {
 type RegisterColumnsMode = { company: boolean };
 const ONE_COMPANY: RegisterColumnsMode = { company: false };
 
-/** The three views of the list (C-05): grouped by filing (default), grouped by client, or the flat register. */
-type BoardTab = 'filing' | 'client' | 'all';
+/**
+ * The Dashboard (default, owner 12 Dec 2026: the screen the Filing Status Report PDF copies), then
+ * the three views of the list (C-05): grouped by filing, grouped by client, or the flat register.
+ */
+type BoardTab = 'dashboard' | 'filing' | 'client' | 'all';
 
 const TILE_LABEL: Record<Exclude<BoardTile, ''>, string> = {
   month: 'Due this month',
@@ -220,7 +225,7 @@ export function FilingsView({
   const periodParam = parseMonthParam(params.get('period'));
   const companyId = sole ? sole.id : normaliseCompanyParam(params.get('company'), engagements);
   const tabParam = params.get('tab');
-  const tab: BoardTab = tabParam === 'client' || tabParam === 'all' ? tabParam : 'filing';
+  const tab: BoardTab = tabParam === 'filing' || tabParam === 'client' || tabParam === 'all' ? tabParam : 'dashboard';
   const tileParam = params.get('kpi');
   const tile: BoardTile = isBoardTile(tileParam) ? tileParam : '';
   const regulator = parseRegulator(params.get('area'));
@@ -368,6 +373,9 @@ export function FilingsView({
   const periodShort = tile ? TILE_LABEL[tile] : periodMeta;
   const calendarQuery = picked && !sole ? `?company=${picked.id}` : '';
   const exportRows = useMatrix ? matrixRows : shownRows;
+  // The Dashboard counts the company's statutory filings for the whole FY; done tasks are not filings.
+  const dashRows = useMemo(() => companyRows.filter((row) => !taskIdOfRow(row)), [companyRows]);
+  const dashReportRows = useMemo(() => toReportRows(dashRows, now, details), [dashRows, now, details]);
 
   const counts = useMemo(() => {
     const c = emptyCounts();
@@ -512,10 +520,18 @@ export function FilingsView({
       lead ? `Lead: ${people.get(lead) ?? lead}` : '',
       q ? `Search: ${query.trim()}` : '',
     ].filter(Boolean);
+  // The PDF report opens in a preview first; Download PDF there saves it (owner, 12 Dec 2026).
+  const [preview, setPreview] = useState<{ request: ExportRequest; chips: string[] } | null>(null);
   /** The Export menu: the Excel or PDF report, or the raw CSV, of the rows given. */
-  const runExport = (format: ReportFormat, rows: FilingRow[], fileKey: string) => {
+  const runExport = (format: ReportFormat, rows: FilingRow[], fileKey: string, filters: string[] = activeFilters()) => {
+    const request: ExportRequest = { format, rows: toReportRows(rows, now, details), fileKey, filters, fyLabel };
+    if (format === 'pdf') {
+      const clients = new Set(rows.map((r) => r.companyName));
+      setPreview({ request, chips: [clients.size === 1 ? [...clients][0]! : `${clients.size} clients`, fyLabel, `${rows.length} ${rows.length === 1 ? 'filing' : 'filings'}`] });
+      return;
+    }
     setExporting(true);
-    downloadFilingsExport({ format, rows: toReportRows(rows, now, details), fileKey, filters: activeFilters(), fyLabel })
+    downloadFilingsExport(request)
       .then(() => toastSuccess(`Export ready · ${rows.length} ${rows.length === 1 ? 'filing' : 'filings'}`))
       .catch((e: unknown) => toastError('Could not export', errorMessage(e)))
       .finally(() => setExporting(false));
@@ -555,8 +571,10 @@ export function FilingsView({
         <Button
           size="icon"
           variant="outline"
-          disabled={!!tile}
-          onClick={() => (prevAnchor ? step(prevAnchor) : setParams({ fy: String(fyStartYear - 1), period: null }))}
+          disabled={!!tile && tab !== 'dashboard'}
+          onClick={() =>
+            tab === 'dashboard' ? setParams({ fy: String(fyStartYear - 1), period: null }) : prevAnchor ? step(prevAnchor) : setParams({ fy: String(fyStartYear - 1), period: null })
+          }
           aria-label="Previous period"
         >
           <ChevronLeft aria-hidden />
@@ -564,13 +582,20 @@ export function FilingsView({
         <Button
           size="icon"
           variant="outline"
-          disabled={!!tile || (!nextAnchor && fyStartYear >= currentFy.startYear + 2)}
-          onClick={() => (nextAnchor ? step(nextAnchor) : setParams({ fy: String(fyStartYear + 1), period: null }))}
+          disabled={tab === 'dashboard' ? fyStartYear >= currentFy.startYear + 2 : !!tile || (!nextAnchor && fyStartYear >= currentFy.startYear + 2)}
+          onClick={() =>
+            tab === 'dashboard'
+              ? setParams({ fy: String(fyStartYear + 1), period: null })
+              : nextAnchor
+                ? step(nextAnchor)
+                : setParams({ fy: String(fyStartYear + 1), period: null })
+          }
           aria-label="Next period"
         >
           <ChevronRight aria-hidden />
         </Button>
       </span>
+      {tab === 'dashboard' ? null : (
       <SpectrumTabs
         label="Filing period"
         items={[
@@ -581,11 +606,22 @@ export function FilingsView({
         value={period}
         onChange={(next) => pickPeriod(next as BoardPeriod)}
       />
+      )}
+      {tab === 'dashboard' ? (
+        <span className="px-1 text-[14px] font-semibold tabular-nums text-ink">{fyLabel}</span>
+      ) : (
       <Button variant="outline" disabled={period === 'annual'} onClick={() => pickPeriod('annual')}>
         Full year
       </Button>
-      <FilingsExportMenu onPick={(format) => runExport(format, exportRows, String(tile || (period === 'annual' ? fyStartYear : win.keys.join('_'))))}>
-        <Button variant="outline" disabled={exportRows.length === 0 || exporting}>
+      )}
+      <FilingsExportMenu
+        onPick={(format) =>
+          tab === 'dashboard'
+            ? runExport(format, dashRows, String(fyStartYear), [picked ? `Client: ${picked.companyName}` : ''].filter(Boolean))
+            : runExport(format, exportRows, String(tile || (period === 'annual' ? fyStartYear : win.keys.join('_'))))
+        }
+      >
+        <Button variant="outline" disabled={(tab === 'dashboard' ? dashRows.length : exportRows.length) === 0 || exporting}>
           <Download aria-hidden />
           Export
           <ChevronDown aria-hidden />
@@ -921,16 +957,21 @@ export function FilingsView({
             label="Filings view"
             className="border-b-0"
             items={[
+              { key: 'dashboard', label: 'Dashboard' },
               { key: 'filing', label: 'By filing', count: query_.isPending ? undefined : groupCount(byFiling) },
               { key: 'client', label: 'By client', count: query_.isPending ? undefined : groupCount(byClient) },
               { key: 'all', label: 'All filings', count: query_.isPending ? undefined : exportRows.length },
             ]}
             value={tab}
-            onChange={(next) => setParams({ tab: next === 'filing' ? null : next })}
+            onChange={(next) => setParams({ tab: next === 'dashboard' ? null : next })}
           />
           <div className="mb-1.5 ml-auto">{controls}</div>
         </div>
 
+        {tab === 'dashboard' ? (
+          <FilingsDashboard rows={dashReportRows} fyLabel={fyLabel} today={todayIST(now)} loading={query_.isPending} />
+        ) : (
+        <>
         <FilterStrip items={strip} value={tile} onChange={(k) => setParams({ kpi: k || null })} />
 
         {pickedPreIncorporation ? (
@@ -1044,7 +1085,16 @@ export function FilingsView({
             </DashSection>
           </div>
         </div>
+        </>
+        )}
       </div>
+      <PdfPreviewModal
+        open={preview !== null}
+        onOpenChange={(open) => (!open ? setPreview(null) : undefined)}
+        title="Filing Status Report"
+        chips={preview?.chips}
+        load={() => fetchFilingsExport(preview!.request)}
+      />
       <Modal
         open={fileAsk !== null}
         onOpenChange={(open) => (!open ? setFileAsk(null) : undefined)}

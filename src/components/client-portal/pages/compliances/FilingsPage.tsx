@@ -17,13 +17,14 @@
  * counts, "Filings by month" and "Progress by area" (a "Tasks" bar) follow the switch. An area
  * pick hides the tasks, which have no regulator; Export stays the statutory register.
  */
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { CalendarDays, ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { FilingsExportMenu } from '@/components/compliances/FilingsExportMenu';
+import { PdfPreviewModal, type PreviewFile } from '@/components/compliances/PdfPreviewModal';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { Term } from '@/components/ui/term';
 import { SkeletonRows } from '@/components/ui/empty-state';
@@ -133,6 +134,8 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
   const eng = useEngagementParam();
   const { today, openProof, openDrill } = useComp();
   const download = useDownload();
+  // The PDF report opens in a preview first; Download PDF there saves it (owner, 12 Dec 2026).
+  const [previewing, setPreviewing] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   usePageTips(root);
   const { fy, area, status, end, months, fullYear, cat, set } = st;
@@ -329,6 +332,10 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
         </select>
         <FilingsExportMenu
           onPick={(format) => {
+            if (format === 'pdf') {
+              setPreviewing(true);
+              return;
+            }
             download(`${exportHref}&format=${format}`);
             toast(`Download started · ${fyLabelOf(fy)} filings (${format === 'xlsx' ? 'Excel' : format === 'pdf' ? 'PDF' : 'CSV'})`);
           }}
@@ -404,8 +411,23 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
         </section>
       </Island>
       {detail ? <SidePanel f={detail} onClose={() => set({ filing: null })} /> : null}
+      <PdfPreviewModal
+        open={previewing}
+        onOpenChange={setPreviewing}
+        title="Filing Status Report"
+        chips={[fyLabelOf(fy)]}
+        load={() => fetchPdf(`${exportHref}&format=pdf`, `filings-${fy}.pdf`)}
+      />
     </div>
   );
+}
+
+/** The portal's PDF report for the preview, named as the route names it. */
+async function fetchPdf(href: string, fallback: string): Promise<PreviewFile> {
+  const res = await fetch(href);
+  if (!res.ok) throw new Error('The PDF could not be made');
+  const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1];
+  return { blob: await res.blob(), fileName: name ?? fallback };
 }
 
 /**
