@@ -115,3 +115,16 @@ The Home page is one board of cards (`src/lib/home/widgets.ts`, `src/views/home/
 - The old Homes stay and are the default. A "Try the new Home" button turns the board on in this
   browser, and "Back to the old Home" turns it off (`HomeSwitch`). `?home=board` sets it from a
   link. Day one is unchanged.
+
+## P6: the client portal on the same cards
+
+Clients get one access role, the Client role (`src/lib/access/client-portal.ts`).
+
+- It is a system row in `access_roles` with `system_key` = `client`, so no table changes.
+- Its boxes are the client Home cards (`portal.<card>`). Firm settings › Roles › "Client role" ticks
+  them. The client Home draws a card only when its box is ticked.
+- Day one: there is no row, and no row means every card is on. While the role loads, or if the read
+  fails, every card is on.
+- The role only hides cards. It does not change what data a client can read; the client data rules
+  stay as they are.
+- The Client role is never listed, edited or given as a staff role.
