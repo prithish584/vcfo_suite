@@ -90,3 +90,39 @@ the lowest level for each action, its pages and its API paths.
 
 Migration `0085_access_control`: table `access_roles`, and on `profiles` the columns
 `access_role_id`, `access_added` and `access_removed`. Additive only.
+
+## Roles plus (owner Q4 and Q7)
+
+- **Client limit.** A manager or project lead can be limited to chosen clients (People > Access >
+  Clients). Stored in `profiles.access_client_ids` (null means no limit). It sits on
+  `ctx.clientScope` and is ANDed into the engagement scope (`scopeFor`, `assertEngagementAccess`),
+  the vault list, the delivery log and Ask VCFO's firm-wide reads. The admin level is whole firm
+  and cannot be limited.
+- **Copy from.** The Access dialog copies another person's boxes and client limit in one step. A
+  system role maps to the target level's system role.
+- **Approval.** A firm admin's change to a person waits in `access_change_requests` until the super
+  admin approves it (Firm settings > Roles, "Waiting for approval"). The super admin gets a bell
+  item (`access.change`); the asker hears back. A newer request replaces an older waiting one.
+  Nobody decides their own request. The super admin's own changes apply at once. Role edits
+  (Access and roles) still apply at once.
+- **View as.** A firm admin can view the app as a manager or project lead, and the super admin also
+  as an admin (People row menu > View as). A signed, httpOnly cookie (30 minutes) names the person;
+  the guard checks the signature and builds that person's context. Only GET, HEAD and OPTIONS run
+  (`view_as_read_only` otherwise). A banner shows "Viewing as ... · read only" with Stop. Start and
+  stop are audited, and any audit row written while viewing names the admin as the actor.
+- **Manager as lead.** The lead picker lists managers (all for firm admins, only themselves for a
+  manager). A manager picked as lead gets a lead key (`intern_id`) on first use. The engagement
+  scope and `assertEngagementAccess` count a client a manager leads; the lead-only step submit and
+  client-fill request accept them as lead on that client.
+
+```
+  People > row menu               People > Access
+  Access  ...  View as            Copy from [person v] [Copy]
+                                  [Modules | Clients]  All clients / Chosen clients
+                                  [Send for approval]     (Save for the super admin)
+  Firm settings > Roles
+  Waiting for approval: Person  Change  Asked by  [Approve] [x]
+```
+
+Migration `0086_roles_plus`: table `access_change_requests`, column `profiles.access_client_ids`.
+Additive only.

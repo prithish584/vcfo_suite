@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PgDialect } from 'drizzle-orm/pg-core';
-import { sql, type SQL } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
 
 import type { AuthContext } from '@/auth/guards';
 
@@ -45,9 +45,9 @@ vi.mock('@/db/client', () => ({
   },
 }));
 
-const managerOwnsEngagement = vi.fn();
-vi.mock('@/db/repositories/engagements', () => ({
-  managerOwnsEngagement: (...a: unknown[]) => managerOwnsEngagement(...a),
+const listManagerMemberEngagementIds = vi.fn(async () => [] as string[]);
+vi.mock('@/db/repositories/engagement-managers-membership', () => ({
+  listManagerMemberEngagementIds: (...a: unknown[]) => listManagerMemberEngagementIds(...(a as [])),
 }));
 
 const listLeadMemberEngagementIds = vi.fn();
@@ -93,7 +93,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   calls.length = 0;
   results = [];
-  managerOwnsEngagement.mockReturnValue(sql`manager_owns`);
+  listManagerMemberEngagementIds.mockResolvedValue([]);
   listLeadMemberEngagementIds.mockResolvedValue([]);
 });
 
@@ -112,10 +112,12 @@ describe('listDeliveriesByEngagement', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('manager scope is built from managerOwnsEngagement(self)', async () => {
+  it('manager scope is the shared engagement scope (owned by self)', async () => {
     results = [[{ id: OWN }], [deliveryRow()]];
     const out = await listDeliveriesByEngagement(ctx('manager'), OWN);
-    expect(managerOwnsEngagement).toHaveBeenCalledWith('user-manager');
+    const scope = dialect.sqlToQuery(calls[0]!.where!);
+    expect(scope.sql).toContain('"engagements"."manager_id" =');
+    expect(scope.params).toContain('user-manager');
     expect(out).toHaveLength(1);
     expect(deliveryQueryEngagement()).toBe(OWN);
   });
@@ -125,6 +127,14 @@ describe('listDeliveriesByEngagement', () => {
     const out = await listDeliveriesByEngagement(ctx('manager'), OTHER);
     expect(out).toEqual([]);
     expect(calls).toHaveLength(1); // only the scope lookup
+  });
+
+  it('a client limit (roles plus) is part of the scope', async () => {
+    results = [[{ id: OWN }], [deliveryRow()]];
+    await listDeliveriesByEngagement(ctx('manager', { clientScope: [OWN] }), OWN);
+    const scope = dialect.sqlToQuery(calls[0]!.where!);
+    expect(scope.sql).toContain('"engagements"."id" in');
+    expect(scope.params).toContain(OWN);
   });
 
   it('intern without an internId gets nothing', async () => {

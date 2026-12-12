@@ -134,14 +134,23 @@ describe('listDocuments (vault list, no engagement id)', () => {
     const q = rendered(calls[0]);
     expect(q.sql).toContain('"engagements"."deleted_at" is null');
     expect(q.sql).toContain('"engagements"."manager_id" =');
-    expect(q.params).toEqual(['user-manager']);
+    // The shared engagement scope: manager_id = self, or the legacy admin_id = self.
+    expect(q.params).toEqual(['user-manager', 'user-manager']);
   });
 
   it('manager co-manager membership widens scope to exactly those ids', async () => {
     listManagerMemberEngagementIds.mockResolvedValue([OWN]);
     await repo.listDocuments(ctx('manager'));
     const q = rendered(calls[0]);
-    expect(q.params).toEqual(['user-manager', OWN]);
+    expect(q.params).toEqual(['user-manager', 'user-manager', OWN]);
+    expect(q.params).not.toContain(OTHER);
+  });
+
+  it('a client limit (roles plus) narrows the vault list to the chosen clients', async () => {
+    await repo.listDocuments({ ...ctx('manager'), clientScope: [OWN] });
+    const q = rendered(calls[0]);
+    expect(q.sql).toContain('"engagements"."id" in');
+    expect(q.params).toContain(OWN);
     expect(q.params).not.toContain(OTHER);
   });
 

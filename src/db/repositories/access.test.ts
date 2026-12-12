@@ -42,7 +42,10 @@ vi.mock('@/db/client', () => ({
     delete: () => ({ where: () => { deletes.push(true); return Promise.resolve(); } }),
   },
 }));
-vi.mock('@/db/repositories/audit-events', () => ({ recordAuditEvent: vi.fn() }));
+const recordAuditEvent = vi.fn();
+vi.mock('@/db/repositories/audit-events', () => ({ recordAuditEvent: (...a: unknown[]) => recordAuditEvent(...a) }));
+const createNotificationsForUsers = vi.fn(async () => []);
+vi.mock('@/db/repositories/notifications', () => ({ createNotificationsForUsers: (...a: unknown[]) => createNotificationsForUsers(...(a as [])) }));
 
 const repo = await import('./access');
 
@@ -57,6 +60,8 @@ beforeEach(() => {
   updates.length = 0;
   inserts.length = 0;
   deletes.length = 0;
+  recordAuditEvent.mockReset();
+  createNotificationsForUsers.mockClear();
 });
 
 describe('access repository rules', () => {
@@ -82,8 +87,8 @@ describe('access repository rules', () => {
   });
 
   it('stops an admin from giving a box they do not hold', async () => {
-    // loadPerson, then getPersonAccess (loadPerson, system rows, role), then roleFor (system rows, role).
-    results = [[leadRow], [leadRow], SYSTEM_ROWS, [leadRole], SYSTEM_ROWS, [leadRole]];
+    // loadPerson, then the wanted role (system rows, role), then the current role (system rows, role).
+    results = [[leadRow], SYSTEM_ROWS, [leadRole], SYSTEM_ROWS, [leadRole]];
     await expect(repo.setPersonAccess(ADMIN, 'lead-1', { accessRoleId: 'r-lead', keys: ['mis.view', 'receivables.view'] })).rejects.toMatchObject({
       status: 403,
     });
@@ -91,7 +96,7 @@ describe('access repository rules', () => {
   });
 
   it('lets the super admin give any box and stores only the difference', async () => {
-    results = [[leadRow], [leadRow], SYSTEM_ROWS, [leadRole], SYSTEM_ROWS, [leadRole], [leadRow], SYSTEM_ROWS, [leadRole]];
+    results = [[leadRow], SYSTEM_ROWS, [leadRole], SYSTEM_ROWS, [leadRole], [leadRow], SYSTEM_ROWS, [leadRole], []];
     await repo.setPersonAccess(SUPER, 'lead-1', { accessRoleId: 'r-lead', keys: ['mis.view', 'receivables.view'] });
     expect(updates[0]).toMatchObject({ accessRoleId: null, accessAdded: ['receivables.view'], accessRemoved: [] });
   });
@@ -115,5 +120,112 @@ describe('access repository rules', () => {
     results = [[]];
     await expect(repo.createAccessRole(ADMIN, { name: 'MIS viewer', keys: ['receivables.view'] })).rejects.toMatchObject({ status: 403 });
     expect(inserts).toHaveLength(0);
+  });
+});
+
+/* ---------------- Roles plus (owner Q4) ---------------- */
+
+const ENG_A = '0b8d1c3e-0000-4000-8000-00000000000a';
+const ENG_B = '0b8d1c3e-0000-4000-8000-00000000000b';
+const adminRow = { ...leadRow, id: 'adm-2', role: 'admin' };
+const adminRole = { ...leadRole, id: 'r-admin', name: 'Admin', systemKey: 'admin' };
+const mgrRow = { ...leadRow, id: 'mgr-1', role: 'manager' };
+const mgrRole = { ...leadRole, id: 'r-mgr', name: 'Manager', systemKey: 'manager', keys: [] as string[] };
+const payload = { accessRoleId: 'r-lead', roleName: 'Project lead', keys: ['mis.view'], clientIds: [ENG_A], gained: [], lost: [], clientsBefore: null };
+const pendingReq = { id: 'req-1', targetUserId: 'lead-1', requestedBy: 'admin-1', kind: 'set', cloneFrom: null, payload, status: 'pending', note: null, createdAt: new Date(), decidedAt: null };
+
+describe('approval step for access changes', () => {
+  it("holds a firm admin's change for the super admin and tells them in the bell", async () => {
+    results = [[leadRow], SYSTEM_ROWS, [leadRole], SYSTEM_ROWS, [leadRole], [{ id: ENG_A }], [{ id: 'super-1' }], [leadRow], SYSTEM_ROWS, [leadRole], [pendingReq], []];
+    const out = await repo.setPersonAccess(ADMIN, 'lead-1', { accessRoleId: 'r-lead', keys: ['mis.view'], clientIds: [ENG_A, ENG_B] });
+    // No profile write: only the older waiting request is marked replaced.
+    expect(updates).toEqual([expect.objectContaining({ status: 'replaced' })]);
+    expect(inserts[0]).toMatchObject({ targetUserId: 'lead-1', requestedBy: 'admin-1', payload: { clientIds: [ENG_A] } });
+    expect(createNotificationsForUsers).toHaveBeenCalledWith([expect.objectContaining({ userId: 'super-1', kind: 'access.change' })]);
+    expect(recordAuditEvent).toHaveBeenCalledWith(ADMIN, expect.objectContaining({ action: 'access.person.request' }));
+    expect(out.pending?.id).toBe('req-1');
+  });
+
+  it('lets only the super admin decide, never on their own request, and only once', async () => {
+    await expect(repo.decideAccessChange(ADMIN, 'req-1', 'approve')).rejects.toMatchObject({ status: 403 });
+    results = [[{ ...pendingReq, requestedBy: 'super-1' }]];
+    await expect(repo.decideAccessChange(SUPER, 'req-1', 'approve')).rejects.toMatchObject({ status: 403 });
+    results = [[{ ...pendingReq, status: 'approved' }]];
+    await expect(repo.decideAccessChange(SUPER, 'req-1', 'approve')).rejects.toMatchObject({ status: 409 });
+    expect(updates).toHaveLength(0);
+  });
+
+  it('applies the change as asked when the super admin approves', async () => {
+    results = [[pendingReq], [leadRow], SYSTEM_ROWS, [leadRole], SYSTEM_ROWS, [leadRole], [{ id: ENG_A }], [pendingReq], []];
+    await repo.decideAccessChange(SUPER, 'req-1', 'approve');
+    expect(updates[0]).toMatchObject({ accessRoleId: null, accessClientIds: [ENG_A] });
+    expect(updates[1]).toMatchObject({ status: 'approved', decidedBy: 'super-1' });
+    expect(createNotificationsForUsers).toHaveBeenCalledWith([expect.objectContaining({ userId: 'admin-1', title: 'Access change approved' })]);
+  });
+
+  it('changes nothing on a reject', async () => {
+    results = [[pendingReq], [pendingReq], []];
+    await repo.decideAccessChange(SUPER, 'req-1', 'reject', 'Not now');
+    expect(updates).toEqual([expect.objectContaining({ status: 'rejected', note: 'Not now' })]);
+  });
+});
+
+describe('client limit', () => {
+  it('refuses a limit for a whole-firm person', async () => {
+    results = [[adminRow], SYSTEM_ROWS, [adminRole], SYSTEM_ROWS, [adminRole]];
+    await expect(repo.setPersonAccess(SUPER, 'adm-2', { accessRoleId: 'r-admin', clientIds: [ENG_A] })).rejects.toThrow('whole-firm');
+    expect(updates).toHaveLength(0);
+  });
+
+  it('keeps only live clients and clears with null', async () => {
+    results = [[leadRow], SYSTEM_ROWS, [leadRole], SYSTEM_ROWS, [leadRole], [{ id: ENG_B }], [leadRow], SYSTEM_ROWS, [leadRole], []];
+    await repo.setPersonAccess(SUPER, 'lead-1', { accessRoleId: 'r-lead', clientIds: [ENG_A, ENG_B, ENG_B] });
+    expect(updates[0]).toMatchObject({ accessClientIds: [ENG_B] });
+    updates.length = 0;
+    results = [[{ ...leadRow, clientIds: [ENG_B] }], SYSTEM_ROWS, [leadRole], SYSTEM_ROWS, [leadRole], [leadRow], SYSTEM_ROWS, [leadRole], []];
+    await repo.setPersonAccess(SUPER, 'lead-1', { accessRoleId: 'r-lead', clientIds: null });
+    expect(updates[0]).toMatchObject({ accessClientIds: null });
+  });
+});
+
+describe('clone a person', () => {
+  it("copies boxes across levels onto the target level's system role", async () => {
+    results = [
+      [{ ...leadRow, clientIds: [ENG_A] }], SYSTEM_ROWS, [leadRole], [], // the source
+      [mgrRow], [{ systemKey: 'intern' }], SYSTEM_ROWS, [mgrRole], // the target and its system role
+      [mgrRow], SYSTEM_ROWS, [mgrRole], SYSTEM_ROWS, [mgrRole], [{ id: ENG_A }], // the plan
+      [mgrRow], SYSTEM_ROWS, [mgrRole], [], // the answer
+    ];
+    await repo.clonePersonAccess(SUPER, 'mgr-1', 'lead-1');
+    expect(updates[0]).toMatchObject({ accessRoleId: null, accessAdded: ['mis.view'], accessClientIds: [ENG_A] });
+    expect(recordAuditEvent).toHaveBeenCalledWith(SUPER, expect.objectContaining({ metadata: expect.objectContaining({ clonedFrom: 'lead-1' }) }));
+  });
+
+  it('refuses copying a person onto themselves', async () => {
+    await expect(repo.clonePersonAccess(SUPER, 'lead-1', 'lead-1')).rejects.toThrow('another person');
+  });
+});
+
+describe('view as', () => {
+  it('lets a firm admin view a lead, audited', async () => {
+    results = [[{ ...leadRow, status: 'active' }]];
+    await expect(repo.startViewAs(ADMIN, 'lead-1')).resolves.toMatchObject({ userId: 'lead-1', role: 'intern' });
+    expect(recordAuditEvent).toHaveBeenCalledWith(ADMIN, expect.objectContaining({ action: 'access.view_as.start' }));
+  });
+
+  it('refuses another admin, the super admin, oneself, a second view and anyone below admin', async () => {
+    results = [[{ ...adminRow, status: 'active' }]];
+    await expect(repo.startViewAs(ADMIN, 'adm-2')).rejects.toMatchObject({ status: 403 });
+    results = [[{ ...leadRow, id: 'super-1', role: 'super_admin', status: 'active' }]];
+    await expect(repo.startViewAs(ADMIN, 'super-1')).rejects.toMatchObject({ status: 403 });
+    await expect(repo.startViewAs(ADMIN, ADMIN.userId)).rejects.toThrow('someone else');
+    await expect(repo.startViewAs({ ...ADMIN, viewAs: { userId: 'x', name: 'X', email: 'x', role: 'admin' } }, 'lead-1')).rejects.toMatchObject({ status: 409 });
+    await expect(repo.startViewAs({ ...ADMIN, role: 'manager' }, 'lead-1')).rejects.toMatchObject({ status: 403 });
+    expect(recordAuditEvent).not.toHaveBeenCalled();
+  });
+
+  it('refuses a disabled person', async () => {
+    results = [[{ ...leadRow, status: 'disabled' }]];
+    await expect(repo.startViewAs(SUPER, 'lead-1')).rejects.toMatchObject({ status: 404 });
   });
 });
