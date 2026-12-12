@@ -260,6 +260,11 @@ interface MenuRow {
   icon: NavIcon;
   iconTone?: string;
   module?: string;
+  /**
+   * Set on the Compliances row: it shows as the service-lines group (one entry per line), rooted
+   * at the same workspace address as the person's Compliance calendar.
+   */
+  serviceLines?: true;
 }
 
 const STAFF_MENU: Array<MenuRow | NavSectionBreak> = [
@@ -271,6 +276,8 @@ const STAFF_MENU: Array<MenuRow | NavSectionBreak> = [
   { to: '/app/onboarding', label: 'Onboarding', icon: FolderInput, iconTone: TONE.work },
   { to: '/app/approvals', label: 'Approvals', icon: ClipboardCheck, iconTone: TONE.queue },
   { to: '/app/people', label: 'People', icon: Users, iconTone: TONE.people },
+  // CEO request (Dec 2026, PR #147): Compliances opens the firm's service lines.
+  { to: '/app/compliances/calendar', label: 'Compliances', icon: CalendarCheck, iconTone: TONE.calendar, serviceLines: true },
   { to: '/app/compliances/calendar', label: 'Compliance calendar', icon: CalendarCheck, iconTone: TONE.calendar },
   { to: '/app/registrations', label: 'Registrations', icon: BadgeCheck, iconTone: TONE.work },
   { to: '/app/labour-registers', label: 'Labour registers', icon: ScrollText, iconTone: TONE.work },
@@ -315,6 +322,11 @@ export function staffMenuFor(role: Role): NavEntry[] {
     }
     const to = role === 'super_admin' && row.to === '/app/firm-settings' ? OWNER_FIRM_SETTINGS : shortAppPathTarget(row.to, role);
     if (!to) continue;
+    if (row.serviceLines) {
+      const root = to.replace(/\/compliances\/calendar$/, '');
+      out.push(compliancesGroup(root, serviceLineLeaves(root)));
+      continue;
+    }
     const item: NavItem = { to, label: row.label, icon: row.icon, iconTone: row.iconTone };
     if (row.module) item.module = row.module;
     out.push(item);

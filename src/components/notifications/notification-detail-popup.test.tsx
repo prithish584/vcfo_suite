@@ -45,6 +45,12 @@ function mount(theme?: 'light' | 'dark') {
   );
 }
 
+/*
+ * Each test opens a row with its own id. The pop-up queue lives in the module, so the whole file
+ * shares it, and a parked card shifts that queue a moment later when the front row still has its
+ * id. With one id for every test, a slow run let the first test's late shift empty the next
+ * test's queue and close its card before the checks.
+ */
 beforeEach(() => {
   markNotificationRead.mockClear();
   role = 'manager';
@@ -76,7 +82,7 @@ describe('notification detail pop-up', () => {
   it('shows a sent email’s recipients, subject and status', async () => {
     mount();
     await act(async () => {
-      requestNotificationPopup(row({ kind: 'email.skipped', title: 'Your name is approved', body: 'Not sent to a@x.in — email is off.', recipients: ['a@x.in', 'b@x.in'] }));
+      requestNotificationPopup(row({ id: '22222222-2222-4222-8222-222222222222', kind: 'email.skipped', title: 'Your name is approved', body: 'Not sent to a@x.in — email is off.', recipients: ['a@x.in', 'b@x.in'] }));
     });
     const to = await screen.findByText('a@x.in, b@x.in');
     const list = to.closest('[data-notification-detail]') as HTMLElement;
@@ -89,7 +95,7 @@ describe('notification detail pop-up', () => {
     role = 'client';
     const { baseElement } = mount('dark');
     await act(async () => {
-      requestNotificationPopup(row({ kind: 'compliance.task' as AppNotification['kind'], itemId: 't-1', href: '/api/files/abc', detail: undefined }));
+      requestNotificationPopup(row({ id: '33333333-3333-4333-8333-333333333333', kind: 'compliance.task' as AppNotification['kind'], itemId: 't-1', href: '/api/files/abc', detail: undefined }));
     });
     const download = await screen.findByRole('link', { name: 'Download' });
     expect(download).toHaveAttribute('href', '/api/files/abc');
