@@ -13,6 +13,8 @@ import { savedReportsSend } from '@/jobs/saved-reports-send';
 import { weeklyDigest } from '@/jobs/weekly-digest';
 import { kpiSnapshots } from '@/jobs/kpi-snapshots';
 import { staffAlerts } from '@/jobs/staff-alerts';
+import { approvalReminders } from '@/jobs/approval-reminders';
+import { staffLeaveNotice } from '@/jobs/staff-leave-notice';
 import { dailyDigest } from '@/jobs/daily-digest';
 import { serviceChecks } from '@/jobs/service-checks';
 import { complianceTaskReminders } from '@/jobs/compliance-task-reminders';
@@ -63,6 +65,8 @@ export function registeredJobs(): JobFunction[] {
     weeklyDigest,
     kpiSnapshots,
     staffAlerts,
+    approvalReminders,
+    staffLeaveNotice,
     dailyDigest,
     serviceChecks,
     devCleanup,

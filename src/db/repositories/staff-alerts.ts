@@ -3,6 +3,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { engagements, notificationPrefs, profiles } from '@/db/schema';
 import { listManagerIdsForEngagement } from '@/db/repositories/engagement-managers-membership';
+import { systemDelegatesFor } from '@/db/repositories/staff-leave';
 import type { WhatsAppGatePrefs } from '@/lib/notify/prefs-gate';
 import { staffAlertOn, type StaffAlertKey } from '@/lib/notify/staff-alerts';
 
@@ -11,8 +12,9 @@ import { staffAlertOn, type StaffAlertKey } from '@/lib/notify/staff-alerts';
  * request was queued by a write that had already passed its own scope check).
  *
  *   approval   — the managers of that one engagement (manager_id, or admin_id on a legacy
- *                row with no manager, plus co-managers in engagement_managers), active,
- *                role manager, with "Approvals waiting" on.
+ *                row with no manager, plus co-managers in engagement_managers) and the
+ *                delegate of any of them on leave (Q6), active, role manager, with
+ *                "Approvals waiting" on.
  *   escalation — the assignee when the escalation names one, else every admin and super
  *                admin; active, with "Escalations" on.
  * Each recipient comes with their quiet hours so the job can wait them out. Removed people
@@ -107,7 +109,12 @@ export async function systemApprovalAlertRecipients(
   const members = await listManagerIdsForEngagement(engagementDbId);
   const owner = eng.managerId ?? eng.adminId ?? null;
   const ids = [...(owner ? [owner] : []), ...members];
-  return { companyName: eng.companyName, recipients: await recipientsByIds(ids, ['manager'], 'approvalsWaiting') };
+  // Delegate on leave (Q6): a manager's delegate gets the alert too.
+  const delegates = await systemDelegatesFor(ids);
+  return {
+    companyName: eng.companyName,
+    recipients: await recipientsByIds([...ids, ...delegates.values()], ['manager'], 'approvalsWaiting'),
+  };
 }
 
 /** SYSTEM: the company name and the admins to alert for an escalation. */

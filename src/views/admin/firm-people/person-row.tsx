@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { Briefcase, FolderPlus, KeyRound, UserCog, Loader2, Mail, MoreVertical, ShieldCheck, Trash2 } from 'lucide-react';
+import { Briefcase, CalendarOff, FolderPlus, KeyRound, UserCog, Loader2, Mail, MoreVertical, ShieldCheck, Trash2 } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,6 +38,7 @@ export function createPersonRow(ctx: FirmPeopleState) {
     adminIdOfManager,
     setReportsToTarget,
     setAccessTarget,
+    setLeaveTarget,
   } = ctx;
 
   function PersonRow({
@@ -64,7 +65,10 @@ export function createPersonRow(ctx: FirmPeopleState) {
       isAdmin &&
       person.id !== user?.id &&
       ((person.role === 'admin' && user?.role === 'super_admin') || person.role === 'manager' || person.role === 'intern');
-    const hasMenu = showMenu || canPickAdmin || Boolean(canAssign) || canEditAccess;
+    // Delegate on leave (Q6): a firm admin sets leave for any staff person; their own is in Profile.
+    const canSetLeave =
+      isAdmin && person.id !== user?.id && (person.role === 'admin' || person.role === 'manager' || person.role === 'intern');
+    const hasMenu = showMenu || canPickAdmin || Boolean(canAssign) || canEditAccess || canSetLeave;
     // Firm admins and the super admin reset a staff member's two-step sign-in, only when it is on.
     const canResetTwoStep = isAdmin && person.role !== 'client' && Boolean(person.twoStepOn);
     return (
@@ -139,6 +143,12 @@ export function createPersonRow(ctx: FirmPeopleState) {
                     <DropdownMenuItem className="gap-2" onSelect={() => setAccessTarget(person)}>
                       <ShieldCheck className="h-3.5 w-3.5" />
                       Access
+                    </DropdownMenuItem>
+                  ) : null}
+                  {canSetLeave ? (
+                    <DropdownMenuItem className="gap-2" onSelect={() => setLeaveTarget(person)}>
+                      <CalendarOff className="h-3.5 w-3.5" />
+                      Set leave
                     </DropdownMenuItem>
                   ) : null}
                   {showMenu ? (

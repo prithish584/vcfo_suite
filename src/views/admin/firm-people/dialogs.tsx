@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 import { NO_ADMIN, ROLE_LABEL } from './types';
 import type { FirmPeopleState } from './use-firm-people';
 import { PersonAccessDialog } from '@/components/access/AccessEditor';
+import { LeaveEditor } from '@/views/settings/account/LeaveEditor';
 
 /**
  * The Assign project and Change email dialogs, and the typed confirms for Delete person and Reset
@@ -53,6 +54,8 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
     setManagerAdmin,
     accessTarget,
     setAccessTarget,
+    leaveTarget,
+    setLeaveTarget,
   } = ctx;
 
   // "Reports to" opens from the row menu; picking an admin saves and closes (G-20).
@@ -233,6 +236,14 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
   const dangerDialogs = (
     <>
       <PersonAccessDialog person={accessTarget} onClose={() => setAccessTarget(null)} />
+      <Dialog open={leaveTarget !== null} onOpenChange={(open) => !open && setLeaveTarget(null)}>
+        <DialogContent className="sm:max-w-[560px]">
+          <DialogHeader>
+            <DialogTitle>{leaveTarget ? `Leave for ${leaveTarget.name}` : 'Leave'}</DialogTitle>
+          </DialogHeader>
+          {leaveTarget ? <LeaveEditor profileId={leaveTarget.id} onSaved={() => setLeaveTarget(null)} /> : null}
+        </DialogContent>
+      </Dialog>
       <DangerConfirm
         open={!!deleteTarget}
         onOpenChange={(open) => (!open ? setDeleteTarget(null) : undefined)}
