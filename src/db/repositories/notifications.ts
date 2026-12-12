@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, desc, eq, gte, inArray, isNull } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { notifications } from '@/db/schema';
+import { notifications, profiles } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
 import { isAdminOrManager } from '@/lib/auth';
 import type {
@@ -289,4 +289,14 @@ export async function restoreNotifications(
     .where(and(eq(notifications.userId, ctx.userId), inArray(notifications.id, ids)))
     .returning();
   return rows.map(toAppNotification);
+}
+
+/**
+ * SYSTEM: whether this user is a client. Used by the after-response email step so a client's
+ * own action never leaves an "Email sent" row (with staff addresses) in the client's bell
+ * (BUG-16 of the 12 Dec 2026 walkthrough). Unknown ids count as not a client.
+ */
+export async function systemIsClientUser(userId: string): Promise<boolean> {
+  const [row] = await db.select({ role: profiles.role }).from(profiles).where(eq(profiles.id, userId)).limit(1);
+  return row?.role === 'client';
 }

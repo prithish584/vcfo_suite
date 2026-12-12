@@ -10,7 +10,11 @@ const pending: Array<() => unknown> = [];
 vi.mock('server-only', () => ({}));
 vi.mock('next/server', () => ({ after: (fn: () => unknown) => void pending.push(fn) }));
 const createNotificationsForUsers = vi.fn();
-vi.mock('@/db/repositories/notifications', () => ({ createNotificationsForUsers: (...a: unknown[]) => createNotificationsForUsers(...a) }));
+const systemIsClientUser = vi.fn(async (_id: string) => false);
+vi.mock('@/db/repositories/notifications', () => ({
+  createNotificationsForUsers: (...a: unknown[]) => createNotificationsForUsers(...a),
+  systemIsClientUser: (id: string) => systemIsClientUser(id),
+}));
 const notifyEngagementEvent = vi.fn();
 vi.mock('@/lib/email/notify-engagement-event', () => ({ notifyEngagementEvent: (...a: unknown[]) => notifyEngagementEvent(...a) }));
 const notifyTeamAssignments = vi.fn();
@@ -49,6 +53,16 @@ describe('notifyEngagementEventSoon', () => {
     await expect(pending[1]!()).resolves.toBeUndefined();
     expect(log).toHaveBeenCalled();
     log.mockRestore();
+  });
+
+  it('leaves no delivery row in a client actor\'s bell (BUG-16: it listed staff addresses)', async () => {
+    notifyEngagementEvent.mockResolvedValue(sent);
+    systemIsClientUser.mockResolvedValueOnce(true);
+    await notifyEngagementEventSoon({ engagementId: 'e1', itemId: 'pre-4', event: 'client_submitted', actorUserId: 'client-1' });
+    await pending[0]!();
+    expect(notifyEngagementEvent).toHaveBeenCalledTimes(1);
+    expect(systemIsClientUser).toHaveBeenCalledWith('client-1');
+    expect(createNotificationsForUsers).not.toHaveBeenCalled();
   });
 
   it('an event that opens the client compose draft is still sent in the request', async () => {
