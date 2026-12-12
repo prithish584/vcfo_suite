@@ -1,12 +1,9 @@
-import { notifyEngagementEventSoon } from '@/lib/email/send-after-response';
-import { after, NextResponse } from 'next/server';
-import { announceOpenedSteps } from '@/lib/checklist/step-opened-notify';
+import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { requireAnyRole } from '@/auth/guards';
+import { requireAnyRole, type AuthContext } from '@/auth/guards';
 import { parseJsonBody } from '@/lib/api/parse-body';
-import { checklistStateForViewer, NOTHING_TO_REVIEW, reviewChecklistItem } from '@/db/repositories/engagements';
-import { notifyEngagementEvent } from '@/lib/email/notify-engagement-event';
-import { approveBoardResolution } from '@/db/repositories/board-resolution';
+import { checklistStateForViewer, NOTHING_TO_REVIEW } from '@/db/repositories/engagements';
+import { reviewBoardResolutionAndNotify, reviewStepAndNotify } from '@/lib/approvals/decide-step';
 import { MANAGER_APPROVAL_STEP_ID } from '@/lib/incorporation/pre-inc-direct-flow';
 import { publicErrorMessage } from '@/lib/api-error';
 import { ChecklistStepLockedError } from '@/lib/checklist/checklist-step-gate';
@@ -47,40 +44,13 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   try {
-    const checklistState = await reviewChecklistItem(
+    const { checklistState, email, clientApprovalEmail } = await reviewStepAndNotify(
       guard.ctx,
       id,
       body.data.itemId,
       body.data.action,
       body.data.note,
     );
-    const email = await notifyEngagementEventSoon({
-      engagementId: id,
-      itemId: body.data.itemId,
-      event: body.data.action === 'accept' ? 'review_accepted' : 'review_rejected',
-      note: body.data.note,
-      actorUserId: guard.ctx.userId,
-      outlookCtx: guard.ctx,
-      // BUG-01: a lead's request sent back is internal; the client hears nothing of it.
-      reviewSource: checklistState[body.data.itemId]?.reviewSource ?? null,
-    });
-
-    // Accepting also hands the step to the client, so they are told it is their
-    // turn. Separate from `review_accepted`, which is the team's own record of
-    // the decision. A failure here must not fail the review that already
-    // committed, so it is reported alongside rather than thrown.
-    // DR-03: an accepted step can open Proposed directors; the client hears it once.
-    if (body.data.action === 'accept') after(() => announceOpenedSteps(guard.ctx, id));
-    let clientApprovalEmail: Awaited<ReturnType<typeof notifyEngagementEvent>> | null = null;
-    if (body.data.action === 'accept') {
-      clientApprovalEmail = await notifyEngagementEventSoon({
-        engagementId: id,
-        itemId: body.data.itemId,
-        event: 'step_awaiting_client_approval',
-        actorUserId: guard.ctx.userId,
-        outlookCtx: guard.ctx,
-      }).catch(() => null);
-    }
 
     // BUG-05: the client gets one message for an accept, "ready for you to check and approve".
     // The "Send email" pop-up opens with that draft rather than a "was approved" one.
@@ -111,32 +81,13 @@ export async function POST(request: Request, context: RouteContext) {
 }
 
 async function reviewBoardResolution(
-  ctx: Parameters<typeof reviewChecklistItem>[0],
+  ctx: AuthContext,
   engagementId: string,
   action: 'accept' | 'reject',
   note: string | null,
 ) {
   try {
-    if (action === 'accept') {
-      const { checklistState, firstApproval } = await approveBoardResolution(ctx, engagementId);
-      const email = await notifyEngagementEventSoon({
-        engagementId,
-        itemId: MANAGER_APPROVAL_STEP_ID,
-        event: 'board_resolution_shared',
-        actorUserId: ctx.userId,
-        skipInAppNotifications: !firstApproval,
-      });
-      return NextResponse.json({ checklistState: checklistStateForViewer(ctx, checklistState), email });
-    }
-    const checklistState = await reviewChecklistItem(ctx, engagementId, MANAGER_APPROVAL_STEP_ID, 'reject', note);
-    // Sent back to the lead only: the client never hears about a draft.
-    const email = await notifyEngagementEventSoon({
-      engagementId,
-      itemId: MANAGER_APPROVAL_STEP_ID,
-      event: 'review_rejected',
-      note,
-      actorUserId: ctx.userId,
-    });
+    const { checklistState, email } = await reviewBoardResolutionAndNotify(ctx, engagementId, action, note);
     return NextResponse.json({ checklistState: checklistStateForViewer(ctx, checklistState), email });
   } catch (err) {
     if (err instanceof ChecklistStepLockedError) return NextResponse.json({ error: err.message }, { status: 409 });

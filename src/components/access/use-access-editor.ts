@@ -5,7 +5,7 @@ import { useAccessRoles, useSavePersonAccess, type AccessRoleDto } from '@/hooks
 import { useMyAccess } from '@/hooks/use-my-access';
 import type { AccessLevel } from '@/lib/access/catalog';
 import { normaliseKeys } from '@/lib/access/effective';
-import { errorMessage, toastError } from '@/lib/toast-errors';
+import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
 
 /** Hooks behind the access editor (docs/specs/access-control/PLAN.md). */
 
@@ -53,7 +53,9 @@ export function useNewPersonAccess(level: AccessLevel | null, enabled: boolean) 
     const untouched = choice.roleId === fallback.id && choice.keys.join() === normaliseKeys(fallback.keys, level).join();
     if (untouched) return true;
     try {
-      await save.mutateAsync({ userId, accessRoleId: choice.roleId, keys: choice.keys });
+      const res = await save.mutateAsync({ userId, accessRoleId: choice.roleId, keys: choice.keys });
+      // Roles plus: a firm admin's access change waits for the super admin.
+      if (res.access.pending) toastSuccess('Access sent for approval', 'The level\'s default access applies until then.');
       return true;
     } catch (err) {
       toastError('Person added, but access was not saved', errorMessage(err));

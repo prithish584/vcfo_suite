@@ -90,6 +90,8 @@ export const complianceGenerate = inngest.createFunction(
             event: row.kind,
             variables,
             dedupeId: `wa-${row.kind}-${row.instanceId}-${party.userId}`,
+            // Q8: a due reminder is "act now" only on the day itself; overdue always is.
+            daysToDue: row.daysToDue,
           })),
         );
         queued += targets.length;

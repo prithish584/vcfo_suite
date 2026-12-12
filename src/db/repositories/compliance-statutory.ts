@@ -40,11 +40,14 @@ import {
   NOTIFY_DAYS_BY_FREQUENCY,
 } from '@/data/compliance-activities';
 import {
+  SENT_BACK_EVENT_LABEL,
   STAGE_LABEL,
   daysBetweenIso,
+  isInternalSendBackLabel,
   isStage,
   reminderBlockers,
   stageFromRegister,
+  stageForViewer,
   statusWord,
   statutorySteps,
   type ReminderRowOut,
@@ -288,9 +291,10 @@ async function buildDetail(
     filedOn: inst.filedOn ?? null,
     window: inst.windowFrom && inst.windowTo ? { from: inst.windowFrom, to: inst.windowTo } : null,
     visibility: 'both',
-    stage,
-    stageLabel: STAGE_LABEL[stage],
-    word: statusWord(stage, inst.dueDate, notifyDays, day),
+    // Q11: a client never sees that the filing was sent back inside the firm.
+    stage: stageForViewer(stage, forClient),
+    stageLabel: STAGE_LABEL[stageForViewer(stage, forClient)],
+    word: statusWord(stageForViewer(stage, forClient), inst.dueDate, notifyDays, day),
     daysToDue: daysBetweenIso(day, inst.dueDate),
     owner: personOf(people, inst.ownerId),
     reviewer: forClient ? null : personOf(people, reviewerId),
@@ -318,6 +322,7 @@ async function buildDetail(
       confirm: isFirmWideAdmin(ctx.role) && activityRow?.confirm && !activityRow.confirmedAt ? activityRow.confirm : null,
     },
     history: events
+      .filter((e) => !forClient || !isInternalSendBackLabel(e.label))
       .map((e) => ({ at: e.at, who: e.actorName, what: e.label, side: e.side }))
       .sort((a, b) => (a.at < b.at ? 1 : -1)),
     steps,
@@ -447,7 +452,7 @@ export async function updateStatutory(ctx: AuthContext, instanceId: string, inpu
         const note = input.note.trim().slice(0, 500);
         if (!note) throw new ComplianceTaskError(400, 'note_required');
         await upsertWorkflow(inst, ctx, { stage: 'rework', reviewNote: note });
-        await recordFilingEvent(ctx, { instanceId: inst.id, side: 'sbc', label: 'Sent back for rework' });
+        await recordFilingEvent(ctx, { instanceId: inst.id, side: 'sbc', label: SENT_BACK_EVENT_LABEL });
         await notifyStatutory(ctx, { inst, obligation, companyName: engagement.companyName, title: `Sent back: ${title}`, body: note, recipientIds: [inst.ownerId] });
       }
       break;

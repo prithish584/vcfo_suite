@@ -140,6 +140,24 @@ describe('non-statutory tasks', () => {
     await expect(tasks.getTask(ctx('client'), TASK)).rejects.toMatchObject({ status: 404 });
   });
 
+  it('shows a client a task sent back inside the firm as in progress, with no review note (Q11)', async () => {
+    results = [[taskRow({ stage: 'rework', reviewNote: 'Fix the totals' })]];
+    assertEngagementAccess.mockResolvedValueOnce({ ok: true, dbId: OWN, row: engRow() });
+    const seen = await tasks.getTask(ctx('client'), TASK);
+    expect(seen.stage).toBe('in-progress');
+    expect(seen.stageLabel).toBe('In progress');
+    expect(JSON.stringify(seen)).not.toContain('Fix the totals');
+    expect(JSON.stringify(seen)).not.toContain('Rework');
+  });
+
+  it('still shows staff that a task was sent back (Q11)', async () => {
+    results = [[taskRow({ stage: 'rework', reviewNote: 'Fix the totals' })]];
+    assertEngagementAccess.mockResolvedValueOnce({ ok: true, dbId: OWN, row: engRow() });
+    const seen = await tasks.getTask(ctx('manager'), TASK);
+    expect(seen.stage).toBe('rework');
+    expect(seen.stageLabel).toBe('Rework required');
+  });
+
   it('limits the client list to its own engagement and client-visible tasks', async () => {
     listScopedEngagementIds.mockResolvedValueOnce([OWN]);
     results = [[]];
