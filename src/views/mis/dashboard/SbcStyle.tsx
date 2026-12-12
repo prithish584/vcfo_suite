@@ -35,13 +35,18 @@ const SECTION_TITLE: Record<MisSectionKey, string> = {
 
 /** The section's navy banner: an orange icon block, then the title. */
 export function SbcBanner({ section }: { section: MisSectionKey }) {
-  const Icon = SECTION_ICON[section];
+  return <SbcBand title={SECTION_TITLE[section]} icon={SECTION_ICON[section]} />;
+}
+
+/** The navy banner of any SBC-style section: a slanted orange icon block, the title, and optional controls on the right. */
+export function SbcBand({ title, icon: Icon, right, className }: { title: string; icon: LucideIcon; right?: React.ReactNode; className?: string }) {
   return (
-    <div className={cn('flex h-10 items-stretch overflow-hidden rounded-t-xl', SBC.navy)}>
+    <div className={cn('flex h-10 items-stretch overflow-hidden rounded-t-xl', SBC.navy, className)}>
       <span className={cn('flex w-12 shrink-0 items-center justify-center [clip-path:polygon(0_0,100%_0,80%_100%,0_100%)]', SBC.orange)} aria-hidden>
         <Icon size={18} strokeWidth={2.2} />
       </span>
-      <h3 className="flex min-w-0 items-center truncate px-2 text-[15px] font-semibold tracking-[0.01em]">{SECTION_TITLE[section]}</h3>
+      <h3 className="flex min-w-0 items-center truncate px-2 text-[15px] font-semibold tracking-[0.01em]">{title}</h3>
+      {right ? <div className="ml-auto flex items-center pr-3">{right}</div> : null}
     </div>
   );
 }

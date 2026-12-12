@@ -7,7 +7,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { renderDocPdf } from '@/lib/doc-kit/pdf';
 import type { ReportRow } from './filing-report';
-import { FilingStatusDoc } from './filing-report-pdf';
+import { FilingStatusDoc, halves } from './filing-report-pdf';
 
 const TODAY = '2026-12-11';
 const row = (o: Partial<ReportRow>): ReportRow => ({
@@ -36,12 +36,26 @@ function pdfText(bytes: Buffer): string | null {
 }
 
 describe('FilingStatusDoc', () => {
-  it('renders a PDF with the frequency cards, the grids, the yearly list and the filters', async () => {
+  it('renders page 1 as the dashboard, then the Monthly, Quarterly and Annual pages, with the filters', async () => {
     const bytes = await renderDocPdf(createElement(FilingStatusDoc, { rows, options: { fyLabel: 'FY 2026-27', filters: ['Status: Overdue'] }, today: TODAY }));
     expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
     const text = pdfText(bytes);
     if (text === null) return;
-    for (const words of ['Filing Status Report', 'Monthly', 'Quarterly', 'Yearly', 'Needs attention', 'Monthly · FY 2026-27', 'Quarterly · FY 2026-27', 'AOC-4', 'Filed 30 Oct', 'Status: Overdue'])
+    for (const words of ['Filing Status Report', 'Due this month', 'On time', 'Monthly Compliances', 'Quarterly Compliances', 'Annual Compliances', 'Needs attention', 'TDS return 24Q', 'AOC-4', 'How to read this report', 'Status: Overdue'])
       expect(text).toContain(words);
+  });
+});
+
+describe('halves', () => {
+  const group = (key: string, n: number) => ({ key, label: key, rows: Array.from({ length: n }, () => ({}) as never) });
+
+  it('cuts the period groups where half the lines are reached, so the two tables are near the same height', () => {
+    const [left, right] = halves([group('Apr', 3), group('May', 3), group('Jun', 3), group('Jul', 3)]);
+    expect(left.map((g) => g.key)).toEqual(['Apr', 'May']);
+    expect(right.map((g) => g.key)).toEqual(['Jun', 'Jul']);
+  });
+
+  it('keeps an empty list empty', () => {
+    expect(halves([])).toEqual([[], []]);
   });
 });

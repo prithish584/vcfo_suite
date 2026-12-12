@@ -600,7 +600,7 @@ describe('FilingsView and ComplianceCalendarView', () => {
   });
 
   it('opens the Export menu with the Excel report, the PDF report and the raw CSV', async () => {
-    search = new URLSearchParams('period=2099-10&fy=2099&cat=statutory');
+    search = new URLSearchParams('period=2099-10&fy=2099&tab=filing&cat=statutory');
     render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
     await openExportMenu();
     expect(await screen.findByRole('menuitem', { name: /Excel report/ })).toBeInTheDocument();
@@ -609,7 +609,7 @@ describe('FilingsView and ComplianceCalendarView', () => {
   });
 
   it('asks the export route for the chosen format with the rows on screen', async () => {
-    search = new URLSearchParams('period=2099-10&fy=2099&cat=statutory');
+    search = new URLSearchParams('period=2099-10&fy=2099&tab=filing&cat=statutory');
     const fetchMock = vi.fn().mockResolvedValue(new Response('x', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     URL.createObjectURL = vi.fn(() => 'blob:x');
@@ -617,6 +617,8 @@ describe('FilingsView and ComplianceCalendarView', () => {
     render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
     await openExportMenu();
     fireEvent.click(await screen.findByRole('menuitem', { name: /PDF report/ }));
+    // The PDF opens in a preview first; the preview asks the route for the file.
+    expect(await screen.findByRole('dialog', { name: /Filing Status Report/ })).toBeInTheDocument();
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const call = fetchMock.mock.calls.find((c) => String(c[0]).startsWith('/api/compliances/filings/export'));
     expect(String(call?.[0])).toContain('format=pdf');
@@ -627,7 +629,7 @@ describe('FilingsView and ComplianceCalendarView', () => {
   });
 
   it('groups the month by filing with the client rows, the KPI tiles and the six regulators', () => {
-    search = new URLSearchParams('period=2099-10&fy=2099&cat=statutory');
+    search = new URLSearchParams('period=2099-10&fy=2099&tab=filing&cat=statutory');
     render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
     expect(screen.getByRole('tab', { name: /By filing/ })).toHaveAttribute('aria-selected', 'true');
     const grid = screen.getByRole('region', { name: 'Filings' });
@@ -649,7 +651,7 @@ describe('FilingsView and ComplianceCalendarView', () => {
   });
 
   it('shows one row per filing, with no band and no filed bar, when one client is in view (P21)', () => {
-    search = new URLSearchParams('period=2099-10&fy=2099&cat=statutory&company=acme');
+    search = new URLSearchParams('period=2099-10&fy=2099&tab=filing&cat=statutory&company=acme');
     render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
     const grid = screen.getByRole('region', { name: 'Filings' });
     expect(within(grid).queryByText(/\d of \d filed/)).toBeNull();
@@ -696,6 +698,26 @@ describe('FilingsView and ComplianceCalendarView', () => {
     const coming = screen.getByRole('region', { name: 'Coming up', hidden: true });
     expect(within(coming).getByText('TDS payment')).toBeInTheDocument();
     expect(within(coming).getByText('MIS report · Oct 2099')).toBeInTheDocument();
+  });
+});
+
+describe('FilingsView Dashboard tab', () => {
+  it('opens on the Dashboard: five KPI tiles, the three compliance panels and Needs attention', () => {
+    search = new URLSearchParams('fy=2099');
+    render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
+    expect(screen.getByRole('tab', { name: /Dashboard/ })).toHaveAttribute('aria-selected', 'true');
+    for (const label of ['Due this month', 'Filed', 'Due in 7 days', 'Overdue', 'On time']) expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+    for (const title of ['Monthly Compliances', 'Quarterly Compliances', 'Annual Compliances']) expect(screen.getByRole('region', { name: title })).toBeInTheDocument();
+    expect(screen.getByText('Needs attention')).toBeInTheDocument();
+    // The list and its rail belong to the other tabs.
+    expect(screen.queryByRole('region', { name: 'Filings' })).toBeNull();
+  });
+
+  it('opens the By filing list from its tab', () => {
+    search = new URLSearchParams('fy=2099');
+    render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
+    act(() => screen.getByRole('tab', { name: /By filing/ }).click());
+    expect(replace).toHaveBeenLastCalledWith(expect.stringContaining('tab=filing'), { scroll: false });
   });
 });
 
