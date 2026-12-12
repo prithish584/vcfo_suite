@@ -13,6 +13,17 @@ export const anthropicApiKey = runtimeSecret({
   jsonKeys: ['ANTHROPIC_API_KEY', 'apiKey', 'api_key', 'key', 'value'],
 });
 
+/**
+ * Firm OS agents (Plan A, Dec 2026): the API key of the firm's enterprise Claude console, where the
+ * GST lane agents of SBC Firm OS run. Kept apart from ANTHROPIC_API_KEY (Ask VCFO), because it acts
+ * on another account. See src/lib/firm-agents/config.ts.
+ */
+export const claudeAgentsApiKey = runtimeSecret({
+  envVar: 'CLAUDE_AGENTS_API_KEY',
+  secretIdVar: 'CLAUDE_AGENTS_API_KEY_SECRET_ID',
+  jsonKeys: ['CLAUDE_AGENTS_API_KEY', 'ANTHROPIC_API_KEY', 'apiKey', 'api_key', 'key', 'value'],
+});
+
 /** Outlook mail: the Azure app client secret (SOC 2 exception 372, rotated by hand every 6 months). */
 export const azureClientSecret = runtimeSecret({
   envVar: 'AZURE_AD_CLIENT_SECRET',
