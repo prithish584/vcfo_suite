@@ -260,11 +260,8 @@ interface MenuRow {
   icon: NavIcon;
   iconTone?: string;
   module?: string;
-  /**
-   * Set on the Compliances row: it shows as the service-lines group (one entry per line), rooted
-   * at the same workspace address as the person's Compliance calendar.
-   */
-  serviceLines?: true;
+  /** The Compliances group: one leaf per service line under the workspace's compliances root. */
+  serviceLines?: boolean;
 }
 
 const STAFF_MENU: Array<MenuRow | NavSectionBreak> = [
@@ -276,7 +273,7 @@ const STAFF_MENU: Array<MenuRow | NavSectionBreak> = [
   { to: '/app/onboarding', label: 'Onboarding', icon: FolderInput, iconTone: TONE.work },
   { to: '/app/approvals', label: 'Approvals', icon: ClipboardCheck, iconTone: TONE.queue },
   { to: '/app/people', label: 'People', icon: Users, iconTone: TONE.people },
-  // CEO request (Dec 2026, PR #147): Compliances opens the firm's service lines.
+  // CEO request (Dec 2026): Compliances opens the firm's service lines, each with its own compliances.
   { to: '/app/compliances/calendar', label: 'Compliances', icon: CalendarCheck, iconTone: TONE.calendar, serviceLines: true },
   { to: '/app/compliances/calendar', label: 'Compliance calendar', icon: CalendarCheck, iconTone: TONE.calendar },
   { to: '/app/registrations', label: 'Registrations', icon: BadgeCheck, iconTone: TONE.work },

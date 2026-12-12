@@ -38,6 +38,7 @@ import { LutRegistrationTracker, LutScheduleDate } from '@/components/compliance
 import { getItem } from '@/data/checklist';
 import { todayIST } from '@/lib/compliance/filings';
 import { PortalNeedsCard } from '@/views/compliances/PortalNeedsCard';
+import { RunOnPortalCard } from '@/views/compliances/RunOnPortalCard';
 import {
   parseRegistrationKey,
   regDateLabel,
@@ -268,6 +269,12 @@ export function RegistrationView({
             {/* CEO request (Dec 2026): what the portal needs for this registration, have and missing. */}
             {row.word === 'Not needed' ? null : (
               <PortalNeedsCard engagementId={engagement.id} subject={{ kind: 'registration', stepId: item.id, infoRequired: item.infoRequired }} />
+            )}
+
+            {/* Plan A (Dec 2026): the Firm OS agent fills the real portal in the live browser; a person does
+                the sign-in, captcha, OTP, Aadhaar, signing, payment and Submit. Shows only where Firm OS has an agent. */}
+            {row.word === 'Not needed' || row.word === 'Done' ? null : (
+              <RunOnPortalCard engagementId={engagement.id} subject={{ kind: 'registration', stepId: item.id }} />
             )}
 
             {/* S-809: VCFO Assist on the registration's portal form. Not on GST: firm policy SBC-STD-AI-02

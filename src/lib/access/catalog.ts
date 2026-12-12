@@ -295,6 +295,7 @@ export const ACCESS_MODULES: readonly AccessModule[] = [
       { pattern: /^\/api\/agent-runs(\/|$)/ },
       { pattern: /^\/api\/live-browser\/(?!callback(\/|$))/ },
       { pattern: /^\/api\/card-agents(\/|$)/ },
+      { pattern: /^\/api\/firm-agents(\/|$)/ },
       { pattern: /^\/api\/engagements\/[^/]+\/assist-runs(\/|$)/ },
     ],
   },
