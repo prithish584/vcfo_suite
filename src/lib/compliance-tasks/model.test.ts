@@ -10,6 +10,7 @@ import {
   repeatsOfFrequency,
   stageFromRegister,
   statusWord,
+  statutoryStageLabel,
   statutorySteps,
   taskSteps,
   weekGroup,
@@ -157,5 +158,19 @@ describe('progress steps', () => {
     const filed = statutorySteps({ ...base, stage: 'completed', filedOn: '2026-10-19', acknowledgementNo: 'AA36' });
     expect(filed.map((s) => s.state)).toEqual(['done', 'done', 'done', 'done', 'done', 'done']);
     expect(filed[5]!.evidence).toBe('AA36');
+  });
+});
+
+describe('statutory stage label', () => {
+  it('reads "Approved, ready to file" once the reviewer approves and before the filing is filed', () => {
+    expect(statutoryStageLabel('in-progress', '2026-12-12', false)).toBe('Approved, ready to file');
+  });
+
+  it('keeps the stage words when nothing is approved, the filing is filed, or the filing is back in review', () => {
+    expect(statutoryStageLabel('in-progress', null, false)).toBe('In progress');
+    expect(statutoryStageLabel('in-progress', '2026-12-12', true)).toBe('In progress');
+    expect(statutoryStageLabel('completed', '2026-12-12', true)).toBe('Completed');
+    expect(statutoryStageLabel('review', '2026-12-12', false)).toBe('Submitted for review');
+    expect(statutoryStageLabel('rework', '2026-12-12', false)).toBe('Rework required');
   });
 });

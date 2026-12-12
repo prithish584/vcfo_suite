@@ -27,6 +27,18 @@ export const STAGE_LABEL: Record<Stage, string> = {
   'not-applicable': 'Not applicable',
 };
 
+/**
+ * The stage words one statutory filing shows. Approval moves the workflow back to "in-progress"
+ * (the owner files next), so an approved filing that is not yet filed reads "Approved, ready to
+ * file" instead of "In progress". Every other stage keeps its own words.
+ */
+export const APPROVED_READY_LABEL = 'Approved, ready to file';
+
+export function statutoryStageLabel(stage: Stage, approvedOn: string | null | undefined, filed: boolean): string {
+  if (!filed && approvedOn && stage === 'in-progress') return APPROVED_READY_LABEL;
+  return STAGE_LABEL[stage];
+}
+
 export function isStage(value: unknown): value is Stage {
   return typeof value === 'string' && (STAGES as readonly string[]).includes(value);
 }
