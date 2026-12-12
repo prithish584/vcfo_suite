@@ -23,6 +23,20 @@ describe('Watch adapters on saved copies', () => {
     expect(kept.every((item) => !/agarwood/i.test(item.title))).toBe(true);
   });
 
+  it('names the kind for the other three DGFT lists, which share the notifications table', () => {
+    for (const [id, kind] of [
+      ['dgft-public-notices', 'Public Notice'],
+      ['dgft-circulars', 'Circular'],
+      ['dgft-trade-notices', 'Trade Notice'],
+    ] as const) {
+      const { items, kept } = listed(id, 'dgft.html', 'https://www.dgft.gov.in/CP/');
+      expect(items.length).toBe(6);
+      expect(items[0]!.title.startsWith(`${kind} 46/2026-27: `)).toBe(true);
+      expect(items[0]!.publishedOn).toBe('2026-10-30');
+      expect(kept.every((item) => !/agarwood/i.test(item.title))).toBe(true);
+    }
+  });
+
   it('reads the RBI notifications feed with its full text', () => {
     const { items } = listed('rbi-notifications', 'rbi-notifications.xml', 'https://www.rbi.org.in/notifications_rss.xml');
     expect(items.length).toBe(2);
@@ -122,6 +136,46 @@ describe('Watch adapters on saved copies', () => {
     expect(items[0]!.section).toBeTruthy();
     expect(noiseReason(adapter, { ...items[0]!, section: 'hrd' })).toBe('internal_division');
     expect(noiseReason(adapter, { ...items[0]!, title: 'Amendments in Section 14AC', section: 'legal' })).toBeNull();
+  });
+
+  it('reads the EPFO notices feed, picks the circular over its annexure and keeps employer notices only', () => {
+    const { items, kept, adapter } = listed('epfo-notices', 'epfo-notices.xml', 'https://www.epfo.gov.in/?post_type=notices&feed=rss2');
+    expect(items.length).toBe(2);
+    expect(kept.map((item) => item.title)).toEqual(['Wage Ceiling Circular 28.09.2026']);
+    expect(kept[0]).toMatchObject({
+      externalKey: 'https://www.epfo.gov.in/notices/wage-ceiling-circular-28-09-2026/',
+      url: 'https://pmvbry-cdn.epfindia.gov.in/wp-content/uploads/2026/09/Wage-Ceiling-Circular-28.09.2026.pdf',
+      publishedOn: '2026-09-29',
+    });
+    expect(items[0]!.externalKey).toBe('https://www.epfo.gov.in/?post_type=notices&p=16318');
+    const notice = { externalKey: 'k', url: 'https://www.epfo.gov.in/a.pdf', publishedOn: null };
+    expect(noiseReason(adapter, { ...notice, title: 'Posting of Enforcement Officers on promotion' })).toBe('internal_notice');
+    expect(noiseReason(adapter, { ...notice, title: 'Annual sports meet of the zonal office' })).toBe('not_for_employers');
+    expect(noiseReason(adapter, { ...notice, title: 'Transfer of Accounts after the death of member under EDLI Scheme' })).toBeNull();
+  });
+
+  it('skips an EPFO notice with no PDF and reads escaped content', () => {
+    const adapter = adapterFor('epfo-notices')!;
+    const item = (content: string) =>
+      `<rss><channel><item><title>Rate of interest circular</title><link>https://www.epfo.gov.in/notices/rate/</link><pubDate>Mon, 02 Nov 2026 05:00:00 +0000</pubDate>${content}</item></channel></rss>`;
+    expect(adapter.list(item('<content:encoded>&lt;p&gt;No file&lt;/p&gt;</content:encoded>'), 'https://www.epfo.gov.in/')).toEqual([]);
+    const escaped = adapter.list(item('<content:encoded>&lt;a href=&quot;https://www.epfo.gov.in/wp-content/uploads/2026/11/Interest.pdf&quot;&gt;Interest&lt;/a&gt;</content:encoded>'), 'https://www.epfo.gov.in/');
+    expect(escaped).toEqual([
+      { externalKey: 'https://www.epfo.gov.in/notices/rate/', title: 'Rate of interest circular', url: 'https://www.epfo.gov.in/wp-content/uploads/2026/11/Interest.pdf', publishedOn: '2026-11-02' },
+    ]);
+  });
+
+  it('reads Telangana commercial taxes announcements, undated, and drops office notices', () => {
+    const { items, kept, adapter } = listed('tgct-announcements', 'tgct-announcements.html', 'https://www.tgct.gov.in/tgportal/GST/Announcements_More.aspx');
+    expect(items.map((item) => item.url)).toEqual([
+      'https://www.tgct.gov.in/tgportal/Docs/A(1)-52-2026.pdf',
+      'https://www.tgct.gov.in/tgportal/Docs/Stationary.pdf',
+      'https://www.tgct.gov.in/tgportal/Docs/2025REV_Ms48.pdf',
+    ]);
+    expect(items.every((item) => item.publishedOn === null && item.externalKey === item.url)).toBe(true);
+    expect(items[0]!.title).toMatch(/^Reorganisation of Commercial Taxes Department/);
+    expect(kept.map((item) => item.url)).toEqual([items[0]!.url, items[2]!.url]);
+    expect(noiseReason(adapter, { ...items[0]!, title: 'Transfers of Commercial Tax Officers' })).toBe('not_for_taxpayers');
   });
 
   it('reads IBBI circulars, ignoring commented-out links', () => {

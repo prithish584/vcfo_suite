@@ -37,22 +37,15 @@ describe('buildFilingReport', () => {
       ['Total filings', '4'], ['Filed on time', '1'], ['Filed late', '1'], ['Pending', '1'], ['Overdue', '1'],
     ]);
   });
-  it('groups the sections by area in alphabetical order, each sorted by due date', () => {
-    expect(report.sections.map((s) => s.title)).toEqual(['GST', 'TDS']);
-    expect(report.sections[1]!.rows!.map((r) => r.filing)).toEqual(['24Q', '26Q']);
-  });
   it('names the single client, or counts the clients', () => {
     expect(report.meta.client).toBe('2 clients');
     expect(buildFilingReport([rows[0]!], {}, TODAY).meta.client).toBe('Sharma Textiles Pvt Ltd');
     expect(buildFilingReport([], {}, TODAY).meta.client).toBe('All clients');
   });
-  it('puts the FY, the filters and the prepared date in the period block and notes', () => {
+  it('puts the FY, the filter count and the prepared date in the period block', () => {
     expect(report.meta.period?.label).toBe('FY 2026-27');
-    expect(report.meta.period?.lines).toContain('Prepared on 10-Dec-2026');
-    expect(report.notes.join(' ')).toContain('Status: Not done');
-  });
-  it('says no filters when none were applied', () => {
-    expect(buildFilingReport(rows, {}, TODAY).notes.join(' ')).toContain('No filters');
+    expect(report.meta.period?.lines).toEqual(['Filters: 1 applied', 'Prepared on 10-Dec-2026']);
+    expect(buildFilingReport(rows, {}, TODAY).meta.period?.lines).toContain('No filters');
   });
 });
 

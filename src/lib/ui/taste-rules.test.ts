@@ -58,7 +58,6 @@ const VISIBLE_H1_ALLOWED = [
   'src/components/client-portal/pages/compliances/ObligationPage.tsx',
   'src/components/client-portal/pages/compliances/spectrum.tsx',
   'src/components/client-portal/pages/credentials/CredentialsPage.tsx',
-  'src/components/client-portal/pages/incorporation/spectrum.tsx',
 ];
 
 /** Yellow warning boxes become a triangle beside the thing; these keep a box for a reason. */

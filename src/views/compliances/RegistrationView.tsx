@@ -13,7 +13,8 @@ import type { StepState } from '@/components/ui/step-track';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useApp } from '@/context/AppContext';
 import { getChecklistStepTimelineLabel, getRegistrationPhases } from '@/data/checklist';
-import { adminProjectStepPath, internEngagementStepPath } from '@/lib/projects/project-step-path';
+import { adminProjectPath, adminProjectStepPath, internEngagementPath, internEngagementStepPath } from '@/lib/projects/project-step-path';
+import { registrationRule } from '@/data/registration-rules';
 import { cn } from '@/lib/utils';
 import type { ComplianceScope } from '@/views/compliances/compliance-scope';
 import { daysUntil, isIdentifier } from '@/lib/compliance/spectrum-status';
@@ -32,6 +33,7 @@ import { GstRegistrationTracker, GstScheduleDates } from '@/components/complianc
 import { GstApplicationCard } from '@/components/assist-profile/GstApplicationCard';
 import { GST_STEP_ID, gstSchedule } from '@/lib/registrations/gst-tracker';
 import { LUT_STEP_ID } from '@/lib/registrations/lut-tracker';
+import { isIncorporated } from '@/lib/compliance/incorporation-state';
 import { LutRegistrationTracker, LutScheduleDate } from '@/components/compliances/LutRegistrationTracker';
 import { getItem } from '@/data/checklist';
 import { todayIST } from '@/lib/compliance/filings';
@@ -133,13 +135,22 @@ export function RegistrationView({
   const marks = stageMarks(row);
   // GST registration runs on its own tracker: dates from the firm calendar, milestones from the portal.
   const isGst = item.id === GST_STEP_ID && row.word !== 'Not needed';
-  const gstDates = isGst ? gstSchedule({ schedule: engagement.schedule, incorporationDate: engagement.incorporationDate, rule: item.deadline }) : null;
+  // Before the Certificate of Incorporation the GST day is never shown as scheduled or due.
+  const incorporated = isIncorporated(engagement, getStateForEngagement(engagement) ?? null);
+  const gstDates = isGst ? gstSchedule({ schedule: engagement.schedule, incorporationDate: engagement.incorporationDate, rule: item.deadline, incorporated }) : null;
   // The LUT runs on its own tracker and is filed on the GST registration day.
   const isLut = item.id === LUT_STEP_ID && row.word !== 'Not needed';
-  const lutDay = isLut ? gstSchedule({ schedule: engagement.schedule, incorporationDate: engagement.incorporationDate, rule: getItem(GST_STEP_ID)!.deadline }) : null;
+  const lutDay = isLut ? gstSchedule({ schedule: engagement.schedule, incorporationDate: engagement.incorporationDate, rule: getItem(GST_STEP_ID)!.deadline, incorporated }) : null;
   const stagesDone = marks.filter((m) => m === 'done').length;
   const lateDays = row.word === 'Overdue' && row.dueDate ? -(daysUntil(row.dueDate, now) ?? 0) : 0;
   const kbHref = `${shellBase}/knowledge-bank?q=${encodeURIComponent(row.name)}`;
+  // The project's Questionnaire tab, opened on the first question that decides this registration.
+  const firstQuestion = registrationRule(item.id)?.questions?.[0];
+  const questionnaireHref = `${
+    shellBase === '/app/lead'
+      ? internEngagementPath(engagement)
+      : adminProjectPath(engagement, shellBase === '/app/manager' ? '/app/manager' : '/app/admin')
+  }?tab=questionnaire${firstQuestion ? `&q=${encodeURIComponent(firstQuestion)}` : ''}`;
   const contact = engagement.clientDisplayName?.trim();
   const manager = engagement.managerId ? nameOf(engagement.managerId) : undefined;
   const onIt = [contact, lead, manager].filter(Boolean) as string[];
@@ -295,7 +306,7 @@ export function RegistrationView({
                 Find the SOP in the knowledge bank
               </Link>
             </DashSection>
-            <AppliesCard engagementId={engagement.id} stepId={item.id} companyName={engagement.companyName} notNeeded={row.word === 'Not needed'} />
+            <AppliesCard engagementId={engagement.id} stepId={item.id} companyName={engagement.companyName} notNeeded={row.word === 'Not needed'} questionnaireHref={questionnaireHref} />
             <StartsCard
               engagementId={engagement.id}
               stepId={item.id}
