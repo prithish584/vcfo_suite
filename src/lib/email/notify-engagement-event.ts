@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type { AuthContext } from '@/auth/guards';
-import { getItem } from '@/data/checklist';
+import { getIncorporationPhases, getItem } from '@/data/checklist';
 import { sendMailViaOutlook } from '@/db/repositories/outlook-connections';
 import { createNotificationsForUsers } from '@/db/repositories/notifications';
 import { resolveEngagementRecipients } from '@/db/repositories/engagement-recipients';
@@ -24,11 +24,13 @@ import {
   directFlowEmailPlan,
   emailsStaffViaResend,
   isBoardResolutionSendBack,
+  isInternalSendBack,
   inAppIncludesActor,
   opensClientOutgoingDraft,
   sendsFromActorMailbox,
   staffEmailTargetsForEvent,
   type EngagementProcessEvent,
+  type ReviewSource,
 } from '@/lib/email/engagement-event-fanout';
 import { buildDocumentRequestEmail, buildProgressEmail, type ProgressEmailKind } from '@/lib/email/progress-emails';
 import {
@@ -44,6 +46,7 @@ import {
   stepPathForRole,
 } from '@/lib/projects/project-step-path';
 import { siteUrl } from '@/lib/site-url';
+import { isProgressOnlyStepUpdate } from '@/lib/notifications/step-milestones';
 import { directFlowRoleLabel } from '@/lib/incorporation/pre-inc-direct-flow';
 
 export type { EmailDispatchResult };
@@ -66,7 +69,70 @@ type NotifyInput = {
   /** Direct-flow bell / mail text: who acted, and as which role. */
   actorName?: string | null;
   actorRole?: string | null;
+  /**
+   * `review_rejected`: who sent the step for review. A lead's request sent back is internal: the
+   * lead hears the reason, the client hears nothing (BUG-01).
+   */
+  reviewSource?: ReviewSource | null;
 };
+
+/**
+ * The structured detail stored with each bell row, for the notification detail pop-up. All
+ * strings; any may be missing. Kept local: the AppNotification type gains the optional field on
+ * its own branch, and the repository stores whatever is given here.
+ */
+type NotificationDetail = {
+  phase?: string;
+  step?: string;
+  from?: string;
+  to?: string;
+  reason?: string;
+  dueDate?: string;
+};
+
+/** The step's status before and after the event, in the words the step pages use. */
+const STATUS_CHANGE: Partial<Record<EngagementProcessEvent, { from?: string; to: string }>> = {
+  client_submitted: { from: 'With the client', to: 'Submitted' },
+  lead_requested_review: { from: 'In progress', to: 'Waiting for approval' },
+  review_accepted: { from: 'Waiting for approval', to: 'Accepted' },
+  review_rejected: { from: 'Waiting for approval', to: 'Sent back' },
+  step_awaiting_client_approval: { from: 'Accepted', to: 'Waiting for your approval' },
+  client_approved_step: { from: 'Waiting for client approval', to: 'Approved' },
+  phase_approved: { from: 'Waiting for client approval', to: 'Approved' },
+  client_change_requested: { from: 'Waiting for client approval', to: 'Change requested' },
+  client_fill_requested: { from: 'In progress', to: 'Waiting for manager' },
+  client_fill_approved: { from: 'Waiting for manager', to: 'With the client' },
+  client_fill_declined: { from: 'Waiting for manager', to: 'Declined' },
+  step_submitted: { to: 'Submitted' },
+  step_waiting_on_lead: { to: 'Waiting on the lead' },
+  step_reopened: { from: 'Submitted', to: 'Reopened' },
+  delivered: { to: 'Delivered' },
+  unlocked: { to: 'Open for changes' },
+};
+
+/** Events whose note is a reason someone has to act on. */
+const REASON_EVENTS: ReadonlySet<EngagementProcessEvent> = new Set([
+  'review_rejected',
+  'client_fill_declined',
+  'client_change_requested',
+]);
+
+function phaseTitleOf(itemId: string): string | undefined {
+  return getIncorporationPhases().find((phase) => phase.itemIds.includes(itemId))?.title;
+}
+
+function notificationDetail(input: NotifyInput, stepLabel: string): NotificationDetail {
+  const change = STATUS_CHANGE[input.event];
+  const reason = REASON_EVENTS.has(input.event) ? input.note?.trim() : undefined;
+  const phase = phaseTitleOf(input.itemId.trim());
+  return {
+    ...(phase ? { phase } : {}),
+    ...(stepLabel ? { step: stepLabel } : {}),
+    ...(change?.from ? { from: change.from } : {}),
+    ...(change ? { to: change.to } : {}),
+    ...(reason ? { reason } : {}),
+  };
+}
 
 function stepTitle(itemId: string): string {
   return getItem(itemId)?.title ?? itemId;
@@ -190,7 +256,7 @@ function notificationKind(event: EngagementProcessEvent): NotificationKind {
 function actorLabel(input: NotifyInput, recipients: EngagementRecipients): string {
   const party = findPartyByUserId(recipients, input.actorUserId);
   const name = input.actorName?.trim() || party?.name?.trim() || 'Someone';
-  const role = input.actorRole ?? (party && isClientParty(recipients, party) ? 'client' : 'intern');
+  const role = input.actorRole ?? partyRole(recipients, party);
   return `${name} (${directFlowRoleLabel(role)})`;
 }
 
@@ -256,6 +322,17 @@ function findPartyByUserId(
   if (fromAdmins) return fromAdmins;
   if (recipients.client?.userId === userId) return recipients.client;
   return recipients.clients.find((c) => c.userId === userId) ?? null;
+}
+
+/** The role a party holds on the engagement, for the "(Manager)" label when no role was passed. */
+function partyRole(recipients: EngagementRecipients, party: EngagementParty | null): string {
+  if (!party) return 'intern';
+  if (isClientParty(recipients, party)) return 'client';
+  if (recipients.manager?.userId === party.userId || recipients.managers.some((m) => m.userId === party.userId)) {
+    return 'manager';
+  }
+  if (recipients.admins.some((a) => a.userId === party.userId)) return 'admin';
+  return 'intern';
 }
 
 function isClientParty(recipients: EngagementRecipients, party: EngagementParty | null): boolean {
@@ -402,8 +479,9 @@ export async function notifyEngagementEvent(input: NotifyInput): Promise<EmailDi
     const managerHref = stepPathForRole('manager', project, input.itemId);
 
     const notifDrafts: Array<
-      Parameters<typeof createNotificationsForUsers>[0][number]
+      Parameters<typeof createNotificationsForUsers>[0][number] & { detail?: NotificationDetail }
     > = [];
+    const internalSendBack = isInternalSendBack(input.event, input.itemId, input.reviewSource);
 
     const adminHref = stepPathForRole('admin', project, input.itemId);
     const pushNotif = (
@@ -508,7 +586,8 @@ export async function notifyEngagementEvent(input: NotifyInput): Promise<EmailDi
         `${company}: ${title} is waiting for your approval.`,
       );
     } else if (input.event === 'review_accepted') {
-      pushNotifToClients('Submission accepted', `${title} was approved.`);
+      // The client is told once, by `step_awaiting_client_approval` ("Ready for your approval"),
+      // which the review route sends with every accept (BUG-05): no second "was approved" row.
       pushNotifToLeads('Submission accepted', `${title} was accepted for ${company}.`);
       pushNotifToManagers(
         'Submission accepted',
@@ -528,15 +607,26 @@ export async function notifyEngagementEvent(input: NotifyInput): Promise<EmailDi
         });
       }
     } else if (input.event === 'review_rejected') {
-      const body = input.note?.trim()
-        ? `${title}: ${input.note.trim()}`
-        : `${title} needs updates — check the milestone for details.`;
-      pushNotifToClients('Corrections requested', body);
-      pushNotifToLeads('Corrections requested', `${title} needs updates for ${company}.`);
-      pushNotifToManagers(
-        'Corrections requested',
-        `${title} needs updates for ${company}.`,
-      );
+      const reason = input.note?.trim();
+      if (internalSendBack) {
+        // BUG-01: the manager sent the lead's own request back. The lead hears the reason as a
+        // request to act; the client never sees an internal note or an internal send-back.
+        pushNotifToLeads(
+          'Sent back to you',
+          reason ? `${title} for ${company}: ${reason}` : `${title} for ${company} was sent back. Update it and ask again.`,
+        );
+        pushNotifToManagers('Sent back', `${title} was sent back to the project lead for ${company}.`);
+      } else {
+        pushNotifToClients(
+          'Corrections requested',
+          reason ? `${title}: ${reason}` : `${title} needs updates — check the milestone for details.`,
+        );
+        pushNotifToLeads(
+          'Corrections requested',
+          reason ? `${title} for ${company}: ${reason}` : `${title} needs updates for ${company}.`,
+        );
+        pushNotifToManagers('Corrections requested', `${title} needs updates for ${company}.`);
+      }
     } else if (input.event === 'delivered') {
       const deliveredTitle = 'Delivered to client';
       const deliveredBody = `${title} was delivered for ${company}.`;
@@ -621,6 +711,26 @@ export async function notifyEngagementEvent(input: NotifyInput): Promise<EmailDi
     }
     }
 
+    const detail = notificationDetail(input, title);
+    for (const draft of notifDrafts) draft.detail = draft.detail ?? detail;
+
+    // Milestone-only notifications (owner decision, 12 Dec 2026): a submit on a minor step is a
+    // progress update. Its bell rows are quiet (no pop-up) unless the person chose "All updates",
+    // and it sends no email and opens no client email draft.
+    const progressOnly = isProgressOnlyStepUpdate(input.event, input.itemId);
+    if (progressOnly && notifDrafts.length > 0) {
+      let loud = new Set<string>();
+      try {
+        const { systemAllStepPopupProfileIds } = await import('@/db/repositories/notification-prefs');
+        loud = await systemAllStepPopupProfileIds(notifDrafts.map((d) => d.userId));
+      } catch (err) {
+        console.error('[notify] step pop-up prefs read failed; progress rows stay quiet', err);
+      }
+      for (const draft of notifDrafts) {
+        if (!loud.has(draft.userId)) draft.quiet = true;
+      }
+    }
+
     if (notifDrafts.length > 0) {
       try {
         await createNotificationsForUsers(notifDrafts);
@@ -642,7 +752,11 @@ export async function notifyEngagementEvent(input: NotifyInput): Promise<EmailDi
     // The manager's approval and a lead's direct-flow submit build their own drafts below (GL-07).
     const ownDraft =
       input.event === 'client_fill_approved' || input.event === 'step_awaiting_client_approval' || input.event === 'step_submitted';
-    if (!input.inAppOnly && !ownDraft && opensClientOutgoingDraft(input.event, input.itemId)) {
+    if (
+      !input.inAppOnly &&
+      !ownDraft &&
+      opensClientOutgoingDraft(input.event, input.itemId, input.actorRole, input.reviewSource)
+    ) {
       email.outgoingDraft = buildOutgoingClientDraft(
         input,
         recipients,
@@ -748,7 +862,7 @@ export async function notifyEngagementEvent(input: NotifyInput): Promise<EmailDi
         : undefined;
 
     // A lead's direct-flow submit: the clients hear it, managers on CC.
-    if (!input.inAppOnly && directPlan === 'clients' && progressKind) {
+    if (!input.inAppOnly && !progressOnly && directPlan === 'clients' && progressKind) {
       const to = clientParties(recipients).map((p) => p.email.trim()).filter(Boolean);
       const cc = collectManagerParties(recipients)
         .map((m) => m.email.trim())
@@ -778,8 +892,12 @@ export async function notifyEngagementEvent(input: NotifyInput): Promise<EmailDi
       }
     }
 
-    // Board resolution sent back: the lead's news only (never a client).
-    if (!input.inAppOnly && isBoardResolutionSendBack(input.event, input.itemId) && progressKind) {
+    // A send-back inside the firm (the board resolution, or a lead's request): the lead's news
+    // only, never a client's. The email asks the lead to act and carries the reason.
+    if (!input.inAppOnly && internalSendBack && progressKind) {
+      const leadPath = isBoardResolutionSendBack(input.event, input.itemId)
+        ? internBoardResolutionPath(project)
+        : leadHref;
       for (const lead of collectLeadParties(recipients)) {
         const addr = lead.email.trim();
         if (!addr) continue;
@@ -788,8 +906,9 @@ export async function notifyEngagementEvent(input: NotifyInput): Promise<EmailDi
           companyName: company,
           itemId: input.itemId,
           note: input.note,
-          portalHref: absolute(internBoardResolutionPath(project)),
+          portalHref: absolute(leadPath),
           audience: 'lead',
+          sentBackToLead: true,
         });
         queue.push({
           to: addr,
@@ -812,6 +931,7 @@ export async function notifyEngagementEvent(input: NotifyInput): Promise<EmailDi
       !input.inAppOnly &&
       emailsStaffViaResend(input.event) &&
       directPlan !== 'clients' &&
+      !progressOnly &&
       progressKind &&
       !skippedResendBecauseOutlook
     ) {

@@ -1,6 +1,7 @@
 import { inngest } from './client';
 import { systemEvidenceStep, systemFailEvidenceRun, type EvidenceStepDeps } from '@/db/repositories/compliance-evidence';
 import { openEvidenceSource } from '@/lib/onboarding/evidence/sharepoint';
+import { inngestCanSend } from '@/jobs/inngest-can-send';
 
 /**
  * The onboarding evidence run (client onboarding M4). A person starts a crawl of the project's
@@ -89,10 +90,6 @@ export async function runEvidenceInline(runId: string, deps: EvidenceStepDeps = 
   }
 }
 
-/** True when this process can hand an event to Inngest (an event key, or a local dev server). */
-function inngestCanSend(): boolean {
-  return Boolean(process.env.INNGEST_EVENT_KEY?.trim() || process.env.INNGEST_DEV?.trim());
-}
 
 /**
  * Hands a started or resumed run to the job, or runs it in this process when Inngest is missing or

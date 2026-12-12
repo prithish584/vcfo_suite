@@ -1,5 +1,9 @@
 import "@testing-library/jest-dom";
 
+// Firm quiet hours (Q10) hold automatic mail between 8 PM and 8 AM India time. The suite must not
+// depend on the clock, so holding is off here; the quiet-hours tests turn it on with a fixed time.
+process.env.NOTIFICATION_QUIET_HOURS ??= "off";
+
 // Node-environment tests (e.g. server-side PDF rendering) have no window.
 if (typeof window !== "undefined") Object.defineProperty(window, "matchMedia", {
   writable: true,

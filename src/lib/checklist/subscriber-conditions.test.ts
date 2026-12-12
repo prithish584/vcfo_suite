@@ -69,3 +69,21 @@ describe('SB-03 subscriber conditional questions', () => {
     expect(patch).toEqual({ [k('entityType')]: '', [k('bodyCorporateOrigin')]: '', [k('cin')]: '' });
   });
 });
+
+describe('BUG-11 an independent company lists its subscribers', () => {
+  it('refuses Subscriber details with no subscriber for an independent company', () => {
+    const res = validatePre16Responses({}, 'independent');
+    expect(res.ok).toBe(false);
+    expect(res.errors.subscribers).toBe('Add at least one subscriber.');
+  });
+
+  it('lets a subsidiary go without one: its parent subscribes', () => {
+    expect(validatePre16Responses({}, 'subsidiary').errors.subscribers).toBeUndefined();
+    expect(validatePre16Responses({}).errors.subscribers).toBeUndefined();
+  });
+
+  it('checks the entries as before once one is listed', () => {
+    const res = validatePre16Responses({ subscribers: 'e1', [k('type')]: 'individual' }, 'independent');
+    expect(res.errors.subscribers).toBeUndefined();
+  });
+});

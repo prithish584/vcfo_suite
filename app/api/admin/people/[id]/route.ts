@@ -97,6 +97,8 @@ export async function DELETE(_request: Request, ctx: Ctx) {
         ? 404
         : message === 'cannot_delete_self' ||
             message === 'cannot_delete_last_admin' ||
+            message === 'cannot_delete_last_super_admin' ||
+            message === 'only_super_admin_removes_admins' ||
             message === 'managers_may_only_delete_leads' ||
             message === 'lead_not_in_your_roster' ||
             message === 'cannot_edit_super_admin'
@@ -105,6 +107,8 @@ export async function DELETE(_request: Request, ctx: Ctx) {
     const friendly: Record<string, string> = {
       cannot_delete_self: 'You cannot delete your own account.',
       cannot_delete_last_admin: 'Cannot delete the last firm admin.',
+      cannot_delete_last_super_admin: 'Cannot delete the last super admin. The firm must always have one.',
+      only_super_admin_removes_admins: 'Only the super admin can remove a firm admin.',
       cannot_edit_super_admin: 'Only a super admin can remove that account.',
       managers_may_only_delete_leads: 'Managers can only delete project leads.',
       lead_not_in_your_roster: 'That project lead is not on your roster.',

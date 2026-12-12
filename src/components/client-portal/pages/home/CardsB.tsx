@@ -23,6 +23,7 @@ import { RevealCountdown, useRevealedIdentifier } from '@/components/client-port
 import { StatusBox } from '@/components/ui/status-box';
 import { Bar, DateTile, Empty, HeadLink, ListRow, SCard, StackedBar, stepChip, type BarTone } from '../incorporation/spectrum';
 import { exactDate } from '@/lib/relative-due';
+import { CLIENT_REG_SHORT } from '@/lib/registrations/client-status';
 import { copyText, DueWords } from './ui';
 import { PendingRequestChip } from './PendingRequest';
 import { useHome, type HomeData } from './useHome';
@@ -563,11 +564,11 @@ export function RegCard({ h, onProof, className }: { h: HomeData; onProof: (r: R
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
   const cur = Math.min(page, pages - 1);
   const shown = rows.slice(cur * PAGE, cur * PAGE + PAGE);
-  const done = h.regs.filter((r) => r.status === 'Registered').length;
+  const done = h.regs.filter((r) => r.state === 'approved').length;
   return (
     <SCard
       title="Registrations"
-      meta={`${done} of ${h.regs.length} registered`}
+      meta={`${done} of ${h.regs.length} approved`}
       flush
       className={className}
       right={
@@ -615,15 +616,15 @@ export function RegCard({ h, onProof, className }: { h: HomeData; onProof: (r: R
                   <td className="font-mono">{r.number ?? <span className="text-ink-faint">-</span>}</td>
                   <td className="whitespace-nowrap">{r.dateLabel}</td>
                   <td>
-                    {r.status === 'In progress' ? (
-                      <span className="text-[12.5px] text-ink-muted">In progress</span>
+                    {r.state === 'approved' || r.state === 'not-started' ? (
+                      <StatusBox state={r.state === 'approved' ? 'done' : 'todo'} label={r.status} />
                     ) : (
-                      <StatusBox state={r.status === 'Registered' ? 'done' : 'todo'} label={r.status} />
+                      <span className="text-[12.5px] text-ink-muted">{CLIENT_REG_SHORT[r.state]}</span>
                     )}
                   </td>
                   <td>
                     <span className="flex items-center justify-end gap-1">
-                      {r.status === 'Registered' ? (
+                      {r.state === 'approved' ? (
                         r.certPath ? (
                           <button
                             type="button"

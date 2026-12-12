@@ -79,7 +79,7 @@ describe('the corner dock on a card page', () => {
   it('shows two robots, the card agent and Ask VCFO, and opens only one panel at a time', async () => {
     render(wrap(<AskShellMount userRole="intern"><CardPage /></AskShellMount>));
 
-    const cardButton = await screen.findByRole('button', { name: 'Open GST Reg Agent, Prepares data' });
+    const cardButton = await screen.findByRole('button', { name: 'Open GST Agent, Prepares data' });
     const askButton = screen.getByRole('button', { name: 'Open Ask VCFO chat' });
     expect(document.getElementById('card-agent-dock')).not.toBeNull();
     expect(document.getElementById('ask-avatar')).not.toBeNull();
@@ -87,7 +87,7 @@ describe('the corner dock on a card page', () => {
 
     // Open the card panel: the robot's own panel, no Ask chat.
     fireEvent.click(cardButton);
-    const panel = await screen.findByRole('complementary', { name: 'GST Reg Agent' });
+    const panel = await screen.findByRole('complementary', { name: 'GST Agent' });
     expect(panel).toHaveTextContent('Kestrel Robotics · GST REG-01');
     expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument();
     expect(screen.queryByRole('complementary', { name: 'Ask VCFO' })).toBeNull();
@@ -96,11 +96,11 @@ describe('the corner dock on a card page', () => {
     // Open the Ask chat: the card panel closes.
     fireEvent.click(askButton);
     expect(await screen.findByRole('complementary', { name: 'Ask VCFO' })).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'GST Reg Agent' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'GST Agent' })).toBeNull());
 
     // Open the card panel again: the Ask chat closes.
-    fireEvent.click(screen.getByRole('button', { name: 'Open GST Reg Agent, Prepares data' }));
-    expect(await screen.findByRole('complementary', { name: 'GST Reg Agent' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open GST Agent, Prepares data' }));
+    expect(await screen.findByRole('complementary', { name: 'GST Agent' })).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Ask VCFO' })).toBeNull());
 
     // Start opens "Before I fill"; Fill now stays locked while a required item is open.
@@ -114,7 +114,7 @@ describe('the corner dock on a card page', () => {
     act(() => {
       fireEvent.keyDown(window, { key: 'Escape' });
     });
-    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'GST Reg Agent' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'GST Agent' })).toBeNull());
   });
 
   it('gives a client no card robot, only Ask VCFO', async () => {

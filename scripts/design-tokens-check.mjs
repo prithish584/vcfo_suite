@@ -46,6 +46,8 @@ const PAIRS = [
   // owner chips
   ['owner-client', 'owner-client-soft', 4.5], ['owner-sbc', 'owner-sbc-soft', 4.5], ['owner-mca', 'owner-mca-soft', 4.5], ['owner-manager', 'owner-manager-soft', 4.5],
   ['owner-client', 'surface-raised', 4.5], ['owner-sbc', 'surface-raised', 4.5], ['owner-mca', 'surface-raised', 4.5], ['owner-manager', 'surface-raised', 4.5],
+  // agent badges: the on-status glyph on the filled badge, and the badge as a mark on the card
+  ...['blue', 'violet', 'teal', 'green', 'indigo', 'amber', 'coral', 'pink', 'cyan'].flatMap((h) => [['on-status', `agent-${h}`, 4.5], [`agent-${h}`, 'surface-raised', 3]]),
 ];
 
 const hex2rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);

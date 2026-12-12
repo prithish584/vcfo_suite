@@ -38,6 +38,7 @@ to the Dashboard cleanup chat.**
 | links to official portals | Show the source. Users must trust the data. |
 | Before/After: prototype or production? | Demo leftovers break trust. Production grade only. |
 | tabs everywhere, merge People and Managers | Group with tabs. One place per thing. |
+| (12 Dec) Agents group: sidebar | Exception to "tabs everywhere": the staff Agents pages stay as a sidebar group (PR #129). |
 | explain in ASCII first, then build | Agree on the picture before the code. |
 | is the PR merged? show progress always | Make status visible. Do not make the owner ask. |
 

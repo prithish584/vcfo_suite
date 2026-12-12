@@ -100,7 +100,7 @@ const ROLE_ORDER: SuperStaffRow['role'][] = ['super_admin', 'admin', 'manager', 
 
 type PersonRow = SuperStaffRow & { reportsTo: string | null };
 
-export function PeopleRolesSection() {
+export function PeopleRolesSection({ isSuper = false }: { isSuper?: boolean }) {
   const staff = useSuperStaff();
   const people = useQuery({
     queryKey: ['admin-people'],
@@ -182,13 +182,15 @@ export function PeopleRolesSection() {
       ) : (
         <EFilingGrid caption="People and roles" columns={columns} rows={rows} rowKey={(p) => p.id} pageSize={20} minWidth={520} empty="Nobody yet" />
       )}
-      <AddPersonDialog open={adding} onOpenChange={setAdding} staff={staff} />
+      <AddPersonDialog open={adding} onOpenChange={setAdding} staff={staff} isSuper={isSuper} />
     </DashSection>
   );
 }
 
 type NewRole = 'admin' | 'manager' | 'intern';
-const NEW_ROLES: NewRole[] = ['admin', 'manager', 'intern'];
+// Only the super admin (the owner) may create a firm admin (docs/specs/access-control/ONE-APP.md).
+const NEW_ROLES_OWNER: NewRole[] = ['admin', 'manager', 'intern'];
+const NEW_ROLES_ADMIN: NewRole[] = ['manager', 'intern'];
 const SELECT =
   'h-control-md w-full rounded-md border-1.5 border-line-strong bg-surface-raised px-3 text-[14px] text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-focus-ring/25';
 
@@ -197,11 +199,14 @@ function AddPersonDialog({
   open,
   onOpenChange,
   staff,
+  isSuper,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   staff: ReturnType<typeof useSuperStaff>;
+  isSuper: boolean;
 }) {
+  const newRoles = isSuper ? NEW_ROLES_OWNER : NEW_ROLES_ADMIN;
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -292,7 +297,7 @@ function AddPersonDialog({
                   setReportsTo('');
                 }}
               >
-                {NEW_ROLES.map((r) => (
+                {newRoles.map((r) => (
                   <option key={r} value={r}>
                     {ROLE_WORD[r]}
                   </option>

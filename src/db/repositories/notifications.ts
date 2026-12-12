@@ -1,7 +1,7 @@
 import 'server-only';
-import { and, desc, eq, gte, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, lt } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { notifications } from '@/db/schema';
+import { notifications, profiles } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
 import { isAdminOrManager } from '@/lib/auth';
 import type {
@@ -12,6 +12,7 @@ import {
   NOTIFICATION_HISTORY_LIMIT,
   NOTIFICATION_INBOX_LIMIT,
 } from '@/lib/notifications/notification-dismiss';
+import { parseNotificationDetail, parseNotificationRecipients } from '@/lib/notifications/notification-detail';
 
 /**
  * NOTIFICATIONS REPOSITORY — replaces vcfo.notifications localStorage.
@@ -20,7 +21,8 @@ import {
  * Extra AppNotification fields are JSON-encoded in `description` for round-trip, including the
  * sender (`actorId`, `actorName`, C-759): `createNotification` stamps the caller, fan-outs pass it.
  * Clear/dismiss sets dismissed_at (inbox hide). History lists all rows including
- * dismissed. Destroying rows is not part of the bell/history product.
+ * dismissed. Destroying rows is not part of the bell/history product: only the one-year
+ * retention job deletes, through `systemDeleteNotificationsOlderThan` (owner answer Q13).
  */
 
 type Row = typeof notifications.$inferSelect;
@@ -34,20 +36,30 @@ type StoredPayload = {
   href?: string;
   actorId?: string;
   actorName?: string;
+  /** A progress update that does not pop up (milestone-only notifications). */
+  quiet?: boolean;
+  /** The pop-up's detail (phase, step, from → to, reason, due date); see `AppNotification.detail`. */
+  detail?: unknown;
+  /** Sent rows: every address. */
+  recipients?: unknown;
 };
 
-function parsePayload(description: string | null): StoredPayload & { body: string } {
+/**
+ * The JSON payload of `description`, or a plain-text body for a row written as text. Any JSON
+ * object counts as a payload, so the raw JSON never becomes the body (BUG-06).
+ */
+export function parseNotificationPayload(description: string | null): StoredPayload & { body: string } {
   if (!description) return { body: '' };
-  try {
-    const parsed = JSON.parse(description) as StoredPayload;
-    if (parsed && typeof parsed === 'object' && ('kind' in parsed || 'body' in parsed || 'href' in parsed)) {
-      return {
-        ...parsed,
-        body: typeof parsed.body === 'string' ? parsed.body : '',
-      };
+  const text = description.trim();
+  if (text.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(text) as StoredPayload;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return { ...parsed, body: typeof parsed.body === 'string' ? parsed.body : '' };
+      }
+    } catch {
+      /* plain text body */
     }
-  } catch {
-    /* plain text body */
   }
   return { body: description };
 }
@@ -62,16 +74,23 @@ function encodePayload(n: Omit<AppNotification, 'id' | 'read' | 'createdAt' | 'd
     href: n.href,
     actorId: n.actorId || undefined,
     actorName: n.actorName?.trim() || undefined,
+    quiet: n.quiet ? true : undefined,
+    detail: parseNotificationDetail(n.detail),
+    recipients: parseNotificationRecipients(n.recipients),
   } satisfies StoredPayload);
 }
 
-function toAppNotification(row: Row): AppNotification {
-  const payload = parsePayload(row.description);
+/** Exported for tests. */
+export function toAppNotification(row: Pick<Row, 'id' | 'title' | 'description' | 'status' | 'createdAt' | 'dismissedAt'>): AppNotification {
+  const payload = parseNotificationPayload(row.description);
+  const detail = parseNotificationDetail(payload.detail);
+  const recipients = parseNotificationRecipients(payload.recipients);
   return {
     id: row.id,
     kind: payload.kind ?? 'checklist.deliver',
     title: row.title,
-    body: payload.body || row.description || '',
+    // BUG-06: an empty body shows the title, never the stored JSON.
+    body: payload.body.trim() || row.title,
     engagementId: payload.engagementId ?? '',
     companyName: payload.companyName ?? '',
     itemId: payload.itemId,
@@ -80,6 +99,9 @@ function toAppNotification(row: Row): AppNotification {
     read: row.status === 'read',
     dismissedAt: row.dismissedAt ? row.dismissedAt.toISOString() : null,
     ...(payload.actorName ? { actorId: payload.actorId, actorName: payload.actorName } : {}),
+    ...(payload.quiet === true ? { quiet: true } : {}),
+    ...(detail ? { detail } : {}),
+    ...(recipients ? { recipients } : {}),
   };
 }
 
@@ -268,4 +290,56 @@ export async function restoreNotifications(
     .where(and(eq(notifications.userId, ctx.userId), inArray(notifications.id, ids)))
     .returning();
   return rows.map(toAppNotification);
+}
+
+/**
+ * SYSTEM: whether this user is a client. Used by the after-response email step so a client's
+ * own action never leaves an "Email sent" row (with staff addresses) in the client's bell
+ * (BUG-16 of the 12 Dec 2026 walkthrough). Unknown ids count as not a client.
+ */
+export async function systemIsClientUser(userId: string): Promise<boolean> {
+  const [row] = await db.select({ role: profiles.role }).from(profiles).where(eq(profiles.id, userId)).limit(1);
+  return row?.role === 'client';
+}
+
+/** Notification history is kept for one year (owner answer Q13, 12 Dec 2026). */
+export const NOTIFICATION_RETENTION_DAYS = 365;
+
+/** Rows deleted per statement, so one run never holds a long lock on the table. */
+export const NOTIFICATION_RETENTION_BATCH = 1000;
+
+/** The cut-off: rows created before this are older than the retention period. */
+export function notificationRetentionCutoff(now: Date, days: number = NOTIFICATION_RETENTION_DAYS): Date {
+  return new Date(now.getTime() - days * 86_400_000);
+}
+
+/**
+ * SYSTEM (retention job only): delete bell rows created before `cutoff`, in batches of
+ * `batchSize`, until none is left or `maxBatches` ran. Only the `notifications` table is touched;
+ * nothing else is deleted. Returns how many rows went.
+ */
+export async function systemDeleteNotificationsOlderThan(
+  cutoff: Date,
+  opts: { batchSize?: number; maxBatches?: number } = {},
+): Promise<{ deleted: number; batches: number; more: boolean }> {
+  const batchSize = Math.max(1, Math.min(opts.batchSize ?? NOTIFICATION_RETENTION_BATCH, 10_000));
+  const maxBatches = Math.max(1, opts.maxBatches ?? 200);
+  let deleted = 0;
+  let batches = 0;
+  while (batches < maxBatches) {
+    const ids = await db
+      .select({ id: notifications.id })
+      .from(notifications)
+      .where(lt(notifications.createdAt, cutoff))
+      .limit(batchSize);
+    if (ids.length === 0) return { deleted, batches, more: false };
+    const gone = await db
+      .delete(notifications)
+      .where(and(inArray(notifications.id, ids.map((r) => r.id)), lt(notifications.createdAt, cutoff)))
+      .returning({ id: notifications.id });
+    deleted += gone.length;
+    batches += 1;
+    if (ids.length < batchSize) return { deleted, batches, more: false };
+  }
+  return { deleted, batches, more: true };
 }

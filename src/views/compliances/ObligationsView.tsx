@@ -23,6 +23,7 @@ import {
   pickedCompany,
   recordItemHref,
   recordTaskHref,
+  rowsInScope,
   rowsForCompany,
   soleCompany,
   type ComplianceScope,
@@ -43,6 +44,7 @@ import { areaSwatch } from '@/views/compliances/area-swatch';
 import { useRegister } from '@/views/compliances/use-register';
 import { useViewParams } from '@/views/compliances/view-params';
 import { useApp } from '@/context/AppContext';
+import { SERVICE_LINES, isServiceLineId, rowsInServiceLine, serviceLine, serviceLineOf } from '@/lib/compliance/service-lines';
 import { isAdminOrManager } from '@/lib/auth';
 import { CategoryTabs } from '@/components/compliances/CategoryTabs';
 import { useTasks, type TaskRowDto } from '@/views/compliances/tasks/api';
@@ -108,6 +110,10 @@ const OBLIGATIONS_MEMORY = { key: 'obligations:params', params: ['state', 'by', 
  * month, "Due in the next 15 days", "Waiting on client" and "Filed recently"
  * (owner decision for the Obligations rail).
  *
+ * `?line=` narrows the statutory rows to one service line (GST, Corporate tax, TDS and TCS, ROC / MCA,
+ * Payroll and labour, FEMA and RBI); the sidebar's Compliances group links each line here, and a tab
+ * row over the list switches between them.
+ *
  * Rows come from the scoped register (`useRegister`); `scope` is the caller's
  * roster for the company picker and the pre-COI notice. `?company=`, `?by=`
  * and `?state=` carry the state on refresh. `embedded` renders the list as a
@@ -139,6 +145,8 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
   const canCreate = isAdminOrManager(user?.role);
   // Board meetings: every staff role (the lead included) can start one; clients cannot.
   const canMeet = Boolean(user?.role) && user?.role !== 'client';
+  // A lead's rows are all their own (`leadOwns` in the repositories): no Lead or Owner column.
+  const showOwner = user?.role !== 'intern';
   const [taskRequest, setTaskRequest] = useState(0);
   const typeParam = params.get('type');
   const workType: 'all' | 'task' | 'meeting' = typeParam === 'meeting' || typeParam === 'task' ? typeParam : 'all';
@@ -147,7 +155,20 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
   const pickedPreIncorporation = picked && scope.preIncorporationIds.has(picked.id) ? picked : null;
 
   const register = useRegister(now);
-  const rows = rowsForCompany(register.rows, companyId);
+  // The Mine / Team switch (managers, admins) narrows the rows to the clients it keeps.
+  const companyRows = rowsForCompany(rowsInScope(register.rows, scope), companyId);
+  const lineParam = params.get('line');
+  const line = isServiceLineId(lineParam) ? lineParam : null;
+  const lineCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of companyRows) {
+      const id = serviceLineOf(r);
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return counts;
+  }, [companyRows]);
+  const rows = useMemo(() => rowsInServiceLine(companyRows, line), [companyRows, line]);
+  const gridTitle = line ? serviceLine(line).label : 'Compliances';
   const groups = groupObligations(rows, register.details, now);
   const allClientRows = obligationFlatRows(groups);
 
@@ -160,7 +181,11 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
 
   // Non-statutory tasks (S-3). The client filter applies to them too; not-applicable rows stay hidden.
   const tasksQuery = useTasks({ engagementId: companyId !== ALL_COMPANIES ? companyId : undefined });
-  const tasks: TaskRowDto[] = useMemo(() => (tasksQuery.data?.tasks ?? []).filter((t) => !t.hidden), [tasksQuery.data?.tasks]);
+  const narrowedTo = scope.narrowedTo;
+  const tasks: TaskRowDto[] = useMemo(
+    () => rowsInScope((tasksQuery.data?.tasks ?? []).filter((t) => !t.hidden), { narrowedTo }),
+    [tasksQuery.data?.tasks, narrowedTo],
+  );
   const shownTasks = shownObligationTasks(tasks, workType, filter);
   const meetingLink = (id: string, tab?: string) => `${recordItemHref(pathname, 'compliances', id, 'meeting')}${tab ? `&mtab=${tab}` : ''}`;
   const tHref = (t: TaskRowDto) => (locked ? recordTaskHref(pathname, t) : taskHref(basePath, t.id, t.boardMeetingId));
@@ -220,13 +245,17 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
         )
       ),
     },
-    {
-      key: 'owner',
-      label: 'Lead',
-      width: 180,
-      className: 'hidden md:table-cell',
-      render: (r) => <PersonCell name={r.detail?.ownerName} />,
-    },
+    ...(showOwner
+      ? [
+          {
+            key: 'owner',
+            label: 'Lead',
+            width: 180,
+            className: 'hidden md:table-cell',
+            render: (r: FlatRow) => <PersonCell name={r.detail?.ownerName} />,
+          } satisfies GridColumn<FlatRow>,
+        ]
+      : []),
     lastCol,
     statusCol,
     { ...dueCol, className: 'hidden md:table-cell' },
@@ -391,7 +420,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
       <ExportToExcelButton
         title={cat === 'ns' ? 'Non-statutory tasks' : 'Obligations'}
         client={companyId !== ALL_COMPANIES ? (picked?.companyName ?? null) : null}
-        source={{ source: 'obligations', companyId, groupBy, state: filter, cat, workType }}
+        source={{ source: 'obligations', companyId, groupBy, state: filter, cat, workType, line }}
       />
     </span>
   );
@@ -432,7 +461,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
       title={top ? (embedded ? '' : 'Compliances') : 'Non-statutory tasks'}
       right={top ? head : undefined}
       bar={top ? bar : undefined}
-      columns={taskColumns(now, !locked)}
+      columns={taskColumns(now, !locked, showOwner)}
       groups={taskGroups(shownTasks)}
       rowKey={(t) => t.id}
       rowHref={tHref}
@@ -447,7 +476,19 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
         <SEO title="Obligations — VCFO Suite" description="Statutory obligations grouped by filing, with each client's status." path={`${basePath}/obligations`} />
       )}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        {embedded ? null : <h1 className="sr-only">Obligations</h1>}
+        {embedded ? null : <h1 className="sr-only">{line ? `${serviceLine(line).label} compliances` : 'Obligations'}</h1>}
+        {hasStat ? (
+          <SpectrumTabs
+            variant="underline"
+            label="Service line"
+            items={[
+              { key: 'all', label: 'All lines', count: companyRows.length || undefined },
+              ...SERVICE_LINES.map((l) => ({ key: l.id, label: l.label, count: lineCounts.get(l.id) || undefined })),
+            ]}
+            value={line ?? 'all'}
+            onChange={(k) => setParams({ line: k === 'all' ? null : k })}
+          />
+        ) : null}
         <FilterStrip items={strip} value={filter} onChange={(k) => setParams({ state: k || null })} />
 
         {pickedPreIncorporation ? (
@@ -465,7 +506,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
             ) : hasStat ? (
               <div className="grid min-w-0 gap-5">
                 <GroupedGrid
-                  title={embedded ? '' : 'Compliances'}
+                  title={embedded ? '' : gridTitle}
                   right={head}
                   bar={bar}
                   columns={groupBy === 'filing' ? filingCols : flatCols}

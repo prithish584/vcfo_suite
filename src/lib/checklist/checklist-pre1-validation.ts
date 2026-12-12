@@ -411,3 +411,20 @@ export function applyPre1EngagementDefaults(
   return next;
 }
 
+/**
+ * The Part A answers that `applyPre1EngagementDefaults` filled in, to store with a submit
+ * (BUG-14): an empty paid-up capital passes validation through its default, so the default is
+ * what the step must keep. Only empty answers are returned; nothing typed is replaced.
+ */
+export function pre1DefaultsToStore(
+  responses: ChecklistItemResponses,
+  engagement?: Parameters<typeof applyPre1EngagementDefaults>[1],
+): ChecklistItemResponses {
+  const filled = applyPre1EngagementDefaults(responses, engagement);
+  const out: ChecklistItemResponses = {};
+  for (const [key, value] of Object.entries(filled)) {
+    if (!(responses[key] ?? '').trim() && (value ?? '').trim()) out[key] = value;
+  }
+  return out;
+}
+

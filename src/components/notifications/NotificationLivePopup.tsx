@@ -1,16 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useReducedMotion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
-import { Chip } from '@/components/ui/spectrum-chip';
+import { Chip, Tag } from '@/components/ui/spectrum-chip';
 import { NotificationKindTile } from '@/components/notifications/notification-kind';
 import { NOTIFICATION_KIND_LOOK } from '@/components/notifications/notification-kind-look';
 import { useQuery } from '@tanstack/react-query';
 import { useApp } from '@/context/AppContext';
-import { roleNotificationsPath } from '@/lib/auth-routes';
 import { useShellAppearance } from '@/hooks/use-shell-appearance';
 import {
   formatNotificationWhen,
@@ -27,7 +26,12 @@ import {
   selectNotificationPopups,
   type NotificationShowDetail,
 } from '@/lib/notifications/notification-popup';
-import type { AppNotification } from '@/lib/checklist/checklist-notifications';
+import { notificationDirection, type AppNotification } from '@/lib/checklist/checklist-notifications';
+import {
+  notificationDetailRows,
+  notificationHeadline,
+  notificationOpenLabel,
+} from '@/lib/notifications/notification-detail';
 import { GenieCard, createPopupQueue } from '@/components/notifications/genie-popup';
 
 const popupQueue = createPopupQueue<AppNotification>();
@@ -48,14 +52,17 @@ function NotificationGenieCard({
   onParked: () => void;
   onSkipAll: () => void;
 }) {
-  const message = item.body.trim() || item.title;
-  const extraTitle = Boolean(item.title && item.body && item.title !== item.body);
   const { user, markNotificationRead } = useApp();
-  // GL-01: the step it names, or the project overview for an old notification without a link.
+  const { title, message } = notificationHeadline(item);
+  const rows = notificationDetailRows(item);
+  const sent = notificationDirection(item.kind) === 'sent';
+  // GL-01: the step it names for the reader's role, or the project overview for an old row.
   const openHref = notificationOpenHref(item, user?.role);
-  const canOpen = Boolean(openHref);
-  /* The popup stays the first stop; only this button goes to the full Notifications page. */
-  const pageHref = user && user.role !== 'developer' ? roleNotificationsPath(user.role) : null;
+  const openLabel = notificationOpenLabel(item, openHref);
+  const leave = () => {
+    markNotificationRead(item.id);
+    onParked();
+  };
 
   return (
     <GenieCard
@@ -68,6 +75,7 @@ function NotificationGenieCard({
       reduceMotion={reduceMotion}
       onParked={onParked}
       onSkipAll={onSkipAll}
+      dismissVariant={openLabel ? 'quiet' : 'default'}
       header={
         <div className="flex min-w-0 items-center gap-3">
           <NotificationKindTile kind={item.kind} size={36} />
@@ -77,7 +85,7 @@ function NotificationGenieCard({
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <Chip fixed tone={NOTIFICATION_KIND_LOOK[item.kind]?.tone}>
-                {NOTIFICATION_KIND_LABEL[item.kind]}
+                {sent ? 'Email' : NOTIFICATION_KIND_LABEL[item.kind]}
               </Chip>
               <time dateTime={item.createdAt} className="text-[12.5px] tabular-nums text-ink-muted">
                 {formatNotificationWhen(item.createdAt)}
@@ -88,55 +96,54 @@ function NotificationGenieCard({
       }
       body={
         <>
-          {extraTitle ? <p className="mb-1.5 text-[13px] font-medium text-ink-2">{item.title}</p> : null}
-          <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-ink">{message}</p>
-          {item.companyName ? (
-            <p className="mt-4 border-t border-line-soft pt-3 text-[13px] text-ink-muted">{item.companyName}</p>
+          <p className="text-[15px] font-medium leading-snug text-ink">{title}</p>
+          {message ? (
+            <p className="mt-1 whitespace-pre-wrap break-words text-[13.5px] leading-relaxed text-ink-2">{message}</p>
+          ) : null}
+          {rows.length > 0 ? (
+            <dl
+              className="mt-4 grid grid-cols-[72px_minmax(0,1fr)] gap-x-3 gap-y-1.5 border-t border-line-soft pt-3 text-[13px]"
+              data-notification-detail=""
+            >
+              {rows.map((row) => (
+                <Fragment key={row.key}>
+                  <dt className="text-ink-muted">{row.label}</dt>
+                  <dd className="min-w-0 break-words text-ink" data-detail-key={row.key}>
+                    {row.tone ? <Tag tone={row.tone}>{row.value}</Tag> : row.value}
+                  </dd>
+                </Fragment>
+              ))}
+            </dl>
           ) : null}
         </>
       }
       actions={
-        <>
-          {pageHref ? (
-            <Button asChild variant="quiet">
-              <Link href={pageHref}>Open page</Link>
-            </Button>
-          ) : null}
-          {canOpen ? (
-            <Button asChild variant="outline">
-              {/* GL-01: Open marks the notification read and puts the card away. */}
-              {/* A ready export links to its file (GL-06, PR-02): a plain download link, not a page. */}
-              {openHref?.startsWith('/api/') ? (
-                <a
-                  href={openHref}
-                  download
-                  onClick={() => {
-                    markNotificationRead(item.id);
-                    onParked();
-                  }}
-                >
-                  Download
-                </a>
-              ) : (
-                <Link
-                  href={openHref ?? '#'}
-                  onClick={() => {
-                    markNotificationRead(item.id);
-                    onParked();
-                  }}
-                >
-                  Open
-                </Link>
-              )}
-            </Button>
-          ) : null}
-        </>
+        openHref && openLabel ? (
+          <Button asChild>
+            {/* A ready export links to its file (GL-06, PR-02): a plain download link, not a page. */}
+            {openLabel === 'Download' ? (
+              <a href={openHref} download onClick={leave}>
+                Download
+              </a>
+            ) : (
+              <Link href={openHref} onClick={leave}>
+                {openLabel}
+              </Link>
+            )}
+          </Button>
+        ) : null
       }
     />
   );
 }
 
-export function NotificationLivePopup() {
+/**
+ * The one notification pop-up: new rows pop up by themselves, and a click on any row in the bell,
+ * the history page or the client portal opens it (`requestNotificationPopup`). Mounted by the staff
+ * shell and by the client portal; `theme` carries the portal's own light or dark choice, which
+ * lives on the portal root rather than on <html>.
+ */
+export function NotificationLivePopup({ theme }: { theme?: 'light' | 'dark' } = {}) {
   const { user } = useApp();
   const list = useQuery({
     queryKey: ['notifications', user?.id],
@@ -218,7 +225,7 @@ export function NotificationLivePopup() {
   const current = !gap ? queue[0] : undefined;
   if (!mounted || typeof document === 'undefined' || !current) return null;
 
-  return createPortal(
+  const card = (
     <NotificationGenieCard
       key={`${current.id}-${showNonce}`}
       item={current}
@@ -227,7 +234,7 @@ export function NotificationLivePopup() {
       reduceMotion={reduceMotion}
       onParked={onParked}
       onSkipAll={onSkipAll}
-    />,
-    document.body,
+    />
   );
+  return createPortal(theme ? <div data-theme={theme}>{card}</div> : card, document.body);
 }

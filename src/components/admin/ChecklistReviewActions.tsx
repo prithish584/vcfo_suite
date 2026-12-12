@@ -72,10 +72,12 @@ export function ChecklistReviewActions({
     try {
       await reviewChecklistItem(engagementId, itemId, action, note);
       toastSuccess(
-        action === 'accept' ? 'Submission accepted' : 'Submission rejected',
+        action === 'accept' ? 'Submission accepted' : 'Sent back',
         action === 'accept'
           ? 'This milestone is marked approved. Send the client email (admin and lead are on CC).'
-          : 'The client can update unlocked fields and resubmit.',
+          : isLeadRequest
+            ? 'The project lead has your reason and can ask again.'
+            : 'The client can update unlocked fields and resubmit.',
       );
       if (action === 'reject') {
         setRejectOpen(false);
@@ -174,21 +176,23 @@ export function ChecklistReviewActions({
       <AlertDialog open={rejectOpen} onOpenChange={setRejectOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Reject submission</AlertDialogTitle>
+            <AlertDialogTitle>{isLeadRequest ? 'Send back to the project lead' : 'Reject submission'}</AlertDialogTitle>
             <AlertDialogDescription>
-              The client will be asked to fix and resubmit.
+              {isLeadRequest
+                ? 'Only the project lead sees this reason. The client is not told.'
+                : 'The client will see this reason and be asked to fix and resubmit.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="space-y-2 py-1">
             <Label htmlFor="reject-note" className="text-xs">
-              Note for client (optional)
+              Reason
             </Label>
             <Textarea
               id="reject-note"
               value={rejectNote}
               onChange={(e) => setRejectNote(e.target.value)}
               rows={3}
-              placeholder="e.g. Please re-upload a clearer passport scan."
+              placeholder={isLeadRequest ? 'e.g. Use the PAN from the new certificate.' : 'e.g. Please re-upload a clearer passport scan.'}
               className="text-sm"
             />
           </div>
@@ -196,13 +200,15 @@ export function ChecklistReviewActions({
             <AlertDialogCancel disabled={busy === 'reject'}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               className="bg-danger text-white hover:bg-danger/90"
-              disabled={busy === 'reject'}
+              disabled={busy === 'reject' || !rejectNote.trim()}
               onClick={(e) => {
                 e.preventDefault();
-                void runReview('reject', rejectNote.trim() || undefined);
+                // Every send-back carries a reason (BUG-02); the server refuses one without.
+                if (!rejectNote.trim()) return;
+                void runReview('reject', rejectNote.trim());
               }}
             >
-              {busy === 'reject' ? 'Rejecting…' : 'Reject submission'}
+              {busy === 'reject' ? 'Sending back…' : 'Send back'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

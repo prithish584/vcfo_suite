@@ -1,5 +1,6 @@
 import { projectPathForRole } from '@/lib/projects/project-step-path';
 import { sep } from '@/lib/date-format';
+import { resolveNotificationHrefForRole } from '@/lib/notifications/notification-target';
 import {
   isNotificationKind,
   type AppNotification,
@@ -212,14 +213,15 @@ export function notificationHrefIsNavigable(href: string): boolean {
 }
 
 /**
- * GL-01: where "Open" goes. The notification's own link when it has one; for an old
- * notification without a link, the overview of its project; otherwise nowhere (no Open button).
+ * GL-01: where "Open" goes. The notification's own link when it has one, resolved for the reader's
+ * role so it never lands on a page that role cannot open (`resolveNotificationHrefForRole`); for an
+ * old notification without a link, the overview of its project; otherwise nowhere (no Open button).
  */
 export function notificationOpenHref(
-  item: { href: string; engagementId?: string | null },
+  item: { href: string; engagementId?: string | null; itemId?: string | null },
   role: string | null | undefined,
 ): string | null {
-  if (notificationHrefIsNavigable(item.href)) return item.href;
+  if (notificationHrefIsNavigable(item.href)) return resolveNotificationHrefForRole(item.href, role, item);
   if (!item.engagementId?.trim() || !role || role === 'developer') return null;
   return projectPathForRole(role, { id: item.engagementId, slug: item.engagementId });
 }

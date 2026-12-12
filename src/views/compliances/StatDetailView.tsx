@@ -29,7 +29,10 @@ import {
 } from '@/views/compliances/detail/detail-parts';
 import { activityEntries, blockedLine, reminderViews } from '@/views/compliances/detail/detail-model';
 import { FilingProofCell, FilingWindowCell } from '@/views/compliances/filing-actions';
-import { StaffFromClientCard, StaffSbcFieldsCard } from '@/views/compliances/input-cards';
+import { StaffSbcFieldsCard } from '@/views/compliances/input-cards';
+import { RecordNeedsCard } from '@/views/compliances/record-work';
+import { RunOnPortalCard } from '@/views/compliances/RunOnPortalCard';
+import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { BeforeFilingCard, FilingThreadCard } from '@/views/compliances/record-cards';
 import { areaLabel, plainDate } from '@/lib/compliance/spectrum-status';
 import {
@@ -49,6 +52,9 @@ import { useCardAgent } from '@/hooks/use-card-agent';
 import { recordItemHref, type ComplianceScope } from '@/views/compliances/compliance-scope';
 
 
+/** The tabs of a filing: the work, the messages, past periods, the rule and reminders, the history. */
+type StatTab = 'work' | 'messages' | 'past' | 'rule' | 'history';
+
 /** Focus the reason field when the send-back form opens. */
 const focusOnMount = (el: HTMLInputElement | null) => el?.focus();
 /**
@@ -57,10 +63,11 @@ const focusOnMount = (el: HTMLInputElement | null) => el?.focus();
  *
  * The header carries the date tile, the title, the client, the area pill, the "Statutory" tag,
  * the status chip, days to due and the role's one action (lead "Submit for review", manager
- * and admin "Approve"). The left column keeps the existing record parts (From the client,
- * Filled by SBC, the filing thread, Before filing, VCFO Assist, the window and the proof)
- * around the new Reminders, Rule and Activity cards; the right column holds Progress and the
- * previous periods. Data: `GET /api/compliances/statutory/:instanceId`, scoped in its
+ * and admin "Approve"). Underline tabs split the page (owner redesign, Dec 2026):
+ *  - Work: "What is needed" (documents and details, have and missing, with the one Ask client
+ *    button at its end), Filled by SBC, the window and the proof, and VCFO Assist.
+ *  - Messages (the filing thread), Past periods, Rule and reminders, History (activity).
+ * The right column holds Progress (the steps, owner, reviewer, stage) and Before filing. Data: `GET /api/compliances/statutory/:instanceId`, scoped in its
  * repository; the window and proof cells read the same register row Filings uses.
  */
 export function StatDetailView({ basePath, obligationId, instanceId, scope }: { basePath: string; obligationId: string; instanceId: string; scope?: ComplianceScope }) {
@@ -104,6 +111,11 @@ function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: Sta
   const facts = register.details.get(d.id);
   const [sendingBack, setSendingBack] = useState(false);
   const [reason, setReason] = useState('');
+  const [tab, setTab] = useState<StatTab>('work');
+  const needsSubject = useMemo(
+    () => ({ kind: 'obligation' as const, instanceId: d.id, obligationId: d.obligationId, authority: d.authority, area: d.area, name: d.name }),
+    [d.id, d.obligationId, d.authority, d.area, d.name],
+  );
 
   const filed = Boolean(d.filedOn) || d.stage === 'completed';
   const inReview = d.stage === 'review';
@@ -205,75 +217,99 @@ function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: Sta
             </Button>
           </form>
         ) : null}
+        <SpectrumTabs
+          variant="underline"
+          label="Filing views"
+          items={[
+            { key: 'work', label: 'Work' },
+            { key: 'messages', label: 'Messages' },
+            { key: 'past', label: 'Past periods', count: d.previous.length || undefined },
+            { key: 'rule', label: 'Rule and reminders' },
+            { key: 'history', label: 'History' },
+          ]}
+          value={tab}
+          onChange={(k) => setTab(k as StatTab)}
+        />
         <DetailCols
           left={
-            <>
-              {/* D-2.1 and D-2.2: the existing record parts (migration 0029). */}
-              <StaffFromClientCard engagementId={d.engagementId} kind="obligation" subjectKey={d.id} clientName={d.companyName} />
-              <StaffSbcFieldsCard
-                engagementId={d.engagementId}
-                kind="obligation"
-                subjectKey={d.id}
-                locked={sbc.locked}
-                facts={[
-                  { key: 'period', label: 'Period', value: d.periodLabel ?? d.fyLabel },
-                  { key: 'filed', label: 'Filed on', value: d.filedOn ? plainDate(d.filedOn, now) : null, sub: sbc.filedBy },
-                  { key: 'ack', label: 'Acknowledgement no.', value: sbc.acknowledgementNo },
-                  { key: 'paid', label: 'Amount paid', value: sbc.amountPaid },
-                ]}
-              />
-              {row ? (
-                <DashSection title="Window and proof" flush>
-                  <KV k="Working window">
-                    <FilingWindowCell row={row} mayWrite={mayWrite} />
-                  </KV>
-                  <KV k="Proof">
-                    <FilingProofCell row={row} detail={facts} mayWrite={mayWrite} now={now} />
-                  </KV>
-                </DashSection>
-              ) : null}
-              <RemindersCard
-                rows={reminderViews(d.reminders)}
-                days={days}
-                canEdit={d.can.editReminders}
-                saving={setDays.isPending}
-                blocked={blockedLine(d.remindersBlockedBy)}
-                now={now}
-                onDays={(n) =>
-                  void run(setDays.mutateAsync({ kind: 'statutory', id: d.id, notifyDays: n }), 'Reminder days changed', `First reminder ${n} day${n === 1 ? '' : 's'} before the due date.`)
-                }
-                onRow={(key, patch) => void run(setDays.mutateAsync({ kind: 'statutory', id: d.id, rows: [{ key: key as ReminderKey, ...patch }] }), 'Reminder changed')}
-                onReset={() => void run(setDays.mutateAsync({ kind: 'statutory', id: d.id, reset: true }), 'Reminders reset', 'Back to the default schedule.')}
-              />
-              <DashSection title="Rule" flush>
-                <KV k="Due rule">{d.rule.dueRule || '—'}</KV>
-                {d.rule.applies ? <KV k="Applies to">{d.rule.applies}</KV> : null}
-                <KV k="Penalty">{d.rule.penalty || '—'}</KV>
-                <KV k="Frequency">
-                  <span className="capitalize">{d.frequency}</span>
-                </KV>
-                {d.rule.note ? <KV k="Note">{d.rule.note}</KV> : null}
-                {/* D-2.4: the open point the owner must confirm shows to admin and super admin only. */}
-                {isAdmin && d.rule.confirm ? (
-                  <p className="m-4 mt-1 rounded-md border-1.5 border-caution-line bg-caution-soft px-3 py-2.5 text-[13px] leading-relaxed text-caution md:mx-5">
-                    <b className="font-medium">To confirm: </b>
-                    {d.rule.confirm}
-                  </p>
-                ) : null}
-              </DashSection>
-              <ActivityCard rows={activityEntries(d.history)} now={now} />
+            tab === 'messages' ? (
               <FilingThreadCard instanceIds={[d.id]} />
-              {!filed ? (
-                <AssistCard
-                  engagementId={d.engagementId}
-                  kind="filing"
-                  subjectKey={d.id}
-                  portal={portalFor({ area: areaOf(d.authority, d.area), name: d.name })[0]}
-                  form={d.name}
-                  mayStart={!filed}
+            ) : tab === 'past' ? (
+              <PreviousPeriods basePath={basePath} d={d} now={now} locked={locked} />
+            ) : tab === 'history' ? (
+              <ActivityCard rows={activityEntries(d.history)} now={now} />
+            ) : tab === 'rule' ? (
+              <>
+                <RemindersCard
+                  rows={reminderViews(d.reminders)}
+                  days={days}
+                  canEdit={d.can.editReminders}
+                  saving={setDays.isPending}
+                  blocked={blockedLine(d.remindersBlockedBy)}
+                  now={now}
+                  onDays={(n) =>
+                    void run(setDays.mutateAsync({ kind: 'statutory', id: d.id, notifyDays: n }), 'Reminder days changed', `First reminder ${n} day${n === 1 ? '' : 's'} before the due date.`)
+                  }
+                  onRow={(key, patch) => void run(setDays.mutateAsync({ kind: 'statutory', id: d.id, rows: [{ key: key as ReminderKey, ...patch }] }), 'Reminder changed')}
+                  onReset={() => void run(setDays.mutateAsync({ kind: 'statutory', id: d.id, reset: true }), 'Reminders reset', 'Back to the default schedule.')}
                 />
-              ) : null}
-            </>
+                <DashSection title="Rule" flush>
+                  <KV k="Due rule">{d.rule.dueRule || '—'}</KV>
+                  {d.rule.applies ? <KV k="Applies to">{d.rule.applies}</KV> : null}
+                  <KV k="Penalty">{d.rule.penalty || '—'}</KV>
+                  <KV k="Frequency">
+                    <span className="capitalize">{d.frequency}</span>
+                  </KV>
+                  {d.rule.note ? <KV k="Note">{d.rule.note}</KV> : null}
+                  {/* D-2.4: the open point the owner must confirm shows to admin and super admin only. */}
+                  {isAdmin && d.rule.confirm ? (
+                    <p className="m-4 mt-1 rounded-md border-1.5 border-caution-line bg-caution-soft px-3 py-2.5 text-[13px] leading-relaxed text-caution md:mx-5">
+                      <b className="font-medium">To confirm: </b>
+                      {d.rule.confirm}
+                    </p>
+                  ) : null}
+                </DashSection>
+              </>
+            ) : (
+              <>
+                {/* 1. What is needed: documents and details, have and missing, and the one Ask client button. */}
+                <RecordNeedsCard engagementId={d.engagementId} subject={needsSubject} subjectName={d.title} clientName={d.companyName} />
+                <RunOnPortalCard engagementId={d.engagementId} subject={{ kind: 'obligation', instanceId: d.id, obligationId: d.obligationId }} />
+                {/* D-2.2: what SBC records on the filing. */}
+                <StaffSbcFieldsCard
+                  engagementId={d.engagementId}
+                  kind="obligation"
+                  subjectKey={d.id}
+                  locked={sbc.locked}
+                  facts={[
+                    { key: 'period', label: 'Period', value: d.periodLabel ?? d.fyLabel },
+                    { key: 'filed', label: 'Filed on', value: d.filedOn ? plainDate(d.filedOn, now) : null, sub: sbc.filedBy },
+                    { key: 'ack', label: 'Acknowledgement no.', value: sbc.acknowledgementNo },
+                    { key: 'paid', label: 'Amount paid', value: sbc.amountPaid },
+                  ]}
+                />
+                {row ? (
+                  <DashSection title="Window and proof" flush>
+                    <KV k="Working window">
+                      <FilingWindowCell row={row} mayWrite={mayWrite} />
+                    </KV>
+                    <KV k="Proof">
+                      <FilingProofCell row={row} detail={facts} mayWrite={mayWrite} now={now} />
+                    </KV>
+                  </DashSection>
+                ) : null}
+                {!filed ? (
+                  <AssistCard
+                    engagementId={d.engagementId}
+                    kind="filing"
+                    subjectKey={d.id}
+                    portal={portalFor({ area: areaOf(d.authority, d.area), name: d.name })[0]}
+                    form={d.name}
+                    mayStart={!filed}
+                  />
+                ) : null}
+              </>
+            )
           }
           right={
             <>
@@ -309,7 +345,6 @@ function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: Sta
                   </div>
                 ) : null}
               </ProgressCard>
-              <PreviousPeriods basePath={basePath} d={d} now={now} locked={locked} />
               <BeforeFilingCard engagementId={d.engagementId} kind="obligation" subjectKey={d.id} lines={obligationChecklist(d.obligationId, d.area)} />
             </>
           }

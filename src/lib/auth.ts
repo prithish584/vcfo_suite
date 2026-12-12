@@ -27,6 +27,11 @@ export interface AuthUser {
   imageUrl?: string | null;
   clientId?: string;
   internId?: string;
+  /**
+   * Roles plus: set while a firm admin views the app as this person (read only). `by` is the
+   * admin's own name; the shell shows a banner with Stop.
+   */
+  viewAs?: { byName: string; expiresAt: string };
 }
 
 /** DB role and app role are 1:1 after the four-role split. */
@@ -82,7 +87,9 @@ export function isStaffRole(role: Role | string | undefined): boolean {
  * for it (`readsFirmWide`). A client's context comes back unchanged. Only read tools take this
  * copy; actions and every write keep the person's own context and scope.
  */
-export function chatScope<T extends { role: string; chat?: boolean }>(ctx: T): T {
+export function chatScope<T extends { role: string; chat?: boolean; clientScope?: readonly string[] }>(ctx: T): T {
+  // Roles plus: a person limited to chosen clients keeps that limit in the chat too.
+  if (ctx.clientScope) return ctx;
   return isStaffRole(ctx.role) ? { ...ctx, chat: true } : ctx;
 }
 

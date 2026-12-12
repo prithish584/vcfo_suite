@@ -1,6 +1,8 @@
 import { cn } from '@/lib/utils';
 import './card-agent.css';
 import { AgentAvatarShapes } from '@/components/card-agent/avatars/AgentAvatar';
+import { AgentBot } from '@/components/card-agent/AgentBot';
+import { agentKindOf } from '@/lib/card-agents/agent-kinds';
 
 /**
  * The card agent's robot, ported from the VCFO Assist extension (`extensions/vcfo-assist/src/ui/Robot.tsx`).
@@ -9,6 +11,9 @@ import { AgentAvatarShapes } from '@/components/card-agent/avatars/AgentAvatar';
  * stops under prefers-reduced-motion and the shell's own reduce-motion switch (card-agent.css).
  *
  * With an `agentId` it draws that agent's own character (`avatars/`), so each agent has its own face.
+ * An agent that has an avatar kind (`agent-kinds.ts`: the registration agents) draws the agent
+ * avatar instead (`AgentBot`): the shared head with its role badge, in its kind's accent, not the
+ * lead colour passed in `color`.
  *
  * With a `label` the robot is an image with that name; without one it is decoration and hidden
  * from assistive technology (the control beside it carries the name).
@@ -31,6 +36,8 @@ export function Robot({
   label?: string;
   className?: string;
 }) {
+  const kind = agentKindOf(agentId);
+  if (kind) return <AgentBot kind={kind} state={mood === 'working' ? 'working' : 'idle'} size={size} label={label} className={cn(mood === 'blocked' && 'opacity-50', className)} />;
   return (
     <svg
       className={cn('ca-robot', `ca-robot-${mood}`, className)}

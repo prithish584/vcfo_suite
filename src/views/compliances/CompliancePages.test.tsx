@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { Engagement } from '@/data/engagements';
 
 /**
@@ -42,10 +42,6 @@ vi.mock('@/views/compliances/RegistrationView', () => ({
   RegistrationView: (props: Echo & { shellBase: string; recordKey: string }) => (
     <div data-testid="registration" data-base={props.shellBase} data-key={props.recordKey} />
   ),
-}));
-
-vi.mock('@/components/routing/RedirectTo', () => ({
-  RedirectTo: ({ href }: { href: string }) => <div data-testid="redirect" data-href={href} />,
 }));
 
 const { ComplianceCalendarPage, FilingsPage, ObligationsPage, ObligationPage, RegistrationsPage, RegistrationPage } =
@@ -139,11 +135,11 @@ describe('CompliancePages', () => {
     expect(record.dataset.key).toBe('solstice~reg-4');
   });
 
-  it('sends a lead with no incorporated company from Registrations to Today', () => {
+  it('shows a lead with no incorporated company the same one-line empty state on Registrations', () => {
     app({ user: { id: 'u-lead', role: 'intern' }, engagements: [engagement({ id: 'kestrel' })] });
     render(<RegistrationsPage shellBase="/app/lead" />);
     expect(screen.queryByTestId('registrations')).toBeNull();
-    expect(screen.getByTestId('redirect').dataset.href).toBe('/app/lead/today');
+    expect(screen.getByText('No incorporated clients yet')).toBeTruthy();
   });
 
   it('opens the calendar for a lead with no incorporated company, for the full statutory calendar', () => {
@@ -168,3 +164,50 @@ describe('CompliancePages', () => {
   });
 });
 
+
+describe('Mine / Team / All (managers and admins)', () => {
+  // kestrel is mine; solstice shares my lead; orion is someone else's with another lead.
+  const roster = () => [
+    engagement({ id: 'kestrel', managerId: 'u-manager', incorporationDate: '2026-06-18' }),
+    engagement({ id: 'solstice', managerId: 'u-other', incorporationDate: '2026-06-18' }),
+    engagement({ id: 'orion', managerId: 'u-other', internId: 'lead-9', incorporationDate: '2026-06-18' }),
+  ];
+  const shown = (id: string) => JSON.parse(screen.getByTestId(id).textContent ?? '{}').roster as string[];
+  beforeEach(() => window.localStorage.clear());
+
+  it('opens on Team, narrows to Mine or widens to All, and remembers the pick', () => {
+    app({ user: { id: 'u-manager', role: 'manager' }, engagements: roster() });
+    const { unmount } = render(<RegistrationsPage shellBase="/app/manager" />);
+    expect(screen.getByRole('tab', { name: 'Team' })).toHaveAttribute('aria-selected', 'true');
+    expect(shown('registrations')).toEqual(['kestrel', 'solstice']);
+    fireEvent.click(screen.getByRole('tab', { name: 'Mine' }));
+    expect(shown('registrations')).toEqual(['kestrel']);
+    fireEvent.click(screen.getByRole('tab', { name: 'All' }));
+    expect(shown('registrations')).toEqual(['kestrel', 'solstice', 'orion']);
+    unmount();
+
+    render(<FilingsPage basePath="/app/manager/compliances" />);
+    expect(screen.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true');
+    expect(shown('filings')).toEqual(['kestrel', 'solstice', 'orion']);
+  });
+
+  it('gives a lead no switch: the repositories already keep only their own items', () => {
+    app({ user: { id: 'u-lead', role: 'intern', internId: 'lead-1' }, engagements: roster() });
+    render(<ObligationsPage basePath="/app/lead/compliances" />);
+    expect(screen.queryByRole('tab', { name: 'Mine' })).toBeNull();
+  });
+
+  it('shows no switch to an admin who manages no client', () => {
+    app({ user: { id: 'u-admin', role: 'admin' }, engagements: roster() });
+    render(<ObligationsPage basePath="/app/admin/compliances" />);
+    expect(screen.queryByRole('tab', { name: 'Mine' })).toBeNull();
+    expect(shown('obligations')).toEqual(['kestrel', 'solstice', 'orion']);
+  });
+
+  it('never narrows a single record page', () => {
+    window.localStorage.setItem('vcfo:remember:owner-scope', 'mine');
+    app({ user: { id: 'u-manager', role: 'manager' }, engagements: roster() });
+    render(<ObligationPage basePath="/app/manager/compliances" obligationId="gst-3b" />);
+    expect(screen.queryByRole('tab', { name: 'Mine' })).toBeNull();
+  });
+});

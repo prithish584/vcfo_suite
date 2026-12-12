@@ -6,7 +6,7 @@ import { getPack, getRecipe } from '@/lib/assist-agents/registry';
 import { profileSection } from './before-fill';
 import { cardAgentLevel, toCardAgentInfo, type CardAgentInfo } from './card-agents';
 import { browserConfigured, gstzenConfigured } from './config';
-import { routeOpenFor, type AgentSettings } from './settings';
+import { routeOpenFor, taskOff, type AgentSettings } from './settings';
 
 type Env = Record<string, string | undefined>;
 
@@ -14,7 +14,7 @@ type Env = Record<string, string | undefined>;
  * The card agents of a set of catalog tasks, each with its true level for this user now. The
  * level's live inputs are read here on the server: the task's portal pack switch (`packLive`),
  * the live browser and GSTZen routes (configured for this deployment AND open to this user in
- * Settings > Agents), and the kill switch.
+ * Settings > Agents), and the kill switch or the worker's own switch on the Agents page.
  */
 export function cardAgentInfosFor(tasks: readonly AssistSubAgent[], settings: AgentSettings, userId: string, env: Env = process.env): CardAgentInfo[] {
   const browserOpen = browserConfigured(env) && routeOpenFor(settings, 'browser', userId);
@@ -25,7 +25,7 @@ export function cardAgentInfosFor(tasks: readonly AssistSubAgent[], settings: Ag
       packLive: pack ? packLive(pack, env) : false,
       browserOpen,
       gstzenOpen,
-      killed: settings.killSwitch,
+      killed: taskOff(settings, task.id),
     });
     return toCardAgentInfo(task, level);
   });

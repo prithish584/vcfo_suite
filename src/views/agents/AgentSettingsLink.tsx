@@ -16,9 +16,14 @@ export function AgentSettingsLink() {
   return (
     <DashSection title="Agents">
       <p className="text-[13px] text-ink-2">Kill switch, routes, pilot users, limits and recipes.</p>
-      <Link href={href} className={`${buttonVariants({ size: 'sm', variant: 'outline' })} mt-3`}>
-        Open agent settings
-      </Link>
+      <span className="mt-3 flex flex-wrap gap-2">
+        <Link href={`/app/${roleAppSegment(user?.role)}/agents`} className={buttonVariants({ size: 'sm', variant: 'soft' })}>
+          Open Agents
+        </Link>
+        <Link href={href} className={buttonVariants({ size: 'sm', variant: 'outline' })}>
+          Open agent settings
+        </Link>
+      </span>
     </DashSection>
   );
 }

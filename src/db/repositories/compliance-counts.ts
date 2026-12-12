@@ -7,12 +7,14 @@ import { currentFyRange, statusWord } from '@/lib/compliance-tasks/model';
 import { scopeIds, today } from '@/db/repositories/compliance-tasks/shared';
 import { taskCounts } from '@/db/repositories/compliance-tasks';
 import { statutoryStage } from '@/db/repositories/compliance-statutory';
+import { keepLeadOwned } from '@/db/repositories/lead-ownership';
 
 /**
  * COMPLIANCE COUNTS — the numbers behind the category switch on Obligations, Calendar and
  * Filings (S-1, S-8, C-1, F-1, F-3). Same scope as every other compliance read
  * (`listScopedEngagementIds`, an explicit engagement access-checked); a client counts only its
- * own engagement and only the tasks shared with it. Not-applicable rows are left out.
+ * own engagement and only the tasks shared with it; a lead counts only their own and the shared
+ * items (`leadOwns`), so the numbers match the lists. Not-applicable rows are left out.
  */
 
 export interface CategoryCounts {
@@ -44,8 +46,10 @@ export async function getComplianceCounts(
   const ids = await scopeIds(ctx, q.engagementId);
   if (ids.length === 0) return { range, all: empty(), statutory: empty(), nonStatutory: empty() };
 
-  const rows = await db
+  const inScope = await db
     .select({
+      engagementId: complianceInstances.engagementId,
+      ownerId: complianceInstances.ownerId,
       status: complianceInstances.status,
       filedOn: complianceInstances.filedOn,
       dueDate: complianceInstances.dueDate,
@@ -54,6 +58,7 @@ export async function getComplianceCounts(
     .from(complianceInstances)
     .leftJoin(complianceInstanceWorkflow, eq(complianceInstanceWorkflow.instanceId, complianceInstances.id))
     .where(and(inArray(complianceInstances.engagementId, ids), gte(complianceInstances.dueDate, range.from), lte(complianceInstances.dueDate, range.to)));
+  const rows = await keepLeadOwned(ctx, inScope, (r) => ({ engagementDbId: r.engagementId, ownerProfileId: r.ownerId }));
 
   const statutory = empty();
   for (const r of rows) {

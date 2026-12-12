@@ -7,6 +7,7 @@ import {
   directFlowEmailPlan,
   emailsStaffViaResend,
   isBoardResolutionSendBack,
+  isInternalSendBack,
   inAppIncludesActor,
   opensClientOutgoingDraft,
   sendsFromActorMailbox,
@@ -171,7 +172,9 @@ describe('channel rules', () => {
       expect(opensClientOutgoingDraft(event)).toBe(true);
     }
     // A lead's direct-flow submit goes to the client through the pop-up; a client's own submit is staff news.
-    expect(opensClientOutgoingDraft('step_submitted', 'pre-4', 'intern')).toBe(true);
+    expect(opensClientOutgoingDraft('step_submitted', 'pre-5', 'intern')).toBe(true);
+    // Milestone-only notifications: a lead's submit on a minor step opens no client email.
+    expect(opensClientOutgoingDraft('step_submitted', 'pre-4', 'intern')).toBe(false);
     expect(opensClientOutgoingDraft('step_submitted', 'pre-1', 'client')).toBe(false);
     // The board resolution sent back is the lead's news, never a client email.
     expect(opensClientOutgoingDraft('review_rejected', 'pre-2')).toBe(false);
@@ -188,6 +191,14 @@ describe('channel rules', () => {
     expect(inAppIncludesActor('board_resolution_shared')).toBe(true);
     expect(inAppIncludesActor('client_submitted')).toBe(false);
     expect(inAppIncludesActor('lead_requested_review')).toBe(false);
+  });
+});
+
+describe('registration milestones', () => {
+  it('opens no client email when a manager accepts a registration step; the client’s turn still does', () => {
+    expect(opensClientOutgoingDraft('review_accepted', 'reg-1')).toBe(false);
+    expect(opensClientOutgoingDraft('step_awaiting_client_approval', 'reg-1')).toBe(true);
+    expect(opensClientOutgoingDraft('review_accepted', 'pre-4')).toBe(true);
   });
 });
 
@@ -267,5 +278,23 @@ describe('approvalBellLines', () => {
   it('leaves every other event to its own rules', () => {
     expect(approvalBellLines('client_submitted', ctx)).toBeNull();
     expect(approvalBellLines('step_submitted', ctx)).toBeNull();
+  });
+});
+
+describe('isInternalSendBack (BUG-01)', () => {
+  it("is true for the board resolution and for a lead's own request", () => {
+    expect(isInternalSendBack('review_rejected', 'pre-2')).toBe(true);
+    expect(isInternalSendBack('review_rejected', 'reg-1', 'lead_manager_request')).toBe(true);
+  });
+
+  it("is false for a client's submission and for any other event", () => {
+    expect(isInternalSendBack('review_rejected', 'reg-1', 'client_submission')).toBe(false);
+    expect(isInternalSendBack('review_rejected', 'reg-1')).toBe(false);
+    expect(isInternalSendBack('review_accepted', 'reg-1', 'lead_manager_request')).toBe(false);
+  });
+
+  it('opens no client draft for an internal send-back', () => {
+    expect(opensClientOutgoingDraft('review_rejected', 'reg-1', 'manager', 'lead_manager_request')).toBe(false);
+    expect(opensClientOutgoingDraft('review_rejected', 'reg-1', 'manager', 'client_submission')).toBe(true);
   });
 });

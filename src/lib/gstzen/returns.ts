@@ -265,7 +265,7 @@ export async function fileReturnWithEvc(ctx: AuthContext, runId: string, otp: st
   const instanceId = await systemFilingInstanceId(row);
   if (staffCtx && instanceId) {
     try {
-      await markFilingFiled(staffCtx, instanceId, { filedOn: todayIst(now), note: `Filed through GSTZen with EVC. ARN ${arn}.` });
+      await markFilingFiled(staffCtx, instanceId, { filedOn: todayIst(now), note: `Filed through GSTZen with EVC. ARN ${arn}.`, source: 'portal' });
     } catch (e) {
       if (!(e instanceof FilingStatusError && e.status === 409)) throw e;
     }

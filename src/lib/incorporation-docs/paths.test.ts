@@ -5,8 +5,10 @@ import {
   incorpDraftDocLabel,
   incorpDraftDocLinksFromPaths,
   incorpDraftDocLinksFromResponses,
+  incorpDraftDocSlotsFromResponses,
   responsePatchFromPaths,
 } from '@/lib/incorporation-docs/paths';
+import { draftUrlFieldFor } from '@/lib/incorporation-docs/types';
 
 describe('responsePatchFromPaths', () => {
   it('maps doc paths to pre-7 draft URL fields', () => {
@@ -104,5 +106,29 @@ describe('incorpDraftDocLinksFromPaths', () => {
         audience: 'resident',
       },
     ]);
+  });
+});
+
+describe('incorpDraftDocSlotsFromResponses ownership (BUG-10)', () => {
+  const subsidiaryOnly = ['authorisation-letter', 'acceptance-letter'];
+
+  it('lays out no subsidiary-only slot for an independent company', () => {
+    const slots = incorpDraftDocSlotsFromResponses({}, { ownershipType: 'independent' });
+    expect(slots.some((s) => subsidiaryOnly.includes(s.doc))).toBe(false);
+    expect(slots.length).toBeGreaterThan(0);
+  });
+
+  it('keeps them for a subsidiary, and when the ownership is not given', () => {
+    expect(
+      incorpDraftDocSlotsFromResponses({}, { ownershipType: 'subsidiary' }).some((s) => subsidiaryOnly.includes(s.doc)),
+    ).toBe(true);
+    expect(incorpDraftDocSlotsFromResponses({}).some((s) => subsidiaryOnly.includes(s.doc))).toBe(true);
+  });
+
+  it('keeps a letter that was already generated, so nothing generated disappears', () => {
+    const field = draftUrlFieldFor('acceptance-letter', 'company');
+    expect(field).toBeTruthy();
+    const slots = incorpDraftDocSlotsFromResponses({ [field!]: 'eng/pre-7/acceptance.docx' }, { ownershipType: 'independent' });
+    expect(slots.some((s) => s.doc === 'acceptance-letter')).toBe(true);
   });
 });

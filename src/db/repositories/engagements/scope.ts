@@ -7,6 +7,7 @@ import { readsFirmWide } from '@/lib/auth';
 import { listClientMemberEngagementIds } from '@/db/repositories/engagement-clients';
 import { listLeadMemberEngagementIds } from '@/db/repositories/engagement-leads-membership';
 import { listManagerMemberEngagementIds } from '@/db/repositories/engagement-managers-membership';
+import { listDelegatedEngagementIds } from '@/db/repositories/staff-leave';
 
 export type EngagementDbRow = typeof engagements.$inferSelect;
 export type EngagementChecklistState = Record<string, ChecklistItemStateSlice>;
@@ -57,6 +58,8 @@ export const checklistIndexSql = sql<Record<string, unknown>>`
  *   manager — engagements where manager_id = ctx.userId
  *             (legacy fallback: manager_id IS NULL AND admin_id = ctx.userId)
  *   intern  — intern_id = ctx.internId
+ *   (manager and intern also cover the engagements of a person on leave who named them as the
+ *    delegate, while the leave is on: `listDelegatedEngagementIds`, owner answer Q6)
  *   chat    — staff with `ctx.chat` (chatScope, read tools only) read firm-wide, like admin
  *   client  — client_user_id = ctx.userId OR client_id = ctx.clientId
  */
@@ -90,23 +93,57 @@ export function liveOnly(ctx: Pick<AuthContext, 'demo' | 'showDemo'>) {
   return ctx.demo || ctx.showDemo ? undefined : eq(engagements.isDemo, false);
 }
 
+/**
+ * Roles plus (owner Q7): a manager who is also named project lead on a client (their profile's
+ * `intern_id` is the engagement's lead or in `engagement_leads`) reaches that client too, with
+ * their manager powers. The engagement ids they lead through `engagement_leads`.
+ */
+async function managerLeadConds(ctx: AuthContext) {
+  const lead = ctx.internId?.trim();
+  if (!lead) return [];
+  const memberIds = await listLeadMemberEngagementIds(lead);
+  const conds = [eq(engagements.internId, lead)];
+  if (memberIds.length > 0) conds.push(inArray(engagements.id, memberIds));
+  return conds;
+}
+
+/**
+ * Roles plus (owner Q4): the person's client limit as SQL, or undefined when they have none. An
+ * empty limit matches nothing. Applied on top of the level's own scope, never instead of it.
+ */
+export function clientLimitSql(ctx: Pick<AuthContext, 'clientScope'>) {
+  if (!ctx.clientScope) return undefined;
+  return ctx.clientScope.length > 0 ? inArray(engagements.id, [...ctx.clientScope]) : eq(engagements.id, '__none__');
+}
+
 /** Build the role-scoped WHERE clause used by list/get. Soft-deleted rows excluded. */
 export async function scopeFor(ctx: AuthContext) {
+  const limit = clientLimitSql(ctx);
+  const base = await roleScopeFor(ctx);
+  return limit ? and(base, limit) : base;
+}
+
+async function roleScopeFor(ctx: AuthContext) {
   const notDeleted = isNull(engagements.deletedAt);
   // A firm admin, or staff reading through Ask VCFO (chatScope), sees every live engagement.
   if (readsFirmWide(ctx)) return notDeleted;
   if (ctx.role === 'manager') {
     const memberIds = await listManagerMemberEngagementIds(ctx.userId);
-    const conds = [managerOwnsEngagement(ctx.userId)];
+    // Delegate on leave (Q6): the engagements of a person on leave who named this manager.
+    const covered = await listDelegatedEngagementIds(ctx);
+    const conds = [managerOwnsEngagement(ctx.userId), ...(await managerLeadConds(ctx))];
     if (memberIds.length > 0) conds.push(inArray(engagements.id, memberIds));
+    if (covered.length > 0) conds.push(inArray(engagements.id, covered));
     const roleScope = conds.length === 1 ? conds[0] : or(...conds);
     return and(notDeleted, roleScope);
   }
   if (ctx.role === 'intern') {
     if (!ctx.internId) return eq(engagements.id, '__none__');
     const memberIds = await listLeadMemberEngagementIds(ctx.internId);
+    const covered = await listDelegatedEngagementIds(ctx);
     const conds = [eq(engagements.internId, ctx.internId)];
     if (memberIds.length > 0) conds.push(inArray(engagements.id, memberIds));
+    if (covered.length > 0) conds.push(inArray(engagements.id, covered));
     const roleScope = conds.length === 1 ? conds[0] : or(...conds);
     return and(notDeleted, roleScope);
   }

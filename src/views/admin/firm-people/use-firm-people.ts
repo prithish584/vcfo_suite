@@ -38,6 +38,8 @@ export function useFirmPeople() {
   const [resetTarget, setResetTarget] = useState<StaffRow | null>(null);
   /** The person whose Access dialog is open (docs/specs/access-control/PLAN.md). */
   const [accessTarget, setAccessTarget] = useState<StaffRow | null>(null);
+  /** The person whose Set leave dialog is open (delegate on leave, Q6). */
+  const [leaveTarget, setLeaveTarget] = useState<StaffRow | null>(null);
   const [emailTarget, setEmailTarget] = useState<StaffRow | null>(null);
   const [emailDraft, setEmailDraft] = useState('');
   const [emailSaving, setEmailSaving] = useState(false);
@@ -51,11 +53,12 @@ export function useFirmPeople() {
   const isSuperAdmin = user?.role === 'super_admin';
   const isManager = user?.role === 'manager';
   const canCreate = isAdmin || isManager;
-  // Developer accounts reach only the developer console; only the super admin may create one.
+  // Developer accounts reach only the developer console. Only the super admin (the owner) may
+  // create a developer or a firm admin (docs/specs/access-control/ONE-APP.md, owner powers).
   const createRoles: PersonRole[] = isSuperAdmin
     ? ['admin', 'manager', 'intern', 'developer']
     : isAdmin
-      ? ['admin', 'manager', 'intern']
+      ? ['manager', 'intern']
       : ['intern'];
   const selectedManagerId = searchParams.get('managerId');
 
@@ -513,6 +516,8 @@ export function useFirmPeople() {
     newAccess,
     accessTarget,
     setAccessTarget,
+    leaveTarget,
+    setLeaveTarget,
     onDelete,
     openChangeEmail,
     closeChangeEmail,

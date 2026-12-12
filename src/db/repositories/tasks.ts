@@ -31,6 +31,7 @@ import {
 import { taskAssignmentPatch, taskCompletionPatch } from '@/lib/metrics/trend-stamps';
 import { queueIndexRefresh } from '@/lib/ask/index-cards/queue';
 import { assertNotDemo } from '@/lib/demo-logins';
+import { keepLeadOwned } from '@/db/repositories/lead-ownership';
 
 /**
  * TASKS REPOSITORY — replaces vcfo.tasks localStorage.
@@ -38,7 +39,9 @@ import { assertNotDemo } from '@/lib/demo-logins';
  * Access (product default, no original RLS):
  *   admin: all
  *   manager: via owned engagements (manager_id / legacy admin_id)
- *   intern/client: rows whose engagement is in their scoped list
+ *   intern/client: rows whose engagement is in their scoped list; a lead (intern) further
+ *     gets only the tasks assigned to them or shared by the engagement's leads (`leadOwns`,
+ *     via `keepLeadOwned`), so a co-lead's tasks never reach their planner, board or calendar
  *
  * Personal todos (LeadFocusCard) reuse this table with engagement_id null,
  * assigned_to = owner, step_id prefix `todo:`. They are excluded from
@@ -148,7 +151,8 @@ export async function listTasks(ctx: AuthContext): Promise<TaskInstance[]> {
     .orderBy(desc(tasks.updatedAt))
     .limit(TASK_LIST_LIMIT);
 
-  return withAssignerNames(rows.map(toAppTask));
+  const owned = await keepLeadOwned(ctx, rows, (r) => ({ engagementDbId: r.engagementId, ownerProfileId: r.assignedTo }));
+  return withAssignerNames(owned.map(toAppTask));
 }
 
 export async function getTaskById(

@@ -130,9 +130,11 @@ export function PortalTopBar({ onSearch, hasAnnouncements }: { onSearch: () => v
             className={`tbar-ib${act === 'notifications' ? ' on' : ''}`}
             aria-label={notif ? `Notifications, ${notif} unread` : 'Notifications'}
             data-tip-below=""
+            /* The pop-up genies into this bell when it is closed. */
+            data-notifications-bell=""
             onClick={() => go('notifications')}
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg data-notifications-bell-target="" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M10.268 21a2 2 0 0 0 3.464 0 M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />
             </svg>
             {notif > 0 ? (

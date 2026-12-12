@@ -1,0 +1,332 @@
+import type { Role } from '@/lib/auth';
+
+/**
+ * One set of web addresses for everyone (docs/specs/access-control/ONE-APP.md, short addresses).
+ *
+ * Every page has a short address, `/app/<page>`, that works for every role: `/app/mis` opens the
+ * MIS page in the person's own workspace (`/app/lead/mis` for a project lead, `/app/admin/mis` for
+ * a firm admin). A link copied from one person's screen therefore works for anyone who may open
+ * that page. The role addresses (`/app/admin/...`) keep working as before.
+ *
+ * `APP_PAGES` lists every page under each workspace, as its folder path (`[id]` matches any one
+ * segment). A test reads the `app` folder and fails when this list and the files differ, so a new
+ * page is added here once.
+ */
+
+export const APP_PAGES: Readonly<Record<string, readonly string[]>> = {
+  'super': [
+    'agent-results',
+    'agent-settings',
+    'agents',
+    'announcements',
+    'ask',
+    'assist-runs',
+    'dashboard',
+    'growth',
+    'live-portal/[id]',
+    'notifications',
+    'onboarding',
+    'profile',
+    'projects',
+    'projects/[id]',
+    'projects/[id]/board-resolution',
+    'receivables',
+    'reports',
+    'requests',
+    'risks',
+    'settings',
+    'team',
+    'vault',
+    'vault/view/[id]',
+    'watch',
+  ],
+  'super/practice': [
+    'activities',
+    'budgets',
+    'budgets/[id]',
+    'calendar',
+    'compliances',
+    'filings',
+    'incorporation',
+    'labour-registers',
+    'mis',
+    'registrations',
+  ],
+  'admin': [
+    'agent-results',
+    'agent-settings',
+    'agents',
+    'analytics',
+    'announcements',
+    'approvals',
+    'ask',
+    'ask-vcfo',
+    'ask-vcfo/gaps',
+    'ask-vcfo/sources',
+    'ask-vcfo/teach',
+    'ask-vcfo/templates',
+    'ask-vcfo/usage',
+    'assist-runs',
+    'audit-log',
+    'budgets',
+    'budgets/[id]',
+    'compliance',
+    'compliance/tracker',
+    'compliances',
+    'compliances/activities',
+    'compliances/calendar',
+    'compliances/filings',
+    'compliances/obligations',
+    'compliances/obligations/[id]',
+    'compliances/obligations/[id]/[instanceId]',
+    'compliances/obligations/meetings/[id]',
+    'compliances/obligations/tasks/[id]',
+    'dashboard',
+    'engagements',
+    'engagements/[id]',
+    'firm-settings',
+    'incorporation',
+    'knowledge-bank',
+    'knowledge-bank/[id]',
+    'labour-registers',
+    'live-portal/[id]',
+    'mail',
+    'managers',
+    'mis',
+    'mis/view',
+    'notifications',
+    'onboarding',
+    'overview',
+    'people',
+    'profile',
+    'projects',
+    'projects/[slug]',
+    'projects/[slug]/board-resolution',
+    'projects/[slug]/documents',
+    'projects/[slug]/edit',
+    'projects/[slug]/onboarding',
+    'projects/[slug]/step/[stepId]',
+    'projects/new',
+    'projects/recycle-bin',
+    'receivables',
+    'registrations',
+    'registrations/[id]',
+    'requests',
+    'settings',
+    'team',
+    'team/[leadId]',
+    'tools/gst-lookup',
+    'tools/lookup',
+    'vault',
+    'vault/view/[id]',
+    'watch',
+  ],
+  'manager': [
+    'agents',
+    'analytics',
+    'announcements',
+    'approvals',
+    'ask',
+    'assist-runs',
+    'audit-log',
+    'budgets',
+    'budgets/[id]',
+    'compliance',
+    'compliance/tracker',
+    'compliances',
+    'compliances/calendar',
+    'compliances/filings',
+    'compliances/obligations',
+    'compliances/obligations/[id]',
+    'compliances/obligations/[id]/[instanceId]',
+    'compliances/obligations/meetings/[id]',
+    'compliances/obligations/tasks/[id]',
+    'dashboard',
+    'engagements',
+    'engagements/[id]',
+    'incorporation',
+    'knowledge-bank',
+    'knowledge-bank/[id]',
+    'labour-registers',
+    'live-portal/[id]',
+    'mail',
+    'mis',
+    'mis/view',
+    'notifications',
+    'onboarding',
+    'overview',
+    'people',
+    'profile',
+    'projects',
+    'projects/[slug]',
+    'projects/[slug]/board-resolution',
+    'projects/[slug]/documents',
+    'projects/[slug]/edit',
+    'projects/[slug]/onboarding',
+    'projects/[slug]/step/[stepId]',
+    'projects/new',
+    'receivables',
+    'registrations',
+    'registrations/[id]',
+    'requests',
+    'settings',
+    'team',
+    'team/[leadId]',
+    'tools/gst-lookup',
+    'tools/lookup',
+    'vault',
+    'vault/view/[id]',
+    'watch',
+    'work',
+  ],
+  'lead': [
+    'analytics',
+    'announcements',
+    'ask',
+    'assist-runs',
+    'audit-log',
+    'budgets',
+    'budgets/[id]',
+    'clients',
+    'compliance',
+    'compliance/tracker',
+    'compliances',
+    'compliances/calendar',
+    'compliances/filings',
+    'compliances/obligations',
+    'compliances/obligations/[id]',
+    'compliances/obligations/[id]/[instanceId]',
+    'compliances/obligations/meetings/[id]',
+    'compliances/obligations/tasks/[id]',
+    'engagements/[id]',
+    'engagements/[id]/board-resolution',
+    'engagements/[id]/documents',
+    'engagements/[id]/onboarding',
+    'engagements/[id]/step/[stepId]',
+    'incorporation',
+    'knowledge-bank',
+    'knowledge-bank/[id]',
+    'labour-registers',
+    'live-portal/[id]',
+    'mail',
+    'mis',
+    'mis/view',
+    'notifications',
+    'profile',
+    'receivables',
+    'registrations',
+    'registrations/[id]',
+    'requests',
+    'settings',
+    'tasks',
+    'today',
+    'tools/gst-lookup',
+    'tools/lookup',
+    'vault',
+    'vault/view/[id]',
+    'watch',
+  ],
+  'client': [
+    'announcements',
+    'ask',
+    'audit',
+    'board-resolution',
+    'budgets',
+    'budgets/[id]',
+    'compliances',
+    'compliances/calendar',
+    'compliances/filings',
+    'compliances/obligations',
+    'compliances/obligations/[id]',
+    'compliances/obligations/meetings/[id]',
+    'compliances/obligations/tasks/[id]',
+    'credentials',
+    'documents',
+    'incorporation',
+    'incorporation/phase/[n]',
+    'incorporation/step/[stepId]',
+    'labour-registers',
+    'learn/[slug]',
+    'library',
+    'library/[id]',
+    'messages',
+    'notifications',
+    'overview',
+    'profile',
+    'progress',
+    'registrations',
+    'registrations/[id]',
+    'requests',
+    'settings',
+    'team',
+  ],
+  'dev': [
+    'access',
+    'audit',
+    'connections',
+    'data',
+    'deploys',
+    'jobs',
+    'logs',
+    'messages',
+    'overview',
+    'profile',
+  ],
+};
+
+/** Each page as its segments; `null` stands for a `[param]` segment, which matches any value. */
+const PAGE_SHAPES = new Map(
+  Object.entries(APP_PAGES).map(([base, routes]) => [base, routes.map((r) => r.split('/').map((s) => (s.startsWith('[') ? null : s)))]),
+);
+
+function hasPage(base: string, segs: readonly string[]): boolean {
+  return (PAGE_SHAPES.get(base) ?? []).some((shape) => shape.length === segs.length && shape.every((s, i) => s === null || s === segs[i]));
+}
+
+/** The workspaces each role looks in, in order. The super admin also uses the firm admin pages. */
+const SEARCH: Partial<Record<Role, readonly string[]>> = {
+  super_admin: ['super', 'super/practice', 'admin'],
+  admin: ['admin'],
+  manager: ['manager'],
+  intern: ['lead'],
+  client: ['client'],
+  developer: ['dev'],
+};
+
+/** Words that name the same page under another segment in some workspaces. */
+const ALIASES: Readonly<Record<string, readonly string[]>> = {
+  home: ['dashboard', 'today', 'overview'],
+  today: ['today', 'dashboard', 'overview'],
+  dashboard: ['dashboard', 'today', 'overview'],
+  work: ['work', 'tasks'],
+  tasks: ['tasks', 'work'],
+  clients: ['projects', 'clients'],
+  projects: ['projects', 'clients'],
+  documents: ['vault', 'documents'],
+  vault: ['vault', 'documents'],
+};
+
+/** Segments that are workspaces, not pages. `intern` is the old name of `lead`. */
+export const WORKSPACE_SEGMENTS: ReadonlySet<string> = new Set(['super', 'admin', 'manager', 'lead', 'client', 'dev', 'intern']);
+
+/**
+ * The role address for a short address, or null when the path is not a short address or the
+ * person's workspaces have no such page (the request then goes on as before and shows Not found).
+ * `/app` alone is the person's home.
+ */
+export function shortAppPathTarget(path: string, role: string | null | undefined): string | null {
+  if (!role) return null;
+  const search = SEARCH[role as Role];
+  if (!search) return null;
+  const parts = path.split('/').filter(Boolean);
+  if (parts[0] !== 'app') return null;
+  const seg = parts[1] ?? 'home';
+  if (WORKSPACE_SEGMENTS.has(seg)) return null;
+  const rest = parts.slice(2);
+  for (const wanted of ALIASES[seg] ?? [seg]) {
+    for (const base of search) {
+      if (hasPage(base, [wanted, ...rest])) return ['', 'app', base, wanted, ...rest].join('/');
+    }
+  }
+  return null;
+}

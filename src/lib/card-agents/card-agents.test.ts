@@ -41,7 +41,7 @@ describe('card agents', () => {
     expect(dataSourceOf(findSubAgent('gstr-1')!)).toBe('gst-return');
     expect(dataSourceOf(findSubAgent('pt')!)).toBeNull();
     const info = toCardAgentInfo(findSubAgent('gst-reg-01')!, 'prepare');
-    expect(info).toMatchObject({ name: 'GST Reg Agent', route: 'browser', levelLabel: 'Prepares data', dataSource: 'gst-profile' });
+    expect(info).toMatchObject({ name: 'GST Agent', route: 'browser', levelLabel: 'Prepares data', dataSource: 'gst-profile' });
     expect(toCardAgentInfo(findSubAgent('gstr-3b')!, 'ready').route).toBe('api');
   });
 });

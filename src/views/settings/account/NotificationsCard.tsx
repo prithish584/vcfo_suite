@@ -39,6 +39,12 @@ function roleAlert(role: string | undefined): { key: StaffAlert; label: string }
   return null;
 }
 
+/** Step pop-ups (milestone-only notifications): milestones only is the default for everyone. */
+const STEP_POPUP_TABS = [
+  { key: 'milestones', label: 'Milestones only' },
+  { key: 'all', label: 'All updates' },
+];
+
 const REMIND_TABS = [
   { key: 'default', label: 'Default' },
   { key: '7', label: '7 days' },
@@ -147,6 +153,7 @@ export function NotificationsCard({
       alerts: prefs.alerts ? { ...prefs.alerts, ...(patch.alerts ?? {}) } : prefs.alerts,
       remindDays: patch.remindDays !== undefined ? patch.remindDays : prefs.remindDays,
       digestTime: patch.digestTime !== undefined ? patch.digestTime : prefs.digestTime,
+      stepPopups: patch.stepPopups ?? prefs.stepPopups,
     });
     setSaving(true);
     try {
@@ -317,6 +324,27 @@ export function NotificationsCard({
               </tbody>
             </table>
           </div>
+          )}
+          {developer ? null : (
+            <div className="flex min-h-[52px] flex-wrap items-center gap-3 border-t border-line-soft px-4 py-2.5 md:px-5">
+              <RowTile Icon={BellRing} tile="bg-info-soft text-info" />
+              <span className="min-w-0 flex-1 text-[14px] text-ink">
+                Step pop-ups · other steps stay in the bell without a pop-up
+              </span>
+              <SpectrumTabs
+                label="Step pop-ups"
+                items={STEP_POPUP_TABS}
+                value={prefs.stepPopups ?? 'milestones'}
+                onChange={(k) => {
+                  const next = k === 'all' ? 'all' : 'milestones';
+                  const prev = prefs.stepPopups ?? 'milestones';
+                  void save(
+                    { stepPopups: next },
+                    { text: next === 'all' ? 'Step pop-ups · all updates' : 'Step pop-ups · milestones only', patch: { stepPopups: prev } },
+                  );
+                }}
+              />
+            </div>
           )}
           <div className="flex min-h-[52px] flex-wrap items-center gap-3 border-t border-line-soft px-4 py-2.5 md:px-5">
             <RowTile Icon={Moon} tile="bg-identity-soft text-identity" />

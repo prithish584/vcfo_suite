@@ -1,59 +1,41 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowUpRight, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import type { AppNotification } from "@/lib/checklist/checklist-notifications";
-import {
-  formatNotificationWhen,
-  notificationOpenHref,
-} from "@/lib/notifications/notification-dismiss";
+import { formatNotificationWhen } from "@/lib/notifications/notification-dismiss";
+import { notificationHeadline } from "@/lib/notifications/notification-detail";
 import { NotificationKindTile } from "@/components/notifications/notification-kind";
-import { useApp } from "@/context/AppContext";
 import { cn } from "@/lib/utils";
 
-function isOutboundKind(kind: AppNotification["kind"]): boolean {
-  return kind === "email.sent" || kind === "email.skipped" || kind === "email.failed";
-}
-
 /**
- * The grey line under the title (prototype StaffBellMenu): the client, then the context. For an
- * outbound email the body is the recipient line, so it is the context; for the rest the body is.
+ * The grey line under the title (prototype StaffBellMenu): the client, then the message. For an
+ * outbound email the body is the recipient line. A body that only repeats the title is left out.
  */
 function notificationContextLine(item: AppNotification): string {
-  const context = item.body?.trim() || null;
-  return [item.companyName || null, context].filter(Boolean).join(" · ");
+  const { message } = notificationHeadline(item);
+  return [item.companyName || null, message].filter(Boolean).join(" · ");
 }
 
 /**
  * One row of the staff notifications menu (VCFO Spectrum, prototype `StaffNotificationsBell`):
  * a 28px tinted tile for the kind, the 13px title, the client and context line, and the time at
  * the right. Unread rows are tinted. The clear button (a real action the prototype lacks) sits after
- * the time. An expanded sent
- * row shows its whole body and the Open link.
+ * the time. A click on any row, received or sent, opens the detail pop-up.
  */
 export function NotificationItem({
   item,
-  expanded,
   onOpen,
   onDismiss,
-  showOpenLink,
   exiting,
 }: {
   item: AppNotification;
-  expanded?: boolean;
   onOpen: () => void;
   onDismiss?: () => void;
-  showOpenLink?: boolean;
   exiting?: boolean;
 }) {
-  const outbound = isOutboundKind(item.kind);
   const fresh = !item.read;
   const context = notificationContextLine(item);
   const when = formatNotificationWhen(item.createdAt);
-  const { user } = useApp();
-  // GL-01: the step it names, or the project overview for an old notification without a link.
-  const openHref = notificationOpenHref(item, user?.role);
-  const canOpen = Boolean(showOpenLink && openHref);
   const dismissed = Boolean(item.dismissedAt);
 
   return (
@@ -82,14 +64,7 @@ export function NotificationItem({
               ) : null}
             </span>
             {context ? (
-              <span
-                className={cn(
-                  "block text-[12px] leading-snug text-ink-muted",
-                  expanded && outbound ? "whitespace-pre-wrap break-words" : "truncate",
-                )}
-              >
-                {context}
-              </span>
+              <span className="block truncate text-[12px] leading-snug text-ink-muted">{context}</span>
             ) : null}
           </span>
           {when ? (
@@ -98,24 +73,6 @@ export function NotificationItem({
             </span>
           ) : null}
         </button>
-        {expanded && canOpen && openHref?.startsWith('/api/') ? (
-          <a
-            href={openHref}
-            download
-            className="mb-2 ml-[56px] inline-flex items-center gap-0.5 text-[12px] font-medium text-brand-text hover:underline"
-          >
-            Download
-            <ArrowUpRight className="h-3 w-3" strokeWidth={2} aria-hidden />
-          </a>
-        ) : expanded && canOpen ? (
-          <Link
-            href={openHref ?? '#'}
-            className="mb-2 ml-[56px] inline-flex items-center gap-0.5 text-[12px] font-medium text-brand-text hover:underline"
-          >
-            Open
-            <ArrowUpRight className="h-3 w-3" strokeWidth={2} aria-hidden />
-          </Link>
-        ) : null}
       </div>
       {onDismiss ? (
         <button

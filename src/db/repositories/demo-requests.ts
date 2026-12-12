@@ -4,6 +4,7 @@ import { desc, eq } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { demoRequests, firmSettings } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
+import { adminHolds } from '@/lib/access/effective';
 import type { DemoRequest } from '@/lib/growth/demo-request';
 
 /**
@@ -21,8 +22,9 @@ import type { DemoRequest } from '@/lib/growth/demo-request';
 
 export type { DemoRequest };
 
-function assertSuper(ctx: AuthContext): void {
-  if (ctx.role !== 'super_admin') {
+function assertSuper(ctx: AuthContext, action: 'view' | 'edit' = 'view'): void {
+  // The super admin, or a firm admin the super admin gave the Growth box (ONE-APP.md, P2).
+  if (!adminHolds(ctx, `growth.${action}`)) {
     throw new Error('Only the super admin may read demo requests');
   }
 }
@@ -99,6 +101,6 @@ export async function getDemoRequest(ctx: AuthContext, id: string): Promise<Demo
 
 /** Marks a request as turned into a prospect. */
 export async function markDemoRequestProspect(ctx: AuthContext, id: string, prospectId: string): Promise<void> {
-  assertSuper(ctx);
+  assertSuper(ctx, 'edit');
   await db.update(demoRequests).set({ prospectId }).where(eq(demoRequests.id, id));
 }

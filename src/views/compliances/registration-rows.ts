@@ -8,6 +8,7 @@ import { windowForStep } from '@/lib/projects/schedule-windows';
 import { REG_ROWS } from '@/lib/client-portal/credentials';
 import type { Owner } from '@/components/ui/spectrum-chip';
 import { daysUntil, plainDate, type SixWord } from '@/lib/compliance/spectrum-status';
+import { leadOwns } from '@/lib/intern/intern-work';
 
 /**
  * REGISTRATIONS for the staff portals — pure logic over data already in hand.
@@ -20,6 +21,10 @@ import { daysUntil, plainDate, type SixWord } from '@/lib/compliance/spectrum-st
  * step's completion date, its registration date answer, its manager window
  * and the checklist's own deadline rule, and a registration number is shown
  * only when the step's answers or the credentials workbook hold one.
+ *
+ * For a project lead (`lead` given) a step reassigned to another lead on the engagement is left
+ * out (`leadOwns`, the rule My Work and the lead's repositories use): one client can have
+ * several leads, and each sees only the registrations that are theirs or shared.
  */
 
 export type RegCategory = 'Tax' | 'Labour' | 'Business' | 'IP' | 'FEMA';
@@ -144,6 +149,8 @@ export function registrationRows(
   engagements: readonly Engagement[],
   stateFor: (engagement: Engagement) => Record<string, ChecklistItemStateSlice> | undefined,
   now: Date,
+  /** The signed-in project lead; leave out for managers, admins and clients. */
+  lead?: { internId?: string | null; userId?: string | null } | null,
 ): RegistrationRow[] {
   const items = getRegistrationPhases().flatMap((phase) => phase.items);
   const out: RegistrationRow[] = [];
@@ -152,6 +159,7 @@ export function registrationRows(
     const incorporated = engagement.incorporationDate ? new Date(`${engagement.incorporationDate.slice(0, 10)}T00:00:00Z`) : null;
     items.forEach((item, index) => {
       const slice = state[item.id];
+      if (lead && !leadOwns(engagement, { internId: slice?.assigneeId }, lead)) return;
       const code = coerceStatusCode(slice?.status);
       const win = windowForStep(engagement.schedule, item.id);
       const ruleDue = computeDueDate(item.deadline, incorporated && !Number.isNaN(incorporated.getTime()) ? incorporated : null);

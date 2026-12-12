@@ -67,8 +67,11 @@ vi.mock('@/db/repositories/compliance-activities', () => ({
   ActivityError: class extends Error {},
 }));
 vi.mock('@/lib/compliance-tasks/events', () => ({ queueTaskCompleted: vi.fn() }));
+const systemAllStepPopupProfileIds = vi.fn(async (_ids: string[]) => new Set<string>());
+vi.mock('@/db/repositories/notification-prefs', () => ({ systemAllStepPopupProfileIds: (ids: string[]) => systemAllStepPopupProfileIds(ids) }));
 
 const tasks = await import('@/db/repositories/compliance-tasks');
+const shared = await import('@/db/repositories/compliance-tasks/shared');
 const statutory = await import('@/db/repositories/compliance-statutory');
 const schedule = await import('@/db/repositories/compliance-reminder-schedule');
 const counts = await import('@/db/repositories/compliance-counts');
@@ -135,6 +138,24 @@ describe('non-statutory tasks', () => {
     results = [[taskRow({ visibility: 'firm' })]];
     assertEngagementAccess.mockResolvedValueOnce({ ok: true, dbId: OWN, row: engRow() });
     await expect(tasks.getTask(ctx('client'), TASK)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('shows a client a task sent back inside the firm as in progress, with no review note (Q11)', async () => {
+    results = [[taskRow({ stage: 'rework', reviewNote: 'Fix the totals' })]];
+    assertEngagementAccess.mockResolvedValueOnce({ ok: true, dbId: OWN, row: engRow() });
+    const seen = await tasks.getTask(ctx('client'), TASK);
+    expect(seen.stage).toBe('in-progress');
+    expect(seen.stageLabel).toBe('In progress');
+    expect(JSON.stringify(seen)).not.toContain('Fix the totals');
+    expect(JSON.stringify(seen)).not.toContain('Rework');
+  });
+
+  it('still shows staff that a task was sent back (Q11)', async () => {
+    results = [[taskRow({ stage: 'rework', reviewNote: 'Fix the totals' })]];
+    assertEngagementAccess.mockResolvedValueOnce({ ok: true, dbId: OWN, row: engRow() });
+    const seen = await tasks.getTask(ctx('manager'), TASK);
+    expect(seen.stage).toBe('rework');
+    expect(seen.stageLabel).toBe('Rework required');
   });
 
   it('limits the client list to its own engagement and client-visible tasks', async () => {
@@ -206,6 +227,37 @@ describe('non-statutory tasks', () => {
   });
 });
 
+describe('non-statutory tasks — lead scope (leadOwns)', () => {
+  const listed = [
+    { task: taskRow({ id: 'mine', ownerId: 'user-a' }), companyName: 'Acme', activityName: null },
+    { task: taskRow({ id: 'colead', ownerId: 'user-b' }), companyName: 'Acme', activityName: null },
+    { task: taskRow({ id: 'shared', ownerId: null }), companyName: 'Acme', activityName: null },
+  ];
+  const lead = (userId: string, internId: string): AuthContext => ({ ...ctx('intern'), userId, internId });
+
+  it('a lead lists only their own and the shared tasks', async () => {
+    listScopedEngagementIds.mockResolvedValueOnce([OWN]);
+    results = [
+      listed,
+      [{ id: OWN, internId: 'i-a' }],
+      [{ engagementId: OWN, internId: 'i-b' }],
+      [
+        { id: 'user-a', internId: 'i-a' },
+        { id: 'user-b', internId: 'i-b' },
+      ],
+    ];
+    const out = await tasks.listTasks(lead('user-a', 'i-a'), {});
+    expect(out.tasks.map((t) => t.id)).toEqual(['mine', 'shared']);
+  });
+
+  it.each(['manager', 'admin'] as const)('%s lists every task on the engagement', async (role) => {
+    listScopedEngagementIds.mockResolvedValueOnce([OWN]);
+    results = [listed];
+    const out = await tasks.listTasks(ctx(role), {});
+    expect(out.tasks.map((t) => t.id)).toEqual(['mine', 'colead', 'shared']);
+  });
+});
+
 describe('statutory detail and workflow', () => {
   it('reads an instance of a foreign engagement as not found', async () => {
     results = [[{ inst: { id: INSTANCE, engagementId: OTHER }, obligation: { id: 'gst-gstr-3b' } }]];
@@ -251,5 +303,40 @@ describe('reminder schedule and counts', () => {
     const foreign = await counts.getComplianceCounts(ctx('client'), { engagementId: OTHER });
     expect(foreign.statutory.total + foreign.nonStatutory.total).toBe(0);
     expect(calls).toHaveLength(0);
+  });
+});
+
+/** The owner's notification plan for compliances (12 Dec 2026). */
+describe('task notifications', () => {
+  const LEAD = '55555555-5555-5555-5555-555555555505';
+  const lead = { id: LEAD, name: 'Lead', email: 'lead@vcfo.local', role: 'intern' };
+  type Item = { quiet?: boolean; body: string; detail?: Record<string, string>; title: string };
+  const sentItems = () => (createNotificationsForUsers.mock.calls[0] as unknown as [Item[]])[0];
+
+  it('sends a send-back loud, with the note as its reason and the status change', async () => {
+    results = [[lead]];
+    await shared.notifyTask(ctx('manager'), { task: taskRow({ stage: 'rework' }) as never, companyName: 'Acme', event: 'sent_back', note: 'Fix ITC', recipientIds: [LEAD] });
+    const [item] = sentItems();
+    expect(item).toMatchObject({ title: 'Sent back: Receivables update', body: 'Fix ITC', detail: { from: 'Submitted for review', to: 'Rework required', reason: 'Fix ITC', step: 'Receivables update' } });
+    expect(item!.quiet).toBeUndefined();
+    expect(systemAllStepPopupProfileIds).not.toHaveBeenCalled();
+  });
+
+  it('sends an approval quiet unless the person chose All updates', async () => {
+    results = [[lead]];
+    await shared.notifyTask(ctx('manager'), { task: taskRow({ stage: 'completed' }) as never, companyName: 'Acme', event: 'approved', recipientIds: [LEAD] });
+    expect(sentItems()[0]).toMatchObject({ quiet: true, body: 'Closed' });
+
+    createNotificationsForUsers.mockClear();
+    systemAllStepPopupProfileIds.mockResolvedValueOnce(new Set([LEAD]));
+    results = [[lead]];
+    await shared.notifyTask(ctx('manager'), { task: taskRow({ stage: 'completed' }) as never, companyName: 'Acme', event: 'approved', recipientIds: [LEAD] });
+    expect(sentItems()[0]!.quiet).toBeUndefined();
+  });
+
+  it('never writes an empty body for a submit (BUG-06)', async () => {
+    results = [[{ ...lead, role: 'manager' }]];
+    await shared.notifyTask(ctx('intern'), { task: taskRow({ stage: 'review', dueDate: null }) as never, companyName: 'Acme', event: 'submitted', from: 'in-progress', recipientIds: [LEAD] });
+    expect(sentItems()[0]).toMatchObject({ body: 'Ready for review: Receivables update', detail: { from: 'In progress', to: 'Submitted for review' } });
   });
 });

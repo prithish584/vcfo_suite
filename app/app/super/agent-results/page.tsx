@@ -1,8 +1,6 @@
-import { pageMetadata } from '@/lib/shell/page-metadata';
-import AgentResultsPage from '@/views/agents/AgentResultsPage';
+import { redirect } from 'next/navigation';
 
-export const metadata = pageMetadata('Agent results', 'What the card agents filed and the time they saved');
-
+/** Agent results moved onto the Agents page (time saved this month), owner plan 5 Dec 2026. */
 export default function Page() {
-  return <AgentResultsPage path="/app/super/agent-results" />;
+  redirect('/app/super/agents');
 }

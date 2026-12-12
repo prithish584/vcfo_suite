@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next-auth/react', () => ({ signOut: vi.fn() }));
 
-const { portalNav, currentLeaf, isSameNavPage } = await import('./Sidebar');
+const { portalNav, isSameNavPage } = await import('./Sidebar');
 
 /**
  * R-51 (D-29): the client sidebar keeps its order — Incorporation, Compliances, Registrations
@@ -11,9 +11,9 @@ const { portalNav, currentLeaf, isSameNavPage } = await import('./Sidebar');
  * Compliance calendar is its own item right after Compliances.
  */
 describe('client portal sidebar (R-51)', () => {
-  const nav = (after: boolean) => portalNav({ after, unread: 0, inc: '6/25', docs: 0 });
+  const nav = (after: boolean) => portalNav({ after, inc: '6/25', docs: 0 });
 
-  it('while incorporating: Home, the practice block, then the work rows, then Updates', () => {
+  it('while incorporating: Home, the practice block, then the work rows', () => {
     const items = nav(false);
     expect(items.slice(0, 8).map((n) => n.t)).toEqual([
       'Home',
@@ -22,8 +22,8 @@ describe('client portal sidebar (R-51)', () => {
       'Compliance calendar',
       'Registrations',
       'Labour registers',
-      'Updates',
       'Requests',
+      'Documents',
     ]);
     expect(items.slice(1, 5).map((n) => n.i)).toEqual(['landmark', 'calendar-check', 'calendar-days', 'badge-check']);
     expect(items[1]).toMatchObject({ k: 'incorporation', badge: '6/25' });
@@ -50,13 +50,13 @@ describe('client portal sidebar (R-51)', () => {
   });
 });
 
-describe('Updates still opens into its children', () => {
-  const updates = portalNav({ after: false, unread: 0, inc: '6/25', docs: 0 }).find((n) => n.g === 'updates')!;
-
-  it('marks the child being read', () => {
-    expect(updates.kids?.map((k) => k.t)).toEqual(['Announcements', 'Notifications']);
-    expect(currentLeaf(updates.kids!, 'notifications', '/app/client/notifications')?.t).toBe('Notifications');
-    expect(currentLeaf(updates.kids!, 'home', '/app/client')).toBeUndefined();
+describe('Announcements and Notifications live in the top bar only', () => {
+  it('the sidebar has no Updates group and no Notifications row (one place per thing)', () => {
+    const items = portalNav({ after: false, inc: '6/25', docs: 0 });
+    expect(items.find((n) => n.g === 'updates')).toBeUndefined();
+    const keys = items.flatMap((n) => [n.k, ...(n.kids ?? []).map((k) => k.k)]);
+    expect(keys).not.toContain('notifications');
+    expect(keys).not.toContain('announcements');
   });
 });
 

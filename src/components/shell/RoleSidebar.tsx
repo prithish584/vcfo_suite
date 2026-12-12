@@ -18,7 +18,8 @@ import { useShellNav } from '@/components/shell/shell-nav-context';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useStaffBasePath } from '@/hooks/use-staff-base-path';
 import { SidebarComplianceMini } from '@/components/shell/SidebarComplianceMini';
-import { filterNavByAccess, isNavGroup, isNavSectionBreak, sidebarItemsFor, withAssistRuns } from '@/components/shell/sidebar-items';
+import { AGENTS_GROUP_PREFIX, filterNavByAccess, isNavGroup, isNavSectionBreak, sidebarItemsFor, withAssistRuns } from '@/components/shell/sidebar-items';
+import { SidebarAgentsGroup } from '@/components/shell/SidebarAgentsGroup';
 import { useMyAccess } from '@/hooks/use-my-access';
 import {
   showsIncorporationCount,
@@ -249,6 +250,21 @@ function SidebarNavBody({
         {items.map((it) => {
           if (isNavSectionBreak(it)) {
             return <SidebarNavSectionBreak key={it.id} expanded={expanded} ink={ink} />;
+          }
+          if (isNavGroup(it) && it.id.startsWith(AGENTS_GROUP_PREFIX)) {
+            return (
+              <SidebarAgentsGroup
+                key={it.id}
+                group={it}
+                expanded={expanded}
+                pathname={pathname}
+                layoutIdPrefix={layoutIdPrefix}
+                onNavigate={onNavigate}
+                ink={ink}
+                hoverFollow={hoverFollow}
+                stacked={stacked}
+              />
+            );
           }
           if (isNavGroup(it)) {
             const isCompliances = it.id.startsWith('compliances:');

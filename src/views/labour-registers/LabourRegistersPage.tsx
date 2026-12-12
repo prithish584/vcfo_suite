@@ -203,7 +203,7 @@ export function LabourRegistersPage({
       });
       if (!res.ok) {
         const refused = res.status === 409 || res.status === 422 ? ((await res.json().catch(() => null)) as { message?: string } | null)?.message : undefined;
-        setOpenError(refused ?? (res.status === 404 ? 'That client is not yours to open.' : 'Could not open the batch.'));
+        setOpenError(refused ?? (res.status === 404 ? 'Not assigned to you' : 'Could not open the batch.'));
         return;
       }
       const { batchId } = (await res.json()) as { batchId: string };

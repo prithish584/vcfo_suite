@@ -13,6 +13,7 @@ import { coerceStatusCode } from '@/data/checklist';
 import { REG_ROWS, type CredentialsPayload } from '@/lib/client-portal/credentials';
 import type { PortalIncorporationModel, PortalStep } from '@/lib/client-portal/step-model';
 import type { RegistrationFacts, RegistrationFactsMap } from '@/lib/registrations/registration-facts';
+import { toClientRegistration, type ClientRegistration } from '@/lib/registrations/client-status';
 
 /** R-13: the six status words. */
 export type RegStatus = 'Not started' | 'In progress' | 'Waiting' | 'Due soon' | 'Overdue' | 'Done';
@@ -47,6 +48,8 @@ export interface RegItem {
   certificate: string | null;
   /** Stored facts of the registration (renewal dates, certificate download), when loaded. */
   facts: RegistrationFacts | null;
+  /** The client-facing status and facts (`client-status.ts`): the only status words a client sees. */
+  client: ClientRegistration;
   step: PortalStep;
 }
 
@@ -131,7 +134,7 @@ export function buildRegistrations(
   model: PortalIncorporationModel,
   credentials?: CredentialsPayload | null,
   facts?: RegistrationFactsMap | null,
-  opts?: { beforeCoi?: boolean },
+  opts?: { beforeCoi?: boolean; trackers?: Record<string, Record<string, string | null | undefined> | null | undefined> },
 ): RegItem[] {
   const phase = model.phases.find((p) => p.no === 4) ?? model.phases.find((p) => p.id.startsWith('registration'));
   if (!phase) return [];
@@ -139,6 +142,7 @@ export function buildRegistrations(
     const regKey = REG_KEY_BY_TITLE.get(s.title.toLowerCase()) ?? null;
     const gstin = regKey === 'gst' ? credentials?.ids?.find((t) => t.key === 'gstin')?.value?.trim() || null : null;
     const f = facts?.[s.id] ?? null;
+    const number = cell(credentials, regKey, 'number') ?? f?.number ?? gstin;
     return {
       id: s.item.slug,
       stepId: s.id,
@@ -158,10 +162,11 @@ export function buildRegistrations(
       forms: s.item.forms,
       needs: s.item.infoRequired,
       regKey,
-      number: cell(credentials, regKey, 'number') ?? f?.number ?? gstin,
+      number,
       registeredOn: cell(credentials, regKey, 'date') ?? f?.registeredOn ?? null,
       certificate: cell(credentials, regKey, 'cert') ?? f?.certificate?.name ?? null,
       facts: f,
+      client: toClientRegistration({ step: s, tracker: opts?.trackers?.[s.id] ?? null, facts: f, number, beforeCoi: opts?.beforeCoi }),
       step: s,
     } satisfies RegItem;
   });

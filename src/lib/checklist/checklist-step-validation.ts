@@ -142,7 +142,7 @@ function bespokeValidation(input: StepValidationInput): StepValidationResult | n
     case 'pre-15':
       return validatePre15Responses(responses);
     case 'pre-16':
-      return validatePre16Responses(responses);
+      return validatePre16Responses(responses, input.ownershipType);
     default:
       return null;
   }

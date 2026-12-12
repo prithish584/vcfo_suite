@@ -5,6 +5,7 @@ import type { ChecklistItemStateSlice } from '@/lib/checklist/checklist-state-ke
 import { stepPathForRole } from '@/lib/projects/project-step-path';
 import type { Engagement } from '@/data/engagements';
 import { directFlowRoleLabel, isDirectFlowStep } from '@/lib/incorporation/pre-inc-direct-flow';
+import { isProgressOnlyStepUpdate } from '@/lib/notifications/step-milestones';
 
 const NOTIFICATION_KINDS = [
   'checklist.deliver',
@@ -32,6 +33,8 @@ const NOTIFICATION_KINDS = [
   'watch.update',
   /** An official source stopped working, for the reviewers (Watch). */
   'watch.alert',
+  /** A person's access change waits for the super admin, or was decided (roles plus). */
+  'access.change',
   'team.assigned',
   'team.removed',
   'email.sent',
@@ -73,7 +76,31 @@ export interface AppNotification {
   /** Who caused it (C-759): the person's profile id and name; absent for system notices. */
   actorId?: string;
   actorName?: string;
+  /**
+   * A progress update on a step that is not a milestone (`src/lib/notifications/step-milestones.ts`):
+   * it stays in the bell as unread but does not pop up. Absent or false pops up as before.
+   */
+  quiet?: boolean;
+  /**
+   * The exact detail the notification pop-up shows (owner, 12 Dec 2026): the phase and step, the
+   * status it moved from and to, the reason or note, and the due date. Every field is optional;
+   * where the writer sent none, the pop-up works out the phase and step from `itemId` or `href`
+   * (`src/lib/notifications/notification-detail.ts`).
+   */
+  detail?: NotificationDetail;
+  /** Sent rows (`email.*`): every address the email went to, or was meant to go to. */
+  recipients?: string[];
 }
+
+/** See `AppNotification.detail`. Plain short strings; `dueDate` is YYYY-MM-DD. */
+export type NotificationDetail = {
+  phase?: string;
+  step?: string;
+  from?: string;
+  to?: string;
+  reason?: string;
+  dueDate?: string;
+};
 
 export type NotificationDraft = Omit<AppNotification, 'id' | 'read' | 'createdAt'>;
 
@@ -152,6 +179,8 @@ export function diffChecklistForNotifications(
           companyName,
           itemId,
           href: notificationHref(ctx.viewerRole, ctx.engagement, itemId, 'checklist.submit'),
+          // Milestone-only notifications: a minor step's submit shows no toast.
+          ...(isProgressOnlyStepUpdate('step_submitted', itemId) ? { quiet: true } : {}),
         });
       }
     }

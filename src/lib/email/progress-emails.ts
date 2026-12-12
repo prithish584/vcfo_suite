@@ -69,6 +69,8 @@ export function buildProgressEmail(input: {
   title?: string | null;
   /** "Kiran Rao (Client)" — who submitted, for the direct-flow emails. */
   actor?: string | null;
+  /** `review_rejected` to the lead: the manager sent the lead's own request back (not the client's). */
+  sentBackToLead?: boolean;
 }): ProgressEmailCopy {
   const step = input.title?.trim() || stepTitle(input.itemId);
   const company = input.companyName;
@@ -372,6 +374,24 @@ export function buildProgressEmail(input: {
       ? emailCallout(`<strong>Note from your team:</strong> ${escapeHtml(note)}`)
       : '';
     const noteText = note ? `\nNote: ${note}\n` : '\n';
+    if (input.audience === 'lead' && input.sentBackToLead) {
+      const reasonHtml = note ? emailCallout(`<strong>Reason:</strong> ${escapeHtml(note)}`) : '';
+      return {
+        subject: `${company}: “${step}” was sent back to you`,
+        html: wrap(
+          'Sent back to you',
+          emailParagraph(
+            `Your manager sent <strong>${escapeHtml(step)}</strong> for <strong>${escapeHtml(company)}</strong> back to you.`,
+          ) +
+            reasonHtml +
+            emailParagraph('Update the step, then ask for approval again.'),
+          'Open step',
+          href,
+          'Action required',
+        ),
+        text: `Your manager sent “${step}” for ${company} back to you.${note ? `\nReason: ${note}\n` : '\n'}\nUpdate the step, then ask for approval again.\n\nOpen: ${href}`,
+      };
+    }
     if (input.audience === 'lead') {
       return {
         subject: `${company}: corrections requested on “${step}”`,

@@ -26,6 +26,7 @@ import {
   isStage,
   reminderBlockers,
   repeatsOfFrequency,
+  stageForViewer,
   statusWord,
   taskSteps,
   weekGroup,
@@ -55,6 +56,7 @@ import {
   type TaskRow,
 } from './shared';
 import { titleWithPeriod } from '@/lib/compliance/period-title';
+import { keepLeadOwned } from '@/db/repositories/lead-ownership';
 
 export interface TaskRowDto {
   id: string;
@@ -140,7 +142,8 @@ interface RowExtras {
 }
 
 function toTaskRowDto(t: TaskRow, x: RowExtras): TaskRowDto {
-  const stage = asStage(t.stage);
+  // Q11: a client never sees that the task was sent back inside the firm.
+  const stage = stageForViewer(asStage(t.stage), x.forClient);
   const urgency = asUrgency(t.urgency);
   const word = statusWord(stage, t.dueDate, t.remindBefore, x.day);
   return {
@@ -191,7 +194,10 @@ export interface TaskListQuery {
   includeNa?: boolean;
 }
 
-/** Tasks in the caller's scope, filtered. A client gets only its own client-visible tasks (K-1). */
+/**
+ * Tasks in the caller's scope, filtered. A client gets only its own client-visible tasks (K-1);
+ * a project lead only the ones assigned to them or shared by the engagement's leads.
+ */
 export async function listTasks(ctx: AuthContext, q: TaskListQuery = {}): Promise<{ tasks: TaskRowDto[]; today: string }> {
   const day = today();
   const ids = await scopeIds(ctx, q.engagementId);
@@ -210,7 +216,7 @@ export async function listTasks(ctx: AuthContext, q: TaskListQuery = {}): Promis
   if (q.mine) where.push(eq(complianceTasks.ownerId, ctx.userId));
   if (!q.includeNa) where.push(ne(complianceTasks.stage, 'not-applicable'));
 
-  const rows = await db
+  const all = await db
     .select({ task: complianceTasks, companyName: engagements.companyName, activityName: complianceActivities.name })
     .from(complianceTasks)
     .innerJoin(engagements, eq(engagements.id, complianceTasks.engagementId))
@@ -218,6 +224,8 @@ export async function listTasks(ctx: AuthContext, q: TaskListQuery = {}): Promis
     .where(and(...where))
     .orderBy(asc(complianceTasks.dueDate), asc(complianceTasks.name))
     .limit(2000);
+  // A lead keeps only the tasks assigned to them or shared by the engagement's leads (`leadOwns`).
+  const rows = await keepLeadOwned(ctx, all, (r) => ({ engagementDbId: r.task.engagementId, ownerProfileId: r.task.ownerId }));
   if (rows.length === 0) return { tasks: [], today: day };
 
   const taskIds = rows.map((r) => r.task.id);

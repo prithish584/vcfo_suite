@@ -85,3 +85,19 @@ describe('rail lists', () => {
     expect(startsFilings('reg-12')).toBeNull();
   });
 });
+
+describe('buildRegistrations: the client status', () => {
+  it('adds the client status to every row, reading the GST tracker', () => {
+    const model = buildIncorporationModel({}, null, TODAY);
+    const items = buildRegistrations(model, null, null, { trackers: { 'reg-4': { arn: 'AA27', aadhaar: 'done' } } });
+    expect(items.every((r) => typeof r.client.word === 'string')).toBe(true);
+    const gst = items.find((r) => r.stepId === 'reg-4')!;
+    expect(gst.client).toMatchObject({ status: 'filed', arn: 'AA27' });
+  });
+
+  it('reads Not started for every row before the certificate', () => {
+    const model = buildIncorporationModel({}, null, TODAY);
+    const items = buildRegistrations(model, null, null, { beforeCoi: true, trackers: { 'reg-4': { arn: 'AA27' } } });
+    expect(new Set(items.map((r) => r.client.status))).toEqual(new Set(['not-started']));
+  });
+});

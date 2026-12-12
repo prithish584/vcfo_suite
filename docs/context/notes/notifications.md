@@ -13,14 +13,37 @@ Gotchas already paid for once. Append when something costs more than a minute to
 - Close (X / backdrop / Esc) genies into `[data-notifications-bell-target]`
   via shared `measureGenieDock`. Reduce-motion skips the flight. Landing
   pulses the bell. Auto-popup does **not** mark read. No Got it / parks copy.
-- Clicking a received row in the bell panel reopens the card
-  (`requestNotificationPopup` / `vcfo-notifications-show`).
+- Every notification click opens the same card (`requestNotificationPopup` /
+  `vcfo-notifications-show`) and marks the row read: bell rows received **and
+  sent**, history page rows, client portal rows (12 Dec 2026). The client portal
+  mounts `NotificationLivePopup` in `ClientPortalShell` with the portal theme
+  (`data-theme` wrapper, because the card is portaled to `body`, outside `.cp`).
+- The card shows title, message and a key–value list from
+  `notificationDetailRows` (`src/lib/notifications/notification-detail.ts`):
+  received → By, Client, Phase, Step, Status (from → to), Reason, Due, When;
+  sent → To, Subject, Status, Reason, Client, Phase, Step, When. One primary
+  action: Open step / Open / Download; Noted turns quiet beside it.
+- Detail comes from `payload.detail` (`{ phase, step, from, to, reason,
+  dueDate }`) in `notifications.description`. Old rows have none: phase and
+  step are worked out from `itemId`, else the `/step/<slug>` in `href`. Sent
+  rows store `recipients` (every address); old sent rows parse the body.
+- BUG-06: an empty body reads as the title, never the raw JSON. Any JSON object
+  in `description` is a payload.
+- Links are resolved for the reader's role at display time
+  (`resolveNotificationHrefForRole` in `notification-target.ts`, used by
+  `notificationOpenHref`): a step opens the same step in the reader's pages, a
+  shared page (`/app/manager/approvals` → `/app/admin/approvals`) swaps the
+  role segment, anything else falls back to the reader's record of the client
+  or home. `ROLE_PAGE_SECTIONS` is tested against the `app/app/<segment>`
+  folders: add a page folder, add it there.
+- The client portal has one bell (top bar). The sidebar's Updates group
+  (Announcements, Notifications) is gone; both live behind the top bar.
 
 ## Notifications dismiss / history
 
-- Bell is a **Popover** (click outside or Esc to close). Received row click
-  marks read and reopens the live popup. Sent row click expands detail
-  **inside the panel**. Unread is `.unread-edge` (left primary bar), not a dot.
+- Bell is a **Popover** (click outside or Esc to close). Any row click marks
+  read, closes the panel and opens the detail card. Unread is `.unread-edge`
+  (left primary bar), not a dot.
 - Clear (today / this week / all) **hides from the inbox** via
   `notifications.dismissed_at`. Rows are not deleted. Undo undismisses
   (`dismissed_at = null`). Legacy `action: 'delete'` maps to dismiss.
@@ -167,3 +190,111 @@ a copy, and a person is vouching for it.
   sends nothing.
 - Direct-flow Submit by the client already reached the lead (`step_submitted` /
   `step_waiting_on_lead`); unchanged.
+
+## Milestone-only step notifications (12 Dec 2026)
+
+Owner decision (Farhath, 12 Dec 2026): a pre-incorporation step submit sent a pop-up to the client,
+the lead, the managers and the admins, and an email, for every minor step. That was too much noise.
+
+- The list is `MILESTONE_STEP_IDS` in `src/lib/notifications/step-milestones.ts`: `pre-2` Draft
+  Board Resolution, `pre-3` Signed Board Resolution, `pre-5` Name Approval, `pre-10` SPICe+ Filing,
+  `pre-11` MCA Remarks, `pre-12` Certificate of Incorporation. Do not write the list anywhere else.
+- `isProgressOnlyStepUpdate(event, itemId)` is true only for `step_submitted` on a `pre-` step that
+  is not a milestone. Requests to act (`step_waiting_on_lead`, `step_reopened`, approvals, send-backs,
+  change requests, steps that open) are never progress updates and keep their pop-up and email.
+- A progress update still writes the bell row for every party, but the row carries `quiet: true`
+  in its JSON payload (`notifications.description`, no migration). `isLivePopupCandidate` skips a
+  quiet row, so it stays unread in the bell with no genie pop-up. The client's realtime toast
+  (`use-activity-feed.ts`) skips a quiet draft too.
+- A progress update sends no email: no staff Resend email for a client's submit, and no client
+  "Send email" draft for a lead's submit (`opensClientOutgoingDraft` returns false, so the submit
+  runs after the response).
+- Each person can choose **Milestones only** (default) or **All updates** in Profile ›
+  Notifications (clients: Settings › Notifications). It is stored as the key `allStepPopups` in the
+  `notification_prefs.email` jsonb (no migration). The fan-out reads it with
+  `systemAllStepPopupProfileIds` and leaves the row loud for those people. If that read fails, the
+  rows stay quiet. The choice brings back the pop-up only, not the email.
+- Gotcha: the "step emails are locked on" rule elsewhere in this file still stands for other
+  events. For minor direct-flow submits the owner chose milestones only (12 Dec 2026).
+
+## Registrations and compliances plan (12 Dec 2026)
+
+Owner's plan: every notice is **major** (pop-up, and email where the event mails at all) or
+**minor** (bell only, unread, silent, no email). "All updates" brings minor pop-ups back, never the
+email. Requests to act are always major. The table lives in `step-milestones.ts`.
+
+- `engagementEventWeight(event, itemId)`: minor = `step_submitted` on a non-milestone `pre-` step,
+  and `review_accepted` on a `reg-` step (the client's turn arrives as its own
+  `step_awaiting_client_approval`, which stays major). `isProgressOnlyStepUpdate` reads it, so
+  `notify-engagement-event.ts` needed no change. `opensClientOutgoingDraft` returns false for every
+  minor update.
+- Compliance tasks (`compliance.task`): `notifyTask` takes an event; `complianceTaskNotice`
+  (`src/lib/compliance-tasks/notice.ts`) builds title, body, weight and detail. Minor = approved,
+  comment; major = created, assigned, submitted, sent back (note → Reason), client upload. Minor
+  rows are quiet unless the person chose All updates.
+- No event or kind yet for: application filed with ARN, return filed with acknowledgement,
+  registration granted, department query or rejection. Filing overdue is `compliance.reminder`
+  (already loud).
+
+
+## Channel rules: act now, major steps, quiet hours, send-backs, history (12 Dec 2026)
+
+Owner answers Q8, Q9, Q10, Q11 and Q13 (Farhath, 12 Dec 2026). Branch `claude/notif-rules`.
+
+**Q8. WhatsApp only for "act now".** `src/lib/notifications/act-now.ts` holds the one rule,
+`needsActionNow({ event, daysToDue })`. A notice is "act now" when an approval waits on the
+recipient, work was sent back to them, an item of theirs is overdue or due today, or the client
+has to do something. Every other notice goes by the bell and email only. The gate is in
+`queueWhatsAppSend` (`src/lib/notify/send-whatsapp.ts`), the one WhatsApp entry point. A notice
+that fails the rule is not queued, and a `notification_deliveries` skip row with
+`skip_reason = 'not_act_now'` records it. Effect today: `coi_issued` and `document_delivered`
+(news) and `compliance_due_monthly` / `_quarterly` (sent 5 or 7 days ahead) no longer go by
+WhatsApp. `compliance_overdue`, `client_reminder` and `welcome` still go. No WhatsApp templates
+exist yet for approvals and send-backs, so those "act now" kinds still have no WhatsApp message.
+The email is never removed.
+
+**Q9. Major steps.** `majorStepsFor(firm?)` in `step-milestones.ts` returns `DEFAULT_MAJOR_STEPS`,
+one fixed list per area: `incorporation` (the six milestones, `MILESTONE_STEP_IDS`),
+`registrations` (`needs-you`, `filed`, `query`, `approved`, `rejected`), `compliances`
+(`submitted`, `filed`, `acknowledged`) and `complianceTaskEvents`. It takes firm settings but
+ignores them today; a per-firm list can be added later in that one function. Read the list only
+through `isMajorStep`, `registrationStatusWeight`, `statutoryStepWeight` and
+`complianceTaskEventWeight`. No event emits the registration or statutory weights yet.
+
+**Q10. Quiet hours and the 9 AM digest.** `src/lib/notifications/quiet-hours.ts`. From 20:00 to
+08:00 India time, an automatic notice that is not urgent is not sent by email or WhatsApp. It is
+written to `notification_holds` (migration `0086_notification_holds`), and the morning digest job
+(`src/jobs/morning-digest.ts`, cron `TZ=Asia/Kolkata 0 9 * * *`) sends each address one email
+(`digest.morning`) that lists what was held, then releases the holds. The bell is not gated.
+- Urgent means only "the item falls due today (India date)". An overdue item, an approval, a
+  send-back or an escalation is not urgent at night.
+- Email: `sendEmail` holds a mail only when its purpose is in `isHoldableEmailPurpose` (`progress.*`,
+  `alert.*`, `approval.*`, `escalation.*`, `board_meeting.reminder.*`, `request-list.reminder`,
+  `compliance.reminder`, `tasks.assigned`, `step_opened.client`, `expiry.alert`). A caller with a
+  due date passes `dueDate`, so an item due today still goes. Codes, invites, welcome mail, a mail
+  a person sends (Remind, Send email, Ask), Outlook own-mailbox sends and the digests are never held.
+- WhatsApp: `queueWhatsAppSend` holds the nudge as a digest line to the person's email. A nudge a
+  person starts (Remind) is held too at night; its email is not.
+- If a hold cannot be written, the mail or nudge goes as before. A held mail returns
+  `{ ok: true, held: true }`; callers that toast "sent" do not tell it apart yet.
+- A failed digest send un-claims its holds, so the next digest carries them. A second run the
+  same morning finds nothing. `NOTIFICATION_QUIET_HOURS=off` turns holding off (the test setup
+  sets it). The per-person WhatsApp quiet hours (21:00 to 08:00 by default) still apply on top.
+- The per-person opt-in daily digest (`src/jobs/daily-digest.ts`) is unchanged and separate.
+- Jobs that send reminders or escalations (the approvals work) are covered when they send through
+  `sendEmail` with an `alert.*`, `approval.*` or `escalation.*` purpose.
+
+**Q11. Clients do not see internal send-backs.** Audit of every path (12 Dec 2026). Already safe:
+bell and email fan-out and compose drafts (`isInternalSendBack`, PR #139), WhatsApp (no send-back
+template), checklist state for the client (`redactChecklistSliceForViewer`), the client toast,
+the client audit trail (allowlist leaves out `review.*`), task comments and events marked internal,
+and the task review note. Three leaks were closed: a client-visible compliance task showed
+"Rework required" (now `stageForViewer` shows "In progress"); the statutory filing detail showed
+"Rework required" and the history line "Sent back for rework"; `/api/filings/events` returned
+that line to clients (`clientVisibleFilingEvents`). Exports read `listTasks`, so they follow.
+
+**Q13. One year of history.** `src/jobs/notification-retention.ts` (cron
+`TZ=Asia/Kolkata 30 3 * * *`) calls `systemDeleteNotificationsOlderThan` with a cut-off 365 days
+back. It deletes bell rows only, 1,000 a statement, up to 200 statements a run, by the new index
+`notifications_created_idx`. Nothing else is deleted: not `notification_holds`, not delivery rows,
+not audit events.

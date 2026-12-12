@@ -131,7 +131,7 @@ export function HomeCard({ h, onUpload }: { h: HomeData; onUpload: (n?: NeedRow)
   const sbcStep = model.steps.find((s) => s.kind === 'with' && s.owner !== 'client');
   const lateNeed = sortNeeds(h.needs, h.today).find((n) => isOverdueNeed(n, h.today));
   const lateStep = model.steps.find((s) => s.late && s.kind !== 'done');
-  const regsDone = h.regs.filter((r) => r.status === 'Registered').length;
+  const regsDone = h.regs.filter((r) => r.state === 'approved').length;
   const req = h.home?.requestCounts;
   const toCoi = model.coiExpected ? days(h.today, model.coiExpected) : null;
   const incorporatedOn = h.overview?.engagement.incorporationDate;
@@ -189,7 +189,7 @@ export function HomeCard({ h, onUpload }: { h: HomeData; onUpload: (n?: NeedRow)
           value: regsDone,
           of: regsTotal ? `/ ${regsTotal}` : undefined,
           bar: regsTotal ? Math.round((regsDone / regsTotal) * 100) : undefined,
-          how: 'Registrations granted out of the ones planned for the company.',
+          how: 'Registrations approved out of the ones planned for the company.',
           ...tileTrend(trends, 'regs', regsDone),
           trendTone: 'ok',
           onClick: () => portal.drill(regsDrill(h.regs)),

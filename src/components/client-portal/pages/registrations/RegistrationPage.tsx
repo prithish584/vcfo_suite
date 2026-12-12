@@ -24,7 +24,7 @@ import { Empty, GoLink, Island, ListRow, PeopleStack, RecordHead, SCard, StepLis
 import { FromClientCard, SbcFieldsCard, useRecordPeople } from '../compliances/inputs';
 import { useComplianceStarts } from '@/components/compliances/use-compliance-records';
 import { buildRegistrations, startsFilings, type RegItem } from './model';
-import { REGISTRATIONS_BASE, RegChip, useClientRegistrationFacts, useRegCredentials } from './parts';
+import { REGISTRATIONS_BASE, RegChip, useClientRegistrationFacts, useRegCredentials, useRegTrackers } from './parts';
 import { CertificateButton, renewalLine } from '@/views/compliances/registration-renewal';
 import { RegistrationDocuments } from '@/components/documents/record-documents';
 import { renewalOf } from '@/lib/registrations/registration-facts';
@@ -41,9 +41,10 @@ export function RegistrationRecordPage({ id }: { id: string }) {
   const { after } = usePortal();
   const creds = useRegCredentials();
   const { facts } = useClientRegistrationFacts();
+  const trackers = useRegTrackers(after);
   const r = useMemo(
-    () => buildRegistrations(model, creds.data, facts, { beforeCoi: !after }).find((x) => x.id === id || x.stepId === id) ?? null,
-    [model, creds.data, facts, id, after],
+    () => buildRegistrations(model, creds.data, facts, { beforeCoi: !after, trackers }).find((x) => x.id === id || x.stepId === id) ?? null,
+    [model, creds.data, facts, id, after, trackers],
   );
   usePortalCrumbs(['Registrations', r?.name ?? 'Registration']);
   const back = (
@@ -94,7 +95,7 @@ function Record({ r, engagement, credsError, credsLoading }: { r: RegItem; engag
     if (!rule) return [];
     return groupCompanyObligations(filings.data?.rows ?? [], today).filter((o) => o.area === rule.area && (!rule.name || rule.name.test(`${o.name} ${o.particular}`)));
   }, [filings.data, r.stepId, today]);
-  const date = r.status === 'Done' ? r.doneOn : r.due;
+  const date = r.client.status === 'approved' ? (r.client.approvedOn && /^\d{4}-\d{2}-\d{2}$/.test(r.client.approvedOn) ? r.client.approvedOn : r.doneOn) : r.due;
   const numberEmpty = credsLoading ? 'Loading' : credsError ? 'Could not load' : '-';
   const now = new Date(`${today}T00:00:00`);
   const renewal = renewalOf(r.facts, now);
@@ -112,10 +113,10 @@ function Record({ r, engagement, credsError, credsLoading }: { r: RegItem; engag
   ];
   const detailsRef = useRef<HTMLDivElement>(null);
 
-  // The one main action: the certificate once granted, the open asks while waiting, else the details.
-  const actions = r.notNeeded ? null : r.status === 'Done' ? (
+  // The one main action: the certificate once approved, the open asks while it needs the client, else the details.
+  const actions = r.notNeeded ? null : r.client.status === 'approved' ? (
     <CertificateButton facts={r.facts} size="default" />
-  ) : r.status === 'Waiting' && r.step.canOpen ? (
+  ) : r.client.action?.target === 'step' && r.step.canOpen ? (
     <Button onClick={() => go(clientIncorporationStepPath(r.step.item))}>Upload documents</Button>
   ) : (
     <Button onClick={() => detailsRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>Check my details</Button>
@@ -140,7 +141,7 @@ function Record({ r, engagement, credsError, credsLoading }: { r: RegItem; engag
           </>
         }
         facts={[
-          { k: r.status === 'Done' ? 'Granted' : 'Expected', v: date ? fmtDMY(date) : after ? '-' : 'After the certificate', tone: r.status === 'Overdue' ? 'bad' : undefined },
+          { k: r.client.status === 'approved' ? 'Approved' : 'Expected', v: date ? fmtDMY(date) : after ? '-' : 'After the certificate', tone: r.status === 'Overdue' ? 'bad' : undefined },
           { k: 'Number', v: r.number ? <span className="font-mono text-[13px]">{r.number}</span> : '-' },
           ...(renewal ? [{ k: 'Renew by', v: fmtDMY(renewal.renewBy), tone: renewal.word === 'Overdue' ? ('bad' as const) : undefined }] : []),
         ]}

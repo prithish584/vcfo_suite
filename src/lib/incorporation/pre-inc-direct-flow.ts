@@ -78,7 +78,7 @@ export const LEAD_ONLY_STEP_IDS: ReadonlySet<string> = new Set();
 /** Helper copy under a lead-only field on the client's form. */
 export const LEAD_ONLY_FIELD_HELPER = 'Your project lead fills this.';
 
-export type DirectFlowRoleLabel = 'Client' | 'Project Lead';
+export type DirectFlowRoleLabel = 'Client' | 'Project Lead' | 'Manager' | 'Admin';
 
 export function isDirectFlowStep(itemId: string): boolean {
   return DIRECT_FLOW_STEP_IDS.has(itemId);
@@ -187,8 +187,16 @@ export function clientOnlyFieldsChangedBy(
   );
 }
 
+/**
+ * The role as people read it next to a name. A manager or admin who reopens or edits a step is
+ * named as such, not as the project lead (BUG-12). A missing role reads as the project lead, who
+ * does most direct-flow work.
+ */
 export function directFlowRoleLabel(role: string | null | undefined): DirectFlowRoleLabel {
-  return role === 'client' ? 'Client' : 'Project Lead';
+  if (role === 'client') return 'Client';
+  if (role === 'manager') return 'Manager';
+  if (role === 'admin' || role === 'super_admin') return 'Admin';
+  return 'Project Lead';
 }
 
 /**
