@@ -68,7 +68,7 @@ describe('onboarding.status', () => {
     expect(out).toEqual({
       ok: true,
       summary:
-        'Nimbus Softworks India Private Limited: Compliances start, tracking compliances from 1 Apr 2026. In progress: Start point done, Registrations held done, Compliance profile to do, Build calendar to do, Import tracker skipped, Evidence to do.',
+        'Nimbus Softworks India Private Limited: Compliances start, live from 1 Apr 2026. In progress: Start point done, Registrations held done, Compliance profile to do, Build calendar to do, Import tracker skipped, Past filings (before go-live) to do, Evidence to do.',
       href: '/app/manager/projects/acme/onboarding',
     });
   });

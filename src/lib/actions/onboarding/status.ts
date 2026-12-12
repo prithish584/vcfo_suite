@@ -23,6 +23,7 @@ const STEP_LABEL: Record<OnboardingStepKey, string> = {
   profile: 'Compliance profile',
   calendar: 'Build calendar',
   import: 'Import tracker',
+  history: 'Past filings (before go-live)',
   evidence: 'Evidence',
   live: 'Mark live',
 };
@@ -55,7 +56,7 @@ async function oneProject(auth: AuthContext, engagementId: string): Promise<Acti
   if (!state) return { ok: false, error: 'This project is not available.' };
   const href = projectOnboardingHref(auth.role, state);
   const start = `${START_POINT_LABEL[state.startPoint]} start`;
-  const from = state.startPoint !== 'incorporation' && state.complianceStartOn ? `, tracking compliances from ${day(state.complianceStartOn)}` : '';
+  const from = state.startPoint !== 'incorporation' && state.complianceStartOn ? `, live from ${day(state.complianceStartOn)}` : '';
   const row = state.onboarding;
   if (!row) return { ok: true, summary: `${state.companyName}: ${start}${from}. Onboarding has not started for this project.`, href };
   if (row.status === 'live') {
@@ -92,7 +93,7 @@ async function register(auth: AuthContext): Promise<ActionResult> {
 export const onboardingStatus = defineAction({
   name: 'onboarding.status',
   description:
-    "Where client onboarding stands. With a client: its start phase, track-from month and each onboarding step (start point, registrations held, compliance profile, calendar, tracker import, evidence, live). Without one: how many projects are live, in onboarding or not started. Use when the user asks how a client's onboarding is going, or which clients are onboarded.",
+    "Where client onboarding stands. With a client: its start phase, track-from month and each onboarding step (start point, registrations held, compliance profile, calendar, tracker import, past filings before go-live, evidence, live). Without one: how many projects are live, in onboarding or not started. Use when the user asks how a client's onboarding is going, or which clients are onboarded.",
   capability: "Say where a client's onboarding stands, or how many clients are live",
   input: z.object({ engagementId: z.string().trim().min(1).optional() }),
   tier: 'T0',

@@ -100,7 +100,7 @@ export interface ApplyStartInput {
   pan?: string | null;
 }
 
-const ONBOARDING_STEP_KEYS: readonly OnboardingStepKey[] = ['start', 'registrations', 'profile', 'calendar', 'import', 'evidence', 'live'];
+const ONBOARDING_STEP_KEYS: readonly OnboardingStepKey[] = ['start', 'registrations', 'profile', 'calendar', 'import', 'history', 'evidence', 'live'];
 
 export function isOnboardingStepKey(value: string): value is OnboardingStepKey {
   return (ONBOARDING_STEP_KEYS as readonly string[]).includes(value);

@@ -1,8 +1,9 @@
 # Client onboarding
 
 Existing clients join VCFO Suite at the phase where SBC's work starts: Incorporation, Registrations or Compliances.
-The onboarding page (`src/views/onboarding/`, one view for admin, manager and lead) walks one project through seven steps:
-start point, registrations held, compliance profile, build calendar, import tracker, attach evidence and mark live.
+The onboarding page (`src/views/onboarding/`, one view for admin, manager and lead) walks one project through eight steps:
+start point, registrations held, compliance profile, build calendar, import tracker, past filings (before go-live),
+attach evidence and mark live. The page calls the track-from month the **go-live month**.
 
 - **Start point.** A Registrations or Compliances start closes the skipped checklist steps as "Done before onboarding".
   A Compliances start records each held registration as completed with its number and date.
@@ -14,6 +15,13 @@ start point, registrations held, compliance profile, build calendar, import trac
 - **Tracker import.** The firm's monthly tracker workbook (`Compliance_<client>_….xlsx`) is previewed, then published by
   a manager or admin. Filed dates go through `markFilingFiled`; a filing already filed with another date is a conflict and
   is never overwritten. Unmapped rows save a firm-wide alias.
+- **Past filings (before go-live)** (migration 0089). `compliance_history` keeps work done before the go-live month: one
+  row per project and period key (same keys as the live calendar), with filed date, reference, an https proof link and a
+  note. It is a record only: no calendar row, task, reminder or agent run comes from it. Staff add rows by hand on step 6
+  (`/api/engagements/:id/history`); admins and managers remove them. A period must end before go-live and must not be in
+  the live calendar. When a tracker is published, its "Before go-live" rows that name a filing, a period and a filed date
+  are saved as history (`saveTrackerHistory`, outcome `history`); a period already in history with another date is never
+  overwritten. Code: `src/db/repositories/compliance-history.ts`, `src/lib/onboarding/history/period.ts`.
 - **Evidence.** A crawl lists the files under `<client>/*- VCFO/Statutory Payments & Filings` from the track-from month.
   A manager approves the list; apply copies each proof to S3 with its SharePoint link, stores the ARN or challan details,
   and fills a filed date only where the tracker left it blank. Runs act as the person whose Microsoft 365 connection reads
