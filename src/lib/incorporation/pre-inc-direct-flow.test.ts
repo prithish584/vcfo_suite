@@ -258,6 +258,13 @@ describe('directFlowRoleLabel', () => {
     expect(directFlowRoleLabel('intern')).toBe('Project Lead');
     expect(directFlowRoleLabel('client')).toBe('Client');
   });
+
+  it('names a manager or admin as such, not as the project lead (BUG-12)', () => {
+    expect(directFlowRoleLabel('manager')).toBe('Manager');
+    expect(directFlowRoleLabel('admin')).toBe('Admin');
+    expect(directFlowRoleLabel('super_admin')).toBe('Admin');
+    expect(directFlowRoleLabel(undefined)).toBe('Project Lead');
+  });
 });
 
 describe('clientOnlyFieldsChangedBy (DR-02)', () => {

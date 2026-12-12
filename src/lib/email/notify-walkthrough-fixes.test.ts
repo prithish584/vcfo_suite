@@ -126,3 +126,22 @@ describe('structured detail', () => {
     }
   });
 });
+
+describe('a reopen by the manager (BUG-12)', () => {
+  it('names the manager as the manager', async () => {
+    await notifyEngagementEvent({
+      engagementId: 'eng-1',
+      itemId: 'pre-4',
+      event: 'step_reopened',
+      actorUserId: 'mgr-1',
+      actorName: 'Mira Manager',
+      actorRole: 'manager',
+    });
+    const bodies = rows().map((r) => r.body);
+    expect(bodies.length).toBeGreaterThan(0);
+    for (const body of bodies) {
+      expect(body).toContain('Mira Manager (Manager)');
+      expect(body).not.toContain('(Project Lead)');
+    }
+  });
+});
