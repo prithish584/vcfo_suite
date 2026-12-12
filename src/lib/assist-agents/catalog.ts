@@ -87,7 +87,7 @@ export interface AssistSubAgent {
   note?: string;
   /** Compliance register obligations (`src/lib/compliance/obligations-seed.ts`) whose card shows this agent. */
   obligationIds?: string[];
-  /** The robot's name on the card, for example "GST Reg Agent". Defaults to the title + " agent". */
+  /** The robot's name on the card, for example "GST Agent". Defaults to the title + " agent". */
   agentName?: string;
   /** Ids from the agent down to this task, for example `['compliance', 'income-tax-tds', 'tds', 'challan-281']`. */
   path: string[];
@@ -141,10 +141,10 @@ const TREE: readonly TreeInput[] = [
   ]),
   group('registration', 'Registrations', [
     // Udyam and IEC return an ARN or a certificate number, not an MCA SRN; it stays on the run.
-    task({ id: 'udyam', title: 'Udyam (MSME) registration', agentName: 'Udyam Agent', form: 'Udyam', status: 'later', portal: 'udyam', portalHost: 'udyamregistration.gov.in', pack: 'udyam', gates: ['LOGIN', 'CAPTCHA', 'OTP', 'SUBMIT'], recipeId: null, stepId: 'reg-15' }),
+    task({ id: 'udyam', title: 'Udyam (MSME) registration', agentName: 'MSME Agent', form: 'Udyam', status: 'later', portal: 'udyam', portalHost: 'udyamregistration.gov.in', pack: 'udyam', gates: ['LOGIN', 'CAPTCHA', 'OTP', 'SUBMIT'], recipeId: null, stepId: 'reg-15' }),
     task({ id: 'iec', title: 'Import Export Code', agentName: 'IEC Agent', form: 'IEC', status: 'later', portal: 'dgft', portalHost: 'www.dgft.gov.in', pack: 'dgft', gates: ['LOGIN', 'CAPTCHA', 'OTP', 'DSC', 'SUBMIT', 'PAY'], recipeId: null, stepId: 'reg-8' }),
-    task({ id: 'shops-establishment', title: 'Shops and establishments', agentName: 'S&E Agent', form: 'Shops and Establishments', status: 'later', portal: 'state', portalHost: null, pack: null, gates: PORTAL_GATES, recipeId: null, stepId: 'reg-9' }),
-    task({ id: 'pt', title: 'Professional tax', form: 'PT registration', status: 'later', portal: 'state', portalHost: null, pack: null, gates: PORTAL_GATES, recipeId: null, stepId: 'reg-7' }),
+    task({ id: 'shops-establishment', title: 'Shops and establishments', agentName: 'Shops Agent', form: 'Shops and Establishments', status: 'later', portal: 'state', portalHost: null, pack: null, gates: PORTAL_GATES, recipeId: null, stepId: 'reg-9' }),
+    task({ id: 'pt', title: 'Professional tax', agentName: 'PT Agent', form: 'PT registration', status: 'later', portal: 'state', portalHost: null, pack: null, gates: PORTAL_GATES, recipeId: null, stepId: 'reg-7' }),
     task({ id: 'pan-tan', title: 'PAN and TAN', agentName: 'PAN TAN Agent', form: 'Form 49A / 49B', status: 'later', portal: 'protean', portalHost: null, pack: 'protean-tin', gates: ['LOGIN', 'DSC', 'SUBMIT'], recipeId: null, stepId: 'reg-2', note: 'Usually issued with SPICe+.' }),
     task({ id: 'lei', title: 'LEI registration', agentName: 'LEI Agent', form: 'LEI', status: 'later', portal: 'lei', portalHost: null, pack: null, gates: PORTAL_GATES, recipeId: null, stepId: 'reg-6' }),
     task({ id: 'trade-licence', title: 'Trade licence', agentName: 'Trade Licence Agent', form: 'Trade licence', status: 'later', portal: 'state', portalHost: null, pack: null, gates: PORTAL_GATES, recipeId: null, stepId: 'reg-10', note: 'One recipe per city.' }),
@@ -154,7 +154,7 @@ const TREE: readonly TreeInput[] = [
     task({ id: 'trademark-renewal', title: 'Trademark renewal', agentName: 'TM Renewal Agent', form: 'TM-R', status: 'later', portal: 'ip-india', portalHost: null, pack: null, gates: ['LOGIN', 'DSC', 'SUBMIT', 'PAY'], recipeId: null, stepId: 'reg-17' }),
   ]),
   group('gst', 'GST', [
-    task({ id: 'gst-reg-01', title: 'GST registration', agentName: 'GST Reg Agent', form: 'GST REG-01', status: 'later', portal: 'gst', portalHost: 'reg.gst.gov.in', pack: 'gst', gates: ['LOGIN', 'CAPTCHA', 'OTP', 'DSC', 'EVC', 'SUBMIT'], recipeId: null, stepId: 'reg-4', note: 'The GST portal bars unauthorised interfaces: the agent prepares the data in Suite and you type it, until the CS opinion.' }),
+    task({ id: 'gst-reg-01', title: 'GST registration', agentName: 'GST Agent', form: 'GST REG-01', status: 'later', portal: 'gst', portalHost: 'reg.gst.gov.in', pack: 'gst', gates: ['LOGIN', 'CAPTCHA', 'OTP', 'DSC', 'EVC', 'SUBMIT'], recipeId: null, stepId: 'reg-4', note: 'The GST portal bars unauthorised interfaces: the agent prepares the data in Suite and you type it, until the CS opinion.' }),
     task({ id: 'lut', title: 'Letter of undertaking', agentName: 'LUT Agent', form: 'LUT (RFD-11)', status: 'later', portal: 'gst', portalHost: 'services.gst.gov.in', pack: 'gst', gates: ['LOGIN', 'CAPTCHA', 'OTP', 'EVC', 'DSC', 'SUBMIT'], recipeId: null, stepId: 'reg-5', note: 'Not in the GSP API. The agent prepares the data in Suite until the CS opinion.' }),
     task({ id: 'gstr-1', title: 'GSTR-1 sales return', agentName: 'GSTR-1 Agent', form: 'GSTR-1', status: 'beta', kind: 'api-file', portal: 'gst', portalHost: null, pack: null, gates: ['OTP', 'EVC', 'DSC'], recipeId: null, stepId: null, activityId: 'ACT-001-1', obligationIds: ['gst-gstr-1'], note: 'Filed through the GSP API (GSTZen). The client gives the consent OTP; the signatory gives the EVC OTP or signs.' }),
     task({ id: 'gstr-3b', title: 'GSTR-3B monthly return', agentName: 'GSTR-3B Agent', form: 'GSTR-3B', status: 'beta', kind: 'api-file', portal: 'gst', portalHost: null, pack: null, gates: ['OTP', 'PAY', 'EVC', 'DSC'], recipeId: null, stepId: null, activityId: 'ACT-001-3B', obligationIds: ['gst-gstr-3b'], note: 'Filed through the GSP API (GSTZen). You pay any cash due from your own bank.' }),

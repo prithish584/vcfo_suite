@@ -1,6 +1,7 @@
 'use client';
 
 import { Robot } from '@/components/card-agent/Robot';
+import { AgentBot } from '@/components/card-agent/AgentBot';
 import { leadAvatarId } from '@/components/card-agent/avatars/traits';
 import { CARD_AGENT_COLOUR } from '@/lib/card-agents/card-agents';
 import { ASK_AGENT_TASK_ID } from '@/lib/card-agents/overview';
@@ -21,9 +22,9 @@ export function VcfoAvatar({ size = 16, className, label }: { size?: number; cla
   return <Robot color="oklch(var(--brand))" agentId={ASK_AGENT_TASK_ID} size={size} className={cn('flex-none', className)} label={label} />;
 }
 
-/** The plain robot for the Agents group itself. */
+/** The Agents group itself: the agent avatar with the group badge (no shared plain robot). */
 export function AgentsAvatar({ size = 16, className }: { size?: number; className?: string }) {
-  return <Robot color="oklch(var(--brand))" size={size} className={cn('flex-none', className)} />;
+  return <AgentBot kind="agents" size={size} className={cn('flex-none', className)} />;
 }
 
 const DOT: Record<WorkerState, string> = {
