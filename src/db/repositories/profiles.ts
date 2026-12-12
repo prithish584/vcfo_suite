@@ -407,8 +407,9 @@ export async function createAdminProfile(
   input: { email: string; password: string; fullName?: string },
 ): Promise<{ userId: string; name: string; email: string }> {
   assertNotDemo(ctx, 'createAdminProfile');
-  if (!isFirmWideAdmin(ctx.role)) {
-    throw new Error('Only firm admins may create admins');
+  // Owner power (src/lib/access/owner.ts): only the super admin makes a firm admin.
+  if (ctx.role !== 'super_admin') {
+    throw new Error('only_super_admin_creates_admins');
   }
   const email = input.email.trim().toLowerCase();
   const name = input.fullName?.trim() || email.split('@')[0] || 'Admin';
@@ -506,6 +507,21 @@ export async function deleteProfileAccount(
   // created by the super admin only).
   if ((target.role === 'super_admin' || target.role === 'developer') && ctx.role !== 'super_admin') {
     throw new Error('cannot_edit_super_admin');
+  }
+
+  // Owner power (src/lib/access/owner.ts): only the super admin removes a firm admin.
+  if (target.role === 'admin' && ctx.role !== 'super_admin') {
+    throw new Error('only_super_admin_removes_admins');
+  }
+
+  if (target.role === 'super_admin') {
+    const owners = await db
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(eq(profiles.role, 'super_admin'));
+    if (owners.length <= 1) {
+      throw new Error('cannot_delete_last_super_admin');
+    }
   }
 
   if (target.role === 'admin') {

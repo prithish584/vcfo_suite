@@ -10,6 +10,7 @@ import { ACCESS_LEVELS, SYSTEM_ROLE_NAME, defaultKeysFor, isAccessLevel, type Ac
 import { accessLevelOf, effectiveAccess, normaliseKeys, overridesFor } from '@/lib/access/effective';
 import { mayViewAs } from '@/lib/access/view-as-cookie';
 import { createNotificationsForUsers } from '@/db/repositories/notifications';
+import { isOwner } from '@/lib/access/owner';
 
 /**
  * Access roles and each person's own boxes (docs/specs/access-control/PLAN.md).
@@ -19,6 +20,8 @@ import { createNotificationsForUsers } from '@/db/repositories/notifications';
  *  1. An editor can only give keys they hold themselves (the super admin holds all).
  *  2. Nobody changes their own access, and nobody changes the super admin's.
  *  3. The three system roles cannot be renamed or deleted, and a role in use cannot be deleted.
+ *  4. Owner powers (src/lib/access/owner.ts): only the super admin changes the Admin role, an
+ *     admin's own boxes, or who is a super admin. There is always at least one super admin.
  * Every change writes an audit event.
  */
 
@@ -201,6 +204,9 @@ export async function updateAccessRole(
   assertAccessEditor(ctx);
   const [current] = await db.select().from(accessRoles).where(eq(accessRoles.id, id)).limit(1);
   if (!current) throw new AccessError('Role not found', 404);
+  if (current.systemKey === 'admin' && !isOwner(ctx.role)) {
+    throw new AccessError('Only the super admin can change the Admin role', 403);
+  }
   const patch: Partial<typeof accessRoles.$inferInsert> = { updatedAt: new Date() };
   if (input.name !== undefined && input.name.trim() !== current.name) {
     if (current.systemKey) throw new AccessError('A system role cannot be renamed');
@@ -309,6 +315,7 @@ async function planPersonAccess(ctx: AuthContext, userId: string, input: PersonA
   if (p?.role === 'super_admin') throw new AccessError('The super admin always has every module', 403);
   const level = p ? accessLevelOf(p.role) : null;
   if (!p || !level) throw new AccessError('Person not found', 404);
+  if (level === 'admin' && !isOwner(ctx.role)) throw new AccessError("Only the super admin can change an admin's access", 403);
   const role = await roleFor(input.accessRoleId, level);
   const roleKeys = normaliseKeys(role.keys, level);
   const wanted = input.keys ? normaliseKeys(input.keys, level) : roleKeys;
@@ -589,4 +596,60 @@ export async function getStaffPersonCard(
 /** View as (roles plus): the stop, audited. */
 export async function stopViewAs(ctx: AuthContext, userId: string | null): Promise<void> {
   await recordAuditEvent(ctx, { action: 'access.view_as.stop', summary: 'Stopped viewing as someone', metadata: { userId } });
+}
+
+export interface SuperAdminRow {
+  userId: string;
+  name: string;
+  email: string;
+}
+
+/** The firm's super admins (owners), oldest first. Owner only. */
+export async function listSuperAdmins(ctx: AuthContext): Promise<SuperAdminRow[]> {
+  if (!isOwner(ctx.role)) throw new AccessError('Only the super admin can see this', 403);
+  const rows = await db
+    .select({ id: profiles.id, name: profiles.name, email: profiles.email })
+    .from(profiles)
+    .where(sql`${profiles.role} = 'super_admin' and ${profiles.status} = 'active'`)
+    .orderBy(asc(profiles.createdAt));
+  return rows.map((r) => ({ userId: r.id, name: r.name?.trim() || r.email, email: r.email }));
+}
+
+/**
+ * Make an active firm admin a super admin (Zoho's "transfer ownership" is this, then step down).
+ * Owner only. The new super admin has every key; their own boxes stay stored but are not read.
+ */
+export async function promoteToSuperAdmin(ctx: AuthContext, userId: string): Promise<SuperAdminRow> {
+  assertNotDemo(ctx);
+  if (!isOwner(ctx.role)) throw new AccessError('Only the super admin can make a super admin', 403);
+  const [p] = await db
+    .select({ id: profiles.id, name: profiles.name, email: profiles.email, role: profiles.role, status: profiles.status })
+    .from(profiles)
+    .where(eq(profiles.id, userId))
+    .limit(1);
+  if (!p) throw new AccessError('Person not found', 404);
+  if (p.role !== 'admin' || p.status !== 'active') throw new AccessError('Only an active admin can become a super admin');
+  await db.update(profiles).set({ role: 'super_admin', updatedAt: new Date() }).where(eq(profiles.id, userId));
+  const name = p.name?.trim() || p.email;
+  await recordAuditEvent(ctx, { action: 'owner.promote', summary: `Made ${name} a super admin`, metadata: { userId } });
+  return { userId, name, email: p.email };
+}
+
+/**
+ * The signed-in super admin becomes a firm admin. Refused when they are the last super admin, so
+ * the firm always has an owner. Their access becomes the Admin role.
+ */
+export async function stepDownFromSuperAdmin(ctx: AuthContext): Promise<void> {
+  assertNotDemo(ctx);
+  if (!isOwner(ctx.role)) throw new AccessError('Only a super admin can step down', 403);
+  const [others] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(profiles)
+    .where(sql`${profiles.role} = 'super_admin' and ${profiles.status} = 'active' and ${profiles.id} <> ${ctx.userId}`);
+  if ((others?.n ?? 0) < 1) throw new AccessError('Make another super admin first. The firm must always have one.', 409);
+  await db
+    .update(profiles)
+    .set({ role: 'admin', accessRoleId: null, accessAdded: [], accessRemoved: [], updatedAt: new Date() })
+    .where(eq(profiles.id, ctx.userId));
+  await recordAuditEvent(ctx, { action: 'owner.step_down', summary: 'Stepped down from super admin to admin', metadata: { userId: ctx.userId } });
 }

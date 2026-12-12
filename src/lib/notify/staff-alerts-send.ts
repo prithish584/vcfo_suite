@@ -17,6 +17,32 @@ export function alertHref(kind: 'approval' | 'escalation', role: string): string
   return role === 'super_admin' ? '/app/super/risks' : '/app/admin/dashboard';
 }
 
+/**
+ * Approve from email (owner answer Q12): this person's own Approve and Send back buttons for each
+ * step that still waits, signed for them. None when the steps moved on, or on any failure (the
+ * email then goes as before, with its "Open approvals" button).
+ */
+async function approvalActions(
+  request: Extract<StaffAlertRequest, { kind: 'approval' }>,
+  person: AlertRecipient,
+): Promise<{ html: string; text: string } | undefined> {
+  try {
+    const { systemStepsWaitingSince } = await import('@/db/repositories/approval-flow');
+    const { stepActionLinks, stepActionsHtml, stepActionsText } = await import('@/lib/approvals/action-links');
+    const since = await systemStepsWaitingSince(request.engagementDbId, request.stepIds);
+    const steps = request.stepIds.flatMap((id) => {
+      const at = since.get(id);
+      return at
+        ? [stepActionLinks({ approverId: person.profileId, engagementDbId: request.engagementDbId, stepId: id, stepTitle: TITLE.get(id) ?? id, since: at })]
+        : [];
+    });
+    return steps.length ? { html: stepActionsHtml(steps), text: stepActionsText(steps) } : undefined;
+  } catch (err) {
+    console.warn('[staff-alerts] approval buttons left out', err instanceof Error ? err.message : err);
+    return undefined;
+  }
+}
+
 /** Sends one recipient's alert email. True when it went (or the mailer skipped it on purpose). */
 export async function sendStaffAlertEmail(
   request: StaffAlertRequest,
@@ -24,6 +50,7 @@ export async function sendStaffAlertEmail(
   person: AlertRecipient,
 ): Promise<boolean> {
   const { sendEmail } = await import('@/lib/email/send-email');
+  const actions = request.kind === 'approval' ? await approvalActions(request, person) : undefined;
   const copy = buildStaffAlertEmail({
     kind: request.kind,
     recipientName: person.name,
@@ -31,6 +58,7 @@ export async function sendStaffAlertEmail(
     stepTitles: request.kind === 'approval' ? request.stepIds.map((id) => TITLE.get(id) ?? id) : undefined,
     reason: request.kind === 'escalation' ? request.reason : undefined,
     href: alertHref(request.kind, person.role),
+    actions,
   });
   const res = await sendEmail({
     to: person.email,

@@ -6,12 +6,13 @@ import type { ChangesetDraft, ChangesetRowDraft, RowCheck, RowSource } from '@/l
 import { catalogEntry, writableUses } from '@/lib/ask/field-catalog';
 import { COPY_FIELD_BY_DOC } from '@/lib/ask/field-catalog/upload-fields';
 import { normalizeLabel } from '@/lib/ask/field-catalog/rules';
-import type { CatalogEntry, FieldFormat, FieldUse } from '@/lib/ask/field-catalog/types';
+import type { CatalogEntry, FieldUse } from '@/lib/ask/field-catalog/types';
 import { maskIdentityValue } from '@/lib/ask/mask';
 import { isRepeatField, repeatEntries, type RepeatEntry } from '@/lib/checklist/checklist-repeat';
 import { getClientResponseFields } from '@/lib/checklist/checklist-responses';
 import type { ChecklistItemStateSlice } from '@/lib/checklist/checklist-state-key';
 import { checkFormat } from './formats';
+import { nameWords, personMatch, samePerson, splitFullName } from './person-name';
 import { compareSources, sourceStrength } from './source-strength';
 import type { ReadValue } from './types';
 
@@ -93,35 +94,31 @@ const listOf = (subject: PersonSubject, state: PlanInput['state']): RepeatEntry[
 };
 
 const nameOfEntry = (entry: RepeatEntry) =>
-  normalizeLabel(entry.values.name || [entry.values.firstName, entry.values.middleName, entry.values.lastName].filter(Boolean).join(' '));
+  nameWords(entry.values.name || [entry.values.firstName, entry.values.middleName, entry.values.lastName].filter(Boolean).join(' ')).join(' ');
 
 /**
- * Two spellings are one person when first and last names agree ("Asha Rao", "Asha K Rao"), or when
- * they hold the same words in another order ("Kiran Mehta Prakash", "Kiran Prakash Mehta").
- * Case and punctuation never count: both sides go through `normalizeLabel` first.
+ * The values that name one person on a list, in the order they are trusted: a PAN, a DIN, a passport
+ * number, then the personal e-mail and mobile number. A value of one of these finds the entry that
+ * holds the same one; an entry that holds a different one is never the same person.
  */
-export function samePerson(a: string, b: string): boolean {
-  const [x, y] = [normalizeLabel(a).split(' ').filter(Boolean), normalizeLabel(b).split(' ').filter(Boolean)];
-  if (x.length === 0 || y.length === 0) return false;
-  if (x[0] === y[0] && x.at(-1) === y.at(-1)) return true;
-  const [wordsX, wordsY] = [new Set(x), new Set(y)];
-  return wordsX.size >= 2 && wordsX.size === wordsY.size && [...wordsX].every((word) => wordsY.has(word));
-}
-
-/**
- * The numbers that name one person on a list, in the order they are trusted: a PAN, a DIN, then a
- * passport number. A value with one of these formats finds the entry that holds the same number.
- */
-const IDENTITY_FIELDS: Record<PersonSubject, ReadonlyArray<readonly [FieldFormat, string]>> = {
+const IDENTITY_FIELDS: Record<PersonSubject, ReadonlyArray<readonly [string, string]>> = {
   director: [
-    ['pan', 'panNumber'],
-    ['din', 'din'],
-    ['passport', 'passportNumber'],
+    ['director.pan', 'panNumber'],
+    ['director.din', 'din'],
+    ['director.passport', 'passportNumber'],
+    ['director.email', 'personalMailId'],
+    ['director.mobile', 'mobileNumber'],
   ],
   subscriber: [],
 };
 
-const compactId = (value: string | undefined): string => (value ?? '').replace(/[\s.-]/g, '').toUpperCase();
+/** A value compared without spaces, dots, dashes or case; a mobile number by its last ten digits. */
+const compactId = (value: string | undefined, field = ''): string => {
+  const raw = (value ?? '').trim();
+  if (field === 'mobileNumber') return raw.replace(/\D/g, '').slice(-10);
+  if (field === 'personalMailId') return raw.toLowerCase();
+  return raw.replace(/[\s.-]/g, '').toUpperCase();
+};
 
 const HEADING_NUMBER = /\b(?:director|subscriber|shareholder|promoter)\s*(?:no\.?\s*)?(\d+)\b/i;
 
@@ -134,12 +131,24 @@ interface PersonTarget {
 }
 
 /**
- * Finds one person's entry on a list: by PAN, DIN or passport number, by name (any word order), then by
- * "director 2"; else a new entry. Two people in one run with the same number or name share one entry.
+ * Finds one person's entry on a list, so a person is filled once however their name is written:
+ *
+ * 1. the same PAN, DIN, passport number, personal e-mail or mobile number;
+ * 2. the same name, titles and case left out, in any word order ("Mr. JOHN WARDEN" is John Warden);
+ * 3. "director 2" in the label or the request;
+ * 4. a likely name ("Mr. John" or "J. Warden" for John Warden) when it fits one person only. The
+ *    card then says which person it was taken to be (`notes`);
+ * 5. else a new entry. A likely name that fits two or more people is never a new entry: the plan
+ *    asks whose value it is.
+ *
+ * People already in this run count as candidates too, so two spellings in one sheet share one new
+ * entry. The same full name keeps its entry even when a PAN, DIN, passport, e-mail or mobile differs:
+ * the differing value then shows as a failed conflict check, so nothing is overwritten and no second
+ * person is made. A likely name or a "Director 2" heading is never taken when those values differ.
  */
-function personTargeter(subject: PersonSubject, input: PlanInput) {
+function personTargeter(subject: PersonSubject, input: PlanInput, notes: string[]) {
   const entries = listOf(subject, input.state);
-  const groups = new Map<string, PersonTarget>();
+  const groups: Array<{ name: string; target: PersonTarget; ids: Map<string, string> }> = [];
   const byIdentity = new Map<string, PersonTarget>();
   let added = 0;
   const askedNumber = Number(HEADING_NUMBER.exec(input.instruction)?.[1] ?? 0);
@@ -147,37 +156,80 @@ function personTargeter(subject: PersonSubject, input: PlanInput) {
     added += 1;
     return { entryId: `ask${randomUUID().slice(0, 8)}`, newEntry: true, position: entries.length + added };
   };
+  const noun = PERSON_LISTS[subject].noun.toLowerCase();
   return (person: string | null, values: readonly PlacedValue[]): PersonTarget | null => {
-    const name = person && !HEADING_NUMBER.test(person) ? normalizeLabel(person) : '';
+    const name = person && !HEADING_NUMBER.test(person) ? nameWords(person).join(' ') : '';
     const numbered = Number(person ? HEADING_NUMBER.exec(person)?.[1] ?? 0 : 0) || askedNumber;
     const groupKey = name || (person ? normalizeLabel(person) : '') || '-';
-    const ids = IDENTITY_FIELDS[subject]
-      .map(([format, field]) => {
-        const id = compactId(values.find((v) => v.entry.format === format)?.value.value);
-        return id ? { key: `${format}:${id}`, field, id } : null;
-      })
-      .filter((id): id is { key: string; field: string; id: string } => id !== null);
-    const known =
-      [...groups.entries()].find(([key]) => key === groupKey || (name && samePerson(key, name)))?.[1] ??
-      ids.map((id) => byIdentity.get(id.key)).find(Boolean);
-    let target: PersonTarget | null;
-    if (known) target = known;
-    else {
-      const byIdentityNumber = ids.map((id) => entries.find((e) => compactId(e.values[id.field]) === id.id)).find(Boolean);
-      const byName = name ? entries.find((e) => samePerson(nameOfEntry(e), name)) : undefined;
-      const byNumber = numbered ? entries[numbered - 1] : undefined;
-      const match = byIdentityNumber ?? byName ?? byNumber;
-      if (match) target = { entryId: match.id, newEntry: false, position: match.index, savedName: nameOfEntry(match) || undefined };
-      else if (name || numbered || entries.length === 0) target = fresh();
-      else target = null; // A value with no name, on a list that already has people: ask.
+    const ids = new Map<string, string>();
+    for (const [key, field] of IDENTITY_FIELDS[subject]) {
+      const id = compactId(values.find((v) => v.entry.key === key)?.value.value, field);
+      if (id) ids.set(field, id);
     }
-    if (target) {
-      groups.set(groupKey, target);
-      for (const id of ids) if (!byIdentity.has(id.key)) byIdentity.set(id.key, target);
+    // Another person when a value that names one person differs.
+    const clashes = (theirs: (field: string) => string) => [...ids].some(([field, id]) => {
+      const other = theirs(field);
+      return Boolean(other) && other !== id;
+    });
+    const entryClashes = (entry: RepeatEntry) => clashes((field) => compactId(entry.values[field], field));
+    const groupClashes = (group: (typeof groups)[number]) => clashes((field) => group.ids.get(field) ?? '');
+    const remember = (target: PersonTarget) => {
+      const group = groups.find((g) => g.target.entryId === target.entryId);
+      if (group) for (const [field, id] of ids) if (!group.ids.has(field)) group.ids.set(field, id);
+      groups.push({ name: groupKey, target, ids: new Map(ids) });
+      for (const [field, id] of ids) if (!byIdentity.has(`${field}:${id}`)) byIdentity.set(`${field}:${id}`, target);
+      return target;
+    };
+    const ofEntry = (entry: RepeatEntry): PersonTarget => ({ entryId: entry.id, newEntry: false, position: entry.index, savedName: nameOfEntry(entry) || undefined });
+
+    // 1. The same identity value, in this run or on the list.
+    const knownById = [...ids].map(([field, id]) => byIdentity.get(`${field}:${id}`)).find(Boolean);
+    if (knownById) return remember(knownById);
+    const entryById = [...ids].map(([field, id]) => entries.find((e) => compactId(e.values[field], field) === id)).find(Boolean);
+    if (entryById) return remember(ofEntry(entryById));
+
+    // 2. The same name.
+    // A differing ID here is a conflict on this person, shown as a failed check, not a second person.
+    const sameInRun = groups.find((g) => g.name === groupKey || (name && samePerson(g.name, name)));
+    if (sameInRun) return remember(sameInRun.target);
+    const sameOnList = name ? entries.find((e) => samePerson(nameOfEntry(e), name)) : undefined;
+    if (sameOnList) return remember(ofEntry(sameOnList));
+
+    // 3. "Director 2".
+    const byNumber = numbered ? entries[numbered - 1] : undefined;
+    if (byNumber && !entryClashes(byNumber)) return remember(ofEntry(byNumber));
+
+    // 4. A likely name, when it fits one person only.
+    if (name) {
+      const candidates = new Map<string, { target: PersonTarget; shown: string }>();
+      for (const e of entries) {
+        if (personMatch(nameOfEntry(e), name) === 'likely' && !entryClashes(e)) candidates.set(e.id, { target: ofEntry(e), shown: nameOfEntry(e) });
+      }
+      for (const g of groups) {
+        if (g.name !== '-' && personMatch(g.name, name) === 'likely' && !groupClashes(g)) {
+          const before = candidates.get(g.target.entryId);
+          // The longer spelling is the one to show.
+          if (!before || g.name.length > before.shown.length) candidates.set(g.target.entryId, { target: g.target, shown: g.name });
+        }
+      }
+      if (candidates.size === 1) {
+        const [only] = [...candidates.values()];
+        notes.push(`I took "${person}" to be the same ${noun} as "${titleCase(only!.shown)}". Tell me if they are different people.`);
+        return remember(only!.target);
+      }
+      if (candidates.size > 1) {
+        notes.push(`"${person}" could be more than one ${noun} (${[...candidates.values()].map((c) => titleCase(c.shown)).join(', ')}), so I left those values out.`);
+        return null;
+      }
     }
-    return target;
+
+    // 5. A new person; or a value with no name on a list that already has people, which is asked.
+    if (name || numbered || entries.length === 0) return remember(fresh());
+    return null;
   };
 }
+
+const titleCase = (text: string) => text.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
 /**
  * Client Details (`pre-1`) keeps up to four proposed directors in fixed slots (`director1FirstName` …).
@@ -217,9 +269,8 @@ const slotUseOf = (entry: CatalogEntry): FieldUse | undefined =>
 /** A whole name fills first, middle and last name. */
 function expandValue(placed: PlacedValue): PlacedValue[] {
   if (!placed.entry.expands?.length) return [placed];
-  const parts = placed.value.value.trim().split(/\s+/);
-  const [first, last] = [parts[0] ?? '', parts.length > 1 ? parts.at(-1)! : ''];
-  const middle = parts.slice(1, -1).join(' ');
+  // "Mr. John Warden" fills John and Warden; the title is never a first name.
+  const { first, middle, last } = splitFullName(placed.value.value);
   const piece = (suffix: string, value: string) => {
     const entry = placed.entry.expands!.map(catalogEntry).find((e) => e?.key.endsWith(suffix));
     return entry && value ? [{ ...placed, entry, value: { ...placed.value, value } }] : [];
@@ -389,9 +440,13 @@ export function planRows(input: PlanInput): PlanResult {
     return open ?? uses[0] ?? null;
   };
 
-  const placed = input.placed.flatMap(expandValue);
+  // A one-word name ("Mr. John") that is part of a whole name in the same run ("John Warden") adds
+  // nothing, and split on its own it would fill "John" as a last name or "Mr" as a first name.
+  const wholeNames = input.placed.filter((p) => p.entry.expands?.length && nameWords(p.value.value).length >= 2).map((p) => p.value.value);
+  const partName = (p: PlacedValue) => Boolean(p.entry.expands?.length) && nameWords(p.value.value).length === 1 && wholeNames.some((whole) => personMatch(whole, p.value.value) !== 'no');
+  const placed = input.placed.filter((p) => !partName(p)).flatMap(expandValue);
   const personTargets = new Map<string, PersonTarget | null>();
-  const targeters = { director: personTargeter('director', input), subscriber: personTargeter('subscriber', input) };
+  const targeters = { director: personTargeter('director', input, questions), subscriber: personTargeter('subscriber', input, questions) };
   const targetFor = (subject: PersonSubject, person: string | null) => {
     const key = `${subject}:${person ?? ''}`;
     if (!personTargets.has(key)) {
@@ -400,6 +455,17 @@ export function planRows(input: PlanInput): PlanResult {
     }
     return personTargets.get(key)!;
   };
+  // Whole names are placed first, in the order the documents give them (so new directors keep that
+  // order), and a part of a name after them: "Mr. John" then finds John Warden's entry, never the other way round.
+  const partOfName = (person: string | null) => {
+    const words = nameWords(person);
+    return words.length < 2 || words.some((word) => word.length === 1) ? 1 : 0;
+  };
+  for (const subject of ['director', 'subscriber'] as const) {
+    const people = [...new Set(placed.filter((p) => p.entry.subject === subject).map((p) => p.value.person))];
+    people.sort((a, b) => partOfName(a) - partOfName(b));
+    for (const person of people) targetFor(subject, person);
+  }
 
   // Client Details slots: one per director in this run, found by the names the run knows for them.
   const slots = slotTargeter(input);

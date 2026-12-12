@@ -12,7 +12,7 @@ The design is in `docs/specs/access-control/PLAN.md`.
 - `next.config.mjs` raises `experimental.proxyClientMaxBodySize`. The proxy now runs on API
   calls, and Next would otherwise cut request bodies at 10 MB.
 
-- Roles plus adds migration `0086_roles_plus` (additive). Apply it on RDS in both databases
+- Roles plus adds migration `0088_roles_plus` (additive). Apply it on RDS in both databases
   before merging that branch.
 
 ## Adding a module

@@ -2,6 +2,7 @@ import { isValidDbRole, type Role } from '@/lib/auth';
 import { postLoginPath, roleHomePath } from '@/lib/auth-routes';
 import { isReceivablesStaffRole } from '@/lib/receivables/roles';
 import { CHANGE_PASSWORD_PATH } from '@/lib/password/policy';
+import { shortAppPathTarget } from '@/lib/access/app-pages';
 
 /**
  * The request-path decisions of `proxy.ts`, kept free of Next.js and Auth.js so they can be unit
@@ -16,6 +17,7 @@ import { CHANGE_PASSWORD_PATH } from '@/lib/password/policy';
  *   - On /app the URL segment must match the role; the super admin may enter every segment. A firm
  *     admin viewing as someone (roles plus) may also enter that person's segment.
  *   - An old /app/intern/... link goes to the same page under /app/lead/... for everyone.
+ *   - A short address, /app/<page>, goes to that page in the person's own workspace.
  *   - A person who must change the password (audit I-058) goes to /change-password from every
  *     page. A signed-out visitor of /change-password goes to /login.
  *   - A shared view, /receivables/s/<token> (Phase 10), is let through for everyone, signed out
@@ -140,6 +142,10 @@ export function proxyRedirect(
   }
 
   if (isApp) {
+    // One set of web addresses (docs/specs/access-control/ONE-APP.md): /app/<page> opens that
+    // page in the person's own workspace, so a shared link works for every role.
+    const short = shortAppPathTarget(path, role);
+    if (short) return `${short}${search}`;
     const seg = path.split('/')[2];
     if (seg && ALL_SEGMENTS.has(seg)) {
       // Bird's-eye: the super admin may enter any workspace segment.

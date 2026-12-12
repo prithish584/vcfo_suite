@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SERVICE_LINE_IDS } from '@/lib/compliance/service-line-ids';
 
 /**
  * GL-06: the lists the server exports to Excel itself. The page sends the list's name and the
@@ -81,6 +82,8 @@ const Obligations = z.object({
   state: z.enum(['', 'overdue', 'soon', 'waiting', 'done', 'none']).default(''),
   cat: z.enum(['stat', 'ns', 'all']).default('stat'),
   workType: z.enum(['all', 'task', 'meeting']).default('all'),
+  /** The service line in view (`?line=`), or null for every line. */
+  line: z.enum(SERVICE_LINE_IDS).nullable().default(null),
 });
 
 /** The compliance calendar (`ComplianceCalendarView`): the month or the financial year in view. */

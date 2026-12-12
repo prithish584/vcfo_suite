@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { can } from '@/lib/access/effective';
+import { stripMisSnapshot } from '@/lib/access/fields';
 import { z } from 'zod';
 import { deleteBook, getDraftMonth, updateBookSettings } from '@/db/repositories/mis';
 import { body, denied, guardMis, misError, month, uuid, type RouteContext } from '../../_respond';
@@ -14,7 +15,9 @@ export async function GET(request: Request, context: RouteContext) {
   const { id } = await context.params;
   try {
     const m = month.parse(new URL(request.url).searchParams.get('month') ?? '');
-    const draft = await getDraftMonth(guard.ctx, id, m);
+    const raw = await getDraftMonth(guard.ctx, id, m);
+    // Field lock (docs/specs/access-control/ONE-APP.md): client profitability only with its box.
+    const draft = raw.snapshot ? { ...raw, snapshot: stripMisSnapshot(guard.ctx, raw.snapshot) } : raw;
     // Access control: per-person pay only for people with the Salaries box (docs/specs/access-control/PLAN.md).
     return NextResponse.json(!draft.splits || can(guard.ctx, 'mis_salaries.view') ? draft : { ...draft, splits: null });
   } catch (e) {

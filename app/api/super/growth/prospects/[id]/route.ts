@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { requireSuperAdmin } from '@/auth/guards';
+import { requireAdmin } from '@/auth/guards';
 import { parseJsonBody } from '@/lib/api/parse-body';
 import { updateProspect } from '@/db/repositories/prospects';
 import { prospectPatchSchema } from '@/lib/growth/prospect-schema';
@@ -8,14 +8,14 @@ import { publicErrorMessage } from '@/lib/api-error';
 
 /**
  * PATCH /api/super/growth/prospects/:id — edit a prospect or move its stage (G-21).
- * Super admin only. Moving to won or lost stamps `closed_at`, which the win rate reads.
+ * Super admin, or a firm admin with the Growth box. Moving to won or lost stamps `closed_at`, which the win rate reads.
  */
 type RouteContext = { params: Promise<{ id: string }> };
 
 const idSchema = z.string().uuid();
 
 export async function PATCH(request: Request, context: RouteContext) {
-  const guard = await requireSuperAdmin();
+  const guard = await requireAdmin();
   if (guard.ok === false) {
     return NextResponse.json({ error: guard.error }, { status: guard.status });
   }

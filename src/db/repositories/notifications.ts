@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, desc, eq, gte, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, lt } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { notifications, profiles } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
@@ -21,7 +21,8 @@ import { parseNotificationDetail, parseNotificationRecipients } from '@/lib/noti
  * Extra AppNotification fields are JSON-encoded in `description` for round-trip, including the
  * sender (`actorId`, `actorName`, C-759): `createNotification` stamps the caller, fan-outs pass it.
  * Clear/dismiss sets dismissed_at (inbox hide). History lists all rows including
- * dismissed. Destroying rows is not part of the bell/history product.
+ * dismissed. Destroying rows is not part of the bell/history product: only the one-year
+ * retention job deletes, through `systemDeleteNotificationsOlderThan` (owner answer Q13).
  */
 
 type Row = typeof notifications.$inferSelect;
@@ -299,4 +300,46 @@ export async function restoreNotifications(
 export async function systemIsClientUser(userId: string): Promise<boolean> {
   const [row] = await db.select({ role: profiles.role }).from(profiles).where(eq(profiles.id, userId)).limit(1);
   return row?.role === 'client';
+}
+
+/** Notification history is kept for one year (owner answer Q13, 12 Dec 2026). */
+export const NOTIFICATION_RETENTION_DAYS = 365;
+
+/** Rows deleted per statement, so one run never holds a long lock on the table. */
+export const NOTIFICATION_RETENTION_BATCH = 1000;
+
+/** The cut-off: rows created before this are older than the retention period. */
+export function notificationRetentionCutoff(now: Date, days: number = NOTIFICATION_RETENTION_DAYS): Date {
+  return new Date(now.getTime() - days * 86_400_000);
+}
+
+/**
+ * SYSTEM (retention job only): delete bell rows created before `cutoff`, in batches of
+ * `batchSize`, until none is left or `maxBatches` ran. Only the `notifications` table is touched;
+ * nothing else is deleted. Returns how many rows went.
+ */
+export async function systemDeleteNotificationsOlderThan(
+  cutoff: Date,
+  opts: { batchSize?: number; maxBatches?: number } = {},
+): Promise<{ deleted: number; batches: number; more: boolean }> {
+  const batchSize = Math.max(1, Math.min(opts.batchSize ?? NOTIFICATION_RETENTION_BATCH, 10_000));
+  const maxBatches = Math.max(1, opts.maxBatches ?? 200);
+  let deleted = 0;
+  let batches = 0;
+  while (batches < maxBatches) {
+    const ids = await db
+      .select({ id: notifications.id })
+      .from(notifications)
+      .where(lt(notifications.createdAt, cutoff))
+      .limit(batchSize);
+    if (ids.length === 0) return { deleted, batches, more: false };
+    const gone = await db
+      .delete(notifications)
+      .where(and(inArray(notifications.id, ids.map((r) => r.id)), lt(notifications.createdAt, cutoff)))
+      .returning({ id: notifications.id });
+    deleted += gone.length;
+    batches += 1;
+    if (ids.length < batchSize) return { deleted, batches, more: false };
+  }
+  return { deleted, batches, more: true };
 }
