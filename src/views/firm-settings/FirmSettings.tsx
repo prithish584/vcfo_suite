@@ -19,7 +19,9 @@ import {
   SettingsHistorySection,
   WorkingCalendarSection,
 } from './sections';
-import { IntegrationsSection, PeopleRolesSection, RolePermissionsSection, ServiceTargetsSection } from './sections-extra';
+import { IntegrationsSection, PeopleRolesSection, ServiceTargetsSection } from './sections-extra';
+import { AccessRolesSection } from './AccessRolesSection';
+import { useMyAccess } from '@/hooks/use-my-access';
 
 /**
  * FIRM SETTINGS (G-02, prototype `super/SettingsScreen`) — one store for the firm's name,
@@ -28,9 +30,9 @@ import { IntegrationsSection, PeopleRolesSection, RolePermissionsSection, Servic
  * Shown to the super admin (under Firm settings) and to firm admins
  * (`/app/admin/firm-settings`). Every change saves through `/api/firm-settings`, which writes
  * an audit event per field, and the settings history reads those events back. People and
- * roles (with Add person), Roles and permissions, Service targets and Integrations are the
- * prototype's other cards (`sections-extra.tsx`). Only the super admin changes role
- * permissions; firm admins see the grid. Fees stay out of the page (R-37, no money).
+ * roles (with Add person), Access and roles (docs/specs/access-control/PLAN.md), Service targets and Integrations are the
+ * prototype's other cards (`sections-extra.tsx`). Firm admins with the Access box change
+ * who sees which module there. Fees stay out of the page (R-37, no money).
  */
 export function FirmSettingsBody() {
   const { user } = useApp();
@@ -39,6 +41,7 @@ export function FirmSettingsBody() {
   const router = useRouter();
   const canEdit = isFirmWideAdmin(user?.role);
   const isSuper = user?.role === 'super_admin';
+  const access = useMyAccess();
   const { query, settings, history, save, uploadLogo, removeLogo, logoSrc } = useFirmSettings();
 
   if (query.isPending) return <SkeletonRows rows={8} />;
@@ -99,7 +102,7 @@ export function FirmSettingsBody() {
       {tab === 'roles' && canEdit ? (
         <>
           <PeopleRolesSection />
-          <RolePermissionsSection settings={settings} canChange={isSuper} save={onSave} />
+          {access.can('access.view') ? <AccessRolesSection canEdit={access.can('access.edit')} /> : null}
         </>
       ) : null}
       {tab === 'integrations' && canEdit ? (

@@ -21,6 +21,7 @@ import { SectionTabs } from '@/components/admin/CreateProjectSectionTabs';
 import { deriveCreateProjectView } from '@/components/admin/create-project-form-derive';
 import { renderEntitySection } from '@/components/admin/CreateProjectEntitySection';
 import { renderTeamSection } from '@/components/admin/CreateProjectTeamSection';
+import { CreateProjectCinStart } from '@/components/admin/CreateProjectCinStart';
 
 export type { CreateProjectFormViewProps } from '@/components/admin/create-project-form-view-shared';
 
@@ -40,6 +41,9 @@ export function CreateProjectFormView(props: CreateProjectFormViewProps) {
     onChangeClientEmail,
     canChangeClientEmail,
     changeClientNeedsApproval,
+    cin,
+    setCin,
+    onCompanyFound,
   } = props;
 
   const derived = deriveCreateProjectView(props);
@@ -119,6 +123,21 @@ export function CreateProjectFormView(props: CreateProjectFormViewProps) {
         {/* One card: name in the header, underline tabs inside, content below */}
         <div className="overflow-hidden rounded-2xl border border-line/70 bg-surface-raised">
           <div className="px-5 pb-4 pt-5 sm:px-7 sm:pt-6">
+            {/* A new project starts from the CIN: an existing company fills the form from MCA. */}
+            {editMode ? null : (
+              <CreateProjectCinStart
+                cin={cin}
+                setCin={setCin}
+                onFound={(data) => {
+                  onCompanyFound?.(data);
+                  setNameEditing(false);
+                }}
+                onSkip={() => {
+                  setNameEditing(true);
+                  requestAnimationFrame(() => document.getElementById('create-company-name')?.focus());
+                }}
+              />
+            )}
             <Label htmlFor="create-company-name" className="text-[12px] text-ink-muted">
               Project name <span className="font-normal text-danger">*</span>
             </Label>
@@ -148,8 +167,8 @@ export function CreateProjectFormView(props: CreateProjectFormViewProps) {
                 aria-describedby={
                   fieldError('companyName') ? 'create-company-name-error' : undefined
                 }
-                // eslint-disable-next-line jsx-a11y/no-autofocus -- deliberate: focuses the first field when this form opens
-                autoFocus
+                // eslint-disable-next-line jsx-a11y/no-autofocus -- deliberate: focuses the first field when this form opens (the CIN box comes first on a new project)
+                autoFocus={Boolean(editMode)}
                 maxLength={120}
               />
             ) : (

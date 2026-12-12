@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { can } from '@/lib/access/effective';
 import { z } from 'zod';
 import { deleteBook, getDraftMonth, updateBookSettings } from '@/db/repositories/mis';
 import { body, denied, guardMis, misError, month, uuid, type RouteContext } from '../../_respond';
@@ -13,7 +14,9 @@ export async function GET(request: Request, context: RouteContext) {
   const { id } = await context.params;
   try {
     const m = month.parse(new URL(request.url).searchParams.get('month') ?? '');
-    return NextResponse.json(await getDraftMonth(guard.ctx, id, m));
+    const draft = await getDraftMonth(guard.ctx, id, m);
+    // Access control: per-person pay only for people with the Salaries box (docs/specs/access-control/PLAN.md).
+    return NextResponse.json(!draft.splits || can(guard.ctx, 'mis_salaries.view') ? draft : { ...draft, splits: null });
   } catch (e) {
     return misError(e);
   }

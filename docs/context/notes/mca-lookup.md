@@ -95,10 +95,17 @@ or write that throws never fails the lookup, so the tool works before the migrat
 
 ## Errors the page can show
 
+FalconeBiz answers its own failures with **HTTP 200 and an array**, for example
+`[{"error_code":"205","error_msg":"Access Denied - Invalid API"}]` (checked 11 Dec 2026 with a
+fake key on `company_details`, `director_details` and `search_company`). Known codes: 201 invalid
+CIN, 205 key or domain refused, 206 company not found. `falconGet` in `src/lib/lookup/falcon.ts`
+reads that array for both lookups; before 11 Dec the DIN route read only an `error` field on an
+object, so a refused key showed as "No director found".
+
 - 400 — the DIN is not eight digits (also checked in the browser before the post).
-- 404 — the provider has no director for that DIN, or returned an empty record.
-- 502 — key or domain rejected (401/403), rate limited (429), credits exhausted (the provider
-  reports its own failures inside a 200 with an `error` or `message` field), or a timeout.
+- 404 — the provider has no director for that DIN, returned an empty record, or sent code 201/206.
+- 502 — key or domain refused (code 205, or HTTP 401/403), rate limited (429), any other
+  provider error code, or a timeout.
 - 503 — `FALCON_API_KEY` is missing.
 
 ## The report
@@ -138,8 +145,55 @@ and a mismatch carries the difference into the mismatch note. That is firm polic
 SBC-STD-AI-02: the tool prepares, the person decides. MCA publishes no date of birth or
 father's name, so the card says those still want a look at the portal.
 
+## The CIN lookup: New project fills itself
+
+The New project form (`/app/{admin,manager}/projects/new`) opens on a **CIN** box, above the
+project name (`src/components/admin/CreateProjectCinStart.tsx`; hidden when editing). Fetch posts
+`{ cin }` to `POST /api/tools/cin-lookup`, which calls FalconeBiz server-side:
+
+`GET https://www.falconebiz.com/api/company_details` with `Authorization` (the key), `Company`
+(the CIN) and `Domain`, the same key and domain as the DIN lookup. Override the URL with
+`FALCON_COMPANY_API_URL`. Their master-data page puts `contact_details`, `filings` and `directors`
+beside `company_details`; their One API page puts them inside it. `src/lib/cin-lookup/normalize.ts`
+reads both, drops their "AS-PER-THE-RECORDS" placeholders and pads DINs to eight digits. The
+record is cached in `cin_lookup_cache` (migration `0084_cin_lookup_cache`) for 24 hours.
+
+What the form fills (`companyToFormFacts`, `src/lib/cin-lookup/prefill.ts`): project name and
+legal name (MCA's spelling), registered address with the pincode, date of incorporation, Company
+as the legal form, Compliance as the start when it was still Incorporation, Subsidiary + Foreign
+when MCA's sub-category says "Subsidiary of Foreign Company", and the client sign-in email from
+MCA's registered email (owner decision, 11 Dec 2026: fill it, staff check it). One summary line
+shows the name, status, RoC, class and director count with the ↗ MCA portal link; a status other
+than Active gets a yellow triangle with the message on hover. A failed lookup says so in one line
+and the form is filled by hand.
+
+What create saves (`createProjectWithClient`, owner decision 11 Dec 2026), read from the cache by
+the CIN when the record is at most 48 hours old (so a record nobody fetched for this form is never
+written as the current directors), for a later start only and never failing the create:
+
+| From MCA | Saved to |
+|---|---|
+| Legal name, CIN, date of incorporation | checklist `pre-12` (as before; the MCA name now also for a standalone company) |
+| Authorised and paid-up capital | checklist `pre-1`, Indian figures ("10,00,000"), step completed "Done before onboarding" |
+| Registered address and state | checklist `pre-14` (a subsidiary's typed address wins over MCA) |
+| Current directors | `company_directors`, `source: 'mca'`, only into an empty list, no DIR-12 event; only signatories with an eight-digit DIN (a secretary or manager is left out) |
+
+The CIN is now sent for every later start, standalone or subsidiary; before, only a subsidiary's
+CIN reached the server.
+
+Every FalconeBiz call is billed, so both lookup routes count each person's provider calls in
+`rate_limits` (`src/lib/lookup/falcon-throttle.ts`, 60 an hour; cache hits are free) and answer
+429 past it. The CIN route has no `refresh`; the DIN page's Refresh still exists and is counted.
+The CIN box drops an answer that arrives after the CIN was edited.
+
+FalconeBiz prices CIN Master Data apart from DIN Master Data (₹90,000 for 30,000 calls over 180
+days, from their site on 11 Dec 2026). If the firm's key covers only DIN, the CIN box shows the
+205 message and the form still works by hand. No live call has been made yet.
+
 ## Still to do
 
 - The extension half of the MCA-session path (see above).
-- The company master-data lookup by CIN. FalconeBiz serves it under the same key and domain,
-  which is why the env vars are named `FALCON_*`.
+- One live CIN lookup once `FALCON_API_KEY` is set, to confirm the response shape against the
+  documented sample.
+- The DIN Lookup page's "Company / LLP" radio is still disabled; it could use the CIN route.
+- LLPINs: FalconeBiz accepts them, but the form and the create schema take CINs only.

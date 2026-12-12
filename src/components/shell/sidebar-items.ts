@@ -40,6 +40,7 @@ import type { Role } from '@/lib/auth';
 import { complianceLeaves, compliancesBasePath } from '@/components/shell/compliance-nav';
 import { TONE } from '@/components/shell/nav-tones';
 import type { SidebarNavLeaf } from '@/components/shell/SidebarNavGroup';
+import { moduleForAppPath } from '@/lib/access/paths';
 
 /**
  * STAFF SHELL NAV DEFINITIONS — the entries each role's sidebar draws, in order. Pure data, so
@@ -354,4 +355,28 @@ export function sidebarItemsFor(role: Role, staffBase: string, inDevConsole = fa
     default:
       return clientItems;
   }
+}
+
+/**
+ * Access control (docs/specs/access-control/PLAN.md): drop every entry whose page belongs to a
+ * module the person cannot open, drop a group left empty, and drop a section break with nothing
+ * after it. Entries that belong to no module (Today, Work, notifications) always stay.
+ */
+export function filterNavByAccess(items: NavEntry[], canOpen: (moduleId: string) => boolean): NavEntry[] {
+  const allowed = (to: string) => {
+    const mod = moduleForAppPath(to);
+    return mod === null || canOpen(mod);
+  };
+  const kept: NavEntry[] = [];
+  for (const entry of items) {
+    if (isNavSectionBreak(entry)) {
+      kept.push(entry);
+    } else if (isNavGroup(entry)) {
+      const leaves = entry.items.filter((leaf) => allowed(leaf.to));
+      if (leaves.length > 0) kept.push(leaves.length === entry.items.length ? entry : { ...entry, items: leaves });
+    } else if (allowed(entry.to)) {
+      kept.push(entry);
+    }
+  }
+  return kept.filter((entry, i) => !isNavSectionBreak(entry) || (i < kept.length - 1 && !isNavSectionBreak(kept[i + 1])));
 }

@@ -105,7 +105,8 @@ in `src/components/client-portal/`; check that your change adds no new ones.
 4. Seed: add base rows to `scripts/seed.ts` only if login needs them; demo rows go in
    `scripts/seed-demo.ts` or `seed-demo-extras.ts`. Run `npm run db:seed-demo`.
 5. Expose the data through a repository method (recipe above), never directly.
-6. Production: migrate RDS before or with the deploy (see "Deploy" below and `AWS-DEPLOY.md` section 5).
+6. Production: the deploy applies it to RDS by itself (see "Deploy" below). It must not break the code
+   that is still running, so drop or rename columns a release after the code stops using them.
 
 ## Add an Inngest job
 
@@ -163,11 +164,12 @@ in `src/components/client-portal/`; check that your change adds no new ones.
 ## Deploy
 
 1. Run `npm run check` and `npm run build` locally (`prebuild` regenerates the portal CSS).
-2. If the change adds a migration, migrate RDS first, from inside the VPC: `node scripts/db-env-prod.mjs`
-   prints the SSM tunnel command and the DB_* exports, then run `npm run db:migrate` (`AWS-DEPLOY.md`
-   section 11.3). RDS is private and there is no production `DATABASE_URL`; never open RDS for this.
-3. Log in to ECR, then build and push `:latest`; the exact commands are in `infra/README.md`
-   (`docker build -t vcfo-suite:local .`, `docker tag`, `docker push .../vcfo-suite:latest`).
-4. App Runner auto-deploys on the new `:latest` image. Watch the service in the console.
+2. Merge into `main` (a pull request from `development`). CI runs; when it passes,
+   `.github/workflows/deploy.yml` builds the image, applies any new migration to both RDS databases
+   after a snapshot (`scripts/deploy-migrate.ts`), points `:latest` at the image and waits for App Runner.
+   Watch it in GitHub Actions; `npm run db:deploy-migrate:prod -- --check` shows what it would migrate.
+3. If the workflow is down, deploy by hand: `npm run db:deploy-migrate:prod`, then build and push
+   `:latest` with the commands in `infra/README.md`. RDS is private; never open it for this.
+4. A red Deploy run leaves the old version running. Read the failed step's log before you retry.
 5. New env vars or secrets go through Terraform in `infra/` (`terraform apply`), never into the image.
 6. Record the deploy (commit, time, migrations) in `docs/context/STATE.md`.

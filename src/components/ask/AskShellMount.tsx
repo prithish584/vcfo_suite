@@ -1,6 +1,7 @@
 'use client';
 
 import type { CSSProperties, ReactNode } from 'react';
+import { useMyAccess } from '@/hooks/use-my-access';
 import { canUseAsk } from '@/lib/ask/access';
 import { isAdminOrManager } from '@/lib/auth';
 import { CardAgentLauncher } from '@/components/card-agent/CardAgentLauncher';
@@ -25,17 +26,21 @@ import { LiveFillPlayer } from './fill/LiveFillPlayer';
  * is open at a time. Clients never get a card agent.
  */
 export function AskShellMount({ userRole, children }: { userRole: string | null | undefined; children: ReactNode }) {
-  if (!canUseAsk(userRole)) return <>{children}</>;
+  // Access control (docs/specs/access-control/PLAN.md): Ask VCFO and the card robots are modules.
+  const access = useMyAccess();
+  const askOn = access.can('ask.view');
+  const cardsOn = access.can('agent_runs.view');
+  if (!canUseAsk(userRole) || (!askOn && !cardsOn)) return <>{children}</>;
   return (
     <AskProvider>
-      <CardAgentProvider enabled={isAdminOrManager(userRole ?? undefined) || userRole === 'intern'}>
+      <CardAgentProvider enabled={cardsOn && (isAdminOrManager(userRole ?? undefined) || userRole === 'intern')}>
         {children}
-        <AskPanel />
-        <CardAgentPanel />
-        <CardAgentLauncher />
-        <AskAvatarLauncher />
-        <BackToAskPill />
-        <AskFocusHandler />
+        {askOn ? <AskPanel /> : null}
+        {cardsOn ? <CardAgentPanel /> : null}
+        {cardsOn ? <CardAgentLauncher /> : null}
+        {askOn ? <AskAvatarLauncher /> : null}
+        {askOn ? <BackToAskPill /> : null}
+        {askOn ? <AskFocusHandler /> : null}
         <LiveFillPlayer />
       </CardAgentProvider>
     </AskProvider>

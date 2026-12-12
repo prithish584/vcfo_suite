@@ -3,7 +3,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, KeyRound, Loader2, Minus, Plug, Target, UserPlus } from 'lucide-react';
+import { Loader2, Plug, Target, UserPlus } from 'lucide-react';
 import { DashSection } from '@/components/dash/DashSection';
 import { EFilingGrid, type EFilingColumn } from '@/components/dash/EFilingGrid';
 import { Button } from '@/components/ui/button';
@@ -18,21 +18,18 @@ import { TEMP_PASSWORD } from '@/views/admin/firm-people/types';
 import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
 import { cn } from '@/lib/utils';
 import {
-  PERMISSION_ROLE_LABEL,
-  PERMISSION_ROLES,
-  PERMISSIONS,
   SERVICE_TARGET_KEYS,
   SERVICE_TARGET_LABEL,
   SERVICE_TARGET_UNIT,
   serviceTargetText,
   type FirmSettings,
   type FirmSettingsPatch,
-  type Permission,
-  type PermissionRole,
   type ServiceTargets,
 } from '@/lib/firm-settings/firm-settings';
 import type { FirmIntegration } from '@/lib/firm-settings/integrations';
 import { ZohoIntegrationRow } from './zoho/ZohoIntegration';
+import { NewPersonAccessFields } from '@/components/access/AccessEditor';
+import { useNewPersonAccess } from '@/components/access/use-access-editor';
 
 /**
  * The Firm settings cards the prototype has beyond the first build (P-231 to P-241):
@@ -211,6 +208,8 @@ function AddPersonDialog({
   const [role, setRole] = useState<NewRole>('intern');
   const [reportsTo, setReportsTo] = useState('');
   const [saving, setSaving] = useState(false);
+  // Access control: the new person's role and boxes (docs/specs/access-control/PLAN.md).
+  const access = useNewPersonAccess(role, open);
 
   const bosses = role === 'intern' ? staff.managers : role === 'manager' ? staff.firmAdmins.filter((a) => a.role === 'admin') : [];
   const needsBoss = role === 'intern';
@@ -250,6 +249,7 @@ function AddPersonDialog({
         });
         if (!line.ok) toastError('Person added, but the admin was not set');
       }
+      await access.apply(body.userId);
       toastSuccess(`${name.trim()} added as ${ROLE_WORD[role].toLowerCase()}`, `Temporary password ${TEMP_PASSWORD}`);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['admin-people'] }),
@@ -267,7 +267,7 @@ function AddPersonDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-3xl">
         <DialogHeader>
           <DialogTitle className="text-[17px] font-medium">Add person</DialogTitle>
         </DialogHeader>
@@ -318,6 +318,7 @@ function AddPersonDialog({
               </select>
             </div>
           </div>
+          <NewPersonAccessFields state={access} disabled={saving} />
         </form>
         <DialogFooter className="gap-2">
           <Button type="button" variant="quiet" onClick={() => onOpenChange(false)}>
@@ -330,68 +331,6 @@ function AddPersonDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/* ---------- Roles and permissions (P-236, P-237) ---------- */
-
-type PermRow = { role: PermissionRole | 'super_admin' };
-
-export function RolePermissionsSection({ settings, canChange, save }: { settings: FirmSettings; canChange: boolean; save: Save }) {
-  const [ask, setAsk] = useState<{ role: PermissionRole; perm: Permission } | null>(null);
-  const perms = settings.rolePermissions;
-  const rows: PermRow[] = [{ role: 'super_admin' }, ...PERMISSION_ROLES.map((role) => ({ role }))];
-
-  const cell = (r: PermRow, perm: Permission) => {
-    const locked = r.role === 'super_admin' || !canChange;
-    const on = r.role === 'super_admin' ? true : perms[r.role][perm];
-    return (
-      <button
-        type="button"
-        disabled={locked}
-        onClick={() => r.role !== 'super_admin' && setAsk({ role: r.role, perm })}
-        aria-label={`${PERMISSION_ROLE_LABEL[r.role]} can ${perm}: ${on ? 'yes' : 'no'}`}
-        className={cn(
-          'mx-auto grid h-7 w-7 place-items-center rounded-sm disabled:cursor-default',
-          !locked && 'hover:bg-surface-sunken',
-          on ? 'text-positive' : 'text-ink-faint',
-        )}
-      >
-        {on ? <Check className="h-4 w-4" strokeWidth={2} aria-hidden /> : <Minus className="h-4 w-4" strokeWidth={1.6} aria-hidden />}
-      </button>
-    );
-  };
-
-  const columns: EFilingColumn<PermRow>[] = [
-    { key: 'role', header: 'Role', render: (r) => <span className="font-medium text-ink">{PERMISSION_ROLE_LABEL[r.role]}</span> },
-    ...PERMISSIONS.map((perm) => ({
-      key: perm,
-      header: `Can ${perm}`,
-      width: perm === 'approve' ? '110px' : '96px',
-      align: 'center' as const,
-      render: (r: PermRow) => cell(r, perm),
-    })),
-  ];
-
-  const pending = ask ? perms[ask.role][ask.perm] : false;
-
-  return (
-    <DashSection title="Roles and permissions" headIcon={{ icon: KeyRound, tone: 'violet' }} flush>
-      {ask ? (
-        <ConfirmRow
-          text={`${pending ? 'Remove' : 'Give'} "can ${ask.perm}" ${pending ? 'from' : 'to'} ${PERMISSION_ROLE_LABEL[ask.role]}?`}
-          label={pending ? 'Remove' : 'Give'}
-          onCancel={() => setAsk(null)}
-          onConfirm={() => {
-            const next = JSON.parse(JSON.stringify(perms)) as typeof perms;
-            next[ask.role][ask.perm] = !pending;
-            save({ rolePermissions: next });
-            setAsk(null);
-          }}
-        />
-      ) : null}
-      <EFilingGrid caption="Roles and permissions" columns={columns} rows={rows} rowKey={(r) => r.role} minWidth={420} />
-    </DashSection>
   );
 }
 

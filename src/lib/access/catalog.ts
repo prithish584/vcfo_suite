@@ -1,0 +1,529 @@
+/**
+ * Access control catalog (docs/specs/access-control/PLAN.md). This is the one list of every staff
+ * module, the actions each module has, the lowest level that may hold each action, and the boxes a
+ * system role ticks by default. The sidebar, the page gate, the API gate and the admin screens all
+ * read this list, so a new module is added here once.
+ *
+ * Words used in this file:
+ *  - module:     one area of the app, for example MIS or Receivables.
+ *  - action:     what a person may do inside a module (view, edit, approve, delete, export).
+ *  - key:        `<module>.<action>`, for example `mis.view`. Code checks keys, never role names.
+ *  - level:      the person's database role (`admin`, `manager`, `intern`). It decides whose clients
+ *                they see (the data scope), and it caps the boxes that can work for them.
+ *  - access role: a named set of keys ("Project lead", "MIS viewer"). Stored in `access_roles`.
+ *
+ * "Today", "Work", notifications, profile and settings are always on for staff and are not modules.
+ * The super admin has every key. Clients, client partners and developers are outside this catalog;
+ * their own guards keep them in their own areas.
+ */
+
+export const ACCESS_ACTIONS = ['view', 'edit', 'approve', 'delete', 'export'] as const;
+export type AccessAction = (typeof ACCESS_ACTIONS)[number];
+
+export const ACCESS_LEVELS = ['intern', 'manager', 'admin'] as const;
+export type AccessLevel = (typeof ACCESS_LEVELS)[number];
+
+export const ACCESS_ACTION_LABEL: Record<AccessAction, string> = {
+  view: 'View',
+  edit: 'Edit',
+  approve: 'Approve',
+  delete: 'Delete',
+  export: 'Export',
+};
+
+export const ACCESS_LEVEL_LABEL: Record<AccessLevel, string> = {
+  intern: 'Assigned clients',
+  manager: 'Team clients',
+  admin: 'Whole firm',
+};
+
+export const ACCESS_GROUPS = [
+  { id: 'clients', label: 'Clients' },
+  { id: 'practice', label: 'Practice work' },
+  { id: 'finance', label: 'Finance' },
+  { id: 'agents', label: 'Agents' },
+  { id: 'communication', label: 'Communication' },
+  { id: 'knowledge', label: 'Knowledge' },
+  { id: 'reports', label: 'Reports' },
+  { id: 'firm', label: 'Firm admin' },
+] as const;
+export type AccessGroupId = (typeof ACCESS_GROUPS)[number]['id'];
+
+/** Which HTTP methods an API rule covers. `write` is POST, PUT and PATCH; `any` is every method. */
+export type ApiMethods = 'any' | 'read' | 'write' | 'delete' | 'nonread';
+
+/**
+ * One API rule. `pattern` matches the request path (no query). `action` is the key's action; `auto`
+ * means GET/HEAD = view, DELETE = delete (or edit when the module has no delete), others = edit.
+ */
+export interface ApiRule {
+  pattern: RegExp;
+  methods?: ApiMethods;
+  action?: AccessAction | 'auto';
+}
+
+export interface AccessModule {
+  id: string;
+  label: string;
+  group: AccessGroupId;
+  /** One short line for the admin screen. */
+  hint?: string;
+  /** Money, salaries or firm control. Shown with a lock in the admin screen. */
+  sensitive?: boolean;
+  /** Each action this module has, with the lowest level that may hold it. */
+  actions: Partial<Record<AccessAction, AccessLevel>>;
+  /** Default actions for each system role. A missing level means none. */
+  defaults: Partial<Record<AccessLevel, AccessAction[]>>;
+  /** Page segments under `/app/<role base>/` that belong to this module. */
+  pages?: string[];
+  /** API paths that belong to this module. The first matching rule in the catalog wins. */
+  api?: ApiRule[];
+  /** Only this other key can make this module useful (MIS profitability needs MIS view). */
+  needs?: string;
+}
+
+const ALL: AccessLevel = 'intern';
+const MGR: AccessLevel = 'manager';
+const ADM: AccessLevel = 'admin';
+
+const V: AccessAction[] = ['view'];
+const VE: AccessAction[] = ['view', 'edit'];
+
+/** Engagement sub-routes that belong to incorporation (the client record's incorporation tabs). */
+const INCORPORATION_SUBROUTES =
+  'checklist|board-resolution|dir-2|doc-pack|incorporation-docs|spice-attachments|field-states|expected-coi|assist-profile|step-timings|milestone-documents';
+
+export const ACCESS_MODULES: readonly AccessModule[] = [
+  /* ---------- Clients ---------- */
+  {
+    id: 'clients',
+    label: 'Clients and projects',
+    group: 'clients',
+    hint: 'Client list and each client record',
+    actions: { view: ALL, edit: ALL, delete: ADM },
+    defaults: { intern: VE, manager: VE, admin: ['view', 'edit', 'delete'] },
+    pages: ['projects', 'clients', 'engagements'],
+    api: [
+      { pattern: /^\/api\/engagements$/, methods: 'write', action: 'edit' },
+      { pattern: /^\/api\/engagements\/[^/]+$/, methods: 'delete', action: 'delete' },
+      { pattern: /^\/api\/admin\/projects(\/|$)/, methods: 'nonread' },
+    ],
+  },
+  {
+    id: 'onboarding',
+    label: 'Onboarding',
+    group: 'clients',
+    hint: 'SharePoint client folders and CSV import',
+    actions: { view: MGR, edit: MGR },
+    defaults: { manager: VE, admin: VE },
+    pages: ['onboarding'],
+    api: [{ pattern: /^\/api\/onboarding(\/|$)/ }, { pattern: /^\/api\/engagements\/[^/]+\/onboarding(\/|$)/ }],
+  },
+  {
+    id: 'requests',
+    label: 'Requests',
+    group: 'clients',
+    hint: 'What each client still owes',
+    actions: { view: ALL, edit: ALL },
+    defaults: { intern: VE, manager: VE, admin: VE },
+    pages: ['requests'],
+    api: [{ pattern: /^\/api\/request-lists(\/|$)/ }],
+  },
+  {
+    id: 'approvals',
+    label: 'Approvals',
+    group: 'clients',
+    hint: 'Change requests waiting for a decision',
+    actions: { view: MGR, approve: MGR },
+    defaults: { manager: ['view', 'approve'], admin: ['view', 'approve'] },
+    pages: ['approvals'],
+    api: [{ pattern: /^\/api\/approvals(\/|$)/, action: 'view' }],
+  },
+
+  /* ---------- Practice work ---------- */
+  {
+    id: 'incorporation',
+    label: 'Incorporation',
+    group: 'practice',
+    hint: 'SPICe+ Part A and B, board resolutions, documents',
+    actions: { view: ALL, edit: ALL },
+    defaults: { intern: VE, manager: VE, admin: VE },
+    pages: ['incorporation'],
+    api: [
+      { pattern: /^\/api\/practice\/incorporation(\/|$)/ },
+      { pattern: /^\/api\/checklist-index(\/|$)/ },
+      { pattern: /^\/api\/milestone-documents(\/|$)/ },
+      { pattern: new RegExp(`^/api/engagements/[^/]+/(${INCORPORATION_SUBROUTES})(/|$)`) },
+    ],
+  },
+  {
+    id: 'registrations',
+    label: 'Registrations',
+    group: 'practice',
+    hint: 'GST, PAN, TAN and other registrations',
+    actions: { view: ALL, edit: ALL },
+    defaults: { intern: VE, manager: VE, admin: VE },
+    pages: ['registrations'],
+    api: [
+      { pattern: /^\/api\/registrations(\/|$)/ },
+      { pattern: /^\/api\/engagements\/[^/]+\/(gst-registration|registration-login)(\/|$)/ },
+    ],
+  },
+  {
+    id: 'compliances',
+    label: 'Compliances',
+    group: 'practice',
+    hint: 'Calendar, obligations, filings and expiries',
+    actions: { view: ALL, edit: ALL },
+    defaults: { intern: VE, manager: VE, admin: VE },
+    pages: ['compliance', 'compliances'],
+    api: [
+      { pattern: /^\/api\/compliances(\/|$)/ },
+      { pattern: /^\/api\/filings(\/|$)/ },
+      { pattern: /^\/api\/obligations(\/|$)/ },
+      { pattern: /^\/api\/compliance-checklist(\/|$)/ },
+      { pattern: /^\/api\/compliance-inputs(\/|$)/ },
+      { pattern: /^\/api\/expiries(\/|$)/ },
+      { pattern: /^\/api\/engagements\/[^/]+\/obligations(\/|$)/ },
+      { pattern: /^\/api\/statutory-calendar(\/|$)/, methods: 'nonread' },
+    ],
+  },
+  {
+    id: 'labour_registers',
+    label: 'Labour registers',
+    group: 'practice',
+    actions: { view: ALL, edit: ALL },
+    defaults: { intern: VE, manager: VE, admin: VE },
+    pages: ['labour-registers'],
+    api: [{ pattern: /^\/api\/labour-registers(\/|$)/ }],
+  },
+  {
+    id: 'board_meetings',
+    label: 'Board meetings',
+    group: 'practice',
+    hint: 'Notices, agendas and minutes',
+    actions: { view: ALL, edit: ALL },
+    defaults: { intern: VE, manager: VE, admin: VE },
+    api: [{ pattern: /^\/api\/board-meetings(\/|$)/ }, { pattern: /^\/api\/agenda-library(\/|$)/ }],
+  },
+  {
+    id: 'gst_returns',
+    label: 'GST returns',
+    group: 'practice',
+    hint: 'GSTZen returns and notices',
+    actions: { view: ALL, edit: ALL },
+    defaults: { intern: VE, manager: VE, admin: VE },
+    api: [{ pattern: /^\/api\/gstzen(\/|$)/ }],
+  },
+
+  /* ---------- Finance ---------- */
+  {
+    id: 'budgets',
+    label: 'Budgets',
+    group: 'finance',
+    sensitive: true,
+    actions: { view: ALL, edit: ALL },
+    defaults: { intern: VE, manager: VE, admin: VE },
+    pages: ['budgets'],
+    api: [{ pattern: /^\/api\/budgets(\/|$)/ }],
+  },
+  {
+    id: 'mis',
+    label: 'MIS',
+    group: 'finance',
+    hint: 'Monthly P&L, service lines, books and uploads',
+    sensitive: true,
+    actions: { view: ALL, edit: ALL, export: ALL },
+    defaults: { intern: ['view', 'edit', 'export'], manager: ['view', 'edit', 'export'], admin: ['view', 'edit', 'export'] },
+    pages: ['mis'],
+    api: [
+      { pattern: /^\/api\/mis\/books\/[^/]+\/export(\/|$)/, action: 'export' },
+      { pattern: /^\/api\/mis(\/|$)/ },
+    ],
+  },
+  {
+    id: 'mis_profitability',
+    label: 'Profitability',
+    group: 'finance',
+    hint: 'Client and service line profit in MIS',
+    sensitive: true,
+    needs: 'mis.view',
+    actions: { view: ALL },
+    defaults: { intern: V, manager: V, admin: V },
+  },
+  {
+    id: 'mis_salaries',
+    label: 'Salaries',
+    group: 'finance',
+    hint: 'Salary split and employees in MIS',
+    sensitive: true,
+    needs: 'mis.view',
+    actions: { view: ALL, edit: ALL },
+    defaults: { intern: VE, manager: VE, admin: VE },
+    api: [
+      { pattern: /^\/api\/mis\/books\/[^/]+\/employees(\/|$)/ },
+      { pattern: /^\/api\/mis\/employees(\/|$)/ },
+    ],
+  },
+  {
+    id: 'receivables',
+    label: 'Receivables',
+    group: 'finance',
+    hint: 'Invoices, follow-ups and share links',
+    sensitive: true,
+    actions: { view: ALL, edit: ALL, delete: ALL, export: ALL },
+    defaults: {
+      intern: ['view', 'edit', 'delete', 'export'],
+      manager: ['view', 'edit', 'delete', 'export'],
+      admin: ['view', 'edit', 'delete', 'export'],
+    },
+    pages: ['receivables'],
+    api: [{ pattern: /^\/api\/receivables\/(?!partner(\/|$))/ }, { pattern: /^\/api\/receivables$/ }],
+  },
+
+  /* ---------- Agents ---------- */
+  {
+    id: 'agent_runs',
+    label: 'Agent runs',
+    group: 'agents',
+    hint: 'Live portal browser and card robots',
+    actions: { view: ALL, edit: ALL },
+    defaults: { intern: VE, manager: VE, admin: VE },
+    pages: ['assist-runs', 'live-portal'],
+    api: [
+      { pattern: /^\/api\/agent-runs(\/|$)/ },
+      { pattern: /^\/api\/live-browser\/(?!callback(\/|$))/ },
+      { pattern: /^\/api\/card-agents(\/|$)/ },
+      { pattern: /^\/api\/engagements\/[^/]+\/assist-runs(\/|$)/ },
+    ],
+  },
+  {
+    id: 'agent_results',
+    label: 'Agent results',
+    group: 'agents',
+    actions: { view: ADM },
+    defaults: { admin: V },
+    pages: ['agent-results'],
+    api: [{ pattern: /^\/api\/agent-results(\/|$)/ }],
+  },
+  {
+    id: 'agent_settings',
+    label: 'Agent settings',
+    group: 'agents',
+    sensitive: true,
+    actions: { view: ADM, edit: ADM },
+    defaults: { admin: VE },
+    pages: ['agent-settings'],
+    api: [{ pattern: /^\/api\/agent-settings(\/|$)/, methods: 'nonread', action: 'edit' }],
+  },
+
+  /* ---------- Communication ---------- */
+  {
+    id: 'email',
+    label: 'Email',
+    group: 'communication',
+    hint: 'The Outlook mailbox page',
+    actions: { view: ALL },
+    defaults: { intern: V, manager: V, admin: V },
+    pages: ['mail'],
+    api: [{ pattern: /^\/api\/outlook\/groups(\/|$)/ }],
+  },
+  {
+    id: 'email_templates',
+    label: 'Email templates',
+    group: 'communication',
+    actions: { edit: ALL },
+    defaults: { intern: ['edit'], manager: ['edit'], admin: ['edit'] },
+    api: [{ pattern: /^\/api\/email-templates(\/|$)/, methods: 'nonread', action: 'edit' }],
+  },
+  {
+    id: 'announcements',
+    label: 'Announcements',
+    group: 'communication',
+    actions: { view: ALL, edit: MGR },
+    defaults: { intern: V, manager: VE, admin: VE },
+    pages: ['announcements'],
+    api: [{ pattern: /^\/api\/announcements(\/|$)/, methods: 'nonread', action: 'edit' }],
+  },
+  {
+    id: 'watch',
+    label: 'Official updates',
+    group: 'communication',
+    hint: 'MCA, GST and tax portal updates',
+    actions: { view: ALL, edit: MGR },
+    defaults: { intern: V, manager: VE, admin: VE },
+    pages: ['watch'],
+    api: [{ pattern: /^\/api\/watch(\/|$)/ }],
+  },
+
+  /* ---------- Knowledge ---------- */
+  {
+    id: 'vault',
+    label: 'Vault',
+    group: 'knowledge',
+    hint: 'Documents page',
+    actions: { view: ALL },
+    defaults: { intern: V, manager: V, admin: V },
+    pages: ['vault'],
+  },
+  {
+    id: 'knowledge_bank',
+    label: 'Knowledge bank',
+    group: 'knowledge',
+    actions: { view: ALL, edit: MGR },
+    defaults: { intern: V, manager: VE, admin: VE },
+    pages: ['knowledge-bank'],
+    api: [{ pattern: /^\/api\/knowledge-bank(\/|$)/ }],
+  },
+  {
+    id: 'ask',
+    label: 'Ask VCFO',
+    group: 'knowledge',
+    hint: 'The assistant',
+    actions: { view: ALL },
+    defaults: { intern: V, manager: V, admin: V },
+    pages: ['ask'],
+    api: [{ pattern: /^\/api\/ask\/(?!admin(\/|$))/, action: 'view' }, { pattern: /^\/api\/ask$/, action: 'view' }],
+  },
+  {
+    id: 'ask_sources',
+    label: 'Ask VCFO sources',
+    group: 'knowledge',
+    actions: { view: ADM, edit: ADM },
+    defaults: { admin: VE },
+    pages: ['ask-vcfo'],
+    api: [{ pattern: /^\/api\/ask\/admin(\/|$)/ }],
+  },
+  {
+    id: 'tools',
+    label: 'Lookup tools',
+    group: 'knowledge',
+    hint: 'MCA and GST lookups page',
+    actions: { view: ALL },
+    defaults: { intern: V, manager: V, admin: V },
+    pages: ['tools'],
+  },
+
+  /* ---------- Reports ---------- */
+  {
+    id: 'analytics',
+    label: 'Analytics',
+    group: 'reports',
+    actions: { view: ALL },
+    defaults: { intern: V, manager: V, admin: V },
+    pages: ['analytics'],
+    api: [{ pattern: /^\/api\/metrics\/analytics(\/|$)/ }],
+  },
+  {
+    id: 'audit_log',
+    label: 'Audit log',
+    group: 'reports',
+    actions: { view: ALL, export: ALL },
+    defaults: { intern: ['view', 'export'], manager: ['view', 'export'], admin: ['view', 'export'] },
+    pages: ['audit-log'],
+    api: [
+      { pattern: /^\/api\/exports\/audit-log(\/|$)/, action: 'export' },
+      { pattern: /^\/api\/audit-logs(\/|$)/, action: 'view' },
+      { pattern: /^\/api\/admin\/audit-logs(\/|$)/, action: 'view' },
+    ],
+  },
+
+  /* ---------- Firm admin ---------- */
+  {
+    id: 'people',
+    label: 'People',
+    group: 'firm',
+    hint: 'Create people, managers and project leads',
+    sensitive: true,
+    actions: { view: MGR, edit: MGR, delete: ADM },
+    defaults: { manager: VE, admin: ['view', 'edit', 'delete'] },
+    pages: ['people', 'managers', 'team'],
+    api: [
+      { pattern: /^\/api\/admin\/people(\/|$)/ },
+      { pattern: /^\/api\/admin\/(interns|managers)(\/|$)/, methods: 'nonread' },
+      { pattern: /^\/api\/people(\/|$)/, methods: 'nonread' },
+      { pattern: /^\/api\/(send|resend)-welcome-email(\/|$)/, action: 'edit' },
+    ],
+  },
+  {
+    id: 'access',
+    label: 'Access and roles',
+    group: 'firm',
+    hint: 'Who sees which module',
+    sensitive: true,
+    actions: { view: ADM, edit: ADM },
+    defaults: { admin: VE },
+    api: [{ pattern: /^\/api\/access\/(?!me(\/|$))/ }],
+  },
+  {
+    id: 'firm_settings',
+    label: 'Firm settings',
+    group: 'firm',
+    sensitive: true,
+    actions: { view: ADM, edit: ADM },
+    defaults: { admin: VE },
+    pages: ['firm-settings'],
+    api: [{ pattern: /^\/api\/firm-settings$/, methods: 'nonread', action: 'edit' }, { pattern: /^\/api\/firm-settings\/logo(\/|$)/, methods: 'nonread', action: 'edit' }],
+  },
+  {
+    id: 'integrations',
+    label: 'Integrations',
+    group: 'firm',
+    hint: 'Zoho and other firm connections',
+    sensitive: true,
+    actions: { view: ADM, edit: ADM },
+    defaults: { admin: VE },
+    api: [
+      { pattern: /^\/api\/firm-settings\/integrations(\/|$)/ },
+      { pattern: /^\/api\/integrations\/zoho(\/|$)/, methods: 'nonread' },
+    ],
+  },
+];
+
+export const ACCESS_MODULE_BY_ID: ReadonlyMap<string, AccessModule> = new Map(ACCESS_MODULES.map((m) => [m.id, m]));
+
+const LEVEL_RANK: Record<AccessLevel, number> = { intern: 1, manager: 2, admin: 3 };
+
+/** True when a person at `level` may hold an action that needs `min`. */
+export function levelAllows(level: AccessLevel, min: AccessLevel): boolean {
+  return LEVEL_RANK[level] >= LEVEL_RANK[min];
+}
+
+export function isAccessLevel(value: unknown): value is AccessLevel {
+  return typeof value === 'string' && (ACCESS_LEVELS as readonly string[]).includes(value);
+}
+
+export function accessKey(moduleId: string, action: AccessAction): string {
+  return `${moduleId}.${action}`;
+}
+
+/** Every key the catalog knows, in catalog order. */
+export const ALL_ACCESS_KEYS: readonly string[] = ACCESS_MODULES.flatMap((m) =>
+  ACCESS_ACTIONS.filter((a) => m.actions[a]).map((a) => accessKey(m.id, a)),
+);
+
+const KEY_SET = new Set(ALL_ACCESS_KEYS);
+
+export function isAccessKey(value: unknown): value is string {
+  return typeof value === 'string' && KEY_SET.has(value);
+}
+
+/** Split a key into its module and action, or null for an unknown key. */
+export function parseAccessKey(key: string): { module: AccessModule; action: AccessAction } | null {
+  if (!KEY_SET.has(key)) return null;
+  const dot = key.lastIndexOf('.');
+  const mod = ACCESS_MODULE_BY_ID.get(key.slice(0, dot));
+  return mod ? { module: mod, action: key.slice(dot + 1) as AccessAction } : null;
+}
+
+/** The keys a system role ticks by default, in catalog order. */
+export function defaultKeysFor(level: AccessLevel): string[] {
+  return ACCESS_MODULES.flatMap((m) => (m.defaults[level] ?? []).map((a) => accessKey(m.id, a)));
+}
+
+/** The names of the three system roles. Their keys live in `access_roles` and can be edited. */
+export const SYSTEM_ROLE_NAME: Record<AccessLevel, string> = {
+  admin: 'Admin',
+  manager: 'Manager',
+  intern: 'Project lead',
+};

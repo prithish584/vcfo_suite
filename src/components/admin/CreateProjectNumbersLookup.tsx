@@ -8,31 +8,24 @@ import { Label } from '@/components/ui/label';
 import { isValidGstin } from '@/lib/gst-lookup/validate';
 import type { NormalizedGstData } from '@/lib/gst-lookup/types';
 
-const CIN_REGEX = /^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$/;
-
 /**
- * GSTIN and CIN for a company that is already incorporated (owner taste pass: the lookup lives
- * where the project is created, not in the sidebar). "Fetch" reads the GSTIN through the existing
- * `/api/tools/gst-lookup` and fills the legal name and the registered address; the CIN is typed,
- * since no MCA provider reads it. Every field can always be typed by hand.
+ * The GSTIN of a company that is already incorporated (owner taste pass: the lookup lives where the
+ * project is created, not in the sidebar). "Fetch" reads it through `/api/tools/gst-lookup` and
+ * fills the legal name and the registered address. The CIN has its own box at the top of the form
+ * (`CreateProjectCinStart`). Every field can always be typed by hand.
  */
 export function CreateProjectNumbersLookup({
   gstin,
   setGstin,
-  cin,
-  setCin,
   onFound,
 }: {
   gstin: string;
   setGstin: (value: string) => void;
-  cin: string;
-  setCin: (value: string) => void;
   onFound: (data: { legalName: string; address: string }) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const gstinOk = isValidGstin(gstin);
-  const cinBad = cin.trim().length > 0 && !CIN_REGEX.test(cin.trim());
 
   async function fetchGstin() {
     if (!gstinOk || busy) return;
@@ -86,22 +79,6 @@ export function CreateProjectNumbersLookup({
           </Button>
         </div>
         {note ? <p className="mt-1.5 text-[12px] text-ink-muted">{note}</p> : null}
-      </div>
-      <div>
-        <Label htmlFor="create-cin" className="text-[12px] text-ink-muted">
-          CIN
-        </Label>
-        <Input
-          id="create-cin"
-          value={cin}
-          onChange={(e) => setCin(e.target.value)}
-          placeholder="U12345KA2024PTC123456"
-          maxLength={21}
-          className="mt-2 h-11 font-mono text-[14px] uppercase"
-          aria-invalid={cinBad}
-          autoComplete="off"
-        />
-        {cinBad ? <p className="mt-1.5 text-[12px] text-danger">21 characters, for example U12345KA2024PTC123456</p> : null}
       </div>
     </div>
   );

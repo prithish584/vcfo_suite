@@ -163,6 +163,14 @@ design-rules, loop-engineer).
 
 ## Next steps / known issues
 
+- Deployed 11 Dec 2026 by the new auto-deploy: `main` at 03033527 (taste sweep #124 #125, CIN first 1a44749e, access
+  control #126). A push to `main` runs CI, then `.github/workflows/deploy.yml` builds, pushes `:latest` and `:<sha>`, and
+  waits for App Runner (run 48760491245, App Runner done 15:44 IST). RDS on 0085 in both databases (0084 and 0085 were
+  applied without a snapshot; the last one is `vcfo-suite-db-before-taste-sweep-2026-12-11`). Rollback image
+  `vcfo-suite:rollback-before-taste-sweep` (343fcf06). Since 11 Dec the deploy also runs migrations: when a commit adds
+  one, it snapshots RDS (`vcfo-suite-db-before-deploy-*`), migrates `vcfo` and `vcfo_demo`, then releases the code
+  (`scripts/deploy-migrate.ts`, `infra/README.md` "Every later deploy"). Ship drops and renames a release after the code
+  stops using them.
 - Deployed 10 Dec 2026 (evening): `main` at 343fcf06 (audit fixes: CI gate #110, invite is T4 #113, portal agent security
   #114 #120 #121, forced password change #119; also #116-#118). RDS on 0082 in both databases; snapshot
   `vcfo-suite-db-before-audit-fixes-2026-12-10`; rollback image `vcfo-suite:9f6236f7`. The live-browser reaper EventBridge

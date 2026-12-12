@@ -4,6 +4,7 @@
 import { auth } from '@/auth/edge';
 import { NextResponse } from 'next/server';
 import { proxyRedirect } from '@/lib/proxy-routes';
+import { ACCESS_METHOD_HEADER, ACCESS_PATH_HEADER } from '@/lib/access/headers';
 
 /**
  * Route protection and role-home redirects. The rules live in `src/lib/proxy-routes.ts` (with
@@ -20,6 +21,14 @@ import { proxyRedirect } from '@/lib/proxy-routes';
  */
 export default auth((req) => {
   const { nextUrl } = req;
+  // API requests only get the path and method stamped for the module gate in src/auth/guards.ts.
+  // Any value the browser sent is overwritten here, so it cannot be forged.
+  if (nextUrl.pathname.startsWith('/api/')) {
+    const headers = new Headers(req.headers);
+    headers.set(ACCESS_PATH_HEADER, nextUrl.pathname);
+    headers.set(ACCESS_METHOD_HEADER, req.method);
+    return NextResponse.next({ request: { headers } });
+  }
   const session = req.auth;
   const user = session?.user as { role?: string; mustChangePassword?: boolean } | undefined;
   const role = user?.role;
@@ -38,5 +47,13 @@ export default auth((req) => {
  * templates) are left out too.
  */
 export const config = {
-  matcher: ['/((?!api/|_next/static|_next/image|.*\\.[A-Za-z0-9]+$).*)'],
+  matcher: [
+    '/((?!api/|_next/static|_next/image|.*\\.[A-Za-z0-9]+$).*)',
+    /*
+     * Every API request, for the module gate (docs/specs/access-control/PLAN.md). Next.js buffers
+     * a body that passes the proxy; `experimental.proxyClientMaxBodySize` in next.config.mjs is set
+     * above the largest upload so no upload is cut. Auth.js and Inngest keep their own routes.
+     */
+    '/api/((?!auth/|inngest).*)',
+  ],
 };

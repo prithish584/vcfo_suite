@@ -224,3 +224,46 @@ describe('stage and dates', () => {
     expect(monthStartOf('2026-04-17')).toBe('2026-04-01');
   });
 });
+
+describe('startPointChecklistState: facts from MCA', () => {
+  const state = startPointChecklistState(
+    {
+      startPoint: 'compliances',
+      incorporationDate: '2015-08-06',
+      cin: 'U93000MH2015PTC267169',
+      capital: { authorisedShareCapital: '1,00,000', paidUpShareCapital: '1,00,000' },
+      registeredOffice: { registeredOfficeCompleteAddress: '12 Marine Drive, Mumbai - 400001', registeredOfficeState: 'Maharashtra' },
+    },
+    {},
+  );
+
+  it('completes the capital and registered office steps with the MCA answers', () => {
+    expect(state['pre-1']).toMatchObject({
+      status: 'completed',
+      notes: DONE_BEFORE_ONBOARDING,
+      responses: { authorisedShareCapital: '1,00,000', paidUpShareCapital: '1,00,000' },
+    });
+    expect(state['pre-14']).toMatchObject({
+      status: 'completed',
+      responses: { registeredOfficeCompleteAddress: '12 Marine Drive, Mumbai - 400001', registeredOfficeState: 'Maharashtra' },
+    });
+  });
+
+  it('still leaves no open step on the gate', () => {
+    const gates = gateActiveCatalog(state, 'intern');
+    for (const id of [...preIds, ...postIds]) expect(gates[id]?.kind ?? 'done').toBe('done');
+  });
+
+  it('keeps an answer a person already typed over the MCA one', () => {
+    const typed = startPointChecklistState(
+      { startPoint: 'compliances', incorporationDate: '2015-08-06', capital: { authorisedShareCapital: '1,00,000' } },
+      { 'pre-1': { status: 'not-started', responses: { authorisedShareCapital: '5,00,000' } } },
+    );
+    expect(typed['pre-1']?.responses?.authorisedShareCapital).toBe('5,00,000');
+  });
+
+  it('closes the steps as before when MCA gave nothing', () => {
+    const bare = startPointChecklistState({ startPoint: 'compliances', incorporationDate: '2015-08-06', capital: {} }, {});
+    expect(bare['pre-1']).toMatchObject({ status: 'not-applicable' });
+  });
+});

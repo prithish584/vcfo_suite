@@ -1,13 +1,15 @@
-# Auto-deploy: when CI passes on a push to main (a merged PR), this builds the image,
-# pushes it to ECR as :latest and :<commit sha>, then waits for App Runner to finish
-# the redeploy it starts by itself (auto_deployments_enabled in infra/app.tf).
-# A main commit whose CI fails or is cancelled is never deployed.
+# Auto-deploy: when CI passes on a push to main (a merged PR), this job
+#   1. builds the image and pushes it to ECR as :<commit sha> only (App Runner ignores it),
+#   2. applies any new database migrations through the SSM tunnel, after a manual RDS
+#      snapshot (scripts/deploy-migrate.ts; most deploys have none and change nothing),
+#   3. releases: points :latest at the new image, and App Runner redeploys by itself
+#      (auto_deployments_enabled in infra/app.tf),
+#   4. waits until App Runner finishes, so the run turns red if the new version fails.
+# A main commit whose CI fails or is cancelled is never deployed. A failed build or a
+# failed migration stops the run before step 3, so the old version keeps running.
 #
 # AWS login is OIDC (infra/github-deploy.tf): no AWS keys are stored in GitHub.
-# Database migrations are NOT run here (RDS is private). Run them first by hand:
-# infra/README.md "Every later deploy".
-#
-# Rollback: re-tag an older :<sha> image as :latest (infra/README.md "Rollback").
+# Rollback: re-tag an older :<sha> image as :latest (infra/README.md "Every later deploy").
 name: Deploy
 
 on:
@@ -23,7 +25,7 @@ permissions:
   id-token: write # lets the job ask GitHub for the OIDC token AWS trusts
 
 # One deploy at a time, in merge order. A newer merge waits; it never cancels a
-# deploy that is already pushing.
+# deploy that is already pushing or migrating.
 concurrency:
   group: deploy-production
   cancel-in-progress: false
@@ -36,6 +38,9 @@ env:
   SITE_URL: https://vcfosuite.com
   # The commit CI checked (workflow_run), or the main tip for a manual run.
   DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+  # Pinned Session Manager plugin for the SSM tunnel to the private RDS, checked by hash.
+  SSM_PLUGIN_VERSION: 1.2.896.0
+  SSM_PLUGIN_SHA256: 53f51fcc67314a4bf85888a38a3967cd41f8d0f28a60a9469a63acf935ba713e
 
 jobs:
   deploy:
@@ -44,11 +49,20 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Build about 10 min, a snapshot up to 10 min when migrations are new, App Runner about 4 min.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.DEPLOY_SHA }}
+
+      # The migration step runs the repository's own scripts, so it needs node_modules.
+      # Installed before the AWS login, so no package install script sees AWS credentials.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
 
       # The account menu shows "v<sha> · built <time>" from these (src/lib/build-info.ts).
       - name: Build stamp
@@ -59,24 +73,16 @@ jobs:
         with:
           role-to-assume: ${{ env.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+          # The role may end only its own SSM sessions, whose ids start with this name.
+          role-session-name: vcfo-deploy
 
       - name: ECR login
         id: ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      # Remember App Runner's newest operation, so the wait below follows the new
-      # redeploy and not an older one that already finished.
-      - name: Note current App Runner operation
-        run: |
-          PREV=$(aws apprunner list-operations --service-arn "$APPRUNNER_SERVICE_ARN" \
-            --max-results 1 --query 'OperationSummaryList[0].Id' --output text)
-          echo "PREV_OP=$PREV" >> "$GITHUB_ENV"
-          OLD=$(aws ecr describe-images --repository-name "$ECR_REPOSITORY" \
-            --image-ids imageTag=latest --query 'imageDetails[0].imageDigest' --output text 2>/dev/null || echo none)
-          echo "OLD_DIGEST=$OLD" >> "$GITHUB_ENV"
-
       - uses: docker/setup-buildx-action@v3
 
+      # Pushed under the commit sha only. :latest moves in the Release step, after migrations.
       # The GitHub layer cache skips npm ci when package-lock.json is unchanged.
       - name: Build and push image
         id: build
@@ -89,22 +95,80 @@ jobs:
             NEXT_PUBLIC_SITE_URL=${{ env.SITE_URL }}
             BUILD_SHA=${{ env.DEPLOY_SHA }}
             BUILD_TIME=${{ env.BUILD_TIME }}
-          tags: |
-            ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest
-            ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ env.DEPLOY_SHA }}
+            SKIP_BUILD_TYPECHECK=1
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ env.DEPLOY_SHA }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # App Runner starts the redeploy on its own when :latest changes. Wait for it
-      # so this run turns red if the new version fails its health check.
-      - name: Wait for App Runner
+      - name: Install the Session Manager plugin
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/session-manager-plugin.deb" \
+            "https://s3.amazonaws.com/session-manager-downloads/plugin/${SSM_PLUGIN_VERSION}/ubuntu_64bit/session-manager-plugin.deb"
+          echo "${SSM_PLUGIN_SHA256}  $RUNNER_TEMP/session-manager-plugin.deb" | sha256sum -c -
+          sudo dpkg -i "$RUNNER_TEMP/session-manager-plugin.deb"
+
+      # Snapshot, then migrate the main and demo databases, only when this commit adds a
+      # migration they do not hold. Exits non-zero (and stops the deploy) on any failure.
+      - name: Database migrations
+        run: node scripts/demo-prod.mjs --deploy-migrate
+
+      # Taken right before the release, so the wait below follows the redeploy this run
+      # starts and not an older one. A rerun of an old Deploy run must not put older code
+      # back over a newer release: when production already runs a later commit, stop here.
+      - name: Check what production runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          PREV=$(aws apprunner list-operations --service-arn "$APPRUNNER_SERVICE_ARN" \
+            --max-results 1 --query 'OperationSummaryList[0].Id' --output text)
+          echo "PREV_OP=$PREV" >> "$GITHUB_ENV"
+          OLD=$(aws ecr describe-images --repository-name "$ECR_REPOSITORY" \
+            --image-ids imageTag=latest --query 'imageDetails[0].imageDigest' --output text 2>/dev/null || echo none)
+          echo "OLD_DIGEST=$OLD" >> "$GITHUB_ENV"
+          RELEASED=$(aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag=latest \
+            --query 'imageDetails[0].imageTags' --output text 2>/dev/null | tr '\t' '\n' | grep -E '^[0-9a-f]{40}$' | head -1 || true)
+          STALE=false
+          if [ -n "$RELEASED" ] && [ "$RELEASED" != "$DEPLOY_SHA" ]; then
+            ORDER=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${DEPLOY_SHA}...${RELEASED}" --jq .status || echo unknown)
+            if [ "$ORDER" = "ahead" ]; then
+              echo "::notice::Production runs ${RELEASED}, which is newer than ${DEPLOY_SHA}. Not releasing the older commit."
+              STALE=true
+            fi
+          fi
+          echo "STALE=$STALE" >> "$GITHUB_ENV"
+
+      # Point :latest at the image built above (same manifest, same digest). That push of
+      # the tag is what App Runner listens for.
+      - name: Release
+        if: env.STALE != 'true'
         env:
           NEW_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           set -euo pipefail
-          # A docs-only merge can rebuild the same image. Then App Runner has nothing to do.
           if [ "$NEW_DIGEST" = "$OLD_DIGEST" ]; then
             echo "Image unchanged ($NEW_DIGEST). Production already runs this code."
+            exit 0
+          fi
+          get() {
+            aws ecr batch-get-image --repository-name "$ECR_REPOSITORY" \
+              --image-ids imageDigest="$NEW_DIGEST" --query "images[0].$1" --output text
+          }
+          MEDIA=$(get imageManifestMediaType)
+          MANIFEST=$(get imageManifest)
+          aws ecr put-image --repository-name "$ECR_REPOSITORY" --image-tag latest \
+            --image-manifest "$MANIFEST" --image-manifest-media-type "$MEDIA" \
+            --query 'image.imageId.imageDigest' --output text
+
+      # App Runner starts the redeploy on its own when :latest changes. Wait for it
+      # so this run turns red if the new version fails its health check.
+      - name: Wait for App Runner
+        if: env.STALE != 'true'
+        env:
+          NEW_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          if [ "$NEW_DIGEST" = "$OLD_DIGEST" ]; then
             exit 0
           fi
           for i in $(seq 1 60); do

@@ -15,6 +15,7 @@ import { DangerConfirm } from '@/components/ui/danger-confirm';
 import { cn } from '@/lib/utils';
 import { NO_ADMIN, ROLE_LABEL } from './types';
 import type { FirmPeopleState } from './use-firm-people';
+import { PersonAccessDialog } from '@/components/access/AccessEditor';
 
 /**
  * The Assign project and Change email dialogs, and the typed confirms for Delete person and Reset
@@ -50,6 +51,8 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
     adminIdOfManager,
     reportingSaving,
     setManagerAdmin,
+    accessTarget,
+    setAccessTarget,
   } = ctx;
 
   // "Reports to" opens from the row menu; picking an admin saves and closes (G-20).
@@ -229,6 +232,7 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
 
   const dangerDialogs = (
     <>
+      <PersonAccessDialog person={accessTarget} onClose={() => setAccessTarget(null)} />
       <DangerConfirm
         open={!!deleteTarget}
         onOpenChange={(open) => (!open ? setDeleteTarget(null) : undefined)}

@@ -56,14 +56,33 @@ npm run db:migrate
 ## Every later deploy
 
 Automatic. When CI passes on `main` (a merged pull request), `.github/workflows/deploy.yml` runs.
-It logs in to AWS with OIDC (the role in `github-deploy.tf`, no stored keys),
-builds the image, pushes `:latest` and `:<commit sha>`, and waits until App Runner
-finishes the redeploy. The run turns red if App Runner fails; the old version
-keeps running then. Daily work happens on the `development` branch; a pull
-request from `development` into `main` is the deploy.
+It logs in to AWS with OIDC (the role in `github-deploy.tf`, no stored keys), then:
 
-The workflow does not run database migrations (RDS is private). If a merge holds
-a migration, run it through the SSM tunnel first (below), then merge.
+1. builds the image and pushes it as `:<commit sha>` only;
+2. runs `node scripts/demo-prod.mjs --deploy-migrate` (`scripts/deploy-migrate.ts`) through
+   the SSM tunnel: when the commit adds a migration that the main or demo database lacks,
+   it takes the snapshot `vcfo-suite-db-before-deploy-<sha>-<UTC time>`, waits for it,
+   applies the migrations to `vcfo` and then `vcfo_demo`, and checks both. Most deploys have
+   no new migration, and this step changes nothing;
+3. points `:latest` at the new image, and App Runner redeploys;
+4. waits until App Runner finishes.
+
+A failed build or migration stops the run before step 3, so the old version keeps
+running. A failed migration rolls back inside its transaction, and the log names the
+snapshot to restore. A rerun of an old Deploy run does not release its image when
+production already runs a newer commit. `src/db/migration-journal.test.ts` (in CI) keeps
+the migration journal in time order; the drizzle migrator skips a migration older than
+the newest applied one, and the deploy refuses one before it takes a snapshot. The run also turns red
+if App Runner fails. Daily work happens on the `development` branch; a pull request
+from `development` into `main` is the deploy.
+
+Migrations go live a few minutes before the new code, so they must not break the code
+that is still running. Add tables and columns in one release; drop or rename the old
+ones in a later release. To undo a migration, restore its snapshot. Pre-deploy
+snapshots are kept until someone deletes them.
+
+To see what a deploy would apply, run `npm run db:deploy-migrate:prod -- --check`.
+Without `--check`, the same command does step 2 by hand.
 
 Rollback: point `:latest` at an older commit's image. App Runner redeploys it.
 
@@ -79,9 +98,8 @@ Manual deploy (the workflow is down) — push a new `:latest` by hand:
 docker build --build-arg BUILD_SHA=$(git rev-parse --short=7 HEAD) --build-arg BUILD_TIME=$(date -u +%FT%TZ) -t vcfo-suite:local . && docker tag vcfo-suite:local 600627321277.dkr.ecr.ap-south-1.amazonaws.com/vcfo-suite:latest && docker push 600627321277.dkr.ecr.ap-south-1.amazonaws.com/vcfo-suite:latest
 ```
 
-Schema changes: run `npm run db:migrate` through the SSM tunnel (`node
-scripts/db-env-prod.mjs` prints the steps) before, or right after, the push.
-`drizzle.config.ts` reads the rotating RDS master secret through your AWS CLI login
+Schema changes on a manual deploy: run `npm run db:deploy-migrate:prod` before the
+push (it snapshots, then migrates both databases). `drizzle.config.ts` reads the rotating RDS master secret through your AWS CLI login
 at connect time; there is no production `DATABASE_URL` any more.
 
 ## Switching to the rotating DB password (done; kept for a fresh stack)

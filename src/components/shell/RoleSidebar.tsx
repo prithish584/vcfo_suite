@@ -18,7 +18,8 @@ import { useShellNav } from '@/components/shell/shell-nav-context';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useStaffBasePath } from '@/hooks/use-staff-base-path';
 import { SidebarComplianceMini } from '@/components/shell/SidebarComplianceMini';
-import { isNavGroup, isNavSectionBreak, sidebarItemsFor, withAssistRuns } from '@/components/shell/sidebar-items';
+import { filterNavByAccess, isNavGroup, isNavSectionBreak, sidebarItemsFor, withAssistRuns } from '@/components/shell/sidebar-items';
+import { useMyAccess } from '@/hooks/use-my-access';
 import {
   showsIncorporationCount,
   useComplianceDueCount,
@@ -179,6 +180,7 @@ function SidebarNavBody({
   const complianceDueCount = useComplianceDueCount(user?.role);
   const pathname = usePathname();
   const staffBase = useStaffBasePath();
+  const access = useMyAccess();
   const osReduce = useReducedMotion();
   const { reduceMotion: prefReduce, motion: motionStyle } = useShellAppearance();
   const reduceMotion = Boolean(osReduce) || prefReduce;
@@ -194,7 +196,8 @@ function SidebarNavBody({
   /* P-255: inside the developer console the super admin sees the console's own items. */
   const inDevConsole = user.role === 'super_admin' && pathname.startsWith('/app/dev');
   const baseItems = withAssistRuns(sidebarItemsFor(user.role, staffBase, inDevConsole), user.role, staffBase, inDevConsole);
-  const items = baseItems;
+  // Access control: only the modules this person was given (docs/specs/access-control/PLAN.md).
+  const items = inDevConsole ? baseItems : filterNavByAccess(baseItems, access.canOpen);
 
   return (
     <>

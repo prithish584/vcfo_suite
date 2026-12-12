@@ -25,12 +25,16 @@ vi.mock('@/db/repositories/user-sessions', () => ({
   systemTouchLastSeen: (...a: unknown[]) => systemTouchLastSeen(...a),
 }));
 
+let requestHeaders: Record<string, string> = {};
+vi.mock('next/headers', () => ({ headers: async () => new Headers(requestHeaders) }));
+
 const { requireAuth, requireOwnAccount, requireAdmin, requirePasswordChangeAccess, clearGuardLookups } = await import('./guards');
 
 const ME = '11111111-1111-4111-8111-111111111111';
 const SID = '33333333-3333-4333-8333-333333333333';
 
 beforeEach(() => {
+  requestHeaders = {};
   clearGuardLookups();
   systemIsSessionActive.mockReset();
   systemTouchLastSeen.mockReset();
@@ -73,12 +77,13 @@ describe('currentContext sessions', () => {
 });
 
 describe('currentContext shared lookup', () => {
-  it('ten calls at once read the profile and the session once', async () => {
+  it('ten calls at once read the profile, its access role and the session once', async () => {
     systemIsSessionActive.mockResolvedValue(true);
     const selects = vi.spyOn(chain, 'select');
     const all = await Promise.all(Array.from({ length: 10 }, () => requireAuth()));
     expect(all.every((g) => g.ok)).toBe(true);
-    expect(selects).toHaveBeenCalledTimes(1);
+    // One read of the profile and one of its access role (docs/specs/access-control/PLAN.md).
+    expect(selects).toHaveBeenCalledTimes(2);
     expect(systemIsSessionActive).toHaveBeenCalledTimes(1);
     selects.mockRestore();
   });
@@ -119,5 +124,50 @@ describe('currentContext password change (audit I-058)', () => {
     profileRow = { ...profileRow, mustChangePassword: false };
     expect((await requireAuth()).ok).toBe(true);
     expect((await requirePasswordChangeAccess()).ok).toBe(true);
+  });
+});
+
+describe('module gate (docs/specs/access-control/PLAN.md)', () => {
+  beforeEach(() => {
+    systemIsSessionActive.mockResolvedValue(true);
+  });
+
+  const asLead = (keys: string[]) => {
+    sessionUser = { id: ME, email: 'me@sbc.in', role: 'intern', sid: SID };
+    // The same stub row answers the profile read and the access role read.
+    profileRow = { id: ME, email: 'me@sbc.in', name: 'Me', role: 'intern', internId: 'L1', clientId: null, status: 'active', keys };
+  };
+
+  it('refuses an API path whose module the person was not given', async () => {
+    asLead(['mis.view']);
+    requestHeaders = { 'x-vcfo-path': '/api/receivables/sheets', 'x-vcfo-method': 'GET' };
+    expect(await requireAuth()).toEqual({ ok: false, status: 403, error: 'no_access:receivables.view' });
+  });
+
+  it('lets the module through, and refuses a write with only View', async () => {
+    asLead(['mis.view']);
+    requestHeaders = { 'x-vcfo-path': '/api/mis/books', 'x-vcfo-method': 'GET' };
+    expect((await requireAuth()).ok).toBe(true);
+    requestHeaders = { 'x-vcfo-path': '/api/mis/books/b1/months/2026-04', 'x-vcfo-method': 'PATCH' };
+    expect(await requireAuth()).toMatchObject({ ok: false, status: 403, error: 'no_access:mis.edit' });
+  });
+
+  it('carries the keys on the context and leaves core paths open', async () => {
+    asLead(['mis.view']);
+    requestHeaders = { 'x-vcfo-path': '/api/my-day', 'x-vcfo-method': 'GET' };
+    const g = await requireAuth();
+    expect(g.ok).toBe(true);
+    if (g.ok) expect(g.ctx.access).toEqual(['mis.view']);
+  });
+
+  it('never limits the super admin, and does nothing outside a request', async () => {
+    sessionUser = { id: ME, email: 'me@sbc.in', role: 'super_admin', sid: SID };
+    profileRow = { ...profileRow, role: 'super_admin', keys: [] };
+    requestHeaders = { 'x-vcfo-path': '/api/receivables/sheets', 'x-vcfo-method': 'DELETE' };
+    expect((await requireAuth()).ok).toBe(true);
+    asLead([]);
+    clearGuardLookups();
+    requestHeaders = {};
+    expect((await requireAuth()).ok).toBe(true);
   });
 });

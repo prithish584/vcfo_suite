@@ -8,13 +8,15 @@ import { rateLimits } from '@/db/schema';
  * RATE LIMITS — fixed-window attempt counters in Postgres (audit finding 2).
  *
  * The counters live in the database, not in process memory, so the limit holds across every
- * App Runner instance. Keys are built by the callers (`src/lib/sign-in-throttle.ts`, `src/lib/totp/guard.ts`) and carry
+ * App Runner instance. Keys are built by the callers (`src/lib/sign-in-throttle.ts`, `src/lib/totp/guard.ts`,
+ * `src/lib/lookup/falcon-throttle.ts`) and carry
  * no data beyond an email address, an IP address or a user id.
  *
  * >>> ACCESS CONTROL <<<
  * A documented deviation from "every repository function takes an AuthContext": the only
- * callers are the sign-in path, which runs before anyone is signed in, and the two-step code
- * guard (`src/lib/totp/guard.ts`). The functions read and
+ * callers are the sign-in path, which runs before anyone is signed in, the two-step code
+ * guard (`src/lib/totp/guard.ts`) and the paid MCA lookups, which count per signed-in person
+ * after their route has checked the role. The functions read and
  * write this table only.
  */
 

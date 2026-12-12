@@ -172,7 +172,8 @@ export function formatPre1DateDisplay(value: string | undefined | null): string 
   });
 }
 
-const PRE1_REQUIRED_FILE_IDS = ['certificateOfIncorporationUrl', 'passportUrl'] as const;
+// The signer's passport copy is optional (owner, 2026-12-12).
+const PRE1_REQUIRED_FILE_IDS = ['certificateOfIncorporationUrl'] as const;
 
 /**
  * Part A proposed directors (`directorCount` + the `director{n}*` slots). They
