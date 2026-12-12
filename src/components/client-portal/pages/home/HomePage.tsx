@@ -28,6 +28,7 @@ import '../../css/home-tle.css';
 import '../../css/home-m.css';
 import { Island, St5Accordion } from '../incorporation/spectrum';
 import { useHome } from './useHome';
+import { useClientRole } from '@/hooks/use-client-role';
 import { useNeedUpload } from './ui';
 import { AlertsCard, HoldsCard, NeedsCard, SbcCard } from './CardsA';
 import { AreaCard, CompCard, IdsCard, NextCard, RegCard, TimelineCard } from './CardsB';
@@ -103,6 +104,9 @@ export function HomePage() {
   const [editor, setEditor] = useState(false);
   const [reveal, setReveal] = useState<'pan' | 'tan' | null>(null);
   const [viewer, setViewer] = useState<{ docs: ViewerDoc[]; i: number } | null>(null);
+  // P6 (docs/specs/access-control/ONE-APP.md): the Client role says which cards are on. Every card
+  // is on until the firm saves the role, and while it loads.
+  const role = useClientRole();
 
   // route `home-chat` (#chat): open the Ask VCFO chat 500 ms after load
   const { openChat } = h.portal;
@@ -171,42 +175,42 @@ export function HomePage() {
         {/* Owner, 11 Nov: the journey diagram is the one card on top. The company card with the
             number tiles (HomeCard) is off the client home: the cards beside it already say what is
             waiting, and the numbers worried clients. */}
-        <JourneyMap h={h} onNeed={upload} />
+        {role.on('journey') ? <JourneyMap h={h} onNeed={upload} /> : null}
         {h.after ? (
           <>
             <div className={COLS}>
               <div className={COL}>
                 {st5('max-lg:order-3')}
-                <TimelineCard h={h} phases={phases} onEdit={() => setEditor(true)} className="max-lg:order-[9]" />
-                <AreaCard h={h} className="max-lg:order-[8]" />
+                {role.on('timeline') ? <TimelineCard h={h} phases={phases} onEdit={() => setEditor(true)} className="max-lg:order-[9]" /> : null}
+                {role.on('area') ? <AreaCard h={h} className="max-lg:order-[8]" /> : null}
               </div>
               <div className={COL}>
-                <YourTurnCard className="max-lg:order-1" />
-                <NeedsCard h={h} onUpload={upload} className="max-lg:order-1" />
-                <NextCard h={h} className="max-lg:order-2" />
-                <CompCard h={h} onOpen={(tab) => h.portal.drill(complianceDrill(h.filings, h.today, h.home?.filings.fyLabel ?? '', tab))} className="max-lg:order-4" />
-                <MeetingsCard engagementId={h.engagementId} today={h.today} className="max-lg:order-4" />
-                <IdsCard h={h} onReveal={setReveal} onCoi={coiOpen} className="max-lg:order-5" />
-                <AlertsCard h={h} className="max-lg:order-[10]" />
-                <SbcCard h={h} className="max-lg:order-[12]" />
-                <MessagesCard engagementId={h.engagementId} lead={h.lead} today={h.today} className="max-lg:order-[14]" />
+                {role.on('your_turn') ? <YourTurnCard className="max-lg:order-1" /> : null}
+                {role.on('needs') ? <NeedsCard h={h} onUpload={upload} className="max-lg:order-1" /> : null}
+                {role.on('next') ? <NextCard h={h} className="max-lg:order-2" /> : null}
+                {role.on('compliances') ? <CompCard h={h} onOpen={(tab) => h.portal.drill(complianceDrill(h.filings, h.today, h.home?.filings.fyLabel ?? '', tab))} className="max-lg:order-4" /> : null}
+                {role.on('meetings') ? <MeetingsCard engagementId={h.engagementId} today={h.today} className="max-lg:order-4" /> : null}
+                {role.on('ids') ? <IdsCard h={h} onReveal={setReveal} onCoi={coiOpen} className="max-lg:order-5" /> : null}
+                {role.on('alerts') ? <AlertsCard h={h} className="max-lg:order-[10]" /> : null}
+                {role.on('sbc') ? <SbcCard h={h} className="max-lg:order-[12]" /> : null}
+                {role.on('messages') ? <MessagesCard engagementId={h.engagementId} lead={h.lead} today={h.today} className="max-lg:order-[14]" /> : null}
               </div>
             </div>
-            <RegCard h={h} onProof={regProof} className="max-lg:order-7" />
+            {role.on('registrations') ? <RegCard h={h} onProof={regProof} className="max-lg:order-7" /> : null}
           </>
         ) : (
           <div className={COLS}>
             <div className={COL}>
               {st5('max-lg:order-2')}
-              <TimelineCard h={h} phases={phases} onEdit={() => setEditor(true)} className="max-lg:order-5" />
+              {role.on('timeline') ? <TimelineCard h={h} phases={phases} onEdit={() => setEditor(true)} className="max-lg:order-5" /> : null}
             </div>
             <div className={COL}>
-              <YourTurnCard className="max-lg:order-1" />
-              <NeedsCard h={h} onUpload={upload} className="max-lg:order-1" />
-              <HoldsCard h={h} className="max-lg:order-3" />
-              <AlertsCard h={h} className="max-lg:order-4" />
-              <SbcCard h={h} className="max-lg:order-7" />
-              <MessagesCard engagementId={h.engagementId} lead={h.lead} today={h.today} className="max-lg:order-9" />
+              {role.on('your_turn') ? <YourTurnCard className="max-lg:order-1" /> : null}
+              {role.on('needs') ? <NeedsCard h={h} onUpload={upload} className="max-lg:order-1" /> : null}
+              {role.on('holds') ? <HoldsCard h={h} className="max-lg:order-3" /> : null}
+              {role.on('alerts') ? <AlertsCard h={h} className="max-lg:order-4" /> : null}
+              {role.on('sbc') ? <SbcCard h={h} className="max-lg:order-7" /> : null}
+              {role.on('messages') ? <MessagesCard engagementId={h.engagementId} lead={h.lead} today={h.today} className="max-lg:order-9" /> : null}
             </div>
           </div>
         )}
