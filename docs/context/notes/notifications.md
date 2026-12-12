@@ -236,3 +236,65 @@ email. Requests to act are always major. The table lives in `step-milestones.ts`
   registration granted, department query or rejection. Filing overdue is `compliance.reminder`
   (already loud).
 
+
+## Channel rules: act now, major steps, quiet hours, send-backs, history (12 Dec 2026)
+
+Owner answers Q8, Q9, Q10, Q11 and Q13 (Farhath, 12 Dec 2026). Branch `claude/notif-rules`.
+
+**Q8. WhatsApp only for "act now".** `src/lib/notifications/act-now.ts` holds the one rule,
+`needsActionNow({ event, daysToDue })`. A notice is "act now" when an approval waits on the
+recipient, work was sent back to them, an item of theirs is overdue or due today, or the client
+has to do something. Every other notice goes by the bell and email only. The gate is in
+`queueWhatsAppSend` (`src/lib/notify/send-whatsapp.ts`), the one WhatsApp entry point. A notice
+that fails the rule is not queued, and a `notification_deliveries` skip row with
+`skip_reason = 'not_act_now'` records it. Effect today: `coi_issued` and `document_delivered`
+(news) and `compliance_due_monthly` / `_quarterly` (sent 5 or 7 days ahead) no longer go by
+WhatsApp. `compliance_overdue`, `client_reminder` and `welcome` still go. No WhatsApp templates
+exist yet for approvals and send-backs, so those "act now" kinds still have no WhatsApp message.
+The email is never removed.
+
+**Q9. Major steps.** `majorStepsFor(firm?)` in `step-milestones.ts` returns `DEFAULT_MAJOR_STEPS`,
+one fixed list per area: `incorporation` (the six milestones, `MILESTONE_STEP_IDS`),
+`registrations` (`needs-you`, `filed`, `query`, `approved`, `rejected`), `compliances`
+(`submitted`, `filed`, `acknowledged`) and `complianceTaskEvents`. It takes firm settings but
+ignores them today; a per-firm list can be added later in that one function. Read the list only
+through `isMajorStep`, `registrationStatusWeight`, `statutoryStepWeight` and
+`complianceTaskEventWeight`. No event emits the registration or statutory weights yet.
+
+**Q10. Quiet hours and the 9 AM digest.** `src/lib/notifications/quiet-hours.ts`. From 20:00 to
+08:00 India time, an automatic notice that is not urgent is not sent by email or WhatsApp. It is
+written to `notification_holds` (migration `0086_notification_holds`), and the morning digest job
+(`src/jobs/morning-digest.ts`, cron `TZ=Asia/Kolkata 0 9 * * *`) sends each address one email
+(`digest.morning`) that lists what was held, then releases the holds. The bell is not gated.
+- Urgent means only "the item falls due today (India date)". An overdue item, an approval, a
+  send-back or an escalation is not urgent at night.
+- Email: `sendEmail` holds a mail only when its purpose is in `isHoldableEmailPurpose` (`progress.*`,
+  `alert.*`, `approval.*`, `escalation.*`, `board_meeting.reminder.*`, `request-list.reminder`,
+  `compliance.reminder`, `tasks.assigned`, `step_opened.client`, `expiry.alert`). A caller with a
+  due date passes `dueDate`, so an item due today still goes. Codes, invites, welcome mail, a mail
+  a person sends (Remind, Send email, Ask), Outlook own-mailbox sends and the digests are never held.
+- WhatsApp: `queueWhatsAppSend` holds the nudge as a digest line to the person's email. A nudge a
+  person starts (Remind) is held too at night; its email is not.
+- If a hold cannot be written, the mail or nudge goes as before. A held mail returns
+  `{ ok: true, held: true }`; callers that toast "sent" do not tell it apart yet.
+- A failed digest send un-claims its holds, so the next digest carries them. A second run the
+  same morning finds nothing. `NOTIFICATION_QUIET_HOURS=off` turns holding off (the test setup
+  sets it). The per-person WhatsApp quiet hours (21:00 to 08:00 by default) still apply on top.
+- The per-person opt-in daily digest (`src/jobs/daily-digest.ts`) is unchanged and separate.
+- Jobs that send reminders or escalations (the approvals work) are covered when they send through
+  `sendEmail` with an `alert.*`, `approval.*` or `escalation.*` purpose.
+
+**Q11. Clients do not see internal send-backs.** Audit of every path (12 Dec 2026). Already safe:
+bell and email fan-out and compose drafts (`isInternalSendBack`, PR #139), WhatsApp (no send-back
+template), checklist state for the client (`redactChecklistSliceForViewer`), the client toast,
+the client audit trail (allowlist leaves out `review.*`), task comments and events marked internal,
+and the task review note. Three leaks were closed: a client-visible compliance task showed
+"Rework required" (now `stageForViewer` shows "In progress"); the statutory filing detail showed
+"Rework required" and the history line "Sent back for rework"; `/api/filings/events` returned
+that line to clients (`clientVisibleFilingEvents`). Exports read `listTasks`, so they follow.
+
+**Q13. One year of history.** `src/jobs/notification-retention.ts` (cron
+`TZ=Asia/Kolkata 30 3 * * *`) calls `systemDeleteNotificationsOlderThan` with a cut-off 365 days
+back. It deletes bell rows only, 1,000 a statement, up to 200 statements a run, by the new index
+`notifications_created_idx`. Nothing else is deleted: not `notification_holds`, not delivery rows,
+not audit events.

@@ -14,7 +14,8 @@ import { shortAppPathTarget } from '@/lib/access/app-pages';
  *   - Signed in on / or /login goes to the role home.
  *   - A client partner is kept out of /app and /receivables/manager and sent to /receivables.
  *   - Staff who open a partner page go to /receivables/manager (editors) or their role home.
- *   - On /app the URL segment must match the role; the super admin may enter every segment.
+ *   - On /app the URL segment must match the role; the super admin may enter every segment. A firm
+ *     admin viewing as someone (roles plus) may also enter that person's segment.
  *   - An old /app/intern/... link goes to the same page under /app/lead/... for everyone.
  *   - A short address, /app/<page>, goes to that page in the person's own workspace.
  *   - A person who must change the password (audit I-058) goes to /change-password from every
@@ -97,7 +98,7 @@ export function proxyRedirect(
   path: string,
   search: string,
   role: string | null | undefined,
-  opts: { mustChangePassword?: boolean } = {},
+  opts: { mustChangePassword?: boolean; viewAsRole?: string | null } = {},
 ): string | null {
   if (role && opts.mustChangePassword) return passwordChangeRedirect(path, search);
   if (!role && path === CHANGE_PASSWORD_PATH) return loginRedirect('/login', path);
@@ -127,7 +128,9 @@ export function proxyRedirect(
     return null;
   }
 
-  if (isAuthPage) return homeFor(role);
+  // View as (roles plus): the viewed person's workspace is home while the view is on.
+  const viewAsSeg = opts.viewAsRole && isValidDbRole(opts.viewAsRole) ? ROLE_SEGMENT[opts.viewAsRole] : undefined;
+  if (isAuthPage) return viewAsSeg && opts.viewAsRole ? homeFor(opts.viewAsRole) : homeFor(role);
 
   if (isPartnerLogin) {
     const next = new URLSearchParams(search).get('next');
@@ -147,6 +150,7 @@ export function proxyRedirect(
     if (seg && ALL_SEGMENTS.has(seg)) {
       // Bird's-eye: the super admin may enter any workspace segment.
       if (role === 'super_admin') return null;
+      if (viewAsSeg && seg === viewAsSeg) return null;
       const expected = isValidDbRole(role) ? ROLE_SEGMENT[role] : undefined;
       if (expected && seg !== expected) return homeFor(role);
     }

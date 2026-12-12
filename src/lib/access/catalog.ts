@@ -503,7 +503,8 @@ export const ACCESS_MODULES: readonly AccessModule[] = [
     sensitive: true,
     actions: { view: ADM, edit: ADM },
     defaults: { admin: VE },
-    api: [{ pattern: /^\/api\/access\/(?!me(\/|$))/ }],
+    // `me` is everyone's own keys; `view-as` checks for a firm admin itself (roles plus).
+    api: [{ pattern: /^\/api\/access\/(?!(me|view-as)(\/|$))/ }],
   },
   {
     id: 'firm_settings',

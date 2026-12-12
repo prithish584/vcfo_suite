@@ -43,7 +43,7 @@ import { isAwaitingReview } from '@/lib/checklist/checklist-item-review';
 import { pre1DefaultsToStore } from '@/lib/checklist/checklist-pre1-validation';
 import { complianceTriggersChanged } from '@/lib/compliance/extract-triggers';
 import type { EngagementChecklistState } from './scope';
-import { getEngagementById, toAppEngagement, assertEngagementAccess, checklistStateFromRow } from './read';
+import { getEngagementById, toAppEngagement, assertEngagementAccess, checklistStateFromRow, leadContextFor } from './read';
 import { recordIncorporation, updateChecklistState, updateEngagement } from './write';
 
 /** A send-back on a step nobody sent for approval (BUG-03). The review route answers 409. */
@@ -199,6 +199,8 @@ export async function submitDirectFlowStep(
   responses: Record<string, string>,
 ): Promise<DirectSubmitOutcome> {
   if (!isDirectFlowStep(itemId)) throw new Error('step_not_direct_flow');
+  // Roles plus (Q7): a manager named lead on this client submits as its lead.
+  ctx = await leadContextFor(ctx, appEngagementId);
   if (ctx.role !== 'client' && ctx.role !== 'intern') {
     throw new Error('Only the client or the project lead may submit this step');
   }
@@ -390,6 +392,7 @@ export async function requestClientFill(
   itemId: string,
   note?: string | null,
 ): Promise<ClientFillRequestOutcome> {
+  ctx = await leadContextFor(ctx, appEngagementId);
   if (ctx.role !== 'intern') {
     throw new Error('Only the project lead may ask the client to fill a step');
   }

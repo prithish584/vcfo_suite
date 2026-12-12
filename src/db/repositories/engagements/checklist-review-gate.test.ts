@@ -17,6 +17,7 @@ vi.mock('@/db/repositories/engagements/read', () => ({
   checklistStateFromRow: (row: { checklistState?: Record<string, never> }) => row.checklistState ?? {},
   toAppEngagement: vi.fn(() => ({ id: ENG, ownershipType: 'independent' })),
   assertEngagementAccess: vi.fn(async () => ({ ok: true })),
+  leadContextFor: vi.fn(async (ctx: unknown) => ctx),
 }));
 const recordIncorporation = vi.fn(async () => true);
 vi.mock('@/db/repositories/engagements/write', () => ({

@@ -16,8 +16,11 @@ vi.mock('@/db/repositories/staff-alerts', () => ({
 vi.mock('@/lib/notify/prefs-gate', () => ({
   quietHoursEnd: (prefs: { quietHours?: boolean }) => (prefs.quietHours ? new Date() : null),
 }));
-const sendEmail = vi.fn(async (_input: { to: string; subject: string }) => ({ ok: true }));
+const sendEmail = vi.fn(async (_input: { to: string; subject: string; html?: string; text?: string }) => ({ ok: true }));
 vi.mock('@/lib/email/send-email', () => ({ sendEmail: (input: { to: string; subject: string }) => sendEmail(input) }));
+// Q12: the steps that still wait, for this person's own Approve and Send back buttons.
+const waiting = vi.fn(async (_id: string, _steps: string[]) => new Map<string, string>());
+vi.mock('@/db/repositories/approval-flow', () => ({ systemStepsWaitingSince: (id: string, steps: string[]) => waiting(id, steps) }));
 
 const { alertHref, sendStaffAlertNow } = await import('@/lib/notify/staff-alerts-send');
 
@@ -38,6 +41,21 @@ describe('sendStaffAlertNow', () => {
     const sent = await sendStaffAlertNow({ kind: 'escalation', engagementDbId: 'db-1', escalationId: 'x', assignedTo: null, reason: 'Stuck' });
     expect(sent).toBe(0);
     expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('adds signed Approve and Send back buttons for a step that still waits (Q12)', async () => {
+    process.env.AUTH_SECRET = process.env.AUTH_SECRET || 'test-secret';
+    waiting.mockResolvedValueOnce(new Map([['reg-1', '2026-12-10T00:00:00.000Z']]));
+    await sendStaffAlertNow({ kind: 'approval', engagementDbId: 'db-1', stepIds: ['reg-1'] });
+    const mail = sendEmail.mock.calls[0]?.[0];
+    expect(mail?.html?.match(/\/approval-link\?t=/g)).toHaveLength(2);
+    expect(mail?.text).toContain('Approve: ');
+    expect(mail?.text).toContain('Send back: ');
+  });
+
+  it('leaves the buttons out when the step moved on', async () => {
+    await sendStaffAlertNow({ kind: 'approval', engagementDbId: 'db-1', stepIds: ['reg-1'] });
+    expect(sendEmail.mock.calls[0]?.[0].html).not.toContain('/approval-link');
   });
 
   it('links by role', () => {

@@ -12,6 +12,9 @@ The design is in `docs/specs/access-control/PLAN.md`.
 - `next.config.mjs` raises `experimental.proxyClientMaxBodySize`. The proxy now runs on API
   calls, and Next would otherwise cut request bodies at 10 MB.
 
+- Roles plus adds migration `0088_roles_plus` (additive). Apply it on RDS in both databases
+  before merging that branch.
+
 ## Adding a module
 
 1. Add it to `ACCESS_MODULES` in `src/lib/access/catalog.ts`, with pages and API rules.
@@ -25,3 +28,11 @@ The design is in `docs/specs/access-control/PLAN.md`.
 - Salaries are locked on the server: `GET /api/mis/books/:id` drops splits, and the
   salaries export needs `mis_salaries.view`.
 - After a change, the person's sidebar updates within 30 seconds or on window focus.
+- The client limit works through the engagement scope. Data not tied to an engagement (MIS books,
+  receivables, and repositories with their own scoping) is not narrowed by it.
+- Approval covers changes to a person only. Role edits apply at once.
+- With no active super admin, a firm admin's change waits with nobody to approve it.
+- View as covers staff only, not clients. GET handlers that write housekeeping rows still run
+  while viewing; their audit rows name the admin.
+- A manager as lead: only the step submit and client-fill request accept a manager as lead.
+  Other lead-only checks (`role === 'intern'`) still need the project lead role.

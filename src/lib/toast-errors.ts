@@ -53,6 +53,8 @@ const CODE_MESSAGES: Record<string, string> = {
   '23505': 'That record already exists.',
   '23503': 'This item is linked to other data and cannot be removed.',
   '42501': 'You do not have permission for this action.',
+  // Roles plus: an admin viewing as someone cannot change anything (src/auth/guards.ts).
+  view_as_read_only: 'You are viewing as someone. Stop the view to make changes.',
   invalid_credentials: 'Invalid email or password.',
   user_not_found: 'No account found for that email.',
   email_not_confirmed: 'Confirm your email before signing in.',

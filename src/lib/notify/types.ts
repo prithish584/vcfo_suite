@@ -56,7 +56,9 @@ export type SkipReason =
   /** Inside the person's quiet hours; the background job waits instead (G-25). */
   | 'quiet_hours'
   /** The client messages gate held it: CLIENT_MESSAGES is off (src/lib/notify/outbound-gate.ts). */
-  | 'client_messages_off';
+  | 'client_messages_off'
+  /** Not a notice that needs the person to act now (Q8, src/lib/notifications/act-now.ts): bell and email only. */
+  | 'not_act_now';
 
 /**
  * The slice of a person the WhatsApp guards need.
