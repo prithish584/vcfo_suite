@@ -98,3 +98,11 @@ export function stepCompleteness(input: { stepId: string; state: StepState; enga
 export function completenessLabel(mark: Pick<StepCompleteness, 'complete' | 'missing'>): string {
   return mark.complete ? 'All required answers filled' : `${mark.missing} to fill`;
 }
+
+/**
+ * A rail row shows a tick when the step is Done, or when every required answer is saved
+ * (owner, 12 Dec 2026: a fully filled step looked unfinished). Gating and status stay on Done.
+ */
+export function isRailRowTicked(row: { gate: { kind: string; notApplicable?: boolean }; completeness?: { complete: boolean } }): boolean {
+  return row.gate.kind === 'done' || (Boolean(row.completeness?.complete) && !row.gate.notApplicable);
+}
