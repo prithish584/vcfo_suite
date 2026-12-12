@@ -11,6 +11,8 @@ type Ctx = { params: Promise<{ id: string }> };
 const putSchema = z.object({
   accessRoleId: z.string().uuid(),
   keys: z.array(z.string().max(60)).max(200).optional(),
+  /** Roles plus: engagement ids to limit to; null clears the limit; absent keeps it. */
+  clientIds: z.array(z.string().uuid()).max(500).nullable().optional(),
 });
 
 const idSchema = z.string().uuid();
@@ -28,7 +30,11 @@ export async function GET(_request: Request, ctx: Ctx) {
   }
 }
 
-/** PUT /api/access/people/[id] — set a person's access role and their exact boxes. */
+/**
+ * PUT /api/access/people/[id] — set a person's access role, their exact boxes and their client
+ * limit. The super admin's change applies at once; a firm admin's waits for the super admin and
+ * comes back with `access.pending` set.
+ */
 export async function PUT(request: Request, ctx: Ctx) {
   const g = noDemo(await requireAdmin());
   if (g.ok === false) return guardResponse(g);

@@ -22,7 +22,7 @@ const ROOT = path.resolve(import.meta.dirname, '../..');
 const NAVIGATION_ALLOWED: Record<string, string> = {
   'src/lib/open-file.ts': 'Sends the NEW tab it opened (never the app tab) to the file.',
   'src/context/app-provider/use-session-auth.ts': 'Sends a signed-out person to /login.',
-  'src/components/shell/AppShell.tsx': 'Moves a person to their own home page of the app.',
+  'src/lib/app-home-nav.ts': 'A full load of a page of the app itself: the shell sending a person home, and starting or stopping View as.',
   'src/components/dash/EFilingGrid.tsx': 'Row click to an app page when there is no router (tests).',
   'src/views/labour-registers/BatchPage.tsx': 'Moves to the mapping page of the same app.',
   'src/views/settings/account/OutlookMailboxCard.tsx': 'Microsoft sign-in (OAuth) page.',

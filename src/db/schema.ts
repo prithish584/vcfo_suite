@@ -142,6 +142,11 @@ export const profiles = pgTable('profiles', {
   accessRoleId: uuid('access_role_id'),
   accessAdded: text('access_added').array().notNull().default([]),
   accessRemoved: text('access_removed').array().notNull().default([]),
+  /**
+   * Client limit (roles plus, owner Q4): the engagements this manager or project lead may reach,
+   * on top of their level's own scope. Null means every client the level reaches.
+   */
+  accessClientIds: uuid('access_client_ids').array(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });

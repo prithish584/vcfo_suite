@@ -1,6 +1,9 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { Briefcase, CalendarOff, FolderPlus, KeyRound, UserCog, Loader2, Mail, MoreVertical, ShieldCheck, Trash2 } from 'lucide-react';
+import { Briefcase, CalendarOff, Eye, FolderPlus, KeyRound, UserCog, Loader2, Mail, MoreVertical, ShieldCheck, Trash2 } from 'lucide-react';
+import { mayViewAs } from '@/lib/access/view-as-cookie';
+import { startViewAs } from '@/hooks/use-access-admin';
+import { errorMessage, toastError } from '@/lib/toast-errors';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -68,7 +71,9 @@ export function createPersonRow(ctx: FirmPeopleState) {
     // Delegate on leave (Q6): a firm admin sets leave for any staff person; their own is in Profile.
     const canSetLeave =
       isAdmin && person.id !== user?.id && (person.role === 'admin' || person.role === 'manager' || person.role === 'intern');
-    const hasMenu = showMenu || canPickAdmin || Boolean(canAssign) || canEditAccess || canSetLeave;
+    // View as (roles plus): see the app as this person, read only.
+    const canViewAs = Boolean(user) && person.id !== user?.id && (person.status ?? 'active') === 'active' && mayViewAs(user?.role ?? '', person.role);
+    const hasMenu = showMenu || canPickAdmin || Boolean(canAssign) || canEditAccess || canViewAs || canSetLeave;
     // Firm admins and the super admin reset a staff member's two-step sign-in, only when it is on.
     const canResetTwoStep = isAdmin && person.role !== 'client' && Boolean(person.twoStepOn);
     return (
@@ -143,6 +148,15 @@ export function createPersonRow(ctx: FirmPeopleState) {
                     <DropdownMenuItem className="gap-2" onSelect={() => setAccessTarget(person)}>
                       <ShieldCheck className="h-3.5 w-3.5" />
                       Access
+                    </DropdownMenuItem>
+                  ) : null}
+                  {canViewAs ? (
+                    <DropdownMenuItem
+                      className="gap-2"
+                      onSelect={() => void startViewAs(person.id).catch((err) => toastError('Could not view as', errorMessage(err)))}
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      View as
                     </DropdownMenuItem>
                   ) : null}
                   {canSetLeave ? (

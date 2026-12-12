@@ -54,6 +54,7 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
     setManagerAdmin,
     accessTarget,
     setAccessTarget,
+    peopleQuery,
     leaveTarget,
     setLeaveTarget,
   } = ctx;
@@ -235,7 +236,7 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
 
   const dangerDialogs = (
     <>
-      <PersonAccessDialog person={accessTarget} onClose={() => setAccessTarget(null)} />
+      <PersonAccessDialog person={accessTarget} people={peopleQuery.data ?? []} onClose={() => setAccessTarget(null)} />
       <Dialog open={leaveTarget !== null} onOpenChange={(open) => !open && setLeaveTarget(null)}>
         <DialogContent className="sm:max-w-[560px]">
           <DialogHeader>
