@@ -19,6 +19,7 @@ import { roleHomePath } from "@/lib/auth-routes";
 import { useShellAppearance } from "@/hooks/use-shell-appearance";
 import { AskPushColumn, AskShellMount } from "@/components/ask/AskShellMount";
 import { AccessGate } from "./AccessGate";
+import { ViewAsBanner } from "./ViewAsBanner";
 
 export function AppShell({
   requireRole,
@@ -110,6 +111,7 @@ export function AppShell({
           )}
         >
           <div className="sticky top-[3px] z-20 pt-0">
+            <ViewAsBanner />
             <TopBar />
           </div>
           {/* md:pb-32 leaves room under every page so its last row scrolls clear of the Ask VCFO robot. */}

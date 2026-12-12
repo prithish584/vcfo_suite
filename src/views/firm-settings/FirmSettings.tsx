@@ -21,6 +21,7 @@ import {
 } from './sections';
 import { IntegrationsSection, PeopleRolesSection, ServiceTargetsSection } from './sections-extra';
 import { AccessRolesSection } from './AccessRolesSection';
+import { PendingAccessChanges } from './PendingAccessChanges';
 import { useMyAccess } from '@/hooks/use-my-access';
 
 /**
@@ -102,6 +103,7 @@ export function FirmSettingsBody() {
       {tab === 'roles' && canEdit ? (
         <>
           <PeopleRolesSection />
+          {access.can('access.view') ? <PendingAccessChanges /> : null}
           {access.can('access.view') ? <AccessRolesSection canEdit={access.can('access.edit')} /> : null}
         </>
       ) : null}

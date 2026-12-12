@@ -53,6 +53,7 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
     setManagerAdmin,
     accessTarget,
     setAccessTarget,
+    peopleQuery,
   } = ctx;
 
   // "Reports to" opens from the row menu; picking an admin saves and closes (G-20).
@@ -232,7 +233,7 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
 
   const dangerDialogs = (
     <>
-      <PersonAccessDialog person={accessTarget} onClose={() => setAccessTarget(null)} />
+      <PersonAccessDialog person={accessTarget} people={peopleQuery.data ?? []} onClose={() => setAccessTarget(null)} />
       <DangerConfirm
         open={!!deleteTarget}
         onOpenChange={(open) => (!open ? setDeleteTarget(null) : undefined)}
