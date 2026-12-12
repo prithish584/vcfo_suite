@@ -1,22 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { CLIENT_REG_WORD, type ClientRegStatus } from '@/lib/registrations/client-status';
 import { RegChip } from './parts';
 
+const r = (status: ClientRegStatus, notNeeded = false) => ({ client: { status, word: CLIENT_REG_WORD[status] }, notNeeded });
+
 describe('RegChip', () => {
-  it('shows the due state as one status sign, not a word chip', () => {
-    const { container } = render(<RegChip r={{ status: 'Overdue', notNeeded: false }} />);
-    expect(screen.getByRole('img', { name: 'Overdue' }).className).toContain('border-danger');
-    expect(container.textContent).toBe('');
+  it('shows the client status word beside its sign', () => {
+    const { container } = render(<RegChip r={r('needs-you')} />);
+    expect(container.textContent).toBe('We need something from you');
+    expect(container.querySelector('svg')).not.toBeNull();
   });
 
-  it('calls a finished registration Granted in the sign label', () => {
-    render(<RegChip r={{ status: 'Done', notNeeded: false }} />);
-    expect(screen.getByRole('img', { name: 'Granted' })).toBeInTheDocument();
+  it('names an approved registration Approved, never Granted or Registered', () => {
+    render(<RegChip r={r('approved')} signOnly />);
+    expect(screen.getByRole('img', { name: 'Approved' })).toBeInTheDocument();
   });
 
-  it('keeps who holds the work as plain muted text', () => {
-    render(<RegChip r={{ status: 'Waiting', notNeeded: false }} />);
-    expect(screen.getByText('Waiting').className).toContain('text-ink-muted');
-    expect(screen.queryByRole('img')).toBeNull();
+  it('keeps Not needed as a plain muted word', () => {
+    render(<RegChip r={r('approved', true)} />);
+    expect(screen.getByText('Not needed').className).toContain('text-ink-muted');
+  });
+
+  it('can show the short word', () => {
+    const { container } = render(<RegChip r={r('filed')} short />);
+    expect(container.textContent).toBe('Filed');
   });
 });
