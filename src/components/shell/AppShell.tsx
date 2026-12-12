@@ -20,6 +20,7 @@ import { useShellAppearance } from "@/hooks/use-shell-appearance";
 import { AskPushColumn, AskShellMount } from "@/components/ask/AskShellMount";
 import { AccessGate } from "./AccessGate";
 import { ViewAsBanner } from "./ViewAsBanner";
+import { goToAppPage } from "@/lib/app-home-nav";
 
 export function AppShell({
   requireRole,
@@ -62,7 +63,7 @@ export function AppShell({
   useEffect(() => {
     if (authLoading || (user && !wrongRole)) return;
     const target = user ? roleHomePath(user.role) : "/login";
-    const timer = window.setTimeout(() => window.location.replace(target), 600);
+    const timer = window.setTimeout(() => goToAppPage(target, { replace: true }), 600);
     return () => window.clearTimeout(timer);
   }, [authLoading, user, wrongRole]);
 

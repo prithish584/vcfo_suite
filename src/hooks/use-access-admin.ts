@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AccessLevel } from '@/lib/access/catalog';
 import { MY_ACCESS_QUERY_KEY } from '@/hooks/use-my-access';
+import { goToAppPage } from '@/lib/app-home-nav';
 
 /** The admin side of access control: roles and one person's boxes (docs/specs/access-control/PLAN.md). */
 
@@ -159,5 +160,5 @@ export function useDecideAccessChange() {
 export async function startViewAs(userId: string): Promise<void> {
   await send<{ ok: true }>('/api/access/view-as', 'POST', { userId });
   // A full load: the shell reads the view, and the proxy lets the admin into that workspace.
-  window.location.assign('/');
+  goToAppPage('/');
 }

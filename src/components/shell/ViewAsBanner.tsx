@@ -5,6 +5,7 @@ import { Eye, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useApp } from '@/context/AppContext';
 import { toastError } from '@/lib/toast-errors';
+import { goToAppPage } from '@/lib/app-home-nav';
 
 /**
  * View as a user (roles plus, owner Q4): one strip at the top of every page while a firm admin
@@ -22,7 +23,7 @@ export function ViewAsBanner() {
       const res = await fetch('/api/access/view-as', { method: 'DELETE' });
       if (!res.ok) throw new Error('stop_failed');
       // A full load: the proxy sends the admin to their own home now the cookie is gone.
-      window.location.assign('/');
+      goToAppPage('/');
     } catch {
       setStopping(false);
       toastError('Could not stop', 'Try again.');
@@ -32,9 +33,9 @@ export function ViewAsBanner() {
   return (
     <div
       role="status"
-      className="flex items-center justify-center gap-3 border-b border-warning-mid/40 bg-warning-soft px-4 py-1.5 text-[13px] text-ink"
+      className="flex items-center justify-center gap-3 border-b border-line bg-brand-soft px-4 py-1.5 text-[13px] text-ink"
     >
-      <Eye className="h-4 w-4 shrink-0 text-warning" aria-hidden />
+      <Eye className="h-4 w-4 shrink-0 text-brand" aria-hidden />
       <span className="min-w-0 truncate">
         Viewing as <span className="font-medium">{user.name}</span> · read only
       </span>
