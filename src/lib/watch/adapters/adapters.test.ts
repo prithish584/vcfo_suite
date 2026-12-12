@@ -23,6 +23,20 @@ describe('Watch adapters on saved copies', () => {
     expect(kept.every((item) => !/agarwood/i.test(item.title))).toBe(true);
   });
 
+  it('names the kind for the other three DGFT lists, which share the notifications table', () => {
+    for (const [id, kind] of [
+      ['dgft-public-notices', 'Public Notice'],
+      ['dgft-circulars', 'Circular'],
+      ['dgft-trade-notices', 'Trade Notice'],
+    ] as const) {
+      const { items, kept } = listed(id, 'dgft.html', 'https://www.dgft.gov.in/CP/');
+      expect(items.length).toBe(6);
+      expect(items[0]!.title.startsWith(`${kind} 46/2026-27: `)).toBe(true);
+      expect(items[0]!.publishedOn).toBe('2026-10-30');
+      expect(kept.every((item) => !/agarwood/i.test(item.title))).toBe(true);
+    }
+  });
+
   it('reads the RBI notifications feed with its full text', () => {
     const { items } = listed('rbi-notifications', 'rbi-notifications.xml', 'https://www.rbi.org.in/notifications_rss.xml');
     expect(items.length).toBe(2);

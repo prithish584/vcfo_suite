@@ -79,6 +79,17 @@ const ICAI_ROUTINE = /\b(exam(ination)?s?|assessment test|eligibility test|quiz|
 /** One commodity's trade policy moves often and binds only the firms trading it. */
 const DGFT_COMMODITY = /\b(import|export) policy\b|\bITC \(HS\)|\bexim code\b/i;
 
+/**
+ * DGFT's Regulatory Updates hub links to four lists that share one table: serial, number, year,
+ * description, date, a hidden created date and the PDF. Only the kind in the title differs.
+ */
+const dgftList = (id: string, kind: string): SourceAdapter =>
+  tableAdapter(
+    id,
+    { title: 3, date: 4, link: 6, rowTitle: (cells) => `${kind} ${clean(cells[1] ?? '')}: ${cells[3] ?? ''}` },
+    (item) => (DGFT_COMMODITY.test(item.title) ? 'commodity_trade_policy' : null),
+  );
+
 const hasHindi = (text: string): boolean => /[ऀ-ॿ]/.test(text);
 
 /** The GST Council's own lists of CGST papers: a number cell, an English PDF cell and a subject cell. */
@@ -190,7 +201,10 @@ const ADAPTERS: readonly SourceAdapter[] = [
   incomeTaxNews,
   esic,
   tableAdapter('gst-council', { title: 2, date: 1, link: 2, rowTitle: (cells) => (cells[2] ?? '').replace(/\(Size:[^)]*\)/i, '') }),
-  tableAdapter('dgft', { title: 3, date: 4, link: 6, rowTitle: (cells) => `Notification ${clean(cells[1] ?? '')}: ${cells[3] ?? ''}` }, (item) => (DGFT_COMMODITY.test(item.title) ? 'commodity_trade_policy' : null)),
+  dgftList('dgft', 'Notification'),
+  dgftList('dgft-public-notices', 'Public Notice'),
+  dgftList('dgft-circulars', 'Circular'),
+  dgftList('dgft-trade-notices', 'Trade Notice'),
   tableAdapter('nfra', { title: 0, date: 1, link: 2 }),
   icai,
   epfo,
