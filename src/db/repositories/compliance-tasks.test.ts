@@ -209,6 +209,37 @@ describe('non-statutory tasks', () => {
   });
 });
 
+describe('non-statutory tasks — lead scope (leadOwns)', () => {
+  const listed = [
+    { task: taskRow({ id: 'mine', ownerId: 'user-a' }), companyName: 'Acme', activityName: null },
+    { task: taskRow({ id: 'colead', ownerId: 'user-b' }), companyName: 'Acme', activityName: null },
+    { task: taskRow({ id: 'shared', ownerId: null }), companyName: 'Acme', activityName: null },
+  ];
+  const lead = (userId: string, internId: string): AuthContext => ({ ...ctx('intern'), userId, internId });
+
+  it('a lead lists only their own and the shared tasks', async () => {
+    listScopedEngagementIds.mockResolvedValueOnce([OWN]);
+    results = [
+      listed,
+      [{ id: OWN, internId: 'i-a' }],
+      [{ engagementId: OWN, internId: 'i-b' }],
+      [
+        { id: 'user-a', internId: 'i-a' },
+        { id: 'user-b', internId: 'i-b' },
+      ],
+    ];
+    const out = await tasks.listTasks(lead('user-a', 'i-a'), {});
+    expect(out.tasks.map((t) => t.id)).toEqual(['mine', 'shared']);
+  });
+
+  it.each(['manager', 'admin'] as const)('%s lists every task on the engagement', async (role) => {
+    listScopedEngagementIds.mockResolvedValueOnce([OWN]);
+    results = [listed];
+    const out = await tasks.listTasks(ctx(role), {});
+    expect(out.tasks.map((t) => t.id)).toEqual(['mine', 'colead', 'shared']);
+  });
+});
+
 describe('statutory detail and workflow', () => {
   it('reads an instance of a foreign engagement as not found', async () => {
     results = [[{ inst: { id: INSTANCE, engagementId: OTHER }, obligation: { id: 'gst-gstr-3b' } }]];

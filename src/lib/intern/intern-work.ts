@@ -540,6 +540,37 @@ export function stepOwnerLead(
   return onEngagement ? owner : null;
 }
 
+/** Who an item is assigned to, in either id space the app uses. */
+export interface ItemOwner {
+  /** The owner's `intern_id` (a step's `assigneeId`, or the owner profile's intern id). */
+  internId?: string | null;
+  /** The owner's profile id (`tasks.assigned_to`, `compliance_instances.owner_id`, …). */
+  userId?: string | null;
+}
+
+/**
+ * THE lead-scope rule, one for every list a project lead sees (steps, registrations, filings,
+ * obligations, tasks). A lead sees an item only on an engagement they are on, and then:
+ *   - an item assigned to them is theirs;
+ *   - an item whose owner is another lead on the engagement is that lead's alone;
+ *   - an item with no owner, or whose owner is not a lead on the engagement (a manager, an
+ *     admin, a lead who has left), is shared by every lead on the engagement.
+ * For a step this is `stepOwnerLead`, the rule My Work already applies.
+ */
+export function leadOwns(
+  engagement: Pick<Engagement, 'internId' | 'leadIds'>,
+  owner: ItemOwner | null | undefined,
+  me: { internId?: string | null; userId?: string | null },
+): boolean {
+  const myIntern = me.internId?.trim() ?? '';
+  if (!internAssignedToEngagement(engagement, myIntern)) return false;
+  const ownerUser = owner?.userId?.trim();
+  if (ownerUser && ownerUser === me.userId?.trim()) return true;
+  const ownerIntern = owner?.internId?.trim();
+  if (!ownerIntern || ownerIntern === myIntern) return true;
+  return !internAssignedToEngagement(engagement, ownerIntern);
+}
+
 /**
  * A task row as a work item (G-12): a task a manager assigned, or a client question handed to
  * the lead. Checklist-step task rows (with a `checklistKey`) are the step items instead, so

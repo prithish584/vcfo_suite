@@ -41,6 +41,11 @@ export interface ComplianceScope {
    */
   lockedClient?: LockedClient;
   engagements: Engagement[];
+  /**
+   * Set when the manager's Mine / Team switch narrows the roster (`owner-scope.ts`): register
+   * rows and tasks of the clients left out stay out too. Unset means every row in hand.
+   */
+  narrowedTo?: ReadonlySet<string>;
   /** Ids of the engagements that fail `isIncorporated` — derived once by the caller. */
   preIncorporationIds: ReadonlySet<string>;
 }
@@ -140,4 +145,10 @@ export function normaliseCompanyParam(
 ): string {
   if (!value || value === ALL_COMPANIES) return ALL_COMPANIES;
   return engagements.some((e) => e.id === value) ? value : ALL_COMPANIES;
+}
+
+/** Rows (filings, tasks) of the clients the Mine / Team switch keeps; all of them when unset. */
+export function rowsInScope<R extends { engagementId: string }>(rows: R[], scope: Pick<ComplianceScope, 'narrowedTo'>): R[] {
+  const keep = scope.narrowedTo;
+  return keep ? rows.filter((r) => keep.has(r.engagementId)) : rows;
 }

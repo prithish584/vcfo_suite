@@ -5,6 +5,7 @@ import {
   buildTaskWorkItem,
   internWorkCta,
   internWorkKpis,
+  leadOwns,
   stepOwnerLead,
 } from '@/lib/intern/intern-work';
 
@@ -81,5 +82,40 @@ describe('stepOwnerLead', () => {
       now,
     });
     expect(ownedOnly.every((i) => i.id === 'step:eng-1:pre-1')).toBe(true);
+  });
+});
+
+describe('leadOwns', () => {
+  const a = { internId: 'intern-a', userId: 'user-a' };
+  const b = { internId: 'intern-b', userId: 'user-b' };
+
+  it('shares an item with no owner among the leads on the engagement only', () => {
+    expect(leadOwns(engagement, null, a)).toBe(true);
+    expect(leadOwns(engagement, {}, b)).toBe(true);
+    expect(leadOwns(engagement, null, { internId: 'intern-z', userId: 'user-z' })).toBe(false);
+    expect(leadOwns(engagement, null, { userId: 'user-a' })).toBe(false);
+  });
+
+  it('gives an item owned by a lead on the engagement to that lead alone', () => {
+    expect(leadOwns(engagement, { internId: 'intern-b' }, b)).toBe(true);
+    expect(leadOwns(engagement, { internId: 'intern-b' }, a)).toBe(false);
+    expect(leadOwns(engagement, { userId: 'user-b', internId: 'intern-b' }, a)).toBe(false);
+    expect(leadOwns(engagement, { userId: 'user-b', internId: 'intern-b' }, b)).toBe(true);
+  });
+
+  it('matches the owner by profile id too', () => {
+    expect(leadOwns(engagement, { userId: 'user-a' }, a)).toBe(true);
+  });
+
+  it('shares an item whose owner is not a lead here (a manager, or a lead who left)', () => {
+    expect(leadOwns(engagement, { userId: 'manager-1' }, a)).toBe(true);
+    expect(leadOwns(engagement, { userId: 'old', internId: 'intern-gone' }, b)).toBe(true);
+  });
+
+  it('agrees with stepOwnerLead for steps', () => {
+    for (const assigneeId of ['intern-a', 'intern-b', 'someone-else', undefined]) {
+      const owner = stepOwnerLead(engagement, { assigneeId });
+      expect(leadOwns(engagement, { internId: assigneeId }, a)).toBe(!owner || owner === 'intern-a');
+    }
   });
 });

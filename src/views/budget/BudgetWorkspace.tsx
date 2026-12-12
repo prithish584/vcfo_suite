@@ -60,7 +60,12 @@ export function BudgetWorkspace({ budgetId, shellBase }: { budgetId: string; she
     return list;
   }, [view]);
 
-  if (b.query.isError) return <div className="p-6"><EmptyState tone="notice" title="Not assigned to you" /></div>;
+  if (b.query.isError) {
+    // Only a refusal (403 / 404) is "not yours"; any other failure says it could not load.
+    const status = b.query.error instanceof ApiError ? b.query.error.status : 0;
+    const refused = status === 403 || status === 404;
+    return <div className="p-6"><EmptyState tone="notice" title={refused ? 'Not assigned to you' : 'Could not load the budget'} /></div>;
+  }
   if (!view || !state || !result || !settings) return null;
 
   const canEdit = (section: BudgetSection) => view.status === 'draft' && view.access.editableSections.includes(section);

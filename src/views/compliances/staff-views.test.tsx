@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Engagement } from '@/data/engagements';
@@ -266,6 +266,17 @@ describe('ObligationsView', () => {
     appState.user = { id: 'u-manager', role: 'manager' };
   });
 
+  it('drops the Lead column for a lead: every row is theirs', () => {
+    search = new URLSearchParams();
+    const { unmount } = render(<ObligationsView basePath="/app/manager/compliances" scope={scope} />);
+    expect(screen.getAllByRole('columnheader').some((h) => h.textContent === 'Lead')).toBe(true);
+    unmount();
+    appState.user = { id: 'u-lead', role: 'intern' };
+    render(<ObligationsView basePath="/app/lead/compliances" scope={scope} />);
+    expect(screen.getAllByRole('columnheader').some((h) => h.textContent === 'Lead')).toBe(false);
+    appState.user = { id: 'u-manager', role: 'manager' };
+  });
+
   it('filters the list from the number strip', () => {
     search = new URLSearchParams('state=done');
     render(<ObligationsView basePath="/app/manager/compliances" scope={scope} />);
@@ -318,6 +329,51 @@ describe('RegistrationsView', () => {
     act(() => screen.getByRole('tab', { name: 'Grid' }).click());
     expect(replace).not.toHaveBeenCalled();
     expect(screen.getByRole('tab', { name: 'Grid' })).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+describe('RegistrationsView by role', () => {
+  afterEach(() => {
+    appState.user = { id: 'u-manager', role: 'manager' };
+    window.localStorage.clear();
+  });
+
+  it('gives a manager the Labour Registers link in their own shell', () => {
+    search = new URLSearchParams('company=acme');
+    render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
+    expect(screen.getByRole('link', { name: /Labour Registers/ }).getAttribute('href')).toBe('/app/manager/labour-registers');
+  });
+
+  it('shows the one status sign in the grid, not word chips (P26)', () => {
+    search = new URLSearchParams('view=grid');
+    render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
+    const done = screen.getAllByRole('link').find((a) => a.getAttribute('aria-label') === 'Acme Pvt Ltd · GST Registration · Done');
+    expect(done && within(done).getByRole('img', { name: 'Done' })).toBeTruthy();
+  });
+
+  it('brings the last view back on a bare visit (P27)', () => {
+    window.localStorage.setItem('vcfo:remember:registrations:params', JSON.stringify({ view: 'grid', state: '' }));
+    search = new URLSearchParams();
+    replace.mockClear();
+    render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
+    expect(replace).toHaveBeenCalledWith('/app/manager/registrations?view=grid', { scroll: false });
+  });
+
+  it('lists for a lead only the registrations that are theirs or shared', () => {
+    const coLed = { ...scope.engagements[0]!, leadIds: ['lead-2'] };
+    const state = appState.getStateForEngagement;
+    appState.getStateForEngagement = ((e: Engagement) => (e.id === 'acme' ? { 'reg-4': { status: 'completed', assigneeId: 'lead-2' } } : {})) as unknown as typeof state;
+    appState.user = { id: 'u-lead', role: 'intern', internId: 'lead-1' } as typeof appState.user;
+    try {
+      search = new URLSearchParams('company=acme&view=list');
+      render(<RegistrationsView shellBase="/app/lead" scope={{ ...scope, engagements: [coLed] }} />);
+      const grid = screen.getByRole('region', { name: 'Registrations' });
+      openBands(grid);
+      expect(within(grid).queryAllByRole('link').some((a) => a.textContent?.includes('GST Registration'))).toBe(false);
+      expect(within(grid).queryAllByRole('link').some((a) => a.textContent?.includes('PF Registration'))).toBe(true);
+    } finally {
+      appState.getStateForEngagement = state;
+    }
   });
 });
 

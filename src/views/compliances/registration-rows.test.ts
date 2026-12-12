@@ -116,3 +116,30 @@ describe('record keys', () => {
     expect(workbookRowKey({ title: 'ODI Reporting' })).toBeUndefined();
   });
 });
+
+describe('registrationRows for a project lead (leadOwns)', () => {
+  const twoLeads = engagement({ leadIds: ['lead-2'] });
+  const state = { 'reg-4': { assigneeId: 'lead-2' }, 'reg-1': { assigneeId: 'lead-1' } } as unknown as Record<string, ChecklistItemStateSlice>;
+  const rows = (lead?: { internId: string; userId: string }) => registrationRows([twoLeads], () => state, NOW, lead);
+
+  it('leaves out a registration reassigned to the co-lead', () => {
+    const mine = rows({ internId: 'lead-1', userId: 'u1' });
+    expect(mine.some((r) => r.item.id === 'reg-4')).toBe(false);
+    expect(mine.some((r) => r.item.id === 'reg-1')).toBe(true);
+    expect(mine.length).toBe(22);
+  });
+
+  it('gives the co-lead their own and the shared ones, not the other lead’s', () => {
+    const theirs = rows({ internId: 'lead-2', userId: 'u2' });
+    expect(theirs.some((r) => r.item.id === 'reg-4')).toBe(true);
+    expect(theirs.some((r) => r.item.id === 'reg-1')).toBe(false);
+  });
+
+  it('lists nothing on a client the lead is not on', () => {
+    expect(rows({ internId: 'lead-9', userId: 'u9' })).toEqual([]);
+  });
+
+  it('keeps every row for managers and admins (no lead given)', () => {
+    expect(rows().length).toBe(23);
+  });
+});

@@ -131,15 +131,20 @@ export function RecordTabBar({
   overviewCount?: string | number;
   className?: string;
 }) {
-  const { getStateForEngagement } = useApp();
+  const { user, getStateForEngagement } = useApp();
   const notes = useEngagementNotes(engagement.id);
   const docs = useRecordDocuments(engagement.id);
   const register = useRegister(useMemo(() => new Date(), []));
   const obligationCount = register.rows.filter((r) => r.engagementId === engagement.id).length;
+  // A lead counts only their own and the shared registrations, as the tab lists them.
+  const role = user?.role;
+  const myInternId = user?.internId;
+  const myUserId = user?.id;
   const regCount = useMemo(() => {
-    const rows = registrationRows([engagement], getStateForEngagement, new Date());
+    const lead = role === 'intern' ? { internId: myInternId, userId: myUserId } : null;
+    const rows = registrationRows([engagement], getStateForEngagement, new Date(), lead);
     return rows.filter((r) => r.word !== 'Not needed').length;
-  }, [engagement, getStateForEngagement]);
+  }, [engagement, getStateForEngagement, role, myInternId, myUserId]);
 
   const questionnaire = questionnaireProgress((engagement.complianceQuestionnaire ?? {}) as QuestionnaireAnswers);
 
