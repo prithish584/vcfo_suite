@@ -4,7 +4,6 @@ import { RegistrationDocumentsButton } from '@/components/documents/record-docum
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMemo, useRef } from 'react';
-import { CalendarClock, CircleCheck, CircleDashed, Clock, User } from 'lucide-react';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { SEO } from '@/components/SEO';
 import { FilterSelect } from '@/components/ui/native-select';
@@ -12,47 +11,49 @@ import { EFilingGrid, type EFilingColumn } from '@/components/dash/EFilingGrid';
 import { Button } from '@/components/ui/button';
 import { StatusBox, type StatusBoxState } from '@/components/ui/status-box';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
+import { OwnerChip, type Owner } from '@/components/ui/spectrum-chip';
 import { useApp } from '@/context/AppContext';
 import type { Engagement } from '@/data/engagements';
 import { REG_SHORT } from '@/lib/client-portal/credentials';
 import { cn } from '@/lib/utils';
 import { ALL_COMPANIES, normaliseCompanyParam, recordItemHref, soleCompany, type ComplianceScope } from '@/views/compliances/compliance-scope';
-import { isIdentifier, plainDate } from '@/lib/compliance/spectrum-status';
+import { isIdentifier } from '@/lib/compliance/spectrum-status';
 import { statusBoxOfWord } from '@/lib/compliance/status-box-state';
-import { FilterStrip, FlowCard, RailCard, StatusCell, type StripItem } from '@/views/compliances/spectrum-parts';
+import { StatusCell } from '@/views/compliances/spectrum-parts';
 import { useViewParams } from '@/views/compliances/view-params';
 import { useRegistrationFacts, type RegistrationFacts } from '@/hooks/use-registration-facts';
 import { renewalOf } from '@/lib/registrations/registration-facts';
 import { RegistrationBoxes } from '@/views/compliances/RegistrationBoxes';
 import { GroupedGrid, HeadCard, KeyHint, useListKeys, type GridColumn, type GridGroup } from '@/views/compliances/grouped-grid';
 import {
-  REG_CATEGORIES,
   regDateLabel,
-  regFlow,
   registrationRows,
   workbookRowKey,
   type RegistrationRow,
   type RegWord,
 } from '@/views/compliances/registration-rows';
 
-type RegFilter = '' | 'done' | 'progress' | 'waiting' | 'none' | 'overdue' | 'renewals';
-/** Renewals tile and rail: a stored expiry within this many days, or past. */
+/** Who acts next: the tabs over the list (owner redesign, 13 December 2026). */
+type RegFilter = '' | 'client' | 'sbc' | 'authority' | 'done' | 'renewals';
+const REG_FILTERS: RegFilter[] = ['client', 'sbc', 'authority', 'done', 'renewals'];
+/** Older links used the number strip's keys; "waiting" still opens "Waiting on client". */
+function filterOf(param: string): RegFilter {
+  if (param === 'waiting') return 'client';
+  return (REG_FILTERS as string[]).includes(param) ? (param as RegFilter) : '';
+}
+/** Renewals tab: a stored expiry within this many days, or past. */
 const RENEWAL_WINDOW_DAYS = 60;
-const FILTER_WORD: Record<Exclude<RegFilter, '' | 'renewals'>, RegWord[]> = {
-  done: ['Done'],
-  progress: ['In progress'],
-  waiting: ['Waiting'],
-  none: ['Not started', 'Due soon'],
-  overdue: ['Overdue'],
+/** The list order: what needs action first. */
+const WORD_RANK: Record<RegWord, number> = {
+  Overdue: 0,
+  Waiting: 1,
+  'Due soon': 2,
+  'In progress': 3,
+  'Not started': 4,
+  Done: 5,
+  'Not needed': 6,
 };
-const CAT_DOT: Record<string, string> = {
-  Tax: 'bg-reg-gst',
-  Labour: 'bg-reg-labour',
-  Business: 'bg-warning-mid',
-  IP: 'bg-identity',
-  FEMA: 'bg-reg-fema',
-  na: 'bg-ink-faint',
-};
+const OWNER_LABEL: Record<Owner, string> = { client: 'Client', sbc: 'SBC', mca: 'Authority', manager: 'Manager' };
 
 /** P26: the one status sign (grey not due, amber due soon, red overdue, green tick done); the legend under the grid. */
 const SIGN_LEGEND: Array<{ state: StatusBoxState; label: string }> = [
@@ -78,22 +79,19 @@ function RegSign({ row, now }: { row: RegistrationRow; now: Date }) {
 const REGISTRATIONS_MEMORY = { key: 'registrations:params', params: ['view', 'state'] } as const;
 
 /**
- * REGISTRATIONS — the registration-phase steps across the staff member's
- * engagements (prototype RegistrationsScreen). A number strip filters the
- * list; the list groups by category with "Not needed" last, and the grid view
- * shows each client against each registration. The rail carries the progress
- * flow, "Due in the next 15 days", "Waiting on client" and "Recently done".
+ * REGISTRATIONS — the registration-phase steps across the staff member's engagements.
+ * Underline tabs say who acts next (All, Waiting on client, With SBC, With authority, Done,
+ * Renewals); the list is one table sorted by what needs action first, with "Not needed" last.
+ * The number strip and the side cards are gone (owner redesign, 13 December 2026). The grid
+ * view still shows each client against each registration, and boxes stay for one client.
  *
- * The roster in `scope` is the caller's own (scoped by `AuthContext`) and the
- * step state is `getStateForEngagement`; pre-incorporation companies are left
- * out (their registrations cannot start) and counted in the portfolio note.
- * `?company=`, `?view=grid` and `?state=` carry the state on refresh.
+ * The roster in `scope` is the caller's own (scoped by `AuthContext`) and the step state is
+ * `getStateForEngagement`; pre-incorporation companies are left out. `?company=`, `?view=` and
+ * `?state=` carry the state on refresh; the old `?state=waiting` opens "Waiting on client".
  *
- * Numbers, certificates and renewal dates come from the slim, scoped
- * `GET /api/registrations` read across the engagements in scope (G-05, G-06);
- * a number typed on the credentials workbook wins over the step's answer.
- * `embedded` renders the list as a tab of the client record (G-19): the state
- * stays in memory and the page head is left to the record.
+ * Numbers and renewal dates come from the slim, scoped `GET /api/registrations` read (G-05,
+ * G-06). `embedded` renders the list as a tab of the client record (G-19): the state stays in
+ * memory, boxes are the default and the page head is left to the record.
  */
 export function RegistrationsView({
   shellBase,
@@ -131,9 +129,11 @@ export function RegistrationsView({
   const pathname = usePathname();
   const sole = locked ? (engagements.find((e) => e.id === locked.id) ?? null) : soleCompany(engagements);
   const companyId = locked ? locked.id : sole ? sole.id : normaliseCompanyParam(params.get('company'), engagements);
-  // Boxes is the default view (owner, 12 November 2026); `?view=list` and `?view=grid` keep the others.
+  // The firm-wide page opens on the list, sorted by what needs action (owner, 13 December 2026);
+  // a client's record keeps the boxes. `?view=` keeps the other views.
+  const defaultView = embedded ? 'boxes' : 'list';
   const viewParam = params.get('view');
-  const view: 'boxes' | 'list' | 'grid' = viewParam === 'grid' ? 'grid' : viewParam === 'list' ? 'list' : 'boxes';
+  const view: 'boxes' | 'list' | 'grid' = viewParam === 'grid' || viewParam === 'list' || viewParam === 'boxes' ? viewParam : defaultView;
   // Every staff shell has labour registers; super admin opens the admin ones.
   const labourRegistersBase =
     shellBase === '/app/admin' || shellBase === '/app/lead' || shellBase === '/app/manager'
@@ -143,8 +143,7 @@ export function RegistrationsView({
         : null;
   // Inside a client's record the page opens with that client chosen and its picker hidden.
   const labourRegistersHref = labourRegistersBase && locked ? `${labourRegistersBase}?client=${encodeURIComponent(locked.id)}` : labourRegistersBase;
-  const stateParam = params.get('state') ?? '';
-  const filter: RegFilter = stateParam in FILTER_WORD || stateParam === 'renewals' ? (stateParam as RegFilter) : '';
+  const filter = filterOf(params.get('state') ?? '');
 
   const inView: Engagement[] = useMemo(
     () => (companyId === ALL_COMPANIES ? engagements : engagements.filter((e) => e.id === companyId)),
@@ -165,65 +164,82 @@ export function RegistrationsView({
     const renewal = renewalOf(factOf(r), now);
     return Boolean(renewal && renewal.days <= RENEWAL_WINDOW_DAYS);
   };
-  const match = (r: RegistrationRow, f: RegFilter) => !f || (f === 'renewals' ? renewalSoon(r) : FILTER_WORD[f].includes(r.word));
-  const shown = live.filter((r) => match(r, filter));
-  const count = (f: Exclude<RegFilter, ''>) => live.filter((r) => match(r, f)).length;
+  const match = (r: RegistrationRow, f: RegFilter): boolean => {
+    switch (f) {
+      case '':
+        return true;
+      case 'client':
+        return r.owner === 'client';
+      case 'sbc':
+        return r.owner === 'sbc' || r.owner === 'manager';
+      case 'authority':
+        return r.owner === 'mca';
+      case 'done':
+        return r.word === 'Done';
+      case 'renewals':
+        return renewalSoon(r);
+    }
+  };
+  const byAction = (a: RegistrationRow, b: RegistrationRow) =>
+    WORD_RANK[a.word] - WORD_RANK[b.word] || (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || a.name.localeCompare(b.name);
+  const shown = live.filter((r) => match(r, filter)).sort(byAction);
+  const count = (f: RegFilter) => live.filter((r) => match(r, f)).length;
 
   const setParams = params.set;
   const hrefOf = (r: RegistrationRow) => (locked ? recordItemHref(pathname, 'registrations', r.key) : `${recordBase}/${encodeURIComponent(r.key)}`);
-  /** A row's "client" line: the company on firm-wide pages, nothing inside one client's record. */
-  const clientLine = (r: RegistrationRow, tail?: string) => (locked ? tail : tail ? `${r.engagement.companyName} · ${tail}` : r.engagement.companyName);
 
-  // Prototype strip: Granted, In progress, Waiting, Not started, Renewals in 60 days.
-  const strip: StripItem[] = [
-    { key: 'done', label: 'Granted', value: count('done'), Icon: CircleCheck, valueClass: 'text-positive' },
-    { key: 'progress', label: 'In progress', value: count('progress'), Icon: Clock },
-    { key: 'waiting', label: 'Waiting on client', value: count('waiting'), Icon: User },
-    { key: 'none', label: 'Not started', value: count('none'), Icon: CircleDashed },
-    { key: 'renewals', label: 'Renewals in 60 days', value: count('renewals'), Icon: CalendarClock, valueClass: 'text-warning' },
+  // Who acts next. The tabs replace the number strip and the five side cards.
+  const whoTabs = (
+    <SpectrumTabs
+      variant="underline"
+      label="Who acts next"
+      items={[
+        { key: '', label: 'All', count: live.length },
+        { key: 'client', label: 'Waiting on client', count: count('client') },
+        { key: 'sbc', label: 'With SBC', count: count('sbc') },
+        { key: 'authority', label: 'With authority', count: count('authority') },
+        { key: 'done', label: 'Done', count: count('done') },
+        { key: 'renewals', label: 'Renewals', count: count('renewals') },
+      ]}
+      value={filter}
+      onChange={(k) => setParams({ state: k || null })}
+    />
+  );
+
+  const groups: GridGroup<RegistrationRow>[] = [
+    { id: 'open', label: 'To do', rows: shown.filter((r) => r.word !== 'Done') },
+    { id: 'done', label: 'Done', rows: shown.filter((r) => r.word === 'Done') },
   ];
-
-  const groups: GridGroup<RegistrationRow>[] = REG_CATEGORIES.map((c) => ({
-    id: c,
-    label: c,
-    dot: CAT_DOT[c],
-    rows: shown.filter((r) => r.category === c),
-  }));
-  // "Not needed" closes the list when no state filter is on.
-  if (!filter && notNeeded.length) groups.push({ id: 'na', label: 'Not needed', dot: CAT_DOT.na, rows: notNeeded });
+  // "Not needed" closes the list on the All tab.
+  if (!filter && notNeeded.length) groups.push({ id: 'na', label: 'Not needed', rows: notNeeded });
 
   const listCols: GridColumn<RegistrationRow>[] = [
     {
       key: 'name',
       label: 'Registration',
-      render: (r) => (
-        <span className="block min-w-0">
-          <b className="block truncate text-[14px] font-medium text-ink">{r.name}</b>
-          {locked ? null : <span className="block truncate text-[12.5px] text-ink-muted">{r.engagement.companyName}</span>}
-        </span>
-      ),
-    },
-    { key: 'auth', label: 'Authority', width: 150, className: 'hidden md:table-cell', render: (r) => <span className="text-ink-2">{r.authority}</span> },
-    {
-      key: 'num',
-      label: 'Number',
-      width: 160,
-      className: 'hidden md:table-cell',
       render: (r) => {
         const number = numberOf(r);
-        return number ? (
-          <span className={cn(isIdentifier(number) && 'font-mono text-[12.5px]')}>{number}</span>
-        ) : (
-          <span className="text-ink-muted">{r.form ?? '—'}</span>
+        return (
+          <span className="block min-w-0">
+            <b className="block truncate text-[14px] font-medium text-ink">{r.name}</b>
+            <span className={cn('block truncate text-[12.5px] text-ink-muted', number && isIdentifier(number) && 'font-mono')}>
+              {number ?? r.form ?? r.authority}
+            </span>
+          </span>
         );
       },
     },
-    {
-      key: 'status',
-      label: 'Status',
-      width: 128,
-      render: (r) => (r.word === 'Not needed' ? <RegSign row={r} now={now} /> : <StatusCell word={r.word} dueIso={r.dueDate} now={now} />),
-    },
+    ...(locked
+      ? []
+      : [
+          {
+            key: 'client',
+            label: 'Client',
+            width: 180,
+            className: 'hidden md:table-cell',
+            render: (r: RegistrationRow) => <span className="block truncate text-ink-2">{r.engagement.companyName}</span>,
+          } satisfies GridColumn<RegistrationRow>,
+        ]),
     {
       key: 'docs',
       label: 'Documents',
@@ -231,13 +247,26 @@ export function RegistrationsView({
       render: (r) => <RegistrationDocumentsButton stepId={r.item.id} engagementId={r.engagement.id} title={locked ? r.name : `${r.name} · ${r.engagement.companyName}`} />,
     },
     {
+      key: 'next',
+      label: 'Next step',
+      width: 124,
+      className: 'hidden sm:table-cell',
+      render: (r) => (r.owner ? <OwnerChip owner={r.owner} label={OWNER_LABEL[r.owner]} /> : <span className="text-ink-faint">—</span>),
+    },
+    {
       key: 'date',
-      label: 'Date',
+      label: 'Due',
       width: 120,
       render: (r) => {
         const d = regDateLabel(r, now);
         return <span className={cn('whitespace-nowrap', d.className ?? 'text-ink-muted')}>{d.text}</span>;
       },
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      width: 128,
+      render: (r) => (r.word === 'Not needed' ? <RegSign row={r} now={now} /> : <StatusCell word={r.word} dueIso={r.dueDate} now={now} />),
     },
   ];
 
@@ -265,20 +294,6 @@ export function RegistrationsView({
     ),
   ];
 
-  const flow = regFlow(items);
-  const waiting = live.filter((r) => r.word === 'Waiting').slice(0, 5);
-  // Renewals: registrations with a stored expiry within 60 days or past (amber within 30, red past).
-  const renewals = live
-    .map((r) => ({ r, renewal: renewalOf(factOf(r), now) }))
-    .filter((x) => x.renewal && x.renewal.days <= RENEWAL_WINDOW_DAYS)
-    .sort((a, b) => a.renewal!.renewBy.localeCompare(b.renewal!.renewBy))
-    .slice(0, 5);
-  const nextToStart = live.filter((r) => r.word === 'Not started').slice(0, 4);
-  const done = live
-    .filter((r) => r.word === 'Done')
-    .sort((a, b) => (b.completedOn ?? '').localeCompare(a.completedOn ?? ''))
-    .slice(0, 4);
-
   // List keys (prototype `useListKeys`); inside the client record the ref stays unattached.
   const listRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLSpanElement>(null);
@@ -297,12 +312,12 @@ export function RegistrationsView({
       <SpectrumTabs
         label="View"
         items={[
-          { key: 'boxes', label: 'Boxes' },
           { key: 'list', label: 'List' },
+          { key: 'boxes', label: 'Boxes' },
           { key: 'grid', label: 'Grid' },
         ]}
         value={view}
-        onChange={(v) => setParams({ view: v === 'grid' || v === 'list' ? v : null })}
+        onChange={(v) => setParams({ view: v === defaultView ? null : v })}
       />
       {filter || (!locked && !sole && companyId !== ALL_COMPANIES) ? (
         <Button size="sm" variant="ghost" onClick={() => setParams({ state: null, company: null })}>
@@ -311,131 +326,73 @@ export function RegistrationsView({
       ) : null}
     </span>
   );
+  const title = embedded ? '' : 'Registrations';
 
   return (
     <PageTransition>
       {embedded ? null : <SEO title="Registrations — VCFO Suite" description="Statutory registrations across your clients." path={basePath} />}
       <div className="reg-soft grid grid-cols-[minmax(0,1fr)] gap-4">
         {embedded ? null : <h1 className="sr-only">Registrations</h1>}
-        <FilterStrip items={strip} value={filter} onChange={(k) => setParams({ state: k || null })} />
-
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <div ref={embedded ? undefined : listRef} className="min-w-0">
-            {view === 'boxes' ? (
-              <HeadCard title={embedded ? '' : 'Registrations'} count={shown.length} right={head}>
-                <div className="p-4">
-                  <RegistrationBoxes
-                    rows={boxItems ?? (filter ? shown : [...shown, ...notNeeded])}
-                    hrefOf={hrefOf}
-                    labourRegistersHref={labourRegistersHref}
-                    hoverClients={!embedded}
-                    lockedClientId={locked?.id}
-                  />
-                </div>
-              </HeadCard>
-            ) : view === 'grid' ? (
-              <HeadCard title={embedded ? '' : 'Registrations'} count={inView.length} right={head}>
-                <EFilingGrid
-                  caption={locked ? 'Registrations' : 'Registrations by client'}
-                  columns={gridCols}
-                  rows={inView}
-                  rowKey={(e) => e.id}
-                  pageSize={10}
-                  minWidth={(locked ? 0 : 200) + types.length * 64}
-                  empty="No clients"
+        <div ref={embedded ? undefined : listRef} className="min-w-0">
+          {view === 'boxes' ? (
+            <HeadCard title={title} count={shown.length} right={head}>
+              <div className="px-4 pt-2">{whoTabs}</div>
+              <div className="p-4">
+                <RegistrationBoxes
+                  rows={boxItems ? boxItems.filter((r) => r.word === 'Not needed' ? !filter : match(r, filter)) : filter ? shown : [...shown, ...notNeeded]}
+                  hrefOf={hrefOf}
+                  labourRegistersHref={labourRegistersHref}
+                  hoverClients={!embedded}
+                  lockedClientId={locked?.id}
                 />
-                <div className="hidden flex-wrap items-center gap-3 border-t border-line-soft px-4 py-2 text-[12.5px] text-ink-muted md:flex">
-                  {SIGN_LEGEND.map((l) => (
-                    <span key={l.state} className="inline-flex items-center gap-1.5">
-                      <StatusBox state={l.state} label={l.label} />
-                      {l.label}
-                    </span>
-                  ))}
-                  <span className="inline-flex items-center gap-1.5">
-                    <span aria-hidden className="inline-block w-3.5 text-center text-ink-faint">
-                      –
-                    </span>
-                    Not needed
-                  </span>
-                </div>
-              </HeadCard>
-            ) : (
-              <GroupedGrid
-                title={embedded ? '' : 'Registrations'}
-                count={shown.length}
-                right={head}
-                columns={listCols}
-                groups={groups}
-                rowKey={(r) => r.key}
-                rowHref={hrefOf}
-                empty="No registrations in view"
-                footer={
-                  <>
-                    {companyId === ALL_COMPANIES && !locked ? <span>{inView.length} clients</span> : null}
-                    {embedded ? null : <KeyHint />}
-                  </>
-                }
+              </div>
+            </HeadCard>
+          ) : view === 'grid' ? (
+            <HeadCard title={title} count={inView.length} right={head}>
+              <EFilingGrid
+                caption={locked ? 'Registrations' : 'Registrations by client'}
+                columns={gridCols}
+                rows={inView}
+                rowKey={(e) => e.id}
+                pageSize={10}
+                minWidth={(locked ? 0 : 200) + types.length * 64}
+                empty="No clients"
               />
-            )}
-          </div>
-          <div className="grid min-w-0 gap-3">
-            <FlowCard
-              title="Progress"
-              steps={[
-                { label: 'Documents', value: flow.documents },
-                { label: 'Application', value: flow.application },
-                { label: 'Authority review', value: flow.review },
-                { label: 'Granted', value: flow.granted },
-              ]}
+              <div className="hidden flex-wrap items-center gap-3 border-t border-line-soft px-4 py-2 text-[12.5px] text-ink-muted md:flex">
+                {SIGN_LEGEND.map((l) => (
+                  <span key={l.state} className="inline-flex items-center gap-1.5">
+                    <StatusBox state={l.state} label={l.label} />
+                    {l.label}
+                  </span>
+                ))}
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden className="inline-block w-3.5 text-center text-ink-faint">
+                    –
+                  </span>
+                  Not needed
+                </span>
+              </div>
+            </HeadCard>
+          ) : (
+            <GroupedGrid
+              title={title}
+              count={shown.length}
+              right={head}
+              bar={whoTabs}
+              columns={listCols}
+              groups={groups}
+              rowKey={(r) => r.key}
+              rowHref={hrefOf}
+              empty={filter === 'client' ? 'Nothing waiting on a client' : filter === 'renewals' ? 'No renewals in 60 days' : 'No registrations in view'}
+              footer={
+                <>
+                  <span>Sorted by what needs action first</span>
+                  {companyId === ALL_COMPANIES && !locked ? <span>{inView.length} clients</span> : null}
+                  {embedded ? null : <KeyHint />}
+                </>
+              }
             />
-            <RailCard
-              title="Renewals and expiry"
-              empty="No renewals in 60 days"
-              items={renewals.map(({ r, renewal }) => ({
-                key: r.key,
-                title: r.name,
-                sub: clientLine(r, renewal!.word === 'Overdue' ? 'Expired' : undefined),
-                right: plainDate(renewal!.renewBy, now),
-                rightClass:
-                  renewal!.word === 'Overdue' ? 'font-medium text-danger' : renewal!.word === 'Due soon' ? 'font-medium text-warning' : undefined,
-                href: hrefOf(r),
-              }))}
-            />
-            <RailCard
-              title="Waiting on client"
-              empty="Nothing waiting on a client"
-              items={waiting.map((r) => ({
-                key: r.key,
-                title: r.name,
-                sub: clientLine(r),
-                right: regDateLabel(r, now).text,
-                rightClass: 'font-medium text-waiting',
-                href: hrefOf(r),
-              }))}
-            />
-            <RailCard
-              title="Recently granted"
-              empty="Nothing granted yet"
-              items={done.map((r) => ({
-                key: r.key,
-                title: r.name,
-                sub: clientLine(r, numberOf(r)),
-                right: plainDate(r.registrationDate ?? r.completedOn, now),
-                href: hrefOf(r),
-              }))}
-            />
-            <RailCard
-              title="Next to start"
-              empty="Every registration has started"
-              items={nextToStart.map((r) => ({
-                key: r.key,
-                title: r.name,
-                sub: clientLine(r),
-                right: regDateLabel(r, now).text,
-                href: hrefOf(r),
-              }))}
-            />
-          </div>
+          )}
         </div>
       </div>
     </PageTransition>

@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 /**
  * The staff detail pages of the statutory and non-statutory split (COMPLIANCE-MODEL.md 4.2
  * and 4.3), rendered against mocked fetches of the routes in docs/ui-port/COMPLIANCE-API.md.
- * The existing record cards (From the client, Filled by SBC, thread, Assist, Before filing,
+ * The existing record cards (What is needed, Filled by SBC, thread, Assist, Before filing,
  * window and proof) have their own tests and are stubbed here.
  */
 
@@ -20,7 +20,6 @@ vi.mock('@/components/shell/PageTransition', () => ({ PageTransition: ({ childre
 vi.mock('@/components/ui/toast-saved', () => ({ toastSaved: vi.fn() }));
 vi.mock('@/lib/toast-errors', () => ({ toastError: vi.fn(), errorMessage: (_e: unknown, f: string) => f }));
 vi.mock('@/views/compliances/input-cards', () => ({
-  StaffFromClientCard: () => <section aria-label="From the client" />,
   StaffSbcFieldsCard: ({ facts }: { facts: Array<{ label: string; value: string | null }> }) => (
     <section aria-label="Filled by SBC">{facts.map((f) => `${f.label}: ${f.value ?? '-'}`).join(' | ')}</section>
   ),
@@ -29,7 +28,7 @@ vi.mock('@/views/compliances/record-cards', () => ({
   FilingThreadCard: () => null,
   BeforeFilingCard: () => <section aria-label="Before filing" />,
 }));
-vi.mock('@/views/compliances/PortalNeedsCard', () => ({ PortalNeedsCard: () => <section aria-label="Portal needs" /> }));
+vi.mock('@/views/compliances/record-work', () => ({ RecordNeedsCard: () => <section aria-label="What is needed" /> }));
 vi.mock('@/components/compliances/AssistParts', () => ({ AssistCard: () => <section aria-label="VCFO Assist" /> }));
 vi.mock('@/views/compliances/filing-actions', () => ({ FilingWindowCell: () => null, FilingProofCell: () => null }));
 vi.mock('@/views/compliances/use-register', () => ({
@@ -352,7 +351,7 @@ function stat(patch: Record<string, unknown> = {}) {
 }
 
 describe('Statutory detail page (4.2)', () => {
-  it('shows the head, the left cards in order and the progress with previous periods', async () => {
+  it('shows the head, the work tab in order, the other tabs and the progress', async () => {
     routes = { 'GET /api/compliances/statutory/i1': () => ({ status: 200, body: { detail: stat() } }) };
     wrap(<StatDetailView basePath="/app/manager/compliances" obligationId="gst-3b" instanceId="i1" />);
     const head = await screen.findByRole('region', { name: 'Header' });
@@ -363,18 +362,26 @@ describe('Statutory detail page (4.2)', () => {
     expect(within(head).getByRole('button', { name: 'Approve' })).toBeDisabled();
     expect(within(head).getByRole('link', { name: /All clients/ }).getAttribute('href')).toBe('/app/manager/compliances/obligations/gst-3b');
 
-    const order = ['From the client', 'Filled by SBC', 'Reminders', 'Rule', 'Activity'].map((n) => screen.getByRole('region', { name: n }));
-    for (let i = 1; i < order.length; i += 1) {
-      expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    }
+    // Work tab: what is needed first (it holds the one Ask client button), then SBC's values.
+    const order = ['What is needed', 'Filled by SBC'].map((n) => screen.getByRole('region', { name: n }));
+    expect(order[0]!.compareDocumentPosition(order[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Filled by SBC' })).toHaveTextContent('Amount paid: 12,400');
-    expect(screen.getByRole('region', { name: 'Reminders' })).toHaveTextContent('Reminders are on hold until these are set: activity not confirmed.');
-    // A manager does not see the open point the owner must confirm.
-    expect(screen.queryByText(/To confirm/)).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Reminders' })).toBeNull();
 
     const progress = screen.getByRole('region', { name: 'Progress' });
     expect(progress).toHaveTextContent('1 of 6');
     expect(progress).toHaveTextContent('Pranay');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Rule and reminders' }));
+    expect(screen.getByRole('region', { name: 'Reminders' })).toHaveTextContent('Reminders are on hold until these are set: activity not confirmed.');
+    expect(screen.getByRole('region', { name: 'Rule' })).toBeInTheDocument();
+    // A manager does not see the open point the owner must confirm.
+    expect(screen.queryByText(/To confirm/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'History' }));
+    expect(screen.getByRole('region', { name: 'Activity' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Past periods/ }));
     const previous = screen.getByRole('region', { name: 'Previous periods' });
     expect(within(previous).getByText('Late')).toBeInTheDocument();
     expect(within(previous).getByText('On time')).toBeInTheDocument();
@@ -388,7 +395,8 @@ describe('Statutory detail page (4.2)', () => {
       'PATCH /api/compliances/statutory/i1': () => ({ status: 200, body: { detail: stat({ stage: 'in-progress', filledBySbc: { ...stat().filledBySbc, approvedOn: '2099-10-16' } }) } }),
     };
     wrap(<StatDetailView basePath="/app/admin/compliances" obligationId="gst-3b" instanceId="i1" />);
-    expect(await screen.findByText('Q4 date to confirm')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Rule and reminders' }));
+    expect(screen.getByText('Q4 date to confirm')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ action: 'approve' }));
   });
@@ -442,6 +450,7 @@ describe('Pages opened inside one client record (locked scope)', () => {
     wrap(<StatDetailView basePath="/app/manager/compliances" obligationId="gst-3b" instanceId="i1" scope={lockedScope} />);
     const head = await screen.findByRole('region', { name: 'Header' });
     expect(within(head).queryByRole('link', { name: /All clients/ })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /Past periods/ }));
     const previous = screen.getByRole('region', { name: 'Previous periods' });
     expect(within(previous).getAllByRole('link')[0]!.getAttribute('href')).toBe(
       '/app/manager/compliances/obligations?tab=compliances&item=gst-3b~i0',
