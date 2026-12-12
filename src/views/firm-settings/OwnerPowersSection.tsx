@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Crown, LogOut } from 'lucide-react';
 import { DashSection } from '@/components/dash/DashSection';
@@ -38,6 +39,7 @@ const SELECT =
 export function OwnerPowersSection() {
   const { user } = useApp();
   const qc = useQueryClient();
+  const router = useRouter();
   const staff = useSuperStaff();
   const owner = useQuery({
     queryKey: OWNER_QUERY_KEY,
@@ -167,8 +169,9 @@ export function OwnerPowersSection() {
             await act.mutateAsync({ action: 'step_down' });
             toastSuccess('You are now a firm admin');
             setConfirmStepDown(false);
-            // The pages and menu depend on the role, so reload to show the admin view.
-            window.location.assign('/');
+            // The pages and menu depend on the role, so go home and reload the page data.
+            router.replace('/');
+            router.refresh();
           } catch (err) {
             toastError('Not changed', errorMessage(err));
           }
