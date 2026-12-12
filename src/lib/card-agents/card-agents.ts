@@ -1,4 +1,5 @@
 import { OBLIGATION_ACTIVITY } from '@/data/compliance-activities';
+import { agentAccent, agentKindOf } from '@/lib/card-agents/agent-kinds';
 import {
   agentNameOf,
   allSubAgents,
@@ -39,7 +40,9 @@ export function dataSourceOf(task: Pick<AssistSubAgent, 'id' | 'portal' | 'recip
 }
 
 /**
- * The robot's colour: one data token per lead. There are six data tokens for eight leads, so two
+ * The robot's colour: one data token per lead. An agent with an avatar kind (`agent-kinds.ts`, the
+ * registration agents) takes its kind's accent instead (`toCardAgentInfo`), so its colour says what
+ * it does, not which lead it sits under. There are six data tokens for eight leads, so two
  * pairs share one; Incorporation and Registrations keep the colour they had before the regroup.
  */
 export const CARD_AGENT_COLOUR: Record<AssistAgentId, string> = {
@@ -96,6 +99,7 @@ export interface CardAgentInfo {
 }
 
 export function toCardAgentInfo(task: AssistSubAgent, level: CardAgentLevel): CardAgentInfo {
+  const kind = agentKindOf(task.id);
   return {
     taskId: task.id,
     name: agentNameOf(task),
@@ -110,7 +114,7 @@ export function toCardAgentInfo(task: AssistSubAgent, level: CardAgentLevel): Ca
     pack: task.pack,
     portalHost: task.portalHost,
     dataSource: dataSourceOf(task),
-    colour: CARD_AGENT_COLOUR[task.agent],
+    colour: kind ? agentAccent(kind) : CARD_AGENT_COLOUR[task.agent],
     level,
     levelLabel: CARD_AGENT_LEVEL_LABEL[level],
   };

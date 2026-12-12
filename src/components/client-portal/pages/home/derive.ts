@@ -15,6 +15,7 @@ import type { openAsksByStep } from '@/lib/steps/field-states';
 import type { ClientHome, HomeFiling, NeedKind, TimelinePhaseDates } from '@/lib/client/client-home';
 import type { DrillConfig, DrillRow, DrillStepMeta } from '@/components/client-portal/PortalProvider';
 import { phaseHref, portalHref, stepHref } from '@/components/client-portal/routes';
+import { CLIENT_REG_SHORT, CLIENT_REG_WORD, clientRegStatus, type ClientRegStatus } from '@/lib/registrations/client-status';
 
 export type Tone = 'ok' | 'due' | 'over' | 'prog' | 'up';
 
@@ -616,7 +617,10 @@ export interface RegRow {
   number?: string;
   date?: string;
   dateLabel: string;
-  status: 'Registered' | 'In progress' | 'Upcoming';
+  /** The client status (`client-status.ts`), the same on every client screen. */
+  state: ClientRegStatus;
+  /** Its word ("Approved", "We need something from you"). */
+  status: string;
   tone: Tone;
   certPath?: string;
   certName?: string;
@@ -636,8 +640,9 @@ export function buildRegistrations(model: PortalIncorporationModel): RegRow[] {
       const certF = fields.find((f) => f.type === 'file' && /certificate/i.test(f.id));
       const number = numF ? resp[numF.id]?.trim() || undefined : undefined;
       const date = dateF ? ymd(resp[dateF.id]) : undefined;
-      const done = s.kind === 'done';
-      const working = s.kind === 'with' || s.kind === 'you' || s.kind === 'prog';
+      const state = clientRegStatus({ stepId: s.id, kind: s.kind, workflowStage: s.slice?.workflowStage });
+      const done = state === 'approved';
+      const working = state !== 'approved' && state !== 'not-started';
       const certPath = certF ? resp[certF.id]?.trim() || undefined : undefined;
       return {
         step: s,
@@ -648,7 +653,8 @@ export function buildRegistrations(model: PortalIncorporationModel): RegRow[] {
         number,
         date: done ? date ?? s.doneOn : s.due,
         dateLabel: done ? dLong(date ?? s.doneOn) : s.due ? `${working ? 'Est.' : 'By'} ${dLong(s.due)}` : '—',
-        status: done ? 'Registered' : working ? 'In progress' : 'Upcoming',
+        state,
+        status: CLIENT_REG_WORD[state],
         tone: done ? 'ok' : working ? 'prog' : 'up',
         certPath,
         certName: certPath ? `${s.title} certificate` : undefined,
@@ -823,25 +829,25 @@ export function needsDrill(needs: NeedRow[], today: string, company: string): Dr
   };
 }
 
-/** The Registrations tile (C-031): granted, in progress and upcoming registrations. */
+/** The Registrations tile (C-031): approved, open and not started registrations, in the client status words. */
 export function regsDrill(regs: RegRow[]): DrillConfig {
   const row = (r: RegRow): DrillRow => ({
     title: r.name,
     meta: r.number ?? r.dateLabel,
-    chip: r.status,
-    tone: r.status === 'Registered' ? 'ok' : r.status === 'In progress' ? 'prog' : 'idle',
+    chip: CLIENT_REG_SHORT[r.state],
+    tone: r.state === 'approved' ? 'ok' : r.state === 'not-started' ? 'idle' : 'prog',
     step: stepDrillMeta(r.step),
     href: stepHref(r.step.id),
   });
-  const by = (st: RegRow['status']) => regs.filter((r) => r.status === st).map(row);
+  const by = (pick: (st: ClientRegStatus) => boolean) => regs.filter((r) => pick(r.state)).map(row);
   return {
     title: 'Registrations',
-    sub: `${regs.filter((r) => r.status === 'Registered').length} of ${regs.length} granted`,
+    sub: `${regs.filter((r) => r.state === 'approved').length} of ${regs.length} approved`,
     tabs: [
       { label: 'All', rows: regs.map(row) },
-      { label: 'Registered', rows: by('Registered') },
-      { label: 'In progress', rows: by('In progress') },
-      { label: 'Upcoming', rows: by('Upcoming') },
+      { label: CLIENT_REG_WORD.approved, rows: by((st) => st === 'approved') },
+      { label: CLIENT_REG_WORD['in-progress'], rows: by((st) => st !== 'approved' && st !== 'not-started') },
+      { label: CLIENT_REG_WORD['not-started'], rows: by((st) => st === 'not-started') },
     ],
     link: { lead: 'Registrations live in phase 4', text: 'Open Registration →', href: phaseHref(4), where: 'Registration' },
   };

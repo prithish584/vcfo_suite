@@ -171,7 +171,13 @@ vi.mock('@/hooks/use-card-agent', async () => {
   const { toCardAgentInfo } = await import('@/lib/card-agents/card-agents');
   return {
     useCardAgent: () => undefined,
-    useCardAgentStepLevels: () => ({ data: { 'reg-4': [toCardAgentInfo(findSubAgent('gst-reg-01')!, 'prepare')] } }),
+    useCardAgentStepLevels: () => ({
+      data: {
+        'reg-4': [toCardAgentInfo(findSubAgent('gst-reg-01')!, 'prepare')],
+        // Not built yet: the box hides it instead of a greyed "Coming" robot.
+        'reg-1': [toCardAgentInfo(findSubAgent('pf-registration')!, 'coming')],
+      },
+    }),
   };
 });
 
@@ -313,7 +319,10 @@ describe('RegistrationsView', () => {
     search = new URLSearchParams('company=acme');
     render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
     expect(screen.getByRole('tab', { name: 'Boxes' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('button', { name: /GST Registration/ })).toHaveTextContent('GST Reg AgentPrepares data');
+    expect(screen.getByRole('button', { name: /GST Registration/ })).toHaveTextContent('GST AgentPrepares data');
+    const pf = screen.getByRole('button', { name: /PF Registration/ });
+    expect(pf).not.toHaveTextContent('Coming');
+    expect(pf).not.toHaveTextContent('PF Agent');
     act(() => screen.getByRole('button', { name: /GST Registration/ }).click());
     const gstDialog = screen.getByRole('dialog');
     expect(within(gstDialog).getByRole('link', { name: /Acme/ }).getAttribute('href')).toBe(

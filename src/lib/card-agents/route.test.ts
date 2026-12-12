@@ -50,7 +50,7 @@ describe('GET /api/card-agents', () => {
     const res = await get('stepIds=reg-4,reg-1,reg-14');
     expect(res.status).toBe(200);
     const { steps } = await res.json();
-    expect(steps['reg-4'].map((a: { name: string; level: string }) => [a.name, a.level])).toEqual([['GST Reg Agent', 'prepare']]);
+    expect(steps['reg-4'].map((a: { name: string; level: string }) => [a.name, a.level])).toEqual([['GST Agent', 'prepare']]);
     expect(steps['reg-1'][0]).toMatchObject({ name: 'PF Agent', level: 'coming', levelLabel: 'Coming' });
     expect(steps['reg-14']).toEqual([]);
     expect(assertEngagementAccess).not.toHaveBeenCalled();

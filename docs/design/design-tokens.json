@@ -880,6 +880,114 @@
         }
       },
       {
+        "name": "agent-blue",
+        "value": {
+          "light": "#2563eb",
+          "dark": "#60a5fa"
+        },
+        "usage": "Agent badge accent (Intake Agent): the filled role badge of the agent avatar, with an on-status glyph. One accent per agent kind; marks only, never text.",
+        "oklch": {
+          "light": "54.6% 0.215 263",
+          "dark": "71.4% 0.143 255"
+        }
+      },
+      {
+        "name": "agent-violet",
+        "value": {
+          "light": "#7c3aed",
+          "dark": "#a78bfa"
+        },
+        "usage": "Agent badge accent (Drafter Agent): the filled role badge of the agent avatar, with an on-status glyph. One accent per agent kind; marks only, never text.",
+        "oklch": {
+          "light": "54.1% 0.247 293",
+          "dark": "70.9% 0.159 294"
+        }
+      },
+      {
+        "name": "agent-teal",
+        "value": {
+          "light": "#0f766e",
+          "dark": "#2dd4bf"
+        },
+        "usage": "Agent badge accent (Reporter Agent): the filled role badge of the agent avatar, with an on-status glyph. One accent per agent kind; marks only, never text.",
+        "oklch": {
+          "light": "51.1% 0.086 186",
+          "dark": "78.5% 0.133 182"
+        }
+      },
+      {
+        "name": "agent-green",
+        "value": {
+          "light": "#15803d",
+          "dark": "#4ade80"
+        },
+        "usage": "Agent badge accent (GST Agent): the filled role badge of the agent avatar, with an on-status glyph. One accent per agent kind; marks only, never text.",
+        "oklch": {
+          "light": "52.7% 0.137 150",
+          "dark": "80.0% 0.182 152"
+        }
+      },
+      {
+        "name": "agent-indigo",
+        "value": {
+          "light": "#4338ca",
+          "dark": "#818cf8"
+        },
+        "usage": "Agent badge accent (PF and ESI Agent): the filled role badge of the agent avatar, with an on-status glyph. One accent per agent kind; marks only, never text.",
+        "oklch": {
+          "light": "45.7% 0.215 277",
+          "dark": "68.0% 0.158 277"
+        }
+      },
+      {
+        "name": "agent-amber",
+        "value": {
+          "light": "#a16207",
+          "dark": "#fbbf24"
+        },
+        "usage": "Agent badge accent (MSME Agent): the filled role badge of the agent avatar, with an on-status glyph. One accent per agent kind; marks only, never text.",
+        "oklch": {
+          "light": "55.4% 0.121 66",
+          "dark": "83.7% 0.164 84"
+        }
+      },
+      {
+        "name": "agent-coral",
+        "value": {
+          "light": "#c2381f",
+          "dark": "#fb8a72"
+        },
+        "usage": "Agent badge accent (PT Agent): the filled role badge of the agent avatar, with an on-status glyph. One accent per agent kind; marks only, never text.",
+        "oklch": {
+          "light": "54.5% 0.179 33",
+          "dark": "75.2% 0.142 33"
+        }
+      },
+      {
+        "name": "agent-pink",
+        "value": {
+          "light": "#be185d",
+          "dark": "#f472b6"
+        },
+        "usage": "Agent badge accent (Shops Agent): the filled role badge of the agent avatar, with an on-status glyph. One accent per agent kind; marks only, never text.",
+        "oklch": {
+          "light": "52.5% 0.199 4",
+          "dark": "72.5% 0.175 350"
+        }
+      },
+      {
+        "name": "agent-cyan",
+        "value": {
+          "light": "#0e7490",
+          "dark": "#22d3ee"
+        },
+        "usage": "Agent badge accent (LUT Agent): the filled role badge of the agent avatar, with an on-status glyph. One accent per agent kind; marks only, never text.",
+        "oklch": {
+          "light": "52.0% 0.094 223",
+          "dark": "79.7% 0.134 212"
+        }
+      },
+      {
         "name": "waiting",
         "value": {
           "light": "#06708c",

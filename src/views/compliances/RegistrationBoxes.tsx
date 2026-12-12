@@ -36,8 +36,9 @@ import type { RegCategory, RegistrationRow } from '@/views/compliances/registrat
  *   client credentials workbook.
  * - Labour Registers opens the labour registers page, where the role has one.
  *
- * Staff see each box's card robot and what it can do today (MASTER-PLAN screen 2), from
- * `GET /api/card-agents?stepIds=`. The client never sees a robot.
+ * Staff see each box's live agent and what it can do today (MASTER-PLAN screen 2), from
+ * `GET /api/card-agents?stepIds=`. An agent that is not built yet (level `coming`) is not shown,
+ * and a box with no live agent has no agent column at all. The client never sees an agent.
  */
 
 /** Registrations that keep their own tracker instead of the username and password form. */
@@ -129,7 +130,9 @@ export function RegistrationBoxes({
     // Locked to one client: GST and LUT go straight to that client's own tracker, no client list.
     const own = lockedClientId && OWN_PROCESS_STEPS.has(box.id) ? box.rows[0] : undefined;
     const onOpen = own ? () => router.push(hrefOf(own)) : () => setOpenId(box.id);
-    const tile = <BoxTile key={box.id} box={box} robot={robots?.[box.id]?.[0]} onOpen={onOpen} />;
+    // Only agents that can act today show; one not built yet ("Coming") is left out, not greyed.
+    const robot = robots?.[box.id]?.find((r) => r.level !== 'coming');
+    const tile = <BoxTile key={box.id} box={box} robot={robot} onOpen={onOpen} />;
     if (!hoverClients || lockedClientId) return tile;
     // Owner taste pass: hover a box to see its clients; a client opens its own registration page.
     const clients = box.rows
@@ -219,7 +222,7 @@ function BoxTile({ box, robot, onOpen }: { box: RegBox; robot?: CardAgentInfo; o
       </span>
       {robot ? (
         <span className="flex w-[92px] flex-none flex-col items-center justify-center gap-1.5 border-l border-line-soft pl-4">
-          <Robot color={robot.colour} agentId={robot.taskId} size={64} mood={robot.level === 'coming' ? 'blocked' : 'idle'} />
+          <Robot color={robot.colour} agentId={robot.taskId} size={56} />
           <span className="w-full truncate text-center text-[11.5px] text-ink-2" title={robot.name}>
             {robot.name}
           </span>
