@@ -1,6 +1,6 @@
 import 'server-only';
 import { after } from 'next/server';
-import { createNotificationsForUsers } from '@/db/repositories/notifications';
+import { createNotificationsForUsers, systemIsClientUser } from '@/db/repositories/notifications';
 import { opensClientOutgoingDraft } from '@/lib/email/engagement-event-fanout';
 import {
   emailDispatchNotice,
@@ -31,7 +31,11 @@ export function emailAfterResponse(
     try {
       const email = await send();
       const notice = email ? emailDispatchNotice(email, meta) : null;
-      if (notice && actorUserId) await createNotificationsForUsers([{ ...notice, userId: actorUserId }]);
+      // A client never gets the delivery row: it lists staff addresses and a client has nothing
+      // to do about a mail the firm sent (BUG-16).
+      if (notice && actorUserId && !(await systemIsClientUser(actorUserId))) {
+        await createNotificationsForUsers([{ ...notice, userId: actorUserId }]);
+      }
     } catch (err) {
       console.error('[email] send after response failed', err);
     }

@@ -13,7 +13,7 @@ import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { usePathname } from 'next/navigation';
 import { AskProvider } from '@/components/ask/AskProvider';
-import { PortalProvider } from './PortalProvider';
+import { PortalProvider, usePortal } from './PortalProvider';
 import { PortalSidebar } from './Sidebar';
 import { PortalTopBar } from './TopBar';
 import { AskLauncher } from './AskLauncher';
@@ -23,6 +23,7 @@ import { PortalIntro } from './PortalIntro';
 import { IconTips } from './IconTips';
 import { TabBar } from '@/components/shell/TabBar';
 import { ShortcutSheet } from '@/components/shell/ShortcutSheet';
+import { NotificationLivePopup } from '@/components/notifications/NotificationLivePopup';
 import './portal-css';
 
 export function ClientPortalShell({ children }: { children: ReactNode }) {
@@ -41,6 +42,7 @@ export function ClientPortalShell({ children }: { children: ReactNode }) {
 
 function ShellBody({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const { theme } = usePortal();
   const [searchOpen, setSearchOpen] = useState(false);
   const openSearch = useCallback(() => setSearchOpen(true), []);
   const annHead = useQuery({
@@ -73,6 +75,8 @@ function ShellBody({ children }: { children: ReactNode }) {
       <AskLauncher />
       <ClientSubmittedNotice />
       <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
+      {/* The same notification pop-up as the staff shell: new rows pop up, a row click opens it. */}
+      <NotificationLivePopup theme={theme} />
       {/* Tailwind islands (R-45 phone tab bar, the "?" shortcut sheet). */}
       <div className="cp-tw">
         <TabBar />

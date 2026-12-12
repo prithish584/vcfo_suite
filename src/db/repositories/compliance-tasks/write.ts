@@ -119,8 +119,7 @@ export async function createTask(ctx: AuthContext, input: CreateTaskInput): Prom
   await notifyTask(ctx, {
     task: row,
     companyName: access.row.companyName,
-    title: `New task: ${name}`,
-    body: `Due ${input.dueDate}`,
+    event: 'created',
     recipientIds: [ownerId, reviewerId],
   });
   return buildTaskDetail(ctx, row, access.row.companyName);
@@ -152,8 +151,8 @@ export async function changeTaskStage(ctx: AuthContext, taskId: string, stage: S
     await notifyTask(ctx, {
       task: row,
       companyName: engagement.companyName,
-      title: `Ready for review: ${row.name}`,
-      body: row.periodLabel ?? '',
+      event: 'submitted',
+      from: task.stage,
       recipientIds: [row.reviewerId ?? engagementReviewerId(engagement)],
     });
   }
@@ -240,7 +239,7 @@ export async function editTask(ctx: AuthContext, taskId: string, input: EditTask
   queueIndexRefresh('compliance_task', task.id);
   if (changes.length) await recordEvent(ctx, task.id, `Changed ${changes.join(', ')}`, input.ownerId !== undefined || input.reviewerId !== undefined);
   if (input.ownerId && input.ownerId !== task.ownerId) {
-    await notifyTask(ctx, { task: row, companyName: engagement.companyName, title: `Assigned to you: ${row.name}`, body: `Due ${row.dueDate}`, recipientIds: [input.ownerId] });
+    await notifyTask(ctx, { task: row, companyName: engagement.companyName, event: 'assigned', recipientIds: [input.ownerId] });
   }
   return buildTaskDetail(ctx, row, engagement.companyName);
 }
@@ -267,11 +266,11 @@ export async function reviewTask(
   const row = updated ?? task;
   if (input.decision === 'approve') {
     await recordEvent(ctx, task.id, 'Approved and closed');
-    await notifyTask(ctx, { task: row, companyName: engagement.companyName, title: `Approved: ${row.name}`, body: row.periodLabel ?? '', recipientIds: [row.ownerId] });
+    await notifyTask(ctx, { task: row, companyName: engagement.companyName, event: 'approved', recipientIds: [row.ownerId] });
     await afterCompleted(row);
   } else {
     await recordEvent(ctx, task.id, `Sent back for rework: ${note}`, true);
-    await notifyTask(ctx, { task: row, companyName: engagement.companyName, title: `Sent back: ${row.name}`, body: note ?? '', recipientIds: [row.ownerId] });
+    await notifyTask(ctx, { task: row, companyName: engagement.companyName, event: 'sent_back', note, recipientIds: [row.ownerId] });
   }
   return buildTaskDetail(ctx, row, engagement.companyName);
 }
@@ -358,6 +357,6 @@ export async function addTaskComment(ctx: AuthContext, taskId: string, input: { 
       : internal
         ? [task.ownerId, task.reviewerId]
         : [task.ownerId, task.reviewerId, engagement.clientUserId];
-  await notifyTask(ctx, { task, companyName: engagement.companyName, title: `Comment on ${task.name}`, body: body.slice(0, 140), recipientIds: recipients });
+  await notifyTask(ctx, { task, companyName: engagement.companyName, event: 'comment', text: body, recipientIds: recipients });
   return { id: row!.id, author: { id: ctx.userId, name: ctx.name }, authorRole: ctx.role, body, internal, at: row!.createdAt.toISOString() };
 }

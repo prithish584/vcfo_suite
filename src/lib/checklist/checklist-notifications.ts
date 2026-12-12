@@ -79,7 +79,26 @@ export interface AppNotification {
    * it stays in the bell as unread but does not pop up. Absent or false pops up as before.
    */
   quiet?: boolean;
+  /**
+   * The exact detail the notification pop-up shows (owner, 12 Dec 2026): the phase and step, the
+   * status it moved from and to, the reason or note, and the due date. Every field is optional;
+   * where the writer sent none, the pop-up works out the phase and step from `itemId` or `href`
+   * (`src/lib/notifications/notification-detail.ts`).
+   */
+  detail?: NotificationDetail;
+  /** Sent rows (`email.*`): every address the email went to, or was meant to go to. */
+  recipients?: string[];
 }
+
+/** See `AppNotification.detail`. Plain short strings; `dueDate` is YYYY-MM-DD. */
+export type NotificationDetail = {
+  phase?: string;
+  step?: string;
+  from?: string;
+  to?: string;
+  reason?: string;
+  dueDate?: string;
+};
 
 export type NotificationDraft = Omit<AppNotification, 'id' | 'read' | 'createdAt'>;
 

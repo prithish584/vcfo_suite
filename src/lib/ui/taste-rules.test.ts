@@ -80,8 +80,6 @@ const OPEN_BUTTON_ALLOWED = [
   'src/components/board-doc/SignedCopyView.tsx',
   // The one action of a pop-up or detail dialog: open the page the notice links to.
   'src/components/client-portal/pages/team/AnnouncementsPage.tsx',
-  'src/components/notifications/NotificationLivePopup.tsx',
-  'src/views/notifications/NotificationHistoryPage.tsx',
 ];
 
 describe('owner taste rules', () => {

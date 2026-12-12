@@ -169,7 +169,6 @@ function useNav(): NavItem[] {
   const { shell, after } = usePortal();
   return portalNav({
     after,
-    unread: shell?.badges.notifications ?? 0,
     inc: shell ? `${shell.badges.spiceDone}/${shell.badges.spiceTotal}` : undefined,
     docs: shell?.badges.documents ?? 0,
   });
@@ -182,12 +181,10 @@ function useNav(): NavItem[] {
  */
 export function portalNav({
   after,
-  unread,
   inc,
   docs,
 }: {
   after: boolean;
-  unread: number;
   inc: string | undefined;
   docs: number;
 }): NavItem[] {
@@ -206,17 +203,8 @@ export function portalNav({
       ? [compliances, complianceCalendar, registrations, incorporation]
       : [incorporation, compliances, complianceCalendar, registrations]),
     labourRegisters,
-    {
-      g: 'updates',
-      t: 'Updates',
-      i: 'megaphone',
-      badge: unread ? String(unread) : undefined,
-      hot: unread > 0,
-      kids: [
-        { k: 'announcements', t: 'Announcements' },
-        { k: 'notifications', t: 'Notifications', badge: unread ? String(unread) : undefined, hot: unread > 0 },
-      ],
-    },
+    /* Announcements and Notifications live in the top bar only (one place per thing, owner,
+       12 Dec 2026): the sidebar's Updates group repeated both. */
     { k: 'requests', t: 'Requests', i: 'clipboard-list' },
     { k: 'documents', t: 'Documents', i: 'folder-open', badge: docs ? String(docs) : undefined },
     { k: 'knowledge-bank', t: 'Library', i: 'library' },
