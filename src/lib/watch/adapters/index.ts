@@ -79,6 +79,17 @@ const ICAI_ROUTINE = /\b(exam(ination)?s?|assessment test|eligibility test|quiz|
 /** One commodity's trade policy moves often and binds only the firms trading it. */
 const DGFT_COMMODITY = /\b(import|export) policy\b|\bITC \(HS\)|\bexim code\b/i;
 
+/**
+ * DGFT's Regulatory Updates hub links to four lists that share one table: serial, number, year,
+ * description, date, a hidden created date and the PDF. Only the kind in the title differs.
+ */
+const dgftList = (id: string, kind: string): SourceAdapter =>
+  tableAdapter(
+    id,
+    { title: 3, date: 4, link: 6, rowTitle: (cells) => `${kind} ${clean(cells[1] ?? '')}: ${cells[3] ?? ''}` },
+    (item) => (DGFT_COMMODITY.test(item.title) ? 'commodity_trade_policy' : null),
+  );
+
 const hasHindi = (text: string): boolean => /[ऀ-ॿ]/.test(text);
 
 /** The GST Council's own lists of CGST papers: a number cell, an English PDF cell and a subject cell. */
@@ -158,6 +169,72 @@ const epfo: SourceAdapter = {
   },
 };
 
+/**
+ * EPFO's notices feed. The new site posts its circulars as notices ("Wage Ceiling Circular
+ * 28.09.2026"), and its circulars page held nothing newer than March 2026 in November. The notices
+ * mix circulars with office letters, so only items an employer acts on are kept ("transfer" is not a
+ * staff word here: a member's account transfer is a circular). A notice's files sit
+ * in `content:encoded`; the circular is the PDF named so, else the first, and annexures are skipped.
+ */
+const EPFO_NOT_FOR_EMPLOYERS = /\b(advocates?|quotation|hiring|promotion|seniority|examination|training|compassionate|RTI|hindi|rajbhasha)\b/i;
+const EPFO_EMPLOYER_TERMS =
+  /\b(circular|employer|establishment|contribution|wage|ceiling|ECR\b|UAN\b|KYC|interest|EDLI|pension|EPS\b|compliance|registration|coverage|exempt|penal|damages|due date|return|challan|amendment|scheme|notification|rule|para\s*\d|ELI\b|incentive|Aadhaar|nomination|claim|withdrawal|TRRN|portal|digital)/i;
+
+/** The HTML inside a feed item's `content:encoded`, whether it is wrapped in CDATA or escaped. */
+function encodedContent(block: string): string {
+  const raw = /<content:encoded>([\s\S]*?)<\/content:encoded>/i.exec(block)?.[1] ?? '';
+  if (raw.includes('<![CDATA[')) return raw.replace(/<!\[CDATA\[|\]\]>/g, '');
+  return raw.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+}
+
+const epfoNotices: SourceAdapter = {
+  id: 'epfo-notices',
+  noise: (item) => {
+    if (EPFO_NOT_FOR_EMPLOYERS.test(item.title)) return 'internal_notice';
+    return EPFO_EMPLOYER_TERMS.test(item.title) ? null : 'not_for_employers';
+  },
+  list(body, baseUrl) {
+    const items: ListedItem[] = [];
+    for (const block of body.match(/<item\b[\s\S]*?<\/item>/gi) ?? []) {
+      const meta = parseRssOrAtom(block)[0];
+      if (!meta) continue;
+      const pdfs = linksIn(encodedContent(block), baseUrl).filter((link) => /\.pdf(\?|#|$)/i.test(link.href));
+      const pdf = pdfs.find((link) => /circular/i.test(link.text)) ?? pdfs[0];
+      if (!pdf) continue;
+      items.push({
+        externalKey: meta.externalId,
+        title: clean(meta.title).slice(0, 300),
+        url: pdf.href,
+        publishedOn: todayIST(meta.publishedAt),
+      });
+    }
+    return items;
+  },
+};
+
+/**
+ * Telangana Commercial Taxes "Announcements › View More": one PDF link per row, newest first, with no
+ * dates. With no date, a source's first check takes the whole list as its baseline, and later checks
+ * queue only files not listed before. Office notices (stationery, staff transfers) are not for taxpayers.
+ */
+const TGCT_NOT_FOR_TAXPAYERS = /\b(stationery|stationary|transfers?|postings?)\b/i;
+
+const tgctAnnouncements: SourceAdapter = {
+  id: 'tgct-announcements',
+  noise: (item) => (TGCT_NOT_FOR_TAXPAYERS.test(item.title) ? 'not_for_taxpayers' : null),
+  list(body, baseUrl) {
+    const items: ListedItem[] = [];
+    for (const row of tableRows(body, baseUrl)) {
+      if (row.cells.length !== 1) continue;
+      const link = (row.links[0] ?? []).find((candidate) => /\.pdf(\?|#|$)/i.test(candidate.href));
+      const title = clean(link?.text || row.cells[0] || '');
+      if (!link || !title) continue;
+      items.push({ externalKey: link.href, title: title.slice(0, 300), url: link.href, publishedOn: null });
+    }
+    return items;
+  },
+};
+
 const icai: SourceAdapter = {
   id: 'icai',
   noise: (item) => (ICAI_ROUTINE.test(item.title) ? 'routine_notice' : null),
@@ -190,10 +267,15 @@ const ADAPTERS: readonly SourceAdapter[] = [
   incomeTaxNews,
   esic,
   tableAdapter('gst-council', { title: 2, date: 1, link: 2, rowTitle: (cells) => (cells[2] ?? '').replace(/\(Size:[^)]*\)/i, '') }),
-  tableAdapter('dgft', { title: 3, date: 4, link: 6, rowTitle: (cells) => `Notification ${clean(cells[1] ?? '')}: ${cells[3] ?? ''}` }, (item) => (DGFT_COMMODITY.test(item.title) ? 'commodity_trade_policy' : null)),
+  dgftList('dgft', 'Notification'),
+  dgftList('dgft-public-notices', 'Public Notice'),
+  dgftList('dgft-circulars', 'Circular'),
+  dgftList('dgft-trade-notices', 'Trade Notice'),
   tableAdapter('nfra', { title: 0, date: 1, link: 2 }),
   icai,
   epfo,
+  epfoNotices,
+  tgctAnnouncements,
   tableAdapter('ibbi', { title: 2, date: 1, link: 'any' }),
 ];
 
