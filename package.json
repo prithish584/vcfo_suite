@@ -69,7 +69,8 @@
     "infra:down": "docker compose down",
     "inngest:dev": "npx inngest-cli@latest dev",
     "mis:golden": "node --conditions=react-server --import tsx scripts/mis-golden.ts",
-    "mis:team": "node --conditions=react-server --import tsx scripts/mis-team.ts"
+    "mis:team": "node --conditions=react-server --import tsx scripts/mis-team.ts",
+    "filings:demo-pdf": "node --import tsx scripts/filing-report-demo.tsx"
   },
   "dependencies": {
     "@anthropic-ai/bedrock-sdk": "^0.34.0",
