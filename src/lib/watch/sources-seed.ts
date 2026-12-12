@@ -53,6 +53,7 @@ export const WATCH_SOURCES: readonly WatchSourceSeed[] = [
   { name: 'DGFT public notices', url: 'https://www.dgft.gov.in/CP/?opt=public-notice', type: 'page', adapter: 'dgft-public-notices', area: 'general', audience: 'everyone' },
   { name: 'DGFT circulars', url: 'https://www.dgft.gov.in/CP/?opt=circular', type: 'page', adapter: 'dgft-circulars', area: 'general', audience: 'everyone' },
   { name: 'DGFT trade notices', url: 'https://www.dgft.gov.in/CP/?opt=trade-notice', type: 'page', adapter: 'dgft-trade-notices', area: 'general', audience: 'everyone' },
+  { name: 'Telangana commercial taxes announcements', url: 'https://www.tgct.gov.in/tgportal/GST/Announcements_More.aspx', type: 'page', adapter: 'tgct-announcements', area: 'tax', audience: 'everyone' },
   { name: 'MCA', url: 'https://www.mca.gov.in/content/mca/global/en/acts-rules/notifications.html', type: 'manual', adapter: null, area: 'mca', audience: 'everyone', note: REFUSED },
   { name: 'Income Tax India', url: 'https://www.incometaxindia.gov.in/communications/notification', type: 'manual', adapter: null, area: 'tax', audience: 'everyone', note: REFUSED },
   { name: 'CBIC tax information', url: 'https://taxinformation.cbic.gov.in/', type: 'manual', adapter: null, area: 'gst', audience: 'everyone', note: 'The list loads through scripts, and the server omits a security certificate the reader needs.' },

@@ -212,6 +212,29 @@ const epfoNotices: SourceAdapter = {
   },
 };
 
+/**
+ * Telangana Commercial Taxes "Announcements › View More": one PDF link per row, newest first, with no
+ * dates. With no date, a source's first check takes the whole list as its baseline, and later checks
+ * queue only files not listed before. Office notices (stationery, staff transfers) are not for taxpayers.
+ */
+const TGCT_NOT_FOR_TAXPAYERS = /\b(stationery|stationary|transfers?|postings?)\b/i;
+
+const tgctAnnouncements: SourceAdapter = {
+  id: 'tgct-announcements',
+  noise: (item) => (TGCT_NOT_FOR_TAXPAYERS.test(item.title) ? 'not_for_taxpayers' : null),
+  list(body, baseUrl) {
+    const items: ListedItem[] = [];
+    for (const row of tableRows(body, baseUrl)) {
+      if (row.cells.length !== 1) continue;
+      const link = (row.links[0] ?? []).find((candidate) => /\.pdf(\?|#|$)/i.test(candidate.href));
+      const title = clean(link?.text || row.cells[0] || '');
+      if (!link || !title) continue;
+      items.push({ externalKey: link.href, title: title.slice(0, 300), url: link.href, publishedOn: null });
+    }
+    return items;
+  },
+};
+
 const icai: SourceAdapter = {
   id: 'icai',
   noise: (item) => (ICAI_ROUTINE.test(item.title) ? 'routine_notice' : null),
@@ -252,6 +275,7 @@ const ADAPTERS: readonly SourceAdapter[] = [
   icai,
   epfo,
   epfoNotices,
+  tgctAnnouncements,
   tableAdapter('ibbi', { title: 2, date: 1, link: 'any' }),
 ];
 

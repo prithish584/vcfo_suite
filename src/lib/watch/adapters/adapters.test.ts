@@ -165,6 +165,19 @@ describe('Watch adapters on saved copies', () => {
     ]);
   });
 
+  it('reads Telangana commercial taxes announcements, undated, and drops office notices', () => {
+    const { items, kept, adapter } = listed('tgct-announcements', 'tgct-announcements.html', 'https://www.tgct.gov.in/tgportal/GST/Announcements_More.aspx');
+    expect(items.map((item) => item.url)).toEqual([
+      'https://www.tgct.gov.in/tgportal/Docs/A(1)-52-2026.pdf',
+      'https://www.tgct.gov.in/tgportal/Docs/Stationary.pdf',
+      'https://www.tgct.gov.in/tgportal/Docs/2025REV_Ms48.pdf',
+    ]);
+    expect(items.every((item) => item.publishedOn === null && item.externalKey === item.url)).toBe(true);
+    expect(items[0]!.title).toMatch(/^Reorganisation of Commercial Taxes Department/);
+    expect(kept.map((item) => item.url)).toEqual([items[0]!.url, items[2]!.url]);
+    expect(noiseReason(adapter, { ...items[0]!, title: 'Transfers of Commercial Tax Officers' })).toBe('not_for_taxpayers');
+  });
+
   it('reads IBBI circulars, ignoring commented-out links', () => {
     const { items } = listed('ibbi', 'ibbi.html', 'https://ibbi.gov.in/legal-framework/circulars');
     expect(items[0]!.publishedOn).toBe('2026-10-30');
