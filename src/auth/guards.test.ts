@@ -32,7 +32,7 @@ vi.mock('next/headers', () => ({
   cookies: async () => ({ get: (name: string) => (cookieJar[name] ? { name, value: cookieJar[name] } : undefined) }),
 }));
 
-const { requireAuth, requireOwnAccount, requireAdmin, requirePasswordChangeAccess, requireRealAdmin, clearGuardLookups } = await import('./guards');
+const { requireAuth, requireOwnAccount, requireAdmin, requirePasswordChangeAccess, requireRealAdmin, clearGuardLookups, systemTokenContext } = await import('./guards');
 const { signViewAs } = await import('@/lib/access/view-as');
 
 const ME = '11111111-1111-4111-8111-111111111111';
@@ -254,5 +254,37 @@ describe('view as a user (roles plus)', () => {
     vi.spyOn(chain, 'limit').mockImplementation(() => Promise.resolve((queue.shift() ?? []) as never));
     const g = await requireAuth();
     expect(g.ok && g.ctx.userId).toBe(ME);
+  });
+});
+
+describe('systemTokenContext (the MCP sign-in)', () => {
+  beforeEach(() => {
+    systemIsSessionActive.mockResolvedValue(true);
+  });
+
+  it('reads the person with their keys, scope and device row', async () => {
+    profileRow = { id: ME, email: 'me@sbc.in', name: 'Me', role: 'manager', internId: null, clientId: null, status: 'active', keys: ['ask.view'], accessClientIds: ['e-1'] };
+    const ctx = await systemTokenContext(ME, SID);
+    expect(ctx).toMatchObject({ userId: ME, role: 'manager', sessionId: SID, access: ['ask.view'], clientScope: ['e-1'] });
+    expect(systemIsSessionActive).toHaveBeenCalledWith(SID, ME);
+  });
+
+  it('refuses a revoked device row, a bad id, and a person who must change the password', async () => {
+    systemIsSessionActive.mockResolvedValue(false);
+    expect(await systemTokenContext(ME, SID)).toBeNull();
+    clearGuardLookups();
+    systemIsSessionActive.mockResolvedValue(true);
+    expect(await systemTokenContext('not-a-uuid')).toBeNull();
+    expect(await systemTokenContext(ME, 'not-a-uuid')).toBeNull();
+    profileRow = { ...profileRow, mustChangePassword: true };
+    expect(await systemTokenContext(ME)).toBeNull();
+  });
+
+  it('refuses partners, developers, demo logins and inactive people (mayUseLink refuses clients)', async () => {
+    for (const over of [{ role: 'partner' }, { role: 'developer' }, { isDemo: true }, { status: 'disabled' }, { role: 'intern', internId: null }]) {
+      clearGuardLookups();
+      profileRow = { id: ME, email: 'me@sbc.in', name: 'Me', role: 'admin', internId: null, clientId: null, status: 'active', ...over };
+      expect(await systemTokenContext(ME)).toBeNull();
+    }
   });
 });
