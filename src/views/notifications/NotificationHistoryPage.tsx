@@ -4,30 +4,26 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Bell, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { SEO } from '@/components/SEO';
 import { Button } from '@/components/ui/button';
-import { buttonVariants } from '@/components/ui/button-variants';
 import { Chip, Tag } from '@/components/ui/spectrum-chip';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { DashSection } from '@/components/dash/DashSection';
 import { NotificationKindTile } from '@/components/notifications/notification-kind';
 import { NOTIFICATION_KIND_LOOK } from '@/components/notifications/notification-kind-look';
 import { useApp } from '@/context/AppContext';
 import { useNotificationHistory } from '@/hooks/use-notification-history';
 import {
-  formatNotificationTimestampIst,
   formatNotificationWhen,
   groupNotificationsForHistory,
-  notificationHrefIsNavigable,
-  notificationOpenHref,
   type NotificationHistoryGroup,
 } from '@/lib/notifications/notification-dismiss';
-import { NOTIFICATION_KIND_LABEL } from '@/lib/notifications/notification-popup';
+import { notificationHeadline } from '@/lib/notifications/notification-detail';
+import { NOTIFICATION_KIND_LABEL, requestNotificationPopup } from '@/lib/notifications/notification-popup';
 import type { AppNotification } from '@/lib/checklist/checklist-notifications';
 import { cn } from '@/lib/utils';
 import {
@@ -44,8 +40,8 @@ import {
 
 /* VCFO Spectrum notifications (prototype src/screens/shared/NotificationsScreen.tsx, row C-0110).
    One card headed by the tabs (All, Unread and one per type, with counts), rows grouped by day
-   with a type tile, the title link, the second line, a status chip, the client and time, an
-   unread dot that marks the row read, and an open button for the side panel. The "This month"
+   with a type tile, the title, the second line, a status chip, who did it, the client and the time,
+   and an unread dot that marks the row read. A click on the row opens the detail pop-up. The "This month"
    card counts the month by type and opens a drill dialog. Data and read marks are the real
    history query's. */
 
@@ -88,116 +84,56 @@ function NotificationRow({
   onOpen: () => void;
 }) {
   const look = NOTIFICATION_KIND_LOOK[item.kind];
-  const canOpen = notificationHrefIsNavigable(item.href);
   const when = formatNotificationWhen(item.createdAt);
-  const who = [item.companyName || null, when].filter(Boolean).join(' · ');
+  const { message } = notificationHeadline(item);
+  // Who did it and for which client (the person first, not the company).
+  const who = [item.actorName || null, item.companyName || null, when].filter(Boolean).join(' · ');
   const dismissed = Boolean(item.dismissedAt);
-  const titleClass = cn('min-w-0 truncate hover:underline', unread ? 'font-medium text-ink' : 'text-ink-2');
 
   return (
     <li className="border-t border-line-soft first:border-t-0">
-      <div className="flex min-h-[60px] items-center gap-3 px-4 py-2.5 text-[14px] hover:bg-surface-sunken md:px-5">
-        <span className="flex-none self-start sm:self-center" title={NOTIFICATION_KIND_LABEL[item.kind]}>
-          <NotificationKindTile kind={item.kind} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 items-center gap-2">
-            {canOpen ? (
-              <Link href={item.href} onClick={onRead} className={titleClass}>
-                {item.title}
-              </Link>
-            ) : (
-              <button type="button" onClick={onOpen} className={cn(titleClass, 'text-left')}>
-                {item.title}
-              </button>
-            )}
-            {dismissed ? <Tag className="h-5 flex-none px-1.5 text-[11px]">Cleared</Tag> : null}
+      <div className="flex min-h-[60px] items-center gap-1.5 pr-4 text-[14px] hover:bg-surface-sunken md:pr-5">
+        {/* The whole row opens the detail pop-up (the same pop-up as the bell). */}
+        <button
+          type="button"
+          onClick={onOpen}
+          className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring md:pl-5"
+        >
+          <span className="flex-none self-start sm:self-center" title={NOTIFICATION_KIND_LABEL[item.kind]}>
+            <NotificationKindTile kind={item.kind} />
           </span>
-          {item.body ? <span className="mt-0.5 block text-[12.5px] text-ink-2">{item.body}</span> : null}
-          <span className="mt-0.5 block truncate text-[12.5px] text-ink-muted sm:hidden">{who}</span>
-        </span>
-        <span className="hidden w-[104px] flex-none sm:block">
-          <Chip fixed raw tone={look?.tone}>
-            {chipWordOf(item)}
-          </Chip>
-        </span>
-        <span className="hidden w-[150px] flex-none truncate text-right text-[12.5px] text-ink-muted sm:block" title={who}>
-          {who}
-        </span>
-        <span className="flex flex-none items-center gap-1.5">
-          {unread ? (
-            <button
-              type="button"
-              onClick={onRead}
-              className="grid h-5 w-5 place-items-center rounded-sm hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-focus-ring/25"
-              aria-label="Unread · mark as read"
-              title="Mark as read"
-            >
-              <span className="h-2 w-2 rounded-[2px] bg-brand" />
-            </button>
-          ) : (
-            <span className="w-5" />
-          )}
+          <span className="min-w-0 flex-1">
+            <span className="flex min-w-0 items-center gap-2">
+              <span className={cn('min-w-0 truncate', unread ? 'font-medium text-ink' : 'text-ink-2')}>{item.title}</span>
+              {dismissed ? <Tag className="h-5 flex-none px-1.5 text-[11px]">Cleared</Tag> : null}
+            </span>
+            {message ? <span className="mt-0.5 block text-[12.5px] text-ink-2">{message}</span> : null}
+            <span className="mt-0.5 block truncate text-[12.5px] text-ink-muted sm:hidden">{who}</span>
+          </span>
+          <span className="hidden w-[104px] flex-none sm:block">
+            <Chip fixed raw tone={look?.tone}>
+              {chipWordOf(item)}
+            </Chip>
+          </span>
+          <span className="hidden w-[180px] flex-none truncate text-right text-[12.5px] text-ink-muted sm:block" title={who}>
+            {who}
+          </span>
+        </button>
+        {unread ? (
           <button
             type="button"
-            onClick={onOpen}
-            className={cn(buttonVariants({ variant: 'outline', size: 'icon' }), 'h-[30px] w-[30px] min-w-0 text-ink-2')}
-            aria-label={`Open ${item.title}`}
-            title="Open"
+            onClick={onRead}
+            className="grid h-5 w-5 flex-none place-items-center rounded-sm hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-focus-ring/25"
+            aria-label="Unread · mark as read"
+            title="Mark as read"
           >
-            <ArrowRight aria-hidden />
+            <span className="h-2 w-2 rounded-[2px] bg-brand" />
           </button>
-        </span>
+        ) : (
+          <span className="w-5 flex-none" />
+        )}
       </div>
     </li>
-  );
-}
-
-/** The detail side panel (prototype SidePanel): eyebrow, chip, From / When / Area, the text, and the link. */
-function NotificationPanel({ item, onClose }: { item: AppNotification | null; onClose: () => void }) {
-  const look = item ? NOTIFICATION_KIND_LOOK[item.kind] : null;
-  const { user } = useApp();
-  // GL-01: the step it names, or the project overview for an old notification without a link.
-  const openHref = item ? notificationOpenHref(item, user?.role) : null;
-  return (
-    <Sheet open={item !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-[440px]">
-        {item ? (
-          <>
-            <div className="border-b border-line-soft px-5 pb-4 pt-5 pr-12">
-              <p className="flex items-center gap-1.5 text-[12.5px] text-ink-muted">
-                <Bell className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden />
-                {NOTIFICATION_KIND_LABEL[item.kind]}
-              </p>
-              <SheetTitle className="mt-1 text-[18px] font-medium leading-snug">{item.title}</SheetTitle>
-              <div className="mt-2">
-                <Tag tone={look?.tone}>{chipWordOf(item)}</Tag>
-              </div>
-            </div>
-            <div className="grid gap-3 px-5 py-4">
-              <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[13.5px]">
-                <dt className="text-ink-muted">From</dt>
-                <dd className="min-w-0 text-ink">{item.companyName || 'VCFO'}</dd>
-                <dt className="text-ink-muted">When</dt>
-                <dd className="tabular-nums text-ink">{formatNotificationTimestampIst(item.createdAt)} IST</dd>
-                <dt className="text-ink-muted">Area</dt>
-                <dd className="text-ink">{groupOf(item)}</dd>
-              </dl>
-              {item.body ? (
-                <p className="whitespace-pre-wrap break-words text-[13.5px] text-ink-2">{item.body}</p>
-              ) : null}
-            </div>
-            {openHref ? (
-              <div className="mt-auto flex justify-end border-t border-line-soft px-5 py-3">
-                <Link href={openHref} className={buttonVariants({ size: 'sm' })} onClick={onClose}>
-                  Open
-                </Link>
-              </div>
-            ) : null}
-          </>
-        ) : null}
-      </SheetContent>
-    </Sheet>
   );
 }
 
@@ -332,7 +268,6 @@ export default function NotificationHistoryPage() {
   const { markNotificationRead, user } = useApp();
   const query = useNotificationHistory();
   const [tab, setTab] = useState<NotificationTab>('all');
-  const [detail, setDetail] = useState<AppNotification | null>(null);
   const [drill, setDrill] = useState<'all' | NotificationGroup | null>(null);
   const [readHere, setReadHere] = useState<Set<string>>(() => new Set());
 
@@ -361,9 +296,10 @@ export default function NotificationHistoryPage() {
     setReadHere((prev) => new Set(prev).add(id));
   }
 
+  /** A row opens the one detail pop-up (mounted by the shell) and is read. */
   function open(n: AppNotification) {
     markRead(n.id);
-    setDetail(n);
+    requestNotificationPopup(n);
   }
 
   function resetFilters() {
@@ -514,7 +450,6 @@ export default function NotificationHistoryPage() {
           setDrill(null);
         }}
       />
-      <NotificationPanel item={detail} onClose={() => setDetail(null)} />
     </PageTransition>
   );
 }

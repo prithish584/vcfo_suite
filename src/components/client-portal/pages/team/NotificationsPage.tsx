@@ -12,22 +12,20 @@ import { sep } from '@/lib/date-format';
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AppNotification } from '@/lib/checklist/checklist-notifications';
+import { notificationOpenHref } from '@/lib/notifications/notification-dismiss';
+import { requestNotificationPopup } from '@/lib/notifications/notification-popup';
 import { usePortal, PORTAL_SHELL_KEY } from '../../PortalProvider';
 import { portalHref } from '../../routes';
 import type { ChipTone } from '@/components/ui/spectrum-chip';
-import { stepNumbers } from '@/lib/client-portal/documents';
 import {
   CardHead,
   CloseBtn,
   Dialog,
   Empty,
-  KeyValue,
   P,
-  PanelSection,
   SChip,
   STag,
   Seg,
-  SidePanel,
   Svg,
   Tile,
   api,
@@ -126,9 +124,13 @@ function whenText(iso: string, g: number): string {
   return sep(dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }));
 }
 
-/** Only portal pages are followed; anything else falls back to the type's own page. */
+/**
+ * Where Open goes: the notification's link resolved for the client (a link written for staff opens
+ * the client's own step); with none, the type's own page.
+ */
 function targetOf(n: AppNotification, ty: Ty): string {
-  if (n.href && n.href.startsWith('/app/client')) return n.href;
+  const own = notificationOpenHref(n, 'client');
+  if (own && (own.startsWith('/app/client') || own.startsWith('/api/'))) return own;
   if (ty === 'doc' || ty === 'back') return portalHref('documents');
   if (ty === 'deadline' || ty === 'late') return portalHref('filings');
   if (ty === 'mail') return portalHref('settings') + '#notifications';
@@ -153,28 +155,6 @@ function whoOf(n: AppNotification, ty: Ty, staff: string[]): { who: string; pers
   return { who: 'SBC', person: false };
 }
 
-/** The body's deep link (prototype `.nb a`): where the row leads, in words. */
-const LINK_LABEL: Record<Ty, string> = {
-  doc: 'Open the document',
-  back: 'Open the document',
-  step: 'Open the step',
-  time: 'See the timeline',
-  deadline: 'Open the filing',
-  late: 'Open the filing',
-  mail: 'Email settings',
-  ann: 'Read it',
-  team: 'Open the team',
-};
-
-/** The step a notification links to (`/app/client/incorporation/step/<id>`), with its number. */
-function linkedStep(href: string): { id: string; n: number; title: string } | null {
-  const m = href.match(/\/app\/client\/incorporation\/step\/([^/?#]+)/);
-  if (!m) return null;
-  const id = decodeURIComponent(m[1]);
-  const s = stepNumbers()[id];
-  return s ? { id, n: s.n, title: s.title } : null;
-}
-
 export function NotificationsPage() {
   const { go, toast, shell } = usePortal();
   const qc = useQueryClient();
@@ -197,7 +177,6 @@ export function NotificationsPage() {
     setTabRaw(i);
   };
   const [drill, setDrill] = useState<number | null>(null);
-  const [detailId, setDetailId] = useState<string | null>(null);
 
   const today = istDay(new Date().toISOString());
   const monday = useMemo(() => {
@@ -233,10 +212,10 @@ export function NotificationsPage() {
     setRead([it.n.id], true);
     void api('/api/client/notifications', { method: 'POST', json: { action: 'read', ids: [it.n.id] } }).then(refreshBadges, () => setRead([it.n.id], false));
   };
-  /** The arrow and the title open the detail side panel; its main button goes to the page. */
+  /** A click on the row opens the one detail pop-up (the same as the staff bell's) and reads it. */
   const open = (it: Item) => {
     markRead(it);
-    setDetailId(it.n.id);
+    requestNotificationPopup({ ...it.n, read: true, href: it.href });
   };
   const unreadIds = N.filter((x) => !x.n.read).map((x) => x.n.id);
   const markAll = async () => {
@@ -280,8 +259,6 @@ export function NotificationsPage() {
   const waOn = profile.data?.profile.whatsappOptIn ?? false;
   const company = shell?.companyShort ?? 'You';
   const teamHref = `${portalHref('settings')}#team`;
-  const detail = detailId ? (N.find((x) => x.n.id === detailId) ?? null) : null;
-  const detailStep = detail ? linkedStep(detail.href) : null;
 
   const whoEl = (x: Item) =>
     x.person ? (
@@ -290,6 +267,7 @@ export function NotificationsPage() {
         className="nwho"
         onClick={(e) => {
           e.preventDefault();
+          e.stopPropagation();
           go(teamHref);
         }}
       >
@@ -366,36 +344,31 @@ export function NotificationsPage() {
                   {g.items.map((x) => {
                     const u = !x.n.read;
                     const [, , kind, tone] = T[x.ty];
-                    const on = detailId === x.n.id;
                     return (
-                      <div key={x.n.id} className={`row tb-nrow${u ? ' unread' : ''}${on ? ' on' : ''}`}>
+                      <div
+                        key={x.n.id}
+                        className={`row tb-nrow${u ? ' unread' : ''}`}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={x.n.title}
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => open(x)}
+                        onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return;
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            open(x);
+                          }
+                        }}
+                      >
                         {icon(x.ty, true)}
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <span className="tb-tl">
-                            <a
-                              href={x.href}
-                              className="rt nt"
-                              style={{ fontWeight: u ? 500 : 400, color: u ? 'oklch(var(--ink))' : 'oklch(var(--ink-2))' }}
-                              onClick={(e) => {
-                                e.preventDefault();
-                                open(x);
-                              }}
-                            >
+                            <span className="rt nt" style={{ fontWeight: u ? 500 : 400, color: u ? 'oklch(var(--ink))' : 'oklch(var(--ink-2))' }}>
                               {x.n.title}
-                            </a>
+                            </span>
                           </span>
-                          <span className="nb">
-                            {x.n.body ? <>{x.n.body} · </> : null}
-                            <a
-                              href={x.href}
-                              onClick={(e) => {
-                                e.preventDefault();
-                                open(x);
-                              }}
-                            >
-                              {LINK_LABEL[x.ty]}
-                            </a>
-                          </span>
+                          {x.n.body && x.n.body !== x.n.title ? <span className="nb">{x.n.body}</span> : null}
                           <span className="cap tb-m tb-flex" style={{ marginTop: 2, gap: 4 }}>
                             {whoEl(x)} · {x.w}
                           </span>
@@ -407,23 +380,21 @@ export function NotificationsPage() {
                           {whoEl(x)} · {x.w}
                         </span>
                         {u ? (
-                          <button type="button" className="tb-ud" aria-label="Unread · mark as read" data-tip="Mark as read" onClick={() => markRead(x)}>
+                          <button
+                            type="button"
+                            className="tb-ud"
+                            aria-label="Unread · mark as read"
+                            data-tip="Mark as read"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              markRead(x);
+                            }}
+                          >
                             <span className="udot" />
                           </button>
                         ) : (
                           <span style={{ width: 20, flex: 'none' }} />
                         )}
-                        <a
-                          href={x.href}
-                          className="ibtn"
-                          aria-label={`Open ${x.n.title}`}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            open(x);
-                          }}
-                        >
-                          <Svg d={P.go} sw={1.8} />
-                        </a>
                       </div>
                     );
                   })}
@@ -497,61 +468,6 @@ export function NotificationsPage() {
         />
       ) : null}
 
-      {detail ? (
-        <SidePanel
-          labelledBy="nt-p"
-          tp="tp-notif"
-          onClose={() => setDetailId(null)}
-          title={detail.n.title}
-          eyebrow={
-            <>
-              <Svg d={P.bell} size={14} sw={1.6} />
-              {T[detail.ty][4]}
-            </>
-          }
-          sub={<STag tone={T[detail.ty][3]}>{T[detail.ty][2]}</STag>}
-          footer={
-            <a
-              href={detail.href}
-              className="btn btn-n"
-              onClick={(e) => {
-                e.preventDefault();
-                setDetailId(null);
-                go(detail.href);
-              }}
-            >
-              {LINK_LABEL[detail.ty]}
-            </a>
-          }
-        >
-          <PanelSection>
-            <KeyValue
-              rows={[
-                { k: 'From', v: detail.who },
-                { k: 'When', v: detail.w },
-                { k: 'Area', v: detail.grp },
-              ]}
-            />
-            {detail.n.body ? <p className="tb-sp-p">{detail.n.body}</p> : null}
-          </PanelSection>
-          {detailStep ? (
-            <PanelSection title="Linked step">
-              <a
-                href={detail.href}
-                className="tb-lstep"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setDetailId(null);
-                  go(detail.href);
-                }}
-              >
-                <span className="tb-lstep-n">{detailStep.n}</span>
-                <span className="tb-lstep-t">{detailStep.title}</span>
-              </a>
-            </PanelSection>
-          ) : null}
-        </SidePanel>
-      ) : null}
     </div>
   );
 }

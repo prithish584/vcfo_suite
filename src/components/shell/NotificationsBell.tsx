@@ -113,7 +113,6 @@ export function NotificationsBell() {
   const feed = useAnnouncementFeed();
   const officialOn = useWatchEnabled(isWatchStaff(user?.role));
   const [filter, setFilter] = useState<NotificationDirection>("received");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [exitingIds, setExitingIds] = useState<Set<string>>(() => new Set());
   const [exitingRows, setExitingRows] = useState<AppNotification[]>([]);
   const [exitDelayMsById, setExitDelayMsById] = useState<Record<string, number>>({});
@@ -287,10 +286,7 @@ export function NotificationsBell() {
     <Popover
       modal={false}
       open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setSelectedId(null);
-      }}
+      onOpenChange={setOpen}
     >
       <PopoverTrigger
         data-notifications-bell=""
@@ -384,17 +380,12 @@ export function NotificationsBell() {
                 >
                   <NotificationItem
                     item={n}
-                    expanded={selectedId === n.id}
                     exiting={exiting}
-                    showOpenLink
                     onOpen={() => {
+                      // Every row, received or sent, opens the one detail pop-up and is read.
                       markNotificationRead(n.id);
-                      if (notificationDirection(n.kind) === "received") {
-                        requestNotificationPopup(n);
-                        setOpen(false);
-                        return;
-                      }
-                      setSelectedId((current) => (current === n.id ? null : n.id));
+                      requestNotificationPopup(n);
+                      setOpen(false);
                     }}
                     onDismiss={() => handleDeleteOne(n)}
                   />

@@ -86,6 +86,7 @@ export function GenieCard({
   header,
   body,
   actions,
+  dismissVariant = 'default',
 }: {
   /** Used for the dismiss label, the title id and the enter animation class. */
   kind: 'announcement' | 'notification';
@@ -102,6 +103,8 @@ export function GenieCard({
   header: ReactNode;
   body: ReactNode;
   actions: ReactNode;
+  /** "quiet" when the caller's own action is the card's one primary button. */
+  dismissVariant?: 'default' | 'quiet';
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
   const started = useRef(false);
@@ -238,10 +241,22 @@ export function GenieCard({
               </>
             ) : null}
             <span className="mr-auto" />
-            {actions}
-            <Button type="button" onClick={park}>
-              Noted
-            </Button>
+            {/* The primary button sits at the right end: Noted, unless the caller's action is primary. */}
+            {dismissVariant === 'quiet' ? (
+              <>
+                <Button type="button" variant="quiet" onClick={park}>
+                  Noted
+                </Button>
+                {actions}
+              </>
+            ) : (
+              <>
+                {actions}
+                <Button type="button" onClick={park}>
+                  Noted
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </div>
