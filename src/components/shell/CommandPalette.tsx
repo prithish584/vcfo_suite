@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { leadOwns } from "@/lib/intern/intern-work";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -370,6 +371,8 @@ export function CommandPalette() {
     for (const e of engagements) {
       const state = getStateForEngagement(e) ?? {};
       items.forEach((item, i) => {
+        // A lead finds only their own steps and the shared ones (`leadOwns`, as in My Work).
+        if (role === "intern" && !leadOwns(e, { internId: state[item.id]?.assigneeId }, { internId: user?.internId, userId: user?.id })) return;
         const code = coerceStatusCode(state[item.id]?.status);
         out.push({
           id: `step:${e.id}:${item.id}`,
@@ -391,7 +394,9 @@ export function CommandPalette() {
     const regBase = `${complianceBaseForRole(role ?? "")}/registrations`;
     // Registrations exist only after the Certificate of Incorporation, for every staff role.
     const regEngagements = incorporatedEngagements(engagements, getStateForEngagement);
-    for (const r of registrationRows(regEngagements, getStateForEngagement, new Date())) {
+    // A lead finds only their own registrations, as on the Registrations page (`leadOwns`).
+    const regLead = role === "intern" ? { internId: user?.internId, userId: user?.id } : null;
+    for (const r of registrationRows(regEngagements, getStateForEngagement, new Date(), regLead)) {
       out.push({
         id: `reg:${r.key}`,
         group: "Registrations",
@@ -405,7 +410,7 @@ export function CommandPalette() {
       });
     }
     return out;
-  }, [anyChip, commandOpen, engagements, getStateForEngagement, isClient, projectHref, q, role, staffBase]);
+  }, [anyChip, commandOpen, engagements, getStateForEngagement, isClient, projectHref, q, role, staffBase, user?.id, user?.internId]);
 
   const pageHits = useMemo<SearchHit[]>(() => {
     const pages = pagesForRole(role).map((p) => ({ id: `page:${p.href}`, group: "Pages" as const, title: p.label, href: p.href }));

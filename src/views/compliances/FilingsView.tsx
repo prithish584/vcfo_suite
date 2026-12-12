@@ -58,6 +58,7 @@ import {
   normaliseCompanyParam,
   pickedCompany,
   rowsForCompany,
+  rowsInScope,
   soleCompany,
   type ComplianceScope,
 } from '@/views/compliances/compliance-scope';
@@ -241,8 +242,13 @@ export function FilingsView({
   const catParam = params.get('cat');
   const cat: CatFilter = catParam === 'statutory' || catParam === 'non-statutory' ? catParam : 'all';
   const doneTasks = useTasks({ done: true, ...fyRange(fyStartYear) });
-  const taskById = useMemo(() => new Map((doneTasks.data?.tasks ?? []).filter((t) => !t.hidden).map((t) => [t.id, t])), [doneTasks.data?.tasks]);
-  const statRows = useMemo(() => query_.data?.rows ?? [], [query_.data?.rows]);
+  // The Mine / Team switch (managers, admins) narrows the rows to the clients it keeps.
+  const narrowedTo = scope.narrowedTo;
+  const taskById = useMemo(
+    () => new Map(rowsInScope((doneTasks.data?.tasks ?? []).filter((t) => !t.hidden), { narrowedTo }).map((t) => [t.id, t])),
+    [doneTasks.data?.tasks, narrowedTo],
+  );
+  const statRows = useMemo(() => rowsInScope(query_.data?.rows ?? [], { narrowedTo }), [query_.data?.rows, narrowedTo]);
   const taskRows = useMemo(() => [...taskById.values()].map(taskAsFilingRow), [taskById]);
   // F-3: everything below (tiles, groups, donut, regulator bars) reads these rows, so it follows the filter.
   const allRows = useMemo(
@@ -284,8 +290,9 @@ export function FilingsView({
     return map;
   }, [internOptions, teamMembers]);
   const leadName = (row: FilingRow) => people.get(leadIdOf.get(row.engagementId) ?? '') ?? '';
-  const showLead = scope.audience === 'staff';
-  const leadChip = showLead && user?.role !== 'intern';
+  // A lead's register holds only their own filings (`leadOwns` in the repository): no Lead column.
+  const showLead = scope.audience === 'staff' && user?.role !== 'intern';
+  const leadChip = showLead;
   const leadOptions = useMemo(() => {
     const ids = new Set(baseRows.map((row) => leadIdOf.get(row.engagementId) ?? '').filter(Boolean));
     return [...ids]
@@ -382,7 +389,7 @@ export function FilingsView({
   const byClient = groupByClient(baseRows, shownRows, now);
   // The regulator bars ignore the regulator chip, so every bar stays a way to switch to it.
   const regulators = regulatorCounts(baseRows.filter((row) => chipMatch(row, false)), now);
-  const historyRows = useMemo(() => rowsForCompany(history.rows, companyId), [history.rows, companyId]);
+  const historyRows = useMemo(() => rowsForCompany(rowsInScope(history.rows, { narrowedTo }), companyId), [history.rows, companyId, narrowedTo]);
   const onTime = useMemo(() => onTimeByMonth(historyRows, now, ON_TIME_MONTHS), [historyRows, now]);
   const onTimeFiled = onTime.reduce((n, m) => n + m.onTime + m.late, 0);
   const onTimePct = onTimeFiled ? Math.round((onTime.reduce((n, m) => n + m.onTime, 0) / onTimeFiled) * 100) : null;

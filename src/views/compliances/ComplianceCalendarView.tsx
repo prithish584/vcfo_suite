@@ -50,6 +50,7 @@ import {
   pickedCompany,
   recordItemHref,
   recordTaskHref,
+  rowsInScope,
   soleCompany,
   type ComplianceScope,
 } from '@/views/compliances/compliance-scope';
@@ -164,12 +165,14 @@ export function ComplianceCalendarView({
   const mayWrite = useMayWriteFilings();
   const fyStartYear = financialYearForDate(month).startYear;
   const query = useFilings({ fyStartYear });
-  const scopedRows = useMemo(() => query.data?.rows ?? [], [query.data?.rows]);
+  // The Mine / Team switch (managers, admins) narrows the rows to the clients it keeps.
+  const narrowedTo = scope.narrowedTo;
+  const scopedRows = useMemo(() => rowsInScope(query.data?.rows ?? [], { narrowedTo }), [query.data?.rows, narrowedTo]);
 
   // Non-statutory tasks of the financial year in view (C-3), by their end date.
   const range = fyRange(fyStartYear);
   const taskQuery = useTasks({ engagementId: companyId !== ALL_COMPANIES ? companyId : undefined, from: range.from, to: range.to });
-  const allTasks = useMemo(() => (taskQuery.data?.tasks ?? []).filter((t) => !t.hidden), [taskQuery.data?.tasks]);
+  const allTasks = useMemo(() => rowsInScope((taskQuery.data?.tasks ?? []).filter((t) => !t.hidden), { narrowedTo }), [taskQuery.data?.tasks, narrowedTo]);
 
   const monthKey = monthKeyForDate(month);
   const nowKey = monthKeyForDate(now);

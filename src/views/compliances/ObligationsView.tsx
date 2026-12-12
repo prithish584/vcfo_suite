@@ -23,6 +23,7 @@ import {
   pickedCompany,
   recordItemHref,
   recordTaskHref,
+  rowsInScope,
   rowsForCompany,
   soleCompany,
   type ComplianceScope,
@@ -139,6 +140,8 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
   const canCreate = isAdminOrManager(user?.role);
   // Board meetings: every staff role (the lead included) can start one; clients cannot.
   const canMeet = Boolean(user?.role) && user?.role !== 'client';
+  // A lead's rows are all their own (`leadOwns` in the repositories): no Lead or Owner column.
+  const showOwner = user?.role !== 'intern';
   const [taskRequest, setTaskRequest] = useState(0);
   const typeParam = params.get('type');
   const workType: 'all' | 'task' | 'meeting' = typeParam === 'meeting' || typeParam === 'task' ? typeParam : 'all';
@@ -147,7 +150,8 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
   const pickedPreIncorporation = picked && scope.preIncorporationIds.has(picked.id) ? picked : null;
 
   const register = useRegister(now);
-  const rows = rowsForCompany(register.rows, companyId);
+  // The Mine / Team switch (managers, admins) narrows the rows to the clients it keeps.
+  const rows = rowsForCompany(rowsInScope(register.rows, scope), companyId);
   const groups = groupObligations(rows, register.details, now);
   const allClientRows = obligationFlatRows(groups);
 
@@ -160,7 +164,11 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
 
   // Non-statutory tasks (S-3). The client filter applies to them too; not-applicable rows stay hidden.
   const tasksQuery = useTasks({ engagementId: companyId !== ALL_COMPANIES ? companyId : undefined });
-  const tasks: TaskRowDto[] = useMemo(() => (tasksQuery.data?.tasks ?? []).filter((t) => !t.hidden), [tasksQuery.data?.tasks]);
+  const narrowedTo = scope.narrowedTo;
+  const tasks: TaskRowDto[] = useMemo(
+    () => rowsInScope((tasksQuery.data?.tasks ?? []).filter((t) => !t.hidden), { narrowedTo }),
+    [tasksQuery.data?.tasks, narrowedTo],
+  );
   const shownTasks = shownObligationTasks(tasks, workType, filter);
   const meetingLink = (id: string, tab?: string) => `${recordItemHref(pathname, 'compliances', id, 'meeting')}${tab ? `&mtab=${tab}` : ''}`;
   const tHref = (t: TaskRowDto) => (locked ? recordTaskHref(pathname, t) : taskHref(basePath, t.id, t.boardMeetingId));
@@ -220,13 +228,17 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
         )
       ),
     },
-    {
-      key: 'owner',
-      label: 'Lead',
-      width: 180,
-      className: 'hidden md:table-cell',
-      render: (r) => <PersonCell name={r.detail?.ownerName} />,
-    },
+    ...(showOwner
+      ? [
+          {
+            key: 'owner',
+            label: 'Lead',
+            width: 180,
+            className: 'hidden md:table-cell',
+            render: (r: FlatRow) => <PersonCell name={r.detail?.ownerName} />,
+          } satisfies GridColumn<FlatRow>,
+        ]
+      : []),
     lastCol,
     statusCol,
     { ...dueCol, className: 'hidden md:table-cell' },
@@ -432,7 +444,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
       title={top ? (embedded ? '' : 'Compliances') : 'Non-statutory tasks'}
       right={top ? head : undefined}
       bar={top ? bar : undefined}
-      columns={taskColumns(now, !locked)}
+      columns={taskColumns(now, !locked, showOwner)}
       groups={taskGroups(shownTasks)}
       rowKey={(t) => t.id}
       rowHref={tHref}

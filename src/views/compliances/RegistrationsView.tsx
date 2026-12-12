@@ -4,13 +4,13 @@ import { RegistrationDocumentsButton } from '@/components/documents/record-docum
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMemo, useRef } from 'react';
-import { AlertCircle, AlertTriangle, CalendarClock, Check, CircleCheck, CircleDashed, Clock, MoreVertical, User } from 'lucide-react';
+import { CalendarClock, CircleCheck, CircleDashed, Clock, User } from 'lucide-react';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { SEO } from '@/components/SEO';
 import { FilterSelect } from '@/components/ui/native-select';
 import { EFilingGrid, type EFilingColumn } from '@/components/dash/EFilingGrid';
 import { Button } from '@/components/ui/button';
-import { Chip } from '@/components/ui/spectrum-chip';
+import { StatusBox, type StatusBoxState } from '@/components/ui/status-box';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { useApp } from '@/context/AppContext';
 import type { Engagement } from '@/data/engagements';
@@ -18,6 +18,7 @@ import { REG_SHORT } from '@/lib/client-portal/credentials';
 import { cn } from '@/lib/utils';
 import { ALL_COMPANIES, normaliseCompanyParam, recordItemHref, soleCompany, type ComplianceScope } from '@/views/compliances/compliance-scope';
 import { isIdentifier, plainDate } from '@/lib/compliance/spectrum-status';
+import { statusBoxOfWord } from '@/lib/compliance/status-box-state';
 import { FilterStrip, FlowCard, RailCard, StatusCell, type StripItem } from '@/views/compliances/spectrum-parts';
 import { useViewParams } from '@/views/compliances/view-params';
 import { useRegistrationFacts, type RegistrationFacts } from '@/hooks/use-registration-facts';
@@ -53,23 +54,28 @@ const CAT_DOT: Record<string, string> = {
   na: 'bg-ink-faint',
 };
 
-/** Grid cell look per word: done green tick, working blue dots, waiting teal mark, not started grey, not needed hatched. */
-const CELL: Record<'done' | 'run' | 'wait' | 'late' | 'none' | 'na', { cls: string; Icon?: typeof Check; label: string }> = {
-  done: { cls: 'bg-positive-soft text-positive', Icon: Check, label: 'Done' },
-  run: { cls: 'bg-brand-soft text-brand-text', Icon: MoreVertical, label: 'In progress' },
-  wait: { cls: 'bg-waiting-soft text-waiting', Icon: AlertCircle, label: 'Waiting' },
-  late: { cls: 'bg-danger-soft text-danger', Icon: AlertTriangle, label: 'Overdue' },
-  none: { cls: 'bg-surface-sunken text-ink-faint', label: 'Not started' },
-  na: { cls: 'border-1.5 border-line-strong text-ink-faint', label: 'Not needed' },
-};
-function cellOf(word: RegWord): keyof typeof CELL {
-  if (word === 'Done') return 'done';
-  if (word === 'In progress') return 'run';
-  if (word === 'Waiting') return 'wait';
-  if (word === 'Overdue') return 'late';
-  if (word === 'Not needed') return 'na';
-  return 'none';
+/** P26: the one status sign (grey not due, amber due soon, red overdue, green tick done); the legend under the grid. */
+const SIGN_LEGEND: Array<{ state: StatusBoxState; label: string }> = [
+  { state: 'todo', label: 'Not due yet' },
+  { state: 'soon', label: 'Due soon' },
+  { state: 'overdue', label: 'Overdue' },
+  { state: 'done', label: 'Done' },
+];
+
+/** The sign for a registration: the status box, or a faint dash when it is not needed. */
+function RegSign({ row, now }: { row: RegistrationRow; now: Date }) {
+  if (row.word === 'Not needed') {
+    return (
+      <span role="img" aria-label="Not needed" title="Not needed" className="inline-block w-3.5 text-center text-ink-faint">
+        –
+      </span>
+    );
+  }
+  return <StatusBox state={statusBoxOfWord(row.word, row.dueDate, now)} label={row.word} />;
 }
+
+/** P27: the view (boxes, list, grid) and the state tile come back on a bare visit. */
+const REGISTRATIONS_MEMORY = { key: 'registrations:params', params: ['view', 'state'] } as const;
 
 /**
  * REGISTRATIONS — the registration-phase steps across the staff member's
@@ -102,11 +108,16 @@ export function RegistrationsView({
   pagePath?: string;
 }) {
   const now = useMemo(() => new Date(), []);
-  const { getStateForEngagement } = useApp();
+  const { user, getStateForEngagement } = useApp();
+  // A project lead lists only the registrations that are theirs or shared (`leadOwns`).
+  const role = user?.role;
+  const myInternId = user?.internId;
+  const myUserId = user?.id;
+  const lead = useMemo(() => (role === 'intern' ? { internId: myInternId, userId: myUserId } : null), [role, myInternId, myUserId]);
   const basePath = pagePath ?? `${shellBase}/registrations`;
   // Super admin has no record pages of its own; it opens the admin ones, as its journey links do.
   const recordBase = `${shellBase === '/app/super' ? '/app/admin' : shellBase}/registrations`;
-  const params = useViewParams(basePath, embedded);
+  const params = useViewParams(basePath, embedded, REGISTRATIONS_MEMORY);
   const factsQ = useRegistrationFacts({ engagementId: embedded ? scope.engagements[0]?.id : null });
   const factOf = (r: RegistrationRow): RegistrationFacts | undefined => factsQ.data?.[r.engagement.id]?.[r.item.id];
   const numberOf = (r: RegistrationRow): string | undefined => factOf(r)?.number ?? r.number;
@@ -123,8 +134,9 @@ export function RegistrationsView({
   // Boxes is the default view (owner, 12 November 2026); `?view=list` and `?view=grid` keep the others.
   const viewParam = params.get('view');
   const view: 'boxes' | 'list' | 'grid' = viewParam === 'grid' ? 'grid' : viewParam === 'list' ? 'list' : 'boxes';
+  // Every staff shell has labour registers; super admin opens the admin ones.
   const labourRegistersBase =
-    shellBase === '/app/admin' || shellBase === '/app/lead'
+    shellBase === '/app/admin' || shellBase === '/app/lead' || shellBase === '/app/manager'
       ? `${shellBase}/labour-registers`
       : shellBase === '/app/super'
         ? '/app/admin/labour-registers'
@@ -138,13 +150,13 @@ export function RegistrationsView({
     () => (companyId === ALL_COMPANIES ? engagements : engagements.filter((e) => e.id === companyId)),
     [engagements, companyId],
   );
-  const items = useMemo(() => registrationRows(inView, getStateForEngagement, now), [inView, getStateForEngagement, now]);
+  const items = useMemo(() => registrationRows(inView, getStateForEngagement, now, lead), [inView, getStateForEngagement, now, lead]);
   // On a client's own record the boxes show even while the company is incorporating, so its
   // portal logins can be kept from day one; the firm-wide page still leaves those companies out.
   const boxEngagements = embedded ? scope.engagements : null;
   const boxItems = useMemo(
-    () => (boxEngagements ? registrationRows(boxEngagements, getStateForEngagement, now) : null),
-    [boxEngagements, getStateForEngagement, now],
+    () => (boxEngagements ? registrationRows(boxEngagements, getStateForEngagement, now, lead) : null),
+    [boxEngagements, getStateForEngagement, now, lead],
   );
   const live = items.filter((r) => r.word !== 'Not needed');
   const notNeeded = items.filter((r) => r.word === 'Not needed');
@@ -210,14 +222,7 @@ export function RegistrationsView({
       key: 'status',
       label: 'Status',
       width: 128,
-      render: (r) =>
-        r.word === 'Not needed' ? (
-          <Chip tone="idle" fixed dot={false} raw>
-            Not needed
-          </Chip>
-        ) : (
-          <StatusCell word={r.word} />
-        ),
+      render: (r) => (r.word === 'Not needed' ? <RegSign row={r} now={now} /> : <StatusCell word={r.word} dueIso={r.dueDate} now={now} />),
     },
     {
       key: 'docs',
@@ -250,12 +255,9 @@ export function RegistrationsView({
         render: (e) => {
           const r = byKey.get(`${e.id}~${item.id}`);
           if (!r) return null;
-          const c = CELL[cellOf(r.word)];
           return (
-            <Link href={hrefOf(r)} className="block hover:opacity-80" aria-label={`${e.companyName} · ${item.title} · ${c.label}`} title={`${item.title} · ${c.label}`}>
-              <span className={cn('mx-auto grid h-6 w-9 place-items-center rounded-sm', c.cls)}>
-                {c.Icon ? <c.Icon className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden /> : null}
-              </span>
+            <Link href={hrefOf(r)} className="grid h-6 place-items-center hover:opacity-80" aria-label={`${e.companyName} · ${item.title} · ${r.word}`} title={`${item.title} · ${r.word}`}>
+              <RegSign row={r} now={now} />
             </Link>
           );
         },
@@ -343,17 +345,18 @@ export function RegistrationsView({
                   empty="No clients"
                 />
                 <div className="hidden flex-wrap items-center gap-3 border-t border-line-soft px-4 py-2 text-[12.5px] text-ink-muted md:flex">
-                  {(Object.keys(CELL) as Array<keyof typeof CELL>).map((k) => {
-                    const c = CELL[k];
-                    return (
-                      <span key={k} className="inline-flex items-center gap-1.5">
-                        <span className={cn('grid h-4 w-5 place-items-center rounded-[3px]', c.cls)}>
-                          {c.Icon ? <c.Icon className="h-2.5 w-2.5" strokeWidth={2} aria-hidden /> : null}
-                        </span>
-                        {c.label}
-                      </span>
-                    );
-                  })}
+                  {SIGN_LEGEND.map((l) => (
+                    <span key={l.state} className="inline-flex items-center gap-1.5">
+                      <StatusBox state={l.state} label={l.label} />
+                      {l.label}
+                    </span>
+                  ))}
+                  <span className="inline-flex items-center gap-1.5">
+                    <span aria-hidden className="inline-block w-3.5 text-center text-ink-faint">
+                      –
+                    </span>
+                    Not needed
+                  </span>
                 </div>
               </HeadCard>
             ) : (

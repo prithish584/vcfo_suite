@@ -44,8 +44,11 @@ export function taskGroups(tasks: TaskRowDto[]): GridGroup<TaskRowDto>[] {
 
 export { taskRowMatches };
 
-/** T1 columns: Task (name + client), Start, End, Urgency, Visibility, Owner, Status. Phones keep Task, End and Status. */
-export function taskColumns(now: Date, showClient = true): GridColumn<TaskRowDto>[] {
+/**
+ * T1 columns: Task (name + client), Start, End, Urgency, Visibility, Owner, Status. Phones keep Task, End and Status.
+ * A lead's list holds only their own tasks, so the caller drops Owner for them (`showOwner`).
+ */
+export function taskColumns(now: Date, showClient = true, showOwner = true): GridColumn<TaskRowDto>[] {
   return [
     {
       key: 'task',
@@ -86,7 +89,9 @@ export function taskColumns(now: Date, showClient = true): GridColumn<TaskRowDto
     },
     { key: 'urgency', label: 'Urgency', width: 108, className: 'hidden md:table-cell', render: (t) => <UrgencyPill urgency={t.urgency} /> },
     { key: 'vis', label: 'Visibility', width: 96, className: 'hidden lg:table-cell', render: (t) => <VisibilityTag visibility={t.visibility} /> },
-    { key: 'owner', label: 'Owner', width: 140, className: 'hidden md:table-cell', render: (t) => <PersonCell name={t.owner?.name} /> },
+    ...(showOwner
+      ? [{ key: 'owner', label: 'Owner', width: 140, className: 'hidden md:table-cell', render: (t: TaskRowDto) => <PersonCell name={t.owner?.name} /> }]
+      : []),
     { key: 'status', label: 'Status', width: 124, render: (t) => <WordChip word={t.word} /> },
   ];
 }
