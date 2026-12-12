@@ -17,6 +17,7 @@ import {
 import { journeyRailItems, lastEditedLine } from '@/views/engagement/step-detail/helpers';
 import type { useEngagementStepDetail } from '@/views/engagement/step-detail/use-engagement-step-detail';
 import { getSentBackNotice } from '@/lib/checklist/checklist-item-review';
+import { isRailRowTicked } from '@/lib/incorporation/step-completeness';
 
 type StepDetailState = ReturnType<typeof useEngagementStepDetail>;
 
@@ -184,7 +185,7 @@ export function createStepView(state: StepDetailState, eng: Engagement, item: Ch
    * locked for VIEWING: the sequential gate now governs actions only, and the
    * rail's node icons carry progress (tick done / blue current / dim upcoming).
    */
-  const railDone = internPhaseRailItems.filter((row) => row.gate.kind === 'done').length;
+  const railDone = internPhaseRailItems.filter(isRailRowTicked).length;
 
   return {
     checklistLoading,
