@@ -38,6 +38,7 @@ import { LutRegistrationTracker, LutScheduleDate } from '@/components/compliance
 import { getItem } from '@/data/checklist';
 import { todayIST } from '@/lib/compliance/filings';
 import {
+import { PortalNeedsCard } from '@/views/compliances/PortalNeedsCard';
   parseRegistrationKey,
   regDateLabel,
   registrationRows,
@@ -263,6 +264,11 @@ export function RegistrationView({
 
             {/* Every document of the registration: certificate, each file and version, the client's files. */}
             <RegistrationDocuments stepId={item.id} engagementId={engagement.id} />
+
+            {/* CEO request (Dec 2026): what the portal needs for this registration, have and missing. */}
+            {row.word === 'Not needed' ? null : (
+              <PortalNeedsCard engagementId={engagement.id} subject={{ kind: 'registration', stepId: item.id, infoRequired: item.infoRequired }} />
+            )}
 
             {/* S-809: VCFO Assist on the registration's portal form. Not on GST: firm policy SBC-STD-AI-02
                 keeps agents off statutory portals (browser block-list); a person files in their own session. */}

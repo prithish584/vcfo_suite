@@ -45,6 +45,7 @@ import { STAGE_LABEL, dueText, type WorkflowStage } from '@/views/compliances/ta
 import { FilterSelect } from '@/components/ui/native-select';
 import { isAdminOrManager } from '@/lib/auth';
 import { useMayWriteFilings, useRegister } from '@/views/compliances/use-register';
+import { PortalNeedsCard } from '@/views/compliances/PortalNeedsCard';
 import { useCardAgent } from '@/hooks/use-card-agent';
 import { recordItemHref, type ComplianceScope } from '@/views/compliances/compliance-scope';
 
@@ -221,6 +222,11 @@ function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: Sta
                   { key: 'ack', label: 'Acknowledgement no.', value: sbc.acknowledgementNo },
                   { key: 'paid', label: 'Amount paid', value: sbc.amountPaid },
                 ]}
+              />
+              {/* CEO request (Dec 2026): what the portal needs for this period, have and missing. */}
+              <PortalNeedsCard
+                engagementId={d.engagementId}
+                subject={{ kind: 'obligation', instanceId: d.id, obligationId: d.obligationId, authority: d.authority, area: d.area, name: d.name }}
               />
               {row ? (
                 <DashSection title="Window and proof" flush>

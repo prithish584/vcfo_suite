@@ -36,6 +36,7 @@ import { useMayWriteFilings, useRegister } from '@/views/compliances/use-registe
 import { useCardAgent } from '@/hooks/use-card-agent';
 import { statHref } from '@/views/compliances/tasks/task-list';
 import {
+import { PortalNeedsCard } from '@/views/compliances/PortalNeedsCard';
   dueWithinSoon,
   flowCounts,
   groupObligations,
@@ -301,6 +302,11 @@ export function ObligationView({
                 {/* S-774, S-773: one client's period — what the client gave, SBC's values and VCFO Assist (migration 0029). */}
                 <StaffFromClientCard engagementId={oneRow.row.engagementId} kind="obligation" subjectKey={oneRow.row.id} clientName={oneRow.row.companyName} />
                 <StaffSbcFieldsCard engagementId={oneRow.row.engagementId} kind="obligation" subjectKey={oneRow.row.id} locked={Boolean(oneRow.row.filedOn)} />
+                {/* CEO request (Dec 2026): what the portal needs for this period, have and missing. */}
+                <PortalNeedsCard
+                  engagementId={oneRow.row.engagementId}
+                  subject={{ kind: 'obligation', instanceId: oneRow.row.id, obligationId: group.obligationId, authority: group.authority, area: group.area, name: group.name }}
+                />
                 <AssistCard
                   engagementId={oneRow.row.engagementId}
                   kind="filing"
