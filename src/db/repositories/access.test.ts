@@ -117,3 +117,80 @@ describe('access repository rules', () => {
     expect(inserts).toHaveLength(0);
   });
 });
+
+describe('owner powers (docs/specs/access-control/ONE-APP.md)', () => {
+  const adminRole = { ...leadRole, id: 'r-admin', name: 'Admin', systemKey: 'admin', createdAt: new Date() };
+
+  it('lets only the super admin change the Admin role', async () => {
+    results = [[adminRole]];
+    await expect(repo.updateAccessRole(ADMIN, 'r-admin', { keys: [] })).rejects.toMatchObject({ status: 403 });
+    expect(updates).toHaveLength(0);
+  });
+
+  it("lets only the super admin change another admin's boxes", async () => {
+    const otherAdmin = { ...leadRow, id: 'admin-2', role: 'admin' };
+    results = [[otherAdmin]];
+    await expect(repo.setPersonAccess(ADMIN, 'admin-2', { accessRoleId: 'r-admin' })).rejects.toMatchObject({ status: 403 });
+    expect(updates).toHaveLength(0);
+  });
+
+  it('refuses owner actions to a firm admin', async () => {
+    await expect(repo.listSuperAdmins(ADMIN)).rejects.toMatchObject({ status: 403 });
+    await expect(repo.promoteToSuperAdmin(ADMIN, 'admin-2')).rejects.toMatchObject({ status: 403 });
+    await expect(repo.stepDownFromSuperAdmin(ADMIN)).rejects.toMatchObject({ status: 403 });
+    expect(updates).toHaveLength(0);
+  });
+
+  it('promotes only an active firm admin', async () => {
+    results = [[{ id: 'lead-1', name: 'Lead', email: 'l@x', role: 'intern', status: 'active' }]];
+    await expect(repo.promoteToSuperAdmin(SUPER, 'lead-1')).rejects.toThrow('Only an active admin');
+    results = [[{ id: 'admin-2', name: 'Krish', email: 'k@x', role: 'admin', status: 'active' }]];
+    await expect(repo.promoteToSuperAdmin(SUPER, 'admin-2')).resolves.toMatchObject({ userId: 'admin-2', name: 'Krish' });
+    expect(updates[0]).toMatchObject({ role: 'super_admin' });
+  });
+
+  it('keeps at least one super admin', async () => {
+    results = [[{ n: 0 }]];
+    await expect(repo.stepDownFromSuperAdmin(SUPER)).rejects.toMatchObject({ status: 409 });
+    expect(updates).toHaveLength(0);
+    results = [[{ n: 1 }]];
+    await repo.stepDownFromSuperAdmin(SUPER);
+    expect(updates[0]).toMatchObject({ role: 'admin', accessRoleId: null });
+  });
+});
+
+describe('the Client role (ONE-APP.md, P6)', () => {
+  const clientRow = { id: 'r-client', name: 'Client', systemKey: 'client', keys: ['portal.ids'], description: null, createdAt: new Date(), updatedAt: new Date() };
+
+  it('day one: no row means every card is on (null)', async () => {
+    results = [[]];
+    expect(await repo.clientRoleKeys()).toBeNull();
+  });
+
+  it('reads the saved cards, known keys only', async () => {
+    results = [[{ keys: ['portal.messages', 'mis.view', 'portal.ids'] }]];
+    expect(await repo.clientRoleKeys()).toEqual(['portal.ids', 'portal.messages']);
+  });
+
+  it('only firm admins save it, and only known card keys are kept', async () => {
+    await expect(repo.setClientRoleKeys({ ...ADMIN, role: 'manager' }, ['portal.ids'])).rejects.toMatchObject({ status: 403 });
+    results = [[clientRow]];
+    expect(await repo.setClientRoleKeys(ADMIN, ['portal.ids', 'mis.view'])).toEqual(['portal.ids']);
+    expect(updates[0]).toMatchObject({ keys: ['portal.ids'] });
+  });
+
+  it('creates the row on the first save', async () => {
+    results = [[], []];
+    await repo.setClientRoleKeys(SUPER, ['portal.messages']);
+    expect(inserts[0]).toMatchObject({ name: 'Client', systemKey: 'client', keys: ['portal.messages'] });
+  });
+
+  it('is never listed, edited or given as a staff role', async () => {
+    results = [SYSTEM_ROWS, [clientRow, leadRole], []];
+    expect((await repo.listAccessRoles(ADMIN)).map((r) => r.id)).toEqual(['r-lead']);
+    results = [[clientRow]];
+    await expect(repo.updateAccessRole(ADMIN, 'r-client', { keys: [] })).rejects.toMatchObject({ status: 400 });
+    results = [[leadRow], [leadRow], SYSTEM_ROWS, [leadRole], SYSTEM_ROWS, [clientRow]];
+    await expect(repo.setPersonAccess(ADMIN, 'lead-1', { accessRoleId: 'r-client' })).rejects.toMatchObject({ status: 400 });
+  });
+});

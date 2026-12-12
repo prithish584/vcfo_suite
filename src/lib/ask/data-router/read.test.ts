@@ -75,6 +75,27 @@ describe('reading with code alone', () => {
     expect(result.values.find((v) => v.label === 'Company name')).toMatchObject({ value: 'Acme Robotics Private Limited', person: null });
   });
 
+  it('reads a Directors KYC sheet row by row, with first and last name columns, a title row and short rows', async () => {
+    const ExcelJS = await import('exceljs');
+    const wb = new ExcelJS.Workbook();
+    const sheet = wb.addWorksheet('Directors KYC');
+    sheet.addRow(['Directors KYC']);
+    sheet.addRow(['Title', 'First Name', 'Middle Name', 'Last Name', 'PAN', 'Email']);
+    sheet.addRow(['Mr.', 'John', '', 'Warden', 'ABCDE1234F', 'john@example.com']);
+    sheet.addRow(['Ms.', 'Asha', 'K', 'Rao', 'PQRSX6789K']);
+    const data = Buffer.from(await wb.xlsx.writeBuffer());
+    const result = await readFile({ fileName: 'Directors KYC.xlsx', data }, deps());
+    expect(result.usedModel).toBe(false);
+    expect(new Set(result.values.map((v) => v.person))).toEqual(new Set(['John Warden', 'Asha K Rao']));
+    expect(result.values.filter((v) => v.person === 'John Warden').map((v) => `${v.label}=${v.value}`)).toEqual([
+      'Title=Mr.',
+      'First Name=John',
+      'Last Name=Warden',
+      'PAN=ABCDE1234F',
+      'Email=john@example.com',
+    ]);
+  });
+
   it('reads a sheet whose columns are headed by the people\'s names, and keeps an empty first heading in line', async () => {
     const sheet = ['\tAsha Rao\tRavi Menon', 'PAN\tABCDE1234F\tPQRSX6789K', 'DIN\t01234567\t07654321', 'Date of birth\t03/04/1985\t'].join('\n');
     const result = await readPaste(sheet, deps());

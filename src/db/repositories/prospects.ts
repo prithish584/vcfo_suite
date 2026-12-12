@@ -4,6 +4,7 @@ import { desc, eq, inArray, and } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { profiles, prospects } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
+import { adminHolds } from '@/lib/access/effective';
 import { assertEngagementAccess } from '@/db/repositories/engagements';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
 import { getDemoRequest, markDemoRequestProspect } from '@/db/repositories/demo-requests';
@@ -21,9 +22,9 @@ import {
 /**
  * PROSPECTS — the Growth sales pipeline (G-21).
  *
- * Super admin only, for reads and writes alike: every other role is refused before the first
- * query. The check is `ctx.role === 'super_admin'` on purpose; `isFirmWideAdmin` would let a
- * firm admin in, and the pipeline is the partner's own book. Every change writes an audit
+ * Super admin, or a firm admin given the Growth box (`growth.view` to read, `growth.edit` to change;
+ * docs/specs/access-control/ONE-APP.md). Every other role is refused before the first query, and
+ * a firm admin without the box is refused too: the pipeline is the partner's own book by default. Every change writes an audit
  * event (R-40). "Convert to client" only links a won prospect to an engagement the caller can
  * see (`assertEngagementAccess`); it never creates an engagement. No fee amounts (R-37).
  */
@@ -31,8 +32,9 @@ import {
 /** Profiles that may own a prospect. */
 const OWNER_ROLES = ['super_admin', 'admin', 'manager'] as const;
 
-function assertSuper(ctx: AuthContext): void {
-  if (ctx.role !== 'super_admin') {
+function assertSuper(ctx: AuthContext, action: 'view' | 'edit' = 'view'): void {
+  // The super admin, or a firm admin the super admin gave the Growth box (ONE-APP.md, P2).
+  if (!adminHolds(ctx, `growth.${action}`)) {
     throw new Error('Only the super admin may use the sales pipeline');
   }
 }
@@ -123,7 +125,7 @@ export interface ProspectInput {
 }
 
 export async function createProspect(ctx: AuthContext, input: ProspectInput): Promise<Prospect> {
-  assertSuper(ctx);
+  assertSuper(ctx, 'edit');
   await assertOwner(input.ownerId);
   const now = new Date();
   const stage = input.stage ?? 'lead';
@@ -157,7 +159,7 @@ export async function createProspect(ctx: AuthContext, input: ProspectInput): Pr
 export type ProspectPatch = Partial<ProspectInput>;
 
 export async function updateProspect(ctx: AuthContext, id: string, patch: ProspectPatch): Promise<Prospect | null> {
-  assertSuper(ctx);
+  assertSuper(ctx, 'edit');
   const [current] = await db.select().from(prospects).where(eq(prospects.id, id)).limit(1);
   if (!current) return null;
   if (patch.ownerId !== undefined) await assertOwner(patch.ownerId);
@@ -200,7 +202,7 @@ export async function convertProspect(
   id: string,
   engagementId: string,
 ): Promise<Prospect | null> {
-  assertSuper(ctx);
+  assertSuper(ctx, 'edit');
   const [current] = await db.select().from(prospects).where(eq(prospects.id, id)).limit(1);
   if (!current) return null;
   if (current.stage !== 'won') throw new Error('not_won');
@@ -232,7 +234,7 @@ export async function createProspectFromDemoRequest(
   demoRequestId: string,
   opts: { ownerId?: string | null } = {},
 ): Promise<Prospect | null> {
-  assertSuper(ctx);
+  assertSuper(ctx, 'edit');
   const request = await getDemoRequest(ctx, demoRequestId);
   if (!request) return null;
   if (request.prospectId) throw new Error('already_added');

@@ -59,8 +59,11 @@ export function createPersonRow(ctx: FirmPeopleState) {
     const adminId = person.role === 'manager' ? adminIdOfManager(person.id) : null;
     const adminFirst = adminId ? admins.find((a) => a.id === adminId)?.name.split(/\s+/)[0] : undefined;
     // Access boxes (docs/specs/access-control/PLAN.md): admins set them for staff, never their own.
+    // Only the super admin (the owner) changes a firm admin's access.
     const canEditAccess =
-      isAdmin && person.id !== user?.id && (person.role === 'admin' || person.role === 'manager' || person.role === 'intern');
+      isAdmin &&
+      person.id !== user?.id &&
+      ((person.role === 'admin' && user?.role === 'super_admin') || person.role === 'manager' || person.role === 'intern');
     const hasMenu = showMenu || canPickAdmin || Boolean(canAssign) || canEditAccess;
     // Firm admins and the super admin reset a staff member's two-step sign-in, only when it is on.
     const canResetTwoStep = isAdmin && person.role !== 'client' && Boolean(person.twoStepOn);

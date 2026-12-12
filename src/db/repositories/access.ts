@@ -7,7 +7,9 @@ import { isFirmWideAdmin } from '@/lib/auth';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
 import { assertNotDemo } from '@/lib/demo-logins';
 import { ACCESS_LEVELS, SYSTEM_ROLE_NAME, defaultKeysFor, isAccessLevel, type AccessLevel } from '@/lib/access/catalog';
+import { CLIENT_ROLE_KEY, CLIENT_ROLE_NAME, normalisePortalKeys } from '@/lib/access/client-portal';
 import { accessLevelOf, effectiveAccess, normaliseKeys, overridesFor } from '@/lib/access/effective';
+import { isOwner } from '@/lib/access/owner';
 
 /**
  * Access roles and each person's own boxes (docs/specs/access-control/PLAN.md).
@@ -17,6 +19,8 @@ import { accessLevelOf, effectiveAccess, normaliseKeys, overridesFor } from '@/l
  *  1. An editor can only give keys they hold themselves (the super admin holds all).
  *  2. Nobody changes their own access, and nobody changes the super admin's.
  *  3. The three system roles cannot be renamed or deleted, and a role in use cannot be deleted.
+ *  4. Owner powers (src/lib/access/owner.ts): only the super admin changes the Admin role, an
+ *     admin's own boxes, or who is a super admin. There is always at least one super admin.
  * Every change writes an audit event.
  */
 
@@ -117,7 +121,8 @@ export async function listAccessRoles(ctx: AuthContext): Promise<AccessRoleRow[]
     const id = p.accessRoleId ?? bySystem.get(p.role);
     if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
   }
-  const rows = roles.map((r) => toRoleRow(r, counts.get(r.id) ?? 0));
+  // The Client role has its own panel (P6); it is never a staff role.
+  const rows = roles.filter((r) => r.systemKey !== CLIENT_ROLE_KEY).map((r) => toRoleRow(r, counts.get(r.id) ?? 0));
   return [...rows.filter((r) => r.systemKey), ...rows.filter((r) => !r.systemKey)];
 }
 
@@ -142,7 +147,7 @@ export async function createAccessRole(
 ): Promise<AccessRoleRow> {
   assertAccessEditor(ctx);
   const name = cleanName(input.name);
-  if (Object.values(SYSTEM_ROLE_NAME).some((n) => n.toLowerCase() === name.toLowerCase())) {
+  if ([...Object.values(SYSTEM_ROLE_NAME), CLIENT_ROLE_NAME].some((n) => n.toLowerCase() === name.toLowerCase())) {
     throw new AccessError('That name belongs to a system role', 409);
   }
   await assertNameFree(name);
@@ -165,6 +170,10 @@ export async function updateAccessRole(
   assertAccessEditor(ctx);
   const [current] = await db.select().from(accessRoles).where(eq(accessRoles.id, id)).limit(1);
   if (!current) throw new AccessError('Role not found', 404);
+  if (current.systemKey === CLIENT_ROLE_KEY) throw new AccessError('Change the Client role on its own panel');
+  if (current.systemKey === 'admin' && !isOwner(ctx.role)) {
+    throw new AccessError('Only the super admin can change the Admin role', 403);
+  }
   const patch: Partial<typeof accessRoles.$inferInsert> = { updatedAt: new Date() };
   if (input.name !== undefined && input.name.trim() !== current.name) {
     if (current.systemKey) throw new AccessError('A system role cannot be renamed');
@@ -231,6 +240,7 @@ async function roleFor(accessRoleId: string | null, level: AccessLevel) {
     ? await db.select().from(accessRoles).where(eq(accessRoles.id, accessRoleId)).limit(1)
     : await db.select().from(accessRoles).where(eq(accessRoles.systemKey, level)).limit(1);
   if (!row) throw new AccessError('Role not found', 404);
+  if (row.systemKey === CLIENT_ROLE_KEY) throw new AccessError('The Client role is for clients only');
   return row;
 }
 
@@ -269,6 +279,7 @@ export async function setPersonAccess(
   if (p?.role === 'super_admin') throw new AccessError('The super admin always has every module', 403);
   const level = p ? accessLevelOf(p.role) : null;
   if (!p || !level) throw new AccessError('Person not found', 404);
+  if (level === 'admin' && !isOwner(ctx.role)) throw new AccessError("Only the super admin can change an admin's access", 403);
   const before = await getPersonAccess(ctx, userId);
   const role = await roleFor(input.accessRoleId, level);
   const roleKeys = normaliseKeys(role.keys, level);
@@ -288,4 +299,91 @@ export async function setPersonAccess(
     metadata: { userId, roleId: role.id, gained, lost },
   });
   return getPersonAccess(ctx, userId);
+}
+
+export interface SuperAdminRow {
+  userId: string;
+  name: string;
+  email: string;
+}
+
+/** The firm's super admins (owners), oldest first. Owner only. */
+export async function listSuperAdmins(ctx: AuthContext): Promise<SuperAdminRow[]> {
+  if (!isOwner(ctx.role)) throw new AccessError('Only the super admin can see this', 403);
+  const rows = await db
+    .select({ id: profiles.id, name: profiles.name, email: profiles.email })
+    .from(profiles)
+    .where(sql`${profiles.role} = 'super_admin' and ${profiles.status} = 'active'`)
+    .orderBy(asc(profiles.createdAt));
+  return rows.map((r) => ({ userId: r.id, name: r.name?.trim() || r.email, email: r.email }));
+}
+
+/**
+ * Make an active firm admin a super admin (Zoho's "transfer ownership" is this, then step down).
+ * Owner only. The new super admin has every key; their own boxes stay stored but are not read.
+ */
+export async function promoteToSuperAdmin(ctx: AuthContext, userId: string): Promise<SuperAdminRow> {
+  assertNotDemo(ctx);
+  if (!isOwner(ctx.role)) throw new AccessError('Only the super admin can make a super admin', 403);
+  const [p] = await db
+    .select({ id: profiles.id, name: profiles.name, email: profiles.email, role: profiles.role, status: profiles.status })
+    .from(profiles)
+    .where(eq(profiles.id, userId))
+    .limit(1);
+  if (!p) throw new AccessError('Person not found', 404);
+  if (p.role !== 'admin' || p.status !== 'active') throw new AccessError('Only an active admin can become a super admin');
+  await db.update(profiles).set({ role: 'super_admin', updatedAt: new Date() }).where(eq(profiles.id, userId));
+  const name = p.name?.trim() || p.email;
+  await recordAuditEvent(ctx, { action: 'owner.promote', summary: `Made ${name} a super admin`, metadata: { userId } });
+  return { userId, name, email: p.email };
+}
+
+/**
+ * The signed-in super admin becomes a firm admin. Refused when they are the last super admin, so
+ * the firm always has an owner. Their access becomes the Admin role.
+ */
+export async function stepDownFromSuperAdmin(ctx: AuthContext): Promise<void> {
+  assertNotDemo(ctx);
+  if (!isOwner(ctx.role)) throw new AccessError('Only a super admin can step down', 403);
+  const [others] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(profiles)
+    .where(sql`${profiles.role} = 'super_admin' and ${profiles.status} = 'active' and ${profiles.id} <> ${ctx.userId}`);
+  if ((others?.n ?? 0) < 1) throw new AccessError('Make another super admin first. The firm must always have one.', 409);
+  await db
+    .update(profiles)
+    .set({ role: 'admin', accessRoleId: null, accessAdded: [], accessRemoved: [], updatedAt: new Date() })
+    .where(eq(profiles.id, ctx.userId));
+  await recordAuditEvent(ctx, { action: 'owner.step_down', summary: 'Stepped down from super admin to admin', metadata: { userId: ctx.userId } });
+}
+
+/**
+ * The Client role's card keys (docs/specs/access-control/ONE-APP.md, P6). Null means no row yet,
+ * which means every client Home card is on (day one).
+ * system: read for any signed-in client or staff person; it only hides Home cards.
+ */
+export async function clientRoleKeys(): Promise<string[] | null> {
+  const [row] = await db.select({ keys: accessRoles.keys }).from(accessRoles).where(eq(accessRoles.systemKey, CLIENT_ROLE_KEY)).limit(1);
+  return row ? normalisePortalKeys(row.keys) : null;
+}
+
+/** Save the Client role's card keys. Firm admins and the super admin only. */
+export async function setClientRoleKeys(ctx: AuthContext, keys: readonly string[]): Promise<string[]> {
+  assertAccessEditor(ctx);
+  const clean = normalisePortalKeys(keys);
+  const [current] = await db.select().from(accessRoles).where(eq(accessRoles.systemKey, CLIENT_ROLE_KEY)).limit(1);
+  if (current) {
+    await db.update(accessRoles).set({ keys: clean, updatedAt: new Date() }).where(eq(accessRoles.id, current.id));
+  } else {
+    // A custom staff role may already be called "Client"; the row then takes a longer name.
+    const [taken] = await db
+      .select({ id: accessRoles.id })
+      .from(accessRoles)
+      .where(sql`lower(${accessRoles.name}) = lower(${CLIENT_ROLE_NAME})`)
+      .limit(1);
+    const name = taken ? `${CLIENT_ROLE_NAME} portal` : CLIENT_ROLE_NAME;
+    await db.insert(accessRoles).values({ name, systemKey: CLIENT_ROLE_KEY, keys: clean, createdBy: ctx.userId }).onConflictDoNothing();
+  }
+  await recordAuditEvent(ctx, { action: 'access.client_role.update', summary: 'Changed the Client role', metadata: { keys: clean } });
+  return clean;
 }
