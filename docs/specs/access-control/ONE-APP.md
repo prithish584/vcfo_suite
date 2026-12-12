@@ -103,3 +103,15 @@ with the same names (`STAFF_MENU` in `src/components/shell/sidebar-items.ts`).
 Day one: every row a person had is still there. Admins now also see Receivables, and the owner
 also sees Approvals, Receivables, Analytics and Ask VCFO sources, because those pages are already
 open to them.
+
+## P5: one Home
+
+The Home page is one board of cards (`src/lib/home/widgets.ts`, `src/views/home/HomeBoard.tsx`).
+
+- Every staff person chooses from the same cards. Each card belongs to one access module, and a
+  person sees it only when they hold that module.
+- Each role starts with a default layout that is close to its old Home.
+- Each card loads its own data, so the board has no page-level read to fail.
+- The old Homes stay and are the default. A "Try the new Home" button turns the board on in this
+  browser, and "Back to the old Home" turns it off (`HomeSwitch`). `?home=board` sets it from a
+  link. Day one is unchanged.
