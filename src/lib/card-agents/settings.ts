@@ -29,6 +29,8 @@ export interface AgentSettings {
   maxMinutes: number;
   /** One open live session per portal login label (proposed G21). */
   onePerLogin: boolean;
+  /** Catalog task ids an admin switched off on the Agents page; each is stopped like the kill switch. */
+  tasksOff: string[];
 }
 
 export const AGENT_SETTINGS_DEFAULTS: AgentSettings = {
@@ -39,14 +41,19 @@ export const AGENT_SETTINGS_DEFAULTS: AgentSettings = {
   idleMinutes: 15,
   maxMinutes: 90,
   onePerLogin: true,
+  tasksOff: [],
 };
 
-export const AGENT_SETTING_KEYS = ['killSwitch', 'gstzen', 'browser', 'browserHoursCap', 'idleMinutes', 'maxMinutes', 'onePerLogin'] as const;
+export const AGENT_SETTING_KEYS = ['killSwitch', 'gstzen', 'browser', 'browserHoursCap', 'idleMinutes', 'maxMinutes', 'onePerLogin', 'tasksOff'] as const;
 export type AgentSettingKey = (typeof AGENT_SETTING_KEYS)[number];
 
 const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
 const int = (v: unknown, d: number, min: number, max: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : d;
+
+/** A clean list of task ids: strings only, no repeats, at most 200. */
+const ids = (v: unknown): string[] =>
+  Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && /^[a-z0-9-]{1,60}$/.test(x)))].slice(0, 200) : [];
 
 function route(v: unknown, d: AgentRouteSetting): AgentRouteSetting {
   if (!v || typeof v !== 'object') return { ...d, pilotUserIds: [...d.pilotUserIds] };
@@ -69,6 +76,7 @@ export function readAgentSettings(rows: ReadonlyArray<{ key: string; value: unkn
     idleMinutes: int(m.get('idleMinutes'), d.idleMinutes, 2, 60),
     maxMinutes: int(m.get('maxMinutes'), d.maxMinutes, 10, 240),
     onePerLogin: bool(m.get('onePerLogin'), d.onePerLogin),
+    tasksOff: ids(m.get('tasksOff')),
   };
 }
 
@@ -77,10 +85,16 @@ export function cleanAgentSetting(key: AgentSettingKey, value: unknown): unknown
   const probe = readAgentSettings([{ key, value }]);
   const v = probe[key];
   if (key === 'gstzen' || key === 'browser') return value && typeof value === 'object' ? v : null;
+  if (key === 'tasksOff') return Array.isArray(value) ? v : null;
   if (typeof v !== typeof AGENT_SETTINGS_DEFAULTS[key]) return null;
   if (typeof AGENT_SETTINGS_DEFAULTS[key] === 'boolean' && typeof value !== 'boolean') return null;
   if (typeof AGENT_SETTINGS_DEFAULTS[key] === 'number' && typeof value !== 'number') return null;
   return v;
+}
+
+/** Is this one worker switched off (or every agent stopped)? */
+export function taskOff(settings: Pick<AgentSettings, 'killSwitch' | 'tasksOff'>, taskId: string): boolean {
+  return settings.killSwitch || settings.tasksOff.includes(taskId);
 }
 
 /** May this user use this route now? The kill switch wins; then the admin switch; then the pilot list. */

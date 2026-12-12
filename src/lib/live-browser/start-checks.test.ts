@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/auth/guards', () => ({ requireAnyRole: vi.fn() }));
 
-const settings = { killSwitch: false, onePerLogin: true, browserHoursCap: 100, idleMinutes: 15, maxMinutes: 90 };
+const settings = { killSwitch: false, onePerLogin: true, browserHoursCap: 100, idleMinutes: 15, maxMinutes: 90, tasksOff: [] as string[] };
 vi.mock('@/db/repositories/agent-settings', () => ({ getAgentSettings: vi.fn(async () => settings) }));
 vi.mock('@/lib/card-agents/config', () => ({ browserConfigured: () => true }));
 vi.mock('@/lib/card-agents/settings', () => ({ routeOpenFor: () => true }));

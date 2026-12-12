@@ -82,11 +82,13 @@ const PERIOD_OPTIONS: Array<{ value: AgentRunPeriod; label: string }> = [
 ];
 
 /** The first state and period from the address (`?state=your_turn&period=today`). */
-function filtersFromUrl(): Pick<AgentRunFilters, 'state' | 'period'> {
+function filtersFromUrl(): Pick<AgentRunFilters, 'state' | 'period' | 'agent'> {
   const q = new URLSearchParams(window.location.search);
   const state = STATE_OPTIONS.find((o) => o.value === q.get('state'))?.value ?? 'all';
   const period = PERIOD_OPTIONS.find((o) => o.value === q.get('period'))?.value ?? 'week';
-  return { state, period };
+  // A worker on the Agents page opens its own runs (`?agent=<task id>`).
+  const agent = q.get('agent')?.trim() || null;
+  return { state, period, agent };
 }
 
 function CertifierCell({ assist, onOpen }: { assist: AssistAgentRunView | undefined; onOpen: () => void }) {
@@ -275,7 +277,7 @@ export default function AssistRunsPage() {
     const id = new URLSearchParams(window.location.search).get('run');
     if (id) setOpenAssistId(id);
     const first = filtersFromUrl();
-    if (first.state !== 'all' || first.period !== 'week') setFilters((f) => ({ ...f, ...first }));
+    if (first.state !== 'all' || first.period !== 'week' || first.agent) setFilters((f) => ({ ...f, ...first }));
   }, []);
   useEffect(() => {
     // The search waits for a pause in typing before it asks the server again.
@@ -312,8 +314,8 @@ export default function AssistRunsPage() {
       >
         {firmAdmin ? (
           <span className="flex flex-wrap gap-2">
-            <Link href={`/app/${seg}/agent-results`} className={buttonVariants({ size: 'sm', variant: 'outline' })}>
-              Agent results
+            <Link href={`/app/${seg}/agents`} className={buttonVariants({ size: 'sm', variant: 'outline' })}>
+              Agents
             </Link>
             <Link href={`/app/${seg}/agent-settings`} className={buttonVariants({ size: 'sm', variant: 'outline' })}>
               <Settings aria-hidden />

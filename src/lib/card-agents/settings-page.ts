@@ -73,6 +73,7 @@ export function settingValueText(key: AgentSettingKey, value: unknown, staff: Re
     const v = value as AgentRouteSetting;
     return `${v.live ? 'On' : 'Off'} · ${pilotSummary(v, staff)}`;
   }
+  if (key === 'tasksOff') return Array.isArray(value) && value.length ? `${value.length} off` : 'All on';
   if (typeof value === 'boolean') return value ? 'On' : 'Off';
   if (key === 'browserHoursCap') return `${value} h`;
   return `${value} min`;

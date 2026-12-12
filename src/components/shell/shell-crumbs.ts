@@ -49,6 +49,7 @@ const PAGE_LABEL: Record<string, string> = {
   watch: 'Official updates',
   'assist-runs': 'Agent runs',
   'agent-results': 'Agent results',
+  agents: 'Agents',
   'agent-settings': 'Agent settings',
   notifications: 'Notifications',
   mail: 'Email',

@@ -289,7 +289,7 @@ export const ACCESS_MODULES: readonly AccessModule[] = [
     hint: 'Live portal browser and card robots',
     actions: { view: ALL, edit: ALL },
     defaults: { intern: VE, manager: VE, admin: VE },
-    pages: ['assist-runs', 'live-portal'],
+    pages: ['assist-runs', 'live-portal', 'agents'],
     api: [
       { pattern: /^\/api\/agent-runs(\/|$)/ },
       { pattern: /^\/api\/live-browser\/(?!callback(\/|$))/ },
