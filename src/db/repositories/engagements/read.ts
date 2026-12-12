@@ -191,6 +191,9 @@ export async function assertEngagementAccess(
   const dbId = row?.id ?? appOrDb;
   if (!row || row.deletedAt) return { ok: false, dbId, notFound: true };
 
+  // Roles plus (owner Q4): a person limited to chosen clients reaches no other, whatever their level.
+  if (ctx.clientScope && !ctx.clientScope.includes(dbId)) return { ok: false, dbId, forbidden: true };
+
   if (readsFirmWide(ctx)) return { ok: true, dbId, row };
 
   if (ctx.role === 'manager') {
@@ -198,6 +201,8 @@ export async function assertEngagementAccess(
     // Co-managers (engagement_managers) — same membership source as scopeFor().
     const memberIds = await listManagerMemberEngagementIds(ctx.userId);
     if (memberIds.includes(dbId)) return { ok: true, dbId, row };
+    // Roles plus (owner Q7): a manager named project lead on this client, as scopeFor().
+    if (await leadsEngagement(ctx.internId, row)) return { ok: true, dbId, row };
     return { ok: false, dbId, forbidden: true };
   }
 
@@ -221,6 +226,27 @@ export async function assertEngagementAccess(
   }
 
   return { ok: false, dbId, forbidden: true };
+}
+
+/** True when this lead key is the engagement's primary lead or one of its `engagement_leads`. */
+async function leadsEngagement(internId: string | undefined, row: Pick<EngagementDbRow, 'id' | 'internId'>): Promise<boolean> {
+  const lead = internId?.trim();
+  if (!lead) return false;
+  if (row.internId === lead) return true;
+  return (await listLeadMemberEngagementIds(lead)).includes(row.id);
+}
+
+/**
+ * Roles plus (owner Q7): the context for a lead-only step on one engagement. A manager who is
+ * named project lead on it acts there as its lead (role `intern`, same person, same lead key),
+ * so the lead-only workflows let them through; everyone else gets their own context back. Used
+ * only where a step is the lead's to do; review and approval keep the manager's own context.
+ */
+export async function leadContextFor(ctx: AuthContext, appOrDbId: string): Promise<AuthContext> {
+  if (ctx.role !== 'manager' || !ctx.internId?.trim()) return ctx;
+  const access = await assertEngagementAccess(ctx, appOrDbId);
+  if (!access.ok) return ctx;
+  return (await leadsEngagement(ctx.internId, access.row)) ? { ...ctx, role: 'intern' } : ctx;
 }
 
 /** Client portal: the single engagement owned by the session user. */

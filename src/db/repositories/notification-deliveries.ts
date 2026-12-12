@@ -1,13 +1,12 @@
 import 'server-only';
 
-import { desc, eq, inArray, or } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { engagements, notificationDeliveries, profiles } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
 import { isFirmWideAdmin } from '@/lib/auth';
 import { engagementDbId } from '@/lib/projects/legacy-engagement-ids';
-import { managerOwnsEngagement } from '@/db/repositories/engagements';
-import { listLeadMemberEngagementIds } from '@/db/repositories/engagement-leads-membership';
+import { scopeFor } from '@/db/repositories/engagements/scope';
 import type {
   DeliveryStatus,
   NotifyChannel,
@@ -133,25 +132,10 @@ export async function systemUpdateDeliveryByProviderId(
 async function readableEngagementIds(ctx: AuthContext): Promise<string[] | 'all'> {
   if (isFirmWideAdmin(ctx.role)) return 'all';
 
-  if (ctx.role === 'manager') {
-    const rows = await db
-      .select({ id: engagements.id })
-      .from(engagements)
-      .where(managerOwnsEngagement(ctx.userId));
-    return rows.map((r) => r.id);
-  }
-
-  if (ctx.role === 'intern') {
-    if (!ctx.internId) return [];
-    const memberIds = await listLeadMemberEngagementIds(ctx.internId);
-    const rows = await db
-      .select({ id: engagements.id })
-      .from(engagements)
-      .where(
-        memberIds.length > 0
-          ? or(eq(engagements.internId, ctx.internId), inArray(engagements.id, memberIds))
-          : eq(engagements.internId, ctx.internId),
-      );
+  // Managers and project leads read through the shared engagement scope, so a co-manager, a
+  // manager named lead and the client limit (roles plus) all apply.
+  if (ctx.role === 'manager' || (ctx.role === 'intern' && ctx.internId)) {
+    const rows = await db.select({ id: engagements.id }).from(engagements).where(await scopeFor(ctx));
     return rows.map((r) => r.id);
   }
 

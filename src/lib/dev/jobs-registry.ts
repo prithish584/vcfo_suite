@@ -13,6 +13,8 @@ import { savedReportsSend } from '@/jobs/saved-reports-send';
 import { weeklyDigest } from '@/jobs/weekly-digest';
 import { kpiSnapshots } from '@/jobs/kpi-snapshots';
 import { staffAlerts } from '@/jobs/staff-alerts';
+import { approvalReminders } from '@/jobs/approval-reminders';
+import { staffLeaveNotice } from '@/jobs/staff-leave-notice';
 import { dailyDigest } from '@/jobs/daily-digest';
 import { serviceChecks } from '@/jobs/service-checks';
 import { complianceTaskReminders } from '@/jobs/compliance-task-reminders';
@@ -38,6 +40,8 @@ import { gstReturnWork } from '@/jobs/gst-return-work';
 import { gstnSessionRefresh } from '@/jobs/gstn-session-refresh';
 import { gstNoticesDaily } from '@/jobs/gst-notices-daily';
 import { misNotes } from '@/jobs/mis-notes';
+import { morningDigest } from '@/jobs/morning-digest';
+import { notificationRetention } from '@/jobs/notification-retention';
 import { describeFunctions } from './parse';
 import type { JobFunction } from './types';
 
@@ -61,6 +65,8 @@ export function registeredJobs(): JobFunction[] {
     weeklyDigest,
     kpiSnapshots,
     staffAlerts,
+    approvalReminders,
+    staffLeaveNotice,
     dailyDigest,
     serviceChecks,
     devCleanup,
@@ -91,5 +97,7 @@ export function registeredJobs(): JobFunction[] {
     gstnSessionRefresh,
     gstNoticesDaily,
     misNotes,
+    morningDigest,
+    notificationRetention,
   ]);
 }

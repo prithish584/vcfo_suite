@@ -23,6 +23,7 @@ import { TwoStepRows } from './account/TwoStepRows';
 import { MicrosoftSignInRow } from './account/MicrosoftSignInRow';
 import { DevicesRows } from './account/DevicesRows';
 import { NotificationsCard } from './account/NotificationsCard';
+import { LeaveEditor } from './account/LeaveEditor';
 import { PasswordStrength } from './account/PasswordStrength';
 import { useAccountSettings } from './account/use-account-settings';
 import { sectionFromLocation } from './account/sections';
@@ -43,12 +44,13 @@ type Props = {
  * Connections (loop/DECISIONS.md C7): their own Outlook mailbox and the firm's connectors, so the
  * Outlook card no longer sits in Email or Settings; `?outlook=` and `#email` now open Connections.
  */
-type SectionKey = 'profile' | 'security' | 'notify' | 'connections' | 'appearance' | 'settings';
+type SectionKey = 'profile' | 'security' | 'notify' | 'leave' | 'connections' | 'appearance' | 'settings';
 
 const SECTION_LABEL: Record<SectionKey, string> = {
   profile: 'About you',
   security: 'Sign-in and security',
   notify: 'Notifications',
+  leave: 'Leave',
   connections: 'Connections',
   appearance: 'Appearance',
   settings: 'Settings',
@@ -112,6 +114,7 @@ export default function AccountSettings({ path }: Props) {
         'profile',
         'security',
         'notify',
+        'leave',
         'connections',
         'appearance',
         ...(STAFF_SETTINGS_ROLES.has(display.role) ? (['settings'] as const) : []),
@@ -518,6 +521,12 @@ export default function AccountSettings({ path }: Props) {
         whatsappNumber={display.phoneE164}
         userRole={display.role}
       />
+    );
+  } else if (active === 'leave') {
+    body = (
+      <ProfileCard id="leave" title={SECTION_LABEL.leave} meta="Your work goes to a delegate while you are away">
+        <LeaveEditor />
+      </ProfileCard>
     );
   } else if (active === 'connections') {
     body = <Connections onMailboxChange={setOutlookConnected} />;

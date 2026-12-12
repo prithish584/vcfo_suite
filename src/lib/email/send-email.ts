@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  extractEmailAddress,
   resolveEmailProvider,
   type SendEmailInput,
   type SendEmailResult,
@@ -57,12 +58,49 @@ export async function sendEmailNoLog(input: SendEmailInput): Promise<SendEmailRe
     return { ok: false, skipped: true, error: CLIENT_MESSAGES_OFF };
   }
   const gated: SendEmailInput = gate.cc.length === (input.cc?.length ?? 0) ? input : { ...input, cc: gate.cc };
+  // Firm quiet hours (Q10): an automatic, non-urgent notice waits for the 9 AM digest.
+  if (await holdForQuietHours(gated)) {
+    console.log('[email] quiet hours, held for the 9 AM digest', { purpose: input.purpose ?? null, subject: input.subject });
+    return { ok: true, held: true };
+  }
   const provider = resolveEmailProvider();
   if (provider === 'ses') return sendViaSes(gated);
   return sendViaResend(gated);
 }
 
 const list = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
+
+/**
+ * Quiet hours (owner answer Q10): between 8 PM and 8 AM India time, a mail whose purpose is an
+ * automatic notification (`isHoldableEmailPurpose`) and that is not urgent (its item is not due
+ * today) is not sent. One hold per To and Cc address is written, and the 9 AM morning digest
+ * lists it. True when the mail was held. If the hold cannot be written, the mail is sent as
+ * before: email is the system of record and must not be lost.
+ */
+async function holdForQuietHours(input: SendEmailInput, now: Date = new Date()): Promise<boolean> {
+  const { isHoldableEmailPurpose, shouldHoldForQuietHours, holdSummary } = await import('@/lib/notifications/quiet-hours');
+  if (!isHoldableEmailPurpose(input.purpose)) return false;
+  if (!shouldHoldForQuietHours({ now, dueDate: input.dueDate })) return false;
+  const addresses = [...list(input.to), ...(input.cc ?? [])].map((a) => extractEmailAddress(a)).filter(Boolean);
+  if (addresses.length === 0) return false;
+  try {
+    const { systemRecordNotificationHolds } = await import('@/db/repositories/notification-holds');
+    const written = await systemRecordNotificationHolds(
+      addresses.map((toAddress) => ({
+        toAddress,
+        channel: 'email' as const,
+        purpose: input.purpose ?? 'email',
+        title: input.subject,
+        summary: holdSummary(input.text),
+        heldAt: now,
+      })),
+    );
+    return written > 0;
+  } catch (err) {
+    console.warn('[email] could not hold for quiet hours; sending now', err instanceof Error ? err.message : err);
+    return false;
+  }
+}
 
 /**
  * Demo logins (src/lib/demo-logins.ts): a mail that names a demo mailbox anywhere (to, cc,

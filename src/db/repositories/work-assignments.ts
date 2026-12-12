@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, eq, ne, or } from 'drizzle-orm';
+import { and, eq, inArray, ne, or } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { engagementLeads, engagements, profiles, tasks } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
@@ -67,7 +67,8 @@ async function findLead(key: string): Promise<LeadProfile | null> {
   const [row] = await db
     .select({ id: profiles.id, internId: profiles.internId, name: profiles.name, email: profiles.email, status: profiles.status })
     .from(profiles)
-    .where(and(eq(profiles.role, 'intern'), match))
+    // Roles plus (Q7): a manager named lead on a client counts as a lead there.
+    .where(and(inArray(profiles.role, ['intern', 'manager']), match))
     .limit(1);
   if (!row || row.status !== 'active') return null;
   return {

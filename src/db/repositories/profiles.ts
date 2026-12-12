@@ -62,6 +62,8 @@ export interface InternOptionRow {
   email: string;
   initials: string;
   reportsToManagerId: string | null;
+  /** Roles plus (Q7): a manager who can also be picked as project lead. */
+  isManager?: boolean;
 }
 
 function generateInternId(): string {
@@ -78,17 +80,21 @@ export async function listInternOptions(ctx: AuthContext): Promise<InternOptionR
       id: profiles.id,
       name: profiles.name,
       email: profiles.email,
+      role: profiles.role,
+      status: profiles.status,
       internId: profiles.internId,
       reportsToManagerId: profiles.reportsToManagerId,
     })
     .from(profiles)
-    .where(eq(profiles.role, 'intern'))
+    .where(inArray(profiles.role, ['intern', 'manager']))
     .orderBy(asc(profiles.name));
 
-  const scoped =
-    ctx.role === 'manager'
-      ? rows.filter((r) => !r.reportsToManagerId || r.reportsToManagerId === ctx.userId)
-      : rows;
+  // Roles plus (Q7): a manager can also lead a client. Firm admins see every active manager; a
+  // manager sees only themselves. Leads are listed as before.
+  const scoped = rows.filter((r) => {
+    if (r.role === 'manager') return r.status === 'active' && (isFirmWideAdmin(ctx.role) || r.id === ctx.userId);
+    return ctx.role === 'manager' ? !r.reportsToManagerId || r.reportsToManagerId === ctx.userId : true;
+  });
 
   const mapped = scoped.map((row) => {
     const name = row.name?.trim() || 'Project lead';
@@ -99,6 +105,7 @@ export async function listInternOptions(ctx: AuthContext): Promise<InternOptionR
       email: row.email,
       initials: initialsFromName(name),
       reportsToManagerId: row.reportsToManagerId,
+      ...(row.role === 'manager' ? { isManager: true } : {}),
     };
   });
   // Duplicate intern_id keys break Radix Select (same value on two items) and
@@ -286,10 +293,12 @@ export async function resolveInternScopingId(internKey: string): Promise<string 
   const key = internKey.trim();
   if (!key) return null;
 
+  // A project lead, or (roles plus, Q7) a manager picked as lead.
+  const leadRoles = inArray(profiles.role, ['intern', 'manager']);
   const [byInternId] = await db
     .select({ id: profiles.id, internId: profiles.internId })
     .from(profiles)
-    .where(and(eq(profiles.role, 'intern'), eq(profiles.internId, key)))
+    .where(and(leadRoles, eq(profiles.internId, key)))
     .limit(1);
 
   if (byInternId) return byInternId.internId?.trim() || byInternId.id;
@@ -298,13 +307,25 @@ export async function resolveInternScopingId(internKey: string): Promise<string 
   if (!isUuid(key)) return null;
 
   const [byId] = await db
-    .select({ id: profiles.id, internId: profiles.internId })
+    .select({ id: profiles.id, internId: profiles.internId, role: profiles.role })
     .from(profiles)
-    .where(and(eq(profiles.role, 'intern'), eq(profiles.id, key)))
+    .where(and(leadRoles, eq(profiles.id, key)))
     .limit(1);
 
   if (!byId) return null;
-  return byId.internId?.trim() || byId.id;
+  if (byId.internId?.trim()) return byId.internId.trim();
+  if (byId.role !== 'manager') return byId.id;
+  // A manager picked as lead for the first time gets a lead key, the same shape a lead gets.
+  const internId = generateInternId();
+  const [row] = await db
+    .update(profiles)
+    .set({ internId, updatedAt: new Date() })
+    .where(and(eq(profiles.id, byId.id), isNull(profiles.internId)))
+    .returning({ internId: profiles.internId });
+  if (row?.internId) return row.internId;
+  // Another request gave them one first: read it back.
+  const [again] = await db.select({ internId: profiles.internId }).from(profiles).where(eq(profiles.id, byId.id)).limit(1);
+  return again?.internId?.trim() || null;
 }
 
 export type StaffPersonRow = {

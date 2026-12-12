@@ -9,6 +9,7 @@ import { isUuid } from '@/lib/slug';
 import { listLeadIdsByEngagementIds } from '@/db/repositories/engagement-leads-membership';
 import { listManagerIdsForEngagement } from '@/db/repositories/engagement-managers-membership';
 import { isDemoEmail } from '@/lib/demo-logins';
+import { systemDelegatesFor } from '@/db/repositories/staff-leave';
 
 export type EngagementParty = {
   userId: string;
@@ -197,6 +198,23 @@ export async function resolveEngagementRecipients(
   }
   const manager =
     managers.find((m) => m.userId === row.managerId) ?? managers[0] ?? null;
+
+  // Delegate on leave (Q6): while a manager or lead is on leave, the person they named gets
+  // their mail and bells for this engagement too. The leaver stays on the list, so nothing is
+  // lost when they return. A delegate holds the leaver's role, so the links open for them.
+  const onLeave = await systemDelegatesFor([...managers, ...leads].map((p) => p.userId));
+  if (onLeave.size > 0) {
+    const addDelegates = async (list: EngagementParty[]) => {
+      for (const p of [...list]) {
+        const delegate = onLeave.get(p.userId);
+        if (!delegate || list.some((x) => x.userId === delegate)) continue;
+        const party = await profileById(delegate);
+        if (party) list.push(party);
+      }
+    };
+    await addDelegates(managers);
+    await addDelegates(leads);
+  }
 
   const adminRows = await db
     .select(partyColumns)
