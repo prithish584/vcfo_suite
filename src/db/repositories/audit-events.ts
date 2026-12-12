@@ -43,6 +43,20 @@ export function toAuditEventRow(r: typeof auditEvents.$inferSelect): AuditEventR
 
 /** The row values for one write. Actor is ALWAYS the session user (the old WITH CHECK clause). */
 function auditRowValues(ctx: AuthContext, input: RecordAuditEventInput, metadata: Record<string, unknown>) {
+  // View as (roles plus): the admin who is looking is the actor, never the viewed person.
+  if (ctx.viewAs) {
+    return {
+      actorUserId: ctx.viewAs.userId,
+      actorRole: ctx.viewAs.role,
+      actorEmail: ctx.viewAs.email || null,
+      actorName: ctx.viewAs.name || null,
+      engagementId: input.engagementId ? engagementDbId(input.engagementId) : null,
+      action: input.action,
+      summary: input.summary,
+      metadata: { ...metadata, viewingAs: ctx.userId },
+      result: input.result ?? 'ok',
+    };
+  }
   return {
     actorUserId: ctx.userId,
     actorRole: ctx.role,

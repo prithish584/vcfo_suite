@@ -78,6 +78,12 @@ vi.mock('@/db/repositories/engagement-managers-membership', () => ({
 vi.mock('@/db/repositories/audit-events', () => ({
   auditChecklistItemPatch: vi.fn(),
 }));
+// Delegate on leave (Q6): nobody is on leave in these scope tests.
+const listDelegatedEngagementIds = vi.hoisted(() => vi.fn(async (_ctx: unknown) => [] as string[]));
+vi.mock('@/db/repositories/staff-leave', () => ({
+  listDelegatedEngagementIds: (ctx: unknown) => listDelegatedEngagementIds(ctx),
+  systemDelegatesFor: vi.fn(async () => new Map()),
+}));
 
 const repo = await import('@/db/repositories/engagements');
 
@@ -129,6 +135,7 @@ beforeEach(() => {
   listClientMemberEngagementIds.mockResolvedValue([]);
   listLeadMemberEngagementIds.mockResolvedValue([]);
   listManagerMemberEngagementIds.mockResolvedValue([]);
+  listDelegatedEngagementIds.mockResolvedValue([]);
 });
 
 describe('scopeFor via listEngagements / getEngagementById', () => {
@@ -156,6 +163,22 @@ describe('scopeFor via listEngagements / getEngagementById', () => {
     const q = lastWhere();
     expect(q.sql).toContain('"engagements"."id" in ($3)');
     expect(q.params).toEqual(['user-manager', 'user-manager', OTHER]);
+  });
+
+  it('manager covering for someone on leave also reads exactly those engagements (Q6)', async () => {
+    listDelegatedEngagementIds.mockResolvedValue([OTHER]);
+    await repo.listScopedEngagementIds(ctx('manager'));
+    const q = lastWhere();
+    expect(q.sql).toContain('"engagements"."id" in ($3)');
+    expect(q.params).toEqual(['user-manager', 'user-manager', OTHER]);
+  });
+
+  it('lead covering for a lead on leave also reads exactly those engagements (Q6)', async () => {
+    listDelegatedEngagementIds.mockResolvedValue([OTHER]);
+    await repo.listEngagements(ctx('intern'));
+    const q = lastWhere();
+    expect(q.sql).toContain('"engagements"."id" in ($2)');
+    expect(q.params).toEqual(['i-own', OTHER]);
   });
 
   it('intern is scoped to intern_id = ctx.internId plus lead membership', async () => {

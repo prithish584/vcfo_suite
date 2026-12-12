@@ -40,6 +40,33 @@ function authUserFromSessionUser(user: SessionUser | undefined): AuthUser | null
   };
 }
 
+/** The person a firm admin is viewing as, as the shell's user, or null when no view is on. */
+async function readViewAs(): Promise<AuthUser | null> {
+  try {
+    const res = await fetch('/api/access/view-as', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      active?: boolean;
+      target?: { id: string; name: string; email: string; role: string; internId: string | null };
+      by?: { name: string };
+      expiresAt?: string;
+    };
+    const t = data.active ? data.target : undefined;
+    if (!t || !isValidDbRole(t.role)) return null;
+    return {
+      id: t.id,
+      name: t.name,
+      email: t.email,
+      role: mapDbRoleToAppRole(t.role as DbRole),
+      initials: initialsFromName(t.name),
+      internId: t.internId ?? undefined,
+      viewAs: { byName: data.by?.name ?? '', expiresAt: data.expiresAt ?? '' },
+    };
+  } catch {
+    return null;
+  }
+}
+
 type SessionAuthParams = {
   queryClient: QueryClient;
 } & Pick<
@@ -89,7 +116,21 @@ export function useSessionAuth({
       setAuthLoading(true);
       return;
     }
-    setUser(authUserFromSessionUser(session?.user as SessionUser | undefined));
+    const base = authUserFromSessionUser(session?.user as SessionUser | undefined);
+    // View as (roles plus): a firm admin may be viewing as someone. Keep the loading screen up
+    // until that is known, so the shell never opens the wrong workspace for a moment.
+    if (base?.role === 'admin' || base?.role === 'super_admin') {
+      let cancelled = false;
+      void readViewAs().then((viewed) => {
+        if (cancelled) return;
+        setUser(viewed ?? base);
+        setAuthLoading(false);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    setUser(base);
     setAuthLoading(false);
   }, [session, sessionStatus, setUser, setAuthLoading]);
 

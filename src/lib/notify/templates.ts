@@ -123,3 +123,26 @@ export function firstNameOf(name: string | null | undefined): string {
   if (!trimmed) return 'there';
   return trimmed.split(/\s+/)[0] ?? 'there';
 }
+
+/**
+ * The nudge in plain words, for a line in the 9 AM morning digest when quiet hours held the
+ * WhatsApp message (Q10). Same variables as the template; never a free-form body.
+ */
+export function whatsappNoticeTitle(event: NotifyEvent, vars: NotifyVariables): string {
+  const company = vars.companyName?.trim() || 'Your company';
+  switch (event) {
+    case 'welcome':
+      return `Welcome to VCFO Suite, ${company}`;
+    case 'coi_issued':
+      return `${company}: certificate of incorporation issued`;
+    case 'document_delivered':
+      return `${company}: ${vars.stepTitle?.trim() || 'a document'} is ready`;
+    case 'compliance_due_monthly':
+    case 'compliance_due_quarterly':
+      return `${company}: ${vars.obligationName?.trim() || 'a filing'} is due${vars.dueDate ? ` on ${vars.dueDate}` : ''}`;
+    case 'compliance_overdue':
+      return `${company}: ${vars.obligationName?.trim() || 'a filing'} is overdue`;
+    case 'client_reminder':
+      return `${company}: a reminder about ${vars.stepTitle?.trim() || 'an open item'}`;
+  }
+}

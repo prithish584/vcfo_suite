@@ -26,6 +26,7 @@ import {
   isStage,
   reminderBlockers,
   repeatsOfFrequency,
+  stageForViewer,
   statusWord,
   taskSteps,
   weekGroup,
@@ -141,7 +142,8 @@ interface RowExtras {
 }
 
 function toTaskRowDto(t: TaskRow, x: RowExtras): TaskRowDto {
-  const stage = asStage(t.stage);
+  // Q11: a client never sees that the task was sent back inside the firm.
+  const stage = stageForViewer(asStage(t.stage), x.forClient);
   const urgency = asUrgency(t.urgency);
   const word = statusWord(stage, t.dueDate, t.remindBefore, x.day);
   return {

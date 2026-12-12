@@ -20,7 +20,7 @@ const { queueStaffAlert } = await import('@/lib/notify/staff-alerts');
 const message = {
   engagementId: 'eng-1',
   recipientProfileId: '11111111-1111-4111-8111-111111111111',
-  event: 'document_delivered' as const,
+  event: 'client_reminder' as const,
   variables: { firstName: 'Kiran' },
 };
 const alert = { kind: 'approval' as const, engagementDbId: 'db-1', stepIds: ['reg-1'] };

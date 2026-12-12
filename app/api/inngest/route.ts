@@ -4,6 +4,8 @@ import { scopedInngestHandler } from '@/jobs/demo-route';
 import { complianceGenerate, complianceRegenerate } from '@/jobs/compliance-generate';
 import { kpiSnapshots } from '@/jobs/kpi-snapshots';
 import { staffAlerts } from '@/jobs/staff-alerts';
+import { approvalReminders } from '@/jobs/approval-reminders';
+import { staffLeaveNotice } from '@/jobs/staff-leave-notice';
 import { dailyDigest } from '@/jobs/daily-digest';
 import { announcementFeeds } from '@/jobs/announcement-feeds';
 import { whatsappSend } from '@/jobs/whatsapp-send';
@@ -45,10 +47,12 @@ import { gstNoticesDaily } from '@/jobs/gst-notices-daily';
 import { misNotes } from '@/jobs/mis-notes';
 import { complianceImportPublish } from '@/jobs/compliance-import';
 import { complianceEvidenceRun } from '@/jobs/compliance-evidence';
+import { morningDigest } from '@/jobs/morning-digest';
+import { notificationRetention } from '@/jobs/notification-retention';
 
 const handlers = serve({
   client: inngest,
-  functions: [complianceGenerate, complianceRegenerate, announcementFeeds, whatsappSend, askIngest, askDrop, askFill, askSummarise, askRun, askIndexRefresh, askIndexSweep, complianceReminders, savedReportsSend, weeklyDigest, kpiSnapshots, staffAlerts, dailyDigest, serviceChecks, devCleanup, complianceTaskReminders, complianceTaskRepeatOnComplete, complianceTaskRepeatSweep, boardMeetingReminders, receivablesFxRates, receivablesRollup, receivablesLeadershipDigest, receivablesApprovalEmails, receivablesEmailPing, watchCheck, watchProcess, watchDailySummary, budgetAlerts, requestListReminders, expiryAlerts, myDayEmail, assistFilingDeadlines, statutoryCalendarAskSync, gstRegistrationStart, fieldAskDelivery, fieldAskReminders, zohoDiscover, zohoReceivablesSync, liveBrowserReaper, gstReturnWork, gstnSessionRefresh, gstNoticesDaily, misNotes, complianceImportPublish, complianceEvidenceRun],
+  functions: [complianceGenerate, complianceRegenerate, announcementFeeds, whatsappSend, askIngest, askDrop, askFill, askSummarise, askRun, askIndexRefresh, askIndexSweep, complianceReminders, savedReportsSend, weeklyDigest, kpiSnapshots, staffAlerts, approvalReminders, staffLeaveNotice, dailyDigest, serviceChecks, devCleanup, complianceTaskReminders, complianceTaskRepeatOnComplete, complianceTaskRepeatSweep, boardMeetingReminders, receivablesFxRates, receivablesRollup, receivablesLeadershipDigest, receivablesApprovalEmails, receivablesEmailPing, watchCheck, watchProcess, watchDailySummary, budgetAlerts, requestListReminders, expiryAlerts, myDayEmail, assistFilingDeadlines, statutoryCalendarAskSync, gstRegistrationStart, fieldAskDelivery, fieldAskReminders, zohoDiscover, zohoReceivablesSync, liveBrowserReaper, gstReturnWork, gstnSessionRefresh, gstNoticesDaily, misNotes, complianceImportPublish, complianceEvidenceRun, morningDigest, notificationRetention],
 });
 
 /** PLAN H2: a demo event's step runs inside `runInDemo` (src/jobs/demo-route.ts). */

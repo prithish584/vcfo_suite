@@ -28,10 +28,8 @@ import { appEngagementId, engagementDbId } from '@/lib/projects/legacy-engagemen
 import {
   assertEngagementAccess,
   getEngagementById,
-  managerOwnsEngagement,
 } from '@/db/repositories/engagements';
-import { listLeadMemberEngagementIds } from '@/db/repositories/engagement-leads-membership';
-import { listManagerMemberEngagementIds } from '@/db/repositories/engagement-managers-membership';
+import { scopeFor } from '@/db/repositories/engagements/scope';
 
 /**
  * DOCUMENTS REPOSITORY.
@@ -221,28 +219,11 @@ export async function listDocuments(
     return mapJoinedRows(ctx, rows);
   }
 
-  if (ctx.role === 'manager') {
-    const memberIds = await listManagerMemberEngagementIds(ctx.userId);
-    const conds = [managerOwnsEngagement(ctx.userId)];
-    if (memberIds.length > 0) conds.push(inArray(engagements.id, memberIds));
-    const roleScope = conds.length === 1 ? conds[0] : or(...conds);
-    const rows = await db
-      .select(joinedSelect)
-      .from(documents)
-      .innerJoin(engagements, eq(engagements.id, documents.engagementId))
-      .leftJoin(profiles, eq(profiles.id, documents.uploadedBy))
-      .where(and(notDeleted, roleScope))
-      .orderBy(desc(documents.createdAt));
-    return mapJoinedRows(ctx, rows);
-  }
-
-  if (ctx.role === 'intern') {
-    if (!ctx.internId) return [];
-    const memberIds = await listLeadMemberEngagementIds(ctx.internId);
-    const scope =
-      memberIds.length > 0
-        ? or(eq(engagements.internId, ctx.internId), inArray(engagements.id, memberIds))
-        : eq(engagements.internId, ctx.internId);
+  // Managers and project leads read through the shared engagement scope (`scopeFor`), so the
+  // client limit and a manager named lead (roles plus) apply here as everywhere else.
+  if (ctx.role === 'manager' || ctx.role === 'intern') {
+    if (ctx.role === 'intern' && !ctx.internId) return [];
+    const scope = await scopeFor(ctx);
     const rows = await db
       .select(joinedSelect)
       .from(documents)
@@ -252,7 +233,6 @@ export async function listDocuments(
       .orderBy(desc(documents.createdAt));
     return mapJoinedRows(ctx, rows);
   }
-
   const rows = await db
     .select(joinedSelect)
     .from(documents)
