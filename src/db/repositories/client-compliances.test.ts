@@ -21,6 +21,12 @@ let selectQueue: unknown[][] = [];
 let insertedValues: Record<string, unknown> | null = null;
 
 // Filing events are written fire-and-forget after the action; they are tested in filing-events.test.ts.
+// The lead rule is tested in lead-ownership.test.ts; this spy keeps the unassigned rows and the lead's own.
+const keepLeadOwned = vi.fn(
+  async <T,>(ctx: AuthContext, rows: T[], keyOf: (r: T) => { engagementDbId: string | null; ownerProfileId: string | null | undefined }) =>
+    ctx.role === 'intern' ? rows.filter((r) => !keyOf(r).ownerProfileId || keyOf(r).ownerProfileId === ctx.userId) : rows,
+);
+vi.mock('@/db/repositories/lead-ownership', () => ({ keepLeadOwned: (...a: Parameters<typeof keepLeadOwned>) => keepLeadOwned(...a) }));
 vi.mock('@/db/repositories/filing-events', () => ({ recordFilingEvent: async () => undefined, windowEventLabel: () => '' }));
 vi.mock('@/db/client', () => ({
   db: {
@@ -64,6 +70,9 @@ beforeEach(() => {
   dbSelect.mockImplementation(() => {
     const chain: Record<string, unknown> = {};
     for (const k of ['from', 'innerJoin', 'leftJoin']) chain[k] = () => chain;
+    // Side reads (proof counts, reminders) find nothing.
+    chain.groupBy = () => Promise.resolve([]);
+    chain.then = (res: (v: unknown) => unknown) => Promise.resolve([]).then(res);
     chain.where = (arg: unknown) => {
       whereArgs.push(arg);
       return chain;
@@ -184,5 +193,43 @@ describe('getPortalFilings for staff viewing one client (engagementId)', () => {
     const values = boundValues(whereArgs[0]);
     expect(values).toContain(OWN_ENGAGEMENT);
     expect(values).not.toContain(OTHER);
+  });
+});
+
+describe('getPortalFilings — lead scope (leadOwns)', () => {
+  const row = (id: string, ownerId: string | null) => ({
+    id,
+    engagementId: OWN_ENGAGEMENT,
+    dueDate: '2026-09-11',
+    filedOn: null,
+    periodStart: null,
+    periodEnd: null,
+    periodLabel: 'Aug 2026',
+    fyLabel: 'FY 2026-27',
+    status: 'upcoming',
+    windowFrom: null,
+    windowTo: null,
+    evidenceUrl: null,
+    companyName: 'Acme',
+    complianceArea: 'GST',
+    particular: 'GSTR-1',
+    authority: 'GST',
+    frequency: 'monthly',
+    penaltyRisk: null,
+    ownerId,
+    ownerName: ownerId,
+  });
+
+  it('a lead reads only their own and the shared periods; a manager reads all', async () => {
+    listScopedEngagementIds.mockResolvedValue([OWN_ENGAGEMENT]);
+    const listed = [row('mine', 'user-lead'), row('colead', 'user-other'), row('shared', null)];
+    selectQueue = [listed];
+    const forLead = await getPortalFilings(leadCtx);
+    expect(forLead.map((r) => r.id)).toEqual(['mine', 'shared']);
+    expect(keepLeadOwned.mock.calls[0]![2](listed[1])).toEqual({ engagementDbId: OWN_ENGAGEMENT, ownerProfileId: 'user-other' });
+
+    selectQueue = [listed];
+    const forManager = await getPortalFilings({ ...leadCtx, role: 'manager' });
+    expect(forManager.map((r) => r.id)).toEqual(['mine', 'colead', 'shared']);
   });
 });

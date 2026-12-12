@@ -9,6 +9,7 @@ import {
   listScopedEngagementIds,
 } from '@/db/repositories/engagements';
 import { appEngagementId } from '@/lib/projects/legacy-engagement-ids';
+import { keepLeadOwned } from '@/db/repositories/lead-ownership';
 import {
   financialYearMonths,
   type FilingRow,
@@ -27,6 +28,10 @@ import {
  *
  * Asking for one `engagementId` additionally runs `assertEngagementAccess`, so
  * a client cannot name someone else's engagement and have it honoured.
+ *
+ * A project lead (intern) then keeps only the periods assigned to them or shared by the
+ * engagement's leads (`leadOwns` on `compliance_instances.owner_id`, via `keepLeadOwned`), so a
+ * co-lead's filings never reach the lead's Filings, Obligations or calendar.
  *
  * This is a READ over the Inngest-generated `compliance_instances`. It creates
  * no second source of truth and writes nothing.
@@ -79,7 +84,7 @@ export async function getFilings(
     conditions.push(lte(complianceInstances.dueDate, `${last}-31`));
   }
 
-  const rows = await db
+  const all = await db
     .select({
       id: complianceInstances.id,
       engagementId: complianceInstances.engagementId,
@@ -91,6 +96,7 @@ export async function getFilings(
       obligationId: complianceInstances.obligationId,
       windowFrom: complianceInstances.windowFrom,
       windowTo: complianceInstances.windowTo,
+      ownerId: complianceInstances.ownerId,
       companyName: engagements.companyName,
       compliance: complianceObligations.complianceArea,
       particular: complianceObligations.particular,
@@ -105,6 +111,7 @@ export async function getFilings(
     )
     .where(and(...conditions))
     .orderBy(asc(complianceInstances.dueDate));
+  const rows = await keepLeadOwned(ctx, all, (r) => ({ engagementDbId: r.engagementId, ownerProfileId: r.ownerId }));
 
   const companies = new Map<string, string>();
   const out: FilingRow[] = rows.map((row) => {

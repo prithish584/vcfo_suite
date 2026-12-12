@@ -38,6 +38,7 @@ import {
   type PortalFiling,
 } from '@/lib/client-portal/compliances';
 import { titleWithPeriod } from '@/lib/compliance/period-title';
+import { keepLeadOwned } from '@/db/repositories/lead-ownership';
 
 /**
  * CLIENT COMPLIANCES REPOSITORY — the client portal's calendar / filings read,
@@ -110,7 +111,7 @@ export async function getPortalFilings(ctx: AuthContext, query: PortalFilingsQue
     conditions.push(inArray(complianceInstances.id, query.ids));
   }
 
-  const rows = await db
+  const all = await db
     .select({
       id: complianceInstances.id,
       engagementId: complianceInstances.engagementId,
@@ -130,6 +131,7 @@ export async function getPortalFilings(ctx: AuthContext, query: PortalFilingsQue
       authority: complianceObligations.authority,
       frequency: complianceObligations.frequency,
       penaltyRisk: complianceObligations.penaltyRisk,
+      ownerId: complianceInstances.ownerId,
       ownerName: owner.name,
       ack: complianceInstanceDetails.acknowledgementNo,
       amountPaid: complianceInstanceDetails.amountPaid,
@@ -148,6 +150,8 @@ export async function getPortalFilings(ctx: AuthContext, query: PortalFilingsQue
     .leftJoin(filer, eq(filer.id, complianceInstanceDetails.filedBy))
     .where(and(...conditions))
     .orderBy(asc(complianceInstances.dueDate));
+  // A lead keeps only the periods assigned to them or shared by the engagement's leads.
+  const rows = await keepLeadOwned(ctx, all, (r) => ({ engagementDbId: r.engagementId, ownerProfileId: r.ownerId }));
 
   const ids = rows.map((r) => r.id);
   const proofCounts = new Map<string, number>();

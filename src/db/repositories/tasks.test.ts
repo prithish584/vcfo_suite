@@ -154,6 +154,36 @@ describe('listTasks', () => {
   );
 });
 
+describe('listTasks lead scope (leadOwns)', () => {
+  function assigned(id: string, assignedTo: string | null) {
+    return { ...taskRow(OWN, null), id, assignedTo };
+  }
+  const listed = [assigned('t-mine', 'user-intern'), assigned('t-colead', 'user-b'), assigned('t-shared', null)];
+  const owners = [
+    { id: 'user-intern', internId: 'i1' },
+    { id: 'user-b', internId: 'i2' },
+  ];
+
+  it('a lead gets their own and the shared tasks, never a co-lead’s', async () => {
+    results = [listed, [{ id: OWN, internId: 'i1' }], [{ engagementId: OWN, internId: 'i2' }], owners];
+    const out = await repo.listTasks(ctx('intern'));
+    expect(out.map((t) => t.id)).toEqual(['t-mine', 't-shared']);
+  });
+
+  it('the co-lead gets their own task and the shared one', async () => {
+    results = [listed, [{ id: OWN, internId: 'i1' }], [{ engagementId: OWN, internId: 'i2' }], owners];
+    const out = await repo.listTasks({ ...ctx('intern'), userId: 'user-b', internId: 'i2' });
+    expect(out.map((t) => t.id)).toEqual(['t-colead', 't-shared']);
+  });
+
+  it.each(['manager', 'admin'] as const)('%s gets every task on the engagement', async (role) => {
+    results = [listed];
+    const out = await repo.listTasks(ctx(role));
+    expect(out.map((t) => t.id)).toEqual(['t-mine', 't-colead', 't-shared']);
+    expect(calls).toHaveLength(1);
+  });
+});
+
 describe('listTasks demo flag', () => {
   it('leaves is_demo tasks out by default', async () => {
     await repo.listTasks(ctx('admin'));

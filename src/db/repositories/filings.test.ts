@@ -57,6 +57,14 @@ vi.mock('drizzle-orm', async () => {
   };
 });
 
+// The lead-ownership rule itself is tested in lead-ownership.test.ts; here a lead keeps the
+// unassigned rows and their own, so the wiring (which rows, which keys) is what is asserted.
+const keepLeadOwned = vi.fn(
+  async <T,>(ctx: AuthContext, rows: T[], keyOf: (r: T) => { engagementDbId: string | null; ownerProfileId: string | null | undefined }) =>
+    ctx.role === 'intern' ? rows.filter((r) => !keyOf(r).ownerProfileId || keyOf(r).ownerProfileId === ctx.userId) : rows,
+);
+vi.mock('@/db/repositories/lead-ownership', () => ({ keepLeadOwned: (...a: Parameters<typeof keepLeadOwned>) => keepLeadOwned(...a) }));
+
 const { getFilings } = await import('@/db/repositories/filings');
 
 const OWN = '11111111-1111-1111-1111-111111111101';
@@ -186,5 +194,38 @@ describe('getFilings — shape', () => {
     // Apr 2026 → Mar 2027, the Indian FY the deck is laid out on.
     expect(JSON.stringify(capturedWhere)).toContain('2026-04-01');
     expect(JSON.stringify(capturedWhere)).toContain('2027-03-31');
+  });
+});
+
+describe('getFilings — lead scope (leadOwns)', () => {
+  const row = (id: string, ownerId: string | null) => ({
+    id,
+    engagementId: OWN,
+    dueDate: '2026-09-11',
+    filedOn: null,
+    periodLabel: 'Aug 2026',
+    fyLabel: 'FY 2026-27',
+    status: 'upcoming',
+    ownerId,
+    companyName: 'Acme',
+    compliance: 'GST',
+    particular: 'GSTR-1',
+    authority: 'GST',
+    frequency: 'monthly',
+  });
+  beforeEach(() => {
+    selectRows = [row('mine', 'user-lead'), row('colead', 'user-other'), row('shared', null)];
+  });
+  const as = (role: AuthContext['role']): AuthContext => ({ userId: `user-${role === 'intern' ? 'lead' : role}`, email: 'x@vcfo.local', name: 'X', role, internId: role === 'intern' ? 'i1' : undefined });
+
+  it('a lead gets only their own and the shared periods', async () => {
+    const result = await getFilings(as('intern'));
+    expect(result.rows.map((r) => r.id)).toEqual(['mine', 'shared']);
+    expect(keepLeadOwned.mock.calls[0]![2](selectRows[1])).toEqual({ engagementDbId: OWN, ownerProfileId: 'user-other' });
+  });
+
+  it.each(['manager', 'admin'] as const)('%s gets every period on the engagement', async (role) => {
+    const result = await getFilings(as(role));
+    expect(result.rows.map((r) => r.id)).toEqual(['mine', 'colead', 'shared']);
   });
 });
