@@ -5,6 +5,7 @@ import { parseJsonBody } from '@/lib/api/parse-body';
 import {
   InputsForbiddenError,
   askSubjectDocument,
+  askSubjectDocuments,
   confirmSubjectFields,
   getSubjectInputs,
   reviewSubjectDocument,
@@ -23,6 +24,7 @@ import {
  *              staff save SBC fields (or correct client ones).
  *      confirm { kind, key, engagementId }               — staff confirm the client's details.
  *      ask     { kind, key, engagementId, label, dueOn? } — staff ask for a document.
+ *      ask-many { kind, key, engagementId, items, message?, dueOn? } — the one Ask client pop-up.
  *      accept  { requestId } · send-back { requestId, reason } — staff review an upload.
  * Client uploads go to POST /api/client/documents/requests/[id]/upload.
  */
@@ -54,6 +56,15 @@ const body = z.discriminatedUnion('action', [
   }),
   z.object({ action: z.literal('confirm'), engagementId, kind, key }),
   z.object({ action: z.literal('ask'), engagementId, kind, key, label: z.string().trim().min(1).max(200), dueOn: z.string().max(10).optional() }),
+  z.object({
+    action: z.literal('ask-many'),
+    engagementId,
+    kind,
+    key,
+    items: z.array(z.string().trim().min(1).max(200)).min(1).max(30),
+    message: z.string().max(2000).optional(),
+    dueOn: z.string().max(10).optional(),
+  }),
   z.object({ action: z.literal('accept'), requestId: z.string().uuid() }),
   z.object({ action: z.literal('send-back'), requestId: z.string().uuid(), reason: z.string().trim().min(1, 'Enter a reason first').max(500) }),
 ]);
@@ -67,14 +78,18 @@ export async function POST(request: Request) {
   try {
     let ok: boolean;
     let requestId: string | null = null;
+    let requestIds: string[] | null = null;
     if (b.action === 'save') ok = await saveSubjectFields(guard.ctx, b);
     else if (b.action === 'confirm') ok = await confirmSubjectFields(guard.ctx, b);
     else if (b.action === 'ask') {
       requestId = await askSubjectDocument(guard.ctx, b);
       ok = Boolean(requestId);
+    } else if (b.action === 'ask-many') {
+      requestIds = await askSubjectDocuments(guard.ctx, b);
+      ok = Boolean(requestIds?.length);
     } else ok = await reviewSubjectDocument(guard.ctx, { requestId: b.requestId, action: b.action, reason: b.action === 'send-back' ? b.reason : null });
     if (!ok) return NextResponse.json({ ok: false, error: 'not_found' }, { status: 404 });
-    return NextResponse.json({ ok: true, ...(requestId ? { requestId } : {}) });
+    return NextResponse.json({ ok: true, ...(requestId ? { requestId } : {}), ...(requestIds ? { requestIds } : {}) });
   } catch (e) {
     if (e instanceof InputsForbiddenError) return NextResponse.json({ ok: false, error: e.message }, { status: 403 });
     console.error('[compliance-inputs] failed', e instanceof Error ? e.message : e);

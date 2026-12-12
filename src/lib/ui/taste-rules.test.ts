@@ -65,7 +65,6 @@ const VISIBLE_H1_ALLOWED = [
 /** Yellow warning boxes become a triangle beside the thing; these keep a box for a reason. */
 const WARNING_BOX_ALLOWED = [
   // A highlighted field or row tint, not a message box.
-  'src/views/compliances/RegistrationView.tsx',
   'src/views/board-meetings/NoticeTab.tsx',
   'src/views/onboarding/import/AliasMapper.tsx',
   // A list of items or a prompt with buttons that cannot fit in a tooltip.

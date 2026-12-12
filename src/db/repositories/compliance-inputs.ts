@@ -299,7 +299,7 @@ export async function confirmSubjectFields(ctx: AuthContext, input: { engagement
 /** Staff ask the client for a document on the subject. Returns the new request id. */
 export async function askSubjectDocument(
   ctx: AuthContext,
-  input: { engagementId: string; kind: InputsKind; key: string; label: string; dueOn?: string | null },
+  input: { engagementId: string; kind: InputsKind; key: string; label: string; dueOn?: string | null; message?: string | null },
 ): Promise<string | null> {
   if (!isStaff(ctx)) throw new InputsForbiddenError('Only firm staff ask for documents');
   const scope = await scopeEngagement(ctx, input.engagementId);
@@ -312,7 +312,7 @@ export async function askSubjectDocument(
   return db.transaction(async (tx) => {
     const [req] = await tx
       .insert(documentRequests)
-      .values({ engagementId: scope.dbId, requestedBy: ctx.userId, title: label, status: 'pending' })
+      .values({ engagementId: scope.dbId, requestedBy: ctx.userId, title: label, detail: input.message?.trim().slice(0, 2000) || null, status: 'pending' })
       .returning({ id: documentRequests.id });
     await tx.insert(documentRequestDetails).values({
       requestId: req!.id,
@@ -324,6 +324,27 @@ export async function askSubjectDocument(
     });
     return req!.id;
   });
+}
+
+/**
+ * The one "Ask client" pop-up (Dec 2026 redesign): one request per ticked item, each with the
+ * same message (the request's `detail`) and due date. Returns the new request ids, or null when
+ * the subject is out of scope. Nothing is asked when no item is given.
+ */
+export async function askSubjectDocuments(
+  ctx: AuthContext,
+  input: { engagementId: string; kind: InputsKind; key: string; items: readonly string[]; dueOn?: string | null; message?: string | null },
+): Promise<string[] | null> {
+  if (!isStaff(ctx)) throw new InputsForbiddenError('Only firm staff ask for documents');
+  const labels = [...new Set(input.items.map((l) => l.trim().slice(0, 200)).filter(Boolean))].slice(0, 30);
+  if (!labels.length) return null;
+  const ids: string[] = [];
+  for (const label of labels) {
+    const id = await askSubjectDocument(ctx, { engagementId: input.engagementId, kind: input.kind, key: input.key, label, dueOn: input.dueOn, message: input.message });
+    if (!id) return ids.length ? ids : null;
+    ids.push(id);
+  }
+  return ids;
 }
 
 /** Staff accept an upload, or send it back with a reason. False when out of scope or not reviewable. */

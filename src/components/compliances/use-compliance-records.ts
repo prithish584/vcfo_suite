@@ -74,6 +74,7 @@ export function useSubjectInputs(input: { engagementId?: string | null; kind: 'o
 export type InputsAction =
   | { action: 'save'; engagementId?: string; kind: 'obligation' | 'registration'; key: string; side: 'client' | 'sbc'; values: Record<string, string | null> }
   | { action: 'confirm'; engagementId: string; kind: 'obligation' | 'registration'; key: string }
+  | { action: 'ask-many'; engagementId: string; kind: 'obligation' | 'registration'; key: string; items: string[]; message?: string; dueOn?: string }
   | { action: 'ask'; engagementId: string; kind: 'obligation' | 'registration'; key: string; label: string; dueOn?: string }
   | { action: 'accept'; requestId: string }
   | { action: 'send-back'; requestId: string; reason: string };
