@@ -48,6 +48,8 @@ function op(name: string) {
   };
 }
 
+// Delegate on leave (Q6): no one is covering in these tests.
+vi.mock('@/db/repositories/staff-leave', () => ({ listDelegatedEngagementIds: async () => [] }));
 vi.mock('@/db/client', () => ({
   db: { select: op('select'), insert: op('insert'), update: op('update'), delete: op('delete') },
 }));

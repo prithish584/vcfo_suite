@@ -35,6 +35,8 @@ function chain(call: Call): unknown {
   return c;
 }
 
+// Delegate on leave (Q6): no one is covering in these tests.
+vi.mock('@/db/repositories/staff-leave', () => ({ listDelegatedEngagementIds: async () => [] }));
 vi.mock('@/db/client', () => ({
   db: {
     select: () => {

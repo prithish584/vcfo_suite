@@ -302,7 +302,7 @@ describe('the Client role (ONE-APP.md, P6)', () => {
     expect((await repo.listAccessRoles(ADMIN)).map((r) => r.id)).toEqual(['r-lead']);
     results = [[clientRow]];
     await expect(repo.updateAccessRole(ADMIN, 'r-client', { keys: [] })).rejects.toMatchObject({ status: 400 });
-    results = [[leadRow], [leadRow], SYSTEM_ROWS, [leadRole], SYSTEM_ROWS, [clientRow]];
+    results = [[leadRow], SYSTEM_ROWS, [clientRow]];
     await expect(repo.setPersonAccess(ADMIN, 'lead-1', { accessRoleId: 'r-client' })).rejects.toMatchObject({ status: 400 });
   });
 });
