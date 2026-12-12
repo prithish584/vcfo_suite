@@ -93,6 +93,7 @@ import { statHref, taskHref } from '@/views/compliances/tasks/task-list';
 import { showStat, showTasks, type CatFilter } from '@/views/compliances/tasks/task-model';
 import { GroupedGrid, HeadCard, KeyHint, useListKeys, type GridColumn, type GridGroup } from '@/views/compliances/grouped-grid';
 import { ClientTile, PortalLink } from '@/views/compliances/identity';
+import { ComplianceMatrix } from '@/views/compliances/ComplianceMatrix';
 import {
   BOARD_STATUS_OPTIONS,
   REGULATORS,
@@ -123,8 +124,11 @@ import {
 type RegisterColumnsMode = { company: boolean };
 const ONE_COMPANY: RegisterColumnsMode = { company: false };
 
-/** The three views of the list (C-05): grouped by filing (default), grouped by client, or the flat register. */
-type BoardTab = 'filing' | 'client' | 'all';
+/**
+ * The views of the list (C-05): grouped by filing (default), grouped by client, the flat register,
+ * and, for staff, the clients × compliances matrix.
+ */
+type BoardTab = 'filing' | 'client' | 'all' | 'matrix';
 
 const TILE_LABEL: Record<Exclude<BoardTile, ''>, string> = {
   month: 'Due this month',
@@ -220,7 +224,10 @@ export function FilingsView({
   const periodParam = parseMonthParam(params.get('period'));
   const companyId = sole ? sole.id : normaliseCompanyParam(params.get('company'), engagements);
   const tabParam = params.get('tab');
-  const tab: BoardTab = tabParam === 'client' || tabParam === 'all' ? tabParam : 'filing';
+  const tab: BoardTab =
+    tabParam === 'client' || tabParam === 'all' || (tabParam === 'matrix' && scope.audience === 'staff') ? tabParam : 'filing';
+  // The matrix has its own This month / Quarter / Year tabs, all in the current financial year.
+  const matrixTab = tab === 'matrix';
   const tileParam = params.get('kpi');
   const tile: BoardTile = isBoardTile(tileParam) ? tileParam : '';
   const regulator = parseRegulator(params.get('area'));
@@ -232,8 +239,9 @@ export function FilingsView({
   const currentFy = financialYearForDate(now);
   // A `?period=` month decides the FY it belongs to, so a calendar cross-link
   // lands on the right sheet without needing both params.
-  const fyStartYear =
-    fyFromUrl ?? (periodParam ? financialYearForDate(new Date(`${periodParam}-01T00:00:00Z`)).startYear : currentFy.startYear);
+  const fyStartYear = matrixTab
+    ? currentFy.startYear
+    : fyFromUrl ?? (periodParam ? financialYearForDate(new Date(`${periodParam}-01T00:00:00Z`)).startYear : currentFy.startYear);
   const nowMonthKey = monthKeyOf(todayIST(now))!;
   const anchorKey = periodParam ?? nowMonthKey;
 
@@ -308,6 +316,14 @@ export function FilingsView({
     (!lead || leadIdOf.get(row.engagementId) === lead) &&
     (!q || row.particular.toLowerCase().includes(q) || row.companyName.toLowerCase().includes(q));
   const shownRows = baseRows.filter((row) => chipMatch(row));
+  // The compliances matrix: statutory rows of the client in view through the regulator, lead and
+  // search filters. Status and the KPI tiles do not apply, so a cell always shows its true state.
+  const complianceMatrixRows = rowsForCompany(statRows, companyId).filter(
+    (row) =>
+      (!regulator || regulatorOf(row) === regulator) &&
+      (!lead || leadIdOf.get(row.engagementId) === lead) &&
+      (!q || row.particular.toLowerCase().includes(q) || row.companyName.toLowerCase().includes(q)),
+  );
   // The matrices plot every period of the year, so they take the year's rows through the same filters.
   const matrixRows = companyRows.filter((row) => chipMatch(row));
   const mayMatrix = !tile && period !== 'monthly';
@@ -772,11 +788,15 @@ export function FilingsView({
         />
       ),
     },
-    {
-      key: 'status',
-      set: !!status,
-      node: <FilterChip label="Status" value={status} options={BOARD_STATUS_OPTIONS} onChange={(v) => setParams({ status: v || null })} />,
-    },
+    ...(matrixTab
+      ? []
+      : [
+          {
+            key: 'status',
+            set: !!status,
+            node: <FilterChip label="Status" value={status} options={BOARD_STATUS_OPTIONS} onChange={(v) => setParams({ status: v || null })} />,
+          },
+        ]),
     ...(leadChip && leadOptions.length > 0
       ? [
           {
@@ -834,7 +854,11 @@ export function FilingsView({
   );
 
   let list: ReactNode;
-  if (query_.isPending) list = loadingCard;
+  if (matrixTab && !query_.isError)
+    list = (
+      <ComplianceMatrix rows={complianceMatrixRows} now={now} hrefOf={recordHref} personId={user?.id} loading={query_.isPending} />
+    );
+  else if (query_.isPending) list = loadingCard;
   else if (query_.isError) list = errorCard;
   else if (tab === 'filing' || tab === 'client')
     list = (
@@ -924,14 +948,21 @@ export function FilingsView({
               { key: 'filing', label: 'By filing', count: query_.isPending ? undefined : groupCount(byFiling) },
               { key: 'client', label: 'By client', count: query_.isPending ? undefined : groupCount(byClient) },
               { key: 'all', label: 'All filings', count: query_.isPending ? undefined : exportRows.length },
+              ...(scope.audience === 'staff' ? [{ key: 'matrix', label: 'Matrix' }] : []),
             ]}
             value={tab}
-            onChange={(next) => setParams({ tab: next === 'filing' ? null : next })}
+            onChange={(next) =>
+              setParams(
+                next === 'matrix'
+                  ? { tab: next, fy: null, period: null, kpi: null, status: null, view: null }
+                  : { tab: next === 'filing' ? null : next },
+              )
+            }
           />
-          <div className="mb-1.5 ml-auto">{controls}</div>
+          {matrixTab ? null : <div className="mb-1.5 ml-auto">{controls}</div>}
         </div>
 
-        <FilterStrip items={strip} value={tile} onChange={(k) => setParams({ kpi: k || null })} />
+        {matrixTab ? null : <FilterStrip items={strip} value={tile} onChange={(k) => setParams({ kpi: k || null })} />}
 
         {pickedPreIncorporation ? (
           <PreIncorporationNotice
@@ -943,7 +974,9 @@ export function FilingsView({
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
           <div className="grid min-w-0 gap-3.5">
             <div className="flex flex-wrap items-center gap-2">
-              <CatFilterTabs value={cat} onChange={(c) => setParams({ cat: c === 'all' ? null : c })} stat={catStat} ns={catTasks} />
+              {matrixTab ? null : (
+                <CatFilterTabs value={cat} onChange={(c) => setParams({ cat: c === 'all' ? null : c })} stat={catStat} ns={catTasks} />
+              )}
               <span className="relative w-full sm:w-[260px]">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" strokeWidth={1.6} aria-hidden />
                 <Input
