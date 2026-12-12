@@ -40,11 +40,25 @@ export function newlyAwaitingReview(
     .map((c) => c.stepId);
 }
 
-/** Queue one alert. Never throws: the write that caused it has already succeeded. */
+/**
+ * Queue one alert. Never throws: the write that caused it has already succeeded. When Inngest is
+ * off (no event key) or refuses the event, the alert is sent in this process instead, so it is not
+ * lost (BUG-13); see `sendStaffAlertNow`.
+ */
 export async function queueStaffAlert(request: StaffAlertRequest): Promise<void> {
   try {
-    const { inngest } = await import('@/jobs/client');
-    await inngest.send({ name: STAFF_ALERT_EVENT, data: request as unknown as Record<string, unknown> });
+    const { inngestCanSend } = await import('@/jobs/inngest-can-send');
+    if (inngestCanSend()) {
+      try {
+        const { inngest } = await import('@/jobs/client');
+        await inngest.send({ name: STAFF_ALERT_EVENT, data: request as unknown as Record<string, unknown> });
+        return;
+      } catch (err) {
+        console.warn('[staff-alerts] queue unavailable; sending in this process', request.kind, err instanceof Error ? err.message.slice(0, 200) : err);
+      }
+    }
+    const { sendStaffAlertNow } = await import('@/lib/notify/staff-alerts-send');
+    await sendStaffAlertNow(request);
   } catch (err) {
     console.error('[staff-alerts] queue failed', request.kind, err);
   }

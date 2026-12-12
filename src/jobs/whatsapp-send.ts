@@ -3,9 +3,10 @@ import { systemGetNotifyRecipient } from '@/db/repositories/profiles';
 import { systemRecordDelivery } from '@/db/repositories/notification-deliveries';
 import { systemGetWhatsAppGatePrefs } from '@/db/repositories/notification-prefs';
 import { quietHoursEnd, type WhatsAppGatePrefs } from '@/lib/notify/prefs-gate';
-import { sendWhatsAppTemplate } from '@/lib/notify/send-whatsapp';
+import { sendWhatsAppTemplate, type WhatsAppSendResult } from '@/lib/notify/send-whatsapp';
 import { isRetryableWhatsAppError } from '@/lib/notify/whatsapp-retry';
-import { isNotifyEvent, type NotifyEvent, type NotifyVariables } from '@/lib/notify/types';
+import { isNotifyEvent } from '@/lib/notify/types';
+import { whatsappDeliveryRow, type WhatsAppSendRequest } from '@/lib/notify/whatsapp-delivery';
 import { PAUSED, skipWhenPaused } from '@/jobs/dev-controls';
 
 /**
@@ -34,12 +35,7 @@ function reviveDate(value: Date | string | null): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-type WhatsAppSendEventData = {
-  engagementId: string | null;
-  recipientProfileId: string;
-  event: NotifyEvent;
-  variables: NotifyVariables;
-};
+type WhatsAppSendEventData = WhatsAppSendRequest;
 
 export const whatsappSend = inngest.createFunction(
   { id: 'whatsapp-send', retries: 3 },
@@ -100,20 +96,8 @@ export const whatsappSend = inngest.createFunction(
     );
 
     await step.run('record-delivery', async () =>
-      systemRecordDelivery({
-        engagementId: data.engagementId,
-        recipientProfileId: recipient.profileId,
-        eventType: data.event,
-        channel: 'whatsapp',
-        toAddress: 'toPhone' in result ? (result.toPhone ?? null) : null,
-        // The approved Meta template name; the column is text and only ever
-        // held a template reference.
-        templateSid: 'templateRef' in result ? (result.templateRef ?? null) : null,
-        providerMessageId: result.ok ? result.providerMessageId : null,
-        status: result.status,
-        skipReason: result.status === 'skipped' ? result.skipReason : null,
-        errorCode: result.status === 'failed' ? (result.errorCode ?? null) : null,
-      }),
+      // Jsonify makes every field optional in the type; the values are whole.
+      systemRecordDelivery(whatsappDeliveryRow(data, recipient.profileId, result as WhatsAppSendResult)),
     );
 
     if (result.status === 'failed' && isRetryableWhatsAppError(result.errorCode)) {

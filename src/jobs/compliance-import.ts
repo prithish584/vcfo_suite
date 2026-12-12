@@ -1,5 +1,6 @@
 import { inngest } from './client';
 import { systemFailTrackerImport, systemPublishTrackerChunk } from '@/db/repositories/compliance-imports';
+import { inngestCanSend } from '@/jobs/inngest-can-send';
 
 /**
  * The onboarding tracker publish (client onboarding M3). A manager or admin starts it on the
@@ -62,10 +63,6 @@ export async function runTrackerPublishInline(importId: string): Promise<void> {
   }
 }
 
-/** True when this process can hand an event to Inngest (an event key, or a local dev server). */
-function inngestCanSend(): boolean {
-  return Boolean(process.env.INNGEST_EVENT_KEY?.trim() || process.env.INNGEST_DEV?.trim());
-}
 
 /**
  * Hands a started publish to the job, or runs it in this process when Inngest is missing or
