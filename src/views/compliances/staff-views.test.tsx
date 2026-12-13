@@ -564,7 +564,7 @@ describe('views locked to one client (inside the client record)', () => {
     unlock();
   });
 
-  it('Calendar: no client names, and filing, task and Filings links stay inside the record', () => {
+  it('Calendar: no client names, filing and task links stay inside the record, and no Filings button beside the Filings tab', () => {
     lock();
     search = new URLSearchParams('date=2099-10-20');
     const meeting = taskRow({ id: 't9', title: 'Board meeting BM-1', boardMeetingId: 'm1', dueDate: '2099-10-25' });
@@ -577,7 +577,9 @@ describe('views locked to one client (inside the client record)', () => {
       expect(hrefs).toContain(`${RECORD}?tab=compliances&item=gst-3b~a`);
       expect(hrefs).toContain(`${RECORD}?tab=compliances&task=t1`);
       expect(hrefs).toContain(`${RECORD}?tab=compliances&meeting=m1`);
-      expect(hrefs).toContain(`${RECORD}?tab=filings`);
+      // The record's own Filings tab is the way to the filings; the calendar adds no second one.
+      expect(hrefs).not.toContain(`${RECORD}?tab=filings`);
+      expect(screen.queryByRole('link', { name: 'Filings' })).toBeNull();
       for (const href of hrefs.filter((h) => h.startsWith('/'))) expect(href).toMatch(/^\/app\/admin\/projects\/acme\?tab=/);
     } finally {
       tasksData.tasks.pop();

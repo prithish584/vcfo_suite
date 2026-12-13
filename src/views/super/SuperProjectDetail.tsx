@@ -47,11 +47,12 @@ import { SUPER_PROJECTS_HREF } from '@/lib/super/super-overview';
  * `ClientRecordScreen`, C-0109).
  *
  * A plain head: the client tile, the name with the stage pill, the admin, manager
- * and lead, with Documents beside the name. Every other action sits in one menu
+ * and lead, with Download documents beside the name (the Documents tab lists them, so the head
+ * has no second way to open that tab). Every other action sits in one menu
  * (`ProjectActionsMenu`, which adds the project changes after these): the read-only "inspect as" links into the role
  * shells, the board resolution editor (P-112), Assign task and Escalate (G-20).
  * Under it underline tabs (R-11): Incorporation opens on the Gantt timeline
- * (R-21) over the phase rows, then registrations, obligations, documents, escalations
+ * (R-21) over the incorporation phase rows (the registrations are on their own tab), then registrations, obligations, documents, escalations
  * (the real feature behind the Overview's "Open esc."), notes, team (the only full list
  * of who is on this client) and audit. Step work stays in the firm shell. Fees stay off the record (owner decision).
  */
@@ -213,9 +214,6 @@ export default function SuperProjectDetail() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" onClick={() => setTab('documents')}>
-                Documents {detail.documents.length}
-              </Button>
               <DownloadDocumentsButton engagementId={summary.id} />
               <RaiseEscalationButton
                 engagementId={summary.id}

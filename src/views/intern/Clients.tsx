@@ -231,7 +231,12 @@ function InternClientsInner() {
           names={r.progress.phases.map((p) => p.title)}
           className="w-full"
           stuck={r.progress.stuck}
-          hrefFor={(i) => `${internEngagementPath(r.e)}?phase=${i + 1}`}
+          // The registrations phase opens the record's Registrations tab; the Steps card holds the rest.
+          hrefFor={(i) =>
+            r.progress.phases[i]?.id === 'registration-phase-4'
+              ? `${internEngagementPath(r.e)}?tab=registrations`
+              : `${internEngagementPath(r.e)}?phase=${i + 1}`
+          }
         />
       ),
     },
