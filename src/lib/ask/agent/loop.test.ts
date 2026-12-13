@@ -213,3 +213,45 @@ describe('runAgentTurns with the render_answer close', () => {
     expect(outcome).toEqual({ kind: 'done', text: 'Still 3 March 2027.' });
   });
 });
+
+describe('runAgentTurns: the agent crew', () => {
+  const clientTool: AgentTool = {
+    kind: 'read',
+    source: 'clients.profile',
+    definition: { name: 'getClientProfile', input_schema: { type: 'object', properties: {} } },
+    run: vi.fn(async () => ({ content: '{"name":"Acme"}' })),
+  };
+  const lawTool: AgentTool = {
+    kind: 'read',
+    source: 'obligations.list',
+    definition: { name: 'listObligations', input_schema: { type: 'object', properties: {} } },
+    run: vi.fn(async () => ({ content: '{"laws":["GST"]}' })),
+  };
+
+  it('records each hand-off as the work moves between agents, and closes back to VCFO', async () => {
+    const provider = scripted([toolUse('a', 'getClientProfile'), toolUse('b', 'listObligations'), text('GST applies to Acme.')]);
+    const turns: Array<[number, string]> = [];
+    const { state } = await runAgentTurns({
+      ...base,
+      tools: [clientTool, lawTool],
+      provider,
+      state: newLoopState('What applies to Acme?'),
+      maxTurns: 5,
+      onTurn: (n, _label, crew) => void turns.push([n, crew.active]),
+    });
+    expect(turns).toEqual([
+      [1, 'intake'],
+      [2, 'applicability'],
+      [3, 'vcfo'],
+    ]);
+    expect(state.crew?.done).toBe(true);
+    expect(state.crew?.handoffs.map((h) => `${h.from}>${h.to}`)).toEqual(['vcfo>intake', 'intake>applicability', 'applicability>reporter', 'reporter>vcfo']);
+    expect(state.crew?.handoffs[0]).toMatchObject({ label: 'the plan', turn: 1 });
+  });
+
+  it('hands a write to the Drafter, or to Calendar when it sets tasks or dates', async () => {
+    const provider = scripted([toolUse('w', 'do_tasks_create')]);
+    const { state } = await runAgentTurns({ ...base, provider, state: newLoopState('Add a task'), maxTurns: 5 });
+    expect(state.crew?.active).toBe('calendar');
+  });
+});

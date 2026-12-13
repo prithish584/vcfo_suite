@@ -1,4 +1,5 @@
 import type { AnswerDepth, AnswerEnvelope, AskShell, ProjectSnapshot } from '@/data/ask/schema';
+import type { AgentCrew } from '@/lib/ask/agent/crew';
 import type { ChangesetView } from '@/lib/ask/changeset/view-types';
 import type { DropRunView } from '@/lib/ask/drop/types';
 import type { FillMode, FillRunView } from '@/lib/ask/fill/types';
@@ -80,7 +81,7 @@ export type ChatBody = {
 
 export type ChatEvent =
   | { type: 'status'; label: string }
-  | { type: 'progress'; runId: string; label: string }
+  | { type: 'progress'; runId: string; label: string; crew?: AgentCrew }
   | { type: 'run'; runId: string; status: string }
   | { type: 'answer'; conversationId: string; messageId: string; answer: AnswerEnvelope }
   | { type: 'error'; code: string; message: string };
