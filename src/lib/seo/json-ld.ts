@@ -121,6 +121,44 @@ export function breadcrumbLd(trail: { name: string; path: string }[]): JsonLdNod
   };
 }
 
+/** A glossary: one DefinedTerm per entry, each with its own anchor on the page. */
+export function definedTermSetLd(
+  path: string,
+  name: string,
+  terms: { id: string; term: string; expansion?: string; definition: string }[],
+): JsonLdNode {
+  const url = absoluteUrl(path);
+  return {
+    '@type': 'DefinedTermSet',
+    '@id': `${url}#terms`,
+    name,
+    url,
+    hasDefinedTerm: terms.map((t) => ({
+      '@type': 'DefinedTerm',
+      '@id': `${url}#${t.id}`,
+      name: t.term,
+      ...(t.expansion ? { alternateName: t.expansion } : {}),
+      description: t.definition,
+      url: `${url}#${t.id}`,
+      inDefinedTermSet: { '@id': `${url}#terms` },
+    })),
+  };
+}
+
+/** A list of links to other pages, such as the feature hub. */
+export function itemListLd(path: string, items: { name: string; path: string }[]): JsonLdNode {
+  return {
+    '@type': 'ItemList',
+    '@id': `${absoluteUrl(path)}#list`,
+    itemListElement: items.map((item, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name: item.name,
+      url: absoluteUrl(item.path),
+    })),
+  };
+}
+
 /** One graph per page: the nodes share @ids, so search engines read them as one connected record. */
 export function graph(nodes: JsonLdNode[]): JsonLdNode {
   return { '@context': 'https://schema.org', '@graph': nodes };

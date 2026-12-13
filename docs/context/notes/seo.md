@@ -40,3 +40,15 @@ assistants, and how to add a public page.
 - PageSpeed Insights (mobile) on `/`: Core Web Vitals good (LCP 2.5 s or less, INP under 200 ms,
   CLS under 0.1).
 - Search Console: sitemap submitted, pages indexed, no "Duplicate without user-selected canonical".
+
+## Feature, solution and glossary pages
+
+- Feature and solution pages are data in `src/lib/seo/marketing-pages.ts`. `app/features/[slug]` and
+  `app/solutions/[slug]` render them with `MarketingPageView` (breadcrumbs, one H1, sections, FAQ,
+  related links, demo CTA). `dynamicParams = false`, so an unknown slug is a 404.
+- A new feature page = one entry in `FEATURE_PAGES`. It joins the sitemap, `llms.txt` and `/features`
+  by itself. Write only what the product does today, and set `updated` to the day the words changed.
+- `/glossary` reads `src/lib/seo/glossary.ts`. Each term has an anchor (`/glossary#fc-gpr`). A CA or CS
+  checks the definitions before release and after any change in the law.
+- Internal links: the landing footer, `MarketingNav` and `MarketingFooter` link to the hub, the main
+  feature pages and the glossary. Every page links to at least two related pages.

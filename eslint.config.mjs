@@ -41,7 +41,14 @@ export default tseslint.config(
       // React Compiler diagnostic ("could not preserve memoization") — an
       // optimization note, not a bug. Warn, don't block, like the rules above.
       "react-hooks/preserve-manual-memoization": "warn",
-      "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
+      "react-refresh/only-export-components": [
+        "warn",
+        {
+          allowConstantExport: true,
+          // Next.js route files export these by design; fast refresh handles them.
+          allowExportNames: ["metadata", "generateMetadata", "generateStaticParams", "dynamicParams", "dynamic", "revalidate", "viewport"],
+        },
+      ],
       "@typescript-eslint/no-unused-vars": ["warn", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
       "@typescript-eslint/no-explicit-any": "warn",
       "@typescript-eslint/no-empty-object-type": "off",
