@@ -166,3 +166,18 @@ describe('fill dead ends hand over to the agent (ask-general 1.7)', () => {
     expect(out.line).toMatch(/no open card/);
   });
 });
+
+describe('"show me the values card first"', () => {
+  it('shows the open card in the chat and starts no fill', async () => {
+    const { findOpenFillCardDetails } = await import('@/db/repositories/ask-changesets');
+    vi.mocked(findOpenFillCardDetails).mockResolvedValueOnce({ id: 'c0000000-0000-4000-8000-00000000000c', createdAt: new Date(), engagementId: null });
+    setAskProviderForTests(providerFor('do_work'));
+    const events: Array<Record<string, unknown>> = [];
+    await runAskChat(ctxFor('admin'), { shell: 'admin', message: 'Fill the incorporation details. Show me the values card first.' }, (e) => events.push(e as Record<string, unknown>));
+    const answer = (events.find((e) => e.type === 'answer') as { answer: AnswerEnvelope } | undefined)?.answer;
+    expect(answer?.changesetId).toBe('c0000000-0000-4000-8000-00000000000c');
+    expect(answer?.fill).toBeUndefined();
+    expect(answer?.line).toMatch(/Nothing is filled yet/);
+    expect(runInlineAgent).not.toHaveBeenCalled();
+  });
+});

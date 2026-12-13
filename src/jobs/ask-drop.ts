@@ -1,5 +1,5 @@
 import { inngest } from './client';
-import { ASK_DROP_EVENT, dropAssembleStep, dropFinishStep, dropPullStep, dropReadBatch, dropUnpackStep, failAskDrop, readBatches } from '@/lib/ask/drop/run';
+import { ASK_DROP_EVENT, atDropStep, dropAssembleStep, dropFinishStep, dropPullStep, dropReadBatch, dropUnpackStep, failAskDrop, readBatches } from '@/lib/ask/drop/run';
 
 /**
  * Ask VCFO drop: the files, folders and ZIPs a lead dropped into the chat, read and sorted into review
@@ -23,12 +23,13 @@ export const askDrop = inngest.createFunction(
     const runId = String((event.data as { runId?: unknown })?.runId ?? '');
     if (!runId) return { skipped: 'invalid_payload' };
     // A fetch copies the client's SharePoint folder and the app's documents in first; for an upload this does nothing.
-    await step.run('sharepoint', () => dropPullStep(runId));
-    const toRead = await step.run('unpack', () => dropUnpackStep(runId));
+    // Each step records its own name when it throws, so the failure says where it happened.
+    await step.run('sharepoint', () => atDropStep(runId, 'sharepoint', () => dropPullStep(runId)));
+    const toRead = await step.run('unpack', () => atDropStep(runId, 'unpack', () => dropUnpackStep(runId)));
     if (toRead === null) return { runId, skipped: 'not_runnable' };
-    for (const batch of readBatches(toRead)) await step.run(`read-${batch[0]}`, () => dropReadBatch(runId, batch));
-    await step.run('assemble', () => dropAssembleStep(runId));
-    const finished = await step.run('finish', () => dropFinishStep(runId));
+    for (const batch of readBatches(toRead)) await step.run(`read-${batch[0]}`, () => atDropStep(runId, 'read', () => dropReadBatch(runId, batch)));
+    await step.run('assemble', () => atDropStep(runId, 'assemble', () => dropAssembleStep(runId)));
+    const finished = await step.run('finish', () => atDropStep(runId, 'finish', () => dropFinishStep(runId)));
     return { runId, status: finished?.status ?? 'skipped' };
   },
 );

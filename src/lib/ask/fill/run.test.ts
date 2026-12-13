@@ -17,6 +17,8 @@ const client: AuthContext = { userId: 'cl-1', email: 'c@x.test', name: 'Client',
 const ORDER = ['pre-1', 'pre-2', 'pre-4', 'pre-5'];
 type Slice = { complete?: boolean; responses?: Record<string, string>; missing?: string[] };
 let checklist: Record<string, Slice> = {};
+/** Whether the page of a step not open yet can be edited on screen (the live app says no). */
+let lockedEditable = true;
 const isOpen = (stepId: string) => {
   const i = ORDER.indexOf(stepId);
   return i <= 0 || checklist[ORDER[i - 1]!]?.complete === true || ORDER.slice(0, i).every((id) => checklist[id]?.complete);
@@ -112,7 +114,7 @@ vi.mock('@/lib/ask/changeset/apply', () => ({
 vi.mock('@/lib/checklist/checklist-step-gate', () => ({
   checklistGateViewerFrom: () => 'staff',
   gateActiveCatalog: () => null,
-  getStepGate: (_catalog: unknown, stepId: string) => (isOpen(stepId) ? { kind: 'active', canEdit: true } : { kind: 'locked', blockedByTitle: 'the step before', canEdit: true }),
+  getStepGate: (_catalog: unknown, stepId: string) => (isOpen(stepId) ? { kind: 'active', canEdit: true } : { kind: 'locked', blockedByTitle: 'the step before', canEdit: lockedEditable }),
 }));
 vi.mock('@/lib/incorporation/pre-inc-direct-flow', () => ({
   MANAGER_APPROVAL_STEP_ID: 'pre-2',
@@ -160,6 +162,7 @@ beforeEach(() => {
   found = null;
   openRun.mockResolvedValue(null);
   otherStep = null;
+  lockedEditable = true;
 });
 
 describe('planFill', () => {
@@ -337,6 +340,67 @@ describe('manual mode', () => {
     otherStep = { stepTitle: 'Client Details', value: 'renamed' };
     const view = await acceptManualStep(lead, 'run-1', 'pre-4');
     expect(view.steps[0]).toMatchObject({ early: true, checks: [{ label: 'later', message: expect.stringMatching(/Client Details.*check/i) }] });
+  });
+});
+
+describe('a step not open on screen yet', () => {
+  it('"Fill all" in the browser saves it on the server as a draft and goes on; nothing is submitted', async () => {
+    lockedEditable = false;
+    setCard([makeRow('name', 'pre-1'), makeRow('later', 'pre-4'), makeRow('last', 'pre-5')]);
+    const started = await startFill(lead, { changesetId: 'cs-1', mode: 'manual', chip: 'auto' });
+    expect(started.view.current).toBe('pre-1');
+    checklist['pre-1'] = { responses: { name: 'value-name' } };
+    const view = await acceptManualStep(lead, 'run-1', 'pre-1');
+    // pre-4 and pre-5 are locked and cannot be typed: both are saved here as drafts, marked early.
+    expect(rowOf('later').status).toBe('applied');
+    expect(rowOf('last').status).toBe('applied');
+    expect(view.steps.map((s) => [s.stepId, s.status, s.early === true])).toEqual([
+      ['pre-1', 'done', false],
+      ['pre-4', 'done', true],
+      ['pre-5', 'done', true],
+    ]);
+    expect(view.status).toBe('done');
+    expect(submit).not.toHaveBeenCalled();
+    expect(setStatus).toHaveBeenCalled();
+    expect(appendMessage).toHaveBeenCalled();
+  });
+
+  it('"Fill all" still leaves the manager approval step and the client step', async () => {
+    lockedEditable = false;
+    setCard([makeRow('name', 'pre-1'), makeRow('approve', 'pre-2'), makeRow('later', 'pre-4')]);
+    await startFill(lead, { changesetId: 'cs-1', mode: 'manual', chip: 'auto' });
+    checklist['pre-1'] = { responses: { name: 'value-name' } };
+    const view = await acceptManualStep(lead, 'run-1', 'pre-1');
+    expect(rowOf('approve').status).toBe('proposed');
+    expect(view.steps.find((s) => s.stepId === 'pre-2')).toMatchObject({ status: 'stopped', stopReason: expect.stringMatching(/manager/) });
+    expect(rowOf('later').status).toBe('applied');
+  });
+
+  it('"Check each page" leaves it unsaved, says so plainly and never points at a card', async () => {
+    lockedEditable = false;
+    setCard([makeRow('name', 'pre-1'), makeRow('later', 'pre-4')]);
+    await startFill(lead, { changesetId: 'cs-1', mode: 'manual' });
+    checklist['pre-1'] = { responses: { name: 'other on the page' } };
+    const view = await acceptManualStep(lead, 'run-1', 'pre-1');
+    const step = view.steps.find((s) => s.stepId === 'pre-4')!;
+    expect(step.status).toBe('stopped');
+    expect(step.stopReason).toMatch(/not saved/);
+    expect(step.stopReason).toMatch(/Fill all/);
+    expect(step.stopReason).not.toMatch(/card/);
+    expect(rowOf('later').status).toBe('proposed');
+    expect(applyRow).not.toHaveBeenCalled();
+    const closing = (appendMessage.mock.calls.at(-1) as unknown as [unknown, unknown, { text: string }])[2].text;
+    expect(closing).toMatch(/^Nothing new was filled\. One step with values was left unsaved: /);
+  });
+
+  it('a later request for Fill all switches the open run to Fill all', async () => {
+    setCard([makeRow('name', 'pre-1')]);
+    run = { id: 'run-9', workflow: 'fill', status: 'waiting_user', conversationId: 'conv-1', profileId: lead.userId, state: { changesetId: 'cs-1', engagementId: 'eng-1', companyName: 'Bonterra', mode: 'manual', current: 'pre-1', steps: [{ stepId: 'pre-1', status: 'active' }] } };
+    openRun.mockResolvedValue({ ...run });
+    const started = await startFill(lead, { changesetId: 'cs-1', mode: 'manual', chip: 'auto' });
+    expect(started.runId).toBe('run-9');
+    expect(started.chip).toBe('auto');
+    expect((run!.state as { chip?: string }).chip).toBe('auto');
   });
 });
 
