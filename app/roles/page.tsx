@@ -4,16 +4,27 @@ import { LandingRoles } from '@/components/marketing/sections/LandingRoles';
 import { LandingCta } from '@/components/marketing/sections/LandingCta';
 import Aurora from '@/components/auth/react-bits/Aurora';
 import { Eyebrow } from '@/components/noir';
-import { pageMetadata } from '@/lib/shell/page-metadata';
+import { JsonLd } from '@/components/seo/JsonLd';
+import { breadcrumbLd, graph, webPageLd } from '@/lib/seo/json-ld';
+import { requirePublicPage } from '@/lib/seo/public-pages';
+import { publicPageMetadata } from '@/lib/seo/site';
 
-export const metadata = pageMetadata(
-  'Roles',
-  'Manager, Project Lead, and Client portals — one compliance cockpit for Indian professional services firms.',
-);
+const PAGE = requirePublicPage('/roles');
+
+export const metadata = publicPageMetadata(PAGE);
+
+const STRUCTURED_DATA = graph([
+  webPageLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description }),
+  breadcrumbLd([
+    { name: 'Home', path: '/' },
+    { name: 'Roles', path: PAGE.path },
+  ]),
+]);
 
 export default function RolesPage() {
   return (
     <MarketingShell>
+      <JsonLd data={STRUCTURED_DATA} />
       <section className="relative isolate overflow-hidden border-b border-line bg-surface">
         {/* The one brand-soft wash on this page. */}
         <Aurora className="opacity-35" variant="light" />
