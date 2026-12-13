@@ -51,7 +51,7 @@ Light and dark are two values of one name; nothing has a separate dark token. `{
 | `side-active` | `#1d3d64` | `#17304d` | Active sidebar item ground. |
 | `side-line` | `#23405f` | `#1f2d40` | Sidebar hairlines. |
 | `data-1` to `data-6` | `#2a78d6` `#eb6834` `#1baf7a` `#eda100` `#6250d6` `#008300` | `#3987e5` `#d95926` `#199e70` `#c98500` `#9085e9` `#008300` | Charts and the statutory calendar only. Fixed order, never cycled. |
-| `agent-blue` `-violet` `-teal` `-green` `-indigo` `-amber` `-coral` `-pink` `-cyan` | `#2563eb` `#7c3aed` `#0f766e` `#15803d` `#4338ca` `#a16207` `#c2381f` `#be185d` `#0e7490` | `#60a5fa` `#a78bfa` `#2dd4bf` `#4ade80` `#818cf8` `#fbbf24` `#fb8a72` `#f472b6` `#22d3ee` | The role badge of the agent avatar (`AgentBot`), one per agent kind (`src/lib/card-agents/agent-kinds.ts`). Marks only; the glyph on it is `on-status`. |
+| `agent-blue` `-violet` `-teal` `-green` `-indigo` `-amber` `-coral` `-pink` `-cyan` | `#2563eb` `#7c3aed` `#0f766e` `#15803d` `#4338ca` `#a16207` `#c2381f` `#be185d` `#0e7490` | `#60a5fa` `#a78bfa` `#2dd4bf` `#4ade80` `#818cf8` `#fbbf24` `#fb8a72` `#f472b6` `#22d3ee` | The accent of the agent mascot (`AgentMascot`: aerial tips, band, stand stripe, role badge), one per agent kind (`src/lib/card-agents/agent-kinds.ts`). Marks only; a glyph on it is `on-status`. |
 
 ## Contrast
 

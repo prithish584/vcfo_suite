@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { useCardAgentContext } from './card-agent-context';
 import { LevelBadge } from './LevelBadge';
 import { Robot } from './Robot';
+import './card-agent.css';
 
 /** The gap between the card robot and the Ask VCFO robot. */
 const GAP = 8;

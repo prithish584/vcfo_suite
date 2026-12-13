@@ -1,3 +1,4 @@
+import type { AgentCrew } from '@/lib/ask/agent/crew';
 import type { Covered, FillTargets } from './fill-targets';
 /**
  * The shapes of an Ask VCFO drop. A drop is an `ask_runs` row with `workflow: 'drop'`; everything the
@@ -161,4 +162,6 @@ export interface DropRunView {
   groups: DropGroup[];
   unplaced: DropUnplaced[];
   answerMessageId: string | null;
+  /** An agent run's crew: who holds the work and each hand-off, for the live panel. Null for a drop or when ASK_AGENT_CREW_VIEW=off. */
+  crew?: AgentCrew | null;
 }
