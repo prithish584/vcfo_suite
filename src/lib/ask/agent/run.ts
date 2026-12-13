@@ -13,7 +13,8 @@ import { askBudgets, askConfig, askFlags } from '@/lib/ask/config';
 import { createRunContext, RUN_OVER_BUDGET_COPY } from '@/lib/ask/do/run-context';
 import { isFillRequest } from '@/lib/ask/fill/intent';
 import { maskIdentityNumbers } from '@/lib/ask/mask';
-import { recallMemories } from '@/lib/ask/memory/chat';
+import { recallLikedExamples, recallMemories } from '@/lib/ask/memory/chat';
+import { withExamples } from '@/lib/ask/memory/examples';
 import { isSpecialistId, pickSpecialist } from '@/lib/ask/memory/specialist';
 import type { LlmProvider } from '@/lib/ask/provider';
 import { chatScope } from '@/lib/auth';
@@ -212,7 +213,8 @@ export async function driveAgent(
   });
   const shell = defaultShellForRole(ctx.role) ?? 'admin';
   // Firm rules in the cached block; the specialist's playbook, the project's and the person's own notes after it.
-  const memory = await recallMemories(ctx, run.engagementId, state.specialist ?? null);
+  // Then answers staff gave a thumbs up for similar questions, as examples of shape and detail.
+  const memory = withExamples(await recallMemories(ctx, run.engagementId, state.specialist ?? null), await recallLikedExamples(ctx, run.engagementId, state.instruction ?? ''));
   const system = agentSystem({ firmName: firmDisplayName(), today: now.toISOString().slice(0, 10), memory, templates: templatePrompt(shell) });
   // The closing answer is checked like any chat answer, against this run's own read tool results.
   const answerDeps: AgentAnswerDeps = { shell, readToolNames: tools.filter((t) => t.kind === 'read').map((t) => t.definition.name), linkBase: myDayBase(ctx.role) };

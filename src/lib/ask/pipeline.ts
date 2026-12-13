@@ -77,7 +77,8 @@ import { findOpenFillCardDetails } from '@/db/repositories/ask-changesets';
 import { listEngagements } from '@/db/repositories/engagements';
 import { companiesNamed } from '@/lib/ask/data-router/lock';
 import { dropContextLine, dropProgressAnswer, isDropProgressQuestion } from '@/lib/ask/drop/progress';
-import { memoryCommandAnswer, recallMemories, rememberAnswer } from '@/lib/ask/memory/chat';
+import { memoryCommandAnswer, recallLikedExamples, recallMemories, rememberAnswer } from '@/lib/ask/memory/chat';
+import { withExamples } from '@/lib/ask/memory/examples';
 import { memoryCommandFrom, teachingFrom } from '@/lib/ask/memory/memory';
 import { queueConversationSummary, summaryDue } from '@/lib/ask/memory/summary';
 import { handleDoWork, isDataMessage, pageContext, pendingDoRun, STORED_USER_TEXT_MAX, type DoEvent } from '@/lib/ask/do/entry';
@@ -583,7 +584,8 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
   const audience = personaFor(shell);
 
   // What the chat was taught. Project notes are engagement data, so client data off leaves them out.
-  const memory = await recallMemories(ctx, clientData ? (engagementId ?? (await onScreen())?.engagementId ?? null) : null);
+  const memoryProject = clientData ? (engagementId ?? (await onScreen())?.engagementId ?? null) : null;
+  const memory = await recallMemories(ctx, memoryProject);
 
   // ---- 4. A standing question asked before, in the same words, on the same knowledge ----
   // An answer shaped by a person's own notes or a project's is not shared, so it skips this path.
@@ -875,7 +877,8 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
       decision,
       tools,
       capabilities: shell === 'client' ? undefined : await staffCapabilities(),
-      memory,
+      // Staff answers also see liked answers to similar questions. A liked answer can hold client data, so client data off leaves them out.
+      memory: shell !== 'client' && clientData ? withExamples(memory, await recallLikedExamples(ctx, memoryProject, message)) : memory,
       summary: clientData ? summary : null,
       validate: (raw, toolResultTexts, toolResults) => {
         const vctx = { shell, allowedCitationIds, toolResultTexts: [...toolResultTexts, ...datedSources] };

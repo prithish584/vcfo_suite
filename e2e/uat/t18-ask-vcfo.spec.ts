@@ -19,7 +19,7 @@ test('T-18 Ask VCFO (chatbot)', async ({ browser }) => {
     const quick = client.getByRole('list', { name: 'Quick start' }).getByRole('button').first();
     const q = (await quick.innerText()).trim();
     await quick.click();
-    await expect(seen(client, /Helpful\?|Was this helpful/)).toBeVisible({ timeout: 45_000 });
+    await expect(client.getByRole('button', { name: 'Thumbs up' }).first()).toBeVisible({ timeout: 45_000 });
     const text = await client.locator('main').innerText();
     expect(text).not.toMatch(/unavailable right now/);
     expect(text).not.toMatch(/Nilgiri|Sahyadri/);

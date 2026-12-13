@@ -73,13 +73,18 @@ export function AskAnswerCard({
   // Every model-written answer says so; a client can send it to their CA for review.
   const ai = isAiAnswer(answer);
   const canRequestReview = ai && client && !ask.preview && Boolean(ask.engagementId);
+  const votedText = (): string => {
+    const shown = cardRef.current ? elementText(cardRef.current) : '';
+    return (shown || answer.line).slice(0, 4000);
+  };
   const sendVote = (v: 'up' | 'down') => {
     if (vote) return;
     setVote(v);
     void fetch(client ? '/api/client/portal/feedback' : '/api/ask/feedback', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ vote: v, messageId: messageId ?? undefined, question: lastQuestion, answer: answer.line }),
+      // The whole answer as shown (tables included), so a liked answer can later guide similar questions.
+      body: JSON.stringify({ vote: v, messageId: messageId ?? undefined, question: lastQuestion, answer: votedText() }),
     })
       .then((res) => (res.ok ? (res.json() as Promise<{ id?: string }>) : null))
       .then((saved) => setVoteId(saved?.id ?? null))
@@ -250,11 +255,11 @@ export function AskAnswerCard({
       )}
 
       {canVote && (
-        <div data-copy-skip className="flex items-center gap-1 border-t border-line-soft pt-2">
-          <span className="ml-auto text-[12px] text-ink-muted">{vote ? 'Thanks' : 'Helpful?'}</span>
+        <div data-copy-skip className="flex items-center justify-end gap-1 border-t border-line-soft pt-2">
           <button
             type="button"
-            aria-label="Helpful"
+            aria-label="Thumbs up"
+            title="Thumbs up"
             aria-pressed={vote === 'up'}
             disabled={vote !== null}
             onClick={() => sendVote('up')}
@@ -264,7 +269,8 @@ export function AskAnswerCard({
           </button>
           <button
             type="button"
-            aria-label="Not helpful"
+            aria-label="Thumbs down"
+            title="Thumbs down"
             aria-pressed={vote === 'down'}
             disabled={vote !== null}
             onClick={() => sendVote('down')}
@@ -276,6 +282,7 @@ export function AskAnswerCard({
       )}
       {canVote && !client && vote === 'down' && voteId && (
         <form
+          data-copy-skip
           className="flex items-center gap-1.5"
           onSubmit={(event) => {
             event.preventDefault();
@@ -283,15 +290,15 @@ export function AskAnswerCard({
           }}
         >
           {reasonSent ? (
-            <p className="text-[12.5px] text-ink-muted">Sent to the firm admins to review.</p>
+            <p className="text-[12.5px] text-ink-muted">Sent to the firm admins.</p>
           ) : (
             <>
               <Input
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
                 maxLength={1000}
-                aria-label="What was wrong with this answer?"
-                placeholder="What was wrong?"
+                aria-label="What was wrong? (optional)"
+                placeholder="What was wrong? (optional)"
                 className="h-8 text-[13px]"
               />
               <button type="submit" className={secondary} disabled={reason.trim().length < 4}>
