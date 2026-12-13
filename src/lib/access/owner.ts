@@ -26,8 +26,8 @@ export const OWNER_POWERS: readonly OwnerPower[] = [
   },
   {
     id: 'manage_admins',
-    label: 'Create or remove an admin',
-    reason: 'An admin cannot make more admins or remove one.',
+    label: "Delete a firm admin's account",
+    reason: 'Cannot be undone. Firm admins may create an admin, make one or move one back (13 Dec 2026).',
     enforced: true,
   },
   {
@@ -61,6 +61,15 @@ export const OWNER_POWERS: readonly OwnerPower[] = [
     enforced: false,
   },
 ];
+
+/**
+ * Who may create a firm admin, make a staff person a firm admin, or move a firm admin back to
+ * project manager. The owner decided on 13 Dec 2026 that every firm admin may, not only the
+ * super admin. Deleting a firm admin's account stays an owner power (`manage_admins`).
+ */
+export function mayManageAdmins(role: string | undefined | null): boolean {
+  return role === 'super_admin' || role === 'admin';
+}
 
 /** True for the firm's owner. Today that is every person with the `super_admin` database role. */
 export function isOwner(role: string | undefined | null): boolean {

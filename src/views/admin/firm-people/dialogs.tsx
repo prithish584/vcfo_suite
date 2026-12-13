@@ -10,7 +10,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Briefcase, Check, FolderPlus, KeyRound, Loader2, Mail } from 'lucide-react';
+import { Briefcase, Check, FolderPlus, KeyRound, Loader2, Mail, ShieldMinus, ShieldPlus } from 'lucide-react';
 import { DangerConfirm } from '@/components/ui/danger-confirm';
 import { cn } from '@/lib/utils';
 import { NO_ADMIN, ROLE_LABEL } from './types';
@@ -46,6 +46,9 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
     resetTarget,
     setResetTarget,
     confirmResetTwoStep,
+    roleTarget,
+    setRoleTarget,
+    confirmRoleChange,
     reportsToTarget,
     setReportsToTarget,
     admins,
@@ -266,6 +269,28 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
         icon={KeyRound}
         onConfirm={async () => {
           if (resetTarget) await confirmResetTwoStep(resetTarget);
+        }}
+      />
+      <DangerConfirm
+        open={!!roleTarget}
+        onOpenChange={(open) => (!open ? setRoleTarget(null) : undefined)}
+        title={
+          roleTarget
+            ? roleTarget.role === 'admin'
+              ? `Make ${roleTarget.person.name} a firm admin?`
+              : `Remove ${roleTarget.person.name} as firm admin?`
+            : 'Change role?'
+        }
+        body={
+          roleTarget?.role === 'admin'
+            ? 'They see every client and can manage people and settings. Their access starts on the Admin role.'
+            : 'They become a project manager and start on the Manager role. You can pick who they report to after.'
+        }
+        word={roleTarget?.role === 'admin' ? 'ADMIN' : 'REMOVE'}
+        confirm={roleTarget?.role === 'admin' ? 'Make admin' : 'Remove admin'}
+        icon={roleTarget?.role === 'admin' ? ShieldPlus : ShieldMinus}
+        onConfirm={async () => {
+          if (roleTarget) await confirmRoleChange(roleTarget.person, roleTarget.role);
         }}
       />
     </>

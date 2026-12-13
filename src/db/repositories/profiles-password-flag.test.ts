@@ -67,13 +67,19 @@ describe('accounts made with a temporary password', () => {
     expect(inserted()).toMatchObject({ mustChangePassword: true });
   });
 
-  it('a firm admin cannot create another firm admin', async () => {
-    await expect(repo.createAdminProfile(admin, { email: 'new@sbc.in', password: 'SBC@2026' })).rejects.toThrow('only_super_admin_creates_admins');
+  it('a firm admin can create another firm admin (owner decision, 13 Dec 2026), and it must change the password', async () => {
+    results = [[], [created]];
+    await repo.createAdminProfile(admin, { email: 'new@sbc.in', password: 'SBC@2026' });
+    expect(inserted()).toMatchObject({ mustChangePassword: true, role: 'admin' });
+  });
+
+  it('a project manager cannot create a firm admin', async () => {
+    await expect(repo.createAdminProfile({ ...admin, role: 'manager' }, { email: 'new@sbc.in', password: 'SBC@2026' })).rejects.toThrow('only_admins_create_admins');
   });
 
   it('a new admin and a new project manager must change the password', async () => {
     results = [[], [created]];
-    // Only the super admin creates a firm admin (docs/specs/access-control/ONE-APP.md).
+    // The super admin also creates a firm admin.
     await repo.createAdminProfile({ ...admin, role: 'super_admin' }, { email: 'new@sbc.in', password: 'SBC@2026' });
     expect(inserted()).toMatchObject({ mustChangePassword: true });
     calls.length = 0;
