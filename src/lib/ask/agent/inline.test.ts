@@ -92,9 +92,24 @@ describe('runInlineAgent', () => {
     const answer = await runInlineAgent(admin, { conversationId: 'conv-1', message: 'for all' }, (e) => events.push(e));
 
     expect(answer?.line).toContain('Three SharePoint folders can be added');
+    // Each progress event carries the crew (who holds the work and each hand-off) for the live panel.
+    const plan = { from: 'vcfo', to: 'intake', label: 'the plan', turn: 1, at: expect.any(String) };
     expect(events).toEqual([
-      { type: 'progress', runId: 'run-1', label: 'Looking things up…' },
-      { type: 'progress', runId: 'run-1', label: 'Writing the answer…' },
+      { type: 'progress', runId: 'run-1', label: 'Looking things up…', crew: { active: 'intake', handoffs: [plan] } },
+      {
+        type: 'progress',
+        runId: 'run-1',
+        label: 'Writing the answer…',
+        crew: {
+          active: 'vcfo',
+          done: true,
+          handoffs: [
+            plan,
+            { from: 'intake', to: 'reporter', label: 'client details', turn: 2, at: expect.any(String) },
+            { from: 'reporter', to: 'vcfo', label: 'the answer', turn: 2, at: expect.any(String) },
+          ],
+        },
+      },
     ]);
     expect(readRun).toHaveBeenCalledTimes(1);
     expect(send).not.toHaveBeenCalled();

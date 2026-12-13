@@ -7,6 +7,7 @@ import type { JsonValue } from '@/lib/ask/changeset/types';
 import { askBudgets, askFlags } from '@/lib/ask/config';
 import type { DoEvent } from '@/lib/ask/do/run-context';
 import { isSpecialistId, pickSpecialist } from '@/lib/ask/memory/specialist';
+import { crewViewEnabled } from './crew';
 import { newLoopState } from './loop';
 import { priorTurns } from './prior-turns';
 import { driveAgent } from './run';
@@ -69,8 +70,10 @@ export async function runInlineAgent(ctx: AuthContext, input: InlineAgentInput, 
   let row = run;
   // The client on screen is context (its project notes), not a limit; the row is read back so the run carries the project's own id.
   if (input.engagementId && (await lockAskRun(ctx, run.id, input.engagementId).catch(() => false))) row = (await askRunActor(run.id))?.run ?? run;
+  const showCrew = crewViewEnabled(process.env);
   const { answer } = await driveAgent(ctx, row, state, {
-    onTurn: (_turns, label) => emit({ type: 'progress', runId: run.id, label }),
+    // The crew panel animates each hand-off as the stream reports it (ASK_AGENT_CREW_VIEW=off hides it).
+    onTurn: (_turns, label, crew) => emit({ type: 'progress', runId: run.id, label, ...(showCrew ? { crew } : {}) }),
     speak: false,
     handOver: { beforeWrite: true, deadline: Date.now() + INLINE_HAND_OVER_MS },
   });

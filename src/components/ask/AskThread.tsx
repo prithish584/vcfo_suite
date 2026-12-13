@@ -13,6 +13,7 @@ import { useApp } from '@/context/AppContext';
 import { useAskOptional } from './ask-context';
 import { AskAvatar, AskUserBubble } from './AskUserBubble';
 import { DropProgress } from './drop/DropProgress';
+import { AgentCrewPanel } from './crew/AgentCrew';
 import { DropRunCards } from './drop/DropRunCards';
 import { FillRail } from './fill/FillRail';
 import { useFillState } from './fill/fill-store';
@@ -36,8 +37,10 @@ export function AskThread() {
   const count = ask?.thread.length ?? 0;
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
-  }, [count, ask?.status, ask?.handoffDraft, ask?.activeRunId, fill?.runId, fill?.phase]);
+  }, [count, ask?.status, ask?.handoffDraft, ask?.activeRunId, ask?.crew?.handoffs.length, fill?.runId, fill?.phase]);
   if (!ask) return null;
+  // The live agents panel: the polled run's crew while a background run works, the stream's while the chat answers.
+  const crew = ask.activeRunId ? (ask.run?.crew ?? null) : ask.busy ? (ask.crew ?? null) : null;
 
   let lastQuestion = '';
   return (
@@ -87,6 +90,11 @@ export function AskThread() {
           </AnswerRow>
         );
       })}
+      {crew && crew.handoffs.length > 0 ? (
+        <AnswerRow>
+          <AgentCrewPanel crew={crew} />
+        </AnswerRow>
+      ) : null}
       {ask.activeRunId && ask.run ? (
         <AnswerRow>
           <DropProgress run={ask.run} />

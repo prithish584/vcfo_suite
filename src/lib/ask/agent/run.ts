@@ -168,7 +168,8 @@ export async function agentSegment(runId: string): Promise<AgentSegmentResult> {
   const total = askBudgets().runMaxTurns;
   const { result } = await driveAgent(ctx, run, state, {
     // The panel polls the run row, so the label is written there. The loop's own state is written once, at the end.
-    onTurn: (turns, label) => updateAskRun(ctx, runId, { state: asJson({ ...state, progress: { done: turns, total, label } }) }),
+    // The crew rides along so the panel shows each hand-off as it happens.
+    onTurn: (turns, label, crew) => updateAskRun(ctx, runId, { state: asJson({ ...state, agent: { ...state.agent, crew }, progress: { done: turns, total, label } }) }),
     speak: true,
   });
   return result;
@@ -176,8 +177,8 @@ export async function agentSegment(runId: string): Promise<AgentSegmentResult> {
 
 /** How one stretch of the loop is driven: by the job (it says its answer in the chat itself) or inline in the chat request. */
 export interface DriveOptions {
-  /** Called after each model turn with the progress label. */
-  onTurn: (turns: number, label: string) => void | Promise<void>;
+  /** Called after each model turn with the progress label and the crew (who holds the work now). */
+  onTurn: NonNullable<AgentLoopInput['onTurn']>;
   /** True when the run appends its own answer to the chat (the job); false when the caller sends the answer (inline). */
   speak: boolean;
   /** Stop and queue the ask-run job before a write or at the deadline (the inline agent). */

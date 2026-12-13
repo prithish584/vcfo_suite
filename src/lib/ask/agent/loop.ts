@@ -1,4 +1,5 @@
 import type { LlmProvider, LlmSystemBlock, LlmTool } from '@/lib/ask/provider';
+import { type AgentCrew, type CrewCall, crewAfterTurn } from './crew';
 import { parsePlan, PLAN_AUTO_RUN, PLAN_FILL_RUN, PLAN_WAITING, planHasWrites, SHOW_PLAN_TOOL, showPlanDefinition } from './plan-tool';
 import type { AgentAnswerTool, AgentLoopState, AgentOutcome, AgentPlan, AgentTool, AgentToolResultBlock } from './types';
 
@@ -30,8 +31,8 @@ export interface AgentLoopInput {
   model: string;
   system: LlmSystemBlock[];
   maxTurns: number;
-  /** Called after each model turn, for the progress line. */
-  onTurn?: (turns: number, label: string) => void | Promise<void>;
+  /** Called after each model turn, for the progress line and the crew panel (who holds the work now). */
+  onTurn?: (turns: number, label: string, crew: AgentCrew) => void | Promise<void>;
   /** The closing tool (render_answer). Without it the loop closes on the model's plain text. */
   answer?: AgentAnswerTool;
   /** Offer `show_plan` and stop on a plan with writes (the chat's runs do; older callers do not). */
@@ -130,7 +131,9 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
 
       state.messages.push({ role: 'assistant', content: response.content });
       uses = (response.content as { type: string }[]).filter(isToolUse);
-      await input.onTurn?.(state.turns, turnLabel(input.tools, uses.map((u) => u.name).filter((n) => n !== answerName)));
+      // The crew: each tool this turn calls hands the work to its agent; the answer brings it back to VCFO.
+      state.crew = crewAfterTurn(state.crew, crewCalls(uses, byName, answerName), state.turns, new Date(now()));
+      await input.onTurn?.(state.turns, turnLabel(input.tools, uses.map((u) => u.name).filter((n) => n !== answerName)), state.crew);
       if (uses.length === 0) {
         const text = response.content
           .map((b) => (b.type === 'text' ? b.text : ''))
@@ -209,6 +212,21 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
     state.messages.push({ role: 'user', content: results });
     if (input.handOver?.deadline !== undefined && now() >= input.handOver.deadline) return { state, outcome: { kind: 'handover' } };
   }
+}
+
+/** A turn's calls as the crew reads them; a turn with no calls is the closing answer. */
+function crewCalls(uses: readonly ToolUse[], byName: ReadonlyMap<string, AgentTool>, answerName: string | undefined): CrewCall[] {
+  if (uses.length === 0) return [{ kind: 'answer' }];
+  const calls: CrewCall[] = [];
+  for (const use of uses) {
+    if (use.name === answerName) calls.push({ kind: 'answer' });
+    else if (use.name === SHOW_PLAN_TOOL) calls.push({ kind: 'plan' });
+    else {
+      const tool = byName.get(use.name);
+      if (tool) calls.push({ kind: tool.kind, source: tool.source, name: use.name });
+    }
+  }
+  return calls;
 }
 
 /** One card a turn prepared and the tool calls that put rows on it. */
