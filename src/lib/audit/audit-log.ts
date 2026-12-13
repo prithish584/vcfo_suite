@@ -115,6 +115,7 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   'manager.create': 'Manager account created',
   'manager.delete': 'Manager account deleted',
   'account.update': 'Account updated',
+  'account.role_change': 'Team member role changed',
   'welcome_email.send': 'Welcome email sent',
   'welcome_email.resend': 'Welcome email resent',
   'client.invite': 'Client invited to project',

@@ -25,6 +25,7 @@ import { mayCreateProject, type CreateProjectOrigin } from '@/lib/projects/creat
 import { generateTotpSecret, otpauthUri } from '@/lib/totp/totp';
 import { encryptTotpSecret, reencryptTotpSecret } from '@/lib/totp/secret-box';
 import { checkTotpCode } from '@/lib/totp/check';
+import { mayManageAdmins } from '@/lib/access/owner';
 import { effectiveMustChangePassword, type NewPasswordProblem } from '@/lib/password/policy';
 import { newPasswordProblem } from '@/lib/password/temp-password';
 
@@ -407,9 +408,9 @@ export async function createAdminProfile(
   input: { email: string; password: string; fullName?: string },
 ): Promise<{ userId: string; name: string; email: string }> {
   assertNotDemo(ctx, 'createAdminProfile');
-  // Owner power (src/lib/access/owner.ts): only the super admin makes a firm admin.
-  if (ctx.role !== 'super_admin') {
-    throw new Error('only_super_admin_creates_admins');
+  // Firm admins and the super admin create a firm admin (src/lib/access/owner.ts, mayManageAdmins).
+  if (!mayManageAdmins(ctx.role)) {
+    throw new Error('only_admins_create_admins');
   }
   const email = input.email.trim().toLowerCase();
   const name = input.fullName?.trim() || email.split('@')[0] || 'Admin';
@@ -458,6 +459,106 @@ export async function createManagerProfile(
     .returning({ id: profiles.id, email: profiles.email, name: profiles.name });
 
   return { userId: row.id, name: row.name ?? name, email: row.email };
+}
+
+/** The roles that People's "Make admin" and "Remove admin" move a staff person between. */
+export type StaffRoleChange = 'admin' | 'manager';
+
+/**
+ * Make a project manager or project lead a firm admin, or move a firm admin back to project
+ * manager, from the People page.
+ *
+ * Firm admins and the super admin may do this (src/lib/access/owner.ts, `mayManageAdmins`). Nobody
+ * changes their own role, clients and owner or developer accounts are never moved here, and the
+ * firm always keeps at least one active firm admin. The person's access becomes the system role of the new level, because access roles and
+ * boxes belong to one level. The caller writes the audit entry.
+ */
+export async function changeStaffRole(
+  ctx: AuthContext,
+  profileId: string,
+  newRole: StaffRoleChange,
+): Promise<{ id: string; name: string; email: string; previousRole: string; role: StaffRoleChange }> {
+  assertNotDemo(ctx, 'changeStaffRole');
+  if (!mayManageAdmins(ctx.role)) {
+    throw new Error('only_admins_manage_admins');
+  }
+  if (newRole !== 'admin' && newRole !== 'manager') {
+    throw new Error('role_not_allowed');
+  }
+  if (profileId === ctx.userId) {
+    throw new Error('cannot_change_own_role');
+  }
+
+  const [target] = await db
+    .select({
+      id: profiles.id,
+      email: profiles.email,
+      name: profiles.name,
+      role: profiles.role,
+      status: profiles.status,
+    })
+    .from(profiles)
+    .where(eq(profiles.id, profileId))
+    .limit(1);
+  if (!target) throw new Error('not_found');
+  if (target.status !== 'active') throw new Error('person_not_active');
+
+  // Make admin: only a project manager or project lead. Remove admin: only a firm admin.
+  if (newRole === 'admin' && target.role !== 'manager' && target.role !== 'intern') {
+    throw new Error(target.role === 'admin' ? 'already_admin' : 'role_not_changeable');
+  }
+  if (newRole === 'manager' && target.role !== 'admin') {
+    throw new Error('role_not_changeable');
+  }
+
+  if (newRole === 'manager') {
+    const admins = await db
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(and(eq(profiles.role, 'admin'), eq(profiles.status, 'active')));
+    if (admins.length <= 1) {
+      throw new Error('cannot_remove_last_admin');
+    }
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(profiles)
+      .set({
+        role: newRole,
+        // Access belongs to one level, so the person starts on the new level's system role.
+        accessRoleId: null,
+        accessAdded: [],
+        accessRemoved: [],
+        accessClientIds: null,
+        // A firm admin reports to nobody; a new project manager picks an admin in People (G-20).
+        reportsToManagerId: null,
+        reportsToAdminId: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(profiles.id, profileId));
+    // The old level's reporting lines no longer fit, so they are cleared as on delete: leads that
+    // reported to a new admin, or managers that reported to a former admin.
+    if (newRole === 'admin') {
+      await tx
+        .update(profiles)
+        .set({ reportsToManagerId: null, updatedAt: new Date() })
+        .where(eq(profiles.reportsToManagerId, profileId));
+    } else {
+      await tx
+        .update(profiles)
+        .set({ reportsToAdminId: null, updatedAt: new Date() })
+        .where(eq(profiles.reportsToAdminId, profileId));
+    }
+  });
+
+  return {
+    id: target.id,
+    name: target.name?.trim() || target.email,
+    email: target.email,
+    previousRole: target.role,
+    role: newRole,
+  };
 }
 
 /**
