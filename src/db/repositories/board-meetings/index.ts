@@ -19,6 +19,7 @@ export {
   sendBackMeeting,
   rescheduleMeeting,
   cancelMeeting,
+  deleteMeeting,
   meetingStats,
   finalAgenda,
   noticeFor,

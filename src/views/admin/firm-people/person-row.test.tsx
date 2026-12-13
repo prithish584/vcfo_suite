@@ -100,3 +100,27 @@ describe('PersonRow Make admin / Remove admin (firm admins and the super admin)'
     expect(items.some((t) => t?.includes('Make admin') || t?.includes('Remove admin'))).toBe(false);
   });
 });
+
+describe('PersonRow Delete person (only the owner deletes a firm admin)', () => {
+  const admin: StaffRow = { id: 'a2', name: 'Asha Rao', email: 'a@x.in', role: 'admin' };
+
+  function hasDelete(name: string) {
+    fireEvent.keyDown(screen.getByRole('button', { name: `Actions for ${name}` }), { key: 'Enter' });
+    return within(screen.getByRole('menu')).queryAllByRole('menuitem').some((i) => i.textContent?.includes('Delete person'));
+  }
+
+  it('hides Delete person on another admin from a firm admin', () => {
+    setup({ isAdmin: true, isSuperAdmin: false, user: { id: 'admin-1', role: 'admin' } }, admin);
+    expect(hasDelete('Asha Rao')).toBe(false);
+  });
+
+  it('shows Delete person on an admin to the super admin', () => {
+    setup({ isSuperAdmin: true, user: { id: 'owner', role: 'super_admin' } }, admin);
+    expect(hasDelete('Asha Rao')).toBe(true);
+  });
+
+  it('shows Delete person on a manager to a firm admin', () => {
+    setup({ isAdmin: true, isSuperAdmin: false, user: { id: 'admin-1', role: 'admin' } });
+    expect(hasDelete('Satish Kumar')).toBe(true);
+  });
+});

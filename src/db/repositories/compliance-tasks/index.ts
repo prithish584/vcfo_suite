@@ -21,3 +21,4 @@ export type { CreateTaskInput, EditTaskInput, ChecklistItemDto, CommentDto } fro
 export { addTaskAttachment, getTaskAttachmentUrl, markTaskDeliverable, removeTaskAttachment, TASK_ATTACHMENT_MAX_BYTES } from './attachments';
 export type { AttachmentDto } from './attachments';
 export { systemCreateNextOccurrence, systemRepeatSweep } from './repeat';
+export { deleteTask } from './delete';

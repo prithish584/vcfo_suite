@@ -13,6 +13,7 @@ import { RecordTile } from '@/components/incorporation/RecordHead';
 import { Button } from '@/components/ui/button';
 import { listDeletedProjects, restoreProjectInDb } from '@/lib/projects/project-admin-db';
 import { useStaffBasePath } from '@/hooks/use-staff-base-path';
+import { staffSharedBasePath } from '@/lib/auth-routes';
 import { toastError, toastSuccess, errorMessage } from '@/lib/toast-errors';
 
 function deletedLabel(iso: string | null): string {
@@ -61,7 +62,7 @@ export default function ProjectRecycleBin() {
       <SEO
         title="Deleted projects — VCFO Suite"
         description="Restore a project that was deleted."
-        path={`${staffBase}/projects/recycle-bin`}
+        path={`${staffSharedBasePath(staffBase)}/projects/recycle-bin`}
       />
       <PageHeader title="Deleted projects" />
 

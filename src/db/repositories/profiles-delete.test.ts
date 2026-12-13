@@ -37,6 +37,12 @@ describe('deleteProfileAccount', () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
+  it('refuses a firm admin deleting another firm admin', async () => {
+    target = { id: 'p1', email: 'p1@x', name: 'P', role: 'admin', reportsToManagerId: null };
+    await expect(deleteProfileAccount(ctx('admin'), 'p1')).rejects.toThrow('only_super_admin_removes_admins');
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
   it('lets the super admin reach the delete for a developer', async () => {
     target = { id: 'p1', email: 'p1@x', name: 'P', role: 'developer', reportsToManagerId: null };
     transaction.mockResolvedValue(undefined);

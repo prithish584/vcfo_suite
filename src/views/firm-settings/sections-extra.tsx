@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { PersonAvatar } from '@/components/super/parts/super-parts';
 import { useSuperStaff, type SuperStaffRow } from '@/components/super/assign/use-super-staff';
 import { TEMP_PASSWORD } from '@/views/admin/firm-people/types';
+import { creatableStaffRoles, type CreatableStaffRole } from '@/lib/access/owner';
 import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
 import { cn } from '@/lib/utils';
 import {
@@ -100,7 +101,7 @@ const ROLE_ORDER: SuperStaffRow['role'][] = ['super_admin', 'admin', 'manager', 
 
 type PersonRow = SuperStaffRow & { reportsTo: string | null };
 
-export function PeopleRolesSection({ isSuper = false }: { isSuper?: boolean }) {
+export function PeopleRolesSection({ viewerRole }: { viewerRole: string | undefined }) {
   const staff = useSuperStaff();
   const people = useQuery({
     queryKey: ['admin-people'],
@@ -182,15 +183,12 @@ export function PeopleRolesSection({ isSuper = false }: { isSuper?: boolean }) {
       ) : (
         <EFilingGrid caption="People and roles" columns={columns} rows={rows} rowKey={(p) => p.id} pageSize={20} minWidth={520} empty="Nobody yet" />
       )}
-      <AddPersonDialog open={adding} onOpenChange={setAdding} staff={staff} isSuper={isSuper} />
+      <AddPersonDialog open={adding} onOpenChange={setAdding} staff={staff} viewerRole={viewerRole} />
     </DashSection>
   );
 }
 
-type NewRole = 'admin' | 'manager' | 'intern';
-// Only the super admin (the owner) may create a firm admin (docs/specs/access-control/ONE-APP.md).
-const NEW_ROLES_OWNER: NewRole[] = ['admin', 'manager', 'intern'];
-const NEW_ROLES_ADMIN: NewRole[] = ['manager', 'intern'];
+type NewRole = Exclude<CreatableStaffRole, 'developer'>;
 const SELECT =
   'h-control-md w-full rounded-md border-1.5 border-line-strong bg-surface-raised px-3 text-[14px] text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-focus-ring/25';
 
@@ -199,14 +197,15 @@ function AddPersonDialog({
   open,
   onOpenChange,
   staff,
-  isSuper,
+  viewerRole,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   staff: ReturnType<typeof useSuperStaff>;
-  isSuper: boolean;
+  viewerRole: string | undefined;
 }) {
-  const newRoles = isSuper ? NEW_ROLES_OWNER : NEW_ROLES_ADMIN;
+  // The same rule as People (src/lib/access/owner.ts). Developers are created on People only.
+  const newRoles = creatableStaffRoles(viewerRole).filter((r): r is NewRole => r !== 'developer');
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');

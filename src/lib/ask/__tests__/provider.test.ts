@@ -73,6 +73,16 @@ describe('request shape', () => {
     await provider.complete(request('claude-haiku-5-5'));
     expect(create.mock.calls[1]![0]).not.toHaveProperty('thinking');
   });
+
+  it('turns thinking off the way each model accepts', async () => {
+    const provider = createAnthropicProvider({ refusalFallback: false, apiKey: secret });
+    await provider.complete(request('claude-sonnet-5-5', { thinking: 'off' }));
+    expect(create.mock.calls[0]![0]).toMatchObject({ thinking: { type: 'between_tools' } });
+    await provider.complete(request('claude-opus-5-5', { thinking: 'off' }));
+    expect(create.mock.calls[1]![0]).not.toHaveProperty('thinking');
+    await provider.complete(request('claude-fable-5-2', { thinking: 'off' }));
+    expect(create.mock.calls[2]![0]).not.toHaveProperty('thinking');
+  });
 });
 
 describe('metering', () => {

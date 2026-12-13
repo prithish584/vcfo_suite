@@ -79,12 +79,32 @@ const FILL_INSTRUCTION = /\b(?:fill|file|add|enter|put|update|record|use)\b[^.\n
 const FILL_PASTE_MIN = 60;
 
 /**
+ * A one-line request that says where the data is: "fill the compliance filings from the Statutory
+ * Payments & Filings folder", "update Acme from SharePoint", "add the details from the tracker". The
+ * values are in that source, not in the message, so the message is a command and never a paste.
+ */
+const NAMES_A_SOURCE =
+  /\bfrom\s+(?:the\s+|our\s+|their\s+|its\s+|his\s+|her\s+|my\s+|this\s+|that\s+)?(?:[\w&'’.-]+\s+){0,6}?(?:folders?|share\s?point|one\s?drive|drive|tracker|sheets?|workbook|files?|attachments?|e-?mails?|mails?|portal|documents?|docs|papers|library|vault)\b/i;
+
+export function namesASource(message: string): boolean {
+  const text = message.trim();
+  return !/\r?\n/.test(text) && NAMES_A_SOURCE.test(text);
+}
+
+/** A read value whose text is itself a fill request: it is the person's instruction, never a value. */
+export function isRequestText(text: string): boolean {
+  return FILL_INSTRUCTION.test(text) && namesASource(text);
+}
+
+/**
  * Loose prose (an email, meeting notes) pasted with a "fill this in" kind of instruction. The
- * instruction alone ("fill this in for Acme") is not a paste: there must be text beyond it to read.
+ * instruction alone ("fill this in for Acme") is not a paste: there must be text beyond it to read,
+ * and a one-line request that names where the data is (`namesASource`) has nothing to read either.
  * A question is never a paste.
  */
 function isPasteWithFill(message: string): boolean {
   if (message.trim().endsWith('?')) return false;
+  if (namesASource(message)) return false;
   const found = FILL_INSTRUCTION.exec(message);
   if (!found) return false;
   const rest = `${message.slice(0, found.index)} ${message.slice(found.index + found[0].length)}`.replace(/\s+/g, ' ').trim();
@@ -168,6 +188,10 @@ export async function handleDoWork(
 
   // Prose the router sent here that names no fact goes back to the plain line, at no cost.
   if (!pending && attachmentIds.length === 0 && !isDataMessage(message) && !mayHoldValues(message)) return null;
+  // A one-line request that names where the data is ("fill the filings from the Statutory Payments &
+  // Filings folder") holds no values: its month and year are the request's, not a fact to file. It
+  // goes back to the chat, which routes it to the work it names.
+  if (!pending && attachmentIds.length === 0 && namesASource(message) && !looksLikeData(message)) return null;
 
   const budgets = askBudgets();
   const run = pending?.run ?? (await createAskRun(ctx, { conversationId, workflow: 'data_router', goal: instructionOf(message) || (attachmentIds.length > 0 ? `${attachmentIds.length} attached file(s)` : 'Pasted details'), budgetTokens: budgets.runMaxTokens }));
@@ -226,7 +250,10 @@ export async function handleDoWork(
   const refusals: string[] = [];
   const readOne = async (attachment: AskAttachmentRow | null, read: () => Promise<ReadResult>) => {
     try {
-      const result = await read();
+      const raw = await read();
+      // The person's own request is never a value: a line of a paste that asks to fill from a source
+      // is dropped before placing, so it is neither filed nor listed as a line that could not be placed.
+      const result = attachment && attachment.kind !== 'paste' ? raw : { ...raw, values: raw.values.filter((v) => !isRequestText(`${v.label}: ${v.value}`)) };
       reads.push({ result, attachment });
       if (attachment) await updateOwnAskAttachment(ctx, attachment.id, { status: 'read', docType: result.docType, sensitive: result.sensitive, runId });
       await appendAskRunStep(ctx, runId, { kind: result.usedModel ? 'model' : 'tool', name: 'read', label: 'Reading', output: { docType: result.docType, values: result.values.length } });

@@ -1,5 +1,6 @@
 import type { AnswerEnvelope } from '@/data/ask/schema';
 import type { LlmMessage, LlmTool } from '@/lib/ask/provider';
+import type { AgentCrew } from './crew';
 
 /**
  * The shapes of the Ask VCFO agent loop (MASTER-PLAN layers 3 and 4). A run is an `ask_runs` row with
@@ -88,6 +89,8 @@ export interface AgentLoopState {
    * `show_plan` call, the plan it showed and the other results of that turn. Absent on older rows.
    */
   plan?: { toolUseId: string; plan: AgentPlan; results: AgentToolResultBlock[] } | null;
+  /** Which agent of the crew holds the work and the hand-offs so far, for the live panel. Absent on older rows. */
+  crew?: AgentCrew;
 }
 
 /** The run row's `state`. The progress, files, groups and unplaced keys are what the chat panel's poll reads. */

@@ -135,6 +135,17 @@ describe('planRows', () => {
     expect(draft.rows[1]!.displayNew).not.toContain('2345');
   });
 
+  it('releases a row whose condition the same card answers, and puts the answer first', () => {
+    const assigned = { 'pre-15': { fillAssignedTo: 'lead' } as ChecklistItemStateSlice };
+    const { draft } = planRows(input([place('director.aadhaar', '2345 6789 0123'), place('director.india_resident', 'yes')], openAt('pre-15', assigned)));
+    const resident = draft.rows.findIndex((r) => target(r).fieldId === 'indiaResident');
+    const aadhaar = draft.rows.findIndex((r) => target(r).fieldId === 'aadhaarNumber');
+    expect(resident).toBeGreaterThanOrEqual(0);
+    expect(resident).toBeLessThan(aadhaar);
+    expect(draft.rows[aadhaar]!.heldReason).toBeUndefined();
+    expect(draft.rows.filter((r) => target(r).fieldId === 'indiaResident')).toHaveLength(1);
+  });
+
   it("does not hold a lead's row on Proposed directors while the client fills it", () => {
     const { draft } = planRows(input([place('director.din', '01234567')], openAt('pre-15')));
     expect(draft.rows[0]!.checks).toContainEqual(expect.objectContaining({ rule: 'owner', ok: true }));

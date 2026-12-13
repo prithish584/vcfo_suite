@@ -92,8 +92,19 @@ agent run (Inngest `ask-run`)
   inside the web server (`queueAgentRun` → `runAgentInline`), one at a time per person
   (`src/lib/ask/inline-queue.ts`). App Runner slows work that no request waits on and may restart the
   instance, so a whole-folder read there reads the 60 most useful files (`INLINE_FETCH_MAX_FILES`), and
-  a run silent for 30 minutes is marked failed with a chat line when it is next read
-  (`src/lib/ask/stale-run.ts`). The panel retries a failed progress check four times before it gives up.
+  an agent run silent for 30 minutes is marked failed with a chat line when it is next read
+  (`src/lib/ask/stale-run.ts`).
+- Restarts under an inline drop (13 Dec 2026, after a 63-file WebPT India read restarted production). An
+  inline drop beats every 30 s (`startHeartbeat`, `touchInlineAskRun`, which also sets `state.inline`), reads
+  one file at a time (`INLINE_READ_PARALLEL`) and marks the file it is reading (`DropFile.reading`). Two silent
+  minutes (`STALE_INLINE_MS`) mean the server stopped. The next poll claims the run once
+  (`claimStaleAskRun`), and `recoverStaleDrop` leaves out the file it stopped on. It carries on from the next
+  file up to twice (`MAX_INLINE_RESUMES`), then puts what was read on a card: "I read 17 of 63 files before
+  the work stopped". An Inngest drop silent for 30 minutes gets the card at once. The panel keeps checking
+  every 10 s through 502s for up to 15 minutes (`runLostContact`), so it sees the recovery without a reload.
+- pdf.js keeps every page it touched, with its decoded scan images, until the document's `loadingTask` is
+  destroyed, and `inspectPages(proxy)` never releases pages. `pdf-pages.ts` and `ingest/` now destroy each
+  document and inspect a separate copy of the bytes, which unpdf releases page by page.
 - `isOpenMultiStep` is a short list of phrases ("for each", "compare", "and then", "check ... and
   draft"). It sends little on purpose; widen it only with evals.
 - The pipeline's answer path still builds its own read tool list; the agent builds its own from

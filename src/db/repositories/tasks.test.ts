@@ -332,7 +332,8 @@ describe('createTask / updateTask', () => {
     expect((calls[0]!.values as { assignedBy: string }).assignedBy).toBe('user-manager');
 
     calls.length = 0;
-    results = [[taskRow(OWN, null)], [taskRow(OWN, null)]];
+    // The task, the new assignee (an active lead), the lead on the engagement, then the update.
+    results = [[taskRow(OWN, null)], [{ id: 'lead-2', role: 'intern', status: 'active', removedAt: null, internId: 'i2' }], [{ id: OWN }], [taskRow(OWN, null)]];
     await repo.updateTask(ctx('manager'), 't-1', { assigneeId: 'lead-2' });
     expect((calls.find((c) => c.op === 'update')!.set as { assignedBy: string }).assignedBy).toBe('user-manager');
   });
@@ -344,6 +345,112 @@ describe('createTask / updateTask', () => {
       /clients may not/i,
     );
     expect(calls.filter((c) => c.op === 'update')).toHaveLength(0);
+  });
+});
+
+describe('updateTask assignee rules (audit T5)', () => {
+  const lead = (over: Record<string, unknown> = {}) => ({ id: 'lead-2', role: 'intern', status: 'active', removedAt: null, internId: 'i2', ...over });
+  beforeEach(() => {
+    assertEngagementAccess.mockResolvedValue({ ok: true, dbId: OWN, row: {} });
+  });
+
+  it('a lead cannot give a task to someone else; nothing is written', async () => {
+    results = [[taskRow(OWN, null)]];
+    await expect(repo.updateTask(ctx('intern'), 't-1', { assigneeId: 'lead-2' })).rejects.toMatchObject({ status: 403 });
+    results = [[{ ...taskRow(OWN, null), assignedTo: 'user-intern' }]];
+    await expect(repo.updateTask(ctx('intern'), 't-1', { assigneeId: null as unknown as string })).rejects.toMatchObject({ status: 403 });
+    results = [[{ ...taskRow(OWN, null), assignedTo: 'lead-2' }]];
+    await expect(repo.updateTask(ctx('intern'), 't-1', { assigneeId: 'user-intern' })).rejects.toMatchObject({ status: 403 });
+    expect(calls.filter((c) => c.op === 'update')).toHaveLength(0);
+  });
+
+  it('a lead may take an unassigned task, and change the status of their own without a check', async () => {
+    results = [[taskRow(OWN, null)], [taskRow(OWN, null)]];
+    await repo.updateTask(ctx('intern'), 't-1', { assigneeId: 'user-intern' });
+    expect((calls.find((c) => c.op === 'update')!.set as { assignedTo: string }).assignedTo).toBe('user-intern');
+
+    calls.length = 0;
+    results = [[{ ...taskRow(OWN, null), assignedTo: 'user-intern' }], [taskRow(OWN, null)]];
+    await repo.updateTask(ctx('intern'), 't-1', { assigneeId: 'user-intern', status: 'in-progress' });
+    expect(calls.filter((c) => c.op === 'select')).toHaveLength(1);
+  });
+
+  it.each([
+    ['an unknown person', []],
+    ['an inactive person', [lead({ status: 'inactive' })]],
+    ['a removed person', [lead({ removedAt: new Date() })]],
+    ['a client', [lead({ role: 'client' })]],
+  ])('a manager cannot give a task to %s', async (_label, person) => {
+    results = [[taskRow(OWN, null)], person];
+    await expect(repo.updateTask(ctx('manager'), 't-1', { assigneeId: 'lead-2' })).rejects.toMatchObject({ status: 400 });
+    expect(calls.filter((c) => c.op === 'update')).toHaveLength(0);
+  });
+
+  it('a manager cannot give a task to a lead who is not on the engagement', async () => {
+    results = [[taskRow(OWN, null)], [lead()], [], []];
+    await expect(repo.updateTask(ctx('manager'), 't-1', { assigneeId: 'lead-2' })).rejects.toThrow(/not on this client/);
+    expect(calls.filter((c) => c.op === 'update')).toHaveLength(0);
+  });
+
+  it('a manager may give a task to a co-lead of the engagement, or to another manager', async () => {
+    results = [[taskRow(OWN, null)], [lead()], [], [{ internId: 'i2' }], [taskRow(OWN, null)]];
+    await repo.updateTask(ctx('manager'), 't-1', { assigneeId: 'lead-2' });
+    expect(calls.filter((c) => c.op === 'update')).toHaveLength(1);
+
+    calls.length = 0;
+    results = [[taskRow(OWN, null)], [lead({ id: 'mgr-2', role: 'manager' })], [taskRow(OWN, null)]];
+    await repo.updateTask(ctx('manager'), 't-1', { assigneeId: 'mgr-2' });
+    expect(calls.filter((c) => c.op === 'update')).toHaveLength(1);
+  });
+
+  it('an empty title is refused', async () => {
+    results = [[taskRow(OWN, null)]];
+    await expect(repo.updateTask(ctx('manager'), 't-1', { title: '   ' })).rejects.toMatchObject({ status: 400 });
+    expect(calls.filter((c) => c.op === 'update')).toHaveLength(0);
+  });
+});
+
+describe('deleteTask (audit T5)', () => {
+  beforeEach(() => {
+    assertEngagementAccess.mockResolvedValue({ ok: true, dbId: OWN, row: {} });
+  });
+
+  it('a client is refused before any query', async () => {
+    await expect(repo.deleteTask(ctx('client'), 't-1')).rejects.toMatchObject({ status: 403 });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('a task on another firm’s engagement returns null and deletes nothing', async () => {
+    results = [[taskRow(OTHER, null)]];
+    assertEngagementAccess.mockResolvedValue({ ok: false, dbId: OTHER, forbidden: true });
+    expect(await repo.deleteTask(ctx('manager'), 't-1')).toBeNull();
+    expect(calls.filter((c) => c.op === 'delete')).toHaveLength(0);
+  });
+
+  it('a checklist step’s task is refused with 409', async () => {
+    results = [[taskRow(OWN, 'step-1')]];
+    await expect(repo.deleteTask(ctx('admin'), 't-1')).rejects.toMatchObject({ status: 409 });
+    expect(calls.filter((c) => c.op === 'delete')).toHaveLength(0);
+  });
+
+  it('a lead who did not assign the task is refused', async () => {
+    results = [[{ ...taskRow(OWN, null), assignedTo: 'user-intern', assignedBy: 'user-manager' }]];
+    await expect(repo.deleteTask(ctx('intern'), 't-1')).rejects.toMatchObject({ status: 403 });
+    expect(calls.filter((c) => c.op === 'delete')).toHaveLength(0);
+  });
+
+  it('the person who assigned it may delete it, and an audit event is written', async () => {
+    results = [[{ ...taskRow(OWN, null), assignedTo: 'lead-2', assignedBy: 'user-intern' }], [{ id: 't-1' }]];
+    expect(await repo.deleteTask(ctx('intern'), 't-1')).toMatchObject({ id: 't-1' });
+    const del = calls.find((c) => c.op === 'delete');
+    expect(q(del).params).toContain('t-1');
+    expect(calls.find((c) => c.op === 'insert')?.values).toMatchObject({ action: 'task.deleted', engagementId: OWN });
+  });
+
+  it.each(['manager', 'admin', 'super_admin'] as const)('%s may delete an assigned task in scope', async (role) => {
+    results = [[{ ...taskRow(OWN, null), assignedTo: 'lead-2', assignedBy: 'someone-else' }], [{ id: 't-1' }]];
+    expect(await repo.deleteTask(ctx(role), 't-1')).toMatchObject({ id: 't-1' });
+    expect(calls.filter((c) => c.op === 'delete')).toHaveLength(1);
   });
 });
 

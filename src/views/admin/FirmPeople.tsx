@@ -25,7 +25,7 @@ import {
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Eye, EyeOff, Loader2, Plus } from 'lucide-react';
 import ManagersPage from '@/views/admin/managers/ManagersPage';
-import { TEMP_PASSWORD, ROLE_LABEL } from './firm-people/types';
+import { ROLE_LABEL, type PersonRole } from './firm-people/types';
 import { useFirmPeople } from './firm-people/use-firm-people';
 import { createPersonRow } from './firm-people/person-row';
 import { createFirmPeopleDialogs } from './firm-people/dialogs';
@@ -37,6 +37,14 @@ import { PeopleCard, PeopleProjectsGrid } from './firm-people/parts';
 const NO_ADMIN = '__none';
 
 type PeopleTab = 'managers' | 'admins' | 'leads' | 'clients' | 'projects' | 'removed' | 'developers';
+
+/** The role Create person opens on, per tab. */
+const TAB_ROLE: Partial<Record<PeopleTab, PersonRole>> = {
+  managers: 'manager',
+  admins: 'admin',
+  leads: 'intern',
+  developers: 'developer',
+};
 
 /**
  * Birds-eye people + portfolio for Admin and Project Manager, one tab per group (`?tab=`, so the
@@ -105,6 +113,10 @@ export default function FirmPeople() {
   ];
   const wanted = searchParams.get('tab');
   const tab: PeopleTab = tabs.find((t) => t.key === wanted)?.key ?? tabs[0]!.key;
+  // Create person opens on the current tab's role when the viewer may create it.
+  const tabRole = TAB_ROLE[tab];
+  const createRole: PersonRole = tabRole && createRoles.includes(tabRole) ? tabRole : isAdmin ? 'manager' : 'intern';
+  const mayCreateAdmin = createRoles.includes('admin');
 
   return (
     <PageTransition>
@@ -125,13 +137,7 @@ export default function FirmPeople() {
             <Button
               size="sm"
               className="gap-1.5"
-              onClick={() => {
-                dispatch({
-                  type: 'patch',
-                  patch: { role: isAdmin ? 'manager' : 'intern', password: TEMP_PASSWORD },
-                });
-                setCreateOpen(true);
-              }}
+              onClick={() => openCreate(createRole)}
             >
               <Plus className="h-3.5 w-3.5" />
               Create person
@@ -175,7 +181,17 @@ export default function FirmPeople() {
       {tab === 'admins' ? (
         <PeopleCard title="Admins" count={admins.length}>
           {admins.length === 0 ? (
-            <EmptyState title="No admins" className="m-4" />
+            <EmptyState
+              title="No admins"
+              className="m-4"
+              action={
+                mayCreateAdmin ? (
+                  <Button size="sm" onClick={() => openCreate('admin')}>
+                    Create admin
+                  </Button>
+                ) : undefined
+              }
+            />
           ) : (
             admins.map((m) => (
               <PersonRow

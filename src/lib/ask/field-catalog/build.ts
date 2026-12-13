@@ -50,6 +50,7 @@ export function buildFieldCatalog(): CatalogEntry[] {
   });
   for (const rule of CANONICAL_RULES) put(fromRule(rule));
 
+  const PERSON_LIST_SUBJECT: Record<string, CatalogEntry['subject']> = { 'pre-15/directors': 'director', 'pre-16/subscribers': 'subscriber' };
   const addField = (stepId: string, field: ChecklistField, repeat?: string) => {
     const spec = `${stepId}/${repeat ? `${repeat}.` : ''}${field.id}`;
     const hit = rules.find(({ patterns }) => patterns.some((p) => p.test(spec)));
@@ -69,7 +70,8 @@ export function buildFieldCatalog(): CatalogEntry[] {
       synonyms: [label],
       format: formatOf(field),
       sensitivity: 'normal',
-      subject: 'general',
+      // A field on the directors' or subscribers' list belongs to that person, so a fill lands on their entry.
+      subject: PERSON_LIST_SUBJECT[`${stepId}/${repeat ?? ''}`] ?? 'general',
       ...plainOptions(field),
       uses: [{ source: 'checklist', ref: stepId, field: field.id, ...(repeat ? { repeat } : {}) }],
     });

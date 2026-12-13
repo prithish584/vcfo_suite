@@ -24,8 +24,9 @@ import {
   uploadDrop,
   type StoredMessage,
 } from '@/hooks/ask/ask-api';
-import { askRunKey, isRunActive, useAskRun } from '@/hooks/ask/use-ask-run';
+import { askRunKey, isRunActive, runLostContact, useAskRun } from '@/hooks/ask/use-ask-run';
 import type { DropRunView } from '@/lib/ask/drop/types';
+import type { AgentCrew } from '@/lib/ask/agent/crew';
 import { useAskStatus } from '@/hooks/ask/use-ask-status';
 import { dispatchFillStart, fillStartOf, readFillMode, serverFillMode } from './fill/fill-mode';
 import { useFillState } from './fill/fill-store';
@@ -123,6 +124,8 @@ export function AskProvider({ children }: { children: ReactNode }) {
   const [pageOpen, setPageOpen] = useState(false);
   /** A drop the background job is working on in this conversation (null when none). */
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
+  /** The agent crew of the run the chat stream is working on now (the live hand-off panel). */
+  const [crew, setCrew] = useState<AgentCrew | null>(null);
   const [allHistory, setAllHistory] = useState<AskHistoryEntry[]>([]);
   const hKey = historyKey(user?.id);
   useEffect(() => setAllHistory(readHistory(hKey)), [hKey]);
@@ -282,7 +285,9 @@ export function AskProvider({ children }: { children: ReactNode }) {
   const run = activeRunId ? (runQuery.data ?? null) : null;
   // The run that just settled, so the reload after it does not start following it again.
   const settledRunRef = useRef<string | null>(null);
-  const runSettled = Boolean(activeRunId) && ((runQuery.data && !pollActive(runQuery.data)) || runQuery.isError);
+  // A failed check alone does not settle the run: the server may be restarting (`runLostContact`).
+  const runLost = runLostContact({ error: runQuery.error, errorUpdatedAt: runQuery.errorUpdatedAt, dataUpdatedAt: runQuery.dataUpdatedAt });
+  const runSettled = Boolean(activeRunId) && ((runQuery.data && !pollActive(runQuery.data)) || runLost);
   const conversationRef = useRef(conversationId);
   useEffect(() => {
     conversationRef.current = conversationId;
@@ -303,7 +308,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!runSettled || busy) return;
     const cid = conversationId;
-    const lostContact = runQuery.isError;
+    const lostContact = runLost;
     settledRunRef.current = activeRunId;
     setActiveRunId(null);
     setResume(null);
@@ -338,7 +343,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
           },
         ]);
       });
-  }, [runSettled, busy, conversationId, refreshList, shell, startFillOnce, runQuery.isError, activeRunId]);
+  }, [runSettled, busy, conversationId, refreshList, shell, startFillOnce, runLost, activeRunId]);
 
   // A fill run that settled (done, stopped or failed) wrote its closing line into the chat and moved
   // rows on its card: read the thread and the cards again so both show without a reload.
@@ -390,6 +395,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
       setThread((t) => [...t, { id: nextId(), kind: 'user', text: maskIdentityNumbers(text).slice(0, ECHO_MAX) }]);
       setBusy(true);
       setStatus(null);
+      setCrew(null);
       // Runs this request reported as already ended; their answers must not start the progress bar.
       const closedRuns = new Set<string>();
       try {
@@ -409,7 +415,10 @@ export function AskProvider({ children }: { children: ReactNode }) {
             ...(shell === 'client' ? {} : { fillMode: serverFillMode(), fillChip: readFillMode() }),
           },
           (event) => {
-            if (event.type === 'status' || event.type === 'progress') setStatus(event.label);
+            if (event.type === 'status' || event.type === 'progress') {
+              setStatus(event.label);
+              if (event.type === 'progress' && event.crew) setCrew(event.crew);
+            }
             else if (event.type === 'run') {
               if (!isRunActive({ status: event.status } as Parameters<typeof isRunActive>[0])) closedRuns.add(event.runId);
               return;
@@ -569,6 +578,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
       sendDrop,
       activeRunId,
       run,
+      crew,
       resumeRun,
       showTopic,
       reset,
@@ -581,7 +591,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
       backPill,
       setBackPill,
     }),
-    [enabled, firmName, features, open, setOpen, toggle, shell, engagementId, preview, setPreview, thread, status, busy, conversationId, ask, sendDrop, activeRunId, run, resumeRun, showTopic, reset, history, openConversation, pageOpen, handoffDraft, backPill],
+    [enabled, firmName, features, open, setOpen, toggle, shell, engagementId, preview, setPreview, thread, status, busy, conversationId, ask, sendDrop, activeRunId, run, crew, resumeRun, showTopic, reset, history, openConversation, pageOpen, handoffDraft, backPill],
   );
 
   return <AskContext.Provider value={value}>{children}</AskContext.Provider>;

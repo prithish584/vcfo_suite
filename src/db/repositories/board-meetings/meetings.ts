@@ -47,6 +47,8 @@ import { agendaPlaceholders, companyPrefix, fyLabel, meetingNumber, normaliseAge
 import { buildNotice, type NoticeDoc } from '@/lib/board-meetings/notice';
 import { directorsOfEngagement, systemSeedDirectors, toDirectorDto, type DirectorDto, type DirectorRow } from './directors';
 import { systemLibraryMap } from './library';
+import { deleteTaskRowsTx, removeTaskFiles } from '@/db/repositories/compliance-tasks/delete';
+import { queueIndexRefresh } from '@/lib/ask/index-cards/queue';
 import {
   assertMeetingAfterIncorporation,
   canApprove,
@@ -73,7 +75,7 @@ import {
 
 /**
  * BOARD MEETINGS — create, edit the notice, submit, approve (the route then sends), send back,
- * reschedule, cancel, director replies, and the meeting view every screen reads. Access rules:
+ * reschedule, cancel, delete an unsent meeting, director replies, and the meeting view every screen reads. Access rules:
  * `shared.ts`. The linked compliance task keeps the meeting in Obligations, Today and the
  * calendar; its stage follows the meeting (`syncTask`).
  */
@@ -203,6 +205,8 @@ export interface MeetingDto {
     remind: boolean;
     /** GL-07: the notice is approved and not sent yet; staff send it through the "Send email" pop-up. */
     sendNotice: boolean;
+    /** Audit T3: a meeting made by mistake is deleted while nothing went out (`deleteMeeting`). */
+    delete: boolean;
   };
 }
 
@@ -330,6 +334,7 @@ function permissions(ctx: AuthContext, meeting: MeetingRow, today: string): Meet
     addResolution: staff && after && (s === 'sent' || s === 'held') && !meeting.lockedAt,
     remind: staff && s === 'sent',
     sendNotice: staff && s === 'approved',
+    delete: mayDeleteMeeting(ctx.role, meeting),
   };
 }
 
@@ -590,8 +595,10 @@ export async function createMeeting(ctx: AuthContext, input: CreateMeetingInput)
   const directors = await directorsOfEngagement(engagement.id);
   const company = companyInfoOf(engagement);
   const fy = fyLabel(input.meetingDate);
+  // The highest number so far, not the count: after a draft is deleted the count drops, and the
+  // next number must not repeat one still in use (the engagement and number are unique).
   const [{ n } = { n: 0 }] = await db
-    .select({ n: sql<number>`count(*)::int` })
+    .select({ n: sql<number>`coalesce(max(${boardMeetings.seq}), 0)::int` })
     .from(boardMeetings)
     .where(and(eq(boardMeetings.engagementId, engagement.id), eq(boardMeetings.kind, kind), sql`${boardMeetings.meetingNo} like ${`%/${fy}`}`));
   const seq = Number(n) + 1;
@@ -920,6 +927,56 @@ export async function cancelMeeting(ctx: AuthContext, meetingId: string, reason:
   await recordAuditEvent(ctx, { engagementId: meeting.engagementId, action: 'board_meeting.cancelled', summary: `Cancelled ${meeting.meetingNo}`, metadata: { meetingId: meeting.id, reason: text } });
   await syncTask(next!);
   return { before: meeting, after: next! };
+}
+
+/**
+ * Who may delete a meeting (audit T3): only while nothing went out to the directors, so there is
+ * no notice, reply or calendar event to take back. A lead deletes a draft; admin, super admin and
+ * manager also delete a notice that waits for approval (the same rule as editing it). A meeting
+ * whose notice was sent once (a reschedule waits for approval with `sentAt` set) is cancelled
+ * instead, so the directors get a cancellation.
+ */
+function mayDeleteMeeting(role: string, meeting: Pick<MeetingRow, 'status' | 'sentAt'>): boolean {
+  if (!isStaff(role) || meeting.sentAt) return false;
+  return meeting.status === 'draft' || (meeting.status === 'pending_approval' && canApprove(role));
+}
+
+/**
+ * Delete a meeting made by mistake, with its events, versions and replies (ON DELETE CASCADE) and
+ * its linked compliance task (no foreign key, so it is deleted here, in the same transaction).
+ * Refused once the notice was sent or a document exists; the stored files of the task are removed
+ * after the commit. Writes the `board_meeting.deleted` audit event.
+ */
+export async function deleteMeeting(ctx: AuthContext, meetingId: string): Promise<{ id: string; meetingNo: string; engagementId: string }> {
+  const { meeting, engagement } = await scopedMeetingForWrite(ctx, meetingId);
+  const status = meeting.status as MeetingStatus;
+  if (meeting.sentAt || (status !== 'draft' && status !== 'pending_approval')) throw conflict('cannot_delete');
+  if (!mayDeleteMeeting(ctx.role, meeting)) throw forbidden();
+  const [doc] = await db.select({ id: boardMeetingDocuments.id }).from(boardMeetingDocuments).where(eq(boardMeetingDocuments.meetingId, meeting.id)).limit(1);
+  if (doc) throw conflict('has_documents');
+
+  const { taskIds, paths } = await db.transaction(async (tx) => {
+    // The status check runs again inside the delete, so a notice sent a moment ago is never lost.
+    const [gone] = await tx
+      .delete(boardMeetings)
+      .where(and(eq(boardMeetings.id, meeting.id), inArray(boardMeetings.status, ['draft', 'pending_approval']), isNull(boardMeetings.sentAt)))
+      .returning({ id: boardMeetings.id });
+    if (!gone) throw conflict('cannot_delete');
+    const linked = await tx.select({ id: complianceTasks.id }).from(complianceTasks).where(eq(complianceTasks.boardMeetingId, meeting.id));
+    const ids = [...new Set([...(meeting.taskId ? [meeting.taskId] : []), ...linked.map((t) => t.id)])];
+    const files: string[] = [];
+    for (const id of ids) files.push(...(await deleteTaskRowsTx(tx, id)));
+    return { taskIds: ids, paths: files };
+  });
+  await removeTaskFiles(paths);
+  for (const id of taskIds) queueIndexRefresh('compliance_task', id);
+  await recordAuditEvent(ctx, {
+    engagementId: engagement.id,
+    action: 'board_meeting.deleted',
+    summary: `Deleted the ${status === 'draft' ? 'draft' : 'unsent'} meeting ${meeting.meetingNo} of ${meeting.meetingDate}`,
+    metadata: { meetingId: meeting.id, meetingNo: meeting.meetingNo, meetingDate: meeting.meetingDate, status, taskIds },
+  });
+  return { id: meeting.id, meetingNo: meeting.meetingNo, engagementId: appEngagementId(engagement.id) };
 }
 
 /** The send step marks the meeting sent and locks the previous meeting's resolutions list. */

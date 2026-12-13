@@ -125,7 +125,8 @@ export interface TaskDetailDto extends TaskRowDto {
   history: HistoryDto[];
   steps: StepDto[];
   reviewNote: string | null;
-  can: { edit: boolean; changeStage: boolean; submit: boolean; review: boolean; tick: boolean; comment: boolean; upload: boolean };
+  /** `delete`: an admin, super admin or manager may delete the task (not a board meeting's task). */
+  can: { edit: boolean; changeStage: boolean; submit: boolean; review: boolean; tick: boolean; comment: boolean; upload: boolean; delete?: boolean };
 }
 
 export interface StatutoryDetailDto {
@@ -226,6 +227,9 @@ const ERROR_TEXT: Record<string, string> = {
   invalid_days: 'Use a number of days the schedule allows',
   file_required: 'Choose a file',
   file_size: 'The file is larger than 15 MB',
+  meeting_task: 'This task belongs to a board meeting. Delete or cancel the meeting instead',
+  statutory_task: 'A statutory task cannot be deleted. Mark it not applicable instead',
+  series_task: 'This task repeats and has other occurrences. Mark it not applicable to stop the series',
 };
 
 export class ApiError extends Error {
@@ -404,7 +408,13 @@ export function useTaskActions(id: string) {
       readJson<{ ok: true }>(await fetch(`${base}/attachments/${encodeURIComponent(attachmentId)}`, { method: 'DELETE' }), 'the file'),
     ...settled,
   });
-  return { stage, review, tick, addItem, comment, upload, edit, removeItem, removeFile };
+  /** Deletes the whole task (admin, super admin, manager). The lists refresh; the page leaves. */
+  const remove = useMutation({
+    mutationFn: async () => readJson<{ ok: true }>(await fetch(base, { method: 'DELETE' }), 'the task'),
+    // Refresh the lists, but not this task's own query: it is gone, and the page is leaving.
+    onSuccess: () => qc.invalidateQueries({ queryKey: TASKS_KEY, predicate: (q) => !(q.queryKey[1] === 'one' && q.queryKey[2] === id) }),
+  });
+  return { stage, review, tick, addItem, comment, upload, edit, removeItem, removeFile, remove };
 }
 
 /**

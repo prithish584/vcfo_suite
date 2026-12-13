@@ -1,3 +1,5 @@
+Last updated: 2026-12-13 (on `claude/gst-console-agents-switch`, pull request open, not merged, not deployed: **Use the console GST agents directly** (owner, on a call: the GST agents are already built and instructed on the CEO's enterprise Claude console, "we just need to use them directly"). New switch `GST_AGENTS_SOURCE` (`builtin` by default, so nothing changes until it is set). With `GST_AGENTS_SOURCE=console`, `agents.start` from the chat sends a GST task (GST registration G01, LUT G07, GSTR-1 G02, GSTR-3B G05, GSTR-9 and 9C G08) to the console agent first, through Plan A's `startFirmAgentRun`; a return is matched to its filing with `systemFilingInstanceId`. When the console cannot take it (key not set, key refused, no such agent or environment, console down, no filing for the period) the built-in agent (VCFO Assist recipe, GSTZen return run or chat run) runs as before and the reply says why. The kill switch, a missing client and no access never fall back. `src/lib/firm-agents/source.ts` (pure), `prefer.ts`, test `source.test.ts`. Not run locally (no `node_modules`; installing needs the owner's yes), CI down for billing.)
+
 Last updated: 2026-12-13 (on `claude/ishwar-landing`, merged to main, not deployed: **Ishwar's landing page at "/"** (owner: "Deploy the one that Ishwar made"). `app/page.tsx` renders `src/components/marketing/landing-v2/` (Ishwar's CSS and markup as server HTML, his script as `public/landing/v2/landing.<hash>.js`, images moved out of base64 into `public/landing/v2/`). Kept from the SEO PRs: metadata, the JSON-LD graph, FAQPage data (now from `landing-v2/faq.ts`, the FAQ the page shows), the footer links to /features and /glossary, local fonts. Book a demo links to /contact; Try it live and Sign in to /login. The old `marketing/landing/` components are unused but kept.)
 
 Last updated: 2026-12-13 (on `claude/seo-foundation`, `claude/seo-feature-pages` and `claude/seo-guides`, three stacked pull requests open, not merged, not deployed: **SEO for vcfosuite.com** (owner: "rank at the top of Google for VCFO and CFO searches"). PR 1: `app/robots.ts`, `app/sitemap.ts` and `app/llms.txt` built from one list of public pages (`src/lib/seo/public-pages.ts`); every page is noindex unless it is on that list; canonical, Open Graph and a share image; JSON-LD (Organization, WebSite, SoftwareApplication, FAQPage). PR 2: `/features`, six feature pages, two solution pages (`/solutions/vcfo-software`, `/solutions/foreign-subsidiary-india`) and `/glossary`, all from data in `src/lib/seo/`, with links from the nav, footers and landing footer. PR 3: `/guides`, guide pages and `/authors/<id>`, live only after a named CA or CS reviews a guide (two drafts, no authors yet). No migration. Notes: `docs/context/notes/seo.md`. Search Console and Bing verification are the owner's steps (DNS TXT record).)
@@ -279,6 +281,13 @@ Last updated: 2026-11-09 (GST registration (`reg-4`) rebuilt as the GST portal's
 | Receivables update to leaders only | on `main` 23 Nov 2026 (owner's request from the firm's leadership). Send email on the Sheet tab now makes one email, to the sheet's leaders (People ▸ Leaders) only: no partner emails, and no other address in To or Cc. The pop-up refuses anyone else and so does the route (`leaders_only`, `checkSummaryEmails` in `src/lib/receivables/summary-send.ts`). The table has three columns: Client, Amount (₹) and Remarks, one row per invoice under its month band, with the month totals and the total box as before; a foreign invoice shows its INR amount. Remarks are typed in the table in the pop-up and are not saved on the sheet; a received row starts with "Received". The Collections report and the automatic emails are unchanged. No migration. Checked in a browser on the local demo sheet (no email was sent: Outlook is not connected locally). **Deployed 23 Nov 2026**: image `vcfo-suite:f3cbcf0f` (= `:latest`), App Runner deploy SUCCEEDED 16:32 to 16:35 IST, `/login` answers 200; rollback image `vcfo-suite:rollback-8123a5d1`. Gate before deploy: typecheck and lint clean, 6578 tests pass and one fails, `src/jobs/receivables-fx-rates.test.ts` (the rate alert email no longer holds the manager link), which this change does not touch. No signed-in live check was run. |
 | Receivables Send email unblocked | on `main` 23 Nov 2026, **deployed** with the security deposits section (84e515de): image `vcfo-suite:cf91c3b2` (= `:latest`), App Runner deploy SUCCEEDED 18:22 to 18:25 IST, `/login` answers 200; rollback image `vcfo-suite:rollback-f3cbcf0f`. The leaders' email was blocked on its second send of a week, because a received invoice goes to a person once and each one had to be removed by hand. The pop-up now leaves those invoices out when it opens, says how many, and lists them under "Removed from this send"; the warning is one line per invoice. The team's WhatsApp update for emails that wait for approval now says nothing is sent until someone presses Approve in Email log (WhatsApp never approves; a member with "can approve" does, in the tool). Checked in a browser on the local demo sheet with the deposits section; no email was sent. Gate: typecheck and lint clean; `src/jobs/receivables-fx-rates.test.ts` still fails (not touched), and `src/lib/ask/capabilities.test.ts` failed once under load and passes alone. No migration. |
 | Receivables security deposits section | on branch `receivables/sd-section` 23 Nov 2026 (owner's request), **not yet deployed**. The receivables update (Send email on the Sheet tab, leaders only) can carry a separate section, "Security deposits" by default: Client, Status, ETA for closure, Total SD (₹) and SD due now / post signing, with its own heading, its own orange-headed table and its own total row (sum and crore figure), after the receivables total box. The rows are typed or pasted (from Excel, Outlook or a chat) in a folding block at the bottom of the Send email pop-up (`src/views/receivables/manager/compose/DepositsSection.tsx`, state in `use-deposits-draft.ts`); the parser and amount reader are `src/lib/receivables/deposits.ts`. They are not saved on the server: they travel with the send request as `deposits`, and this browser remembers the last rows per sheet. The send route checks them (`checkDeposits` in `summary-send.ts`: title up to 80 characters, up to 50 rows, cells up to 200 characters and the due column 300, amount 0 to 1e13 or null; 400 `deposits_*`), refuses them on the Collections report (`deposits_summary_only`) and draws the section again from the checked rows (`depositsSectionHtml`, `withDepositsSection` in `summary-email.ts`). A partner's email never gets it; the leaders-only check is unchanged. Without deposits the email is byte for byte what it was. The weekly leadership digest and the Templates tab are unchanged. No migration. |
+
+## Live agents panel (13 Dec 2026, branch `claude/agent-crew-live`, PR open on top of the mascots PR, not merged or deployed)
+
+- Ask VCFO's agent runs now show the crew at work: VCFO, Intake, Applicability, Calendar, Drafter and Reporter on a stage, a wire lighting up and a packet flying for each hand-off, and a log of who handed what to whom (`src/components/ask/crew/AgentCrew.tsx`).
+- Hand-offs are direct and cost no model call (owner: "do the thing which costs us less"). `src/lib/ask/agent/crew.ts` maps each tool a turn calls to the agent that owns it; the loop records the crew in `state.agent.crew` (`loop.ts`, `crewAfterTurn`) and the answer brings the work back to VCFO.
+- Live both ways: the inline agent sends the crew on its progress events, and the job writes it to the run row, which `GET /api/ask/runs/:id` returns as `crew` for the poll.
+- On for everyone; `ASK_AGENT_CREW_VIEW=off` hides it. Reduced motion stops the packet. The newest wire is solid and thicker (no dashes, per the no-dashed-edges rule).
 
 ## Agent mascots (13 Dec 2026, branch `claude/agent-mascots`, PR open, not merged or deployed)
 
@@ -966,3 +975,35 @@ progress. On phones the header bar sits under the phase name.
   the "Open registrations" button.
 - Verified with `npm run check` and in the browser as `lead-divya` on Kestrel Robotics (desktop and
   phone width). Tests: `src/components/incorporation/InternPhaseSections.test.tsx`.
+
+## Overnight fixes, 13 Dec 2026 (deployed 13 Dec 2026 as 3fc12100; rollback tag `rollback-before-overnight-fixes`)
+
+- Ask VCFO fill: a row held until another answer is given is released when the same card gives it;
+  director and subscriber list fields land on the person; looser option match; foreign passports;
+  a card loads only its action's area. Loader: `--fill`, `--fill-as lead`, `--no-live`
+  (`docs/context/notes/onboarding.md`).
+- Delete: draft board meetings, non-statutory compliance tasks (not a statutory, meeting or series
+  task) and assigned tasks, each with a confirm and an audit event. Cancel meeting is in the header.
+- People: one rule for which roles a person may create (`creatableStaffRoles`) and delete
+  (`mayDeleteAccountOfRole`); Firm settings offers Admin; Create person follows the tab.
+- Super admin: links to `/app/super/{people,mail,knowledge-bank,approvals,projects/recycle-bin}` now
+  go to the admin pages; three role checks no longer leave out super admin. Announcements ask first.
+- Left: `SuperOverview` passes `/app/super` to `ServiceLinesCard` (check `compliancesBasePath`).
+
+## Ask VCFO deploy 2, 13 Dec 2026 (built, not deployed)
+
+- Scanned pages: every scanned-page read failed on production with a 400, because Sonnet 5.5 rejects
+  `thinking: {type: 'disabled'}`. `thinkingFor` in `src/lib/ask/provider/index.ts` now sends
+  `between_tools` on Sonnet 5.5, leaves `thinking` out on Opus 5.5 and Fable, and keeps `disabled` on
+  Haiku 5.5 and older models. Both the Anthropic and the Bedrock adapters use it.
+- Restart during a SharePoint read (App Runner exit 137, out of memory): pdf.js documents are now
+  destroyed, inline runs read one file at a time, a run sends a heartbeat every 30 s, and a run that
+  stopped is resumed past the file it crashed on (at most twice). The panel keeps polling through 502s.
+  See `docs/context/notes/ask-agent.md`.
+- "Fill the filings from the Statutory Payments & Filings folder" now runs the onboarding evidence
+  crawl and returns a review card (`src/lib/ask/evidence/`, actions `onboarding.readEvidence` T1 and
+  `onboarding.applyEvidence` T2). Before, the sentence itself was saved as pasted data.
+- "What is still missing" names each open step and each overdue filing (form, period, due date).
+- `ask_run_steps` insert failed on production at 13:48 IST. Two likely causes are both handled in
+  `appendAskRunStep`: a NUL from PDF text (jsonb and text reject it, so it is dropped) and two steps
+  of one run taking the same ordinal (the loser reads the next ordinal again, up to 5 times).
