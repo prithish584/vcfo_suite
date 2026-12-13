@@ -52,3 +52,17 @@ assistants, and how to add a public page.
   checks the definitions before release and after any change in the law.
 - Internal links: the landing footer, `MarketingNav` and `MarketingFooter` link to the hub, the main
   feature pages and the glossary. Every page links to at least two related pages.
+
+## Guides and author pages
+
+- Guides are data in `src/lib/seo/guides.ts`; authors are `AUTHORS` in the same file (empty today).
+- A guide is live only when `status` is `'published'`, it has `published` and `reviewed` dates, and
+  `reviewer` is an `AUTHORS` id (`isLive`). A draft is a 404: it is not in the sitemap, `llms.txt`,
+  `/guides` or the footer. `/guides` itself is a 404 until one guide is live.
+- To publish a guide: a named CA or CS reads it and says yes; add them to `AUTHORS` (with their
+  consent: name, job title, credential, a 110 to 160 character bio, profile links); set `reviewer`,
+  `reviewed`, `published`, `updated` and `status: 'published'`. Their page `/authors/<id>` then goes live.
+- The guide page shows "Reviewed by <name>, <credential>, on <date>" and sends Article, WebPage
+  (`reviewedBy`, `lastReviewed`), Person, BreadcrumbList and FAQPage structured data.
+- Do not publish many AI-written guides at once: Google treats scaled, unreviewed content as spam.
+  One reviewed guide every two weeks is the plan.

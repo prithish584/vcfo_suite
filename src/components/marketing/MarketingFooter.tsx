@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { SbcLogo } from '@/components/brand/SbcLogo';
+import { LIVE_GUIDES } from '@/lib/seo/guides';
 
 export function MarketingFooter() {
   const year = new Date().getFullYear();
@@ -45,6 +46,13 @@ export function MarketingFooter() {
                   Glossary
                 </Link>
               </li>
+              {LIVE_GUIDES.length > 0 && (
+                <li>
+                  <Link href="/guides" className="transition-colors hover:text-brand">
+                    Guides
+                  </Link>
+                </li>
+              )}
               <li>
                 <Link href="/login" className="transition-colors hover:text-brand">
                   Sign in

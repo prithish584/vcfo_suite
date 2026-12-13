@@ -9,6 +9,7 @@ import { faqPageLd, graph, serializeJsonLd, softwareApplicationLd } from './json
 import { HOME_PAGE, PUBLIC_PAGES, publicPage } from './public-pages';
 import { MARKETING_PAGES, marketingPath } from './marketing-pages';
 import { GLOSSARY } from './glossary';
+import { AUTHORS, GUIDES, LIVE_GUIDES, guidePath, isLive } from './guides';
 import { OG_IMAGE, PRIVATE_BY_DEFAULT, SITE_ORIGIN, absoluteUrl, fullTitle, publicPageMetadata } from './site';
 
 const ROOT = path.resolve(__dirname, '../../..');
@@ -164,5 +165,42 @@ describe('feature, solution and glossary pages', () => {
     const ids = GLOSSARY.map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) expect(id).toMatch(/^[a-z0-9-]+$/);
+  });
+});
+
+describe('guides', () => {
+  it('keeps drafts and unreviewed guides out of every list', () => {
+    const listed = new Set(PUBLIC_PAGES.map((p) => p.path));
+    for (const guide of GUIDES) {
+      if (!isLive(guide)) expect(listed.has(guidePath(guide)), guidePath(guide)).toBe(false);
+    }
+    if (LIVE_GUIDES.length === 0) expect(listed.has('/guides')).toBe(false);
+  });
+
+  it('never treats a guide as live without a published date, a review date and a known reviewer', () => {
+    const base = GUIDES[0];
+    expect(isLive({ ...base, status: 'draft' })).toBe(false);
+    expect(isLive({ ...base, status: 'published', published: '2027-01-10', reviewed: '2027-01-09', reviewer: undefined })).toBe(false);
+    expect(isLive({ ...base, status: 'published', published: '2027-01-10', reviewed: '2027-01-09', reviewer: 'nobody' })).toBe(false);
+    expect(isLive({ ...base, status: 'published', reviewer: AUTHORS[0]?.id, reviewed: '2027-01-09', published: undefined })).toBe(false);
+  });
+
+  it('gives every guide, draft or live, a title, description and links ready for review', () => {
+    const slugs = GUIDES.map((g) => g.slug);
+    expect(new Set(slugs).size).toBe(slugs.length);
+    for (const guide of GUIDES) {
+      expect(fullTitle({ title: guide.title }).length, guide.slug).toBeLessThanOrEqual(60);
+      expect(guide.description.length, guide.slug).toBeGreaterThanOrEqual(110);
+      expect(guide.description.length, guide.slug).toBeLessThanOrEqual(160);
+      for (const link of guide.related) expect(publicPage(link), `${guide.slug} -> ${link}`).toBeDefined();
+    }
+  });
+
+  it('gives every author a credential and a bio that fits a search snippet', () => {
+    for (const author of AUTHORS) {
+      expect(author.credential.length, author.id).toBeGreaterThan(5);
+      expect(author.bio.length, author.id).toBeGreaterThanOrEqual(110);
+      expect(author.bio.length, author.id).toBeLessThanOrEqual(160);
+    }
   });
 });

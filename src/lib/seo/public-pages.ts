@@ -6,6 +6,7 @@
  * `updated` is the date the page's words last changed (YYYY-MM-DD). Change it only when the copy
  * changes, because search engines trust a sitemap date only while it is honest.
  */
+import { LIVE_AUTHORS, LIVE_GUIDES, authorPath, guidePath } from './guides';
 import { MARKETING_PAGES, marketingPath } from './marketing-pages';
 
 export type PublicPage = {
@@ -84,6 +85,49 @@ export const PUBLIC_PAGES: PublicPage[] = [
     priority: 0.6,
     changeFrequency: 'monthly',
   },
+  // Guides appear only once at least one has passed its CA or CS review (src/lib/seo/guides.ts).
+  ...(LIVE_GUIDES.length > 0
+    ? [
+        {
+          path: '/guides',
+          title: 'Compliance Guides for Companies in India',
+          description:
+            'Guides to company incorporation and compliance in India, written and reviewed by Chartered Accountants and Company Secretaries at Steadfast Business Consulting.',
+          summary: 'Reviewed guides on incorporation and compliance in India.',
+          section: 'Resources' as const,
+          updated: LIVE_GUIDES.map((g) => g.updated).sort().at(-1) ?? '2026-12-13',
+          priority: 0.7,
+          changeFrequency: 'weekly' as const,
+        },
+      ]
+    : []),
+  ...LIVE_GUIDES.map(
+    (guide): PublicPage => ({
+      path: guidePath(guide),
+      title: guide.title,
+      description: guide.description,
+      summary: guide.summary,
+      section: 'Resources',
+      updated: guide.updated,
+      priority: 0.7,
+      changeFrequency: 'monthly',
+    }),
+  ),
+  ...LIVE_AUTHORS.map(
+    (author): PublicPage => ({
+      path: authorPath(author),
+      title: `${author.name}, ${author.jobTitle}`,
+      description: author.bio,
+      summary: `Guides written or reviewed by ${author.name}.`,
+      section: 'Company',
+      updated: LIVE_GUIDES.filter((g) => g.author === author.id || g.reviewer === author.id)
+        .map((g) => g.updated)
+        .sort()
+        .at(-1) ?? '2026-12-13',
+      priority: 0.3,
+      changeFrequency: 'monthly',
+    }),
+  ),
   {
     path: '/contact',
     title: 'Book a Demo of the Compliance Software',
