@@ -56,39 +56,54 @@ export class PdfUnreadable extends Error {
   }
 }
 
+/**
+ * Memory (Dec 2026): pdf.js keeps every page it has worked on, with its decoded images, until the
+ * document is destroyed. A scan decodes to tens of megabytes a page, so the document is always
+ * destroyed here, and the page inspection (which decodes the images) opens its own copy that
+ * unpdf releases page by page. Before this a long scanned PDF held every decoded page at once.
+ */
 export async function pdfLayout(data: Buffer): Promise<PdfLayout> {
   const { extractText, getDocumentProxy, inspectPages } = await import('unpdf');
-  let pages: string[];
   let pdf: Awaited<ReturnType<typeof getDocumentProxy>>;
   try {
     // pdf.js takes over the buffer it is given, so it gets its own copy.
     pdf = await getDocumentProxy(new Uint8Array(data));
-    pages = (await extractText(pdf, { mergePages: false })).text;
   } catch {
     throw new PdfUnreadable();
   }
-  let scanned: number[];
   try {
-    const inspected = await inspectPages(pdf);
-    const sizes = await Promise.all(
-      inspected.pages.map(async (_p, i) => {
-        try {
-          const page = await pdf.getPage(i + 1);
-          const [x0, y0, x1, y1] = page.view;
-          return { width: Math.abs(x1 - x0), height: Math.abs(y1 - y0) };
-        } catch {
-          return null;
-        }
-      }),
-    );
-    scanned = inspected.pages.flatMap((p, i) =>
-      isScannedPage(pages[i] ?? '', p.imageCount, sizes[i]?.width, sizes[i]?.height) ? [i + 1] : [],
-    );
-  } catch {
-    // Without the inspection, a page with almost no text counts as a scan.
-    scanned = pages.flatMap((page, i) => (page.trim().length < SCAN_MAX_CHARS ? [i + 1] : []));
+    let pages: string[];
+    try {
+      pages = (await extractText(pdf, { mergePages: false })).text;
+    } catch {
+      throw new PdfUnreadable();
+    }
+    let scanned: number[];
+    try {
+      // Its own copy of the file, so unpdf lets each page's decoded images go before the next page.
+      const inspected = await inspectPages(new Uint8Array(data));
+      const sizes = await Promise.all(
+        inspected.pages.map(async (_p, i) => {
+          try {
+            const page = await pdf.getPage(i + 1);
+            const [x0, y0, x1, y1] = page.view;
+            return { width: Math.abs(x1 - x0), height: Math.abs(y1 - y0) };
+          } catch {
+            return null;
+          }
+        }),
+      );
+      scanned = inspected.pages.flatMap((p, i) =>
+        isScannedPage(pages[i] ?? '', p.imageCount, sizes[i]?.width, sizes[i]?.height) ? [i + 1] : [],
+      );
+    } catch {
+      // Without the inspection, a page with almost no text counts as a scan.
+      scanned = pages.flatMap((page, i) => (page.trim().length < SCAN_MAX_CHARS ? [i + 1] : []));
+    }
+    return { pages, scanned };
+  } finally {
+    await pdf.loadingTask.destroy().catch(() => undefined);
   }
-  return { pages, scanned };
 }
 
 /**
@@ -97,23 +112,29 @@ export async function pdfLayout(data: Buffer): Promise<PdfLayout> {
  */
 export async function renderPdfPages(data: Buffer, pageNumbers: readonly number[]): Promise<Array<{ page: number; jpeg: Buffer }> | null> {
   if (pageNumbers.length === 0) return [];
+  let pdf: Awaited<ReturnType<(typeof import('unpdf'))['getDocumentProxy']>> | null = null;
   try {
     const { getDocumentProxy, renderPageAsImage } = await import('unpdf');
-    const pdf = await getDocumentProxy(new Uint8Array(data));
+    const proxy = await getDocumentProxy(new Uint8Array(data));
+    pdf = proxy;
     const out: Array<{ page: number; jpeg: Buffer }> = [];
     for (const page of pageNumbers) {
-      const image = await renderPageAsImage(pdf, page, {
+      const image = await renderPageAsImage(proxy, page, {
         canvasImport: () => import('@napi-rs/canvas'),
         width: RENDER_WIDTH,
         format: 'jpeg',
         quality: 0.8,
       });
       out.push({ page, jpeg: Buffer.from(image) });
+      // Only the small JPEG is kept; the page's decoded scan is let go before the next page.
+      (await proxy.getPage(page)).cleanup();
     }
     return out;
   } catch (error) {
     console.warn('[ask-vcfo] scanned pages could not be rendered; the whole PDF is sent', error instanceof Error ? error.message.slice(0, 200) : error);
     return null;
+  } finally {
+    await pdf?.loadingTask.destroy().catch(() => undefined);
   }
 }
 

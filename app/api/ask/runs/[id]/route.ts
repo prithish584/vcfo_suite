@@ -20,7 +20,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   try {
     let run = await getOwnAskRun(gate.ctx, id);
     if (!run) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-    // A run silent for 30 minutes has stopped: say so in the chat instead of polling it for ever.
+    // A run that went silent has stopped (two minutes for a drop inside the web server, 30 for a job):
+    // a drop carries on from its next file or puts what it read on a card; an agent run says so in the chat.
     if (await reapIfStale(run, new Date()).catch(() => false)) run = (await getOwnAskRun(gate.ctx, id)) ?? run;
     const state: DropState = { ...emptyDropState(), ...((run.state ?? {}) as unknown as Partial<DropState>) };
     const view: DropRunView = {

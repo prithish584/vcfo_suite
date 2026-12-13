@@ -62,7 +62,7 @@ vi.mock('@/lib/ask/provider', async (load) => ({
   }),
 }));
 
-const { handleDoWork, isDataMessage, pendingDoRun } = await import('./entry');
+const { handleDoWork, isDataMessage, isRequestText, namesASource, pendingDoRun } = await import('./entry');
 
 const run = (message: string, extra: { page?: string; attachmentIds?: string[]; pending?: Awaited<ReturnType<typeof pendingDoRun>> } = {}) =>
   handleDoWork(lead, { shell: 'admin', page: extra.page ? { path: extra.page } : undefined, attachmentIds: extra.attachmentIds }, message, () => undefined, {
@@ -166,6 +166,39 @@ describe('handleDoWork', () => {
     const rows = createChangeset.mock.calls[0]![1].draft.rows;
     expect(rows.every((row) => row.action === 'checklist.setResponse' || row.action === 'checklist.attachFile')).toBe(true);
     expect(JSON.stringify(rows)).not.toMatch(/approve this/);
+  });
+});
+
+describe('a request that names where the data is (production, 13 Dec 2026)', () => {
+  const REQUEST = 'For WebPT India, fill the compliance filings from June to November 2026 from the Statutory Payments & Filings folder.';
+
+  it('is a command, not a paste', () => {
+    expect(namesASource(REQUEST)).toBe(true);
+    expect(isDataMessage(REQUEST)).toBe(false);
+    expect(isDataMessage('Update Acme from SharePoint with the director details')).toBe(false);
+  });
+
+  it('is never read: it goes back to the chat with no run, no model call and no card', async () => {
+    expect(await run(REQUEST)).toBeNull();
+    expect(createRun).not.toHaveBeenCalled();
+    expect(modelCalls).toHaveLength(0);
+    expect(createChangeset).not.toHaveBeenCalled();
+  });
+
+  it('is never placed as a value, nor listed as a line that could not be placed', async () => {
+    // A paste whose labelled line holds such a request still files its other values; the request is dropped.
+    const result = await run(`Add this for Acme\nRequest: fill the compliance filings from June to November 2026 from the Statutory Payments & Filings folder\n${DATA}`);
+    expect(result!.answer.changesetId).toBeTruthy();
+    expect(JSON.stringify(result!.answer.unplaced ?? [])).not.toMatch(/compliance filings|Statutory Payments/);
+    const rows = createChangeset.mock.calls[0]![1].draft.rows;
+    expect(JSON.stringify(rows)).not.toMatch(/compliance filings|Statutory Payments/);
+    expect(isRequestText('Request: fill the compliance filings from the Statutory Payments & Filings folder')).toBe(true);
+    expect(isRequestText('Registered office: 12 MG Road, Bengaluru')).toBe(false);
+  });
+
+  it('keeps a pasted email that says where it came from as a paste', () => {
+    const email = 'Please fill this in for Acme from the email below.\nHi team, our new director is Asha Rao, she lives in Indiranagar, Bengaluru and her father is Mohan Rao.';
+    expect(isDataMessage(email)).toBe(true);
   });
 });
 

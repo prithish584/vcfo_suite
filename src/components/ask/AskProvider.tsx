@@ -24,7 +24,7 @@ import {
   uploadDrop,
   type StoredMessage,
 } from '@/hooks/ask/ask-api';
-import { askRunKey, isRunActive, useAskRun } from '@/hooks/ask/use-ask-run';
+import { askRunKey, isRunActive, runLostContact, useAskRun } from '@/hooks/ask/use-ask-run';
 import type { DropRunView } from '@/lib/ask/drop/types';
 import type { AgentCrew } from '@/lib/ask/agent/crew';
 import { useAskStatus } from '@/hooks/ask/use-ask-status';
@@ -285,7 +285,9 @@ export function AskProvider({ children }: { children: ReactNode }) {
   const run = activeRunId ? (runQuery.data ?? null) : null;
   // The run that just settled, so the reload after it does not start following it again.
   const settledRunRef = useRef<string | null>(null);
-  const runSettled = Boolean(activeRunId) && ((runQuery.data && !pollActive(runQuery.data)) || runQuery.isError);
+  // A failed check alone does not settle the run: the server may be restarting (`runLostContact`).
+  const runLost = runLostContact({ error: runQuery.error, errorUpdatedAt: runQuery.errorUpdatedAt, dataUpdatedAt: runQuery.dataUpdatedAt });
+  const runSettled = Boolean(activeRunId) && ((runQuery.data && !pollActive(runQuery.data)) || runLost);
   const conversationRef = useRef(conversationId);
   useEffect(() => {
     conversationRef.current = conversationId;
@@ -306,7 +308,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!runSettled || busy) return;
     const cid = conversationId;
-    const lostContact = runQuery.isError;
+    const lostContact = runLost;
     settledRunRef.current = activeRunId;
     setActiveRunId(null);
     setResume(null);
@@ -341,7 +343,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
           },
         ]);
       });
-  }, [runSettled, busy, conversationId, refreshList, shell, startFillOnce, runQuery.isError, activeRunId]);
+  }, [runSettled, busy, conversationId, refreshList, shell, startFillOnce, runLost, activeRunId]);
 
   // A fill run that settled (done, stopped or failed) wrote its closing line into the chat and moved
   // rows on its card: read the thread and the cards again so both show without a reload.

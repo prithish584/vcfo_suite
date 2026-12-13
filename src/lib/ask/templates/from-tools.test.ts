@@ -253,6 +253,29 @@ describe('blocksFromToolResult', () => {
     expect(blockOf('getUpcomingCompliances')).toMatchObject({ items: [{ label: 'GSTR-3B', date: '20 Oct 2026', tone: 'bad', sub: 'Overdue' }, { label: 'TDS return', tone: 'warn' }] });
   });
 
+  it('names the open steps and the overdue filings of a project, and gives the overdue filings a card of their own', () => {
+    const overdueList = Array.from({ length: 10 }, (_, i) => ({ form: i % 2 ? 'GSTR-3B' : 'TDS payment', period: `${['Jun', 'Jul', 'Aug', 'Sep', 'Oct'][i % 5]} 2026`, dueDate: `2026-${String(7 + (i % 5)).padStart(2, '0')}-20` }));
+    const result = {
+      ...(FIXTURES.getProjectSummary!.result as object),
+      company: 'WebPT India',
+      completedSteps: 36,
+      totalSteps: 40,
+      openSteps: ['Past filings', 'Evidence', 'Shops and establishment', 'Mark live'],
+      overdueFilings: 14,
+      overdueList,
+    };
+    const blocks = blocksFromToolResult('getProjectSummary', {}, result, 'admin', '/app/manager');
+    expect(blocks).toHaveLength(2);
+    const brief = blocks![0] as { open: string[] };
+    expect(brief.open[0]).toBe('4 steps open: Past filings, Evidence, Shops and establishment, Mark live');
+    expect(brief.open[1]).toBe('Overdue: TDS payment for Jun 2026, due 20 Jul 2026');
+    expect(brief.open.at(-1)).toBe('and 10 more overdue filings');
+    expect(brief.open.length).toBeLessThanOrEqual(6);
+    expect(blocks![1]).toMatchObject({ type: 'deadlines', title: 'Overdue filings (10 of 14)' });
+    expect((blocks![1] as { items: unknown[] }).items).toHaveLength(10);
+    expect((blocks![1] as { items: Array<{ label: string; sub: string; date: string }> }).items[0]).toMatchObject({ label: 'TDS payment', date: '20 Jul 2026', sub: 'Jun 2026 · Overdue' });
+  });
+
   it('returns null for an unmapped tool, an error, an empty list or a shape it does not know', () => {
     expect(blocksFromToolResult('getStepExplainerContext', {}, { stepId: 'pre-1' }, 'client')).toBeNull();
     expect(blocksFromToolResult('listTasks', {}, { error: 'not_available' }, 'admin')).toBeNull();

@@ -17,7 +17,7 @@ const fetchInput = z.object({
 
 const fetchFolder = defineAction({
   name: 'sharepoint.fetch',
-  description: "Take a client's data from their folder in SharePoint (Clients/<client>) and prepare it for review. Use when the user asks to take, fetch, pull, get or read a client's data, details or files from SharePoint.",
+  description: "Take a client's data from their folder in SharePoint (Clients/<client>) and prepare it for review. Use when the user asks to take, fetch, pull, get or read a client's data, details or files from SharePoint. Not for compliance filings, filed dates, ARNs, challans or proofs from the Statutory Payments & Filings folder: use onboarding.readEvidence for those.",
   capability: "Read a client's SharePoint folder and prepare its data for review (nothing is saved until you accept)",
   input: fetchInput,
   tier: 'T1',

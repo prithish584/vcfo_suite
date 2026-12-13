@@ -14,11 +14,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     let found = await getAskConversationWithMessages(gate.ctx, id);
     if (!found) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     // A drop still working in the background, so a reopened panel picks its progress poll back up.
-    // One that stopped (silent for 30 minutes) is marked failed first, and its chat line read with the rest.
+    // One that stopped is recovered first: it carries on from its next file (still active, so the
+    // panel follows it) or settles with a card or a chat line, read with the rest.
     const now = new Date();
     let active = await findActiveAskRun(gate.ctx, found.conversation.id, now);
     if (active && (await reapIfStale(active, now).catch(() => false))) {
-      active = null;
+      active = await findActiveAskRun(gate.ctx, found.conversation.id, now);
       found = (await getAskConversationWithMessages(gate.ctx, id)) ?? found;
     }
     return NextResponse.json({

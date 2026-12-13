@@ -974,7 +974,7 @@ progress. On phones the header bar sits under the phase name.
 - Verified with `npm run check` and in the browser as `lead-divya` on Kestrel Robotics (desktop and
   phone width). Tests: `src/components/incorporation/InternPhaseSections.test.tsx`.
 
-## Overnight fixes, 13 Dec 2026 (built, gate passed, not deployed)
+## Overnight fixes, 13 Dec 2026 (deployed 13 Dec 2026 as 3fc12100; rollback tag `rollback-before-overnight-fixes`)
 
 - Ask VCFO fill: a row held until another answer is given is released when the same card gives it;
   director and subscriber list fields land on the person; looser option match; foreign passports;
@@ -987,3 +987,21 @@ progress. On phones the header bar sits under the phase name.
 - Super admin: links to `/app/super/{people,mail,knowledge-bank,approvals,projects/recycle-bin}` now
   go to the admin pages; three role checks no longer leave out super admin. Announcements ask first.
 - Left: `SuperOverview` passes `/app/super` to `ServiceLinesCard` (check `compliancesBasePath`).
+
+## Ask VCFO deploy 2, 13 Dec 2026 (built, not deployed)
+
+- Scanned pages: every scanned-page read failed on production with a 400, because Sonnet 5.5 rejects
+  `thinking: {type: 'disabled'}`. `thinkingFor` in `src/lib/ask/provider/index.ts` now sends
+  `between_tools` on Sonnet 5.5, leaves `thinking` out on Opus 5.5 and Fable, and keeps `disabled` on
+  Haiku 5.5 and older models. Both the Anthropic and the Bedrock adapters use it.
+- Restart during a SharePoint read (App Runner exit 137, out of memory): pdf.js documents are now
+  destroyed, inline runs read one file at a time, a run sends a heartbeat every 30 s, and a run that
+  stopped is resumed past the file it crashed on (at most twice). The panel keeps polling through 502s.
+  See `docs/context/notes/ask-agent.md`.
+- "Fill the filings from the Statutory Payments & Filings folder" now runs the onboarding evidence
+  crawl and returns a review card (`src/lib/ask/evidence/`, actions `onboarding.readEvidence` T1 and
+  `onboarding.applyEvidence` T2). Before, the sentence itself was saved as pasted data.
+- "What is still missing" names each open step and each overdue filing (form, period, due date).
+- `ask_run_steps` insert failed on production at 13:48 IST. Two likely causes are both handled in
+  `appendAskRunStep`: a NUL from PDF text (jsonb and text reject it, so it is dropped) and two steps
+  of one run taking the same ordinal (the loser reads the next ordinal again, up to 5 times).

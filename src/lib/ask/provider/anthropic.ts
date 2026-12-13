@@ -1,7 +1,7 @@
 import 'server-only';
 
 import Anthropic from '@anthropic-ai/sdk';
-import { outputConfigFor, toLlmResult, type LlmProvider, type LlmRequest, type LlmResult } from './index';
+import { outputConfigFor, thinkingFor, toLlmResult, type LlmProvider, type LlmRequest, type LlmResult } from './index';
 import { anthropicApiKey } from '@/lib/secrets/app-secrets';
 import { withSecretRetry, type RuntimeSecret } from '@/lib/secrets/runtime-secret';
 
@@ -49,7 +49,7 @@ async function send(client: Anthropic, req: LlmRequest, refusalFallback: boolean
       messages: req.messages,
       ...(req.tools && req.tools.length > 0 ? { tools: req.tools, tool_choice: { type: 'auto' } } : {}),
       ...outputConfigFor(req),
-      ...(req.thinking === 'off' ? { thinking: { type: 'disabled' as const } } : {}),
+      ...thinkingFor(req),
       ...(refusalFallback && !req.model.includes('haiku')
         ? {
             betas: ['server-side-fallback-2026-07-01'],
