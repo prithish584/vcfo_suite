@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { SidePanel } from '@/components/ui/side-panel';
 import { Button } from '@/components/ui/button';
+import { DangerConfirm } from '@/components/ui/danger-confirm';
 import { Input } from '@/components/ui/input';
 import { Chip, OwnerChip, Tag } from '@/components/ui/spectrum-chip';
 import { InternWorkCtaButton } from '@/components/intern/InternWorkCtaButton';
@@ -26,6 +27,7 @@ import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
 import { toastSaved } from '@/components/ui/toast-saved';
 import { toastUndo } from '@/components/ui/undo-toast';
 import { cn } from '@/lib/utils';
+import { isAdminOrManager } from '@/lib/auth';
 
 const SOURCE_WORD: Record<string, string> = { step: 'Step', filing: 'Filing', request: 'Client request', task: 'Task' };
 const OPEN_WORD: Record<string, string> = {
@@ -99,8 +101,13 @@ export function InternWorkDrawer({
   pendingWithMe?: boolean;
 }) {
   const { user, approveDoc, submitDirectStep, tasks } = useApp();
+  const task = item?.taskId ? tasks.find((t) => t.id === item.taskId) : undefined;
   // "Assigned by" (tasks.assigned_by, migration 0028) for a task someone else gave the holder.
-  const assignedBy = item?.taskId ? tasks.find((t) => t.id === item.taskId)?.assignedByName : undefined;
+  const assignedBy = task?.assignedByName;
+  // Delete (audit T5): an assigned task, not a checklist step's, for whoever assigned it, an
+  // admin or a manager. DELETE /api/tasks/:id checks the same rule.
+  const canDelete = Boolean(task && !task.checklistKey && (isAdminOrManager(user?.role) || (task.assignedById && task.assignedById === user?.id)));
+  const [deleting, setDeleting] = useState(false);
   const queryClient = useQueryClient();
   const key = item ? (workKey ?? null) : null;
   const detail = useWorkItemDetail(key);
@@ -212,7 +219,25 @@ export function InternWorkDrawer({
 
   const showOpen = Boolean(cta && (cta.action !== 'open' || item?.kind === 'done' || markDone));
 
-  const notes = item?.taskId ? tasks.find((t) => t.id === item.taskId)?.notes?.trim() : undefined;
+  const notes = task?.notes?.trim();
+
+  const removeTask = async () => {
+    if (!task || !item) return;
+    try {
+      const res = await fetch(`/api/tasks/${encodeURIComponent(task.id)}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? 'delete_failed');
+      }
+      // The app's task list reloads from the server without the deleted row.
+      void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      void queryClient.invalidateQueries({ queryKey: ['work'] });
+      toastSuccess('Task deleted', item.title);
+      onClose();
+    } catch (err) {
+      toastError("Couldn't delete the task", errorMessage(err));
+    }
+  };
 
   return (
     <SidePanel
@@ -251,6 +276,11 @@ export function InternWorkDrawer({
             {showOpen ? (
               <Button variant="secondary" asChild>
                 <Link href={item.href}>{OPEN_WORD[item.source] ?? 'Open'}</Link>
+              </Button>
+            ) : null}
+            {canDelete ? (
+              <Button variant="secondary" onClick={() => setDeleting(true)}>
+                Delete task
               </Button>
             ) : null}
             {markDone ? (
@@ -298,6 +328,17 @@ export function InternWorkDrawer({
               {detail.data ? <DrawerFiles files={detail.data.files} /> : null}
               {detail.data ? <DrawerActivity entries={detail.data.activity} /> : null}
             </>
+          ) : null}
+          {canDelete ? (
+            <DangerConfirm
+              open={deleting}
+              onOpenChange={setDeleting}
+              title={`Delete ${item.title}?`}
+              body={`The task leaves ${item.companyName} and the holder's work list. Use this only for a task made by mistake.`}
+              word="DELETE"
+              confirm="Delete task"
+              onConfirm={removeTask}
+            />
           ) : null}
         </>
       ) : null}

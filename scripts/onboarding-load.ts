@@ -39,6 +39,12 @@
  *   --graph-as <email>  read SharePoint with this person's Microsoft 365 connection (default --as)
  *   --skip-evidence     leave the evidence step for the page
  *   --mark-live         mark the project live even when rows are left in conflict
+ *   --no-live           never mark the project live; a person presses Mark live after a check
+ *   --fill <file>       first fill the client's details (company, capital, office, directors,
+ *                       registrations) from a file of checked values, through Ask VCFO's fill path
+ *                       (scripts/onboarding-load-fill.ts). The card it saves can be undone.
+ *   --fill-as <email>   run the --fill step as this person ("lead" for the project's own lead), who may fill
+ *                       the fields an admin may not. Fields only the client fills stay held.
  *   --apply             write; without it nothing changes
  */
 import './load-env';
@@ -76,6 +82,7 @@ import { HELD_REGISTRATION_KINDS, START_POINTS, type HeldRegistration, type Star
 import { appEngagementId } from '@/lib/projects/legacy-engagement-ids';
 
 import { loadEvidence, markRestFiledOnDueDate } from './onboarding-load-evidence';
+import { fillClientDetails } from './onboarding-load-fill';
 
 interface LoaderInput {
   project: string;
@@ -139,6 +146,18 @@ async function actorOf(email: string | undefined, what: string): Promise<AuthCon
   const ctx = await systemActorContextByEmail(email);
   if (!ctx) fail(`${email} has no active staff login.`);
   return ctx;
+}
+
+/** The project's primary lead (else its first), who may fill the fields the screen gives the lead. */
+async function projectLead(ctx: AuthContext, engagementId: string): Promise<AuthContext> {
+  const { listEngagementLeads } = await import('@/db/repositories/engagement-leads');
+  const { systemActorContext } = await import('@/db/repositories/actor-context');
+  const leads = await listEngagementLeads(ctx, engagementId);
+  const lead = leads.find((l) => l.isPrimary && l.profileId) ?? leads.find((l) => l.profileId);
+  const lctx = lead ? await systemActorContext(lead.profileId) : null;
+  if (!lctx) fail('the project has no project lead with a login, so --fill-as lead cannot be used.');
+  console.log(`Filling the client's details as the project lead, ${lctx.name} <${lctx.email}>.`);
+  return lctx;
 }
 
 /**
@@ -278,6 +297,14 @@ async function main() {
   heading('Now');
   printState(before);
 
+  // 0. The client's details, before the start point closes the skipped steps.
+  const fillPath = value('fill');
+  if (fillPath) {
+    // The screen lets the project lead fill most fields, so the fill can run as the lead (--fill-as).
+    const fillCtx = value('fill-as') === 'lead' ? await projectLead(ctx, engagementId) : value('fill-as') ? await actorOf(value('fill-as'), '--fill-as') : ctx;
+    await fillClientDetails({ ctx: fillCtx, engagementId, file: fillPath, apply: APPLY, heading });
+  }
+
   // 1. Start point and registrations held.
   heading('1. Start point and registrations held');
   const registrations = mergedRegistrations(before.registrations, input.registrations ?? []);
@@ -341,7 +368,9 @@ async function main() {
   // 7. Live.
   heading('7. Live');
   const conflicts = tracker.conflicts + evidenceConflicts;
-  if (!APPLY) {
+  if (flag('no-live')) {
+    console.log('Left in onboarding (--no-live). Check the project, then press Mark live on its onboarding page.');
+  } else if (!APPLY) {
     console.log(`Would mark live ${conflicts && !flag('mark-live') ? 'only after the conflicts are checked' : 'at the end'}.`);
   } else if (conflicts && !flag('mark-live')) {
     console.log(`${conflicts} rows are in conflict. Check them on the onboarding page, then press Mark live.`);

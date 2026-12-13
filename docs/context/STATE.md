@@ -1,3 +1,5 @@
+Last updated: 2026-12-13 (on `claude/gst-console-agents-switch`, pull request open, not merged, not deployed: **Use the console GST agents directly** (owner, on a call: the GST agents are already built and instructed on the CEO's enterprise Claude console, "we just need to use them directly"). New switch `GST_AGENTS_SOURCE` (`builtin` by default, so nothing changes until it is set). With `GST_AGENTS_SOURCE=console`, `agents.start` from the chat sends a GST task (GST registration G01, LUT G07, GSTR-1 G02, GSTR-3B G05, GSTR-9 and 9C G08) to the console agent first, through Plan A's `startFirmAgentRun`; a return is matched to its filing with `systemFilingInstanceId`. When the console cannot take it (key not set, key refused, no such agent or environment, console down, no filing for the period) the built-in agent (VCFO Assist recipe, GSTZen return run or chat run) runs as before and the reply says why. The kill switch, a missing client and no access never fall back. `src/lib/firm-agents/source.ts` (pure), `prefer.ts`, test `source.test.ts`. Not run locally (no `node_modules`; installing needs the owner's yes), CI down for billing.)
+
 Last updated: 2026-12-13 (on `claude/ishwar-landing`, merged to main, not deployed: **Ishwar's landing page at "/"** (owner: "Deploy the one that Ishwar made"). `app/page.tsx` renders `src/components/marketing/landing-v2/` (Ishwar's CSS and markup as server HTML, his script as `public/landing/v2/landing.<hash>.js`, images moved out of base64 into `public/landing/v2/`). Kept from the SEO PRs: metadata, the JSON-LD graph, FAQPage data (now from `landing-v2/faq.ts`, the FAQ the page shows), the footer links to /features and /glossary, local fonts. Book a demo links to /contact; Try it live and Sign in to /login. The old `marketing/landing/` components are unused but kept.)
 
 Last updated: 2026-12-13 (on `claude/seo-foundation`, `claude/seo-feature-pages` and `claude/seo-guides`, three stacked pull requests open, not merged, not deployed: **SEO for vcfosuite.com** (owner: "rank at the top of Google for VCFO and CFO searches"). PR 1: `app/robots.ts`, `app/sitemap.ts` and `app/llms.txt` built from one list of public pages (`src/lib/seo/public-pages.ts`); every page is noindex unless it is on that list; canonical, Open Graph and a share image; JSON-LD (Organization, WebSite, SoftwareApplication, FAQPage). PR 2: `/features`, six feature pages, two solution pages (`/solutions/vcfo-software`, `/solutions/foreign-subsidiary-india`) and `/glossary`, all from data in `src/lib/seo/`, with links from the nav, footers and landing footer. PR 3: `/guides`, guide pages and `/authors/<id>`, live only after a named CA or CS reviews a guide (two drafts, no authors yet). No migration. Notes: `docs/context/notes/seo.md`. Search Console and Bing verification are the owner's steps (DNS TXT record).)
@@ -971,3 +973,35 @@ progress. On phones the header bar sits under the phase name.
   the "Open registrations" button.
 - Verified with `npm run check` and in the browser as `lead-divya` on Kestrel Robotics (desktop and
   phone width). Tests: `src/components/incorporation/InternPhaseSections.test.tsx`.
+
+## Overnight fixes, 13 Dec 2026 (deployed 13 Dec 2026 as 3fc12100; rollback tag `rollback-before-overnight-fixes`)
+
+- Ask VCFO fill: a row held until another answer is given is released when the same card gives it;
+  director and subscriber list fields land on the person; looser option match; foreign passports;
+  a card loads only its action's area. Loader: `--fill`, `--fill-as lead`, `--no-live`
+  (`docs/context/notes/onboarding.md`).
+- Delete: draft board meetings, non-statutory compliance tasks (not a statutory, meeting or series
+  task) and assigned tasks, each with a confirm and an audit event. Cancel meeting is in the header.
+- People: one rule for which roles a person may create (`creatableStaffRoles`) and delete
+  (`mayDeleteAccountOfRole`); Firm settings offers Admin; Create person follows the tab.
+- Super admin: links to `/app/super/{people,mail,knowledge-bank,approvals,projects/recycle-bin}` now
+  go to the admin pages; three role checks no longer leave out super admin. Announcements ask first.
+- Left: `SuperOverview` passes `/app/super` to `ServiceLinesCard` (check `compliancesBasePath`).
+
+## Ask VCFO deploy 2, 13 Dec 2026 (built, not deployed)
+
+- Scanned pages: every scanned-page read failed on production with a 400, because Sonnet 5.5 rejects
+  `thinking: {type: 'disabled'}`. `thinkingFor` in `src/lib/ask/provider/index.ts` now sends
+  `between_tools` on Sonnet 5.5, leaves `thinking` out on Opus 5.5 and Fable, and keeps `disabled` on
+  Haiku 5.5 and older models. Both the Anthropic and the Bedrock adapters use it.
+- Restart during a SharePoint read (App Runner exit 137, out of memory): pdf.js documents are now
+  destroyed, inline runs read one file at a time, a run sends a heartbeat every 30 s, and a run that
+  stopped is resumed past the file it crashed on (at most twice). The panel keeps polling through 502s.
+  See `docs/context/notes/ask-agent.md`.
+- "Fill the filings from the Statutory Payments & Filings folder" now runs the onboarding evidence
+  crawl and returns a review card (`src/lib/ask/evidence/`, actions `onboarding.readEvidence` T1 and
+  `onboarding.applyEvidence` T2). Before, the sentence itself was saved as pasted data.
+- "What is still missing" names each open step and each overdue filing (form, period, due date).
+- `ask_run_steps` insert failed on production at 13:48 IST. Two likely causes are both handled in
+  `appendAskRunStep`: a NUL from PDF text (jsonb and text reject it, so it is dropped) and two steps
+  of one run taking the same ordinal (the loser reads the next ordinal again, up to 5 times).

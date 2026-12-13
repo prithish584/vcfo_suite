@@ -61,14 +61,14 @@ describe('onboarding.status', () => {
     expect(action.roles).not.toContain('client');
   });
 
-  it("gives one project's start, track-from month and steps, with a link to its onboarding page", async () => {
+  it("gives one project's start, track-from month and steps, the open ones first by name, with a link to its onboarding page", async () => {
     getOnboarding.mockResolvedValue(state());
     const out = await action.execute(actx(manager), action.input.parse({ engagementId: 'eng-1' }));
     expect(getOnboarding).toHaveBeenCalledWith(manager, 'eng-1');
     expect(out).toEqual({
       ok: true,
       summary:
-        'Nimbus Softworks India Private Limited: Compliances start, live from 1 Apr 2026. In progress: Start point done, Registrations held done, Compliance profile to do, Build calendar to do, Import tracker skipped, Past filings (before go-live) to do, Evidence to do.',
+        'Nimbus Softworks India Private Limited: Compliances start, live from 1 Apr 2026. In progress. 5 onboarding steps open: Compliance profile, Build calendar, Past filings (before go-live), Evidence, Mark live. Done: Start point, Registrations held. Skipped: Import tracker.',
       href: '/app/manager/projects/acme/onboarding',
     });
   });

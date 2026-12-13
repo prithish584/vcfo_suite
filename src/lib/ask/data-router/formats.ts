@@ -67,11 +67,61 @@ function checkMobile(trimmed: string, international: boolean): FormatResult {
   };
 }
 
+/** Names a document writes for a country or its people, for the option the screen lists. */
+const OPTION_ALIASES: Record<string, string> = {
+  us: 'united states of america',
+  usa: 'united states of america',
+  'united states': 'united states of america',
+  american: 'united states of america',
+  uk: 'united kingdom',
+  'great britain': 'united kingdom',
+  british: 'united kingdom',
+  uae: 'united arab emirates',
+  indian: 'india',
+  singaporean: 'singapore',
+  canadian: 'canada',
+  australian: 'australia',
+  german: 'germany',
+  french: 'france',
+  japanese: 'japan',
+};
+
+// "License" and "licence" are one word on Indian forms.
+const words = (text: string) => text.toLowerCase().replace(/licen[cs]e/g, 'licence').replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * The option a written answer means: its value or label in any case and punctuation, a common name
+ * for a country or its people ("United States", "Indian"), or the one option whose every word the
+ * answer holds ("Electricity bill" is Electricity). Two options that fit is no match: the person chooses.
+ */
+export function matchOption<T extends { value: string; label: string }>(options: readonly T[], raw: string): T | undefined {
+  const wanted = words(raw);
+  if (!wanted) return undefined;
+  const exact = options.find((o) => words(o.value) === wanted || words(o.label) === wanted);
+  if (exact) return exact;
+  const alias = OPTION_ALIASES[wanted];
+  const aliased = alias ? options.find((o) => words(o.label) === alias || words(o.value) === alias) : undefined;
+  if (aliased) return aliased;
+  const given = new Set(wanted.split(' '));
+  const held = options.filter((o) => {
+    const parts = words(o.label).split(' ').filter(Boolean);
+    return parts.length > 0 && parts.join(' ').length >= 3 && parts.every((part) => given.has(part));
+  });
+  return held.length === 1 ? held[0] : undefined;
+}
+
 export function checkFormat(entry: Pick<CatalogEntry, 'format' | 'options'> & { subject?: FieldSubject }, raw: string): FormatResult {
   const trimmed = raw.trim();
   const { format } = entry;
   const fail = (message: string): FormatResult => ({ ok: false, value: trimmed, message });
   if (!trimmed) return fail('This needs a value.');
+  if (format === 'passport' && entry.subject && INTERNATIONAL_MOBILE.has(entry.subject)) {
+    // A foreign director's passport has its own country's shape (a US one is nine digits), so a
+    // person's passport is any 6 to 12 letters and digits with a digit in it.
+    const value = trimmed.replace(/[\s.-]/g, '').toUpperCase();
+    if (PATTERNS.passport![0].test(value) || (/^[A-Z0-9]{6,12}$/.test(value) && /\d/.test(value))) return { ok: true, value };
+    return fail('A passport number has 6 to 12 letters and digits.');
+  }
   if (COMPACT.has(format)) {
     const value = trimmed.replace(/[\s.]/g, '').toUpperCase();
     const [pattern, message] = PATTERNS[format]!;
@@ -92,8 +142,7 @@ export function checkFormat(entry: Pick<CatalogEntry, 'format' | 'options'> & { 
       return /^\d+(\.\d{1,2})?$/.test(value) ? { ok: true, value } : fail('This is not an amount.');
     }
     case 'choice': {
-      const wanted = trimmed.toLowerCase();
-      const match = entry.options?.find((o) => o.value.toLowerCase() === wanted || o.label.toLowerCase() === wanted);
+      const match = matchOption(entry.options ?? [], trimmed);
       if (match) return { ok: true, value: match.value };
       return entry.options?.length ? fail(`Choose one of: ${entry.options.map((o) => o.label).join(', ')}.`) : { ok: true, value: trimmed };
     }

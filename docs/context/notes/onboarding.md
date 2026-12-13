@@ -86,3 +86,20 @@ The input file holds client data, so keep it outside the repository:
 
 `npm run db:migration-status:prod` (read-only) prints, for the main and the demo database, the migrations applied
 and the ones still to apply.
+
+## Loader: filling the client's details (13 Dec 2026)
+
+- `--fill <file>` fills company, capital, office, director and subscriber fields from a file of checked
+  values, through Ask VCFO's own fill path (`scripts/onboarding-load-fill.ts`). It saves one card and
+  accepts it, so every write is checked by the screen's rules, audited, and can be undone from the card.
+- Run it with `--fill-as lead`. The screen gives most checklist fields to the project lead, so an admin's
+  fill is held ("The project lead fills this field"). `lead` picks the project's primary lead.
+- `--no-live` never marks the project live. Without it the loader marks live whenever no row is in
+  conflict, which skips the owner's review.
+- A file field takes an attached file, not a link: the loader lists the links to attach by hand.
+- "NA", "Nil" and "-" in a workbook are read as no value.
+- Fixed on the way (they affected Ask VCFO's fill too): a row held until another answer is given is
+  released when the same card gives that answer, and the answer's row moves first; fields on the
+  directors' and subscribers' lists (`pre-15.directors.*`, `pre-16.subscribers.*`) belong to that
+  person; options match "United States", "Indian", "Electricity bill" and "Driving License"; a foreign
+  director's passport is not held to the Indian shape; applying a card loads only its action's area.

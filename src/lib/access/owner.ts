@@ -1,3 +1,5 @@
+import { isAdminOrManager, isFirmWideAdmin } from '@/lib/auth';
+
 /**
  * Owner powers (docs/specs/access-control/ONE-APP.md, "What only the super admin can do").
  *
@@ -74,4 +76,35 @@ export function mayManageAdmins(role: string | undefined | null): boolean {
 /** True for the firm's owner. Today that is every person with the `super_admin` database role. */
 export function isOwner(role: string | undefined | null): boolean {
   return role === 'super_admin';
+}
+
+/** A staff role that People and Firm settings > Add person can create. */
+export type CreatableStaffRole = 'admin' | 'manager' | 'intern' | 'developer';
+
+/**
+ * The staff roles a person may create, in menu order. Firm admins and the super admin create a
+ * firm admin (`mayManageAdmins`), a manager and a project lead. A manager creates project leads
+ * only. Only the owner creates a developer account. The create route checks the same rules.
+ */
+export function creatableStaffRoles(role: string | undefined | null): CreatableStaffRole[] {
+  const out: CreatableStaffRole[] = [];
+  if (mayManageAdmins(role)) out.push('admin');
+  if (isFirmWideAdmin(role ?? undefined)) out.push('manager');
+  if (isAdminOrManager(role ?? undefined)) out.push('intern');
+  if (isOwner(role)) out.push('developer');
+  return out;
+}
+
+/**
+ * True when the person may delete an account with this role, as far as roles go. Only the owner
+ * deletes a super admin, a developer or a firm admin account (`manage_admins`). The repository
+ * also checks the roster, the last super admin and the last firm admin.
+ */
+export function mayDeleteAccountOfRole(
+  viewerRole: string | undefined | null,
+  targetRole: string | undefined | null,
+): boolean {
+  if (targetRole === 'super_admin' || targetRole === 'developer' || targetRole === 'admin') return isOwner(viewerRole);
+  if (viewerRole === 'manager') return targetRole === 'intern';
+  return isFirmWideAdmin(viewerRole ?? undefined);
 }

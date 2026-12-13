@@ -478,6 +478,22 @@ export function buildProgress(state: ClientOverviewState): ClientOverviewProgres
 }
 
 /**
+ * The steps `buildProgress` counts as not done, by title, in checklist order. The same rule decides
+ * both, so "4 steps open" and the four names always agree.
+ */
+export function openStepTitles(state: ClientOverviewState): string[] {
+  const open: string[] = [];
+  for (const phase of getIncorporationPhases()) {
+    if (!isOverviewPhaseId(phase.id)) continue;
+    for (const item of phase.items) {
+      const slice = state[item.id];
+      if (!isChecklistStepSequentiallyComplete(coerceStatusCode(slice?.status), slice, item.id)) open.push(item.title);
+    }
+  }
+  return open;
+}
+
+/**
  * The one thing we need from the client right now, straight off the gate.
  * `undefined` means the ball is with the firm — the UI says so calmly.
  */

@@ -58,8 +58,19 @@ function loadIndex(): Promise<Map<string, AnyAction>> {
   return loading;
 }
 
+const areaIndexes = new Map<string, Promise<Map<string, AnyAction>>>();
+
+/**
+ * One action, loading only its own area (the part of its name before the dot). Applying a card
+ * then does not load every area, and a script (the onboarding loader) is not stopped by an area
+ * whose imports only load inside the app.
+ */
 export async function getAction(name: string): Promise<AnyAction | null> {
-  return (await loadIndex()).get(name) ?? null;
+  const area = name.split('.')[0] ?? '';
+  const load = (AREA_LOADERS as Record<string, (() => Promise<{ actions: AnyAction[] }>) | undefined>)[area];
+  if (!load) return null;
+  if (!areaIndexes.has(area)) areaIndexes.set(area, load().then((mod) => indexActions([[area, mod.actions]])));
+  return (await areaIndexes.get(area)!).get(name) ?? null;
 }
 
 export async function actionsForRole(role: AppRole): Promise<AnyAction[]> {

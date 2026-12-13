@@ -25,7 +25,7 @@ import { mayCreateProject, type CreateProjectOrigin } from '@/lib/projects/creat
 import { generateTotpSecret, otpauthUri } from '@/lib/totp/totp';
 import { encryptTotpSecret, reencryptTotpSecret } from '@/lib/totp/secret-box';
 import { checkTotpCode } from '@/lib/totp/check';
-import { mayManageAdmins } from '@/lib/access/owner';
+import { mayDeleteAccountOfRole, mayManageAdmins } from '@/lib/access/owner';
 import { effectiveMustChangePassword, type NewPasswordProblem } from '@/lib/password/policy';
 import { newPasswordProblem } from '@/lib/password/temp-password';
 
@@ -604,15 +604,10 @@ export async function deleteProfileAccount(
     }
   }
 
-  // Only the super admin removes a super admin or a developer account (developers are
-  // created by the super admin only).
-  if ((target.role === 'super_admin' || target.role === 'developer') && ctx.role !== 'super_admin') {
-    throw new Error('cannot_edit_super_admin');
-  }
-
-  // Owner power (src/lib/access/owner.ts): only the super admin removes a firm admin.
-  if (target.role === 'admin' && ctx.role !== 'super_admin') {
-    throw new Error('only_super_admin_removes_admins');
+  // Owner power (src/lib/access/owner.ts, mayDeleteAccountOfRole): only the super admin removes a
+  // super admin, a developer or a firm admin account. The People page hides Delete by the same rule.
+  if (!mayDeleteAccountOfRole(ctx.role, target.role)) {
+    throw new Error(target.role === 'admin' ? 'only_super_admin_removes_admins' : 'cannot_edit_super_admin');
   }
 
   if (target.role === 'super_admin') {

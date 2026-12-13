@@ -7,6 +7,7 @@ import { Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { SEO } from '@/components/SEO';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -292,6 +293,8 @@ export default function AnnouncementsPage() {
   const [feedUrl, setFeedUrl] = useState('');
   const [addingFeed, setAddingFeed] = useState(false);
   const [fetchingId, setFetchingId] = useState<string | null>(null);
+  /** The announcement or feed waiting on the Remove confirm. Removing cannot be undone. */
+  const [pendingRemove, setPendingRemove] = useState<{ kind: 'announcement' | 'feed'; id: string; name: string } | null>(null);
 
   const openCompose = useCallback(() => setComposing(true), []);
 
@@ -438,7 +441,9 @@ export default function AnnouncementsPage() {
             canWrite={canWrite}
             readIds={readIds}
             onCompose={openCompose}
-            onRemove={(id) => void remove(id)}
+            onRemove={(id) =>
+              setPendingRemove({ kind: 'announcement', id, name: items.find((i) => i.id === id)?.title ?? 'this announcement' })
+            }
             onView={(item) => {
               markOne(item.id);
               requestAnnouncementPopup(item);
@@ -458,11 +463,32 @@ export default function AnnouncementsPage() {
               fetchingId={fetchingId}
               onAdd={() => void addFeed()}
               onPull={(id) => void pullFeed(id)}
-              onRemove={(id) => void removeFeed(id)}
+              onRemove={(id) =>
+                setPendingRemove({ kind: 'feed', id, name: sources.data?.sources.find((s) => s.id === id)?.name ?? 'this feed' })
+              }
             />
           ) : null}
         </div>
       </div>
+      <ConfirmDialog
+        open={pendingRemove !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingRemove(null);
+        }}
+        title={pendingRemove?.kind === 'feed' ? `Remove the feed ${pendingRemove.name}?` : `Remove ${pendingRemove?.name ?? 'this announcement'}?`}
+        body={
+          pendingRemove?.kind === 'feed'
+            ? 'The app stops checking this feed. You cannot undo this.'
+            : 'Everybody stops seeing this announcement. You cannot undo this.'
+        }
+        confirm="Remove"
+        onConfirm={() => {
+          if (!pendingRemove) return;
+          const { kind, id } = pendingRemove;
+          setPendingRemove(null);
+          void (kind === 'feed' ? removeFeed(id) : remove(id));
+        }}
+      />
     </PageTransition>
   );
 }

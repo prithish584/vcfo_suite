@@ -35,7 +35,7 @@ vi.mock('@/db/client', () => ({ db: { select: chain, update: chain, insert: chai
 const access = vi.fn();
 vi.mock('@/db/repositories/engagements', () => ({ assertEngagementAccess: (...a: unknown[]) => access(...a) }));
 
-const { appendAskRunStep, createAskRun, findRecentAskDropRun, findWaitingAskRun, lockAskRun, updateAskRun } = await import('./ask-runs');
+const { appendAskRunStep, claimStaleAskRun, createAskRun, findRecentAskDropRun, findWaitingAskRun, lockAskRun, touchInlineAskRun, updateAskRun } = await import('./ask-runs');
 const { AskForbiddenError } = await import('@/lib/ask/access');
 
 const me: AuthContext = { userId: 'me', email: 'x@x.test', name: 'X', role: 'intern' };
@@ -57,6 +57,12 @@ describe('ask runs', () => {
     expect(JSON.stringify(inserted)).not.toContain('ABCDE1234F');
   });
 
+  it('drops NUL characters, which Postgres rejects, from a step', async () => {
+    await appendAskRunStep(me, 'r', { kind: 'tool', name: 'read\u0000', label: 'a\u0000b', output: { text: 'scan\u0000ned' } });
+    const row = inserted as { name: string; label: string; output: { text: string } };
+    expect(row).toMatchObject({ name: 'read', label: 'ab', output: { text: 'scanned' } });
+  });
+
   it('scopes every read and write to the person', async () => {
     await findWaitingAskRun(me, 'c', new Date());
     expect(params()).toContain('me');
@@ -71,6 +77,17 @@ describe('ask runs', () => {
 
   it('refuses a role without Ask before reading a drop', async () => {
     await expect(findRecentAskDropRun({ ...me, role: 'developer' as AuthContext['role'] }, 'c', new Date())).rejects.toBeInstanceOf(AskForbiddenError);
+  });
+
+  it('beats and claims only a working run of this person', async () => {
+    await touchInlineAskRun(me, 'r');
+    expect(params()).toEqual(expect.arrayContaining(['r', 'me', 'queued', 'running']));
+    const staleBefore = new Date('2026-12-13T00:00:00Z');
+    await claimStaleAskRun(me, 'r', staleBefore);
+    const claim = new PgDialect().sqlToQuery(lastWhere!);
+    expect(claim.params).toEqual(expect.arrayContaining(['r', 'me', 'queued', 'running']));
+    // Only a run silent since before the cut-off is taken, so a second request finds it moved.
+    expect(claim.sql).toMatch(/"updated_at" </);
   });
 
   it('refuses to lock a run to an engagement the person cannot reach', async () => {

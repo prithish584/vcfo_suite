@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, desc, eq, inArray, isNull, like, notLike, or } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { engagementLeads, engagementManagers, profiles, tasks } from '@/db/schema';
+import { engagementLeads, engagementManagers, engagements, profiles, tasks } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
 import type { StatusCode } from '@/data/checklist';
 import type { TaskInstance } from '@/data/engagements';
@@ -32,6 +32,7 @@ import { taskAssignmentPatch, taskCompletionPatch } from '@/lib/metrics/trend-st
 import { queueIndexRefresh } from '@/lib/ask/index-cards/queue';
 import { assertNotDemo } from '@/lib/demo-logins';
 import { keepLeadOwned } from '@/db/repositories/lead-ownership';
+import { recordAuditEvent } from '@/db/repositories/audit-events';
 
 /**
  * TASKS REPOSITORY — replaces vcfo.tasks localStorage.
@@ -49,7 +50,24 @@ import { keepLeadOwned } from '@/db/repositories/lead-ownership';
  *
  * Every write that changes the status also stamps `completed_at` (`taskCompletionPatch`): set
  * when the task moves to done, cleared when it reopens. The home trend lines read it.
+ *
+ * Assignee changes (`updateTask`, audit T5): a lead may only take an unassigned task (assign it
+ * to themself); admin, super admin and manager may give it to an active staff member, and a lead
+ * picked must be on the task's engagement. Delete (`deleteTask`): the person who assigned the
+ * task, an admin, super admin or manager; a checklist step's task is refused.
  */
+
+/** A refused task write, with the HTTP status the route answers and a plain message. */
+export class TaskWriteError extends Error {
+  constructor(
+    readonly status: 400 | 403 | 409,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const STAFF_ROLES = new Set(['super_admin', 'admin', 'manager', 'intern']);
 
 type Row = typeof tasks.$inferSelect;
 
@@ -236,10 +254,18 @@ export async function updateTask(
     }
   }
 
+  if (patch.assigneeId !== undefined) {
+    const currentDbId = existing.engagementId ? engagementDbId(existing.engagementId) : null;
+    await assertAssignee(ctx, existing.assigneeId ?? null, patch.assigneeId ?? null, targetEngagementDbId ?? currentDbId);
+  }
+  const title = patch.title !== undefined ? patch.title.trim().slice(0, 200) : undefined;
+  if (title !== undefined && !title) throw new TaskWriteError(400, 'Write a title');
+
   const nextStatus = patch.status !== undefined ? appStatusToDb(patch.status) : undefined;
   const [row] = await db
     .update(tasks)
     .set({
+      ...(title !== undefined ? { title } : {}),
       ...(patch.checklistKey !== undefined ? { stepId: patch.checklistKey } : {}),
       ...(nextStatus !== undefined ? { status: nextStatus } : {}),
       ...taskCompletionPatch(appStatusToDb(existing.status), nextStatus),
@@ -255,8 +281,72 @@ export async function updateTask(
     })
     .where(eq(tasks.id, id))
     .returning();
-  if (row && (patch.notes !== undefined || patch.engagementId !== undefined)) queueIndexRefresh('task', row.id);
+  if (row && (patch.notes !== undefined || patch.engagementId !== undefined || title !== undefined)) queueIndexRefresh('task', row.id);
   return row ? toAppTask(row) : null;
+}
+
+/**
+ * Checks a new assignee before the write. Unchanged is always fine. A lead may only take an
+ * unassigned task. Admin, super admin and manager may clear it or give it to an active staff member; a
+ * lead picked must be on the engagement (primary lead or `engagement_leads`).
+ */
+async function assertAssignee(ctx: AuthContext, current: string | null, next: string | null, engagementDbIdValue: string | null): Promise<void> {
+  if ((current ?? null) === (next ?? null)) return;
+  if (!isAdminOrManager(ctx.role)) {
+    // A lead takes an open task for themself; moving work between people is the manager's call.
+    if (current !== null || next !== ctx.userId) throw new TaskWriteError(403, 'Only a manager or admin may give this task to someone else');
+    return;
+  }
+  if (next === null) return;
+  // A demo login (src/lib/demo-logins.ts) assigns tasks to itself only, never to a real person.
+  if (ctx.demo && next !== ctx.userId) assertNotDemo(ctx, 'updateTask.assignee');
+  const [person] = await db
+    .select({ id: profiles.id, role: profiles.role, status: profiles.status, removedAt: profiles.removedAt, internId: profiles.internId })
+    .from(profiles)
+    .where(eq(profiles.id, next))
+    .limit(1);
+  if (!person || person.status !== 'active' || person.removedAt || !STAFF_ROLES.has(person.role)) {
+    throw new TaskWriteError(400, 'Pick an active member of the team');
+  }
+  if (person.role !== 'intern' || !engagementDbIdValue) return;
+  const key = person.internId?.trim() || person.id;
+  const [primary] = await db
+    .select({ id: engagements.id })
+    .from(engagements)
+    .where(and(eq(engagements.id, engagementDbIdValue), eq(engagements.internId, key)))
+    .limit(1);
+  if (primary) return;
+  const [co] = await db
+    .select({ internId: engagementLeads.internId })
+    .from(engagementLeads)
+    .where(and(eq(engagementLeads.engagementId, engagementDbIdValue), eq(engagementLeads.internId, key)))
+    .limit(1);
+  if (!co) throw new TaskWriteError(400, 'That project lead is not on this client');
+}
+
+/**
+ * Deletes a task made by mistake (audit T5). Allowed for the person who assigned it
+ * (`assigned_by`), and for admin, super admin and manager, on a task in their scope. A task
+ * outside scope answers null (not found). A checklist step's task is refused: the step owns it.
+ * The `tasks.task_id` link of a portal home item clears itself (ON DELETE SET NULL).
+ */
+export async function deleteTask(ctx: AuthContext, id: string): Promise<TaskInstance | null> {
+  if (ctx.role === 'client') throw new TaskWriteError(403, 'Clients may not delete tasks');
+  const existing = await getTaskById(ctx, id);
+  if (!existing) return null;
+  if (existing.checklistKey) throw new TaskWriteError(409, 'This task belongs to a checklist step. Mark it not applicable instead');
+  const mayDelete = isAdminOrManager(ctx.role) || (Boolean(existing.assignedById) && existing.assignedById === ctx.userId);
+  if (!mayDelete) throw new TaskWriteError(403, 'Only the person who assigned this task, an admin or a manager may delete it');
+  const [gone] = await db.delete(tasks).where(eq(tasks.id, existing.id)).returning({ id: tasks.id });
+  if (!gone) return null;
+  queueIndexRefresh('task', existing.id);
+  await recordAuditEvent(ctx, {
+    engagementId: existing.engagementId || null,
+    action: 'task.deleted',
+    summary: `Deleted the task "${existing.title ?? 'Task'}"`,
+    metadata: { taskId: existing.id, title: existing.title ?? null, assigneeId: existing.assigneeId ?? null, assignedById: existing.assignedById ?? null },
+  });
+  return existing;
 }
 
 const personalTodoSelect = {

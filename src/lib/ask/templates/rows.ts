@@ -462,12 +462,64 @@ export function projectBrief(result: unknown, ctx: LinkContext): BlockOf<'client
       ...(done !== null && total !== null ? fact('Steps done', `${done} of ${total}`) : []),
       ...fact('Overdue filings', overdue),
     ],
-    open: [
-      ...(blocker && blocker !== 'On track' ? [clip(blocker, 160)!] : []),
-      ...(overdue > 0 ? [`${overdue} overdue filing${overdue === 1 ? '' : 's'}`] : []),
-    ],
+    open: openItems(result, blocker, overdue),
     href: projectHref(ctx, result.engagementId),
   });
+}
+
+/** The brief's room for open items (`clientBriefBlockSchema.open`). */
+const BRIEF_OPEN_MAX = 6;
+
+const stringsOf = (value: unknown): string[] => (Array.isArray(value) ? value.map(text).filter(Boolean) : []);
+
+/** The overdue filings a project summary names, as form, period and due date. */
+function overdueItems(result: Raw): Array<{ form: string; period: string; due: string | undefined; dueIso: string }> {
+  if (!Array.isArray(result.overdueList)) return [];
+  return result.overdueList.filter(isObject).flatMap((f) => {
+    const form = text(f.form);
+    return form ? [{ form, period: text(f.period), due: displayDay(f.dueDate), dueIso: text(f.dueDate) }] : [];
+  });
+}
+
+/**
+ * What is open, by name: the blocker, the open steps and the overdue filings (form, period, due
+ * date), then "and N more". An older summary with counts only still gives the count line.
+ */
+function openItems(result: Raw, blocker: string, overdue: number): string[] {
+  const items: string[] = [];
+  if (blocker && blocker !== 'On track') items.push(clip(blocker, 160)!);
+  const steps = stringsOf(result.openSteps);
+  const done = count(result.completedSteps);
+  const total = count(result.totalSteps);
+  const openCount = done !== null && total !== null ? Math.max(total - done, steps.length) : steps.length;
+  if (steps.length > 0) {
+    const more = openCount > steps.length ? `, and ${openCount - steps.length} more` : '';
+    const stepsLine = clip(`${openCount} step${openCount === 1 ? '' : 's'} open: ${steps.join(', ')}${more}`, 160);
+    if (stepsLine) items.push(stepsLine);
+  }
+  const filings = overdueItems(result);
+  if (filings.length === 0) {
+    if (overdue > 0) items.push(`${overdue} overdue filing${overdue === 1 ? '' : 's'}`);
+    return items.slice(0, BRIEF_OPEN_MAX);
+  }
+  // Leave the last place for "and N more" when not every overdue filing fits.
+  const room = BRIEF_OPEN_MAX - items.length;
+  const fits = overdue <= room && filings.length >= overdue ? overdue : Math.max(0, room - 1);
+  for (const f of filings.slice(0, fits)) items.push(clip(`Overdue: ${f.form}${f.period ? ` for ${f.period}` : ''}, due ${f.due ?? f.dueIso}`, 160)!);
+  const rest = overdue - Math.min(fits, filings.length);
+  if (rest > 0) items.push(`and ${rest} more overdue filing${rest === 1 ? '' : 's'}`);
+  return items.slice(0, BRIEF_OPEN_MAX);
+}
+
+/** The overdue filings of one project summary as a deadlines card: at most ten, the title counts them all. */
+export function projectOverdueDeadlines(result: unknown, ctx: LinkContext): BlockOf<'deadlines'> | null {
+  if (!isObject(result) || 'error' in result) return null;
+  const filings = overdueItems(result);
+  if (filings.length === 0) return null;
+  const total = count(result.overdueFilings) ?? filings.length;
+  const href = projectHref(ctx, result.engagementId);
+  const rows: ToolRow[] = filings.map((f, i) => ({ keys: [`getProjectSummary#overdue${i + 1}`], title: f.form, sub: f.period || undefined, status: 'Overdue', tone: 'bad', date: f.due, href }));
+  return deadlinesBlock(rows, 'Overdue filings', total);
 }
 
 function rupees(value: unknown): string {

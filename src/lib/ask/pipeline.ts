@@ -72,6 +72,8 @@ import { cardIsFresh, isFillRequest, modeFromText, scopeFromText } from '@/lib/a
 import { startFetchThenFill, type FetchThenFillStart } from '@/lib/ask/fill/after-fetch';
 import { gstIntent } from '@/lib/ask/gst/intent';
 import { gstWorkAnswer, type GstWorkAnswer } from '@/lib/ask/gst/answer';
+import { evidenceIntent } from '@/lib/ask/evidence/intent';
+import { evidenceWorkAnswer } from '@/lib/ask/evidence/answer';
 import { FillRefused, fillStartedLine, startFill } from '@/lib/ask/fill/run';
 import { findOpenFillCardDetails } from '@/db/repositories/ask-changesets';
 import { listEngagements } from '@/db/repositories/engagements';
@@ -392,6 +394,24 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
       },
       { path: 'fixed_workflow' },
     );
+    return;
+  }
+
+  // "For WebPT India, fill the compliance filings from June to November 2026 from the Statutory
+  // Payments & Filings folder": the onboarding evidence crawl for that client and those months, then
+  // a review card of the filings it matched (src/lib/ask/evidence). Code only, staff only. Ahead of
+  // the fill shortcut and the data router, which read such a request as a paste and listed the
+  // request itself as a value it could not place (production, 13 Dec 2026).
+  const evidence =
+    shell !== 'client' && ctx.role !== 'client' && typed && !request.context && attachmentIds.length === 0 && !pending && !flags.killedPaths.has('fixed_workflow')
+      ? evidenceIntent(typed, now)
+      : null;
+  if (evidence) {
+    const answer = await evidenceWorkAnswer(ctx, { message: typed!, range: evidence, conversationId, pagePath: request.page?.path, now }).catch((error) => {
+      console.error('[ask-vcfo] evidence answer failed', error);
+      return { line: 'I could not read the evidence folder just now. Nothing was read or filed.', citations: [], actions: [], origin: 'work', depth: 'normal' } as AnswerEnvelope;
+    });
+    await finish(answer, { path: 'fixed_workflow' });
     return;
   }
 

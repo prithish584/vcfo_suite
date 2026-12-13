@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Briefcase, CalendarOff, Eye, FolderPlus, KeyRound, UserCog, Loader2, Mail, MoreVertical, ShieldCheck, ShieldMinus, ShieldPlus, Trash2 } from 'lucide-react';
 import { mayViewAs } from '@/lib/access/view-as-cookie';
+import { mayDeleteAccountOfRole } from '@/lib/access/owner';
 import { startViewAs } from '@/hooks/use-access-admin';
 import { errorMessage, toastError } from '@/lib/toast-errors';
 import {
@@ -60,6 +61,8 @@ export function createPersonRow(ctx: FirmPeopleState) {
   }) {
     const attachedProjects = canAssign ? projectsForPerson(person) : [];
     const showMenu = canManage && person.id !== user?.id;
+    // Only the owner deletes a firm admin's account; the repository checks the same rule.
+    const canDelete = showMenu && mayDeleteAccountOfRole(user?.role, person.role);
     const canPickAdmin = isAdmin && person.role === 'manager' && !reportingQuery.isPending;
     const adminId = person.role === 'manager' ? adminIdOfManager(person.id) : null;
     const adminFirst = adminId ? admins.find((a) => a.id === adminId)?.name.split(/\s+/)[0] : undefined;
@@ -195,11 +198,15 @@ export function createPersonRow(ctx: FirmPeopleState) {
                           Reset two-step sign-in
                         </DropdownMenuItem>
                       ) : null}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem className="gap-2 text-danger focus:text-danger" onSelect={() => onDelete(person)}>
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Delete person
-                      </DropdownMenuItem>
+                      {canDelete ? (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem className="gap-2 text-danger focus:text-danger" onSelect={() => onDelete(person)}>
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete person
+                          </DropdownMenuItem>
+                        </>
+                      ) : null}
                     </>
                   ) : null}
                 </DropdownMenuContent>

@@ -128,6 +128,15 @@ export function staffBasePathForRole(role: Role | undefined): StaffBasePath {
 }
 
 /**
+ * The shell for staff pages that have no `/app/super` copy: projects, People, Send email, the
+ * Knowledge Bank, Approvals and the project recycle bin. The super admin uses the firm admin's
+ * pages for these (AppShell lets the super admin through every role gate), as the sidebar does.
+ */
+export function staffSharedBasePath(base: StaffBasePath): '/app/admin' | '/app/manager' {
+  return base === '/app/manager' ? '/app/manager' : '/app/admin';
+}
+
+/**
  * The full Ask VCFO page of a role (owner item F4, 30 Oct 2026): `/app/<role>/ask`.
  * Null for the developer, who has no Ask VCFO (`canUseAsk`).
  */

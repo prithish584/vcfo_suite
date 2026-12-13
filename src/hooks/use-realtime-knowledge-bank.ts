@@ -2,7 +2,7 @@
 
 import { useCallback } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
-import type { AuthUser } from '@/lib/auth';
+import { isStaffRole, type AuthUser } from '@/lib/auth';
 import { usePollRefresh } from '@/hooks/use-poll-refresh';
 
 /**
@@ -25,8 +25,7 @@ export function useRealtimeKnowledgeBank({
     void queryClient.invalidateQueries({ queryKey: ['knowledge-bank'] });
   }, [queryClient]);
 
-  const roleOk =
-    user?.role === 'admin' || user?.role === 'manager' || user?.role === 'intern';
+  const roleOk = isStaffRole(user?.role);
 
   usePollRefresh({
     enabled: Boolean(enabled && user && roleOk),

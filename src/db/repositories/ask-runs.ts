@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, desc, eq, gt, inArray, isNull, max, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, max, ne, or, sql } from 'drizzle-orm';
 import type { AuthContext } from '@/auth/guards';
 import { db } from '@/db/client';
 import { ACTOR_PROFILE_COLUMNS, actorContextOf } from '@/db/repositories/actor-context';
@@ -18,8 +18,22 @@ import { maskIdentityNumbers } from '@/lib/ask/mask';
  */
 export type AskRunRow = typeof askRuns.$inferSelect;
 
+/** A `\u0000` escape that is not itself an escaped backslash. Postgres jsonb rejects it, and PDF text can hold it. */
+const NUL_ESCAPE = /(?<!\\)((?:\\\\)*)\\u0000/g;
+
 function maskJson(value: JsonValue | undefined): JsonValue | undefined {
-  return value === undefined ? undefined : (JSON.parse(maskIdentityNumbers(JSON.stringify(value))) as JsonValue);
+  return value === undefined
+    ? undefined
+    : (JSON.parse(maskIdentityNumbers(JSON.stringify(value)).replace(NUL_ESCAPE, '$1')) as JsonValue);
+}
+
+/** Postgres text columns reject NUL too. */
+const noNul = (text: string | undefined) => text?.replaceAll('\u0000', '');
+
+/** A unique violation (Postgres 23505), as Drizzle or the driver reports it. */
+function isUniqueViolation(err: unknown): boolean {
+  const e = err as { code?: unknown; cause?: { code?: unknown } } | null;
+  return e?.code === '23505' || e?.cause?.code === '23505';
 }
 
 export async function createAskRun(
@@ -232,6 +246,39 @@ export async function updateAskRun(
     .where(and(eq(askRuns.id, runId), eq(askRuns.profileId, ctx.userId), ne(askRuns.status, 'cancelled')));
 }
 
+/** The statuses in which a background run is still working. */
+const WORKING = ['queued', 'running'];
+
+/**
+ * The heartbeat of a run that works inside the web server (no Inngest): it moves `updated_at` and
+ * marks the state `inline: true`, so the stale check knows a short silence means the server
+ * stopped. The flag is merged into the stored JSON in one statement, so it never overwrites what a
+ * step wrote. Returns false once the run no longer works (settled, failed or not the person's).
+ */
+export async function touchInlineAskRun(ctx: AuthContext, runId: string): Promise<boolean> {
+  const rows = await db
+    .update(askRuns)
+    .set({ updatedAt: new Date(), state: sql`coalesce(${askRuns.state}, '{}'::jsonb) || '{"inline":true}'::jsonb` })
+    .where(and(eq(askRuns.id, runId), eq(askRuns.profileId, ctx.userId), inArray(askRuns.status, WORKING)))
+    .returning({ id: askRuns.id });
+  return rows.length > 0;
+}
+
+/**
+ * Takes a stopped run for recovery, once: only a run still working and silent since before
+ * `staleBefore` moves, and the move itself is new activity. Two requests that see the same stopped
+ * run at the same moment cannot both take it, because Postgres checks the condition again on the
+ * locked row. Returns false when the run moved or another request took it.
+ */
+export async function claimStaleAskRun(ctx: AuthContext, runId: string, staleBefore: Date): Promise<boolean> {
+  const rows = await db
+    .update(askRuns)
+    .set({ updatedAt: new Date() })
+    .where(and(eq(askRuns.id, runId), eq(askRuns.profileId, ctx.userId), inArray(askRuns.status, WORKING), lt(askRuns.updatedAt, staleBefore)))
+    .returning({ id: askRuns.id });
+  return rows.length > 0;
+}
+
 /** The statuses an agent run can be cancelled from. */
 const CANCELLABLE = ['queued', 'running', 'waiting_reply', 'waiting_approval'];
 
@@ -277,22 +324,33 @@ export async function appendAskRunStep(
   runId: string,
   step: { kind: 'model' | 'tool' | 'check' | 'approval'; name: string; label?: string; status?: string; input?: JsonValue; output?: JsonValue; changesetId?: string },
 ): Promise<void> {
-  const [own] = await db
-    .select({ id: askRuns.id, last: max(askRunSteps.ordinal) })
-    .from(askRuns)
-    .leftJoin(askRunSteps, eq(askRunSteps.runId, askRuns.id))
-    .where(and(eq(askRuns.id, runId), eq(askRuns.profileId, ctx.userId)))
-    .groupBy(askRuns.id);
-  if (!own) return;
-  await db.insert(askRunSteps).values({
-    runId,
-    ordinal: (own.last ?? -1) + 1,
-    kind: step.kind,
-    name: step.name,
-    label: step.label,
-    status: step.status ?? 'done',
-    input: maskJson(step.input),
-    output: maskJson(step.output),
-    changesetId: step.changesetId,
-  });
+  const input = maskJson(step.input);
+  const output = maskJson(step.output);
+  // Two steps of one run can be written at the same time (files read side by side); the one that
+  // loses the next ordinal reads it again rather than failing the run.
+  for (let attempt = 0; ; attempt++) {
+    const [own] = await db
+      .select({ id: askRuns.id, last: max(askRunSteps.ordinal) })
+      .from(askRuns)
+      .leftJoin(askRunSteps, eq(askRunSteps.runId, askRuns.id))
+      .where(and(eq(askRuns.id, runId), eq(askRuns.profileId, ctx.userId)))
+      .groupBy(askRuns.id);
+    if (!own) return;
+    try {
+      await db.insert(askRunSteps).values({
+        runId,
+        ordinal: (own.last ?? -1) + 1,
+        kind: step.kind,
+        name: noNul(step.name) ?? step.name,
+        label: noNul(step.label),
+        status: step.status ?? 'done',
+        input,
+        output,
+        changesetId: step.changesetId,
+      });
+      return;
+    } catch (err) {
+      if (attempt >= 4 || !isUniqueViolation(err)) throw err;
+    }
+  }
 }
