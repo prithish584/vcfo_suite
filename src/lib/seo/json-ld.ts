@@ -159,6 +159,47 @@ export function itemListLd(path: string, items: { name: string; path: string }[]
   };
 }
 
+/** A person who writes or reviews guides. */
+export function personLd(input: { path: string; name: string; jobTitle: string; description: string; sameAs: string[] }): JsonLdNode {
+  const url = absoluteUrl(input.path);
+  return {
+    '@type': 'Person',
+    '@id': `${url}#person`,
+    name: input.name,
+    jobTitle: input.jobTitle,
+    description: input.description,
+    url,
+    ...(input.sameAs.length > 0 ? { sameAs: input.sameAs } : {}),
+    worksFor: { '@id': ORG_ID },
+  };
+}
+
+/** A guide. `author` is an @id reference to a Person node, or the firm when absent. */
+export function articleLd(input: {
+  path: string;
+  headline: string;
+  description: string;
+  datePublished: string;
+  dateModified: string;
+  authorPath?: string;
+}): JsonLdNode {
+  const url = absoluteUrl(input.path);
+  return {
+    '@type': 'Article',
+    '@id': `${url}#article`,
+    headline: input.headline,
+    description: input.description,
+    url,
+    mainEntityOfPage: { '@id': `${url}#webpage` },
+    image: absoluteUrl(OG_IMAGE.url),
+    datePublished: input.datePublished,
+    dateModified: input.dateModified,
+    inLanguage: 'en-IN',
+    author: input.authorPath ? { '@id': `${absoluteUrl(input.authorPath)}#person` } : { '@id': ORG_ID },
+    publisher: { '@id': ORG_ID },
+  };
+}
+
 /** One graph per page: the nodes share @ids, so search engines read them as one connected record. */
 export function graph(nodes: JsonLdNode[]): JsonLdNode {
   return { '@context': 'https://schema.org', '@graph': nodes };
