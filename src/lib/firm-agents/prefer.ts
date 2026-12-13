@@ -53,7 +53,9 @@ export async function tryConsoleAgent(ctx: AuthContext, input: ConsoleTryInput, 
   if (!subject || !code) return { started: false, fallBack: true, note: fallbackNote('no_agent_for_subject') };
 
   const out = await deps.start(ctx, input.engagementId, subject);
-  if (out.ok) return { started: true, sessionId: out.value.sessionId, code, label: FIRM_AGENT_LABEL[code] };
-  if (mayFallBack(out.error)) return { started: false, fallBack: true, note: fallbackNote(out.error) };
-  return { started: false, fallBack: false, error: out.message ?? 'The console GST agent could not start.' };
+  if (out.ok === false) {
+    if (mayFallBack(out.error)) return { started: false, fallBack: true, note: fallbackNote(out.error) };
+    return { started: false, fallBack: false, error: out.message ?? 'The console GST agent could not start.' };
+  }
+  return { started: true, sessionId: out.value.sessionId, code, label: FIRM_AGENT_LABEL[code] };
 }

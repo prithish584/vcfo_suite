@@ -228,8 +228,8 @@ const start = defineAction({
     if (tried?.started) {
       return { ok: true, summary: `Started the console GST agent ${tried.code} (${tried.label}) for ${before.companyName}. Open the filing's Run on portal card to watch the live browser and do your own steps.` };
     }
-    if (tried && !tried.fallBack) return { ok: false, error: tried.error };
-    const note = tried?.note ?? null;
+    if (tried && tried.started === false && tried.fallBack === false) return { ok: false, error: tried.error };
+    const note = tried && tried.started === false && tried.fallBack === true ? tried.note : null;
     let out: ControlResult;
     if (before.kind === 'session') {
       out = await (await controls()).start(actx.auth, {
