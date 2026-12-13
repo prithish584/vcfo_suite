@@ -12,8 +12,10 @@ import type { EngagementSchedule } from '@/lib/projects/schedule-windows';
  *     client portal reads (`buildIncorporationModel`), so staff and client see one plan.
  *   - Plan windows are the manager's windows (`engagements.schedule`): the incorporation window
  *     covers SPICe+ Part A and Part B, a step's own window narrows Part A, and Post-incorporation
- *     and Registration run from the COI to the latest step date in the phase. These are the same
- *     rules as the client Incorporation timeline (`phPlan` in the client portal).
+ *     runs from the COI to the latest step date in the phase. These are the same rules as the
+ *     client Incorporation timeline (`phPlan` in the client portal).
+ *   - The registrations are not drawn. The timeline sits on the record's Incorporation tab, and
+ *     the registrations have their own tab (owner, 12 Dec 2026; the client page does the same, D1).
  *   - The COI is the real incorporation date, else the expected COI the firm set, else the end of
  *     the incorporation window.
  *   - Done dates are the step slices' own dates (approval, completion, delivery, review).
@@ -107,8 +109,10 @@ const PHASE_NAMES: Record<string, { inc: string; after: string }> = {
   'pre-inc-phase-1': { inc: 'Phase 1 · Name application', after: 'Name application' },
   'pre-inc-phase-2': { inc: 'Phase 2 · Incorporation', after: 'Incorporation' },
   'post-inc-phase-3': { inc: 'Phase 3 · Post-incorporation', after: 'Post-incorporation' },
-  'registration-phase-4': { inc: 'Phase 4 · Registrations', after: 'Registrations' },
 };
+
+/** The registrations phase, which the record's Registrations tab shows instead of this timeline. */
+const REGISTRATION_PHASE = 'registration-phase-4';
 
 function doneEnd(steps: readonly PortalStep[]): string | undefined {
   return steps.map((s) => s.doneOn).filter(Boolean).sort().at(-1) as string | undefined;
@@ -245,6 +249,7 @@ export function buildRecordTimeline(input: RecordTimelineInput): RecordTimeline 
     if (p3) rows.push(phaseRow(p3, 2));
   } else {
     model.phases.forEach((p, i) => {
+      if (p.id === REGISTRATION_PHASE) return;
       const row = phaseRow(p, i);
       if (p.id === 'pre-inc-phase-2' && coi) row.milestone = coi.on;
       rows.push(row);

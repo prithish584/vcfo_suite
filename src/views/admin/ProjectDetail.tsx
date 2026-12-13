@@ -125,7 +125,6 @@ export default function ProjectDetail() {
             hrefFor={stepHref}
             onOpen={(item) => router.push(stepHref(item))}
             leadName={leadName}
-            onOpenRegistrations={() => setRecordTab('registrations')}
           />
           <WorkItemsPanel engagementId={eng.id} />
         </div>

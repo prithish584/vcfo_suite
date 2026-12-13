@@ -80,11 +80,12 @@ describe('buildRecordTimeline', () => {
     expect(t.rows[0]!.note).toEqual({ text: 'Stuck', bad: true });
   });
 
-  it('switches to the after-COI rows with counts and the COI diamond on Incorporation', () => {
+  it('switches to the after-COI rows with counts and the COI diamond on Incorporation, without the registrations', () => {
     const t = buildRecordTimeline({ state: {}, incorporationDate: '2026-06-28', today: '2026-10-20' });
     expect(t.incorporating).toBe(false);
     expect(t.coi).toEqual({ on: '2026-06-28', source: 'actual' });
-    expect(t.rows.map((r) => r.name)).toEqual(['Name application', 'Incorporation', 'Post-incorporation', 'Registrations']);
+    // The record's Registrations tab lists the registrations, so the Incorporation tab's timeline does not.
+    expect(t.rows.map((r) => r.name)).toEqual(['Name application', 'Incorporation', 'Post-incorporation']);
     expect(t.rows[1]!.milestone).toBe('2026-06-28');
     expect(t.rows[2]!.count).toMatch(/^\d+\/\d+$/);
   });
