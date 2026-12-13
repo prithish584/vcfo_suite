@@ -11,6 +11,7 @@ import { beforeFillSummary } from '@/lib/card-agents/before-fill';
 import type { CardAgentInfo } from '@/lib/card-agents/card-agents';
 import type { ApprovedField } from '@/lib/live-browser/contract';
 import { cn } from '@/lib/utils';
+import './card-agent.css';
 import { ApiFileBody } from './bodies/ApiFileBody';
 import { BrowserFillBody } from './bodies/BrowserFillBody';
 import { BeforeFill } from './BeforeFill';
