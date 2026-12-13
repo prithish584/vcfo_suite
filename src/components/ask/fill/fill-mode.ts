@@ -128,9 +128,15 @@ export function dispatchFillStart(detail: FillStartDetail): void {
   window.dispatchEvent(new CustomEvent<FillStartDetail>(FILL_START_EVENT, { detail: full }));
 }
 
-/** Reads `answer.fill` from a chat answer without depending on the envelope's exact type. */
+/**
+ * Reads `answer.fill` from a chat answer without depending on the envelope's exact type. A chip in
+ * the answer ("fill it with Auto" asks for Fill all) decides whether the player saves each page by
+ * itself; without one, the composer's switch decides, as before.
+ */
 export function fillStartOf(answer: unknown): FillStartDetail | null {
-  const fill = (answer as { fill?: { runId?: unknown; mode?: unknown } } | null)?.fill;
+  const fill = (answer as { fill?: { runId?: unknown; mode?: unknown; chip?: unknown } } | null)?.fill;
   if (!fill || typeof fill.runId !== 'string' || !fill.runId) return null;
-  return { runId: fill.runId, mode: fill.mode === 'auto' ? 'auto' : 'manual' };
+  const mode: FillMode = fill.mode === 'auto' ? 'auto' : 'manual';
+  const chip = fill.chip === 'auto' || fill.chip === 'manual' ? fill.chip : null;
+  return { runId: fill.runId, mode, ...(chip && mode === 'manual' ? { autoAccept: chip === 'auto' } : {}) };
 }

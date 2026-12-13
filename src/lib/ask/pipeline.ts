@@ -68,7 +68,7 @@ import {
 } from '@/lib/ask/topics';
 import { validateAnswer, withoutVisual } from '@/lib/ask/validate';
 import { isPickHandOver, pickAndPrepare } from '@/lib/ask/do/pick-action';
-import { cardIsFresh, isFillRequest, modeFromText, scopeFromText } from '@/lib/ask/fill/intent';
+import { asksToSeeValuesFirst, cardIsFresh, isFillRequest, modeFromText, scopeFromText } from '@/lib/ask/fill/intent';
 import { startFetchThenFill, type FetchThenFillStart } from '@/lib/ask/fill/after-fetch';
 import { gstIntent } from '@/lib/ask/gst/intent';
 import { gstWorkAnswer, type GstWorkAnswer } from '@/lib/ask/gst/answer';
@@ -454,7 +454,7 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
     const chip = typedMode ?? request.fillChip ?? mode;
     // "name application", "phase 2", "step 3": only those steps run; the card keeps the rest.
     const scope = scopeFromText(typed);
-    const work = (line: string, fill?: { runId: string; mode: 'manual' | 'auto' }, dropRunId?: string): AnswerEnvelope => ({
+    const work = (line: string, fill?: { runId: string; mode: 'manual' | 'auto'; chip?: 'manual' | 'auto' }, dropRunId?: string): AnswerEnvelope => ({
       line,
       citations: [],
       actions: [],
@@ -489,9 +489,21 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
       }
     }
     const fillCardId = cardId ?? card!.id;
+    // "Show me the values card first": the card is shown here and nothing is filled until the person
+    // presses Fill now on it. The answer carries the card, so it is visible even when the read that
+    // made it never posted its own message.
+    if (asksToSeeValuesFirst(typed)) {
+      await finish(
+        { ...work('Here is the card with the values I found. Nothing is filled yet: check the values, then press Fill now on the card.'), changesetId: fillCardId },
+        { path: 'fixed_workflow' },
+      );
+      return;
+    }
     try {
       const started = await startFill(ctx, { changesetId: fillCardId, mode, chip, conversationId, scope, everything: true });
-      await finish(work(fillStartedLine(started, scope), { runId: started.runId, mode: started.mode }), { path: 'fixed_workflow' });
+      // The chip goes with the answer, so the browser runs "Fill all" when the message asked for Auto,
+      // whatever the composer's switch says.
+      await finish(work(fillStartedLine(started, scope), { runId: started.runId, mode: started.mode, ...(started.chip ? { chip: started.chip } : {}) }), { path: 'fixed_workflow' });
     } catch (error) {
       if (!(error instanceof FillRefused)) console.error('[ask-vcfo] fill from chat failed', error);
       await finish(work(error instanceof FillRefused ? error.message : 'I could not start the fill. Nothing was saved.'), { path: 'fixed_workflow' });

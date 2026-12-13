@@ -354,7 +354,8 @@ export const answerEnvelopeSchema = z.object({
   changesetId: z.string().uuid().optional(),
   runId: z.string().uuid().optional(),
   /** A "Fill into app" run this answer started or closed; the browser's live player picks it up. */
-  fill: z.object({ runId: z.string().uuid(), mode: z.enum(['manual', 'auto']) }).optional(),
+  // `chip` is what the person asked for ("Fill all" is `auto`) when it differs from how the server runs it.
+  fill: z.object({ runId: z.string().uuid(), mode: z.enum(['manual', 'auto']), chip: z.enum(['manual', 'auto']).optional() }).optional(),
   /** GST registration readiness ("register Kestrel for GST"), staff only; see `src/lib/ask/gst/card.ts`. */
   gst: gstCardSchema.optional(),
   /** Lines of a paste or a file that fit no field, masked; the card lists them as "I could not place this". */

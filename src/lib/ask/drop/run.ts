@@ -532,26 +532,74 @@ export async function dropFinishStep(runId: string): Promise<{ status: string } 
   return { status };
 }
 
-/** After the job gave up: the run is failed, and the person is told in the chat. */
-export async function failAskDrop(runId: string, error: unknown, chatLine?: string): Promise<void> {
+/** The job steps of a drop, by the names the Inngest job gives them. */
+export type DropStepName = 'sharepoint' | 'unpack' | 'read' | 'assemble' | 'finish';
+
+/**
+ * An error as one short masked line, "TypeError: x is not a function", for the run's `error` field
+ * and the log. Identity numbers are masked, because an error message can quote a value.
+ */
+export function dropErrorLine(error: unknown): string {
+  const name = error instanceof Error ? error.name || 'Error' : typeof error;
+  const message = error instanceof Error ? error.message : String(error);
+  return maskIdentityNumbers(`${name}: ${message}`).replace(/\s+/g, ' ').trim().slice(0, 500);
+}
+
+/**
+ * Runs one step of the drop job; when it throws, the step's name is written into the run's state
+ * before the error goes on, so `failAskDrop` (called later by the job's onFailure) can say where it
+ * failed. A failure to write the name never hides the step's own error.
+ */
+export async function atDropStep<T>(runId: string, step: DropStepName, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    try {
+      const found = await askRunActor(runId);
+      if (found && found.run.workflow === DROP_WORKFLOW && (found.run.status === 'queued' || found.run.status === 'running')) {
+        await updateAskRun(found.ctx, runId, { state: asJson({ ...dropStateOf(found.run), failedStep: step }) });
+      }
+    } catch (inner) {
+      console.error('[ask-vcfo] drop step name not recorded', runId, step, dropErrorLine(inner));
+    }
+    throw error;
+  }
+}
+
+const DROP_FAILED_LINE = 'Something went wrong while I was working through these files, so I stopped. Nothing was saved. Please try the drop again.';
+const DROP_FAILED_WITH_CARD =
+  'Something went wrong while I was working through these files, so I stopped. The card below holds what I had sorted before that. Nothing is saved until you accept it. Please try the drop again for the rest.';
+
+/**
+ * After the job gave up: the run is failed, and the person is told in the chat. The log line, the
+ * run's `error` and its state carry the step that failed and the error's name and message (masked),
+ * so the next failure can be diagnosed without the server's memory. A card the drop already made is
+ * shown with the message, so the values it holds are not hidden.
+ */
+export async function failAskDrop(runId: string, error: unknown, chatLine?: string, step?: DropStepName): Promise<void> {
   const found = await askRunActor(runId);
   if (!found || found.run.workflow !== DROP_WORKFLOW) return;
   const { ctx, run } = found;
   if (run.status !== 'queued' && run.status !== 'running') return;
-  console.error('[ask-vcfo] drop failed', runId, maskIdentityNumbers(error instanceof Error ? (error.stack ?? error.message) : String(error)));
   const state = dropStateOf(run);
-  const text = chatLine ?? 'Something went wrong while I was working through these files, so I stopped. Nothing was saved. Please try the drop again.';
+  const where = step ?? state.failedStep ?? 'unknown';
+  const what = dropErrorLine(error);
+  console.error('[ask-vcfo] drop failed', runId, `step=${where}`, what, maskIdentityNumbers(error instanceof Error ? (error.stack ?? '') : ''));
+  state.failedStep = where;
+  // Only the default failure shows a card; a stale run's own line stands alone.
+  const card = chatLine ? null : ((await listAskRunChangesets(ctx, runId).catch(() => []))[0] ?? null);
+  const text = chatLine ?? (card ? DROP_FAILED_WITH_CARD : DROP_FAILED_LINE);
   if (!state.answerMessageId && run.conversationId) {
     const message = await appendAskMessage(ctx, run.conversationId, {
       sender: 'assistant',
       text,
-      answer: { line: text, citations: [], actions: [], origin: 'work', depth: 'normal', runId },
+      answer: { line: text, citations: [], actions: [], origin: 'work', depth: 'normal', runId, ...(card ? { changesetId: card.id } : {}) },
       origin: 'work',
       path: 'fixed_workflow',
     });
     if (message) state.answerMessageId = message.id;
   }
-  await updateAskRun(ctx, runId, { status: 'failed', error: 'drop job failed', state: asJson(state), finishedAt: new Date() });
+  await updateAskRun(ctx, runId, { status: 'failed', error: `drop job failed in ${where}: ${what}`, state: asJson(state), finishedAt: new Date() });
 }
 
 /**
@@ -572,15 +620,20 @@ export function readBatches(ids: readonly string[], size = DROP_READ_PARALLEL): 
 /** The whole drop in this process, step after step, for when no Inngest is reachable. */
 export async function runAskDrop(runId: string): Promise<{ status: string } | null> {
   const mode: DropRunMode = { inline: true };
+  let step: DropStepName = 'sharepoint';
   try {
     await dropPullStep(runId, mode);
+    step = 'unpack';
     const toRead = await dropUnpackStep(runId, mode);
     if (toRead === null) return null;
+    step = 'read';
     for (const batch of readBatches(toRead, INLINE_READ_PARALLEL)) await dropReadBatch(runId, batch);
+    step = 'assemble';
     await dropAssembleStep(runId);
+    step = 'finish';
     return await dropFinishStep(runId);
   } catch (error) {
-    await failAskDrop(runId, error).catch((inner) => console.error('[ask-vcfo] drop failure not recorded', inner));
+    await failAskDrop(runId, error, undefined, step).catch((inner) => console.error('[ask-vcfo] drop failure not recorded', inner));
     return { status: 'failed' };
   }
 }

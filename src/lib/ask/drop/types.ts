@@ -125,6 +125,8 @@ export interface DropState {
   inline?: boolean;
   /** Set once the work stopped part-way and was picked up again or wrapped up (`recoverStaleDrop`). */
   interrupted?: DropInterrupted;
+  /** The job step that threw ("assemble", "finish"), once the drop failed; for diagnosis. */
+  failedStep?: string;
 }
 
 export interface DropFillAfter {
