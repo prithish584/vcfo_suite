@@ -13,9 +13,9 @@ describe('practice block counts', () => {
     expect(incorporatingCountFor(rows, () => ({}))).toBe(2);
   });
 
-  it('shows the Incorporation count to lead, manager and admin, the Compliances count to lead and manager', () => {
+  it('shows the Incorporation count to every staff role, the Compliances count to lead and manager', () => {
     expect(['intern', 'manager', 'admin', 'super_admin', 'client', 'developer'].map((r) => showsIncorporationCount(r as never))).toEqual([
-      true, true, true, false, false, false,
+      true, true, true, true, false, false,
     ]);
     expect(['intern', 'manager', 'admin', 'super_admin', 'client', 'developer'].map((r) => showsComplianceCount(r as never))).toEqual([
       true, true, false, false, false, false,

@@ -19,6 +19,7 @@ import { primaryPhaseItems } from '@/lib/projects/project-stuck';
 import { isAwaitingManagerDecision } from '@/lib/incorporation/pre-inc-direct-flow';
 import { staffNewProjectPath, staffProjectBaseFromPathname, adminProjectPath } from '@/lib/projects/project-step-path';
 import { useStaffBasePath } from '@/hooks/use-staff-base-path';
+import { staffSharedBasePath } from '@/lib/auth-routes';
 import { trendWithLive, useHomeTrends } from '@/hooks/use-home-trends';
 import { useStampHomeTiles } from '@/hooks/use-stamp-home-tiles';
 import { internFirstName, internGreeting, internGreetingHour } from '@/lib/intern/intern-work';
@@ -302,7 +303,7 @@ export function AdminDashboardView({
             </div>
             <div className="order-4 flex min-w-0 flex-col gap-5">
               {userId ? <LeadInboxCard userId={userId} items={teamItems} engagementIds={scopedIds} /> : null}
-              <LeadSideRail items={teamItems} mailHref={`${staffBase}/mail`} />
+              <LeadSideRail items={teamItems} mailHref={`${staffSharedBasePath(staffBase)}/mail`} />
               <BoardMeetingsCard />
               {userId ? <TeamTodosPanel userId={userId} /> : null}
             </div>

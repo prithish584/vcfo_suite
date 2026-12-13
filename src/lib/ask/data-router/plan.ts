@@ -326,6 +326,50 @@ function settleConflict(entry: CatalogEntry, earlier: ChangesetRowDraft, incomin
   earlier.checks.push(chosenNote(entry, { value: normal, source: incoming.source }, earlier.source));
 }
 
+/**
+ * A row held only until another answer is given is read again when that answer is on the same card
+ * ("resident in India" for a director's PAN, "Subscriber type" for its category). The answer's row
+ * moves before the row it releases, because a card is applied in order and each row is checked
+ * against what is saved by then. Chains (type, then category, then address) settle in one pass,
+ * since a row released earlier in the pass counts for the rows after it.
+ */
+function releaseByCardAnswers(rows: ChangesetRowDraft[], seen: ReadonlyMap<string, ChangesetRowDraft>, input: PlanInput): void {
+  const conditionHeld = (row: ChangesetRowDraft) => row.checks.some((check) => check.rule === 'condition' && !check.ok);
+  // A pass releases what the answers on the card allow; another pass follows while one released anything.
+  for (let released = true; released; ) {
+    released = false;
+    for (const row of [...rows]) {
+      if (releaseRow(row)) released = true;
+    }
+  }
+
+  function releaseRow(row: ChangesetRowDraft): boolean {
+    if (row.action !== 'checklist.setResponse' || !conditionHeld(row)) return false;
+    const target = row.target as unknown as ResponseTarget;
+    const showWhen = fieldOf(target)?.showWhen;
+    if (!showWhen) return false;
+    const parent = seen.get(`${target.stepId}/${responseKey({ ...target, fieldId: showWhen.field.split('.').pop()! })}`);
+    if (!parent || parent.heldReason || typeof parent.newValue !== 'string' || !parent.newValue) return false;
+    if (rows.indexOf(parent) > rows.indexOf(row)) {
+      rows.splice(rows.indexOf(parent), 1);
+      rows.splice(rows.indexOf(row), 0, parent);
+    }
+    const pending: Record<string, string> = {};
+    for (const earlier of rows.slice(0, rows.indexOf(row))) {
+      const t = earlier.target as unknown as ResponseTarget;
+      if (earlier.action !== 'checklist.setResponse' || earlier.heldReason || t.stepId !== target.stepId) continue;
+      if (typeof earlier.newValue === 'string' && earlier.newValue) pending[responseKey(t)] = earlier.newValue;
+    }
+    const checked = checkResponseRow({ role: input.role, target, value: String(row.newValue ?? ''), state: input.state, engagement: input.engagement, pending });
+    const notes = row.checks.filter((check) => check.rule === DOCUMENTS_CHOSEN || check.rule === 'documents_differ');
+    row.checks = [...checked.checks, ...notes];
+    if (checked.heldReason) row.heldReason = checked.heldReason;
+    else delete row.heldReason;
+    // Still held, now with the card's answer read ("does not apply while … is Yes"): no further pass.
+    return !conditionHeld(row);
+  }
+}
+
 export function planRows(input: PlanInput): PlanResult {
   const questions: string[] = [];
   const rows: ChangesetRowDraft[] = [];
@@ -574,6 +618,8 @@ export function planRows(input: PlanInput): PlanResult {
       rows.splice(rows.indexOf(firstSlotRow), 0, countRow);
     }
   }
+
+  releaseByCardAnswers(rows, seen, input);
 
   // A row whose field depends on an empty answer gets a row asking for it, placed before it.
   for (const row of [...rows]) {

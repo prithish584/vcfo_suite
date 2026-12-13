@@ -973,3 +973,17 @@ progress. On phones the header bar sits under the phase name.
   the "Open registrations" button.
 - Verified with `npm run check` and in the browser as `lead-divya` on Kestrel Robotics (desktop and
   phone width). Tests: `src/components/incorporation/InternPhaseSections.test.tsx`.
+
+## Overnight fixes, 13 Dec 2026 (built, gate passed, not deployed)
+
+- Ask VCFO fill: a row held until another answer is given is released when the same card gives it;
+  director and subscriber list fields land on the person; looser option match; foreign passports;
+  a card loads only its action's area. Loader: `--fill`, `--fill-as lead`, `--no-live`
+  (`docs/context/notes/onboarding.md`).
+- Delete: draft board meetings, non-statutory compliance tasks (not a statutory, meeting or series
+  task) and assigned tasks, each with a confirm and an audit event. Cancel meeting is in the header.
+- People: one rule for which roles a person may create (`creatableStaffRoles`) and delete
+  (`mayDeleteAccountOfRole`); Firm settings offers Admin; Create person follows the tab.
+- Super admin: links to `/app/super/{people,mail,knowledge-bank,approvals,projects/recycle-bin}` now
+  go to the admin pages; three role checks no longer leave out super admin. Announcements ask first.
+- Left: `SuperOverview` passes `/app/super` to `ServiceLinesCard` (check `compliancesBasePath`).

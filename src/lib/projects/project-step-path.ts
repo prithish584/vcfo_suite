@@ -1,7 +1,7 @@
 import type { Engagement } from '@/data/engagements';
 import type { ChecklistItem } from '@/data/checklist';
 import type { Role } from '@/lib/auth';
-import { staffBasePathForRole, type StaffBasePath } from '@/lib/auth-routes';
+import { staffBasePathForRole, staffSharedBasePath, type StaffBasePath } from '@/lib/auth-routes';
 import { stepSlugForItemId } from '@/lib/slug';
 
 type ProjectRouteTarget = Pick<Engagement, 'slug' | 'id'>;
@@ -26,8 +26,7 @@ function resolveStaffBase(baseOrRole?: StaffPathBase): StaffBasePath {
 export function staffProjectBase(
   baseOrRole?: StaffPathBase,
 ): '/app/admin' | '/app/manager' {
-  const base = resolveStaffBase(baseOrRole);
-  return base === '/app/manager' ? '/app/manager' : '/app/admin';
+  return staffSharedBasePath(resolveStaffBase(baseOrRole));
 }
 
 /** Prefer the current shell so Super Admin stays on admin/manager project routes. */

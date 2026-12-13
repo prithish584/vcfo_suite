@@ -33,6 +33,8 @@ const ERROR_TEXT: Record<string, string> = {
   forbidden: 'You cannot do this.',
   not_found: 'This meeting is not in your clients.',
   cannot_cancel: 'This meeting cannot be cancelled.',
+  cannot_delete: 'The notice went out, so the meeting cannot be deleted. Cancel it instead.',
+  has_documents: 'This meeting has documents, so it cannot be deleted. Cancel it instead.',
   not_sent: 'The notice is not sent yet.',
   held_in_future: 'A meeting that already happened needs a date of today or earlier.',
   not_incorporated: 'Board meetings and directors start after the Certificate of Incorporation.',
@@ -183,6 +185,15 @@ export function useMeetingActions(id: string) {
     }),
     /** A locked document whose signed copy was not emailed yet. */
     sendFinalCopy: useMutation({ mutationFn: (docId: string) => viaEmail(`/documents/${docId}/final-copy`, 'Send the signed copy') }),
+    /** Delete a meeting that never went out. The lists and the task lists refresh; the page leaves. */
+    remove: useMutation({
+      mutationFn: async () => {
+        await readJson<{ ok: true }>(await fetch(`/api/board-meetings/${id}`, { method: 'DELETE' }), 'the meeting');
+        void qc.invalidateQueries({ queryKey: [...MEETINGS_KEY, 'list'] });
+        void qc.invalidateQueries({ queryKey: [...MEETINGS_KEY, 'stats'] });
+        void qc.invalidateQueries({ queryKey: ['compliance-tasks'] });
+      },
+    }),
   };
 }
 

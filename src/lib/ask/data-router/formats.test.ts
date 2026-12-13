@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkFormat, formatOfValue } from './formats';
+import { checkFormat, formatOfValue, matchOption } from './formats';
 
 describe('checkFormat', () => {
   it.each([
@@ -75,5 +75,32 @@ describe('formatOfValue', () => {
     expect(formatOfValue('29ABCDE1234F1Z5')).toBe('gstin');
     expect(formatOfValue('Asha Rao')).toBeNull();
     expect(formatOfValue('12345678')).toBeNull();
+  });
+});
+
+describe('matchOption', () => {
+  const countries = [{ value: 'India', label: 'India' }, { value: 'United States of America', label: 'United States of America' }, { value: 'United Kingdom', label: 'United Kingdom' }];
+  const bills = [{ value: 'electricity', label: 'Electricity' }, { value: 'telephone-bill', label: 'Telephone Bill' }, { value: 'gas', label: 'Gas' }];
+  it('reads the names documents use for a country or its people', () => {
+    expect(matchOption(countries, 'United States')?.value).toBe('United States of America');
+    expect(matchOption(countries, 'USA')?.value).toBe('United States of America');
+    expect(matchOption(countries, 'Indian')?.value).toBe('India');
+  });
+  it('takes the one option whose every word the answer holds', () => {
+    expect(matchOption(bills, 'Electricity bill')?.value).toBe('electricity');
+    expect(matchOption(bills, 'telephone-bill')?.value).toBe('telephone-bill');
+  });
+  it('matches nothing when two options fit or none does', () => {
+    expect(matchOption([{ value: 'a', label: 'Bank' }, { value: 'b', label: 'Statement' }], 'Bank statement')).toBeUndefined();
+    expect(matchOption(bills, 'Water')).toBeUndefined();
+  });
+});
+
+describe('passport of a person', () => {
+  it('takes a foreign passport for a director, and keeps the Indian shape elsewhere', () => {
+    expect(checkFormat({ format: 'passport', subject: 'director' }, '561234567')).toMatchObject({ ok: true, value: '561234567' });
+    expect(checkFormat({ format: 'passport', subject: 'director' }, 'J1234567')).toMatchObject({ ok: true });
+    expect(checkFormat({ format: 'passport', subject: 'director' }, 'ABCDEFG')).toMatchObject({ ok: false });
+    expect(checkFormat({ format: 'passport' }, '561234567')).toMatchObject({ ok: false });
   });
 });

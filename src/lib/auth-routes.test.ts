@@ -5,6 +5,7 @@ import {
   roleNotificationsPath,
   roleProfilePath,
   roleSettingsPath,
+  staffSharedBasePath,
 } from './auth-routes';
 
 describe('roleProfilePath', () => {
@@ -91,5 +92,13 @@ describe('postLoginPath for a client partner', () => {
     expect(postLoginPath('manager', '//evil.example/oauth/authorize?a=1')).toBe('/app/manager/dashboard');
     expect(postLoginPath('manager', '/oauth/authorizex?a=1')).toBe('/app/manager/dashboard');
     expect(postLoginPath('manager', '/oauth/authorize/x?a=1')).toBe('/app/manager/dashboard');
+  });
+});
+
+describe('staffSharedBasePath', () => {
+  it('sends the super admin to the firm admin pages that have no /app/super copy', () => {
+    expect(staffSharedBasePath('/app/super')).toBe('/app/admin');
+    expect(staffSharedBasePath('/app/admin')).toBe('/app/admin');
+    expect(staffSharedBasePath('/app/manager')).toBe('/app/manager');
   });
 });

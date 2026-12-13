@@ -5,6 +5,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApp } from '@/context/AppContext';
 import { toastError, toastSuccess, errorMessage } from '@/lib/toast-errors';
 import { useStaffBasePath } from '@/hooks/use-staff-base-path';
+import { staffSharedBasePath } from '@/lib/auth-routes';
+import { creatableStaffRoles } from '@/lib/access/owner';
 import { deriveStuckReason } from '@/lib/projects/project-stuck';
 import { isFirmWideAdmin } from '@/lib/auth';
 import {
@@ -25,7 +27,8 @@ import {
  */
 export function useFirmPeople() {
   const { engagements, user, teamMembers, getStateForEngagement, updateEngagement } = useApp();
-  const staffBase = useStaffBasePath();
+  // People has no /app/super copy; the super admin uses /app/admin/people (staffSharedBasePath).
+  const staffBase = staffSharedBasePath(useStaffBasePath());
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
@@ -55,14 +58,9 @@ export function useFirmPeople() {
   const isSuperAdmin = user?.role === 'super_admin';
   const isManager = user?.role === 'manager';
   const canCreate = isAdmin || isManager;
-  // Developer accounts reach only the developer console. Only the super admin (the owner) may
-  // create a developer or a firm admin (docs/specs/access-control/ONE-APP.md, owner powers).
-  // Firm admins also create a firm admin (owner decision, 13 Dec 2026; src/lib/access/owner.ts).
-  const createRoles: PersonRole[] = isSuperAdmin
-    ? ['admin', 'manager', 'intern', 'developer']
-    : isAdmin
-      ? ['admin', 'manager', 'intern']
-      : ['intern'];
+  // Developer accounts reach only the developer console; only the owner creates one. Firm admins
+  // also create a firm admin (owner decision, 13 Dec 2026). The rule is in src/lib/access/owner.ts.
+  const createRoles: PersonRole[] = creatableStaffRoles(user?.role);
   const selectedManagerId = searchParams.get('managerId');
 
   const peopleQuery = useQuery({

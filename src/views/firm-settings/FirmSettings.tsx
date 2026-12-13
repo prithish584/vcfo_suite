@@ -104,7 +104,7 @@ export function FirmSettingsBody() {
       ) : null}
       {tab === 'roles' && canEdit ? (
         <>
-          <PeopleRolesSection isSuper={isSuper} />
+          <PeopleRolesSection viewerRole={user?.role} />
           {isSuper ? <OwnerPowersSection /> : null}
           {access.can('access.view') ? <PendingAccessChanges /> : null}
           {access.can('access.view') ? <AccessRolesSection canEdit={access.can('access.edit')} isSuper={isSuper} /> : null}

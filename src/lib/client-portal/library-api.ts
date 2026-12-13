@@ -212,7 +212,9 @@ export async function readTopic(ctx: AuthContext, slug: string, request: Request
   try {
     let snapshot = null;
     if (engagementId) {
-      if (ctx.role === 'admin') return NextResponse.json({ error: 'Not available' }, { status: 403 });
+      // Only the client and the super admin (as a client preview) read a project snapshot, the same
+      // rule as GET /api/ask/topics/[slug] (docs/specs/ask-vcfo/ASK-VCFO-CONTEXT.md, section 5).
+      if (ctx.role !== 'client' && ctx.role !== 'super_admin') return NextResponse.json({ error: 'Not available' }, { status: 403 });
       // A malformed or foreign engagement id is "not found", never a 500.
       const loaded = await loadProjectSnapshot(ctx, engagementId).catch(() => null);
       if (!loaded) return NextResponse.json({ error: 'Project not found' }, { status: 404 });
