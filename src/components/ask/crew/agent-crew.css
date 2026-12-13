@@ -2,15 +2,13 @@
 .acp-stage{position:relative;width:100%;aspect-ratio:1000/440;}
 .acp-wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible;}
 .acp-wire{fill:none;stroke-width:2;opacity:.45;vector-effect:non-scaling-stroke;}
-.acp-wire-live{opacity:1;stroke-width:2.5;stroke-dasharray:6 6;animation:acp-dash .6s linear infinite;}
-@keyframes acp-dash{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+.acp-wire-live{opacity:1;stroke-width:2.5;}
 .acp-packet-text{fill:oklch(var(--on-status));font-size:27px;font-weight:600;}
 .acp-node{position:absolute;display:flex;flex-direction:column;align-items:center;gap:1px;transform:translate(-50%,-50%);transition:transform .3s ease,opacity .3s ease;}
 .acp-node-active{transform:translate(-50%,-50%) scale(1.12);filter:drop-shadow(0 0 6px var(--acp-glow));}
 .acp-node-dim{opacity:.45;}
 .acp-name{font-size:10.5px;font-weight:600;line-height:1;white-space:nowrap;}
 .acp-chip{flex:none;border:1px solid;border-radius:999px;padding:0 6px;font-size:11px;font-weight:600;line-height:16px;}
-@media (prefers-reduced-motion: reduce){.acp-wire-live{animation:none}.acp-packet{display:none}.acp-node{transition:none}}
-[data-reduce-motion="true"] .acp-wire-live{animation:none}
+@media (prefers-reduced-motion: reduce){.acp-packet{display:none}.acp-node{transition:none}}
 [data-reduce-motion="true"] .acp-packet{display:none}
 [data-reduce-motion="true"] .acp-node{transition:none}

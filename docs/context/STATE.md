@@ -283,7 +283,7 @@ Last updated: 2026-11-09 (GST registration (`reg-4`) rebuilt as the GST portal's
 - Ask VCFO's agent runs now show the crew at work: VCFO, Intake, Applicability, Calendar, Drafter and Reporter on a stage, a wire lighting up and a packet flying for each hand-off, and a log of who handed what to whom (`src/components/ask/crew/AgentCrew.tsx`).
 - Hand-offs are direct and cost no model call (owner: "do the thing which costs us less"). `src/lib/ask/agent/crew.ts` maps each tool a turn calls to the agent that owns it; the loop records the crew in `state.agent.crew` (`loop.ts`, `crewAfterTurn`) and the answer brings the work back to VCFO.
 - Live both ways: the inline agent sends the crew on its progress events, and the job writes it to the run row, which `GET /api/ask/runs/:id` returns as `crew` for the poll.
-- On for everyone; `ASK_AGENT_CREW_VIEW=off` hides it. Reduced motion stops the packet and the moving wire.
+- On for everyone; `ASK_AGENT_CREW_VIEW=off` hides it. Reduced motion stops the packet. The newest wire is solid and thicker (no dashes, per the no-dashed-edges rule).
 
 ## Agent mascots (13 Dec 2026, branch `claude/agent-mascots`, PR open, not merged or deployed)
 

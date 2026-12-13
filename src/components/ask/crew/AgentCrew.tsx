@@ -14,7 +14,7 @@ import './agent-crew.css';
  * holding the work glows and works, and a short log says who handed what to whom.
  *
  * The stage is drawn in a fixed 1000 × 440 box, so the wires and the agents stay lined up at any
- * width. Reduced motion stops the packet and the moving dashes; the log and the states remain.
+ * width. Reduced motion stops the packet; the log and the states remain.
  */
 
 const W = 1000;
