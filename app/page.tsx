@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import localFont from 'next/font/local';
-import { LandingPage } from '@/components/marketing/LandingPage';
-import { FAQ } from '@/components/marketing/landing/content';
+import { LANDING_FAQ } from '@/components/marketing/landing-v2/faq';
+import { LandingV2 } from '@/components/marketing/landing-v2/LandingV2';
 import { JsonLd } from '@/components/seo/JsonLd';
 import {
   faqPageLd,
@@ -14,7 +14,7 @@ import {
 import { HOME_PAGE } from '@/lib/seo/public-pages';
 import { publicPageMetadata } from '@/lib/seo/site';
 
-// The landing keeps the old v6 type: Public Sans for text, IBM Plex Mono for labels.
+// The landing uses Public Sans for text and IBM Plex Mono for labels (VCFO Suite Design System v1.5).
 // The variables are scoped to the landing root; the portals keep Roboto from app/layout.tsx.
 // Public Sans is the file the v6 landing embedded: the current Google build sets about 3% wider and moves line breaks.
 const sans = localFont({
@@ -48,21 +48,18 @@ const STRUCTURED_DATA = graph([
   websiteLd(),
   softwareApplicationLd(PAGE.description),
   webPageLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description }),
-  faqPageLd(PAGE.path, FAQ),
+  faqPageLd(PAGE.path, LANDING_FAQ),
 ]);
-
-/**
- * LP-01: apply the visitor's landing theme before the first paint, so there is never a flash of the
- * wrong theme. Dark is the default; a visitor who chose light on this device gets light.
- */
-const THEME_BEFORE_PAINT = `try{if(localStorage.getItem('vcfo.lp-theme')==='light')delete document.documentElement.dataset.lpTheme;else document.documentElement.dataset.lpTheme='dark'}catch(e){document.documentElement.dataset.lpTheme='dark'}`;
 
 export default function HomePage() {
   return (
     <>
-      <script dangerouslySetInnerHTML={{ __html: THEME_BEFORE_PAINT }} />
       <JsonLd data={STRUCTURED_DATA} />
-      <LandingPage fontClass={`${sans.variable} ${mono.variable}`} />
+      <LandingV2
+        fontClass={`${sans.variable} ${mono.variable}`}
+        sansFamily={sans.style.fontFamily}
+        monoFamily={mono.style.fontFamily}
+      />
     </>
   );
 }
