@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import robots, { PRIVATE_PREFIXES } from '../../../app/robots';
 import sitemap from '../../../app/sitemap';
 import { buildLlmsTxt } from '../../../app/llms.txt/route';
-import { FAQ } from '@/components/marketing/landing/content';
+import { LANDING_FAQ as FAQ } from '@/components/marketing/landing-v2/faq';
 import { faqPageLd, graph, serializeJsonLd, softwareApplicationLd } from './json-ld';
 import { HOME_PAGE, PUBLIC_PAGES, publicPage } from './public-pages';
 import { MARKETING_PAGES, marketingPath } from './marketing-pages';
