@@ -1,6 +1,18 @@
 import type { Metadata } from 'next';
 import localFont from 'next/font/local';
 import { LandingPage } from '@/components/marketing/LandingPage';
+import { FAQ } from '@/components/marketing/landing/content';
+import { JsonLd } from '@/components/seo/JsonLd';
+import {
+  faqPageLd,
+  graph,
+  organizationLd,
+  softwareApplicationLd,
+  webPageLd,
+  websiteLd,
+} from '@/lib/seo/json-ld';
+import { HOME_PAGE } from '@/lib/seo/public-pages';
+import { publicPageMetadata } from '@/lib/seo/site';
 
 // The landing keeps the old v6 type: Public Sans for text, IBM Plex Mono for labels.
 // The variables are scoped to the landing root; the portals keep Roboto from app/layout.tsx.
@@ -21,15 +33,23 @@ const mono = localFont({
   display: 'swap',
 });
 
-const TITLE = 'VCFO Suite: your complete compliance companion';
-const DESCRIPTION =
-  'VCFO Suite: your complete compliance companion. Incorporation, registrations and the statutory calendar for India companies, on one record shared by the firm and the client.';
+const PAGE = HOME_PAGE;
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  openGraph: { title: TITLE, description: DESCRIPTION },
-};
+export const metadata: Metadata = publicPageMetadata({
+  path: PAGE.path,
+  title: PAGE.title,
+  absoluteTitle: true,
+  description: PAGE.description,
+});
+
+/** What the home page says about VCFO Suite, its maker and its FAQ, as one schema.org graph. */
+const STRUCTURED_DATA = graph([
+  organizationLd(),
+  websiteLd(),
+  softwareApplicationLd(PAGE.description),
+  webPageLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description }),
+  faqPageLd(PAGE.path, FAQ),
+]);
 
 /**
  * LP-01: apply the visitor's landing theme before the first paint, so there is never a flash of the
@@ -41,6 +61,7 @@ export default function HomePage() {
   return (
     <>
       <script dangerouslySetInnerHTML={{ __html: THEME_BEFORE_PAINT }} />
+      <JsonLd data={STRUCTURED_DATA} />
       <LandingPage fontClass={`${sans.variable} ${mono.variable}`} />
     </>
   );

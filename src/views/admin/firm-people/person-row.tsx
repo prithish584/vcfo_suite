@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { Briefcase, CalendarOff, Eye, FolderPlus, KeyRound, UserCog, Loader2, Mail, MoreVertical, ShieldCheck, Trash2 } from 'lucide-react';
+import { Briefcase, CalendarOff, Eye, FolderPlus, KeyRound, UserCog, Loader2, Mail, MoreVertical, ShieldCheck, ShieldMinus, ShieldPlus, Trash2 } from 'lucide-react';
 import { mayViewAs } from '@/lib/access/view-as-cookie';
 import { startViewAs } from '@/hooks/use-access-admin';
 import { errorMessage, toastError } from '@/lib/toast-errors';
@@ -42,6 +42,7 @@ export function createPersonRow(ctx: FirmPeopleState) {
     setReportsToTarget,
     setAccessTarget,
     setLeaveTarget,
+    setRoleTarget,
   } = ctx;
 
   function PersonRow({
@@ -73,7 +74,12 @@ export function createPersonRow(ctx: FirmPeopleState) {
       isAdmin && person.id !== user?.id && (person.role === 'admin' || person.role === 'manager' || person.role === 'intern');
     // View as (roles plus): see the app as this person, read only.
     const canViewAs = Boolean(user) && person.id !== user?.id && (person.status ?? 'active') === 'active' && mayViewAs(user?.role ?? '', person.role);
-    const hasMenu = showMenu || canPickAdmin || Boolean(canAssign) || canEditAccess || canViewAs || canSetLeave;
+    // Make admin / Remove admin: firm admins and the super admin (src/lib/access/owner.ts,
+    // mayManageAdmins). The server checks the same rule and keeps at least one firm admin.
+    const isActive = (person.status ?? 'active') === 'active';
+    const canMakeAdmin = isAdmin && person.id !== user?.id && isActive && (person.role === 'manager' || person.role === 'intern');
+    const canRemoveAdmin = isAdmin && person.id !== user?.id && isActive && person.role === 'admin';
+    const hasMenu = showMenu || canPickAdmin || Boolean(canAssign) || canEditAccess || canViewAs || canSetLeave || canMakeAdmin || canRemoveAdmin;
     // Firm admins and the super admin reset a staff member's two-step sign-in, only when it is on.
     const canResetTwoStep = isAdmin && person.role !== 'client' && Boolean(person.twoStepOn);
     return (
@@ -148,6 +154,18 @@ export function createPersonRow(ctx: FirmPeopleState) {
                     <DropdownMenuItem className="gap-2" onSelect={() => setAccessTarget(person)}>
                       <ShieldCheck className="h-3.5 w-3.5" />
                       Access
+                    </DropdownMenuItem>
+                  ) : null}
+                  {canMakeAdmin ? (
+                    <DropdownMenuItem className="gap-2" onSelect={() => setRoleTarget({ person, role: 'admin' })}>
+                      <ShieldPlus className="h-3.5 w-3.5" />
+                      Make admin
+                    </DropdownMenuItem>
+                  ) : null}
+                  {canRemoveAdmin ? (
+                    <DropdownMenuItem className="gap-2" onSelect={() => setRoleTarget({ person, role: 'manager' })}>
+                      <ShieldMinus className="h-3.5 w-3.5" />
+                      Remove admin
                     </DropdownMenuItem>
                   ) : null}
                   {canViewAs ? (

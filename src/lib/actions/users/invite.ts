@@ -2,7 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
-import { isOwner } from '@/lib/access/owner';
+import { mayManageAdmins } from '@/lib/access/owner';
 import { createAdminProfile, createInternProfile, createManagerProfile, listManagerOptions, listStaffPeople } from '@/db/repositories/profiles';
 import { emailSchema } from '@/lib/api/schemas';
 import { isFirmWideAdmin, ROLE_UI_LABEL } from '@/lib/auth';
@@ -54,8 +54,8 @@ async function check(actx: ActionContext, input: InviteInput): Promise<ActionRec
     const checks: RowCheck[] = [{ rule: 'role', ok: false, message: 'Only a firm admin may add people.' }];
     return recheckOf(checks, { oldValue: '', value: input.value, displayOld: '', displayNew: input.value });
   }
-  if (input.role === 'admin' && !isOwner(actx.auth.role)) {
-    const checks: RowCheck[] = [{ rule: 'role', ok: false, message: 'Only the super admin may add a firm admin.' }];
+  if (input.role === 'admin' && !mayManageAdmins(actx.auth.role)) {
+    const checks: RowCheck[] = [{ rule: 'role', ok: false, message: 'Only a firm admin may add a firm admin.' }];
     return recheckOf(checks, { oldValue: '', value: input.value, displayOld: '', displayNew: input.value });
   }
   const existing = await existingAccount(actx, input.value);
