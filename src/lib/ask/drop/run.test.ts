@@ -132,7 +132,7 @@ vi.mock('@/db/repositories/engagements', () => ({
 const fillAfterDrop = vi.fn(async (..._a: unknown[]) => ({ runId: 'fill-1' as string | null }));
 vi.mock('@/lib/ask/fill/after-fetch', () => ({ fillAfterDrop: (...a: unknown[]) => fillAfterDrop(...a) }));
 
-const { queueAskDrop, runAskDrop, dropUnpackStep, dropStatus, dropFinishStep, readProgressLabel, recoverStaleDrop } = await import('./run');
+const { queueAskDrop, runAskDrop, dropUnpackStep, dropStatus, dropFinishStep, readProgressLabel, recoverStaleDrop, atDropStep, failAskDrop } = await import('./run');
 const { NOT_READ_STOPPED, STOPPED_WHILE_READING } = await import('./summary');
 
 function file(id: string, fileName: string, data: Buffer | Uint8Array, extra: Partial<Row> = {}): Row {
@@ -532,6 +532,47 @@ describe('runAskDrop', () => {
     // A retry of the step does not unpack again.
     await dropUnpackStep('run-1');
     expect(rows.filter((r) => r.parentId === 'z-1')).toHaveLength(1);
+  });
+});
+
+describe('a failed drop', () => {
+  it('records the failing step and the real error, masked, in the run and the log', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    assemble.mockRejectedValueOnce(new TypeError('value.trim is not a function near ABCDE1234F'));
+    const result = await runAskDrop('run-1');
+    expect(result).toEqual({ status: 'failed' });
+    expect(run.status).toBe('failed');
+    expect(run.error).toMatch(/^drop job failed in assemble: TypeError: value\.trim is not a function/);
+    expect(String(run.error)).not.toContain('ABCDE1234F');
+    expect((run.state as { failedStep?: string }).failedStep).toBe('assemble');
+    const line = log.mock.calls.find((call) => call[0] === '[ask-vcfo] drop failed');
+    expect(line).toBeDefined();
+    expect(line!.join(' ')).toMatch(/step=assemble TypeError: value\.trim is not a function/);
+    expect(line!.join(' ')).not.toContain('ABCDE1234F');
+    expect(messages.at(-1)!.text).toMatch(/Nothing was saved/);
+    log.mockRestore();
+  });
+
+  it('shows the card the drop already made with the failure message', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    earlierCards = [{ id: 'e0000000-0000-4000-8000-00000000000e', engagementId: 'eng-1', companyName: 'Acme', attachmentIds: [] }];
+    run.status = 'running';
+    await failAskDrop('run-1', new Error('boom'), undefined, 'finish');
+    expect(messages.at(-1)!.answer.changesetId).toBe('e0000000-0000-4000-8000-00000000000e');
+    expect(messages.at(-1)!.text).toMatch(/card below/);
+    expect(run.error).toBe('drop job failed in finish: Error: boom');
+    log.mockRestore();
+  });
+
+  it('an Inngest step writes its own name into the run before the error goes on', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    run.status = 'running';
+    await expect(atDropStep('run-1', 'finish', async () => Promise.reject(new RangeError('too big')))).rejects.toThrow('too big');
+    expect((run.state as { failedStep?: string }).failedStep).toBe('finish');
+    // The job's onFailure then reads the step from the run.
+    await failAskDrop('run-1', new RangeError('too big'));
+    expect(run.error).toBe('drop job failed in finish: RangeError: too big');
+    log.mockRestore();
   });
 });
 
