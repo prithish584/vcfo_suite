@@ -34,6 +34,9 @@ import { beforeStart, workLabel, type BeforeStart } from './before-start';
  */
 const controls = async (): Promise<AgentRunControls> => (await import('@/lib/agent-runs/controls')).agentRunControls;
 
+/** The console-first try (GST_AGENTS_SOURCE), loaded on first use like the controls. */
+const consoleFirst = async () => (await import('@/lib/firm-agents/prefer')).tryConsoleAgent;
+
 const RUN_ID = z.string().trim().regex(/^(session|extension|gst|ask):[0-9a-f-]{36}$/i, 'Name one run');
 const runInput = z.object({ runId: RUN_ID });
 type RunInput = z.infer<typeof runInput>;
@@ -197,7 +200,7 @@ export async function checkStart(actx: ActionContext, input: AgentStartInput): P
 const start = defineAction({
   name: 'agents.start',
   description:
-    'Start one agent for one client: a live portal fill (SPICe+, AGILE-PRO-S and the other MCA forms), a GST return through the GSP (GSTR-1, GSTR-3B, GSTR-9, GSTR-9C), or a chat agent run for a task with no recipe yet. Shows the Before I fill list first.',
+    'Start one agent for one client: a live portal fill (SPICe+, AGILE-PRO-S and the other MCA forms), a GST return through the GSP (GSTR-1, GSTR-3B, GSTR-9, GSTR-9C), or a chat agent run for a task with no recipe yet. When GST_AGENTS_SOURCE=console, a GST task goes to the firm\'s console GST agent first. Shows the Before I fill list first.',
   capability: 'Start an agent for a client, after a Before I fill check',
   input: startInput,
   tier: 'T2',
@@ -220,6 +223,13 @@ const start = defineAction({
     const { before, checked } = await checkStart(actx, input);
     if (!before || !checked.canApply) return { ok: false, error: checked.heldReason ?? 'This agent cannot start yet.' };
     const name = `${before.agentName} for ${before.companyName}`;
+    // GST_AGENTS_SOURCE=console: the CEO's console agent first, this app's own agent as fallback.
+    const tried = await (await consoleFirst())(actx.auth, { engagementId: input.engagementId, taskId: before.task.id, form: before.form ?? null, period: before.period ?? null });
+    if (tried?.started) {
+      return { ok: true, summary: `Started the console GST agent ${tried.code} (${tried.label}) for ${before.companyName}. Open the filing's Run on portal card to watch the live browser and do your own steps.` };
+    }
+    if (tried && !tried.fallBack) return { ok: false, error: tried.error };
+    const note = tried?.note ?? null;
     let out: ControlResult;
     if (before.kind === 'session') {
       out = await (await controls()).start(actx.auth, {
@@ -243,7 +253,8 @@ const start = defineAction({
         agentId: before.task.id,
       });
     }
-    return result(out, () => `Started ${name}.`);
+    const done = result(out, () => `Started ${name}.`);
+    return note && done.ok ? { ...done, summary: `${done.summary} ${note}` } : done;
   },
 });
 
