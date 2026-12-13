@@ -108,6 +108,7 @@ export type ImportRowOutcome =
   | 'unmapped'
   | 'ignored'
   | 'before_start'
+  | 'history'
   | 'invalid_date'
   | 'duplicate'
   | 'error';

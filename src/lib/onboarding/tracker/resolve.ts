@@ -334,7 +334,10 @@ export function resolveTrackerRows(parsed: Pick<ParsedTracker, 'rows' | 'sheets'
         ? row.period >= trackFrom
         : (row.dueOn ?? ref) >= floorDue || (!!keyed && !!instances?.has(keyed.key));
 
-    if (!inWindow) setOutcome(w, 'before_start', `Before tracking starts (${formatMonth(trackFrom)}).`);
+    if (!inWindow) {
+      const kept = out.obligationId && keyed && row.filedOn ? ' It is kept as history when the tracker is published.' : '';
+      setOutcome(w, 'before_start', `Before go-live (${formatMonth(trackFrom)}).${kept}`);
+    }
     else if (match.kind === 'ignore') setOutcome(w, 'ignored', match.note ?? 'An alias says to ignore this row.');
     else if (match.kind === 'none') setOutcome(w, 'unmapped', match.note);
     else if (!shape) setOutcome(w, 'error', `"${target}" is not in the obligation catalogue, so its period cannot be worked out.`);

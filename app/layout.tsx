@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { Providers } from "./providers";
+import { PRIVATE_BY_DEFAULT, PUBLISHER, SITE_NAME, SITE_ORIGIN } from "@/lib/seo/site";
 import "./globals.css";
 
 /** One face for the interface (VCFO Spectrum, R-28): Roboto 400, 500 and 700. --font-serif,
@@ -24,9 +25,20 @@ const fontMono = localFont({
   display: "swap",
 });
 
+/**
+ * Defaults for every page. Private by default: a page is "noindex" unless it builds its metadata
+ * with publicPageMetadata (src/lib/seo/site.ts), which the public pages do. So a new signed-in
+ * screen can never be listed by search engines by mistake. "follow" stays on, so links still pass.
+ */
 export const metadata: Metadata = {
-  title: "VCFO Suite",
+  metadataBase: new URL(SITE_ORIGIN),
+  applicationName: SITE_NAME,
+  title: SITE_NAME,
   description: "VCFO Suite — compliance cockpit for GCC setup, filings, and client collaboration.",
+  robots: PRIVATE_BY_DEFAULT,
+  formatDetection: { telephone: false, email: false, address: false },
+  creator: PUBLISHER.name,
+  publisher: PUBLISHER.name,
   icons: {
     // The VCFO mark. The SVG turns its navy wing white when the browser is in dark mode.
     icon: [

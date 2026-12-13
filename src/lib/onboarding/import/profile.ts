@@ -8,7 +8,7 @@ import type { ImportRowOutcome } from '@/lib/onboarding/tracker/types';
  */
 
 /** Outcomes of rows that do not show the client carries the filing now. */
-const NOT_EVIDENCE: readonly ImportRowOutcome[] = ['before_start', 'ignored', 'unmapped'];
+const NOT_EVIDENCE: readonly ImportRowOutcome[] = ['before_start', 'history', 'ignored', 'unmapped'];
 
 /** The catalogue obligations the tracker's rows name, with how many rows name each, by id. */
 export function trackerObligations(rows: readonly { obligationId: string | null; outcome: ImportRowOutcome }[]): { obligationId: string; rows: number }[] {

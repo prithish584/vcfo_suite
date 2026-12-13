@@ -14,6 +14,7 @@ import { keyForApiRequest } from '@/lib/access/paths';
 import { ACCESS_PATH_HEADER, ACCESS_METHOD_HEADER } from '@/lib/access/headers';
 import { VIEW_AS_COOKIE, mayViewAs } from '@/lib/access/view-as-cookie';
 import { verifyViewAs } from '@/lib/access/view-as';
+import { isUuid } from '@/lib/slug';
 
 /**
  * Role guards for API routes and server actions.
@@ -324,6 +325,39 @@ async function currentContext(opts: ContextOptions = {}): Promise<{ ctx: AuthCon
     if (viewed) return { ctx: viewed, mustChangePassword };
   }
   return { ctx, mustChangePassword };
+}
+
+/**
+ * SYSTEM READER — the context of a person signed in through the MCP link (Dec 2026,
+ * `src/lib/mcp-oauth/`), where a bearer token names the person and their `user_sessions` row
+ * instead of an Auth.js cookie. Built exactly as `currentContext` builds it: an active profile,
+ * a known role, a project lead with an intern id, no developer or partner, the main database only
+ * (never a demo login), the device row not revoked, the person's module keys and their client limit.
+ * Null while the person must change the password. Never a view-as context.
+ *
+ * `sid` is optional only for the shared-key path, which names a person by email and has no device row.
+ */
+export async function systemTokenContext(userId: string, sid?: string): Promise<AuthContext | null> {
+  if (!isUuid(userId) || (sid !== undefined && !isUuid(sid))) return null;
+  const { row, sessionActive, access } = await lookupPerson(userId, sid, false);
+  if (!sessionActive) return null;
+  if (!row || row.status !== 'active') return null;
+  if (!isValidDbRole(row.role)) return null;
+  if (row.role === 'intern' && !row.internId?.trim()) return null;
+  if (row.role === 'developer' || row.role === 'partner') return null;
+  if (row.isDemo) return null;
+  if (effectiveMustChangePassword({ flag: row.mustChangePassword, isDemo: row.isDemo })) return null;
+  return {
+    userId: row.id,
+    email: row.email ?? '',
+    name: row.name?.trim() || row.email.split('@')[0] || 'User',
+    role: row.role,
+    internId: row.internId ?? undefined,
+    clientId: row.clientId ?? undefined,
+    ...(sid ? { sessionId: sid } : {}),
+    ...(access ? { access } : {}),
+    ...clientScopeOf(row),
+  };
 }
 
 /** The client limit of a manager or project lead, as a context field (roles plus). */

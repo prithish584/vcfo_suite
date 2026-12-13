@@ -10,7 +10,8 @@ import { listEngagements } from '@/db/repositories/engagements';
 import { getAction } from '@/lib/actions/registry';
 import { actionInputSchema } from '@/lib/ask/agent/tools';
 import { askFlags } from '@/lib/ask/config';
-import { chatScope, isStaffRole } from '@/lib/auth';
+import { chatScope } from '@/lib/auth';
+import { linkContext } from '@/lib/mcp-oauth/server';
 import { connectorTool } from '@/lib/ask/tools/connectors';
 import { MY_DAY_TOOLS } from '@/lib/ask/tools/my-day';
 import { STAFF_TOOLS, type StaffData } from '@/lib/ask/tools/staff';
@@ -28,14 +29,22 @@ import type { ProtocolServer } from './protocol';
  * VCFO); proposals use their own scope, so a card is only ever prepared on their own clients.
  */
 
+/** How a request names its person: the shared key with a named person, the service login, or a sign-in token. */
+export type LinkVia = 'person' | 'service' | 'oauth';
+
 export type ResolvedActor = { ok: true; ctx: AuthContext; via: 'person' | 'service' } | { ok: false; reason: 'no_actor' | 'not_staff' };
 
-/** The VCFO Suite person a request acts as. Only an active staff login; never a client, partner or developer. */
+/**
+ * The VCFO Suite person a shared-key request acts as. Only an active staff login with Ask VCFO; never a
+ * client, partner or developer. The context is built as the request guard builds it (module keys and
+ * the roles-plus client limit included), so a person limited to chosen clients stays limited here.
+ */
 export async function resolveActor(acting: string | null, config: FirmOsLinkConfig): Promise<ResolvedActor> {
   const choice: ActorChoice = chooseActor(acting, config.serviceEmail);
   if (choice.kind === 'none') return { ok: false, reason: 'no_actor' };
-  const ctx = await systemActorContextByEmail(choice.email);
-  if (!ctx || !isStaffRole(ctx.role)) return { ok: false, reason: 'not_staff' };
+  const found = await systemActorContextByEmail(choice.email);
+  const ctx = found ? await linkContext(found.userId) : null;
+  if (!ctx) return { ok: false, reason: 'not_staff' };
   return { ok: true, ctx, via: choice.kind };
 }
 
@@ -84,7 +93,7 @@ function actionPort(ctx: AuthContext): ActionPort {
 }
 
 /** Audit by tool name and argument keys only: no values, no results. */
-function auditFor(ctx: AuthContext, via: 'person' | 'service'): AuditCall {
+function auditFor(ctx: AuthContext, via: LinkVia): AuditCall {
   return ({ tool, readOnly, argKeys, result }) =>
     recordAuditEvent(ctx, {
       action: readOnly ? 'firm_os.mcp.read' : 'firm_os.mcp.propose',
@@ -95,7 +104,7 @@ function auditFor(ctx: AuthContext, via: 'person' | 'service'): AuditCall {
 }
 
 /** The protocol server for one request, acting as this person. */
-export async function linkServerFor(ctx: AuthContext, via: 'person' | 'service', config: FirmOsLinkConfig, now: Date = new Date()): Promise<ProtocolServer> {
+export async function linkServerFor(ctx: AuthContext, via: LinkVia, config: FirmOsLinkConfig, now: Date = new Date()): Promise<ProtocolServer> {
   let staff: Promise<StaffData> | null = null;
   const loadStaff = () => (staff ??= loadStaffData(chatScope(ctx), now));
   const sources: LinkSources = {
