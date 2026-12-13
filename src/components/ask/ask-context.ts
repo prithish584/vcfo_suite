@@ -4,6 +4,7 @@ import { createContext, useContext } from 'react';
 import type { AnswerDepth, AnswerEnvelope, AskShell } from '@/data/ask/schema';
 import type { ChatBody, UploadProgress } from '@/hooks/ask/ask-api';
 import type { DropRunView } from '@/lib/ask/drop/types';
+import type { AgentCrew } from '@/lib/ask/agent/crew';
 import type { DropPick, SkippedFile } from './drop/collect';
 
 export type ThreadItem =
@@ -74,6 +75,8 @@ export interface AskContextValue {
   /** The drop the background job is working on in this chat, polled every two seconds. */
   activeRunId: string | null;
   run: DropRunView | null;
+  /** The agent crew the chat stream reported for the run it is working on (the live hand-off panel). */
+  crew?: AgentCrew | null;
   /**
    * Picks the poll up again for an agent run whose card the person just decided, so the run's closing
    * answer appears in the thread without reopening the chat. The same poll as `activeRunId`.

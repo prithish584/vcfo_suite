@@ -5,6 +5,7 @@ import type { AnswerEnvelope } from '@/data/ask/schema';
 import { listMemoriesForPrompt } from '@/db/repositories/ask-memories';
 import { updateAskRun, type AskRunRow } from '@/db/repositories/ask-runs';
 import { systemRecordAskUsage, systemTodayTokenTotal } from '@/db/repositories/ask-usage';
+import type { AgentCrew } from '@/lib/ask/agent/crew';
 import type { JsonValue } from '@/lib/ask/changeset/types';
 import { askClientDataEnabled, CLIENT_DATA_OFF_DO } from '@/lib/ask/client-data';
 import { askBudgets, askConfig, askFlags } from '@/lib/ask/config';
@@ -35,7 +36,8 @@ import { REFUSAL_COPY } from '@/lib/ask/refusals';
  * `CLIENT_DATA_OFF_DO` before any model is reached.
  */
 
-export type DoEvent = { type: 'progress'; runId: string; label: string } | { type: 'run'; runId: string; status: string };
+/** A progress event of an agent run may carry the crew, for the live hand-off panel. */
+export type DoEvent = { type: 'progress'; runId: string; label: string; crew?: AgentCrew } | { type: 'run'; runId: string; status: string };
 
 export interface DoWorkResult {
   answer: AnswerEnvelope;
