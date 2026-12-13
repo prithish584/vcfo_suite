@@ -1,12 +1,22 @@
 import Link from 'next/link';
 import { ContactForm } from '@/components/marketing/ContactForm';
 import { MarketingShell } from '@/components/marketing/MarketingShell';
-import { pageMetadata } from '@/lib/shell/page-metadata';
+import { JsonLd } from '@/components/seo/JsonLd';
+import { breadcrumbLd, graph, webPageLd } from '@/lib/seo/json-ld';
+import { requirePublicPage } from '@/lib/seo/public-pages';
+import { publicPageMetadata } from '@/lib/seo/site';
 
-export const metadata = pageMetadata(
-  'Book a demo',
-  'Book a demo of VCFO Suite, the compliance cockpit for incorporation and statutory filings.',
-);
+const PAGE = requirePublicPage('/contact');
+
+export const metadata = publicPageMetadata(PAGE);
+
+const STRUCTURED_DATA = graph([
+  webPageLd({ path: PAGE.path, name: PAGE.title, description: PAGE.description, type: 'ContactPage' }),
+  breadcrumbLd([
+    { name: 'Home', path: '/' },
+    { name: 'Book a demo', path: PAGE.path },
+  ]),
+]);
 
 /**
  * /contact keeps the Book a demo form as a page for direct links and the marketing nav. The landing
@@ -16,6 +26,7 @@ export const metadata = pageMetadata(
 export default function ContactPage() {
   return (
     <MarketingShell>
+      <JsonLd data={STRUCTURED_DATA} />
       <section className="mx-auto grid min-h-[100svh] w-full max-w-[560px] content-center gap-4 px-4 pb-24 pt-28 sm:pt-32">
         <div className="overflow-hidden rounded-md border border-line bg-surface-raised shadow-dialog">
           <header className="flex min-h-head items-center border-b border-line-soft px-4 py-3 md:px-5">

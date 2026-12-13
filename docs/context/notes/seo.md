@@ -1,0 +1,42 @@
+# SEO and the public pages
+
+Added 13 Dec 2026. This note says how the public site is set up for search engines and AI
+assistants, and how to add a public page.
+
+## How it works
+
+- **Private by default.** `app/layout.tsx` sets `robots: noindex, follow` for every page. A page is
+  listed by search engines only when it builds its metadata with `publicPageMetadata`
+  (`src/lib/seo/site.ts`). A new signed-in screen is therefore never indexed by mistake.
+- **One list of public pages.** `src/lib/seo/public-pages.ts` holds every indexable page with its
+  title, description, summary and the date its words last changed. `app/sitemap.ts`,
+  `app/llms.txt/route.ts` and `src/lib/seo/seo.test.ts` all read it.
+- **Canonical origin.** `SITE_ORIGIN` is fixed to `https://vcfosuite.com`. Canonical tags, Open
+  Graph URLs, the sitemap and structured data all use it, never the request host.
+- **robots.txt** (`app/robots.ts`) lets every crawler read the public pages, including AI search
+  crawlers, and keeps them out of `/app/`, `/api/` and the one-time link pages. It does not block
+  `/login`, because a crawler must read that page's `noindex`.
+- **Structured data** (`src/lib/seo/json-ld.ts`, rendered by `src/components/seo/JsonLd.tsx`): one
+  `@graph` per page. The home page states the Organization (SBC), the WebSite, the
+  SoftwareApplication, the WebPage and the FAQPage. Other pages state a WebPage and a
+  BreadcrumbList. Only state what the page visibly shows.
+- **Share card.** `public/og/vcfo-suite.png` (1200 x 630), built by `npx tsx scripts/og-image.tsx`.
+- **FAQ.** The landing FAQ copy lives in `FAQ` in `src/components/marketing/landing/content.ts`; the
+  page and the FAQPage structured data both read it.
+
+## Add a public page
+
+1. Add an entry to `PUBLIC_PAGES` (title 60 characters or fewer with " | VCFO Suite", description
+   110 to 160 characters, `updated` set to today).
+2. In the page, `export const metadata = publicPageMetadata(requirePublicPage('/your-path'))`.
+3. Render `<JsonLd data={graph([webPageLd(...), breadcrumbLd(...)])} />`.
+4. Link to it from at least one other public page (footer or a related-links block).
+5. Run `npx vitest run src/lib/seo`.
+
+## Checks after a deploy
+
+- https://vcfosuite.com/robots.txt, /sitemap.xml and /llms.txt load.
+- Google Rich Results Test and https://validator.schema.org on `/`: no errors.
+- PageSpeed Insights (mobile) on `/`: Core Web Vitals good (LCP 2.5 s or less, INP under 200 ms,
+  CLS under 0.1).
+- Search Console: sitemap submitted, pages indexed, no "Duplicate without user-selected canonical".
