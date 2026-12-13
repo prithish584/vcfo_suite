@@ -539,9 +539,11 @@ export function LandingScreen({ fontClass = "" }: { fontClass?: string }) {
               <span className="mono">Product</span>
               <ul>
                 <li><a href="#journey">How it works</a></li>
-                <li><a href="#incorporate">Incorporation</a></li>
-                <li><a href="#comply">Compliance calendar</a></li>
-                <li><a href="#ask">Ask VCFO</a></li>
+                <li><Link href="/features/company-incorporation">Incorporation</Link></li>
+                <li><Link href="/features/compliance-calendar">Compliance calendar</Link></li>
+                <li><Link href="/features/ask-vcfo">Ask VCFO</Link></li>
+                <li><Link href="/features">All features</Link></li>
+                <li><Link href="/glossary">Glossary</Link></li>
               </ul>
             </div>
             <div>

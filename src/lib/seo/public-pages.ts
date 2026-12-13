@@ -6,6 +6,8 @@
  * `updated` is the date the page's words last changed (YYYY-MM-DD). Change it only when the copy
  * changes, because search engines trust a sitemap date only while it is honest.
  */
+import { MARKETING_PAGES, marketingPath } from './marketing-pages';
+
 export type PublicPage = {
   path: string;
   /** The page title without " | VCFO Suite". */
@@ -44,6 +46,40 @@ export const PUBLIC_PAGES: PublicPage[] = [
       'How each seat at a compliance firm uses VCFO Suite: the manager overview, the project lead action queue and the client portal for uploads, approvals and status.',
     summary: 'What the manager, the project lead and the client each see in VCFO Suite.',
     section: 'Product',
+    updated: '2026-12-13',
+    priority: 0.6,
+    changeFrequency: 'monthly',
+  },
+  {
+    path: '/features',
+    title: 'Compliance Software Features for CA Firms',
+    description:
+      'Every feature of VCFO Suite: company incorporation, the first 45 days, registrations, the statutory compliance calendar, the client portal and Ask VCFO.',
+    summary: 'The list of VCFO Suite features, with a page for each.',
+    section: 'Features',
+    updated: '2026-12-13',
+    priority: 0.8,
+    changeFrequency: 'monthly',
+  },
+  ...MARKETING_PAGES.map(
+    (page): PublicPage => ({
+      path: marketingPath(page),
+      title: page.title,
+      description: page.description,
+      summary: page.summary,
+      section: page.kind === 'features' ? 'Features' : 'Solutions',
+      updated: page.updated,
+      priority: 0.8,
+      changeFrequency: 'monthly',
+    }),
+  ),
+  {
+    path: '/glossary',
+    title: 'Company Compliance Glossary: MCA, GST, FEMA',
+    description:
+      'Plain definitions of the forms and terms an Indian company meets in its first year: SPICe+, INC-20A, ADT-1, DIR-3 KYC, GSTR-3B, LUT, TDS, FC-GPR, FLA and more.',
+    summary: 'Definitions of the MCA, GST, tax, labour and FEMA forms and terms a new company in India meets.',
+    section: 'Resources',
     updated: '2026-12-13',
     priority: 0.6,
     changeFrequency: 'monthly',

@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 
 const LINKS = [
   { href: '/#journey', label: 'How it works' },
+  { href: '/features', label: 'Features' },
   { href: '/roles', label: 'Roles' },
   { href: '/contact', label: 'Contact' },
 ] as const;
@@ -68,7 +69,8 @@ export function MarketingNav() {
           {LINKS.map((link) => {
             const active =
               (link.href === '/contact' && pathname === '/contact') ||
-              (link.href === '/roles' && pathname === '/roles');
+              (link.href === '/roles' && pathname === '/roles') ||
+              (link.href === '/features' && (pathname.startsWith('/features') || pathname.startsWith('/solutions')));
             return (
               <Link
                 key={link.href}

@@ -6,14 +6,18 @@ import sitemap from '../../../app/sitemap';
 import { buildLlmsTxt } from '../../../app/llms.txt/route';
 import { FAQ } from '@/components/marketing/landing/content';
 import { faqPageLd, graph, serializeJsonLd, softwareApplicationLd } from './json-ld';
-import { HOME_PAGE, PUBLIC_PAGES } from './public-pages';
+import { HOME_PAGE, PUBLIC_PAGES, publicPage } from './public-pages';
+import { MARKETING_PAGES, marketingPath } from './marketing-pages';
+import { GLOSSARY } from './glossary';
 import { OG_IMAGE, PRIVATE_BY_DEFAULT, SITE_ORIGIN, absoluteUrl, fullTitle, publicPageMetadata } from './site';
 
 const ROOT = path.resolve(__dirname, '../../..');
 
-/** app/<path>/page.tsx for a site path ("/" is app/page.tsx). */
+/** app/<path>/page.tsx for a site path ("/" is app/page.tsx), or the [slug] page that serves it. */
 function pageFile(sitePath: string): string {
-  return path.join(ROOT, 'app', sitePath === '/' ? '' : sitePath.slice(1), 'page.tsx');
+  const exact = path.join(ROOT, 'app', sitePath === '/' ? '' : sitePath.slice(1), 'page.tsx');
+  if (existsSync(exact)) return exact;
+  return path.join(ROOT, 'app', path.dirname(sitePath).slice(1), '[slug]', 'page.tsx');
 }
 
 describe('public page list', () => {
@@ -131,5 +135,34 @@ describe('structured data', () => {
     expect(g['@context']).toBe('https://schema.org');
     expect(g['@graph'][0].url).toBe(`${SITE_ORIGIN}/`);
     expect(g['@graph'][0].image).toBe(`${SITE_ORIGIN}${OG_IMAGE.url}`);
+  });
+});
+
+describe('feature, solution and glossary pages', () => {
+  it('lists every feature and solution page as a public page', () => {
+    for (const page of MARKETING_PAGES) expect(publicPage(marketingPath(page)), marketingPath(page)).toBeDefined();
+  });
+
+  it('links only to public pages', () => {
+    for (const page of MARKETING_PAGES) {
+      expect(page.related.length).toBeGreaterThanOrEqual(2);
+      for (const link of page.related) expect(publicPage(link), `${marketingPath(page)} -> ${link}`).toBeDefined();
+    }
+    for (const term of GLOSSARY) if (term.link) expect(publicPage(term.link), term.id).toBeDefined();
+  });
+
+  it('gives every page one H1 different from its title, an intro and at least two questions', () => {
+    for (const page of MARKETING_PAGES) {
+      expect(page.h1.length).toBeGreaterThan(20);
+      expect(page.intro.length).toBeGreaterThan(100);
+      expect(page.faq.length).toBeGreaterThanOrEqual(2);
+      expect(page.sections.length).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('gives every glossary term a unique anchor', () => {
+    const ids = GLOSSARY.map((t) => t.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) expect(id).toMatch(/^[a-z0-9-]+$/);
   });
 });

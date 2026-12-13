@@ -31,6 +31,21 @@ export function MarketingFooter() {
                 </Link>
               </li>
               <li>
+                <Link href="/features" className="transition-colors hover:text-brand">
+                  Features
+                </Link>
+              </li>
+              <li>
+                <Link href="/solutions/vcfo-software" className="transition-colors hover:text-brand">
+                  vCFO software
+                </Link>
+              </li>
+              <li>
+                <Link href="/glossary" className="transition-colors hover:text-brand">
+                  Glossary
+                </Link>
+              </li>
+              <li>
                 <Link href="/login" className="transition-colors hover:text-brand">
                   Sign in
                 </Link>
