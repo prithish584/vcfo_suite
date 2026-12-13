@@ -24,7 +24,8 @@ The super admin is the firm's owner. These powers are not boxes in the access gr
 be given them. The list is `OWNER_POWERS` in `src/lib/access/owner.ts`; the check is `isOwner`.
 
 - Make another super admin, or step down. The firm always keeps at least one super admin.
-- Create or remove a firm admin.
+- Delete a firm admin's account. (Since 13 Dec 2026 the owner lets every firm admin create a firm
+  admin, make a staff person an admin or move an admin back, in People; see `mayManageAdmins`.)
 - Change the Admin role, and a firm admin's own boxes.
 - Developer console.
 - Later, when built: firm security rules, delete the firm or export all data, billing.

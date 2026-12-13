@@ -35,6 +35,7 @@ const VISIBLE_H1_ALLOWED = [
   'app/portals/page.tsx',
   'app/roles/page.tsx',
   'src/components/marketing/landing/LandingScreen.tsx',
+  'src/components/marketing/seo/MarketingArticle.tsx',
   'src/components/common/LoadingScreen.tsx',
   'src/views/auth/ChangePasswordPage.tsx',
   'src/views/auth/ResetPassword.tsx',

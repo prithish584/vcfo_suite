@@ -36,6 +36,8 @@ export function useFirmPeople() {
   const [deleteTarget, setDeleteTarget] = useState<StaffRow | null>(null);
   /** The person waiting on the typed RESET confirm for two-step sign-in. */
   const [resetTarget, setResetTarget] = useState<StaffRow | null>(null);
+  /** The person waiting on the typed confirm for Make admin or Remove admin (owner power). */
+  const [roleTarget, setRoleTarget] = useState<{ person: StaffRow; role: 'admin' | 'manager' } | null>(null);
   /** The person whose Access dialog is open (docs/specs/access-control/PLAN.md). */
   const [accessTarget, setAccessTarget] = useState<StaffRow | null>(null);
   /** The person whose Set leave dialog is open (delegate on leave, Q6). */
@@ -55,10 +57,11 @@ export function useFirmPeople() {
   const canCreate = isAdmin || isManager;
   // Developer accounts reach only the developer console. Only the super admin (the owner) may
   // create a developer or a firm admin (docs/specs/access-control/ONE-APP.md, owner powers).
+  // Firm admins also create a firm admin (owner decision, 13 Dec 2026; src/lib/access/owner.ts).
   const createRoles: PersonRole[] = isSuperAdmin
     ? ['admin', 'manager', 'intern', 'developer']
     : isAdmin
-      ? ['manager', 'intern']
+      ? ['admin', 'manager', 'intern']
       : ['intern'];
   const selectedManagerId = searchParams.get('managerId');
 
@@ -259,6 +262,23 @@ export function useFirmPeople() {
       await queryClient.invalidateQueries({ queryKey: ['admin-people'] });
     } catch (err) {
       toastError('Could not reset two-step sign-in', errorMessage(err));
+    }
+  }
+
+  /** Make admin or Remove admin (`POST /api/admin/people/[id]/role`); firm admins and the super admin. */
+  async function confirmRoleChange(person: StaffRow, role: 'admin' | 'manager') {
+    try {
+      await fetchJson(`/api/admin/people/${person.id}/role`, {
+        method: 'POST',
+        body: JSON.stringify({ role }),
+      });
+      toastSuccess(role === 'admin' ? 'Now a firm admin' : 'Now a project manager', person.email);
+      await queryClient.invalidateQueries({ queryKey: ['admin-people'] });
+      await queryClient.invalidateQueries({ queryKey: ['admin-managers'] });
+      await queryClient.invalidateQueries({ queryKey: ['admin-interns'] });
+      await queryClient.invalidateQueries({ queryKey: ['admin-reporting-lines'] });
+    } catch (err) {
+      toastError('Could not change the role', errorMessage(err));
     }
   }
 
@@ -482,6 +502,9 @@ export function useFirmPeople() {
     resetTarget,
     setResetTarget,
     confirmResetTwoStep,
+    roleTarget,
+    setRoleTarget,
+    confirmRoleChange,
     emailTarget,
     setEmailTarget,
     emailDraft,
