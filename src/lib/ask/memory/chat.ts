@@ -3,6 +3,8 @@ import 'server-only';
 import type { AuthContext } from '@/auth/guards';
 import type { AnswerEnvelope } from '@/data/ask/schema';
 import { deleteMyMemory, listMemoriesForPrompt, listMyMemories, proposeMemory } from '@/db/repositories/ask-memories';
+import { listLikedForPrompt } from '@/db/repositories/ask-feedback';
+import { formatExamples, likedExamplesEnabled, pickExamples } from './examples';
 import { draftMemory, formatMemoriesForPrompt, type MemoryScope } from './memory';
 import { isSpecialistId, specialistName } from './specialist';
 
@@ -94,5 +96,19 @@ export async function recallMemories(ctx: AuthContext, engagementId: string | nu
   } catch (error) {
     console.error('[ask-memory] recall failed', error instanceof Error ? error.message : error);
     return formatMemoriesForPrompt([]);
+  }
+}
+
+/**
+ * Answers staff liked for questions like this one, as prompt text (empty when none fit). A client
+ * gets none. A failure to read them never stops an answer. `ASK_LIKED_EXAMPLES=off` turns this off.
+ */
+export async function recallLikedExamples(ctx: AuthContext, engagementId: string | null, question: string): Promise<string> {
+  if (ctx.role === 'client' || !question.trim() || !likedExamplesEnabled()) return '';
+  try {
+    return formatExamples(pickExamples(question, await listLikedForPrompt(ctx, engagementId)));
+  } catch (error) {
+    console.error('[ask-memory] liked examples failed', error instanceof Error ? error.message : error);
+    return '';
   }
 }

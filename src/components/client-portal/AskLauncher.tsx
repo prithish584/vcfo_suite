@@ -541,13 +541,12 @@ export function AskLauncher() {
                   </>
                 ) : null}
                 {m.k === 'ok' ? (
-                  <span className="vpc-fb" role="group" aria-label="Was this helpful?">
-                    <span>Helpful?</span>
+                  <span className="vpc-fb" role="group" aria-label="Rate this answer">
                     {(['up', 'down'] as const).map((v) => (
                       <button
                         key={v}
                         type="button"
-                        aria-label={v === 'up' ? 'Helpful' : 'Not helpful'}
+                        aria-label={v === 'up' ? 'Thumbs up' : 'Thumbs down'}
                         aria-pressed={m.fb === v}
                         disabled={Boolean(m.fb)}
                         onClick={() => vote(i, v)}

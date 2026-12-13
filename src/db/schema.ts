@@ -1384,10 +1384,21 @@ export const askAnswerFeedback = pgTable(
     vote: text('vote').notNull(), // up | down
     /** What the person said was wrong, on a down vote. */
     reason: text('reason'),
+    /** The project the answered conversation was about, when it had one (migration 0090). */
+    engagementId: uuid('engagement_id').references(() => engagements.id, { onDelete: 'cascade' }),
+    /** Who voted: `staff` or `client`. Only staff up votes guide later answers. */
+    audience: text('audience').notNull().default('staff'),
+    /** The admin review: `open`, `ruled` (a rule was made from it) or `dismissed` (an up vote stops guiding answers). */
+    reviewStatus: text('review_status').notNull().default('open'),
+    /** The ask_memories row made or proposed from this vote. No foreign key: that table sits in schema-ask.ts. */
+    memoryId: uuid('memory_id'),
+    reviewedById: uuid('reviewed_by_id').references(() => profiles.id, { onDelete: 'set null' }),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => ({
     profileIdx: index('ask_answer_feedback_profile_idx').on(t.profileId, t.createdAt),
+    reviewIdx: index('ask_answer_feedback_review_idx').on(t.vote, t.reviewStatus, t.createdAt),
   }),
 );
 
