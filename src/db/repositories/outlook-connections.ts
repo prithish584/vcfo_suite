@@ -13,6 +13,7 @@ import {
   graphUpdateTeamsEvent,
   hasCalendarReadScope,
   hasFileScope,
+  hasFileWriteScope,
   hasMailReadScope,
   refreshAccessToken,
   type GraphFileAttachment,
@@ -197,6 +198,30 @@ export async function getGraphFileAccess(ctx: AuthContext): Promise<GraphFileAcc
 }
 
 /**
+ * A Graph token that may save files into SharePoint as the caller (Files.ReadWrite.All), for a
+ * filing proof copied into the client's folder. The same three answers as `getGraphFileAccess`:
+ * `reconnect` when the person connected before the write scope was asked for. Staff only; the token
+ * never leaves the server.
+ */
+export async function getGraphFileWriteAccess(ctx: AuthContext): Promise<GraphFileAccess> {
+  assertStaff(ctx);
+  const [row] = await db
+    .select({ scopes: outlookConnections.scopes })
+    .from(outlookConnections)
+    .where(eq(outlookConnections.userId, ctx.userId))
+    .limit(1);
+  if (!row) return { ok: false, code: 'not_connected' };
+  if (!hasFileWriteScope(row.scopes)) return { ok: false, code: 'reconnect' };
+  try {
+    const { access, msEmail } = await validAccessToken(ctx);
+    return { ok: true, access, msEmail };
+  } catch (err) {
+    console.error('[outlook] token for SharePoint writing failed', err instanceof Error ? err.message.slice(0, 200) : err);
+    return { ok: false, code: 'reconnect' };
+  }
+}
+
+/**
  * A Graph token that may read the caller's own mail (`mail`) or own calendar (`calendar`), for the
  * Ask VCFO Outlook tools. The same three answers as `getGraphFileAccess`. It only ever reads the
  * caller's own connection row, so the token reaches only the caller's own mailbox. A row with no
@@ -319,7 +344,7 @@ export async function systemSendMailAs(
  */
 export async function systemSendMailAsResult(
   userId: string,
-  input: { to: string[]; cc?: string[]; subject: string; html: string; text?: string; purpose?: string },
+  input: { to: string[]; cc?: string[]; subject: string; html: string; text?: string; purpose?: string; attachments?: GraphFileAttachment[] },
   opts: { withLink?: boolean } = {},
 ): Promise<{ ok: true; msEmail: string; webLink: string | null } | { ok: false; code: 'outlook_not_connected' | 'outlook_reconnect' | 'send_failed' | 'client_messages_off' }> {
   const [row] = await db.select({ msEmail: outlookConnections.msEmail }).from(outlookConnections).where(eq(outlookConnections.userId, userId)).limit(1);
@@ -327,7 +352,7 @@ export async function systemSendMailAsResult(
   const access = await systemAccessToken(userId);
   if (!access) return { ok: false, code: 'outlook_reconnect' };
   try {
-    if (opts.withLink) {
+    if (opts.withLink && !input.attachments?.length) {
       const { webLink } = await graphSendMailWithLink(access, input);
       return { ok: true, msEmail: row.msEmail, webLink };
     }

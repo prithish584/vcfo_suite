@@ -2,8 +2,9 @@ import 'server-only';
 
 /**
  * The few Microsoft Graph calls that read a SharePoint folder, as the signed-in person (delegated
- * Files.Read.All / Sites.Read.All). Read only: nothing here writes to SharePoint. The token comes
- * from `getGraphFileAccess` in the Outlook connection repository and never leaves the server.
+ * Files.Read.All / Sites.Read.All). One call writes: `graphUploadFile`, which saves a filing proof
+ * into a client folder and needs Files.ReadWrite.All (`getGraphFileWriteAccess`). The token comes
+ * from the Outlook connection repository and never leaves the server.
  *
  * Every call goes through `graphFetch`, which keeps Graph's throttling rules: at most four requests
  * run at once in this server process, and a 429 or 503 answer is tried again after the wait that
@@ -113,6 +114,7 @@ async function graphFetch<T>(
   prefix: string,
   read: (res: Response) => Promise<T>,
   timeoutMs: number = GRAPH_TIMEOUT_MS,
+  init?: { method: 'PUT'; body: Uint8Array<ArrayBuffer>; contentType: string },
 ): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
     await acquire();
@@ -121,7 +123,9 @@ async function graphFetch<T>(
     const limit = new AbortController();
     const timer = setTimeout(() => limit.abort(Object.assign(new Error('graph request timed out'), { name: 'TimeoutError' })), timeoutMs);
     try {
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${access}` }, signal: limit.signal });
+      const res = init
+        ? await fetch(url, { method: init.method, body: init.body, headers: { Authorization: `Bearer ${access}`, 'Content-Type': init.contentType }, signal: limit.signal })
+        : await fetch(url, { headers: { Authorization: `Bearer ${access}` }, signal: limit.signal });
       if (res.ok) return await read(res);
       if (!RETRYABLE.has(res.status) || attempt >= GRAPH_MAX_TRIES) throw new GraphError(`${prefix}_${res.status}`, res.status);
       retryAfter = res.headers.get('retry-after');
@@ -230,4 +234,31 @@ export async function graphDownload(access: string, driveId: string, itemId: str
   );
   if (bytes.length > maxBytes) throw new GraphError('graph_download_too_large', 413);
   return bytes;
+}
+
+/** Graph's simple upload takes a file of up to 250 MB in one request; proofs are far smaller. */
+export const GRAPH_SIMPLE_UPLOAD_MAX_BYTES = 250 * 1024 * 1024;
+
+/**
+ * Saves a file at `relativePath` under a folder, creating the sub-folders on the way. A file of the
+ * same name is kept and the new one is renamed by SharePoint ("challan 1.pdf"), so nothing that is
+ * already there is ever overwritten. Answers the new item, with its web address.
+ */
+export async function graphUploadFile(
+  access: string,
+  driveId: string,
+  parentItemId: string,
+  relativePath: string,
+  bytes: Uint8Array,
+  contentType: string | null | undefined,
+): Promise<DriveItem> {
+  if (bytes.byteLength === 0 || bytes.byteLength > GRAPH_SIMPLE_UPLOAD_MAX_BYTES) throw new GraphError('graph_upload_size', 413);
+  const path = encodePath(relativePath);
+  if (!path) throw new GraphError('graph_upload_path', 400);
+  const url = `${GRAPH}/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(parentItemId)}:/${path}:/content?@microsoft.graph.conflictBehavior=rename`;
+  return graphFetch(url, access, 'graph_upload', async (res) => (await res.json()) as DriveItem, GRAPH_DOWNLOAD_TIMEOUT_MS, {
+    method: 'PUT',
+    body: new Uint8Array(bytes),
+    contentType: contentType?.trim() || 'application/octet-stream',
+  });
 }

@@ -179,6 +179,14 @@ async function approverIds(engagementDbId: string): Promise<string[]> {
   return [...new Set([...(owner ? [owner] : []), ...members])];
 }
 
+/**
+ * SYSTEM: the people who approve on one engagement (its managers, or their delegates while on
+ * leave), for a bell after the caller has already checked the request. TDS certificate shares use it.
+ */
+export async function systemEngagementApproverIds(engagementDbId: string): Promise<string[]> {
+  return withDelegates(await approverIds(engagementDbId));
+}
+
 /** The people a 24-hour reminder goes to: the approvers, or their delegates while on leave. */
 export async function systemReminderAudience(engagementDbId: string): Promise<ReminderAudience> {
   const ids = await withDelegates(await approverIds(engagementDbId));

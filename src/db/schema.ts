@@ -1457,3 +1457,4 @@ export * from './schema-mis';
 export * from './schema-onboarding';
 export * from './schema-access';
 export * from './schema-approvals';
+export * from './schema-tds-certificates';

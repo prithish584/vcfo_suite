@@ -287,6 +287,8 @@ const STAFF_MENU: Array<MenuRow | NavSectionBreak> = [
   { to: '/app/compliances/calendar', label: 'Compliance calendar', icon: CalendarCheck, iconTone: TONE.calendar },
   { to: '/app/registrations', label: 'Registrations', icon: BadgeCheck, iconTone: TONE.work },
   { to: '/app/labour-registers', label: 'Labour registers', icon: ScrollText, iconTone: TONE.work },
+  // Owner request (14 Dec 2026): Form 16 / 16A shared with each deductee after a manager approves.
+  { to: '/app/compliances/tds-certificates', label: 'TDS certificates', icon: FileText, iconTone: TONE.work },
   { to: '/app/budgets', label: 'Budgets', icon: Calculator, iconTone: TONE.work },
   { to: '/app/mis', label: 'MIS', icon: PieChart, iconTone: TONE.analytics },
   { to: '/app/receivables', label: 'Receivables', icon: IndianRupee, iconTone: TONE.work },
