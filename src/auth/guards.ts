@@ -11,6 +11,7 @@ import { PASSWORD_CHANGE_REQUIRED, effectiveMustChangePassword } from '@/lib/pas
 import { systemAccessRoleKeys } from '@/db/repositories/access';
 import { accessLevelOf, can, effectiveAccess } from '@/lib/access/effective';
 import { keyForApiRequest } from '@/lib/access/paths';
+import { boxPasses } from '@/lib/access/box-pass';
 import { ACCESS_PATH_HEADER, ACCESS_METHOD_HEADER } from '@/lib/access/headers';
 import { VIEW_AS_COOKIE, mayViewAs } from '@/lib/access/view-as-cookie';
 import { verifyViewAs } from '@/lib/access/view-as';
@@ -181,19 +182,34 @@ async function loadAccess(row: {
 }
 
 /**
- * The module key the current API request needs, from the path and method the proxy stamped on it
- * (proxy.ts). Null outside a request, for a page, or for a core API path.
+ * The API path and the module key the current request needs, from the path and method the proxy
+ * stamped on it (proxy.ts). Both null outside a request or for a page; the key is null for a core
+ * API path.
  */
-async function requestAccessKey(): Promise<string | null> {
+async function requestAccessTarget(): Promise<{ path: string | null; key: string | null }> {
   try {
     const { headers } = await import('next/headers');
     const h = await headers();
     const path = h.get(ACCESS_PATH_HEADER);
-    if (!path || !path.startsWith('/api/')) return null;
-    return keyForApiRequest(path, h.get(ACCESS_METHOD_HEADER) ?? 'GET');
+    if (!path || !path.startsWith('/api/')) return { path: null, key: null };
+    return { path, key: keyForApiRequest(path, h.get(ACCESS_METHOD_HEADER) ?? 'GET') };
   } catch {
-    return null;
+    return { path: null, key: null };
   }
+}
+
+/** The module key the current API request needs; null outside a request, for a page, or a core path. */
+async function requestAccessKey(): Promise<string | null> {
+  return (await requestAccessTarget()).key;
+}
+
+/**
+ * Zoho profiles (Z4): true when the person's profile holds this request's box and the box opens the
+ * role guard that refused them (src/lib/access/box-pass.ts). Only for an API request.
+ */
+async function passesByBox(ctx: AuthContext): Promise<boolean> {
+  const { path, key } = await requestAccessTarget();
+  return boxPasses(ctx, key, path);
 }
 
 /** The request's method as the proxy stamped it on an API call, upper case; null outside an API call. */
@@ -431,7 +447,7 @@ export async function requireAdmin(): Promise<GuardResult> {
   const g = await signedIn();
   if (g.ok === false) return g;
   const { ctx } = g;
-  if (!isFirmWideAdmin(ctx.role)) {
+  if (!isFirmWideAdmin(ctx.role) && !(await passesByBox(ctx))) {
     return { ok: false, status: 403, error: 'Requires admin role' };
   }
   return { ok: true, ctx };
@@ -470,6 +486,8 @@ export async function requireAnyRole(...roles: AppRole[]): Promise<GuardResult> 
   const { ctx } = g;
   if (roles.includes(ctx.role)) return { ok: true, ctx };
   if (ctx.role === 'super_admin' && roles.includes('admin')) return { ok: true, ctx };
+  // Zoho profiles (Z4): a box the profile holds opens a staff role guard for its own module.
+  if (roles.some((r) => r === 'admin' || r === 'manager') && (await passesByBox(ctx))) return { ok: true, ctx };
   return { ok: false, status: 403, error: `Requires one of: ${roles.join(', ')}` };
 }
 

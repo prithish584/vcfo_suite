@@ -579,6 +579,49 @@ export function levelAllows(level: AccessLevel, min: AccessLevel): boolean {
   return LEVEL_RANK[level] >= LEVEL_RANK[min];
 }
 
+/**
+ * Zoho profiles (Z4): the profile decides, not the role. The level written in a module's `actions`
+ * is now only the lowest role that held that box before profiles decided everything (the "legacy
+ * level"). It is still used when a person's keys are not loaded, and by the parity test.
+ *
+ * Only the modules below keep a hard level. Profiles and roles (`access`) and People (`people`: add
+ * people, change roles, delete a person) can raise a person's own power. The firm admin screens
+ * (Firm health, Risks, Partner reports, Agent settings, Ask VCFO sources, Firm settings and
+ * Integrations) still read whole-firm staff lists and settings in code that only firm admins may
+ * call; so do Approvals, Watch and Delete a client, whose code still checks the role. Each opens to
+ * other roles once its own code reads the box (a later PR). Every other box can be given
+ * to anyone at any role. The role still decides whose clients the person sees.
+ */
+export const LEVEL_CAPPED_MODULES: ReadonlySet<string> = new Set([
+  'access',
+  'people',
+  'firm_health',
+  'risks',
+  'firm_reports',
+  'agent_settings',
+  'ask_sources',
+  'firm_settings',
+  'integrations',
+  'approvals',
+  'watch',
+]);
+
+/** Single boxes that keep their level inside an open module (delete a client still checks firm-admin code). */
+export const LEVEL_CAPPED_KEYS: ReadonlySet<string> = new Set(['clients.delete']);
+
+/** The lowest role that may hold this action today: the legacy level for a capped module, else any. */
+export function levelCapFor(mod: AccessModule, action: AccessAction): AccessLevel | null {
+  const legacy = mod.actions[action];
+  if (!legacy) return null;
+  return LEVEL_CAPPED_MODULES.has(mod.id) || LEVEL_CAPPED_KEYS.has(`${mod.id}.${action}`) ? legacy : 'intern';
+}
+
+/**
+ * Open modules whose screens show whole-firm data, whoever opens them (no team or client scope).
+ * The admin screen tags these boxes "Whole firm", so a tick for a manager or a lead is a clear choice.
+ */
+export const FIRM_WIDE_MODULES: ReadonlySet<string> = new Set(['growth']);
+
 export function isAccessLevel(value: unknown): value is AccessLevel {
   return typeof value === 'string' && (ACCESS_LEVELS as readonly string[]).includes(value);
 }

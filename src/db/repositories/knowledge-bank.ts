@@ -5,7 +5,6 @@ import { knowledgeBankFiles, knowledgeBankFolders, profiles } from '@/db/schema'
 import type { AuthContext } from '@/auth/guards';
 import {
   buildKnowledgeBankTree,
-  canDeleteKnowledgeBank,
   canInsertKnowledgeBank,
   canNestKnowledgeBankFolder,
   canReadKnowledgeBank,
@@ -16,6 +15,7 @@ import {
   type KnowledgeBankFolderNode,
   type KnowledgeBankFolderRecord,
 } from '@/lib/knowledge-bank/knowledge-bank-folders';
+import { holdsBox } from '@/lib/access/effective';
 
 /**
  * KNOWLEDGE BANK REPOSITORY.
@@ -110,7 +110,8 @@ function assertCanInsert(ctx: AuthContext): void {
 }
 
 function assertCanDelete(ctx: AuthContext, kind: 'files' | 'folders'): void {
-  if (!canDeleteKnowledgeBank(ctx.role)) {
+  // Zoho profiles (Z4): the Knowledge bank edit box decides who may delete.
+  if (!holdsBox(ctx, 'knowledge_bank.edit')) {
     throw new Error(`Only admins or managers may delete knowledge bank ${kind}`);
   }
 }
