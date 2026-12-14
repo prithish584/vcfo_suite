@@ -163,9 +163,9 @@ export interface LetterheadFile {
   kind: LetterheadKind;
 }
 
-/** The letterhead line and the company footer the notice carries on both pages. */
-function noticeFrame(doc: NoticeDoc): DocxFrame {
-  const [name, ...rest] = doc.footer;
+/** The letterhead line and the company footer the notice carries on every page. */
+function plainFrame(footerLines: string[]): DocxFrame {
+  const [name, ...rest] = footerLines;
   return {
     header: [{ text: name ?? '', bold: true, size: 28, ruleBelow: true, after: 0 }],
     footer: [
@@ -176,19 +176,25 @@ function noticeFrame(doc: NoticeDoc): DocxFrame {
 }
 
 /**
- * The notice and agenda as a Word file. With the client's letterhead (uploaded in the Company
- * letterhead step), its header replaces the name line; its footer replaces the company footer
+ * A board paper as a Word file on the client's letterhead (uploaded in the Company letterhead
+ * step). The letterhead's header replaces the name line; its footer replaces the company footer
  * when it has one, and the company footer stays when it does not. A letterhead that cannot be
- * read falls back to the name line, so a notice is never blocked by it.
+ * read falls back to the name line, so a paper is never blocked by it. The notice and agenda and
+ * the minutes draft both use this, so they print the same way.
  */
-export function noticeDocx(doc: NoticeDoc, letterhead?: LetterheadFile | null): Buffer {
-  const frame = noticeFrame(doc);
+export function boardPaperDocx(blocks: Block[], footerLines: string[], letterhead?: LetterheadFile | null): Buffer {
+  const frame = plainFrame(footerLines);
   const parts = letterhead ? letterheadParts(letterhead.data, letterhead.kind, TEXT_WIDTH) : null;
   if (parts) {
     frame.headerPart = parts.header;
     if (parts.footer) frame.footerPart = parts.footer;
   }
-  return simpleDocx(noticeDocxParagraphs(doc), frame);
+  return simpleDocx(blocks, frame);
+}
+
+/** The notice and agenda as a Word file, on the client's letterhead when one is uploaded. */
+export function noticeDocx(doc: NoticeDoc, letterhead?: LetterheadFile | null): Buffer {
+  return boardPaperDocx(noticeDocxParagraphs(doc), doc.footer, letterhead);
 }
 
 /** Content types for the pictures a letterhead may carry. */
