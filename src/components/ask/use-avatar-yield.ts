@@ -49,6 +49,15 @@ function coversControl(launch: HTMLElement | null): boolean {
 }
 
 /**
+ * True while the page asks the robot to stay tucked under the bottom edge
+ * (`data-ask-robot="tuck"`, set by the filing page). The robot rose over the filing's Progress
+ * panel and its Change stage box (owner report, Dec 2026); the "Ask VCFO" pill stays.
+ */
+function pageTucks(): boolean {
+  return typeof document !== 'undefined' && document.querySelector('[data-ask-robot="tuck"]') !== null;
+}
+
+/**
  * When the Ask VCFO robot should duck under the bottom edge: while the page scrolls, while
  * the chat is open, while `extra()` says so (for example a bottom sheet is open), or when it
  * would cover a control in a fixed or sticky layer. Re-checked every second while the tab is
@@ -66,7 +75,7 @@ export function useAvatarYield(launchRef: RefObject<HTMLElement | null>, open: b
 
   const update = useCallback(() => {
     const l = launchRef.current;
-    setYield(scrolling.current || open || Boolean(extraRef.current?.()) || coversControl(l));
+    setYield(scrolling.current || open || Boolean(extraRef.current?.()) || pageTucks() || coversControl(l));
     if (l) setLift(`${Math.max(0, Math.round(window.innerHeight - l.getBoundingClientRect().bottom))}px`);
   }, [launchRef, open]);
 

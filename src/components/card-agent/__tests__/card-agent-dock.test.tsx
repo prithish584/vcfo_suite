@@ -23,6 +23,7 @@ vi.mock('next/navigation', () => ({
 
 const { AskShellMount } = await import('@/components/ask/AskShellMount');
 const { useCardAgent } = await import('@/hooks/use-card-agent');
+const { CardAgentButton } = await import('@/components/card-agent/CardAgentButton');
 
 const gstAgent = toCardAgentInfo(findSubAgent('gst-reg-01')!, 'prepare');
 const cardCalls: string[] = [];
@@ -30,6 +31,19 @@ const cardCalls: string[] = [];
 function CardPage() {
   useCardAgent({ engagementId: 'eng-1', stepId: 'reg-4' });
   return <p>GST registration</p>;
+}
+
+/** A filing page: its robot sits in the page header, nothing floats over the page. */
+function FilingPage() {
+  useCardAgent({ engagementId: 'eng-1', stepId: 'reg-4' });
+  return (
+    <div data-ask-robot="tuck">
+      <header>
+        <CardAgentButton />
+      </header>
+      <p>GSTR-3B Filing</p>
+    </div>
+  );
 }
 
 function wrap(children: ReactNode) {
@@ -115,6 +129,18 @@ describe('the corner dock on a card page', () => {
       fireEvent.keyDown(window, { key: 'Escape' });
     });
     await waitFor(() => expect(screen.queryByRole('complementary', { name: 'GST Agent' })).toBeNull());
+  });
+
+  it('puts the robot in the filing header and keeps the corner clear (owner, Dec 2026)', async () => {
+    render(wrap(<AskShellMount userRole="intern"><FilingPage /></AskShellMount>));
+    const cardButton = await screen.findByRole('button', { name: 'Open GST Agent, Prepares data' });
+    expect(cardButton.closest('header')).not.toBeNull();
+    expect(document.getElementById('card-agent-dock')).toBeNull();
+    // The Ask VCFO pill stays; its robot stays tucked under the bottom edge on this page.
+    expect(screen.getByRole('button', { name: 'Open Ask VCFO chat' })).toBeInTheDocument();
+    await waitFor(() => expect(document.getElementById('ask-avatar')).toHaveClass('yield'));
+    fireEvent.click(cardButton);
+    expect(await screen.findByRole('complementary', { name: 'GST Agent' })).toBeInTheDocument();
   });
 
   it('gives a client no card robot, only Ask VCFO', async () => {

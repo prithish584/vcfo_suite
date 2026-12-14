@@ -16,6 +16,7 @@ export function CardAgentProvider({ enabled, children }: { enabled: boolean; chi
   const ask = useAskOptional();
   const [card, setCard] = useState<CardAgentCard | null>(null);
   const [open, setOpenState] = useState(false);
+  const [inlineCount, setInlineCount] = useState(0);
   const askOpen = Boolean(ask?.open);
   const askSetOpen = ask?.setOpen;
 
@@ -23,6 +24,11 @@ export function CardAgentProvider({ enabled, children }: { enabled: boolean; chi
     const token = { ...next };
     setCard(token);
     return () => setCard((cur) => (cur === token ? null : cur));
+  }, []);
+
+  const showInline = useCallback(() => {
+    setInlineCount((n) => n + 1);
+    return () => setInlineCount((n) => Math.max(0, n - 1));
   }, []);
 
   const setOpen = useCallback(
@@ -55,8 +61,8 @@ export function CardAgentProvider({ enabled, children }: { enabled: boolean; chi
   }, [open]);
 
   const value = useMemo<CardAgentContextValue>(
-    () => ({ card, register, open: open && Boolean(card), setOpen, toggle: () => setOpen(!open) }),
-    [card, register, open, setOpen],
+    () => ({ card, register, open: open && Boolean(card), setOpen, toggle: () => setOpen(!open), inline: inlineCount > 0, showInline }),
+    [card, register, open, setOpen, inlineCount, showInline],
   );
 
   if (!enabled) return <>{children}</>;

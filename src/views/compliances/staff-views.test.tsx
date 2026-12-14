@@ -277,6 +277,27 @@ describe('ObligationsView', () => {
     appState.user = { id: 'u-manager', role: 'manager' };
   });
 
+  it('offers New meeting only on the ROC / MCA line (owner, Dec 2026)', () => {
+    appState.user = { id: 'lead-1', role: 'intern' };
+    for (const q of ['', 'line=gst', 'line=roc&cat=ns']) {
+      search = new URLSearchParams(q);
+      const { unmount } = render(<ObligationsView basePath="/app/lead/compliances" scope={scope} />);
+      expect(screen.queryByRole('button', { name: /New meeting/ })).toBeNull();
+      unmount();
+    }
+    search = new URLSearchParams('line=roc');
+    render(<ObligationsView basePath="/app/lead/compliances" scope={scope} />);
+    expect(screen.getByRole('button', { name: /New meeting/ })).toBeInTheDocument();
+    appState.user = { id: 'u-manager', role: 'manager' };
+  });
+
+  it('gives a manager a plain New task button off the ROC / MCA line, with no Meeting choice', () => {
+    search = new URLSearchParams('line=gst');
+    render(<ObligationsView basePath="/app/manager/compliances" scope={scope} />);
+    const button = screen.getByRole('button', { name: /New task/ });
+    expect(button).not.toHaveAttribute('aria-haspopup');
+  });
+
   it('drops the Lead column for a lead: every row is theirs', () => {
     search = new URLSearchParams();
     const { unmount } = render(<ObligationsView basePath="/app/manager/compliances" scope={scope} />);

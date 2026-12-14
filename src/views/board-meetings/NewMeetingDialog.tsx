@@ -220,7 +220,9 @@ export function NewMeetingDialog({
 
 /**
  * "New task" on Obligations asks Task or Meeting. Leads cannot create tasks, so they get a
- * plain "New meeting" button.
+ * plain "New meeting" button. A board meeting is ROC work, so the caller passes
+ * `showMeeting={false}` everywhere but the ROC / MCA view: the menu then shows a plain
+ * "New task" button, or nothing for a role that cannot create tasks.
  */
 export function NewWorkMenu({
   canCreateTask,
@@ -230,6 +232,7 @@ export function NewWorkMenu({
   lockedClient,
   basePath,
   openHref,
+  showMeeting = true,
 }: {
   canCreateTask: boolean;
   onTask: () => void;
@@ -238,8 +241,17 @@ export function NewWorkMenu({
   lockedClient?: LockedClient;
   basePath: string;
   openHref?: (meetingId: string, tab: 'mom' | 'notice') => string;
+  /** False outside the ROC / MCA view: no Meeting option and no "New meeting" button. */
+  showMeeting?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  if (!showMeeting) {
+    return canCreateTask ? (
+      <Button size="sm" onClick={onTask}>
+        <Plus aria-hidden /> New task
+      </Button>
+    ) : null;
+  }
   // Stage gate: no meeting before the Certificate of Incorporation (of the locked client, or of
   // at least one company in the list).
   const canMeet = lockedClient
