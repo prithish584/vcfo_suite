@@ -8,6 +8,7 @@ import { assertEngagementAccess, listEngagements, listScopedEngagementIds } from
 import { listEngagementClients } from '@/db/repositories/engagement-clients';
 import { resolveEngagementRecipients } from '@/db/repositories/engagement-recipients';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
+import { engagementsWithServiceOff, serviceNotOff } from '@/db/repositories/scope-services';
 import { buildFromTemplate } from '@/data/budget-templates';
 import { changedFields } from '@/lib/budget/diff';
 import { computeBudget } from '@/lib/budget/engine';
@@ -30,7 +31,7 @@ export async function listBudgets(ctx: AuthContext): Promise<BudgetSummary[]> {
     .select({ row: budgets, companyName: engagements.companyName })
     .from(budgets)
     .innerJoin(engagements, and(eq(engagements.id, budgets.engagementId), isNull(engagements.deletedAt)))
-    .where(scope)
+    .where(and(scope, serviceNotOff(budgets.engagementId, 'svc-budget')))
     .orderBy(desc(budgets.fyStartYear), asc(engagements.companyName));
   if (!rows.length) return [];
   const ids = rows.map((r) => r.row.id);
@@ -59,8 +60,8 @@ export async function listBudgets(ctx: AuthContext): Promise<BudgetSummary[]> {
 /** Clients a staff member can start a budget for. */
 export async function listBudgetClients(ctx: AuthContext): Promise<{ id: string; name: string }[]> {
   if (!isStaffRole(ctx.role)) return [];
-  const rows = await listEngagements(ctx);
-  return rows.map((e) => ({ id: e.id, name: e.companyName }));
+  const [rows, off] = await Promise.all([listEngagements(ctx), engagementsWithServiceOff('svc-budget')]);
+  return rows.filter((e) => !off.has(e.id)).map((e) => ({ id: e.id, name: e.companyName }));
 }
 
 export interface CreateBudgetInput {

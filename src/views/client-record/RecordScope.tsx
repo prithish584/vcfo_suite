@@ -10,6 +10,8 @@ import { Chip, type ChipTone } from '@/components/ui/spectrum-chip';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { DashSection } from '@/components/dash/DashSection';
+import { FilterSelect } from '@/components/ui/native-select';
+import { useApp } from '@/context/AppContext';
 import type { Engagement } from '@/data/engagements';
 import type { ClientScopeState, ScopeItemRow } from '@/db/repositories/client-scope';
 import type { ObligationProfileViewRow } from '@/db/repositories/engagement-obligations';
@@ -81,7 +83,8 @@ function whenLabel(iso: string): string {
 /** What the popup turns off: one registration (with its filings) or one compliance. */
 type OffTarget =
   | { kind: 'registration'; id: string; name: string; linked: LinkedFiling[] }
-  | { kind: 'compliance'; id: string; name: string };
+  | { kind: 'compliance'; id: string; name: string }
+  | { kind: 'service'; id: string; name: string };
 
 /** The popup that turns an item off: reason, the month it is off from, and the filings to stop. */
 function TurnOffModal({ target, saving, onClose, onConfirm }: {
@@ -101,14 +104,14 @@ function TurnOffModal({ target, saving, onClose, onConfirm }: {
     <Modal
       open
       onOpenChange={(open) => (open ? undefined : onClose())}
-      eyebrow={target.kind === 'registration' ? 'Registration' : 'Compliance'}
+      eyebrow={target.kind === 'registration' ? 'Registration' : target.kind === 'service' ? 'Service' : 'Compliance'}
       title={`Turn off ${target.name}?`}
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
           <Button
             variant="strong"
-            disabled={saving || !/^\d{4}-\d{2}$/.test(month)}
+            disabled={saving || (target.kind !== 'service' && !/^\d{4}-\d{2}$/.test(month))}
             onClick={() => onConfirm({ note: note.trim(), from: `${month}-01`, stopFilings: [...stop] })}
           >
             {saving ? 'Saving…' : 'Turn off'}
@@ -118,16 +121,20 @@ function TurnOffModal({ target, saving, onClose, onConfirm }: {
     >
       <div className="grid gap-4 text-[13px]">
         <p className="text-ink-muted">
-          It leaves this client&apos;s lists and counts from the month you pick. Earlier months stay as they are, and filed periods are kept.
+          {target.kind === 'service'
+            ? 'This client leaves that module: its pickers, lists and reminders. Work already saved stays and comes back when you turn it on again.'
+            : 'It leaves this client\'s lists and counts from the month you pick. Earlier months stay as they are, and filed periods are kept.'}
         </p>
         <div className="grid gap-1.5">
           <label htmlFor="scope-off-reason" className="font-medium text-ink">Reason</label>
           <Textarea id="scope-off-reason" value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={500} placeholder="For example: not an MSME" />
         </div>
-        <div className="grid gap-1.5">
-          <label htmlFor="scope-off-from" className="font-medium text-ink">Off from</label>
-          <Input id="scope-off-from" type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-48" />
-        </div>
+        {target.kind !== 'service' ? (
+          <div className="grid gap-1.5">
+            <label htmlFor="scope-off-from" className="font-medium text-ink">Off from</label>
+            <Input id="scope-off-from" type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-48" />
+          </div>
+        ) : null}
         {linked.length ? (
           <fieldset className="grid gap-2">
             <legend className="mb-1 font-medium text-ink">Filings this registration starts</legend>
@@ -202,6 +209,56 @@ function ComplianceRow({ row, canEdit, busy, onToggle }: { row: ObligationProfil
   );
 }
 
+/** Receivables sheets name a client in free text and are not linked to a client record yet. */
+const SERVICE_NOTE: Record<string, string> = {
+  'svc-receivables': 'Receivables sheets are not linked to a client record yet, so this switch only records the choice.',
+};
+
+function ServiceRow({ row, canEdit, busy, onToggle }: { row: ScopeItemRow; canEdit: boolean; busy: boolean; onToggle: (on: boolean) => void }) {
+  const extra = SERVICE_NOTE[row.id];
+  return (
+    <li className="flex items-center gap-3 border-b border-line-soft px-1 py-2.5 last:border-b-0">
+      <div className="grid min-w-0 flex-1 gap-0.5">
+        <span className={row.on ? 'text-[13.5px] text-ink' : 'text-[13.5px] text-ink-muted line-through decoration-line-strong'}>{row.name}</span>
+        {row.detail ? <span className="text-[12px] text-ink-muted">{row.detail}</span> : null}
+        {extra ? <span className="text-[12px] text-warn">{extra}</span> : null}
+        {!row.on ? <OffLine from={null} note={row.note} by={row.updatedByName} /> : null}
+      </div>
+      <Switch size="sm" checked={row.on} disabled={!canEdit || busy} onCheckedChange={onToggle} aria-label={`${row.name} applies`} />
+    </li>
+  );
+}
+
+/** Copies another client's registration and service switches onto this one. */
+function CopyScope({ engagementId, busy, onCopy }: { engagementId: string; busy: boolean; onCopy: (fromId: string, name: string) => void }) {
+  const { engagements } = useApp();
+  const [from, setFrom] = useState('');
+  const options = useMemo(
+    () =>
+      engagements
+        .filter((e) => e.id !== engagementId)
+        .map((e) => ({ value: e.id, label: e.companyName }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    [engagements, engagementId],
+  );
+  if (!options.length) return null;
+  const picked = options.find((o) => o.value === from);
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[13px]">
+      <span className="text-ink-muted">Copy registrations and services from</span>
+      <FilterSelect
+        aria-label="Client to copy from"
+        value={from}
+        onChange={(e) => setFrom(e.target.value)}
+        options={[{ value: '', label: 'Pick a client' }, ...options]}
+      />
+      <Button size="sm" variant="outline" disabled={!picked || busy} onClick={() => picked && onCopy(picked.value, picked.label)}>
+        {busy ? 'Copying…' : 'Copy'}
+      </Button>
+    </div>
+  );
+}
+
 function RequestChange({ busy, onSend }: { busy: boolean; onSend: (text: string) => Promise<boolean> }) {
   const [text, setText] = useState('');
   return (
@@ -245,6 +302,7 @@ export function RecordScope({ engagement }: { engagement: Engagement }) {
 
   const regOff = scope?.registrations.filter((r) => !r.on).length ?? 0;
   const compOff = scope?.compliances.filter((r) => r.mode === 'exclude').length ?? 0;
+  const svcOff = scope?.services.filter((r) => !r.on).length ?? 0;
   const canEdit = Boolean(scope?.canEdit);
 
   return (
@@ -269,6 +327,16 @@ export function RecordScope({ engagement }: { engagement: Engagement }) {
                 }}
               />
             </DashSection>
+          ) : null}
+
+          {canEdit ? (
+            <CopyScope
+              engagementId={engagement.id}
+              busy={busyId === 'copy'}
+              onCopy={(fromId, name) =>
+                void save('copy', { action: 'copy', fromEngagementId: fromId }, `Copied the registrations and services of ${name}`)
+              }
+            />
           ) : null}
 
           <DashSection title="Registrations" meta={regOff ? `${regOff} turned off` : 'All on'}>
@@ -311,6 +379,27 @@ export function RecordScope({ engagement }: { engagement: Engagement }) {
         </>
       ) : null}
 
+      {scope ? (
+        <DashSection title="Services" meta={svcOff ? `${svcOff} turned off` : 'All on'}>
+          <p className="mb-1 text-[12.5px] text-ink-muted">A service that is off hides this client from that module.</p>
+          <ul className="grid">
+            {scope.services.map((row) => (
+              <ServiceRow
+                key={row.id}
+                row={row}
+                canEdit={canEdit}
+                busy={busyId === row.id}
+                onToggle={(on) =>
+                  on
+                    ? void save(row.id, { action: 'set', kind: 'service', items: [{ id: row.id, on: true }] }, `${row.name} is on`)
+                    : setOffTarget({ kind: 'service', id: row.id, name: row.name })
+                }
+              />
+            ))}
+          </ul>
+        </DashSection>
+      ) : null}
+
       <RecordQuestionnaire engagement={engagement} />
 
       {scope?.history.length ? (
@@ -337,7 +426,9 @@ export function RecordScope({ engagement }: { engagement: Engagement }) {
         onConfirm={async ({ note, from, stopFilings }) => {
           if (!offTarget) return;
           const ok =
-            offTarget.kind === 'registration'
+            offTarget.kind === 'service'
+              ? await save(offTarget.id, { action: 'set', kind: 'service', items: [{ id: offTarget.id, on: false, note: note || null }] }, `${offTarget.name} is off`)
+              : offTarget.kind === 'registration'
               ? await save(
                   offTarget.id,
                   { action: 'set', kind: 'registration', items: [{ id: offTarget.id, on: false, note: note || null, from }], stopFilings },

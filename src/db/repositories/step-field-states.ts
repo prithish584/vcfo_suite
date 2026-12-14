@@ -200,3 +200,68 @@ export async function applyStepFieldAction(
   }
   return out;
 }
+
+/**
+ * The one Ask client pop-up of a step page: ask the client for several fields at once.
+ * A field still asked gets a reminder; every other field (new, sent back, answered or accepted)
+ * is asked (again). Reminders post ONE staff message on the client thread that names every
+ * reminded field, where the old per-field button posted one message each. One email and bell
+ * follow (`requestFieldAskDelivery`, debounced per step), listing every field still open.
+ * Returns how many fields were asked and reminded.
+ */
+export async function askStepFields(
+  ctx: AuthContext,
+  input: { engagementId: string; itemId: string; fields: Array<{ fieldId: string; label?: string | null }> },
+): Promise<{ asked: number; reminded: number; states: StepFieldState[] }> {
+  const a = await access(ctx, input.engagementId, true);
+  const item = getItem(input.itemId);
+  if (!item) throw new StepFieldStateError('bad_item', 400);
+  const wanted = new Map<string, string>();
+  for (const f of input.fields) {
+    const id = f.fieldId.trim();
+    if (id && !wanted.has(id)) wanted.set(id, f.label?.trim() || id);
+  }
+  if (wanted.size === 0) throw new StepFieldStateError('bad_item', 400);
+
+  const ids = [...wanted.keys()];
+  const current = await db
+    .select()
+    .from(stepFieldStates)
+    .where(and(eq(stepFieldStates.engagementId, a.dbId), eq(stepFieldStates.itemId, item.id), inArray(stepFieldStates.fieldId, ids)));
+  const stillAsked = new Set(current.filter((r) => r.state === 'asked').map((r) => r.fieldId));
+  const remindIds = ids.filter((id) => stillAsked.has(id));
+  const askIds = ids.filter((id) => !stillAsked.has(id));
+
+  const now = new Date();
+  const states: StepFieldState[] = current.filter((r) => stillAsked.has(r.fieldId)).map(toState);
+  if (askIds.length) {
+    const set = { state: 'asked' as const, actorId: ctx.userId, updatedAt: now, askedAt: now };
+    const rows = await db
+      .insert(stepFieldStates)
+      .values(askIds.map((fieldId) => ({ engagementId: a.dbId, itemId: item.id, fieldId, ...set })))
+      .onConflictDoUpdate({
+        target: [stepFieldStates.engagementId, stepFieldStates.itemId, stepFieldStates.fieldId],
+        set: { state: 'asked', actorId: ctx.userId, updatedAt: now, askedAt: now },
+      })
+      .returning();
+    states.push(...rows.map(toState));
+  }
+  if (remindIds.length) {
+    const names = remindIds.map((id) => wanted.get(id)!).join(', ');
+    await postStaffMessage(ctx, {
+      engagementId: a.dbId,
+      body: `Reminder: ${names} for ${item.title}`,
+      itemKey: `step:${appEngagementId(a.dbId)}:${item.id}`,
+    });
+  }
+
+  void recordAuditEvent(ctx, {
+    engagementId: a.dbId,
+    action: 'step.field_ask_many',
+    summary: `asked the client for ${askIds.length} field${askIds.length === 1 ? '' : 's'} and reminded about ${remindIds.length} on ${item.title}`,
+    metadata: { itemId: item.id, asked: askIds, reminded: remindIds },
+  });
+  // New asks send the step email at once (debounced); a reminder alone keeps the 24-hour guard.
+  void requestFieldAskDelivery({ engagementDbId: a.dbId, itemId: item.id, kind: askIds.length ? 'ask' : 'remind' });
+  return { asked: askIds.length, reminded: remindIds.length, states };
+}

@@ -4,6 +4,7 @@ import { AlertCircle, Check, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SubmitBlockNote } from '@/components/ui/submit-block';
 import { firstBlocker } from '@/lib/submit-block';
+import { StepAskClient } from '@/views/incorporation/milestone-form/step-ask-client';
 import type { MilestoneResponseFormViewModel } from '@/views/incorporation/useMilestoneResponseFormState';
 
 export function MilestoneResponseFormViewFooters(p: MilestoneResponseFormViewModel) {
@@ -60,6 +61,18 @@ export function MilestoneResponseFormViewFooters(p: MilestoneResponseFormViewMod
   // The older client footers (Submit for review / Submit again) never apply
   // to a direct-flow step — its footer is the one above.
   const legacyClientFooter = isClient && !directFlow;
+  // The step's one Ask client button (Dec 2026): beside Save and Submit, or alone at the foot of
+  // the form when staff only read the step. It renders nothing for a client.
+  const askClient = (
+    <StepAskClient
+      engagementId={p.askEngagementId}
+      itemId={p.item.id}
+      stepTitle={p.item.title}
+      fields={p.visibleFields}
+      values={p.askValues}
+    />
+  );
+  const staffFooter = showStaffSaveFooter || internNavFooter;
 
   return (
     <>
@@ -132,7 +145,11 @@ export function MilestoneResponseFormViewFooters(p: MilestoneResponseFormViewMod
         </div>
       )}
 
-      {(showStaffSaveFooter || internNavFooter) && (
+      {!isClient && !staffFooter && (
+        <div className="flex justify-end border-t border-line/70 px-4 pt-3 empty:hidden">{askClient}</div>
+      )}
+
+      {staffFooter && (
         <div
           className={cn(
             internNavFooter
@@ -205,6 +222,7 @@ export function MilestoneResponseFormViewFooters(p: MilestoneResponseFormViewMod
                   <SubmitBlockNote id="step-submit-why" blocker={submitBlocker} />
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">
+                  {askClient}
                   {showStaffSaveFooter && (
                     <>
                       {(!internAutoSave || showInternSave) && (
@@ -267,6 +285,7 @@ export function MilestoneResponseFormViewFooters(p: MilestoneResponseFormViewMod
               )}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2">
+              {askClient}
               {p.extraFooterActions}
               {showStaffSaveFooter && (
                 <>

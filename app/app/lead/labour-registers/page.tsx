@@ -15,6 +15,7 @@ import { UPLOAD_SLOTS } from '@/lib/labour-registers/parse';
 import { loadMappingView } from '@/views/labour-registers/load-mapping';
 import { MappingPage } from '@/views/labour-registers/MappingPage';
 import { pageMetadata } from '@/lib/shell/page-metadata';
+import { engagementsWithServiceOff } from '@/db/repositories/scope-services';
 
 export const metadata = pageMetadata('Labour registers', 'Statutory labour registers, state by state');
 
@@ -68,7 +69,9 @@ export default async function Page({
   /* Opening a batch needs a client as well as a state, and this screen is state-first, so the
      clients this preparer can reach are listed here and chosen on the page. */
   const guard = await requireAuth();
-  const all = guard.ok ? await listEngagements(guard.ctx) : [];
+  /* A client whose Scope tab turns labour registers off is not listed. */
+  const off = guard.ok ? await engagementsWithServiceOff('svc-labour-registers') : new Set<string>();
+  const all = guard.ok ? (await listEngagements(guard.ctx)).filter((e) => !off.has(e.id)) : [];
   /* The page disables Open, with the reason, for a company that is not incorporated yet. */
   const engagements = all.map((e) => ({ id: e.id, name: e.companyName, incorporated: isIncorporated(e), incorporationDate: e.incorporationDate ?? null }));
 

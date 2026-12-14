@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, asc, desc, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
+import { serviceNotOff } from '@/db/repositories/scope-services';
 import {
   boardMeetingDocuments,
   boardMeetingEvents,
@@ -487,7 +488,9 @@ export async function listMeetings(ctx: AuthContext, opts: { engagementId?: stri
     .select({ m: boardMeetings, companyName: engagements.companyName, internId: engagements.internId })
     .from(boardMeetings)
     .innerJoin(engagements, eq(engagements.id, boardMeetings.engagementId));
-  const where = ids.length ? and(inArray(boardMeetings.engagementId, ids), isNull(engagements.deletedAt)) : isNull(engagements.deletedAt);
+  // A client whose Scope tab turns board meetings off leaves the list.
+  const inScope = serviceNotOff(boardMeetings.engagementId, 'svc-board-meetings');
+  const where = ids.length ? and(inArray(boardMeetings.engagementId, ids), isNull(engagements.deletedAt), inScope) : and(isNull(engagements.deletedAt), inScope);
   const rows = await base.where(where).orderBy(desc(boardMeetings.meetingDate)).limit(500);
   const today = todayIst();
   const visible = ctx.role === 'client' ? rows.filter((r) => clientMaySee(r.m)) : rows;
@@ -1146,7 +1149,10 @@ export async function systemDraftsToPrepare(today: string): Promise<MeetingRow[]
 async function onlyIncorporated(rows: MeetingRow[]): Promise<MeetingRow[]> {
   if (rows.length === 0) return [];
   const ids = [...new Set(rows.map((m) => m.engagementId))];
-  const engs = await db.select().from(engagements).where(inArray(engagements.id, ids));
+  const engs = await db
+    .select()
+    .from(engagements)
+    .where(and(inArray(engagements.id, ids), serviceNotOff(engagements.id, 'svc-board-meetings')));
   const ok = new Set(engs.filter((e) => !e.deletedAt && incorporationOf(e).incorporated).map((e) => e.id));
   return rows.filter((m) => ok.has(m.engagementId));
 }
