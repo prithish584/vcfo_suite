@@ -15,8 +15,30 @@ export type EvidenceKind = 'challan' | 'acknowledgement' | 'return' | 'working' 
 
 export const EVIDENCE_KINDS: readonly EvidenceKind[] = ['challan', 'acknowledgement', 'return', 'working', 'other'];
 
-/** What happened to one file, as stored in `compliance_evidence_files.outcome`. */
-export type EvidenceOutcome = 'proposed' | 'attached' | 'filed_date_set' | 'conflict' | 'skipped' | 'unmapped' | 'too_large' | 'error';
+/**
+ * What happened to one file, as stored in `compliance_evidence_files.outcome`. The payroll import
+ * adds three: `to_vault` (filed in the documents vault), `to_registers` (filed as a month's
+ * paysheet in the labour registers) and `held` (a paysheet that could not be placed, with why).
+ */
+export type EvidenceOutcome =
+  | 'proposed'
+  | 'attached'
+  | 'filed_date_set'
+  | 'conflict'
+  | 'skipped'
+  | 'unmapped'
+  | 'too_large'
+  | 'to_vault'
+  | 'to_registers'
+  | 'held'
+  | 'error';
+
+/**
+ * A copy outside the filing calendar (the payroll import). Both are for staff only.
+ *   vault      the documents vault, under `category`;
+ *   registers  the labour registers' paysheet for `month` ("2026-04"), null when no month was found.
+ */
+export type EvidenceRoute = { to: 'vault'; category: string } | { to: 'registers'; month: string | null };
 
 /** Files above this size are listed with a reason and not copied (plan M4, "Apply"). */
 export const EVIDENCE_MAX_COPY_BYTES = 15 * 1024 * 1024;
@@ -120,6 +142,8 @@ export interface EvidenceClassification {
   beforeTrackFrom: boolean;
   /** Plain sentences for the review screen: why something is unknown, or what to check. */
   notes: string[];
+  /** Copies outside the calendar; empty for most files. Optional so older callers need not set it. */
+  routes?: EvidenceRoute[];
 }
 
 /** A challan identification number of an income-tax challan: BSR code, deposit date and serial. */

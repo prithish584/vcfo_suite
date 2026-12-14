@@ -72,6 +72,9 @@ export type EvidenceFileOutcome =
   | 'skipped'
   | 'unmapped'
   | 'too_large'
+  | 'to_vault'
+  | 'to_registers'
+  | 'held'
   | 'error';
 
 export const engagementOnboarding = pgTable('engagement_onboarding', {

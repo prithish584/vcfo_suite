@@ -53,6 +53,32 @@ describe('crawlOutcomeOf', () => {
   });
 });
 
+describe('crawlOutcomeOf: payroll files', () => {
+  const at = (path: string) => classifyEvidence({ path }, { trackFrom: '2026-04-01' });
+
+  it('proposes an NPS proof for its filing and says it also goes to the vault', () => {
+    const out = crawlOutcomeOf(at('NPS/5. FY 2026-27/1.April/NPS challan.pdf'), 1000);
+    expect(out.outcome).toBe('proposed');
+    expect(out.routeOnly).toBeUndefined();
+    expect(out.message).toContain('Also: File in the documents vault under NPS, for staff only.');
+  });
+
+  it('proposes a PF working, a paysheet and insurance on their own, with no filing', () => {
+    const working = crawlOutcomeOf(at('PF/5. FY 2026-27/1.April/PF summary.xlsx'), 1000);
+    expect(working).toMatchObject({ outcome: 'proposed', routeOnly: true });
+    expect(working.message).toMatch(/^File in the documents vault under Payroll workings/);
+    const sheet = crawlOutcomeOf(at('Paysheet/5. FY 2026-27/1.April/Paysheet.xlsx'), 1000);
+    expect(sheet).toMatchObject({ outcome: 'proposed', routeOnly: true });
+    expect(sheet.message).toMatch(/^File as the paysheet of April 2026 in the labour registers\./);
+    expect(crawlOutcomeOf(at('Insurance/GMC policy.pdf'), 1000)).toMatchObject({ outcome: 'proposed', routeOnly: true });
+  });
+
+  it('holds a paysheet with no month, and lists a large payroll file as too large', () => {
+    expect(crawlOutcomeOf({ ...at('Paysheet/Paysheet.xlsx'), routes: [{ to: 'registers', month: null }] }, 1000)).toMatchObject({ outcome: 'held', routeOnly: true });
+    expect(crawlOutcomeOf(at('Insurance/GMC policy.pdf'), 16 * MB)).toMatchObject({ outcome: 'too_large', routeOnly: true });
+  });
+});
+
 describe('chooseFiledDate', () => {
   it('files a payment on the day its challan was paid, the last challan winning', () => {
     expect(isPaymentObligation('it-tds-payment')).toBe(true);

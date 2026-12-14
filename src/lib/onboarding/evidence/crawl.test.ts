@@ -204,6 +204,24 @@ describe('crawlEvidence', () => {
     await expect(crawlEvidence({ list, root: { driveId: 'd', itemId: ROOT_ID }, trackFrom: '2026-04' })).rejects.toThrow('graph_403');
   });
 
+  it('lists insurance with no date, and still leaves out other undated files', async () => {
+    const tree: Tree = {
+      Root: {
+        Insurance: { 'GMC policy.pdf': 3, 'GPA 2025-26': { 'policy.pdf': 2 } },
+        'Old challans': { 'challan.pdf': 4 },
+      },
+    };
+    const { list } = lister(tree);
+    const result = await crawlEvidence({ list, root: { driveId: 'd', itemId: 'root/Root' }, trackFrom: '2026-04' });
+    expect(result.files.map((f) => f.path)).toEqual(['Insurance/GMC policy.pdf']);
+    expect(result.skipped).toEqual(
+      expect.arrayContaining([
+        { path: 'Old challans/challan.pdf', type: 'file', reason: 'undated' },
+        { path: 'Insurance/GPA 2025-26', type: 'folder', reason: 'before_track_from' },
+      ]),
+    );
+  });
+
   it('refuses a bad track-from month', async () => {
     const { list } = lister(TREE);
     await expect(crawlEvidence({ list, root: { driveId: 'd', itemId: ROOT_ID }, trackFrom: 'April' })).rejects.toThrow('invalid track-from month');

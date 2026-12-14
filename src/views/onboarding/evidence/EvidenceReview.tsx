@@ -25,7 +25,7 @@ import { useEvidence } from './use-evidence';
 /** Files shown at once; the rest come with "Show more". */
 const PAGE = 150;
 
-const needsLook = (f: EvidenceFileView) => ['conflict', 'error', 'unmapped', 'too_large'].includes(f.outcome);
+const needsLook = (f: EvidenceFileView) => ['conflict', 'error', 'held', 'unmapped', 'too_large'].includes(f.outcome);
 const toAttach = (f: EvidenceFileView) => f.outcome === 'proposed' && !f.excluded;
 
 /** Progress of a crawl or an apply that is running, with Resume when it has gone quiet. */
