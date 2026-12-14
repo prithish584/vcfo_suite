@@ -25,6 +25,7 @@ import { FilingsExportMenu } from '@/components/compliances/FilingsExportMenu';
 import type { ReportFormat } from '@/lib/compliance/filing-report/filing-report';
 import { downloadFilingsExport, fetchFilingsExport, toReportRows, type ExportRequest } from '@/views/compliances/filings-export';
 import { FilingsDashboard } from '@/components/compliances/FilingsDashboard';
+import { useDashboardRanges } from '@/views/compliances/use-dashboard-ranges';
 import { PdfPreviewModal } from '@/components/compliances/PdfPreviewModal';
 import { toastUndo } from '@/components/ui/undo-toast';
 import { useQueryClient } from '@tanstack/react-query';
@@ -395,6 +396,8 @@ export function FilingsView({
   // The Dashboard counts the company's statutory filings for the whole FY; done tasks are not filings.
   const dashRows = useMemo(() => companyRows.filter((row) => !taskIdOfRow(row)), [companyRows]);
   const dashReportRows = useMemo(() => toReportRows(dashRows, now, details), [dashRows, now, details]);
+  // The From / To ranges of the dashboard panels; the Export PDF of the dashboard uses them too.
+  const dashRanges = useDashboardRanges({ fyStartYear, companyId, narrowedTo, includeStatutory: showStat(cat), now });
 
   const counts = useMemo(() => {
     const c = emptyCounts();
@@ -542,8 +545,8 @@ export function FilingsView({
   // The PDF report opens in a preview first; Download PDF there saves it (owner, 12 Dec 2026).
   const [preview, setPreview] = useState<{ request: ExportRequest; chips: string[] } | null>(null);
   /** The Export menu: the Excel or PDF report, or the raw CSV, of the rows given. */
-  const runExport = (format: ReportFormat, rows: FilingRow[], fileKey: string, filters: string[] = activeFilters()) => {
-    const request: ExportRequest = { format, rows: toReportRows(rows, now, details), fileKey, filters, fyLabel };
+  const runExport = (format: ReportFormat, rows: FilingRow[], fileKey: string, filters: string[] = activeFilters(), extra: Pick<ExportRequest, 'ranges' | 'otherYears'> = {}) => {
+    const request: ExportRequest = { format, rows: toReportRows(rows, now, details), fileKey, filters, fyLabel, ...extra };
     if (format === 'pdf') {
       const clients = new Set(rows.map((r) => r.companyName));
       setPreview({ request, chips: [clients.size === 1 ? [...clients][0]! : `${clients.size} clients`, fyLabel, `${rows.length} ${rows.length === 1 ? 'filing' : 'filings'}`] });
@@ -636,11 +639,14 @@ export function FilingsView({
       <FilingsExportMenu
         onPick={(format) =>
           tab === 'dashboard'
-            ? runExport(format, dashRows, String(fyStartYear), [picked ? `Client: ${picked.companyName}` : ''].filter(Boolean))
+            ? runExport(format, dashRows, String(fyStartYear), [picked ? `Client: ${picked.companyName}` : ''].filter(Boolean), {
+                ranges: dashRanges.ranges,
+                otherYears: dashRanges.otherYears,
+              })
             : runExport(format, exportRows, String(tile || (period === 'annual' ? fyStartYear : win.keys.join('_'))))
         }
       >
-        <Button variant="outline" disabled={(tab === 'dashboard' ? dashRows.length : exportRows.length) === 0 || exporting}>
+        <Button variant="outline" disabled={(tab === 'dashboard' ? dashRows.length : exportRows.length) === 0 || exporting || (tab === 'dashboard' && dashRanges.loadingYears)}>
           <Download aria-hidden />
           Export
           <ChevronDown aria-hidden />
@@ -1003,7 +1009,15 @@ export function FilingsView({
         </div>
 
         {tab === 'dashboard' ? (
-          <FilingsDashboard rows={dashReportRows} fyLabel={fyLabel} today={todayIST(now)} loading={query_.isPending} />
+          <FilingsDashboard
+            rows={dashReportRows}
+            fyLabel={fyLabel}
+            today={todayIST(now)}
+            loading={query_.isPending}
+            ranges={dashRanges.ranges}
+            onRangesChange={dashRanges.setRanges}
+            otherYears={dashRanges.otherYears}
+          />
         ) : (
         <>
         {matrixTab ? null : <FilterStrip items={strip} value={tile} onChange={(k) => setParams({ kpi: k || null })} />}

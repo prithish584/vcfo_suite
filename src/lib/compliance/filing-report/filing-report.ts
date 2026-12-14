@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { toCsv, type DocMeta, type KpiData } from '@/lib/doc-kit';
 import { date } from '@/lib/doc-kit/format';
+import type { DashOptions } from './filing-dashboard';
 
 /**
  * Filing Status Report: the one description of a filings export, for the staff Filings page and the
@@ -28,16 +29,30 @@ export const reportRowSchema = z.object({
   proofFiles: z.number().int().min(0).max(9999),
 });
 
+/** A panel's From / To range: two period keys (a month count, a quarter's last month, or an FY start year). */
+const periodRangeSchema = z.object({ from: z.string().regex(/^\d{1,6}$/), to: z.string().regex(/^\d{1,6}$/) });
+/** The dashboard's ranges, one optional range per frequency. */
+export const dashRangesSchema = z
+  .object({ monthly: periodRangeSchema.optional(), quarterly: periodRangeSchema.optional(), yearly: periodRangeSchema.optional() })
+  .strict();
+
 /** The body of the staff export route. `fileKey` names the file: filings-<fileKey>.<ext>. */
 export const reportRequestSchema = z.object({
   rows: z.array(reportRowSchema).max(MAX_ROWS),
   filters: z.array(text(120)).max(MAX_FILTERS).default([]),
   fyLabel: text(40).optional(),
   fileKey: z.string().regex(/^[A-Za-z0-9_-]{1,60}$/),
+  /** The From / To ranges set on the Dashboard; the PDF shows the same periods. */
+  ranges: dashRangesSchema.optional(),
+  /** Annual filings of earlier financial years, for an Annual range that spans years. */
+  otherYears: z
+    .array(z.object({ fyStart: z.number().int().min(2000).max(2100), rows: z.array(reportRowSchema).max(MAX_ROWS) }))
+    .max(4)
+    .default([]),
 });
 
 export type ReportRow = z.infer<typeof reportRowSchema>;
-export type ReportOptions = { filters?: readonly string[]; fyLabel?: string };
+export type ReportOptions = { filters?: readonly string[]; fyLabel?: string } & DashOptions;
 export type ReportFormat = 'pdf' | 'xlsx' | 'csv';
 export const REPORT_FORMATS: readonly ReportFormat[] = ['pdf', 'xlsx', 'csv'];
 

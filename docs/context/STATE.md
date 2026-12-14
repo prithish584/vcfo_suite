@@ -309,6 +309,26 @@ Last updated: 2026-11-09 (GST registration (`reg-4`) rebuilt as the GST portal's
 - The person's access resets to the system role of the new level, and the old reporting lines are cleared, as on
   delete. Each change writes the audit entry `account.role_change`. No migration.
 
+## Filings dashboard From / To ranges (14 Dec 2026, branch `claude/filings-period-range`, not committed or deployed)
+
+The owner asked for From / To buttons on the navy banners of the Filings Dashboard, for Monthly,
+Quarterly and Annual Compliances, with the PDF showing the same periods.
+
+- **Model** (`filing-dashboard.ts`). `buildFilingDashboard(rows, fyLabel, today, { ranges, otherYears })`.
+  Each `Section` now has `options` (the picker's months, quarters or years), `range`, `rangeLabel`,
+  `ranged` and `scopeLabel`. A range narrows only its panel (pie, latest table, full table, PDF page);
+  the KPI tiles and Needs attention still count the whole FY. Periods with nothing due yet cannot be
+  picked. Annual offers the report's FY and the 3 before it; earlier years' annual filings come in `otherYears`.
+- **Screen**. `PeriodRangePicker` (From and To buttons, a grid in a `PopoverCard`, Reset to the whole year)
+  sits in each `SbcBand`. State and the loading of earlier years are in `src/views/compliances/use-dashboard-ranges.ts`;
+  ranges reset when the FY changes. `useFilings` now shares `filingsQueryOptions`.
+- **PDF**. Detail banners read "Monthly Compliances · Jun–Sep 2026"; page-1 banners show the range when one is set.
+  The staff export route accepts `ranges` and `otherYears` (validated, 5000 rows in all). Excel and the client portal
+  export are unchanged.
+- Verified: `npm run check` passes (typecheck, lint, 11 093 tests); new tests in `filing-dashboard.test.ts`,
+  `filing-report-pdf.test.tsx`, `export-route.test.ts` and `FilingsDashboard.test.tsx`; screenshots of the panels and PDF.
+- Left: the owner's review, then commit, merge and deploy. No migration and no new env vars.
+
 ## Filing Status Report by frequency (12 Dec 2026, branch `claude/intelligent-newton-voolwj`, not merged or deployed)
 
 The owner asked for the filings export to read as clearly as the MIS profitability report, with

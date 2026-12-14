@@ -31,9 +31,10 @@ export async function POST(request: Request) {
   }
   const body = reportRequestSchema.safeParse(json);
   if (!body.success) return NextResponse.json({ error: 'invalid_request' }, { status: 400 });
-  const { rows, filters, fyLabel, fileKey } = body.data;
+  const { rows, filters, fyLabel, fileKey, ranges, otherYears } = body.data;
+  if (otherYears.reduce((n, y) => n + y.rows.length, rows.length) > 5000) return NextResponse.json({ error: 'too_large' }, { status: 413 });
   try {
-    return reportResponse(await buildReportFile(format, rows, { filters, fyLabel }, fileKey));
+    return reportResponse(await buildReportFile(format, rows, { filters, fyLabel, ranges, otherYears }, fileKey));
   } catch (e) {
     console.error('[filings export] failed', e instanceof Error ? e.message : e);
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
