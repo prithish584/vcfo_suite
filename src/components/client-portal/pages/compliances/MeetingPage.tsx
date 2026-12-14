@@ -25,10 +25,10 @@ import '../../css/compliances-board.css';
 
 export function CompliancesMeeting({ id }: { id: string }) {
   const q = useMeeting(id);
-  usePortalCrumbs(['Compliances', 'Obligations', q.data ? `${q.data.kindLabel} · ${shortDate(q.data.meetingDate)}` : 'Meeting']);
+  usePortalCrumbs(['Compliances', 'All compliances', q.data ? `${q.data.kindLabel} · ${shortDate(q.data.meetingDate)}` : 'Meeting']);
   const back = (
     <GoLink href={OBLIGATIONS_BASE} className="text-[13px] font-medium text-brand-text hover:underline">
-      All obligations
+      All compliances
     </GoLink>
   );
   const missing = q.error instanceof MeetingApiError && (q.error.status === 404 || q.error.status === 403);

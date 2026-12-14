@@ -395,7 +395,7 @@ export function ComplianceCalendarView({
       {embedded ? null : (
         <SEO
           title="Compliance calendar — VCFO Suite"
-          description="Statutory filing obligations plotted by due date."
+          description="Statutory filing compliances plotted by due date."
           path={`${basePath}/calendar`}
         />
       )}

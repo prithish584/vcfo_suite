@@ -79,7 +79,7 @@ export function TaskDetailView({ basePath, taskId, scope }: { basePath: string; 
         action={
           scope?.lockedClient ? undefined : (
             <Button size="sm" variant="secondary" asChild>
-              <Link href={`${basePath}/obligations?cat=ns`}>Open obligations</Link>
+              <Link href={`${basePath}/obligations?cat=ns`}>Open compliances</Link>
             </Button>
           )
         }

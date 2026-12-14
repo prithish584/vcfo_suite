@@ -90,7 +90,7 @@ export function StatDetailView({ basePath, obligationId, instanceId, scope }: { 
         action={
           locked ? undefined : (
             <Button size="sm" variant="secondary" asChild>
-              <Link href={`${basePath}/obligations/${encodeURIComponent(obligationId)}`}>Open the obligation</Link>
+              <Link href={`${basePath}/obligations/${encodeURIComponent(obligationId)}`}>Open the compliance</Link>
             </Button>
           )
         }

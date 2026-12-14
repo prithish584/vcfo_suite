@@ -25,7 +25,7 @@ describe('sidebar nav groups', () => {
   it('lights the Compliances group on either child, for every shell base', () => {
     for (const base of ['/app/client', '/app/lead', '/app/manager', '/app/admin']) {
       const leaves = complianceLeaves(base);
-      expect(leaves.map((leaf) => leaf.label)).toEqual(['Obligations', 'Calendar', 'Filings']);
+      expect(leaves.map((leaf) => leaf.label)).toEqual(['Compliances', 'Calendar', 'Filings']);
       expect(leaves.map((leaf) => leaf.to)).toEqual([
         `${base}/compliances/obligations`,
         `${base}/compliances/calendar`,

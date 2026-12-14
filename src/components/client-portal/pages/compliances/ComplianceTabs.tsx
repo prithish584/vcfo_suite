@@ -16,7 +16,7 @@ import { Island } from './spectrum';
 export type ComplianceTabKey = Extract<PortalRouteKey, 'obligations' | 'compliances' | 'filings' | 'budgets'>;
 
 const TABS: ReadonlyArray<{ key: ComplianceTabKey; label: string }> = [
-  { key: 'obligations', label: 'Obligations' },
+  { key: 'obligations', label: 'All compliances' },
   { key: 'compliances', label: 'Calendar' },
   { key: 'filings', label: 'Filings' },
   { key: 'budgets', label: 'Budgets' },

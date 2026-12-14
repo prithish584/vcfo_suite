@@ -226,7 +226,7 @@ function Record({ r, engagement, credsError, credsLoading }: { r: RegItem; engag
             <SCard title="What it starts" meta={starts.length || undefined} flush>
               {starts.length ? (
                 starts.map((o) => (
-                  <ListRow key={o.id} onClick={() => go(obligationHref(o.id))} label={`${o.name} · open the obligation`}>
+                  <ListRow key={o.id} onClick={() => go(obligationHref(o.id))} label={`${o.name} · open the compliance`}>
                     <span className="min-w-0 flex-1 truncate font-medium">{o.name}</span>
                     <span className="flex-none text-[12.5px] text-ink-muted">{o.freqLabel}</span>
                   </ListRow>

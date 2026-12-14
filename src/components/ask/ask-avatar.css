@@ -18,6 +18,12 @@
 .ask-av-dot{flex:none;width:8px;height:8px;border-radius:50%;background:#2DD4BF;box-shadow:0 0 0 3px rgba(45,212,191,.22)}
 #ask-avatar{position:fixed;right:clamp(14px,1.25vw + 8px,24px);bottom:0;z-index:40;display:flex;align-items:flex-end;gap:4px;pointer-events:none}
 #ask-avatar .ask-av-pill{pointer-events:auto;margin-bottom:clamp(14px,1.25vw + 8px,24px)}
+/* Dragged (14 Dec 2026): data-side picks the edge; the inline bottom is the lift. A right-hand
+   launcher steps left of an open side drawer (--ask-dodge-right, set by CpSidePanel). */
+#ask-avatar[data-side=right]{right:calc(clamp(14px,1.25vw + 8px,24px) + min(var(--ask-dodge-right,0px),calc(100vw - 200px)))}
+#ask-avatar[data-side=left]{right:auto;left:clamp(14px,1.25vw + 8px,24px);flex-direction:row-reverse}
+#ask-avatar:not(.dragging){transition:right .2s ease,left .2s ease,bottom .2s ease}
+#ask-avatar.dragging{transition:none;z-index:60}
 /* Phones use the bottom tab bar's Ask tab. */
 @media (max-width:767px){#ask-avatar{display:none}}
 

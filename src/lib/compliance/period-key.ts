@@ -42,7 +42,7 @@ const FREQUENCY = new Map(COMPLIANCE_OBLIGATIONS.map((o) => [o.id, o.frequency] 
 
 function checkObligation(obligationId: string): string {
   const id = obligationId.trim();
-  if (!id || id.includes('|')) throw new Error(`invalid obligation id for a period key: "${obligationId}"`);
+  if (!id || id.includes('|')) throw new Error(`invalid compliance id for a period key: "${obligationId}"`);
   return id;
 }
 

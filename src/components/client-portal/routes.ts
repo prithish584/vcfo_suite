@@ -57,7 +57,7 @@ export const PORTAL_TITLES: Record<PortalRouteKey, string> = {
   incorporation: 'Incorporation',
   compliances: 'Calendar',
   filings: 'Filings',
-  obligations: 'Obligations',
+  obligations: 'All compliances',
   'labour-registers': 'Labour registers',
   budgets: 'Budgets',
   registrations: 'Registrations',

@@ -35,7 +35,7 @@ import { formLabel } from '@/lib/ui/form-label';
 type Hit = SearchHit & { icon?: keyof typeof SHELL_PATHS };
 
 /** Group order (prototype Palette). */
-const ORDER: SearchGroup[] = ['Steps', 'Filings', 'Obligations', 'Registrations', 'Documents', 'Pages'];
+const ORDER: SearchGroup[] = ['Steps', 'Filings', 'Compliances', 'Registrations', 'Documents', 'Pages'];
 /** Records shown per group. */
 const PER_GROUP = 6;
 
@@ -44,7 +44,7 @@ const GROUP_ICON: Record<SearchGroup, keyof typeof SHELL_PATHS> = {
   Pages: 'home',
   Steps: 'inc',
   Filings: 'comp',
-  Obligations: 'comp',
+  Compliances: 'comp',
   Registrations: 'comp',
   Documents: 'docs',
 };
@@ -68,7 +68,7 @@ const GROUP_SUB: Record<SearchGroup, string> = {
   Pages: 'Page',
   Steps: 'Incorporation',
   Filings: 'Filing',
-  Obligations: 'Obligation',
+  Compliances: 'Compliance',
   Registrations: 'Registration',
   Documents: 'Document',
 };

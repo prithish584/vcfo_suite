@@ -133,7 +133,7 @@ export function FilingsPage({ basePath }: { basePath: string }) {
 
 export function ObligationsPage({ basePath }: { basePath: string }) {
   const { settled, scope, leadHasNothing, switcher } = useComplianceScope();
-  if (!settled) return <Settling label="Loading obligations" />;
+  if (!settled) return <Settling label="Loading compliances" />;
   if (leadHasNothing) return <NoIncorporatedClients />;
   return (
     <WithSwitcher switcher={switcher}>
@@ -144,7 +144,7 @@ export function ObligationsPage({ basePath }: { basePath: string }) {
 
 export function ObligationPage({ basePath, obligationId }: { basePath: string; obligationId: string }) {
   const { settled, scope, leadHasNothing } = useComplianceScope({ list: false });
-  if (!settled) return <Settling label="Loading obligation" />;
+  if (!settled) return <Settling label="Loading compliance" />;
   if (leadHasNothing) return <NoIncorporatedClients />;
   return <ObligationView basePath={basePath} scope={scope} obligationId={obligationId} />;
 }

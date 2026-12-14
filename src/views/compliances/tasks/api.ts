@@ -218,6 +218,9 @@ const ERROR_TEXT: Record<string, string> = {
   statutory_is_both: 'A statutory activity is visible to both',
   owner_not_staff: 'Pick an owner from the team',
   not_in_review: 'This item is not in review',
+  already_in_review: 'This filing is already waiting for review',
+  proof_required: 'Add at least one proof file before you submit',
+  own_submission: 'Someone else reviews your own submission',
   filed: 'This filing is already filed',
   forbidden: 'You cannot make this change',
   not_found: 'Not found',
@@ -459,9 +462,10 @@ export async function openTaskAttachment(taskId: string, attachmentId: string): 
 
 /* ------------------------------------------------------------------ statutory */
 
-export function useStatutory(instanceId: string) {
+export function useStatutory(instanceId: string, enabled = true) {
   return useQuery({
     queryKey: [...STAT_KEY, instanceId],
+    enabled,
     queryFn: async () =>
       (await readJson<{ detail: StatutoryDetailDto }>(await fetch(`/api/compliances/statutory/${encodeURIComponent(instanceId)}`), 'the filing')).detail,
     retry: (n, e) => !(e instanceof ApiError && (e.status === 404 || e.status === 403)) && n < 2,

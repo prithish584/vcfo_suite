@@ -16,7 +16,7 @@ export const SEARCH_GROUPS = [
   'Clients',
   'Steps',
   'Filings',
-  'Obligations',
+  'Compliances',
   'Registrations',
   'Documents',
   'Knowledge bank',
@@ -145,7 +145,7 @@ export function obligationHits(rows: readonly FilingRow[], query: string, compli
     const sole = companies.size === 1 ? first : null;
     out.push({
       id: `obligation:${obligationId}`,
-      group: 'Obligations',
+      group: 'Compliances',
       title: first.particular,
       sub: `${first.compliance} · ${first.frequency} · ${companies.size} ${companies.size === 1 ? 'client' : 'clients'}`,
       mono: first.authority || undefined,

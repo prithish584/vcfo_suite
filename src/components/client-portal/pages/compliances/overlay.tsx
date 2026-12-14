@@ -7,10 +7,24 @@
  * CSS. Esc and the scrim close them, focus stays inside (useModal), and focus returns to the opener.
  * On phones the dialog is a bottom sheet and the side panel takes the full width.
  */
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useModal } from './bits';
+
+/**
+ * While a side panel is open, a floating Ask VCFO launcher on the right steps to the panel's left
+ * edge so it never covers the panel's buttons (owner request, 14 Dec 2026; read by ask-avatar.css).
+ */
+function useAskDodge(width: number) {
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--ask-dodge-right', `${width}px`);
+    return () => {
+      root.style.removeProperty('--ask-dodge-right');
+    };
+  }, [width]);
+}
 
 /** Above the portal chrome (sidebar, top bar, Ask panel); below the portal toast and tooltip. */
 const Z = 'z-[2147482600]';
@@ -111,6 +125,7 @@ export function CpSidePanel({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useModal(ref, onClose);
+  useAskDodge(width);
   return (
     <div className={cn('cp-tw fixed inset-0', Z)}>
       {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- Esc closes (useModal) */}

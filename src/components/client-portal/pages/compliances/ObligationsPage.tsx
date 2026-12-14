@@ -147,9 +147,9 @@ function ObligationsBody({ today }: { today: string }) {
 
   const head = (
     <span className="flex flex-wrap items-center gap-2">
-      <HeadSearch value={search} onChange={setSearch} label="Search obligations" onEnter={() => shown[0] && go(obligationHref(shown[0].id))} />
+      <HeadSearch value={search} onChange={setSearch} label="Search compliances" onEnter={() => shown[0] && go(obligationHref(shown[0].id))} />
       <SpectrumTabs
-        label="Group obligations"
+        label="Group compliances"
         value={view}
         onChange={(k) => setView(k as 'freq' | 'area')}
         items={[
@@ -169,13 +169,13 @@ function ObligationsBody({ today }: { today: string }) {
 
   const list = !after ? (
     starts.isLoading ? (
-      <div className="px-4 py-4 md:px-5" aria-busy="true" aria-label="Loading obligations">
+      <div className="px-4 py-4 md:px-5" aria-busy="true" aria-label="Loading compliances">
         <SkeletonRows rows={5} />
       </div>
     ) : starts.isError ? (
-      <Empty action={<Button size="sm" variant="secondary" onClick={() => void starts.refetch()}>Try again</Button>}>Could not load the obligations</Empty>
+      <Empty action={<Button size="sm" variant="secondary" onClick={() => void starts.refetch()}>Try again</Button>}>Could not load the compliances</Empty>
     ) : !beforeGroups.length ? (
-      <Empty>{needle ? 'No obligations match your search' : 'No obligations yet'}</Empty>
+      <Empty>{needle ? 'No compliances match your search' : 'No compliances yet'}</Empty>
     ) : (
       <div>
         {beforeGroups.map((g) => {
@@ -200,11 +200,11 @@ function ObligationsBody({ today }: { today: string }) {
   ) : q.isError ? (
     <Empty action={<Button size="sm" variant="secondary" onClick={() => void q.refetch()}>Try again</Button>}>Could not load the register</Empty>
   ) : q.isLoading ? (
-    <div className="px-4 py-4 md:px-5" aria-busy="true" aria-label="Loading obligations">
+    <div className="px-4 py-4 md:px-5" aria-busy="true" aria-label="Loading compliances">
       <SkeletonRows rows={5} />
     </div>
   ) : !obligations.length ? (
-    <Empty>No obligations on the register yet</Empty>
+    <Empty>No compliances on the register yet</Empty>
   ) : !groups.length ? (
     <Empty
       action={
@@ -277,12 +277,12 @@ function ObligationsBody({ today }: { today: string }) {
       <Island className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid min-w-0 gap-5">
           {hasStat ? (
-            <SCard title="Obligations" meta={after ? (obligations.length ? shown.length : undefined) : before.length || undefined} right={head} flush>
+            <SCard title="Compliances" meta={after ? (obligations.length ? shown.length : undefined) : before.length || undefined} right={head} flush>
               {bar}
               {list}
             </SCard>
           ) : (
-            <SCard title="Obligations" meta={tasks.length || undefined} flush>
+            <SCard title="Compliances" meta={tasks.length || undefined} flush>
               {bar}
               {taskBody}
             </SCard>

@@ -69,6 +69,11 @@ export interface PortalFiling {
   proofCount: number;
   /** The caller's own reminder day for this filing, or null. */
   reminderOn: string | null;
+  /**
+   * Staff only (owner request, 14 Dec 2026): submitted for review and waiting on this viewer, who did
+   * not submit it. Feeds the Filings tab's "Waiting for my review" filter. A client never has it.
+   */
+  awaitingMyReview?: boolean;
 }
 
 export const AREAS: { id: AreaFilter; label: string }[] = [

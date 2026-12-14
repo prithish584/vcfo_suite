@@ -13,7 +13,7 @@ import {
 
 const lineOf = (id: string): ServiceLineId => {
   const o = COMPLIANCE_OBLIGATIONS.find((x) => x.id === id);
-  if (!o) throw new Error(`no obligation ${id}`);
+  if (!o) throw new Error(`no compliance ${id}`);
   return serviceLineOf({ obligationId: o.id, authority: o.authority, compliance: o.complianceArea, particular: o.particular });
 };
 

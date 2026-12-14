@@ -72,7 +72,7 @@ describe('GL-06 Obligations export', () => {
     const all = await obligationsTable(ctx('intern', { internId: 'lead-1' }), f, now);
     expect(getFilings).toHaveBeenCalledTimes(2);
     expect(getFilings.mock.calls.every(([c]) => (c as AuthContext).internId === 'lead-1')).toBe(true);
-    expect(all.columns).toEqual(['Obligation', 'Client', 'Law', 'Lead', 'Last filed', 'Status', 'Next due']);
+    expect(all.columns).toEqual(['Compliance', 'Client', 'Law', 'Lead', 'Last filed', 'Status', 'Next due']);
     expect(new Set(all.rows.map((r) => r[1]))).toEqual(new Set(['Birch LLP']));
     const done = await obligationsTable(ctx('intern', { internId: 'lead-1' }), { ...f, companyId: 'all', state: 'done' }, now);
     expect(done.rows.every((r) => r[5] === 'Filed')).toBe(true);

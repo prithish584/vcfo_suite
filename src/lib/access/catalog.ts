@@ -205,7 +205,7 @@ const RAW_MODULES: readonly AccessModule[] = [
     id: 'compliances',
     label: 'Compliances',
     group: 'practice',
-    hint: 'Calendar, obligations, filings and expiries',
+    hint: 'Calendar, compliances, filings and expiries',
     actions: { view: ALL, edit: ALL },
     defaults: { intern: VE, manager: VE, admin: VE },
     pages: ['compliance', 'compliances'],

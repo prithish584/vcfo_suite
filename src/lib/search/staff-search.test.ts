@@ -97,7 +97,7 @@ describe('staff search hits', () => {
       NOW,
     );
     expect(hits).toHaveLength(1);
-    expect(hits[0]).toMatchObject({ group: 'Obligations', status: 'Overdue', href: '/app/admin/compliances/obligations/ob-gstr3b' });
+    expect(hits[0]).toMatchObject({ group: 'Compliances', status: 'Overdue', href: '/app/admin/compliances/obligations/ob-gstr3b' });
     expect(hits[0]!.sub).toContain('2 clients');
     expect(hits[0]!.client).toBeUndefined();
   });

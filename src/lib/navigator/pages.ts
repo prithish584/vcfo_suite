@@ -34,7 +34,7 @@ const GUIDE: Readonly<Record<string, Omit<NavPage, 'path'>>> = {
   approvals: { title: 'Approvals', about: 'Items waiting for approval.' },
   people: { title: 'People', about: 'Staff and their roles.' },
   compliances: { title: 'Compliances', about: 'Compliance overview.', params: LINE_PARAM },
-  'compliances/obligations': { title: 'Obligations', about: 'Recurring compliance obligations per client.', params: LINE_PARAM },
+  'compliances/obligations': { title: 'Compliances', about: 'Recurring compliances per client.', params: LINE_PARAM },
   'compliances/calendar': { title: 'Compliance calendar', about: 'Due dates by day, week and month.', params: LINE_PARAM },
   'compliances/filings': {
     title: 'Filings',

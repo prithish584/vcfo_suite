@@ -6,6 +6,7 @@ import { db } from '@/db/client';
 import {
   complianceInstanceDetails,
   complianceInstanceProofs,
+  complianceInstanceWorkflow,
   complianceInstances,
   complianceObligations,
   complianceReminders,
@@ -40,6 +41,7 @@ import {
 import { titleWithPeriod } from '@/lib/compliance/period-title';
 import { keepLeadOwned } from '@/db/repositories/lead-ownership';
 import { notMarkedNotApplicable } from '@/db/repositories/compliance-na';
+import { isAdminOrManager } from '@/lib/auth';
 
 /**
  * CLIENT COMPLIANCES REPOSITORY — the client portal's calendar / filings read,
@@ -127,6 +129,8 @@ export async function getPortalFilings(ctx: AuthContext, query: PortalFilingsQue
       windowTo: complianceInstances.windowTo,
       evidenceUrl: complianceInstances.evidenceUrl,
       companyName: engagements.companyName,
+      managerId: engagements.managerId,
+      adminId: engagements.adminId,
       complianceArea: complianceObligations.complianceArea,
       particular: complianceObligations.particular,
       authority: complianceObligations.authority,
@@ -170,6 +174,7 @@ export async function getPortalFilings(ctx: AuthContext, query: PortalFilingsQue
       .where(and(eq(complianceReminders.userId, ctx.userId), inArray(complianceReminders.instanceId, ids)));
     for (const r of rm) reminders.set(r.instanceId, r.remindOn);
   }
+  const awaiting = ctx.role === 'client' ? new Set<string>() : await awaitingReviewBy(ctx, rows);
 
   return rows.map((r) => {
     const name = displayName(r.particular);
@@ -204,8 +209,36 @@ export async function getPortalFilings(ctx: AuthContext, query: PortalFilingsQue
       approvedOn: r.approvedOn ?? null,
       proofCount: (proofCounts.get(r.id) ?? 0) + (r.evidenceUrl?.trim() ? 1 : 0),
       reminderOn: reminders.get(r.id) ?? null,
+      ...(awaiting.has(r.id) ? { awaitingMyReview: true } : {}),
     } satisfies PortalFiling;
   });
+}
+
+/**
+ * The filings submitted for review that wait on this staff member (owner request, 14 Dec 2026):
+ * the named reviewer, else the engagement's manager or admin, and any admin or manager, but never
+ * the person who submitted it (the same rule as `updateStatutory`).
+ */
+async function awaitingReviewBy(
+  ctx: AuthContext,
+  rows: Array<{ id: string; filedOn: string | null; managerId: string | null; adminId: string | null }>,
+): Promise<Set<string>> {
+  const open = rows.filter((r) => !r.filedOn);
+  if (!open.length) return new Set();
+  const wf = await db
+    .select({ instanceId: complianceInstanceWorkflow.instanceId, reviewerId: complianceInstanceWorkflow.reviewerId, submittedBy: complianceInstanceWorkflow.submittedBy })
+    .from(complianceInstanceWorkflow)
+    .where(and(inArray(complianceInstanceWorkflow.instanceId, open.map((r) => r.id)), eq(complianceInstanceWorkflow.stage, 'review')));
+  const byId = new Map(open.map((r) => [r.id, r]));
+  const manages = isAdminOrManager(ctx.role);
+  const out = new Set<string>();
+  for (const w of wf) {
+    if (w.submittedBy === ctx.userId) continue;
+    const row = byId.get(w.instanceId);
+    const reviewer = w.reviewerId ?? row?.managerId ?? row?.adminId ?? null;
+    if (manages || reviewer === ctx.userId) out.add(w.instanceId);
+  }
+  return out;
 }
 
 /** The instance (with its engagement) if — and only if — it is inside the caller's scope. */
