@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { FilterSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { toastError } from '@/lib/toast-errors';
@@ -21,6 +23,11 @@ export function LeadersPane({ people, act, saveSettings }: { people: PeopleDto; 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [adding, setAdding] = useState(false);
+  // Why Add leader is off, in form order; each reason moves to its box.
+  const addBlocker = firstBlocker([
+    { when: !name.trim(), reason: 'Enter the leader name', to: 'rcv-add-leader-name' },
+    { when: !email.trim(), reason: 'Enter the leader email', to: 'rcv-add-leader-email' },
+  ]);
   return (
     <div className="overflow-hidden rounded-md border border-line bg-surface-raised">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface-sunken px-4 py-2.5 text-[13px]">
@@ -57,9 +64,10 @@ export function LeadersPane({ people, act, saveSettings }: { people: PeopleDto; 
             );
           }}
         >
-          <Input className="h-8 min-w-[160px] flex-1 text-[13px]" aria-label="Leader name" placeholder="Name" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
-          <Input className="h-8 min-w-[200px] flex-1 text-[13px]" aria-label="Leader email" placeholder="Email" type="email" value={email} maxLength={200} onChange={(e) => setEmail(e.target.value)} />
-          <Button type="submit" size="sm" className={ROW_BTN} disabled={!name.trim() || !email.trim() || act.addRecipient.isPending}>
+          <Input id="rcv-add-leader-name" className="h-8 min-w-[160px] flex-1 text-[13px]" aria-label="Leader name" placeholder="Name" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
+          <Input id="rcv-add-leader-email" className="h-8 min-w-[200px] flex-1 text-[13px]" aria-label="Leader email" placeholder="Email" type="email" value={email} maxLength={200} onChange={(e) => setEmail(e.target.value)} />
+          <SubmitBlockNote id="rcv-add-leader-why" blocker={addBlocker} />
+          <Button type="submit" size="sm" className={ROW_BTN} disabled={Boolean(addBlocker) || act.addRecipient.isPending} aria-describedby={addBlocker ? 'rcv-add-leader-why' : undefined}>
             <Plus aria-hidden />
             Add leader
           </Button>

@@ -11,7 +11,7 @@ import {
   profiles,
 } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
-import { isAdminOrManager, isFirmWideAdmin } from '@/lib/auth';
+import { isFirmWideAdmin } from '@/lib/auth';
 import { appEngagementId, engagementDbId } from '@/lib/projects/legacy-engagement-ids';
 import type { CreateProjectOrigin } from '@/lib/projects/create-project-scope';
 import { startPointOfStage } from '@/lib/projects/start-point';
@@ -24,6 +24,7 @@ import {
   type SharepointFolderLink,
 } from '@/db/repositories/engagements';
 import { listInternOptions, listManagerOptions } from '@/db/repositories/profiles';
+import { holdsBox } from '@/lib/access/effective';
 
 /**
  * THE ONBOARDING REGISTER AND BULK CREATE (client onboarding M5).
@@ -47,7 +48,8 @@ const BULK_ORIGIN: CreateProjectOrigin = 'form';
 
 /** Projects with their onboarding, team, tracker import and evidence, for the register. */
 export async function listRegisterProjects(ctx: AuthContext): Promise<RegisterProject[]> {
-  if (!isAdminOrManager(ctx.role)) throw new Error('not_permitted');
+  // Zoho profiles (Z4): the Onboarding box decides; the role still scopes the projects listed.
+  if (!holdsBox(ctx, 'onboarding.view')) throw new Error('not_permitted');
   const rows = await listEngagements(ctx);
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);

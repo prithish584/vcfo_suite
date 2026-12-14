@@ -73,3 +73,15 @@ export function registeredOfficeCompleteAddress(
     resolveRegisteredOfficeResponses(pre6, pre8)[REGISTERED_OFFICE_COMPLETE_ADDRESS_FIELD_ID] ?? ''
   ).trim();
 }
+
+/**
+ * The registered office after a change filed on INC-22 (the Registered Office step, `post-11`).
+ * The new address counts once the intern has entered it AND uploaded the filed INC-22
+ * acknowledgement (owner, 14 Dec 2026); until then the incorporation address stands. Documents
+ * already generated or filed keep the address they were made with.
+ */
+export function filedInc22Address(post11: ChecklistItemResponses = {}): string | null {
+  const address = (post11.inc22NewAddress ?? '').trim();
+  const acknowledged = (post11.inc22FiledAcknowledgement ?? '').trim();
+  return address && acknowledged ? address : null;
+}

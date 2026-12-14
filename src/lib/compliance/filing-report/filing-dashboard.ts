@@ -44,7 +44,7 @@ export type PanelView = 'status' | 'on-time' | 'area';
 export const PANEL_VIEWS: ReadonlyArray<{ key: PanelView; label: string }> = [
   { key: 'status', label: 'Status' },
   { key: 'on-time', label: 'On time vs late' },
-  { key: 'area', label: 'By area' },
+  { key: 'area', label: 'By act' },
 ];
 
 /** The days counted by the "Due in 7 days" tile and the Needs attention strip. */

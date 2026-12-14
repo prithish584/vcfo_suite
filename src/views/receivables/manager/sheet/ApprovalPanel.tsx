@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Check, Trash2, X } from 'lucide-react';
 import { DashSection } from '@/components/dash/DashSection';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import { addDaysIso, sheetDate } from '@/lib/receivables/dates';
@@ -72,6 +74,7 @@ export function ApprovalPanel({ sheetId, pending, partners }: { sheetId: string;
   const [due, setDue] = useState<Record<string, string>>({});
   const [days, setDays] = useState<Record<string, number>>({});
   const [partnerPick, setPartnerPick] = useState<Record<string, string>>({});
+  const uid = useId();
 
   const clientKeyOf = (r: ImportRowDto) => r.clientId ?? `name:${r.clientName}`;
   const partnerOf = (r: ImportRowDto) => partnerPick[clientKeyOf(r)] || r.partnerId || null;
@@ -140,6 +143,15 @@ export function ApprovalPanel({ sheetId, pending, partners }: { sheetId: string;
   const tickable = (r: ImportRowDto) => r.kind !== 'same' && !needsPartner(r) && (r.kind !== 'receipt' || (Boolean(r.invoiceId) && !r.reason));
   const chosen = rows.filter((r) => ticked.has(r.id) && tickable(r));
   const busy = actions.approve.isPending || actions.reject.isPending || actions.discard.isPending;
+  // Why Approve is off: no row is ticked. The reason points at the first row that can be ticked,
+  // or, when every row still waits for a partner, at that client's partner picker.
+  const firstTickable = rows.find(tickable);
+  const firstNoPartner = rows.find(needsPartner);
+  const blocker = firstBlocker([
+    { when: !chosen.length && firstTickable, reason: 'Tick the rows to approve', to: firstTickable ? `${uid}-tick-${firstTickable.id}` : undefined },
+    { when: !chosen.length && firstNoPartner, reason: 'Pick a client partner', to: firstNoPartner ? `${uid}-partner-${clientKeyOf(firstNoPartner)}` : undefined },
+    { when: !chosen.length, reason: 'No rows can be approved' },
+  ]);
 
   const approve = () => {
     const edits: ApproveEdit[] = chosen.map((r) => {
@@ -200,11 +212,12 @@ export function ApprovalPanel({ sheetId, pending, partners }: { sheetId: string;
       meta={meta}
       right={
         <div className="flex flex-wrap items-center gap-2">
+          <SubmitBlockNote id={`${uid}-why`} blocker={blocker} />
           <Button size="sm" variant="secondary" disabled={busy || !chosen.length} onClick={reject}>
             <X aria-hidden />
             Reject
           </Button>
-          <Button size="sm" disabled={busy || !chosen.length} onClick={approve}>
+          <Button size="sm" disabled={busy || Boolean(blocker)} aria-describedby={blocker ? `${uid}-why` : undefined} onClick={approve}>
             <Check aria-hidden />
             {`Approve ${chosen.length} → Invoices`}
           </Button>
@@ -258,6 +271,7 @@ export function ApprovalPanel({ sheetId, pending, partners }: { sheetId: string;
                       <label className="inline-flex items-center gap-1.5 text-ink-muted">
                         Client partner
                         <select
+                          id={`${uid}-partner-${cg.key}`}
                           className={cn(CELL, 'w-48 cursor-pointer rounded-md border border-line px-1.5')}
                           aria-label={`Client partner of ${cg.name}`}
                           value={partnerPick[cg.key] ?? ''}
@@ -302,7 +316,7 @@ export function ApprovalPanel({ sheetId, pending, partners }: { sheetId: string;
                         return (
                           <tr key={r.id} className={cn(r.kind === 'same' && 'text-ink-faint')}>
                             <td className={cn(TD, 'px-0 text-center')}>
-                              <Checkbox className="mx-auto" aria-label={`Approve ${r.invoiceNo ?? r.clientName}`} checked={on} disabled={!can || busy} onCheckedChange={(v) => tick(r, v === true)} />
+                              <Checkbox id={`${uid}-tick-${r.id}`} className="mx-auto" aria-label={`Approve ${r.invoiceNo ?? r.clientName}`} checked={on} disabled={!can || busy} onCheckedChange={(v) => tick(r, v === true)} />
                             </td>
                             <td className={TD}>
                               <span className="inline-flex items-center gap-1">

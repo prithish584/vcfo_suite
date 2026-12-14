@@ -1,9 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FilterSelect } from '@/components/ui/native-select';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { toastSaved } from '@/components/ui/toast-saved';
 import { toastError } from '@/lib/toast-errors';
 import { SettingsRow } from './settings-layout';
@@ -52,6 +54,8 @@ export function LeaveEditor({ profileId, onSaved }: { profileId?: string; onSave
   const [delegateId, setDelegateId] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  // Ids for the reason link; Firm people can show this editor for someone else.
+  const uid = useId();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -122,6 +126,13 @@ export function LeaveEditor({ profileId, onSaved }: { profileId?: string; onSave
 
   const options = [{ value: '', label: delegates.length ? 'Pick a delegate' : 'No one with the same role' }, ...delegates.map((d) => ({ value: d.id, label: d.name }))];
 
+  // Why Save is off, in form order; each reason moves to its field.
+  const blocker = firstBlocker([
+    { when: !from, reason: 'Pick the first day', to: `${uid}-from` },
+    { when: !to, reason: 'Pick the last day', to: `${uid}-to` },
+    { when: !delegateId, reason: delegates.length ? 'Pick a delegate' : 'No one with the same role', to: delegates.length ? `${uid}-delegate` : undefined },
+  ]);
+
   return (
     <form onSubmit={save}>
       {leave ? (
@@ -135,19 +146,20 @@ export function LeaveEditor({ profileId, onSaved }: { profileId?: string; onSave
         </SettingsRow>
       ) : null}
       <SettingsRow label="From">
-        <Input type="date" aria-label="From" value={from} onChange={(e) => setFrom(e.target.value)} required />
+        <Input id={`${uid}-from`} type="date" aria-label="From" value={from} onChange={(e) => setFrom(e.target.value)} required />
       </SettingsRow>
       <SettingsRow label="To">
-        <Input type="date" aria-label="To" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} required />
+        <Input id={`${uid}-to`} type="date" aria-label="To" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} required />
       </SettingsRow>
       <SettingsRow label="Delegate" hint="Gets your projects and approvals">
-        <FilterSelect size="md" aria-label="Delegate" options={options} value={delegateId} onChange={(e) => setDelegateId(e.target.value)} required />
+        <FilterSelect id={`${uid}-delegate`} size="md" aria-label="Delegate" options={options} value={delegateId} onChange={(e) => setDelegateId(e.target.value)} required />
       </SettingsRow>
       <SettingsRow label="Note" hint="Optional">
         <Input aria-label="Note" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
       </SettingsRow>
-      <div className="flex justify-end border-t border-line-soft px-4 py-3 md:px-5">
-        <Button type="submit" size="sm" disabled={busy || !from || !to || !delegateId}>
+      <div className="flex items-center justify-end gap-3 border-t border-line-soft px-4 py-3 md:px-5">
+        <SubmitBlockNote id={`${uid}-why`} blocker={blocker} className="mr-auto" />
+        <Button type="submit" size="sm" disabled={busy || Boolean(blocker)} aria-describedby={blocker ? `${uid}-why` : undefined}>
           Save
         </Button>
       </div>

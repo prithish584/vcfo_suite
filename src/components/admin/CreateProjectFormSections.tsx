@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
 import { FieldError } from '@/components/admin/create-project-form-shared';
 import { CreateProjectQuestionnaire } from '@/components/admin/CreateProjectQuestionnaire';
 import { questionnaireProgress } from '@/data/compliance-questionnaire';
@@ -263,11 +264,22 @@ export function CreateProjectFormView(props: CreateProjectFormViewProps) {
                 <CreateProjectQuestionnaire answers={questionnaire} onChange={setQuestionnaire} />
                 {!editMode && !questionnaireDone ? (
                   <div className="mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-line/60 pt-4">
-                    <span className="text-[12.5px] text-ink-muted">
-                      {requiredSectionsDone
-                        ? 'The project is created once every question is answered.'
-                        : 'Finish the earlier tabs first.'}
-                    </span>
+                    {requiredSectionsDone ? (
+                      <span className="text-[12.5px] text-ink-muted">
+                        The project is created once every question is answered.
+                      </span>
+                    ) : (
+                      // An earlier tab is still open, so the reason opens that tab.
+                      <SubmitBlockNote
+                        blocker={{
+                          when: true,
+                          reason: 'Finish the earlier tabs first',
+                          to: () => {
+                            if (firstUnfinishedRequired) setActiveSection(firstUnfinishedRequired);
+                          },
+                        }}
+                      />
+                    )}
                     <Button
                       type="button"
                       variant="outline"

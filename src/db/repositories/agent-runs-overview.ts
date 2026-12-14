@@ -44,6 +44,7 @@ import {
   type RawOtpRequest,
   type RawSession,
 } from '@/lib/card-agents/overview';
+import { holdsBox } from '@/lib/access/effective';
 
 /**
  * AGENT RUNS OVERVIEW REPOSITORY — read only. "Agents today" on the staff home, the control room
@@ -80,7 +81,9 @@ function assertStaff(ctx: AuthContext): void {
 }
 
 function assertFirmAdmin(ctx: AuthContext): void {
-  if (!isFirmWideAdmin(ctx.role)) throw new AgentRunsOverviewForbiddenError('Only firm admins may read agent results');
+  // Zoho profiles (Z4): the Agent results box decides; `scopeOf` still limits a manager or a lead
+  // to their own clients' runs.
+  if (!holdsBox(ctx, 'agent_results.view')) throw new AgentRunsOverviewForbiddenError('Only firm admins may read agent results');
 }
 
 type Scope = 'all' | string[];

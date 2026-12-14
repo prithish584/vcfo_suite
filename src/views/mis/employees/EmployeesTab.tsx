@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { FilterSelect } from '@/components/ui/native-select';
 import { Chip } from '@/components/ui/spectrum-chip';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { misKeys, useDraftMonth, useMisActions, useMisEmployees, useMisSetup } from '@/hooks/use-mis';
 import type { ServiceLine } from '@/lib/mis/model';
 import type { EmployeeDto } from '@/lib/mis/wire';
@@ -221,6 +223,8 @@ function EmployeeDialog({ bookId, month, lines, employee, onClose }: { bookId: s
       { onSuccess: onClose, onError: fail('Could not save') },
     );
   };
+  // Why Save is off; the reason moves to the name box.
+  const blocker = firstBlocker([{ when: !form.name.trim(), reason: 'Enter the name', to: 'mis-employee-name' }]);
 
   return (
     <Modal
@@ -229,12 +233,13 @@ function EmployeeDialog({ bookId, month, lines, employee, onClose }: { bookId: s
       title={employee ? employee.name : 'Add an employee'}
       footer={
         <>
+          <SubmitBlockNote id="mis-employee-why" blocker={blocker} className="mr-auto" />
           {employee?.active ? (
             <Button variant="quiet" onClick={() => actions.changeEmployee.mutate({ id: employee.id, change: { action: 'left', month } }, { onSuccess: onClose, onError: fail('Could not mark as left') })}>
               Mark as left from {monthLabel(month)}
             </Button>
           ) : null}
-          <Button onClick={save} disabled={!form.name.trim()}>
+          <Button onClick={save} disabled={Boolean(blocker)} aria-describedby={blocker ? 'mis-employee-why' : undefined}>
             Save
           </Button>
         </>
@@ -247,7 +252,7 @@ function EmployeeDialog({ bookId, month, lines, employee, onClose }: { bookId: s
         </label>
         <label className={LABEL}>
           Name
-          <input className={INPUT} value={form.name} onChange={set('name')} />
+          <input id="mis-employee-name" className={INPUT} value={form.name} onChange={set('name')} />
         </label>
         <label className={LABEL}>
           Department

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { requireAdminOrManager } from '@/auth/guards';
+import { requireAdminOrManager, requireAuth } from '@/auth/guards';
 import { parseJsonBody } from '@/lib/api/parse-body';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
 import {
@@ -16,9 +16,12 @@ const createSchema = z.object({
   homepageUrl: z.string().trim().url().max(500).optional().nullable(),
 });
 
-/** GET /api/announcements/sources — RSS/Atom feeds staff configured. */
+/**
+ * GET /api/announcements/sources — RSS/Atom feeds staff configured. Zoho profiles (Z4): anyone
+ * signed in reaches the repository, which lets only a holder of the Announcements edit box read.
+ */
 export async function GET() {
-  const guard = await requireAdminOrManager();
+  const guard = await requireAuth();
   if (guard.ok === false) {
     return NextResponse.json({ error: guard.error }, { status: guard.status });
   }

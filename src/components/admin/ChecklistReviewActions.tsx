@@ -18,6 +18,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { AccentButton } from '@/components/noir';
 import { useApp } from '@/context/AppContext';
 import { useStepLockMessage } from '@/hooks/use-step-lock';
+import { useMyAccess } from '@/hooks/use-my-access';
+import { APPROVE_KEY, selfApprovalReason } from '@/lib/access/approve';
 import {
   getInternReviewLabel,
   isAwaitingReview,
@@ -53,7 +55,11 @@ export function ChecklistReviewActions({
   // Reject stays available: it only sends the step back.
   const lockMessage = useStepLockMessage(engagementId, itemId);
 
-  const canApprove = isAdminOrManager(user?.role);
+  const access = useMyAccess();
+  // Z3: the profile's Approvals > Approve box decides, on top of the role (until Z4).
+  const canApprove = isAdminOrManager(user?.role) && access.can(APPROVE_KEY);
+  // Nobody approves their own work; Send back stays open to them.
+  const ownWork = selfApprovalReason(itemState, user?.id);
   const isLight = theme === 'light';
   const isLeadRequest = itemState?.reviewSource === 'lead_manager_request';
   const awaiting = isAwaitingReview(itemState);
@@ -67,7 +73,7 @@ export function ChecklistReviewActions({
   if (isDirectFlowStep(itemId) || itemId === MANAGER_APPROVAL_STEP_ID) return null;
 
   const runReview = async (action: 'accept' | 'reject', note?: string) => {
-    if (!canApprove) return;
+    if (!canApprove || (action === 'accept' && ownWork)) return;
     setBusy(action);
     try {
       await reviewChecklistItem(engagementId, itemId, action, note);
@@ -133,7 +139,7 @@ export function ChecklistReviewActions({
                 <XCircle className="h-3.5 w-3.5 mr-1.5" aria-hidden />
                 {busy === 'reject' ? 'Rejecting…' : 'Reject'}
               </Button>
-              <Button
+              {!ownWork && <Button
                 type="button"
                 size="sm"
                 variant="success"
@@ -143,7 +149,7 @@ export function ChecklistReviewActions({
               >
                 <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" aria-hidden />
                 {busy === 'accept' ? 'Accepting…' : 'Accept'}
-              </Button>
+              </Button>}
             </>
           ) : (
             <>
@@ -156,7 +162,7 @@ export function ChecklistReviewActions({
               >
                 Reject
               </AccentButton>
-              <AccentButton
+              {!ownWork && <AccentButton
                 size="sm"
                 disabled={busy !== null || Boolean(lockMessage)}
                 title={lockMessage ?? undefined}
@@ -164,12 +170,15 @@ export function ChecklistReviewActions({
                 className="bg-positive text-on-brand hover:bg-positive/90 hover:brightness-100 active:brightness-95"
               >
                 {busy === 'accept' ? 'Accepting…' : 'Accept'}
-              </AccentButton>
+              </AccentButton>}
             </>
           )}
         </div>
       )}
-      {awaiting && canApprove && lockMessage ? (
+      {awaiting && canApprove && ownWork ? (
+        <p className="text-[11px] text-ink-muted" role="note">{ownWork}</p>
+      ) : null}
+      {awaiting && canApprove && !ownWork && lockMessage ? (
         <p className="text-[11px] text-ink-muted">{lockMessage}</p>
       ) : null}
 

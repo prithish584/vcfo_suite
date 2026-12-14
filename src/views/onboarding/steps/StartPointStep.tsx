@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { SegmentedPicker } from '@/components/admin/SegmentedPicker';
 import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
 import { START_POINTS, START_POINT_LABEL, defaultTrackFrom, type StartPoint } from '@/lib/projects/start-point';
@@ -60,6 +62,12 @@ export function StartPointStep({ engagementId, onboarding, canEdit }: Onboarding
       },
     );
   };
+
+  // Why Apply is off, in form order; each reason moves to its field.
+  const blocker = firstBlocker([
+    { when: missingDate, reason: 'Enter the date of incorporation', to: 'onboarding-incorporation-date' },
+    { when: later && !trackMonth, reason: 'Pick the go-live month', to: 'onboarding-track-from' },
+  ]);
 
   return (
     <div className="space-y-4">
@@ -122,10 +130,10 @@ export function StartPointStep({ engagementId, onboarding, canEdit }: Onboarding
       ) : null}
 
       <div className="flex items-center gap-3">
-        <Button onClick={apply} disabled={change.isPending || missingDate || (later && !trackMonth)}>
+        <Button onClick={apply} disabled={Boolean(blocker) || change.isPending} aria-describedby={blocker ? 'onboarding-start-why' : undefined}>
           {change.isPending ? 'Saving…' : 'Apply start point'}
         </Button>
-        {missingDate ? <span className="text-[12px] text-danger">Enter the date of incorporation.</span> : null}
+        <SubmitBlockNote id="onboarding-start-why" blocker={blocker} />
       </div>
     </div>
   );

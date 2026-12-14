@@ -11,6 +11,8 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { cn } from '@/lib/utils';
 import {
   MAX_REMINDER_DAYS,
@@ -254,6 +256,11 @@ export function ReminderSection({ settings, canEdit, save }: { settings: FirmSet
   const days = [...settings.reminderDays].sort((a, b) => b - a);
   const parsed = Number(value);
   const valid = value !== '' && Number.isInteger(parsed) && parsed >= 0 && parsed <= MAX_REMINDER_DAYS && !days.includes(parsed);
+  // Why Add is off once something is typed. An empty box needs no line: it sits beside the button.
+  const blocker = firstBlocker([
+    { when: value !== '' && !(Number.isInteger(parsed) && parsed >= 0 && parsed <= MAX_REMINDER_DAYS), reason: `Use 0 to ${MAX_REMINDER_DAYS} days`, to: 'fs-remind' },
+    { when: value !== '' && days.includes(parsed), reason: 'That reminder is already set', to: 'fs-remind' },
+  ]);
 
   const add = (e: FormEvent) => {
     e.preventDefault();
@@ -288,10 +295,11 @@ export function ReminderSection({ settings, canEdit, save }: { settings: FirmSet
             <Label htmlFor="fs-remind" className="text-[12.5px] text-ink-muted">Days before</Label>
             <Input id="fs-remind" type="number" min={0} max={MAX_REMINDER_DAYS} className="mt-1 w-28" value={value} onChange={(e) => setValue(e.target.value)} />
           </div>
-          <Button type="submit" variant="outline" disabled={!valid}>
+          <Button type="submit" variant="outline" disabled={Boolean(blocker) || !valid} aria-describedby={blocker ? 'fs-remind-why' : undefined}>
             <Plus className="h-4 w-4" aria-hidden />
             Add
           </Button>
+          <SubmitBlockNote id="fs-remind-why" blocker={blocker} className="self-center" />
         </form>
       ) : null}
     </DashSection>

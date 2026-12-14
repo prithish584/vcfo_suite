@@ -13,6 +13,8 @@ import { Input } from '@/components/ui/input';
 import { Chip, Tag } from '@/components/ui/spectrum-chip';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { sep } from '@/lib/date-format';
 import type { MemoryStatus, SharedMemory } from '@/lib/ask/memory/memory';
 import { AskFeedbackReview } from './AskFeedbackReview';
@@ -64,6 +66,7 @@ function ProposalRow({ row, busy, onDecide }: { row: Row; busy: boolean; onDecid
   const [question, setQuestion] = useState(row.source === 'vote' ? (row.value.about ?? '') : '');
   const [expect, setExpect] = useState('');
   const fieldId = useId();
+  const blocker = firstBlocker([{ when: text.trim().length < 4, reason: 'Write a rule of 4+ characters', to: `${fieldId}-rule` }]);
   return (
     <li className="grid gap-2.5 border-t border-line-soft px-4 py-3.5 first:border-t-0 md:px-5">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -123,7 +126,8 @@ function ProposalRow({ row, busy, onDecide }: { row: Row; busy: boolean; onDecid
         <Button
           type="button"
           size="sm"
-          disabled={busy || text.trim().length < 4}
+          disabled={Boolean(blocker) || busy}
+          aria-describedby={blocker ? `${fieldId}-why` : undefined}
           onClick={() =>
             onDecide({
               id: row.id,
@@ -139,6 +143,7 @@ function ProposalRow({ row, busy, onDecide }: { row: Row; busy: boolean; onDecid
           Approve
         </Button>
       </div>
+      <SubmitBlockNote id={`${fieldId}-why`} blocker={blocker} className="-mt-1 justify-end" />
     </li>
   );
 }

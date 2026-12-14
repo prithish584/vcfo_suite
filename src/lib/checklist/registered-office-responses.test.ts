@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  filedInc22Address,
   mergeRegisteredOfficeIntoPre6,
   registeredOfficeCompleteAddress,
   resolveRegisteredOfficeResponses,
@@ -47,5 +48,13 @@ describe('registeredOfficeCompleteAddress', () => {
         {},
       ),
     ).toBe('12 MG Road, Bengaluru');
+  });
+});
+
+describe('filedInc22Address', () => {
+  it('takes the new address only once the filed INC-22 acknowledgement is uploaded', () => {
+    expect(filedInc22Address({ inc22NewAddress: '2 New Road, Pune' })).toBeNull();
+    expect(filedInc22Address({ inc22FiledAcknowledgement: 'e1/post-11/ack.pdf' })).toBeNull();
+    expect(filedInc22Address({ inc22NewAddress: ' 2 New Road, Pune ', inc22FiledAcknowledgement: 'e1/post-11/ack.pdf' })).toBe('2 New Road, Pune');
   });
 });

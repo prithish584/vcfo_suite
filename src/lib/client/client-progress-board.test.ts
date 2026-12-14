@@ -157,8 +157,8 @@ describe('buildClientProgressPhases', () => {
       'pre-5',
     ]);
     expect(phases[2]!.steps.map((s) => s.itemId)).toEqual([
-      'post-1',
       'post-9',
+      'post-1',
       'post-3',
       'post-4',
       'post-5',
@@ -195,7 +195,7 @@ describe('buildClientProgressPhases', () => {
       'reg-24',
     ]);
     expect(phases[0]!.steps[0]!.title).toBe('Client Details');
-    expect(phases[2]!.steps[0]!.title).toBe('First Board Meeting');
+    expect(phases[2]!.steps[0]!.title).toBe('Company Letterhead');
     expect(phases[3]!.steps[0]!.title).toBe('GST Registration');
     expect(phases[3]!.steps.find((s) => s.itemId === 'reg-5')!.title).toBe('LUT Filing');
   });

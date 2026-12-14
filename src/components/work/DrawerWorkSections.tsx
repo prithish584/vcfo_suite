@@ -1,11 +1,13 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { FileBadge } from '@/components/ui/file-badge';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -363,7 +365,15 @@ export function RequestChangeDialog({
       setReason('');
     }
   }
-  const valid = Boolean(from && to && from <= to && reason.trim() && (from !== window.from || to !== window.to));
+  const fieldId = useId();
+  // Why the request cannot go yet, in form order. A request must ask for a window other than now.
+  const blocker = firstBlocker([
+    { when: !from, reason: 'Pick the start date', to: `${fieldId}-from` },
+    { when: !to, reason: 'Pick the end date', to: `${fieldId}-to` },
+    { when: from > to, reason: 'End date is before the start', to: `${fieldId}-to` },
+    { when: from === window.from && to === window.to, reason: 'Pick dates other than now', to: `${fieldId}-from` },
+    { when: !reason.trim(), reason: 'Write the reason', to: `${fieldId}-reason` },
+  ]);
   return (
     <Dialog
       open={open}
@@ -385,24 +395,31 @@ export function RequestChangeDialog({
         </DialogHeader>
         <div className="grid gap-3">
           <div className="grid grid-cols-2 gap-3">
-            <WorkField label="From">
-              {(id) => <Input id={id} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />}
-            </WorkField>
-            <WorkField label="To">
-              {(id) => (
-                <Input id={id} type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-invalid={from > to || undefined} />
-              )}
+            <div id={`${fieldId}-from`}>
+              <WorkField label="From">
+                {(id) => <Input id={id} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />}
+              </WorkField>
+            </div>
+            <div id={`${fieldId}-to`}>
+              <WorkField label="To">
+                {(id) => (
+                  <Input id={id} type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-invalid={from > to || undefined} />
+                )}
+              </WorkField>
+            </div>
+          </div>
+          <div id={`${fieldId}-reason`}>
+            <WorkField label="Reason">
+              {(id) => <Textarea id={id} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} />}
             </WorkField>
           </div>
-          <WorkField label="Reason">
-            {(id) => <Textarea id={id} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} />}
-          </WorkField>
         </div>
         <DialogFooter className="gap-2">
+          <SubmitBlockNote id={`${fieldId}-why`} blocker={blocker} className="sm:mr-auto" />
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button disabled={!valid || busy} onClick={() => onSend({ fromDate: from, toDate: to, reason: reason.trim() })}>
+          <Button disabled={Boolean(blocker) || busy} aria-describedby={blocker ? `${fieldId}-why` : undefined} onClick={() => onSend({ fromDate: from, toDate: to, reason: reason.trim() })}>
             Send to manager
           </Button>
         </DialogFooter>

@@ -5,6 +5,8 @@ import { Pencil, Plus, Send, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DangerConfirm } from '@/components/ui/danger-confirm';
 import { Input } from '@/components/ui/input';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { focusFill } from '@/lib/submit-block';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import type { ClientDto, PeopleDto } from '@/lib/receivables/v2-wire';
 import type { ManagerSheetDto } from '@/lib/receivables/wire';
@@ -24,6 +26,15 @@ export function ClientsPane({ data, people, act }: { data: ManagerSheetDto; peop
   const [q, setQ] = useState('');
   const shown = people.clients.filter((c) => !q.trim() || c.name.toLowerCase().includes(q.trim().toLowerCase()));
   const save = (patch: ClientWrite & { id: string }) => act.updateClient.mutate(patch, { onError: (e) => toastError('Not saved', errorText(e)) });
+  /** Opens the client's dialog, then moves to one field once the dialog has rendered. */
+  const openAt = (c: ClientDto, fieldId: string) => {
+    setEditing(c);
+    let tries = 0;
+    const find = window.setInterval(() => {
+      tries += 1;
+      if (focusFill(fieldId) || tries >= 20) window.clearInterval(find);
+    }, 50);
+  };
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -53,6 +64,9 @@ export function ClientsPane({ data, people, act }: { data: ManagerSheetDto; peop
           <tbody>
             {shown.map((c) => {
               const block = statementBlock(c);
+              // A missing billing email is shown beside the button and opens the client's dialog at
+              // that field. "No open invoices" stays in the tooltip only: there is nothing to fill.
+              const noEmail = !c.billingEmail;
               return (
                 <tr key={c.id}>
                   <td className={cn(TD, 'max-w-[220px] truncate font-medium')} title={c.name}>
@@ -105,6 +119,7 @@ export function ClientsPane({ data, people, act }: { data: ManagerSheetDto; peop
                         className={ROW_BTN}
                         disabled={!!block || act.sendStatement.isPending}
                         title={block ?? 'Email the open invoices to the client from your Outlook'}
+                        aria-describedby={noEmail ? `rcv-stmt-why-${c.id}` : undefined}
                         onClick={() => sendStatement(act, c)}
                       >
                         <Send aria-hidden />
@@ -124,6 +139,11 @@ export function ClientsPane({ data, people, act }: { data: ManagerSheetDto; peop
                         <Trash2 aria-hidden />
                       </Button>
                     </span>
+                    <SubmitBlockNote
+                      id={`rcv-stmt-why-${c.id}`}
+                      blocker={noEmail ? { when: true, reason: 'Add a billing email first', to: () => openAt(c, 'rcv-client-email') } : null}
+                      className="mt-0.5 justify-end"
+                    />
                   </td>
                 </tr>
               );

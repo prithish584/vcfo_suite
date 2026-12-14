@@ -3,6 +3,8 @@
 import { type CSSProperties, useId, useState } from 'react';
 import { AlertCircle, Check, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import type { ReadinessLine, ReadinessSummary } from '@/lib/labour-registers/readiness';
 import { LR_TOKENS, lr } from './theme';
 
@@ -77,10 +79,17 @@ export function ReadinessDialog({
   const [confirmed, setConfirmed] = useState(false);
   const titleId = useId();
   const tickId = useId();
+  const linesId = useId();
+  const whyId = useId();
 
   if (!open) return null;
 
   const blocked = !summary.canClose;
+  // Why the period cannot be closed yet: open items first, then the person's own tick.
+  const blocker = firstBlocker([
+    { when: blocked, reason: 'Resolve the items above first', to: linesId },
+    { when: !confirmed, reason: 'Tick the confirmation', to: tickId },
+  ]);
 
   return (
     <div
@@ -112,7 +121,7 @@ export function ReadinessDialog({
 
         <p className="px-6 text-[14px] leading-relaxed text-[var(--lr-muted)]">{sentence}</p>
 
-        <ul className="mx-6 my-4 list-none rounded-[var(--lr-radius-control)] bg-[var(--lr-canvas)] px-4 py-2">
+        <ul id={linesId} className="mx-6 my-4 list-none rounded-[var(--lr-radius-control)] bg-[var(--lr-canvas)] px-4 py-2">
           {summary.lines.map((line, i) => (
             <Line key={i} line={line} onFix={onFix} />
           ))}
@@ -142,13 +151,15 @@ export function ReadinessDialog({
         </p>
 
         <div className="flex items-center gap-2 border-t border-[var(--lr-raised)] px-6 py-4">
+          <SubmitBlockNote id={whyId} blocker={blocker} />
           <div className="flex-grow" />
           <button type="button" onClick={onCancel} className={cn(lr.quiet, 'text-[14px]')}>
             Cancel
           </button>
           <button
             type="button"
-            disabled={blocked || !confirmed || busy}
+            disabled={Boolean(blocker) || busy}
+            aria-describedby={blocker ? whyId : undefined}
             onClick={() => onConfirm(summary)}
             className={cn(lr.primary, 'text-[14px] font-medium')}
           >

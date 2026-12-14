@@ -8,6 +8,8 @@ import { Check, ChevronDown, CircleHelp, ExternalLink, FileSearch, Minus, Send, 
 import { useAskOptional } from '@/components/ask/ask-context';
 import { ConfirmClientValues } from '@/components/assist-profile/ConfirmClientValues';
 import { Button } from '@/components/ui/button';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { useApp } from '@/context/AppContext';
 import { useGstSourcing } from '@/hooks/use-gst-registration';
 import {
@@ -108,6 +110,14 @@ export function BeforeFill({
   const groups = groupBeforeFill(items);
   const summary = beforeFillSummary(items);
   const fill = fillNowState(items, data.choices);
+  // Why Fill now is off: required items are still missing; the reason moves to that list.
+  const fillBlocker = firstBlocker([
+    {
+      when: !fill.unlocked,
+      reason: `${fill.blocking.length} required still open`,
+      to: 'ca-missing-required',
+    },
+  ]);
   const fromSharepoint = itemsChosen(items, data.choices, 'sharepoint');
   const fromClient = clientRequestItems(items, data.choices, task.form);
   const fromZoho = itemsChosen(items, data.choices, 'zoho');
@@ -204,7 +214,7 @@ export function BeforeFill({
           </Group>
         ) : null}
 
-        <Group title="Missing, required" count={groups.missingRequired.length} empty="Nothing required is missing.">
+        <Group id="ca-missing-required" title="Missing, required" count={groups.missingRequired.length} empty="Nothing required is missing.">
           {groups.missingRequired.map((item) => (
             <MissingRow key={item.key} item={item} engagementId={engagementId} data={data} />
           ))}
@@ -266,30 +276,29 @@ export function BeforeFill({
         >
           Save and come back
         </Button>
-        <span className="min-w-0 flex-1 text-right text-[12px] text-ink-muted">
-          {fill.unlocked ? (fill.typeOnPortal.length ? `You type ${fill.typeOnPortal.length} on the portal` : 'Everything is ready') : `${fill.blocking.length} required still open`}
-        </span>
+        {fillBlocker ? (
+          <SubmitBlockNote id="ca-fill-locked" blocker={fillBlocker} className="min-w-0 flex-1 justify-end" />
+        ) : (
+          <span className="min-w-0 flex-1 text-right text-[12px] text-ink-muted">
+            {fill.typeOnPortal.length ? `You type ${fill.typeOnPortal.length} on the portal` : 'Everything is ready'}
+          </span>
+        )}
         <Button
           size="sm"
-          disabled={!fill.unlocked}
+          disabled={Boolean(fillBlocker)}
           onClick={() => onFillNow(fill.typeOnPortal, data.approved ?? [])}
-          aria-describedby={fill.unlocked ? undefined : 'ca-fill-locked'}
+          aria-describedby={fillBlocker ? 'ca-fill-locked' : undefined}
         >
           Fill now
         </Button>
-        {fill.unlocked ? null : (
-          <p id="ca-fill-locked" className="sr-only">
-            Fill now unlocks when every required item is ready.
-          </p>
-        )}
       </div>
     </div>
   );
 }
 
-function Group({ title, count, empty, children }: { title: string; count: number; empty?: string; children?: React.ReactNode }) {
+function Group({ id, title, count, empty, children }: { id?: string; title: string; count: number; empty?: string; children?: React.ReactNode }) {
   return (
-    <section className="mb-3" aria-label={title}>
+    <section id={id} className="mb-3" aria-label={title}>
       <h3 className="mb-1 text-[11.5px] font-medium uppercase tracking-[.07em] text-ink-muted">
         {title} ({count})
       </h3>

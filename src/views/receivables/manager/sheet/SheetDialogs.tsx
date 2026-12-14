@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { Textarea } from '@/components/ui/textarea';
 import { addDaysIso, sheetDate } from '@/lib/receivables/dates';
 import type { ManagerInvoiceDto } from '@/lib/receivables/wire';
@@ -78,6 +80,12 @@ export function CreditNoteDialog({
   const [reason, setReason] = useState('');
   const value = parseInr(amount);
   const bad = !(value > 0) || value >= invoice.amountInr;
+  // Why Add credit note is off, in form order; each reason moves to its field.
+  const blocker = firstBlocker([
+    { when: !issuedOn, reason: 'Pick the issue date', to: 'rcv-cn-on' },
+    { when: !(value > 0), reason: 'Enter the amount', to: 'rcv-cn-amt' },
+    { when: value >= invoice.amountInr, reason: 'Keep it below the open balance', to: 'rcv-cn-amt' },
+  ]);
   return (
     <Modal
       open
@@ -87,10 +95,11 @@ export function CreditNoteDialog({
       size="sm"
       footer={
         <>
+          <SubmitBlockNote id="rcv-cn-why" blocker={blocker} className="mr-auto" />
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={bad || !issuedOn || state.busy} onClick={() => onSave({ number: number.trim() || null, issuedOn, amountInr: value, reason: reason.trim() || null })}>
+          <Button disabled={Boolean(blocker) || state.busy} aria-describedby={blocker ? 'rcv-cn-why' : undefined} onClick={() => onSave({ number: number.trim() || null, issuedOn, amountInr: value, reason: reason.trim() || null })}>
             {state.busy ? 'Saving…' : 'Add credit note'}
           </Button>
         </>
@@ -136,6 +145,11 @@ export function BulkReceivedDialog({
   onSave: (paidOn: string) => void;
 }) {
   const [paidOn, setPaidOn] = useState(today);
+  // Why Mark received is off: no paid-on date, or none of the picked invoices can be marked here.
+  const blocker = firstBlocker([
+    { when: !paidOn, reason: 'Pick the paid-on date', to: 'rcv-bulk-paid' },
+    { when: !count, reason: 'No picked invoice can be marked' },
+  ]);
   return (
     <Modal
       open
@@ -145,10 +159,11 @@ export function BulkReceivedDialog({
       size="sm"
       footer={
         <>
+          <SubmitBlockNote id="rcv-bulk-why" blocker={blocker} className="mr-auto" />
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={!paidOn || !count || state.busy} onClick={() => onSave(paidOn)}>
+          <Button disabled={Boolean(blocker) || state.busy} aria-describedby={blocker ? 'rcv-bulk-why' : undefined} onClick={() => onSave(paidOn)}>
             {state.busy ? 'Saving…' : 'Mark received'}
           </Button>
         </>

@@ -7,6 +7,8 @@ import { Label } from '@/components/ui/label';
 import { Modal } from '@/components/ui/modal';
 import { FilterSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { useWatchIntake } from '@/hooks/use-watch';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import type { WatchSourceStatus } from '@/lib/watch/types';
@@ -50,15 +52,23 @@ export function WatchIntakeDialog({
     });
   };
 
+  // One of the three ways in is needed; the link is first on screen.
+  const blocker = firstBlocker([
+    { when: !file && !url.trim() && !email.trim(), reason: 'Add a link, PDF or email', to: 'watch-url' },
+  ]);
+
   return (
     <Modal
       open={open}
       onOpenChange={onOpenChange}
       title="Add an update"
       footer={
-        <Button type="submit" form="watch-intake" disabled={intake.isPending || (!file && !url.trim() && !email.trim())}>
-          {intake.isPending ? 'Adding' : 'Add update'}
-        </Button>
+        <>
+          <SubmitBlockNote id="watch-intake-why" blocker={blocker} className="mr-auto" />
+          <Button type="submit" form="watch-intake" disabled={Boolean(blocker) || intake.isPending} aria-describedby={blocker ? 'watch-intake-why' : undefined}>
+            {intake.isPending ? 'Adding' : 'Add update'}
+          </Button>
+        </>
       }
     >
       <form id="watch-intake" onSubmit={submit} className="grid gap-3.5">

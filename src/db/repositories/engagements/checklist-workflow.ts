@@ -15,7 +15,8 @@ import {
   type ClientFillDecision,
 } from '@/lib/checklist/checklist-client-fill';
 import { buildManagerApproval } from '@/lib/checklist/checklist-step-approval';
-import { responseFieldIdsForItem } from '@/lib/checklist/checklist-responses';
+import { extractItemResponses, responseFieldIdsForItem } from '@/lib/checklist/checklist-responses';
+import { filedInc22Address } from '@/lib/checklist/registered-office-responses';
 import {
   canRoleEditField,
   directReopenPatch,
@@ -34,6 +35,8 @@ import { clientChangesNameExpiry } from '@/lib/checklist/name-approval-expiry';
 import { LEGACY_ENGAGEMENT_IDS, engagementDbId } from '@/lib/projects/legacy-engagement-ids';
 import { auditChecklistItemPatch, recordAuditEvent } from '@/db/repositories/audit-events';
 import { isFirmWideAdmin } from '@/lib/auth';
+import { holdsApprove, NO_APPROVE_BOX, OWN_REQUEST, selfApprovalReason } from '@/lib/access/approve';
+import { fillsCompanySetup } from '@/lib/access/company-setup';
 import {
   ChecklistStepLockedError,
   sequentialLockMessage,
@@ -103,6 +106,8 @@ export async function patchChecklistItem(
     if (lockMessage) throw new ChecklistStepLockedError(lockMessage);
   }
 
+  patch = withApprovalStamps(ctx, patch);
+
   // The merge runs inside updateChecklistState's row lock, on the state as
   // stored at that moment, so a save that finished meanwhile is kept.
   let base: EngagementChecklistState = persisted;
@@ -114,7 +119,55 @@ export async function patchChecklistItem(
   });
   auditChecklistItemPatch(ctx, LEGACY_ENGAGEMENT_IDS[existing.id] ?? existing.id, itemId, patch, base);
   if (complianceTriggersChanged(base, normalized)) await regenerateCalendar(existing.id);
+  if (itemId === INC22_STEP_ID) await syncFiledRegisteredOffice(ctx, existing, normalized);
   return normalized;
+}
+
+/**
+ * Zoho profiles Z3: who edited a step and who sent it for approval are stamped here, from the
+ * signed-in person, never from the browser's patch. An approval itself (an accepted review) is not
+ * an edit, so the approver is not stamped as the editor.
+ */
+export function withApprovalStamps(
+  ctx: Pick<AuthContext, 'userId'>,
+  patch: Partial<ChecklistItemStateSlice>,
+): Partial<ChecklistItemStateSlice> {
+  const { lastEditedBy: _edited, approvalRequestedBy: _requested, ...rest } = patch;
+  const out: Partial<ChecklistItemStateSlice> = rest;
+  if (patch.responses && Object.keys(patch.responses).length > 0 && patch.reviewStatus !== 'accepted') {
+    out.lastEditedBy = ctx.userId;
+  }
+  if (patch.reviewSource === 'lead_manager_request' && patch.reviewStatus === 'reviewing') {
+    out.approvalRequestedBy = ctx.userId;
+  }
+  return out;
+}
+
+/** The registered office change step (INC-22). */
+const INC22_STEP_ID = 'post-11';
+
+/**
+ * After an INC-22 save: once the new address and the filed acknowledgement are both on the
+ * step, the project record's registered office takes the new address (owner, 14 Dec 2026).
+ * Only a project that keeps a registered office on its record (a subsidiary) is changed; the
+ * readers of the checklist (notice footer, GST profile, portal logins) take the new address
+ * from the step itself. Best effort: a failure here never fails the save.
+ */
+async function syncFiledRegisteredOffice(
+  ctx: AuthContext,
+  existing: NonNullable<Awaited<ReturnType<typeof getEngagementById>>>,
+  state: EngagementChecklistState,
+): Promise<void> {
+  const item = getItem(INC22_STEP_ID);
+  if (!item || ctx.role === 'client') return;
+  const address = filedInc22Address(extractItemResponses(item, state[INC22_STEP_ID]));
+  const current = existing.subsidiaryRegisteredAddress?.trim();
+  if (!address || !current || current === address) return;
+  try {
+    await updateEngagement(ctx, existing.id, { subsidiaryRegisteredAddress: address });
+  } catch (err) {
+    console.error('[checklist] could not update the registered office after INC-22', existing.id, err);
+  }
 }
 
 /** One step's patch merged over the stored state; its answers merge field by field. */
@@ -200,10 +253,21 @@ export async function submitDirectFlowStep(
 ): Promise<DirectSubmitOutcome> {
   if (!isDirectFlowStep(itemId)) throw new Error('step_not_direct_flow');
   // Roles plus (Q7): a manager named lead on this client submits as its lead.
+  const asked = ctx;
   ctx = await leadContextFor(ctx, appEngagementId);
-  if (ctx.role !== 'client' && ctx.role !== 'intern') {
-    throw new Error('Only the client or the project lead may submit this step');
+  const namedLead = asked.role === 'manager' && ctx.role === 'intern';
+  // Zoho profiles (Z2): staff fill and submit company setup steps when their profile ticks
+  // "Company setup forms" Edit. The default profiles tick it for the Project lead only.
+  const fills = ctx.role !== 'client' && (namedLead || fillsCompanySetup(ctx));
+  if (ctx.role !== 'client' && !fills) {
+    throw new Error(
+      ctx.role === 'intern'
+        ? 'Your profile does not let you fill company setup forms'
+        : 'Only the client or the project lead may submit this step',
+    );
   }
+  // A staff filler fills as the lead does (lead-only fields too, never the client's own answers).
+  const fillRole = ctx.role === 'client' ? 'client' : 'intern';
   const existing = await getEngagementById(ctx, engagementDbId(appEngagementId));
   if (!existing) throw new Error('Engagement not found or not permitted');
 
@@ -216,7 +280,7 @@ export async function submitDirectFlowStep(
     if (clientChangesNameExpiry(itemId, responses, slice?.responses)) throw new Error('name_expiry_staff_only');
   }
   // DR-02: a lead's submit that would change the client's own answers is refused, not trimmed.
-  if (clientOnlyFieldsChangedBy(ctx.role, itemId, responses, slice).length > 0) {
+  if (clientOnlyFieldsChangedBy(fillRole, itemId, responses, slice).length > 0) {
     throw new Error('client_only_fields');
   }
 
@@ -233,7 +297,7 @@ export async function submitDirectFlowStep(
   });
   const blocking: Record<string, string> = {};
   for (const [key, message] of Object.entries(validation.errors)) {
-    if (canRoleEditField(ctx.role, itemId, key, slice)) blocking[key] = message;
+    if (canRoleEditField(fillRole, itemId, key, slice)) blocking[key] = message;
   }
 
   const now = new Date().toISOString();
@@ -244,7 +308,7 @@ export async function submitDirectFlowStep(
 
   // A project lead cannot finish a step while the client's own answers (Part A)
   // are still missing: those errors come back so the form can say so.
-  if (ctx.role === 'intern' && Object.keys(blocking).length === 0 && Object.keys(validation.errors).length > 0) {
+  if (fillRole === 'intern' && Object.keys(blocking).length === 0 && Object.keys(validation.errors).length > 0) {
     Object.assign(blocking, validation.errors);
   }
 
@@ -303,6 +367,7 @@ export async function reviewChecklistItem(
   if (!isFirmWideAdmin(ctx.role) && ctx.role !== 'manager') {
     throw new Error('Only the project manager or admin may approve KYC / milestone reviews');
   }
+  if (!holdsApprove(ctx)) throw new Error(NO_APPROVE_BOX);
   if (isDirectFlowStep(itemId)) {
     throw new Error('step_has_no_approval');
   }
@@ -313,6 +378,9 @@ export async function reviewChecklistItem(
     // path that already reopens this step and re-locks the ones after it.
     const existing = await getEngagementById(ctx, engagementDbId(appEngagementId));
     const previousSlice = existing ? checklistStateFromRow(existing)[itemId] : undefined;
+    // Z3: nobody approves their own work, the super admin included.
+    const own = selfApprovalReason(previousSlice, ctx.userId);
+    if (own) throw new Error(own);
     const previous = previousSlice?.approval;
     // A lead's request is delivered BY this accept — there is no separate
     // "Deliver to client" any more — so the delivery stamp lands here, and
@@ -438,6 +506,7 @@ export async function decideClientFillRequest(
   if (!isFirmWideAdmin(ctx.role) && ctx.role !== 'manager') {
     throw new Error('Only the project manager or admin may decide a client fill request');
   }
+  if (!holdsApprove(ctx)) throw new Error(NO_APPROVE_BOX);
   if (isDirectFlowStep(itemId)) {
     throw new Error('step_has_no_approval');
   }
@@ -447,6 +516,8 @@ export async function decideClientFillRequest(
   if (!isClientFillPending(current) || !current) {
     throw new Error('client_fill_not_pending');
   }
+  // Z3: the lead who asked does not approve their own ask (declining it is fine).
+  if (decision === 'approve' && current.requestedBy === ctx.userId) throw new Error(OWN_REQUEST);
 
   const request = applyClientFillDecision(current, {
     decision,

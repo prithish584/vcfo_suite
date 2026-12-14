@@ -29,6 +29,7 @@ import { newLoopState, pendingCards, resumeWithDecision, runAgentTurns, type Age
 import { agentSystem } from './prompt';
 import { planIsFill } from './plan-tool';
 import { buildAgentTools } from './tools';
+import { crewViewEnabled } from './crew';
 import { priorTurns } from './prior-turns';
 import { AGENT_WORKFLOW, ASK_AGENT_RUN_EVENT, type AgentRunState, type AgentSegmentResult } from './types';
 
@@ -248,7 +249,11 @@ export async function driveAgent(
     return { result: { kind: 'skipped' }, answer: null };
   }
 
-  const settle = async (answer: AnswerEnvelope, status: string, label: string, error?: string) => {
+  // The agents panel stays on the message after the work (owner, 14 Dec 2026: "it should be there"):
+  // the answer carries the run's hand-offs, so the chat shows them under it, also after a reload.
+  const crew = crewViewEnabled(process.env) && loop.crew && loop.crew.handoffs.length > 0 ? loop.crew : null;
+  const settle = async (said: AnswerEnvelope, status: string, label: string, error?: string) => {
+    const answer: AnswerEnvelope = crew ? { ...said, crew } : said;
     if (options.speak) {
       const messageId = await say(ctx, run, answer);
       if (messageId) next.answerMessageId = messageId;

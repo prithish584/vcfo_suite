@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { PersonAvatar } from '@/components/super/parts/super-parts';
 import { shortCompany } from '@/components/super/parts/super-text';
 import { errorMessage, toastEmailDispatch, toastError, toastSuccess } from '@/lib/toast-errors';
@@ -104,6 +106,12 @@ export function AssignClientDialog({
     }
   }
 
+  // Why Assign is off, in form order; each reason moves to its field.
+  const blocker = firstBlocker([
+    { when: !client, reason: 'Pick a client', to: 'assign-client-client' },
+    { when: !managerId, reason: 'Pick a manager', to: 'assign-client-manager' },
+  ]);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl">
@@ -114,7 +122,7 @@ export function AssignClientDialog({
           <div>
             <Label className="text-[12.5px] text-ink-muted">Client</Label>
             <Select value={clientId} onValueChange={pickClient}>
-              <SelectTrigger className="mt-1" aria-label="Client">
+              <SelectTrigger id="assign-client-client" className="mt-1" aria-label="Client">
                 <SelectValue placeholder="Pick a client" />
               </SelectTrigger>
               <SelectContent>
@@ -127,7 +135,7 @@ export function AssignClientDialog({
             </Select>
           </div>
 
-          <fieldset>
+          <fieldset id="assign-client-manager">
             <legend className="mb-1.5 text-[12.5px] text-ink-muted">Manager</legend>
             {staff.managers.length === 0 ? (
               <p className="text-[13px] text-ink-muted">{staff.isPending ? 'Loading managers' : 'No managers yet'}</p>
@@ -181,10 +189,11 @@ export function AssignClientDialog({
           </div>
         </div>
         <DialogFooter className="mt-2 gap-2">
+          <SubmitBlockNote id="assign-client-why" blocker={blocker} className="sm:mr-auto" />
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>
             Cancel
           </Button>
-          <Button onClick={() => void confirm()} disabled={!client || !managerId || saving}>
+          <Button onClick={() => void confirm()} disabled={Boolean(blocker) || saving} aria-describedby={blocker ? 'assign-client-why' : undefined}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
             Assign
           </Button>

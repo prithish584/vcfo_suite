@@ -8,7 +8,7 @@
  * Phone: bottom sheet (`cr-up .3s`, CSS).
  */
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
-import type { CredMode, WireGrant } from '@/lib/client-portal/credentials';
+import { UNLOCK_ALL_SCOPE, type CredMode, type WireGrant } from '@/lib/client-portal/credentials';
 import { Ic } from './Ic';
 
 interface Ticket {
@@ -295,7 +295,7 @@ export function OtpDialog({
         <header className="cr-dh">
           <div className="cr-dhx">
             <h2 id="cr-dlg-t" className="cr-dt">
-              {verb} {caption === 'whole page' ? 'the sheets' : caption}
+              {scope === UNLOCK_ALL_SCOPE && mode === 'preview' ? 'Unlock all saved credentials' : `${verb} ${caption}`}
             </h2>
           </div>
           <button type="button" id="cr-otp-x" className="sx-ib sm" aria-label="Close" onClick={onClose} ref={closeRef}>
@@ -342,7 +342,13 @@ export function OtpDialog({
               </>
             ) : null}
           </div>
-          {!locked && mode !== 'reveal' ? <div className="cr-hint">Open for 10 minutes</div> : null}
+          {!locked && mode !== 'reveal' ? (
+            <div className="cr-hint">
+              {scope === UNLOCK_ALL_SCOPE && mode === 'preview'
+                ? 'One code shows every saved password, the PAN and TAN, and the directors’ KYC for 10 minutes'
+                : 'Open for 10 minutes'}
+            </div>
+          ) : null}
           {locked ? (
             <div className="cr-lock" role="status" aria-live="polite">
               Too many wrong tries. Try again later. <span className="cr-num">{fmtS(lockUntil - now)}</span>

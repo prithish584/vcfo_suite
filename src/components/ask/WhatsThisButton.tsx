@@ -52,8 +52,8 @@ export function WhatsThisButton({
         className={cn(
           // Staff see a question-mark icon, not the words (owner, 10 Nov; ? instead of the eye, 4 Dec).
           variant === 'outline'
-            ? 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border-1.5 border-line bg-surface-raised text-danger hover:bg-surface-sunken'
-            : 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-danger hover:bg-danger/10',
+            ? 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border-1.5 border-line bg-surface-raised text-ink hover:bg-surface-sunken'
+            : 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink hover:bg-surface-sunken',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/40',
           className,
         )}
@@ -77,8 +77,8 @@ export function WhatsThisButton({
       aria-label={`What's this: ${label}`}
       title="What's this?"
       className={cn(
-        // A red question mark only, no words (owner, 4 Dec 2026).
-        'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-danger hover:bg-danger/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/40',
+        // A black question mark only, no words (owner, 4 Dec 2026; black, not red, 14 Dec 2026).
+        'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-ink hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/40',
         className,
       )}
     >

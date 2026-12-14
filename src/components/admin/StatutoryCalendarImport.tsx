@@ -13,6 +13,8 @@ import {
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { WarnNote } from '@/components/ui/warn-note';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { Label } from '@/components/ui/label';
 import { FilterSelect } from '@/components/ui/native-select';
 import { useStatutoryCalendarImport } from '@/hooks/use-statutory-calendar';
@@ -100,6 +102,8 @@ export function StatutoryCalendarImport({
 
   const clean = result != null && result.errors.length === 0 && result.fy.key === fy;
   const busy = importFile.isPending;
+  // Why Check file is off: the Excel file is the one thing still missing.
+  const checkBlocker = firstBlocker([{ when: !file, reason: 'Choose the Excel file', to: 'stat-import-file' }]);
 
   return (
     <>
@@ -159,6 +163,7 @@ export function StatutoryCalendarImport({
         size="lg"
         footer={
           <>
+            {clean ? null : <SubmitBlockNote id="stat-import-why" blocker={checkBlocker} className="mr-auto" />}
             <Button variant="secondary" onClick={() => setOpen(false)} disabled={busy}>
               Cancel
             </Button>
@@ -167,7 +172,12 @@ export function StatutoryCalendarImport({
                 {busy ? 'Publishing' : `Publish ${fyBounds(fy).label}`}
               </Button>
             ) : (
-              <Button variant="strong" onClick={() => run(false)} disabled={busy || !file}>
+              <Button
+                variant="strong"
+                onClick={() => run(false)}
+                disabled={Boolean(checkBlocker) || busy}
+                aria-describedby={checkBlocker ? 'stat-import-why' : undefined}
+              >
                 {busy ? 'Checking' : 'Check file'}
               </Button>
             )}

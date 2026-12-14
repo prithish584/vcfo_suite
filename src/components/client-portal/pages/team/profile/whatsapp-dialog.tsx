@@ -14,6 +14,8 @@ import { Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { Tag } from '@/components/ui/spectrum-chip';
 import { StepMark } from '@/components/ui/step-track';
 import { cn } from '@/lib/utils';
@@ -29,7 +31,7 @@ const CODE_ERR: Record<string, string> = {
 };
 
 /** Six 44 px digit boxes; typing moves on, Backspace moves back, a pasted code fills them all. */
-function CodeBoxes({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function CodeBoxes({ id, value, onChange }: { id?: string; value: string; onChange: (v: string) => void }) {
   const refs = useRef<Array<HTMLInputElement | null>>([]);
   const set = (i: number, d: string) => {
     const chars = value.padEnd(6, ' ').split('');
@@ -37,7 +39,7 @@ function CodeBoxes({ value, onChange }: { value: string; onChange: (v: string) =
     onChange(chars.join('').trimEnd());
   };
   return (
-    <div className="flex gap-2" role="group" aria-label="Six-digit code">
+    <div id={id} className="flex gap-2" role="group" aria-label="Six-digit code">
       {Array.from({ length: 6 }, (_, i) => (
         <input
           key={i}
@@ -103,6 +105,13 @@ export function WhatsAppDialog({
   const digits = num.replace(/\D/g, '');
   const valid = /^[6-9]\d{9}$/.test(digits);
   const withCode = setUp === true;
+  // Why the main button is off, per step; each reason moves to its field. `setUp === null` only
+  // means the code check is still loading, so it stays a plain condition below.
+  const numberBlocker = firstBlocker([
+    { when: !valid, reason: 'Enter a 10-digit mobile number', to: 'wa-num' },
+    { when: !consent, reason: 'Tick the WhatsApp updates box', to: 'wa-consent' },
+  ]);
+  const codeBlocker = firstBlocker([{ when: code.replace(/\D/g, '').length !== 6, reason: 'Enter the 6-digit code', to: 'wa-code' }]);
   const steps = withCode ? ['Number', 'Code', 'Done'] : ['Number', 'Done'];
   const doneAt = withCode ? 2 : 1;
   const e164 = `+91${digits}`;
@@ -213,7 +222,7 @@ export function WhatsAppDialog({
               </span>
             </label>
             <label className="flex items-start gap-2.5 text-[13px] text-ink">
-              <Checkbox checked={consent} onCheckedChange={(v) => setConsent(v === true)} aria-label="Send me WhatsApp updates" className="mt-px" />
+              <Checkbox id="wa-consent" checked={consent} onCheckedChange={(v) => setConsent(v === true)} aria-label="Send me WhatsApp updates" className="mt-px" />
               <span>Send me WhatsApp updates about {company}. Reply STOP to stop.</span>
             </label>
             {setUp === false ? (
@@ -237,7 +246,7 @@ export function WhatsAppDialog({
             }}
           >
             <span className="text-[13px] text-ink-2">Code sent to {prettyPhone(e164)} on WhatsApp</span>
-            <CodeBoxes value={code} onChange={setCode} />
+            <CodeBoxes id="wa-code" value={code} onChange={setCode} />
             <span className="flex items-center gap-3 text-[13px]">
               <button type="button" className="font-medium text-brand-text hover:underline" disabled={busy} onClick={() => void sendCode()}>
                 Send a new code
@@ -268,19 +277,29 @@ export function WhatsAppDialog({
       <div className="dlg-f cp-tw">
         {step === 0 ? (
           <>
+            <SubmitBlockNote id="wa-why" blocker={numberBlocker} className="mr-auto self-center" />
             <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>
-            <Button disabled={busy || !valid || !consent || setUp === null} onClick={() => void submit()}>
+            <Button
+              disabled={Boolean(numberBlocker) || busy || setUp === null}
+              aria-describedby={numberBlocker ? 'wa-why' : undefined}
+              onClick={() => void submit()}
+            >
               {withCode ? 'Send code' : 'Turn on'}
             </Button>
           </>
         ) : !done ? (
           <>
+            <SubmitBlockNote id="wa-why" blocker={codeBlocker} className="mr-auto self-center" />
             <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>
-            <Button disabled={busy || code.replace(/\D/g, '').length !== 6} onClick={() => void verify()}>
+            <Button
+              disabled={Boolean(codeBlocker) || busy}
+              aria-describedby={codeBlocker ? 'wa-why' : undefined}
+              onClick={() => void verify()}
+            >
               Verify and turn on
             </Button>
           </>

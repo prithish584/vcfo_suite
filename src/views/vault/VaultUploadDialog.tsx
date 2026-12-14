@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, Upload, X } from 'lucide-react';
 import { checklist } from '@/data/checklist';
 import { Button } from '@/components/ui/button';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { FileBadge } from '@/components/ui/file-badge';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
@@ -77,6 +79,9 @@ export function VaultUploadDialog({ open, onOpenChange, engagementId, companyNam
     }
   }
 
+  // Why Upload is off: no file picked yet. The reason moves to the drop box.
+  const blocker = firstBlocker([{ when: files.length === 0, reason: 'Add a file to upload', to: 'vault-upload-drop' }]);
+
   const stepTitle = stepId === NO_STEP ? 'No step' : (checklist.find((i) => i.id === stepId)?.title ?? 'Step');
 
   return (
@@ -101,6 +106,7 @@ export function VaultUploadDialog({ open, onOpenChange, engagementId, companyNam
           </Select>
 
           <button
+            id="vault-upload-drop"
             type="button"
             onClick={() => input.current?.click()}
             onDragOver={(e) => e.preventDefault()}
@@ -150,11 +156,12 @@ export function VaultUploadDialog({ open, onOpenChange, engagementId, companyNam
             </ul>
           ) : null}
 
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <SubmitBlockNote id="vault-upload-why" blocker={blocker} className="mr-auto" />
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
               Cancel
             </Button>
-            <Button type="button" onClick={() => void upload()} disabled={busy || files.length === 0}>
+            <Button type="button" onClick={() => void upload()} disabled={busy || Boolean(blocker)} aria-describedby={blocker ? 'vault-upload-why' : undefined}>
               {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Upload aria-hidden />}
               {files.length > 1 ? `Upload ${files.length} files` : 'Upload'}
             </Button>

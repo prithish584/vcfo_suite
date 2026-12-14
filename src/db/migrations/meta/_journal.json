@@ -638,6 +638,27 @@
       "when": 1797126489581,
       "tag": "0090_ask_feedback_review",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1797233767540,
+      "tag": "0091_access_create_box",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1797235117176,
+      "tag": "0092_access_company_setup_box",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1797236411617,
+      "tag": "0093_access_freeze_opened_boxes",
+      "breakpoints": true
     }
   ]
 }

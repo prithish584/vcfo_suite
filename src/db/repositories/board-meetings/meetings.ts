@@ -45,6 +45,7 @@ import {
 } from '@/lib/board-meetings/dates';
 import { agendaPlaceholders, companyPrefix, fyLabel, meetingNumber, normaliseAgenda, quorumForecast, withCarriedResolutions } from '@/lib/board-meetings/rules';
 import { buildNotice, type NoticeDoc } from '@/lib/board-meetings/notice';
+import type { LetterheadFile } from '@/lib/board-meetings/notice-docx';
 import { directorsOfEngagement, systemSeedDirectors, toDirectorDto, type DirectorDto, type DirectorRow } from './directors';
 import { systemLibraryMap } from './library';
 import { deleteTaskRowsTx, removeTaskFiles } from '@/db/repositories/compliance-tasks/delete';
@@ -60,6 +61,8 @@ import {
   invalid,
   isStaff,
   leadProfileId,
+  letterheadOf,
+  letterheadPathOf,
   managerProfileId,
   notFound,
   clientMaySee,
@@ -184,6 +187,12 @@ export interface MeetingDto {
     shortNoticeIfSentToday: boolean;
   };
   notice: NoticeDoc;
+  /**
+   * Whether the notice prints on the client's letterhead: 'uploaded' when the Company
+   * letterhead step holds a Word file or picture, 'none' when it holds nothing (the plain name
+   * line is used). The storage path itself stays on the server.
+   */
+  letterhead: 'uploaded' | 'none';
   placeholders: string[];
   directors: DirectorDto[];
   replies: ReplyDto[];
@@ -420,6 +429,7 @@ async function buildDto(ctx: AuthContext, meetingIn: MeetingRow, engagement: Eng
       shortNoticeIfSentToday: isShortNotice(today, meeting.meetingDate),
     },
     notice,
+    letterhead: letterheadPathOf(engagement) ? 'uploaded' : 'none',
     placeholders: agendaPlaceholders(agenda),
     directors: directors.map((d) => toDirectorDto(d, meeting.meetingDate)).map((d) => (clientView ? { ...d, email: null, phone: null } : d)),
     replies,
@@ -437,6 +447,13 @@ async function buildDto(ctx: AuthContext, meetingIn: MeetingRow, engagement: Eng
 export async function getMeeting(ctx: AuthContext, meetingId: string): Promise<MeetingDto> {
   const { meeting, engagement } = await scopedMeeting(ctx, meetingId);
   return buildDto(ctx, meeting, engagement);
+}
+
+/** The meeting with the client's letterhead file, for the notice download. */
+export async function getMeetingWithLetterhead(ctx: AuthContext, meetingId: string): Promise<{ meeting: MeetingDto; letterhead: LetterheadFile | null }> {
+  const { meeting, engagement } = await scopedMeeting(ctx, meetingId);
+  const [dto, letterhead] = await Promise.all([buildDto(ctx, meeting, engagement), letterheadOf(engagement)]);
+  return { meeting: dto, letterhead };
 }
 
 /** Rows for Obligations, the admin overview and the client list. */

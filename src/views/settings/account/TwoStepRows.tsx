@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { Copy, ExternalLink, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { Label } from '@/components/ui/label';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { groupSecret } from '@/lib/totp/format';
@@ -114,6 +116,9 @@ export function TwoStepRows() {
     }
   }
 
+  // Why Turn on or Turn off is off: the code is not 6 digits yet.
+  const codeBlocker = firstBlocker([{ when: code.replace(/\s/g, '').length !== 6, reason: 'Enter the 6-digit code', to: 'two-step-code' }]);
+
   const hint = status?.enabled && status.enabledAt ? `On since ${shortDate(status.enabledAt)}` : 'A code from an authenticator app at each sign-in';
 
   return (
@@ -132,7 +137,7 @@ export function TwoStepRows() {
             </Chip>
             {mode === 'idle' ? (
               status.enabled ? (
-                <Button type="button" variant="secondary" size="sm" className="ml-auto" onClick={() => setMode('disable')}>
+                <Button id="two-step-turn-off" type="button" variant="secondary" size="sm" className="ml-auto" onClick={() => setMode('disable')}>
                   Turn off
                 </Button>
               ) : (
@@ -195,7 +200,8 @@ export function TwoStepRows() {
               </p>
             ) : null}
           </SettingsRow>
-          <div className="flex justify-end gap-2 border-t border-line-soft px-4 py-3 md:px-5">
+          <div className="flex items-center justify-end gap-2 border-t border-line-soft px-4 py-3 md:px-5">
+            <SubmitBlockNote id="two-step-why" blocker={codeBlocker} className="mr-auto" />
             <Button type="button" variant="quiet" size="sm" onClick={reset} disabled={busy}>
               Cancel
             </Button>
@@ -203,7 +209,8 @@ export function TwoStepRows() {
               type="submit"
               size="sm"
               variant={mode === 'disable' ? 'destructive' : 'default'}
-              disabled={busy || code.replace(/\s/g, '').length !== 6}
+              disabled={busy || Boolean(codeBlocker)}
+              aria-describedby={codeBlocker ? 'two-step-why' : undefined}
             >
               {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
               {mode === 'setup' ? 'Turn on' : 'Turn off'}

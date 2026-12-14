@@ -10,6 +10,8 @@ import { Modal } from '@/components/ui/modal';
 import { FilterSelect } from '@/components/ui/native-select';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { Textarea } from '@/components/ui/textarea';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { useWatchActions, useWatchUpdate } from '@/hooks/use-watch';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import { REG_AREAS, REG_CHANGE_TYPES, REG_IMPORTANCE, type RegReviewEdit, type RegUpdateDetail } from '@/lib/watch/types';
@@ -83,6 +85,16 @@ export function WatchReviewDialog({ id, canReview, onClose }: { id: string | nul
   const reject = () => act.mutate({ action: 'reject', reason }, { onSuccess: () => { toastSuccess('Rejected'); onClose(); }, onError: failed('Could not reject') });
   const retry = () => act.mutate({ action: 'retry' }, { onSuccess: () => { toastSuccess('Reading it again'); onClose(); }, onError: failed('Could not retry') });
 
+  // The check flagged the summary against the source: a person fixes it, or ticks that they
+  // accept the flags, and saves. Only then may it be published.
+  const publishBlocker = firstBlocker([
+    {
+      when: update?.status === 'needs_attention',
+      reason: 'Fix or accept the flags, then save',
+      to: editable && update && update.verifyProblems.length > 0 ? 'watch-accept' : 'watch-summary',
+    },
+  ]);
+
   const footer = !update || !canReview || decided ? undefined : rejecting ? (
     <>
       <Button variant="quiet" onClick={() => setRejecting(false)}>
@@ -94,6 +106,7 @@ export function WatchReviewDialog({ id, canReview, onClose }: { id: string | nul
     </>
   ) : (
     <>
+      {hasSummary && update.status !== 'failed' ? <SubmitBlockNote id="watch-publish-why" blocker={publishBlocker} className="mr-auto" /> : null}
       <Button variant="quiet" onClick={() => setRejecting(true)}>
         Reject
       </Button>
@@ -106,7 +119,7 @@ export function WatchReviewDialog({ id, canReview, onClose }: { id: string | nul
           <Button variant="secondary" onClick={save} disabled={edit.isPending}>
             Save edits
           </Button>
-          <Button onClick={publish} disabled={act.isPending || update.status === 'needs_attention'}>
+          <Button onClick={publish} disabled={Boolean(publishBlocker) || act.isPending} aria-describedby={publishBlocker ? 'watch-publish-why' : undefined}>
             Publish
           </Button>
         </>

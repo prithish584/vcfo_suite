@@ -251,7 +251,7 @@ function AreaView({ section }: { section: Section }) {
       <table className="w-full text-[12.5px]">
         <thead>
           <tr className={HEAD}>
-            <th className={cn(CELL, 'text-left')}>Area</th>
+            <th className={cn(CELL, 'text-left')}>Act</th>
             <th className={cn(CELL, 'text-right')}>Filed</th>
             <th className={cn(CELL, 'text-right')}>Due</th>
             <th className={cn(CELL, 'text-right')}>Filed %</th>
@@ -292,7 +292,7 @@ function FullTable({ section, oneClient }: { section: Section; oneClient: boolea
           <tr className={HEAD}>
             {oneClient ? null : <th className={cn(CELL, 'text-left')}>Client</th>}
             <th className={cn(CELL, 'text-left')}>Filing</th>
-            {yearly ? <th className={cn(CELL, 'text-left')}>Area</th> : null}
+            {yearly ? <th className={cn(CELL, 'text-left')}>Act</th> : null}
             {yearly ? <th className={cn(CELL, 'text-left')}>Period</th> : null}
             <th className={cn(CELL, 'text-left')}>Due date</th>
             <th className={cn(CELL, 'text-left')}>Filed on</th>

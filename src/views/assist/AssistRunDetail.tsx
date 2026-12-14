@@ -6,6 +6,8 @@ import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { Textarea } from '@/components/ui/textarea';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { useAssistEvidenceDocuments, useRecordAssistAttestation, type AssistAttestationBody } from '@/hooks/use-assist-agents';
 import { ATTESTATION_CHECK_SPECS, requiredAttestationChecks, runAwaitsAttestation } from '@/lib/assist-agents/attestation';
 import { findSubAgent } from '@/lib/assist-agents/catalog';
@@ -60,6 +62,13 @@ function AttestationForm({ run, onDone }: { run: AssistAgentRunView; onDone: () 
   const complete =
     fieldsChecked && (!required.includes('registeredOffice') || office !== '') && (!required.includes('subscriberSignatures') || signatures !== '');
 
+  // Why the checks cannot be recorded yet, in the order they sit on screen.
+  const blocker = firstBlocker([
+    { when: !fieldsChecked, reason: 'Tick the records check', to: `attest-fields-${run.id}` },
+    { when: required.includes('registeredOffice') && office === '', reason: 'Choose how the office was checked', to: `attest-office-${run.id}` },
+    { when: required.includes('subscriberSignatures') && signatures === '', reason: 'Choose how signatures were taken', to: `attest-sign-${run.id}` },
+  ]);
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!complete) return;
@@ -88,11 +97,11 @@ function AttestationForm({ run, onDone }: { run: AssistAgentRunView; onDone: () 
     <form onSubmit={submit} className="grid gap-3 rounded-md border border-line-soft bg-surface-sunken p-3" aria-label="Record certifier checks">
       <p className="text-[13px] text-ink-2">Tick only what you did. Logged under your name.</p>
       <label className="flex items-start gap-2 text-[13.5px] text-ink">
-        <input type="checkbox" className="mt-0.5" checked={fieldsChecked} onChange={(e) => setFieldsChecked(e.target.checked)} />
+        <input id={`attest-fields-${run.id}`} type="checkbox" className="mt-0.5" checked={fieldsChecked} onChange={(e) => setFieldsChecked(e.target.checked)} />
         {ATTESTATION_CHECK_SPECS.fieldsCheckedAgainstRecords.label}
       </label>
       {required.includes('registeredOffice') ? (
-        <fieldset className="grid gap-1.5">
+        <fieldset id={`attest-office-${run.id}`} className="grid gap-1.5">
           <legend className="mb-1 text-[12.5px] font-medium text-ink-muted">{ATTESTATION_CHECK_SPECS.registeredOffice.label}</legend>
           {ATTESTATION_CHECK_SPECS.registeredOffice.options!.map((o) => (
             <label key={o.value} className="flex items-start gap-2 text-[13.5px] text-ink">
@@ -103,7 +112,7 @@ function AttestationForm({ run, onDone }: { run: AssistAgentRunView; onDone: () 
         </fieldset>
       ) : null}
       {required.includes('subscriberSignatures') ? (
-        <fieldset className="grid gap-1.5">
+        <fieldset id={`attest-sign-${run.id}`} className="grid gap-1.5">
           <legend className="mb-1 text-[12.5px] font-medium text-ink-muted">{ATTESTATION_CHECK_SPECS.subscriberSignatures.label}</legend>
           {ATTESTATION_CHECK_SPECS.subscriberSignatures.options!.map((o) => (
             <label key={o.value} className="flex items-start gap-2 text-[13.5px] text-ink">
@@ -140,8 +149,9 @@ function AttestationForm({ run, onDone }: { run: AssistAgentRunView; onDone: () 
         </label>
         <Textarea id={`attest-note-${run.id}`} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
-      <div className="flex justify-end">
-        <Button type="submit" disabled={!complete || record.isPending}>
+      <div className="flex items-center justify-end gap-3">
+        <SubmitBlockNote id={`attest-why-${run.id}`} blocker={blocker} />
+        <Button type="submit" disabled={Boolean(blocker) || record.isPending} aria-describedby={blocker ? `attest-why-${run.id}` : undefined}>
           <ShieldCheck className="h-4 w-4" aria-hidden />
           Record certifier checks
         </Button>

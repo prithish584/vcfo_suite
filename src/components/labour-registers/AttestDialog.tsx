@@ -3,6 +3,8 @@
 import { type CSSProperties, useId, useState } from 'react';
 import { Download, Stamp, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { LR_TOKENS, lr } from './theme';
 
 /**
@@ -48,10 +50,15 @@ export function AttestDialog({
   const titleId = useId();
   const fileId = useId();
   const nameId = useId();
+  const whyId = useId();
 
   if (!open) return null;
 
-  const ready = Boolean(file) && signedByName.trim().length > 0;
+  // Why the register cannot be recorded yet, in the order the fields sit on screen.
+  const blocker = firstBlocker([
+    { when: signedByName.trim().length === 0, reason: 'Name who signed it', to: nameId },
+    { when: !file, reason: 'Upload the signed scan', to: fileId },
+  ]);
 
   return (
     <div
@@ -126,13 +133,15 @@ export function AttestDialog({
         ) : null}
 
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--lr-raised)] px-6 py-4">
+          <SubmitBlockNote id={whyId} blocker={blocker} />
           <div className="flex-grow" />
           <button type="button" onClick={onCancel} className={cn(lr.quiet, 'text-[14px]')}>
             Cancel
           </button>
           <button
             type="button"
-            disabled={!ready || busy}
+            disabled={Boolean(blocker) || busy}
+            aria-describedby={blocker ? whyId : undefined}
             onClick={() => file && onConfirm({ file, signedByName: signedByName.trim() })}
             className={cn(lr.primary, 'text-[14px] font-medium')}
           >

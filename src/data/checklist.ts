@@ -450,21 +450,10 @@ const PRE_INC_PHASES: ChecklistPhaseGroup[] = [
 // ---------- POST-INCORPORATION — Phase 3 (11) — sheet order ----------
 const postInc: ChecklistItem[] = [
   {
-    id: 'post-1',
-    slug: 'first-board-meeting',
-    bucket: 'post-inc',
-    order: 1,
-    title: 'First Board Meeting',
-    responsibleRole: 'intern',
-    forms: [],
-    infoRequired: ['Agenda of the meeting', 'Minutes', 'Resolutions'],
-    deadline: { kind: 'days-from-incorporation', days: 30 },
-  },
-  {
     id: 'post-9',
     slug: 'letterhead-preparation',
     bucket: 'post-inc',
-    order: 2,
+    order: 1,
     title: 'Company Letterhead',
     responsibleRole: 'intern',
     forms: [],
@@ -473,7 +462,18 @@ const postInc: ChecklistItem[] = [
     ],
     deadline: { kind: 'days-from-incorporation', days: 30 },
     notes:
-      'Statutory letterhead must include company name, CIN, registered office address, email, and phone.',
+      'Statutory letterhead must include company name, CIN, registered office address, email, and phone. The intern uploads the final letterhead here; the first board meeting notice and agenda are printed on it, so this step comes first (owner, 14 Dec 2026).',
+  },
+  {
+    id: 'post-1',
+    slug: 'first-board-meeting',
+    bucket: 'post-inc',
+    order: 2,
+    title: 'First Board Meeting',
+    responsibleRole: 'intern',
+    forms: [],
+    infoRequired: ['Agenda of the meeting', 'Minutes', 'Resolutions'],
+    deadline: { kind: 'days-from-incorporation', days: 30 },
   },
   {
     id: 'post-3',
@@ -615,8 +615,8 @@ const POST_INC_PHASES: ChecklistPhaseGroup[] = [
     title: 'Phase 3 — Post-Incorporation',
     subtitle: 'Steps 1–11',
     itemIds: [
-      'post-1',
       'post-9',
+      'post-1',
       'post-3',
       'post-4',
       'post-5',

@@ -100,7 +100,11 @@ export function useSaveAccessRole() {
 export function useDeleteAccessRole() {
   const invalidate = useInvalidateAccess();
   return useMutation({
-    mutationFn: (id: string) => send<{ ok: true }>(`/api/access/roles/${id}`, 'DELETE'),
+    mutationFn: (input: string | { id: string; moveTo?: string | null }) => {
+      const { id, moveTo } = typeof input === 'string' ? { id: input, moveTo: null } : input;
+      const query = moveTo ? `?moveTo=${encodeURIComponent(moveTo)}` : '';
+      return send<{ ok: true; moved?: number }>(`/api/access/roles/${id}${query}`, 'DELETE');
+    },
     onSuccess: invalidate,
   });
 }

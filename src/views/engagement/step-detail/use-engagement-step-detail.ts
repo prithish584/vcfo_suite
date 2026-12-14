@@ -28,6 +28,8 @@ import type { DocPackShell } from '@/lib/doc-pack/paths';
 import { useBoardResolutionProgress } from '@/hooks/use-board-resolution-progress';
 import { checklistGateViewerFrom, gateActiveCatalog, getStepGate } from '@/lib/checklist/checklist-step-gate';
 import { findEngagementForClientUser } from '@/lib/checklist/checklist-state-key';
+import { useFillsCompanySetup } from '@/hooks/use-fills-company-setup';
+import { isDirectFlowStep } from '@/lib/incorporation/pre-inc-direct-flow';
 
 /**
  * The state of the shared checklist step page: the route it was opened on, the
@@ -159,11 +161,16 @@ export function useEngagementStepDetail() {
     isClientRoute ? 'client' : 'admin',
     isIntern ? 'intern' : user?.role,
   );
+  const fillsSetup = useFillsCompanySetup();
   const gates = useMemo(
-    () => gateActiveCatalog(checklistState, viewer),
-    [checklistState, viewer],
+    () => gateActiveCatalog(checklistState, viewer, { fillsSetup }),
+    [checklistState, viewer, fillsSetup],
   );
   const stepGate = item ? getStepGate(gates, item.id) : undefined;
+  // Zoho profiles (Z2): an admin or manager whose profile ticks "Company setup forms" Edit fills an
+  // open company setup step on this page, as the lead does. Every other step stays read only.
+  const fillsHere =
+    !isClientRoute && !isIntern && fillsSetup === true && Boolean(item && isDirectFlowStep(item.id)) && stepGate?.canEdit === true;
 
   return {
     router,
@@ -180,6 +187,7 @@ export function useEngagementStepDetail() {
     isInternRoute,
     isIntern,
     readOnlyView,
+    fillsHere,
     engagementParam,
     stepParam,
     projectPath,

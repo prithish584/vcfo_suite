@@ -274,6 +274,33 @@ describe('active catalog sequence', () => {
     expect(sequentialLockMessage('post-1', {})).toMatch(/This opens after .+ is complete/);
   });
 
+  it('puts Company letterhead before First board meeting (owner, 14 Dec 2026)', () => {
+    const postIds = getPhaseItems(getPostIncPhases()).map((i) => i.id);
+    expect(postIds.slice(0, 2)).toEqual(['post-9', 'post-1']);
+  });
+
+  it('keeps a first board meeting finished before the reorder as done while the letterhead is open', () => {
+    const catalog = getActiveCatalogItems();
+    const state: Record<string, ChecklistItemStateSlice> = {};
+    for (const i of catalog) if (i.bucket !== 'post-inc') state[i.id] = { status: 'not-applicable' };
+    state['post-1'] = { status: 'completed' };
+    const gates = gateActiveCatalog(state, 'staff');
+    expect(gates['post-9'].kind).toBe('active');
+    expect(gates['post-1'].kind).toBe('done');
+    expect(gates['post-3'].kind).toBe('locked');
+    expect(sequentialLockMessage('post-1', state)).toBeNull();
+  });
+
+  it('opens First board meeting only after the letterhead step when neither is done', () => {
+    const catalog = getActiveCatalogItems();
+    const state: Record<string, ChecklistItemStateSlice> = {};
+    for (const i of catalog) if (i.bucket !== 'post-inc') state[i.id] = { status: 'not-applicable' };
+    const gates = gateActiveCatalog(state, 'staff');
+    expect(gates['post-9'].kind).toBe('active');
+    expect(gates['post-1'].kind).toBe('locked');
+    expect(gates['post-1'].message).toBe('This opens after Company Letterhead is complete.');
+  });
+
   it('lets intern open post-inc before pre-inc is complete', () => {
     const gates = gateActiveCatalog({}, 'intern');
     const post1 = getItem('post-1')!;
@@ -310,6 +337,18 @@ describe('pre-incorporation direct flow gate', () => {
     expect(gateActiveCatalog({}, 'client')['pre-1']).toMatchObject({ kind: 'active', canEdit: true });
     expect(gateActiveCatalog({}, 'intern')['pre-1']).toMatchObject({ kind: 'active', canEdit: true });
     expect(gateActiveCatalog({}, 'staff')['pre-1']).toMatchObject({ canOpen: true, canEdit: false });
+  });
+
+  it('follows the Company setup forms Edit box when it is given (Zoho profiles Z2)', () => {
+    expect(gateActiveCatalog({}, 'staff', { fillsSetup: true })['pre-1']).toMatchObject({ kind: 'active', canEdit: true });
+    expect(gateActiveCatalog({}, 'staff', { fillsSetup: false })['pre-1']).toMatchObject({ kind: 'waiting', canEdit: false });
+    expect(gateActiveCatalog({}, 'intern', { fillsSetup: false })['pre-1']).toMatchObject({ kind: 'waiting', canEdit: false });
+    expect(gateActiveCatalog({}, 'client', { fillsSetup: true })['pre-1']).toMatchObject({ kind: 'active', canEdit: true });
+    const waiting = { 'pre-1': { status: 'in-progress', waitingOnLeadAt: NOW } as ChecklistItemStateSlice };
+    expect(gateActiveCatalog(waiting, 'staff', { fillsSetup: true })['pre-1']).toMatchObject({ kind: 'active', canEdit: true });
+    expect(gateActiveCatalog(waiting, 'client', { fillsSetup: true })['pre-1']).toMatchObject({ kind: 'waiting', canEdit: false });
+    // A later step stays locked, whatever the box says.
+    expect(gateActiveCatalog({}, 'staff', { fillsSetup: true })['pre-13']).toMatchObject({ kind: 'locked', canEdit: false });
   });
 
   it('lets the client open a later step read-only', () => {
