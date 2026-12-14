@@ -20,6 +20,7 @@ describe('sheet alignment helpers', () => {
       'post-8',
       'post-11',
       'post-10',
+      'post-12',
     ]);
   });
 

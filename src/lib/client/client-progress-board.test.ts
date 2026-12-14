@@ -138,7 +138,7 @@ describe('buildClientProgressPhases', () => {
     expect(phases).toHaveLength(4);
     expect(phases[0]!.steps).toHaveLength(5);
     expect(phases[1]!.steps).toHaveLength(getPreIncPhases()[1]!.items.length);
-    expect(phases[2]!.steps).toHaveLength(11);
+    expect(phases[2]!.steps).toHaveLength(12);
     expect(phases[3]!.steps).toHaveLength(23);
     expect(phases.reduce((n, p) => n + p.totalCount, 0)).toBe(getActiveCatalogItems().length);
   });
@@ -168,6 +168,7 @@ describe('buildClientProgressPhases', () => {
       'post-8',
       'post-11',
       'post-10',
+      'post-12',
     ]);
     expect(phases[3]!.steps.map((s) => s.itemId)).toEqual([
       'reg-4',
