@@ -11,6 +11,7 @@ import {
   requestClientFill,
 } from '@/db/repositories/engagements';
 import { SEND_BACK_REASON_REQUIRED, sendBackReason } from '@/lib/checklist/send-back-reason';
+import { isApprovalRefusal } from '@/lib/access/approve';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -105,7 +106,7 @@ export async function POST(request: Request, context: RouteContext) {
       message === 'client_fill_not_pending' ||
       message === 'step_has_no_approval'
         ? 409
-        : message.includes('Only the project')
+        : isApprovalRefusal(message) || message.includes('Only the project')
           ? 403
           : message.includes('not found') || message.includes('not permitted')
             ? 404

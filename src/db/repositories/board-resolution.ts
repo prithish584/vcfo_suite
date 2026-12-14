@@ -15,6 +15,7 @@ import {
   type EngagementChecklistState,
 } from '@/db/repositories/engagements';
 import { isFirmWideAdmin } from '@/lib/auth';
+import { holdsApprove, NO_APPROVE_BOX, selfApprovalReason } from '@/lib/access/approve';
 import { internLeadManagerRequestPatch, isLeadRequestPending } from '@/lib/checklist/checklist-item-review';
 import { MANAGER_APPROVAL_STEP_ID } from '@/lib/incorporation/pre-inc-direct-flow';
 import { ChecklistStepLockedError, staffStatusLockMessage } from '@/lib/checklist/checklist-step-gate';
@@ -238,12 +239,16 @@ export async function approveBoardResolution(
   if (!isFirmWideAdmin(ctx.role) && ctx.role !== 'manager') {
     throw new Error('Only the project manager or admin may approve the board resolution');
   }
+  if (!holdsApprove(ctx)) throw new Error(NO_APPROVE_BOX);
   const engagement = await requireEngagement(ctx, appOrDbId);
   const state = checklistStateFromRow(engagement);
   const pre2 = state[MANAGER_APPROVAL_STEP_ID];
   if (!isLeadRequestPending(pre2)) {
     throw new Error('board_resolution_not_pending');
   }
+  // Z3: nobody approves their own work, the super admin included.
+  const own = selfApprovalReason(pre2, ctx.userId);
+  if (own) throw new Error(own);
   // Checked before the draft is finalized, so a locked step is not left half approved.
   const lockMessage = staffStatusLockMessage(MANAGER_APPROVAL_STEP_ID, { status: 'completed' }, state);
   if (lockMessage) throw new ChecklistStepLockedError(lockMessage);

@@ -20,6 +20,8 @@ import {
 } from '@/lib/checklist/checklist-client-fill';
 import type { ChecklistItemStateSlice } from '@/lib/checklist/checklist-state-key';
 import { isAdminOrManager } from '@/lib/auth';
+import { useMyAccess } from '@/hooks/use-my-access';
+import { APPROVE_KEY, OWN_REQUEST } from '@/lib/access/approve';
 import { getItem } from '@/data/checklist';
 import { toastError, toastSuccess, errorMessage } from '@/lib/toast-errors';
 import { cn } from '@/lib/utils';
@@ -54,7 +56,9 @@ export function RequestClientFill({
   const [declineNote, setDeclineNote] = useState('');
 
   const isLead = user?.role === 'intern';
-  const canDecide = isAdminOrManager(user?.role);
+  const access = useMyAccess();
+  // Z3: the Approvals > Approve box decides, on top of the role (until Z4).
+  const canDecide = isAdminOrManager(user?.role) && access.can(APPROVE_KEY);
   if (!isLead && !canDecide) return null;
   if (isDirectFlowStep(itemId) || itemId === MANAGER_APPROVAL_STEP_ID) return null;
 
@@ -64,6 +68,8 @@ export function RequestClientFill({
   const request = itemState?.clientFillRequest;
   const pending = isClientFillPending(request);
   const statusLabel = clientFillLabel(request);
+  // Nobody approves their own ask; declining it is fine.
+  const ownRequest = Boolean(user?.id && request?.requestedBy === user.id);
   const primary = emphasis === 'primary';
 
   const run = async (
@@ -128,15 +134,19 @@ export function RequestClientFill({
 
       {canDecide && pending ? (
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            disabled={busy !== null}
-            onClick={() => void run('approve')}
-            className="cursor-pointer"
-          >
-            {busy === 'approve' ? 'Sending…' : 'Approve and send'}
-          </Button>
+          {ownRequest ? (
+            <p className="text-[11px] text-ink-muted" role="note">{OWN_REQUEST}</p>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              disabled={busy !== null}
+              onClick={() => void run('approve')}
+              className="cursor-pointer"
+            >
+              {busy === 'approve' ? 'Sending…' : 'Approve and send'}
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"

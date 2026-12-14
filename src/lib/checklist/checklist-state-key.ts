@@ -100,6 +100,8 @@ const ITEM_META_KEYS = new Set([
   'lastEditedAt',
   'lastEditedByName',
   'lastEditedByRole',
+  'lastEditedBy',
+  'approvalRequestedBy',
 ]);
 
 export interface ChecklistItemStateSlice {
@@ -155,6 +157,12 @@ export interface ChecklistItemStateSlice {
   lastEditedAt?: string;
   lastEditedByName?: string;
   lastEditedByRole?: string;
+  /**
+   * Zoho profiles Z3: the user id of whoever last changed the answers, and of whoever sent the
+   * step for approval. Stamped on the server only (patchChecklistItem); nobody approves either.
+   */
+  lastEditedBy?: string;
+  approvalRequestedBy?: string;
 }
 
 /** Narrow one jsonb blob to a ClientFillRequest, or undefined when it is not one. */
@@ -257,6 +265,8 @@ const DIRECT_FLOW_STRING_KEYS = [
   'lastEditedAt',
   'lastEditedByName',
   'lastEditedByRole',
+  'lastEditedBy',
+  'approvalRequestedBy',
 ] as const;
 
 function optionalStrings<K extends string>(
