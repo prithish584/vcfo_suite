@@ -74,7 +74,7 @@ const byDue = (a: ReportRow, b: ReportRow) => a.dueDate.localeCompare(b.dueDate)
 /** The ten columns of the raw CSV, as the page has always written them. */
 export function filingReportCsv(rows: readonly ReportRow[]): string {
   return toCsv(
-    ['Due', 'Client', 'Area', 'Filing', 'Period', 'Frequency', 'Filed on', 'Reference', 'Status', 'Proof files'],
+    ['Due', 'Client', 'Act', 'Filing', 'Period', 'Frequency', 'Filed on', 'Reference', 'Status', 'Proof files'],
     [...rows].sort(byDue).map((r) => [r.dueDate, r.client, r.area, r.filing, r.period, r.frequency, r.filedOn, r.reference, r.status, r.proofFiles]),
   );
 }

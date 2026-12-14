@@ -467,7 +467,7 @@ function csvEscape(v: string | number | null | undefined): string {
   return /[",\n']/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 export function filingsCsv(rows: PortalFiling[], today: string): string {
-  const head = ['Due date', 'Area', 'Filing', 'Period', 'Frequency', 'Authority', 'Status', 'Filed on', 'ARN', 'Tax paid (INR)', 'Proof files'];
+  const head = ['Due date', 'Act', 'Filing', 'Period', 'Frequency', 'Authority', 'Status', 'Filed on', 'ARN', 'Tax paid (INR)', 'Proof files'];
   const lines = sortByDue(rows).map((r) =>
     [r.dueDate, AREA_LABEL[r.area], r.name, r.period, r.freqLabel, r.authorityName, FILING_WORD[FILING_OF[statusOf(r, today)]], r.filedOn ?? '', r.acknowledgementNo ?? '', r.amountPaid ?? '', r.proofCount]
       .map(csvEscape)
