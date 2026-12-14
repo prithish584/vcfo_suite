@@ -659,6 +659,13 @@
       "when": 1797236411617,
       "tag": "0093_access_freeze_opened_boxes",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1797243473800,
+      "tag": "0094_access_credentials_box",
+      "breakpoints": true
     }
   ]
 }

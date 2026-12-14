@@ -149,6 +149,19 @@ const RAW_MODULES: readonly AccessModule[] = [
     api: [{ pattern: /^\/api\/approvals(\/|$)/, action: 'view' }],
   },
 
+  {
+    id: 'credentials',
+    label: 'Client credentials',
+    group: 'clients',
+    hint: 'Saved portal passwords, PAN and TAN, and directors’ KYC on each client’s Credentials page',
+    sensitive: true,
+    // A box, not a page: the credentials workbook reads it (src/lib/access/credentials-box.ts).
+    // Every staff profile ticks it by default, which is exactly who saw and changed them before.
+    noCreate: true,
+    actions: { view: ALL, edit: ALL },
+    defaults: { intern: VE, manager: VE, admin: VE },
+  },
+
   /* ---------- Practice work ---------- */
   {
     id: 'incorporation',
