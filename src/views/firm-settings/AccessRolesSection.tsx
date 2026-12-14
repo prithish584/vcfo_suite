@@ -11,6 +11,7 @@ import { Chip } from '@/components/ui/spectrum-chip';
 import { EmptyState, SkeletonRows } from '@/components/ui/empty-state';
 import { DangerConfirm } from '@/components/ui/danger-confirm';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FilterSelect } from '@/components/ui/native-select';
 import { AccessGrid } from '@/components/access/AccessGrid';
 import { useEditorKeys } from '@/components/access/use-access-editor';
 import { useAccessRoles, useDeleteAccessRole, useSaveAccessRole, type AccessRoleDto } from '@/hooks/use-access-admin';
@@ -19,10 +20,11 @@ import { canOpen } from '@/lib/access/effective';
 import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
 
 /**
- * Firm settings > Access and roles (docs/specs/access-control/PLAN.md, "Admin makes a brand new
- * role"). One row per access role: the three system roles (boxes editable, name fixed) and the
- * custom ones (new, clone, rename, delete when nobody uses them). A person's own extras are set
- * on People > a person > Access.
+ * Firm settings > Profiles (Zoho-style profiles; docs/specs/access-control/PLAN.md). A profile is a
+ * named set of boxes (View, Create, Edit, Delete, Approve, Export per module); the code calls it an
+ * access role. One row per profile: the three default profiles (boxes editable, name fixed) and the
+ * custom ones (new, clone, rename, delete). Deleting a profile that people use moves them to
+ * another profile first (super admin only). A person's own extras are set on People > a person.
  */
 
 type Draft = { id?: string; name: string; keys: string[]; system: boolean };
@@ -40,13 +42,13 @@ export function AccessRolesSection({ canEdit, isSuper = false }: { canEdit: bool
   const columns: EFilingColumn<AccessRoleDto>[] = [
     {
       key: 'name',
-      header: 'Role',
+      header: 'Profile',
       render: (r) => (
         <span className="flex items-center gap-2">
           <span className="font-medium text-ink">{r.name}</span>
           {r.systemKey ? (
             <Chip raw fixed tone="idle">
-              System
+              Default
             </Chip>
           ) : null}
         </span>
@@ -78,7 +80,7 @@ export function AccessRolesSection({ canEdit, isSuper = false }: { canEdit: bool
               aria-label={`Edit ${r.name}`}
               // Only the super admin (the owner) changes the Admin role's boxes.
               disabled={r.systemKey === 'admin' && !isSuper}
-              title={r.systemKey === 'admin' && !isSuper ? 'Only the super admin can change the Admin role' : undefined}
+              title={r.systemKey === 'admin' && !isSuper ? 'Only the super admin can change the Admin profile' : undefined}
               onClick={() => setDraft({ id: r.id, name: r.name, keys: r.keys, system: Boolean(r.systemKey) })}>
               <Pencil className="h-3.5 w-3.5" />
             </Button>
@@ -97,14 +99,14 @@ export function AccessRolesSection({ canEdit, isSuper = false }: { canEdit: bool
 
   return (
     <DashSection
-      title="Access and roles"
+      title="Profiles"
       headIcon={{ icon: KeyRound, tone: 'violet' }}
       meta={roles.data ? String(roles.data.length) : undefined}
       right={
         canEdit ? (
           <Button size="sm" onClick={() => setDraft({ name: '', keys: [], system: false })}>
             <Plus className="h-3.5 w-3.5" aria-hidden />
-            New role
+            New profile
           </Button>
         ) : null
       }
@@ -114,31 +116,75 @@ export function AccessRolesSection({ canEdit, isSuper = false }: { canEdit: bool
         <SkeletonRows rows={3} className="p-2" />
       ) : roles.isError ? (
         <div className="p-2">
-          <EmptyState title={errorMessage(roles.error, 'Roles could not load')} action={<Button size="sm" variant="outline" onClick={() => void roles.refetch()}>Try again</Button>} />
+          <EmptyState title={errorMessage(roles.error, 'Profiles could not load')} action={<Button size="sm" variant="outline" onClick={() => void roles.refetch()}>Try again</Button>} />
         </div>
       ) : (
-        <EFilingGrid caption="Access roles" columns={columns} rows={roles.data} rowKey={(r) => r.id} minWidth={420} empty="No roles yet" />
+        <EFilingGrid caption="Profiles" columns={columns} rows={roles.data} rowKey={(r) => r.id} minWidth={420} empty="No profiles yet" />
       )}
       <RoleDialog draft={draft} onClose={() => setDraft(null)} />
-      <DangerConfirm
-        open={deleting !== null}
-        onOpenChange={(open) => (open ? undefined : setDeleting(null))}
-        title={deleting ? `Delete ${deleting.name}?` : 'Delete role?'}
-        body={deleting && deleting.people > 0 ? `${deleting.people} people use it. Move them to another role first.` : 'Nobody uses this role.'}
-        word="DELETE"
-        confirm="Delete role"
-        onConfirm={async () => {
-          if (!deleting) return;
-          try {
-            await remove.mutateAsync(deleting.id);
-            toastSuccess('Role deleted', deleting.name);
-            setDeleting(null);
-          } catch (err) {
-            toastError('Role not deleted', errorMessage(err));
-          }
-        }}
-      />
+      <DeleteProfileDialog profile={deleting} profiles={roles.data ?? []} isSuper={isSuper} onClose={() => setDeleting(null)} remove={remove} />
     </DashSection>
+  );
+}
+
+/**
+ * Delete a profile (Zoho: "transfer users to another profile, then delete"). Unused: type DELETE.
+ * In use: pick where its people go first; only the super admin may move people.
+ */
+function DeleteProfileDialog({
+  profile,
+  profiles,
+  isSuper,
+  onClose,
+  remove,
+}: {
+  profile: AccessRoleDto | null;
+  profiles: AccessRoleDto[];
+  isSuper: boolean;
+  onClose: () => void;
+  remove: ReturnType<typeof useDeleteAccessRole>;
+}) {
+  const [moveTo, setMoveTo] = useState('default');
+  const inUse = (profile?.people ?? 0) > 0;
+  const targets = [
+    { value: 'default', label: 'Their role default (Project lead, Manager or Admin)' },
+    ...profiles.filter((p) => p.id !== profile?.id && !p.systemKey).map((p) => ({ value: p.id, label: p.name })),
+  ];
+  const body = !profile ? null : !inUse ? (
+    'Nobody uses this profile.'
+  ) : !isSuper ? (
+    `${profile.people} people use it. Only the super admin can move them to another profile.`
+  ) : (
+    <span className="flex flex-col gap-2">
+      <span>
+        {profile.people} people use it. Move them to another profile, then delete it. Their own extra boxes stay.
+      </span>
+      <FilterSelect size="md" aria-label="Move people to" value={moveTo} onChange={(e) => setMoveTo(e.target.value)} options={targets} />
+    </span>
+  );
+  return (
+    <DangerConfirm
+      open={profile !== null}
+      onOpenChange={(open) => (open ? undefined : onClose())}
+      title={profile ? `Delete ${profile.name}?` : 'Delete profile?'}
+      body={body}
+      word="DELETE"
+      confirm={inUse ? 'Move people and delete' : 'Delete profile'}
+      onConfirm={async () => {
+        if (!profile) return;
+        if (inUse && !isSuper) {
+          toastError('Profile not deleted', 'Only the super admin can move people to another profile');
+          return;
+        }
+        try {
+          const res = await remove.mutateAsync({ id: profile.id, moveTo: inUse ? moveTo : null });
+          toastSuccess('Profile deleted', res.moved ? `${profile.name}: ${res.moved} people moved` : profile.name);
+          onClose();
+        } catch (err) {
+          toastError('Profile not deleted', errorMessage(err));
+        }
+      }}
+    />
   );
 }
 
@@ -164,21 +210,21 @@ function RoleForm({ draft, onClose }: { draft: Draft; onClose: () => void }) {
     if (!valid) return;
     try {
       await save.mutateAsync({ id: draft.id, name: name.trim(), keys });
-      toastSuccess(draft.id ? 'Role saved' : 'Role created', name.trim());
+      toastSuccess(draft.id ? 'Profile saved' : 'Profile created', name.trim());
       onClose();
     } catch (err) {
-      toastError('Role not saved', errorMessage(err));
+      toastError('Profile not saved', errorMessage(err));
     }
   };
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
       <DialogHeader>
-        <DialogTitle>{draft.id ? `Edit ${draft.name}` : 'New role'}</DialogTitle>
+        <DialogTitle>{draft.id ? `Edit ${draft.name}` : 'New profile'}</DialogTitle>
       </DialogHeader>
       <div>
         <Label htmlFor="role-name" className="text-[12px]">
-          Role name
+          Profile name
         </Label>
         <Input
           id="role-name"
@@ -190,7 +236,7 @@ function RoleForm({ draft, onClose }: { draft: Draft; onClose: () => void }) {
           onChange={(e) => setName(e.target.value)}
         />
       </div>
-      <p className="text-[11.5px] text-ink-muted">A box works only for people whose level allows it. Changes apply to everyone on this role, except their own extras.</p>
+      <p className="text-[11.5px] text-ink-muted">A box with a lock works only for people whose role allows it. Changes apply to everyone on this profile, except their own extras.</p>
       <div className="max-h-[52vh] overflow-y-auto">
         <AccessGrid level="admin" value={keys} onChange={setKeys} editorKeys={editorKeys} disabled={save.isPending} />
       </div>
@@ -200,7 +246,7 @@ function RoleForm({ draft, onClose }: { draft: Draft; onClose: () => void }) {
         </Button>
         <Button type="submit" disabled={!valid || save.isPending} className="gap-2">
           {save.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-          {draft.id ? 'Save' : 'Create role'}
+          {draft.id ? 'Save' : 'Create profile'}
         </Button>
       </DialogFooter>
     </form>
