@@ -1,10 +1,10 @@
 'use client';
 
 /**
- * Compliances · Filings (VCFO Spectrum FilingsScreen): "Filings by month" and "Progress by area"
+ * Compliances · Filings (VCFO Spectrum FilingsScreen): "Filings by month" and "Progress by act"
  * for the whole financial year (every column and bar drills down), then the T1 grid with every
  * filter in its head bar (R-08): the two-month window with Full year, the frequency switch with
- * counts, the Area and Status filter chips, the FY stepper, Export (Excel, PDF or CSV) and the calendar link.
+ * counts, the Act and Status filter chips, the FY stepper, Export (Excel, PDF or CSV) and the calendar link.
  * A row opens the side panel at the right edge (F-10); that row keeps a soft blurple fill.
  *
  * URL state: ?fy= · ?cadence=all|monthly|quarterly|annual · ?area= · ?status=
@@ -14,7 +14,7 @@
  * F-1 to F-3 (COMPLIANCE-MODEL.md 4.5): the All · Statutory · Non-statutory switch in the head
  * bar. Non-statutory rows are the completed tasks SBC shared with the client
  * (GET /api/compliances/tasks), with their deliverable file; a row opens the task page. The
- * counts, "Filings by month" and "Progress by area" (a "Tasks" bar) follow the switch. An area
+ * counts, "Filings by month" and "Progress by act" (a "Tasks" bar) follow the switch. An act
  * pick hides the tasks, which have no regulator; Export stays the statutory register.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -217,7 +217,7 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
 
   const columns: EFilingColumn<PortalFiling>[] = [
     { key: 'due', header: 'Due', width: '56px', render: (r) => <DateTile iso={r.dueDate} s={statusOf(r, today)} size="sm" /> },
-    { key: 'area', header: 'Area', width: '124px', render: (r) => <RowArea r={r} /> },
+    { key: 'area', header: 'Act', width: '124px', render: (r) => <RowArea r={r} /> },
     {
       key: 'name',
       header: 'Filing',
@@ -298,7 +298,7 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
       />
       {cat === 'non-statutory' ? null : (
         <FilterMenu
-          label="Area"
+          label="Act"
           value={area === 'all' ? null : area}
           onChange={(v) => set({ area: v ?? 'all' })}
           options={AREAS.filter((a) => a.id !== 'all').map((a) => ({ value: a.id as AreaCode, label: a.label, count: inView.filter((r) => !isTaskRow(r) && r.area === a.id).length }))}
@@ -431,7 +431,7 @@ async function fetchPdf(href: string, fallback: string): Promise<PreviewFile> {
 }
 
 /**
- * Progress by area (prototype AreaCard, R-25): one 6px stacked bar per area for the whole financial
+ * Progress by act (prototype AreaCard, R-25): one 6px stacked bar per area for the whole financial
  * year, "GST · 3 of 5 filed" over it and a legend row per status with its count. A bar opens the
  * drill-down with that area's filings on the status tabs.
  */
@@ -441,7 +441,7 @@ function AreaCard({ rows, onDrill }: { rows: PortalFiling[]; onDrill: (title: st
   const tasks = rows.filter(isTaskRow);
   const areas: Array<AreaCode | 'TASK'> = [...AREA_ORDER.filter((a) => stat.some((r) => r.area === a)), ...(tasks.length ? (['TASK'] as const) : [])];
   return (
-    <SCard title="Progress by area">
+    <SCard title="Progress by act">
       <ul className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
         {areas.map((a) => {
           const rs = a === 'TASK' ? tasks : stat.filter((r) => r.area === a);
