@@ -11,7 +11,9 @@ import {
   gateChecklistSteps,
   gateDisplayStatus,
   isChecklistStepSequentiallyComplete,
+  leadAheadNotice,
   sequentialLockMessage,
+  staffStatusLockMessage,
 } from '@/lib/checklist/checklist-step-gate';
 import type { ChecklistItem } from '@/data/checklist';
 import type { ChecklistItemStateSlice } from '@/lib/checklist/checklist-state-key';
@@ -299,6 +301,80 @@ describe('active catalog sequence', () => {
     expect(gates['post-9'].kind).toBe('active');
     expect(gates['post-1'].kind).toBe('locked');
     expect(gates['post-1'].message).toBe('This opens after Company Letterhead is complete.');
+  });
+
+  describe('Nominee shareholder (MGT-4/5/6) and FC-GPR (owner, 14 Dec 2026)', () => {
+    /** Every step before the nominee shareholder step is done. */
+    function upToNominee(): Record<string, ChecklistItemStateSlice> {
+      const state: Record<string, ChecklistItemStateSlice> = {};
+      for (const i of getActiveCatalogItems()) {
+        if (i.id === 'post-8') break;
+        state[i.id] = { status: 'completed' };
+      }
+      return state;
+    }
+    const leadRequest: ChecklistItemStateSlice = {
+      status: 'in-progress',
+      reviewSource: 'lead_manager_request',
+      reviewStatus: 'reviewing',
+    };
+
+    it('puts MGT-4/5/6 right before FC-GPR', () => {
+      const postIds = getPhaseItems(getPostIncPhases()).map((i) => i.id);
+      expect(postIds.indexOf('post-8') + 1).toBe(postIds.indexOf('post-7'));
+      expect(getItem('post-8')!.order).toBeLessThan(getItem('post-7')!.order);
+    });
+
+    it('never makes MGT-4/5/6 wait on FC-GPR, even when the lead filled FC-GPR first', () => {
+      const state = upToNominee();
+      state['post-7'] = { status: 'in-progress', responses: { fcgprSrn: 'T1' } };
+      const staff = gateActiveCatalog(state, 'staff');
+      expect(staff['post-8'].kind).toBe('active');
+      expect(sequentialLockMessage('post-8', state)).toBeNull();
+      expect(staffStatusLockMessage('post-8', { reviewStatus: 'reviewing' }, state)).toBeNull();
+      expect(staffStatusLockMessage('post-8', { status: 'completed' }, state)).toBeNull();
+    });
+
+    it('keeps FC-GPR behind MGT-4/5/6, with no lock the other way', () => {
+      const state = upToNominee();
+      const staff = gateActiveCatalog(state, 'staff');
+      expect(staff['post-7'].kind).toBe('locked');
+      expect(staff['post-7'].message).toBe('This opens after Nominee Shareholder (MGT-4/5/6) is complete.');
+      expect(staff['post-8'].message).toBeNull();
+      // A lead may still fill FC-GPR ahead, but cannot send it for approval yet.
+      expect(gateActiveCatalog(state, 'intern')['post-7'].canEdit).toBe(true);
+      expect(staffStatusLockMessage('post-7', { reviewStatus: 'reviewing' }, state)).toMatch(/MGT-4\/5\/6/);
+    });
+
+    it('lets the manager approve FC-GPR once MGT-4/5/6 is done', () => {
+      const state = upToNominee();
+      state['post-8'] = { status: 'completed' };
+      state['post-7'] = leadRequest;
+      const staff = gateActiveCatalog(state, 'staff');
+      expect(staff['post-7'].kind).toBe('waiting');
+      expect(staff['post-7'].message).toBe('Waiting on your approval…');
+      expect(staffStatusLockMessage('post-7', { status: 'completed', reviewStatus: 'accepted' }, state)).toBeNull();
+    });
+
+    it('keeps an FC-GPR finished before the reorder as done while MGT-4/5/6 is open', () => {
+      const state = upToNominee();
+      state['post-7'] = { status: 'completed' };
+      const staff = gateActiveCatalog(state, 'staff');
+      expect(staff['post-8'].kind).toBe('active');
+      expect(staff['post-7'].kind).toBe('done');
+      expect(sequentialLockMessage('post-7', state)).toBeNull();
+    });
+
+    it('tells the lead up front that FC-GPR waits on MGT-4/5/6', () => {
+      const state = upToNominee();
+      expect(leadAheadNotice('post-7', state)).toBe(
+        'This opens after Nominee Shareholder (MGT-4/5/6) is complete. You can fill it now, and ask your manager to approve it once that step is done.',
+      );
+      state['post-8'] = { status: 'completed' };
+      expect(leadAheadNotice('post-7', state)).toBeNull();
+      // Other steps keep the lead's silent lock.
+      expect(leadAheadNotice('post-11', upToNominee())).toBeNull();
+    });
   });
 
   it('lets intern open post-inc before pre-inc is complete', () => {
