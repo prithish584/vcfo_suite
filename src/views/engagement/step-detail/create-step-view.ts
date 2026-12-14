@@ -7,7 +7,7 @@ import { isStepReleasedToClient, isStepReleasedToFirm } from '@/lib/checklist/ch
 import { internRegistrationHeadingGroups } from '@/lib/intern/intern-overview-progress';
 import { stepApprovalLabel } from '@/lib/checklist/checklist-step-approval';
 import { docPackPagePath } from '@/lib/doc-pack/paths';
-import { gateDisplayStatus } from '@/lib/checklist/checklist-step-gate';
+import { gateDisplayStatus, leadAheadNotice } from '@/lib/checklist/checklist-step-gate';
 import { stepMarkForStatus } from '@/components/incorporation/step-mark-for-gate';
 import {
   isDirectFlowStep,
@@ -162,7 +162,9 @@ export function createStepView(state: StepDetailState, eng: Engagement, item: Ch
   const gateNotice =
     directFlow && stepGate?.message && (stepGate.kind === 'waiting' || stepGate.kind === 'locked')
       ? stepGate.message
-      : null;
+      : isIntern
+        ? leadAheadNotice(item.id, checklistState)
+        : null;
   const leadWaitingNotice =
     directFlow && isIntern && isWaitingOnLead(item.id, stepSlice)
       ? `${stepSlice?.waitingOnLeadByName?.trim() || 'The client'} submitted their part. Fill the NIC codes, then submit to complete this step.`

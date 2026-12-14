@@ -542,10 +542,27 @@ const postInc: ChecklistItem[] = [
     deadline: { kind: 'days-from-incorporation', days: 30 },
   },
   {
+    // Owner, 14 Dec 2026: the nominee shareholder filings come before FC-GPR, and FC-GPR is filed
+    // after them. MGT-4/5/6 never waits on FC-GPR.
+    id: 'post-8',
+    slug: 'nominee-shareholder-mgt-4-5-6',
+    bucket: 'post-inc',
+    order: 8,
+    title: 'Nominee Shareholder (MGT-4/5/6)',
+    responsibleRole: 'intern',
+    forms: ['MGT-4', 'MGT-5', 'MGT-6'],
+    infoRequired: [
+      'Nominee shareholder declaration',
+      'Beneficial owner details',
+      'ROC filing acknowledgements',
+    ],
+    deadline: { kind: 'days-from-incorporation', days: 30 },
+  },
+  {
     id: 'post-7',
     slug: 'fcgpr-filing-rbi',
     bucket: 'post-inc',
-    order: 8,
+    order: 9,
     title: 'FC-GPR Filing',
     responsibleRole: 'intern',
     forms: ['FCGPR'],
@@ -564,21 +581,6 @@ const postInc: ChecklistItem[] = [
     expectedTimeline: 'Within 30 days of allotment of shares',
     notes:
       'File FC-GPR with RBI within 30 days of issue of shares (FDI cases). The due date counts from the allotment date on this step; until it is filled in, it counts from incorporation (owner, 14 Dec 2026). VCFO Suite drafts the company secretary certificate and the declaration of the authorised person.',
-  },
-  {
-    id: 'post-8',
-    slug: 'nominee-shareholder-mgt-4-5-6',
-    bucket: 'post-inc',
-    order: 9,
-    title: 'Nominee Shareholder (MGT-4/5/6)',
-    responsibleRole: 'intern',
-    forms: ['MGT-4', 'MGT-5', 'MGT-6'],
-    infoRequired: [
-      'Nominee shareholder declaration',
-      'Beneficial owner details',
-      'ROC filing acknowledgements',
-    ],
-    deadline: { kind: 'days-from-incorporation', days: 30 },
   },
   {
     id: 'post-11',
@@ -646,8 +648,8 @@ const POST_INC_PHASES: ChecklistPhaseGroup[] = [
       'post-5',
       'post-6',
       'post-2',
-      'post-7',
       'post-8',
+      'post-7',
       'post-11',
       'post-10',
       'post-12',
