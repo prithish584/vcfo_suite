@@ -7,10 +7,26 @@ import { systemActorContextByEmail } from '@/db/repositories/actor-context';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
 import { listRegistrationFacts } from '@/db/repositories/credentials/registrations';
 import { listEngagements } from '@/db/repositories/engagements';
+import { listActivity } from '@/db/repositories/activity';
+import { listApprovalsInbox } from '@/db/repositories/approvals-inbox';
+import { searchAskChunks } from '@/db/repositories/ask-documents';
+import { listMeetings } from '@/db/repositories/board-meetings/meetings';
+import { listBudgets } from '@/db/repositories/budgets/budgets';
+import { listStaffMessages } from '@/db/repositories/client-messages';
+import { listDocuments, resolveVaultFile } from '@/db/repositories/documents';
+import { listEngagementLeads } from '@/db/repositories/engagement-leads';
+import { listEngagementNotes } from '@/db/repositories/engagement-notes';
+import { listExpiryItems } from '@/db/repositories/expiry-items';
+import { listBatches } from '@/db/repositories/labour-registers';
+import { listStaffPeople } from '@/db/repositories/profiles';
+import { listPersonalTodos } from '@/db/repositories/tasks';
+import { ExtractError } from '@/lib/ask/ingest/extract';
+import { fileText } from '@/lib/ask/tools/connectors/sharepoint';
+import { ENTITIES, QueryRefused, queryRecords, repositoryDeps } from '@/lib/ask/tools/query-records';
+import { getObjectBuffer } from '@/storage/s3';
 import { getAction } from '@/lib/actions/registry';
 import { actionInputSchema } from '@/lib/ask/agent/tools';
 import { askFlags } from '@/lib/ask/config';
-import { chatScope } from '@/lib/auth';
 import { linkContext } from '@/lib/mcp-oauth/server';
 import { connectorTool } from '@/lib/ask/tools/connectors';
 import { MY_DAY_TOOLS } from '@/lib/ask/tools/my-day';
@@ -18,15 +34,18 @@ import { STAFF_TOOLS, type StaffData } from '@/lib/ask/tools/staff';
 import { STAFF_AREA_TOOLS } from '@/lib/ask/tools/staff-areas';
 import { loadStaffData } from '@/lib/ask/tools/staff-data';
 import { chooseActor, type ActorChoice } from './auth';
-import { linkServer, type AuditCall } from './catalog';
+import { LinkToolError, linkServer, type AuditCall } from './catalog';
 import type { FirmOsLinkConfig } from './config';
+import type { LinkDataPort } from './link-data';
 import { buildLinkTools, READ_TOOL_NAMES, type ActionPort, type ChangeStatus, type LinkSources, type ReadSource } from './link-tools';
 import type { ProtocolServer } from './protocol';
 
 /**
  * The real sources for the Firm OS link: who the request acts as, the read tools bound to that
- * person, and the card port. Reads use the person's chat scope (firm-wide for staff, as in Ask
- * VCFO); proposals use their own scope, so a card is only ever prepared on their own clients.
+ * person, and the card port. Every read uses the person's own scope, the one the app's pages use
+ * for their login (Dec 2026, owner's rule: the link shows exactly what the login shows in the app,
+ * no more and no less): a manager or lead sees their own clients, a firm admin the firm, a person
+ * limited to chosen clients only those, and a client login only its own portal's data.
  */
 
 /** How a request names its person: the shared key with a named person, the service login, or a sign-in token. */
@@ -49,7 +68,9 @@ export async function resolveActor(acting: string | null, config: FirmOsLinkConf
 }
 
 function boundReads(ctx: AuthContext, loadStaff: () => Promise<StaffData>): ReadSource[] {
-  const readCtx = chatScope(ctx);
+  // A client login gets none of the staff tools.
+  if (ctx.role === 'client') return [];
+  const readCtx = ctx;
   const out: ReadSource[] = [];
   for (const name of READ_TOOL_NAMES) {
     const staff = STAFF_TOOLS[name];
@@ -92,6 +113,69 @@ function actionPort(ctx: AuthContext): ActionPort {
   };
 }
 
+/** Runs at most `width` loads at a time, so notes for many clients do not open many connections at once. */
+async function pooled<T, R>(items: readonly T[], width: number, load: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await load(items[i]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(width, items.length) }, worker));
+  return out;
+}
+
+/**
+ * The scoped reads behind the full-read tools (`link-data.ts`). Every read takes the person's own
+ * scope, the same scope the curated reads use; none writes. Client messages are listed without an
+ * engagement id, because the per-project read marks messages as read. A client login reaches only
+ * `CLIENT_AREAS`, and each of those repositories already limits a client to its own rows.
+ */
+function dataPort(ctx: AuthContext, now: Date, loadStaff: () => Promise<StaffData>): LinkDataPort {
+  const readCtx = ctx;
+  return {
+    documents: async () => (await listDocuments(readCtx)).map((d) => ({ id: d.id, engagementId: d.engagementId, companyName: d.companyName, fileName: d.fileName, category: d.category ?? null, stepId: d.stepId ?? null, sharedWithClient: d.sharedWithClient, reviewStatus: d.reviewStatus, createdAt: d.createdAt, sizeBytes: d.sizeBytes ?? null, uploadedByName: d.uploadedByName ?? null, replacedAt: d.replacedAt ?? null })),
+    notes: async (dbIds) => (await pooled(dbIds, 4, (id) => listEngagementNotes(readCtx, id).catch(() => []))).flat(),
+    messages: () => listStaffMessages(readCtx, { triage: 'all' }),
+    expiries: () => listExpiryItems(readCtx, { includeRenewed: true }),
+    meetings: () => listMeetings(readCtx),
+    activity: () => listActivity(readCtx, 200),
+    approvals: () => listApprovalsInbox(ctx, now),
+    budgets: () => listBudgets(readCtx),
+    labourRegisters: async () => (await listBatches(readCtx)).map((b) => ({ engagementId: b.engagementId, stateCode: b.stateCode, periodFrom: String(b.periodFrom), periodTo: String(b.periodTo), status: b.status })),
+    todos: () => listPersonalTodos(ctx),
+    people: async () => (await listStaffPeople(ctx)).map((p) => ({ name: p.name, email: p.email, role: p.role, status: p.status })),
+    leads: async (dbId) => (await listEngagementLeads(readCtx, dbId)).map((l) => ({ name: l.name, email: l.email, isPrimary: l.isPrimary })),
+    knowledge: async (query, limit) => (await searchAskChunks(readCtx, { query, persona: ctx.role === 'client' ? 'client' : 'staff', limit: Math.min(20, limit) })).map((h) => ({ documentTitle: h.documentTitle, sourceType: h.sourceType, text: h.text })),
+    openDocument: async (documentId) => {
+      const file = await resolveVaultFile(readCtx, { documentId });
+      if (!file) return null;
+      return { fileName: file.fileName, contentType: file.contentType, sizeBytes: file.sizeBytes, engagementId: file.engagementId, companyName: file.companyName, createdAt: file.createdAt, bytes: () => getObjectBuffer(file.storageKey) };
+    },
+    fileText: async (name, bytes) => {
+      try {
+        return { text: await fileText(name, bytes) };
+      } catch (error) {
+        if (error instanceof ExtractError) return { error: error.message };
+        throw error;
+      }
+    },
+    query: async (input, options) => {
+      try {
+        return await queryRecords({ ctx: readCtx, data: await loadStaff() }, input, repositoryDeps, options);
+      } catch (error) {
+        // An unknown entity or field is the caller's to fix: say so as a normal result.
+        if (error instanceof QueryRefused) throw new LinkToolError(error.message);
+        throw error;
+      }
+    },
+    load: async (entity) => entity.load({ ctx: readCtx, data: await loadStaff() }, repositoryDeps),
+    baseEntities: ENTITIES,
+  };
+}
+
 /** Audit by tool name and argument keys only: no values, no results. */
 function auditFor(ctx: AuthContext, via: LinkVia): AuditCall {
   return ({ tool, readOnly, argKeys, result }) =>
@@ -106,16 +190,17 @@ function auditFor(ctx: AuthContext, via: LinkVia): AuditCall {
 /** The protocol server for one request, acting as this person. */
 export async function linkServerFor(ctx: AuthContext, via: LinkVia, config: FirmOsLinkConfig, now: Date = new Date()): Promise<ProtocolServer> {
   let staff: Promise<StaffData> | null = null;
-  const loadStaff = () => (staff ??= loadStaffData(chatScope(ctx), now));
+  const loadStaff = () => (staff ??= loadStaffData(ctx, now));
   const sources: LinkSources = {
     ctx,
     now,
     loadStaff,
     reads: boundReads(ctx, loadStaff),
-    registrations: (appEngagementId) => listRegistrationFacts(chatScope(ctx), appEngagementId ? { engagementId: appEngagementId } : {}),
+    registrations: (appEngagementId) => listRegistrationFacts(ctx, appEngagementId ? { engagementId: appEngagementId } : {}),
     stepTitle: (stepId) => getItem(stepId)?.title ?? stepId,
     changeStatus: (id) => changeStatus(ctx, id),
-    actions: config.writes ? actionPort(ctx) : null,
+    actions: config.writes && ctx.role !== 'client' ? actionPort(ctx) : null,
+    data: dataPort(ctx, now, loadStaff),
   };
   return linkServer(await buildLinkTools(sources), auditFor(ctx, via));
 }

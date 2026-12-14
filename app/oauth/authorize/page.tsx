@@ -42,10 +42,10 @@ export default async function AuthorizePage({ searchParams }: Props) {
     const query = new URLSearchParams(params as Record<string, string>).toString();
     redirect(`/login?next=${encodeURIComponent(`/oauth/authorize?${query}`)}`);
   }
-  if (!viewer.ok || !mayUseLink(viewer.ctx)) {
+  if (!viewer.ok || !mayUseLink(viewer.ctx, { clients: true })) {
     return (
       <Shell title="This login cannot connect apps">
-        Only active SBC staff with Ask VCFO can connect an app to VCFO Suite. Client, partner and developer logins cannot.
+        Only active SBC staff with Ask VCFO, and client logins, can connect an app to VCFO Suite. Partner, developer and demo logins cannot.
         {viewer.ok === false && viewer.status === 403 ? ' If you were asked to change your password, change it first and try again.' : ''}
       </Shell>
     );
@@ -54,7 +54,8 @@ export default async function AuthorizePage({ searchParams }: Props) {
   const ctx = viewer.ctx;
   const r = check.request;
   const consent = issueConsent(ring, ctx.userId, r, nowS);
-  const writes = readFirmOsLinkConfig().writes;
+  // Clients never get the card tools: their link only reads.
+  const writes = readFirmOsLinkConfig().writes && ctx.role !== 'client';
   const host = new URL(r.redirectUri).host;
   const hidden: Record<string, string> = {
     response_type: 'code',
@@ -74,7 +75,7 @@ export default async function AuthorizePage({ searchParams }: Props) {
         Signed in as <span className="font-medium text-ink">{ctx.name}</span> ({ROLE_UI_LABEL[ctx.role] ?? ctx.role}).
       </p>
       <ul className="mt-4 flex list-disc flex-col gap-1.5 rounded-md border-[1.5px] border-line p-3.5 pl-7 text-sm text-ink-2">
-        <li>Read what you can see in VCFO Suite: clients, registrations, compliance, tasks and reports.</li>
+        <li>Read what you can see in VCFO Suite: clients, registrations, compliance, documents, meetings and reports.</li>
         <li>Only the clients and modules your role allows. Sensitive numbers stay masked.</li>
         <li>
           {writes

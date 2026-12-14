@@ -14,9 +14,22 @@ import { keyringOf, type Keyring } from './jwt';
 /** The Ask VCFO module key: the link serves Ask VCFO's tools, so it needs the same access. */
 export const LINK_ACCESS_KEY = 'ask.view';
 
-/** True when this person may use the MCP link: active staff (never a client, partner or developer) with Ask VCFO. */
-export function mayUseLink(ctx: AuthContext | null): ctx is AuthContext {
-  return !!ctx && isStaffRole(ctx.role) && !ctx.demo && !ctx.viewAs && can(ctx, LINK_ACCESS_KEY);
+export interface LinkWho {
+  /**
+   * True on the sign-in path, where the person signs in with their own VCFO Suite login: a client
+   * may then connect too, and reads only what their own portal shows. The shared key stays staff only.
+   */
+  clients?: boolean;
+}
+
+/**
+ * True when this person may use the MCP link: active staff with Ask VCFO, or (on the sign-in path)
+ * a client login with its client. Never a partner, developer, demo login or a view-as session.
+ */
+export function mayUseLink(ctx: AuthContext | null, who: LinkWho = {}): ctx is AuthContext {
+  if (!ctx || ctx.demo || ctx.viewAs) return false;
+  if (isStaffRole(ctx.role)) return can(ctx, LINK_ACCESS_KEY);
+  return who.clients === true && ctx.role === 'client' && !!ctx.clientId;
 }
 
 export function mcpOAuthConfig(): McpOAuthConfig {
@@ -28,10 +41,13 @@ export function mcpKeyring(): Keyring {
 }
 
 /** The context of a person the link may act as, read now; with `sid` the device row must be live. */
-export async function linkContext(userId: string, sid?: string): Promise<AuthContext | null> {
+export async function linkContext(userId: string, sid?: string, who: LinkWho = {}): Promise<AuthContext | null> {
   const ctx = await systemTokenContext(userId, sid);
-  return mayUseLink(ctx) ? ctx : null;
+  return mayUseLink(ctx, who) ? ctx : null;
 }
+
+/** The sign-in path: the person's own login, so a client may connect too. */
+const SIGNED_IN: LinkWho = { clients: true };
 
 export function tokenPorts(nowS = Math.floor(Date.now() / 1000)): TokenPorts {
   return {
@@ -39,12 +55,12 @@ export function tokenPorts(nowS = Math.floor(Date.now() / 1000)): TokenPorts {
     config: mcpOAuthConfig(),
     nowS,
     async person(userId, sid): Promise<TokenPerson | null> {
-      const ctx = await linkContext(userId, sid);
+      const ctx = await linkContext(userId, sid, SIGNED_IN);
       return ctx ? { userId: ctx.userId, email: ctx.email, name: ctx.name } : null;
     },
     createSession: (userId, clientName) => systemCreateUserSession({ userId, userAgent: `MCP connector: ${clientName}` }),
     async connected(person, clientName) {
-      const ctx = await linkContext(person.userId);
+      const ctx = await linkContext(person.userId, undefined, SIGNED_IN);
       if (!ctx) return;
       await recordAuditEvent(ctx, {
         action: 'firm_os.mcp.connected',
@@ -60,5 +76,5 @@ export async function accessTokenContext(token: string | null, nowS = Math.floor
   const config = mcpOAuthConfig();
   if (config.off || !token || authSecrets().length === 0) return null;
   const grant = readAccessToken(mcpKeyring(), config, token, nowS);
-  return grant ? linkContext(grant.userId, grant.sid) : null;
+  return grant ? linkContext(grant.userId, grant.sid, SIGNED_IN) : null;
 }

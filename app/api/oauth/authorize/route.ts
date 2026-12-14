@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   const r = check.request;
 
   const viewer = await requireAuth();
-  if (!viewer.ok || !mayUseLink(viewer.ctx)) return page(403, 'This login cannot connect apps to VCFO Suite.');
+  if (!viewer.ok || !mayUseLink(viewer.ctx, { clients: true })) return page(403, 'This login cannot connect apps to VCFO Suite.');
   if (!consentMatches(ring, params.value.consent, viewer.ctx.userId, r, nowS)) {
     return page(400, 'This page has expired. Go back to the app and connect again.');
   }

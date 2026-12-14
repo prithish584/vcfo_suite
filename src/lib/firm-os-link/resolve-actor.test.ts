@@ -7,6 +7,7 @@ const byEmail = vi.fn();
 const linkContext = vi.fn();
 vi.mock('@/db/repositories/actor-context', () => ({ systemActorContextByEmail: (...a: unknown[]) => byEmail(...a) }));
 vi.mock('@/lib/mcp-oauth/server', () => ({ linkContext: (...a: unknown[]) => linkContext(...a) }));
+vi.mock('./catalog', () => ({ LinkToolError: class extends Error {}, linkServer: () => null }));
 for (const path of [
   '@/data/checklist',
   '@/db/repositories/ask-changesets',
@@ -21,7 +22,23 @@ for (const path of [
   '@/lib/ask/tools/staff',
   '@/lib/ask/tools/staff-areas',
   '@/lib/ask/tools/staff-data',
-  './catalog',
+  '@/db/repositories/activity',
+  '@/db/repositories/approvals-inbox',
+  '@/db/repositories/ask-documents',
+  '@/db/repositories/board-meetings/meetings',
+  '@/db/repositories/budgets/budgets',
+  '@/db/repositories/client-messages',
+  '@/db/repositories/documents',
+  '@/db/repositories/engagement-leads',
+  '@/db/repositories/engagement-notes',
+  '@/db/repositories/expiry-items',
+  '@/db/repositories/labour-registers',
+  '@/db/repositories/profiles',
+  '@/db/repositories/tasks',
+  '@/lib/ask/ingest/extract',
+  '@/lib/ask/tools/connectors/sharepoint',
+  '@/lib/ask/tools/query-records',
+  '@/storage/s3',
   './link-tools',
 ]) {
   vi.doMock(path, () => ({}));
