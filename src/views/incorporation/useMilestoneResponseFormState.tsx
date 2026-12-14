@@ -263,6 +263,9 @@ export function useMilestoneResponseFormState(props: MilestoneResponseFormStateP
     unlockedFields,
     uploading: Boolean(ctx.uploadingField),
     visibleFields,
+    /** The step's one Ask client button (`StepAskClient`) reads these. */
+    askEngagementId: ctx.engagementId,
+    askValues: draftForSave as Record<string, unknown>,
   };
 }
 

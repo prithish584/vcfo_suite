@@ -7,17 +7,17 @@ import { Chip, type ChipTone } from '@/components/ui/spectrum-chip';
 import { useApp } from '@/context/AppContext';
 import { clientFieldAskChip, fieldStatePresentation, type StepFieldAction, type StepFieldState } from '@/lib/steps/field-states';
 import { stepFieldStatesKey, useStepFieldStates } from '@/hooks/use-step-field-states';
-import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
+import { errorMessage, toastError } from '@/lib/toast-errors';
 
 /**
  * PER-FIELD REVIEW on a staff step page (prototype step Forms tab, S-496 to S-499).
  *
  * Each field shows a 104px chip ("Asked · 3d", "Review", "Accepted", "Sent back") at the right of
  * its label, and nothing when the field is not asked. There is no mark before the label: the old
- * outlined square looked like a checkbox, and project leads kept clicking it. The actions
- * follow the state: "Ask client" on a field not asked, "Send reminder" on an asked field (it posts
- * one message on the client thread), "Accept" and "Reject" on a field under review, "Ask again" on
- * a field sent back. The data is `step_field_states` through
+ * outlined square looked like a checkbox, and project leads kept clicking it. A field under
+ * review keeps its "Accept" and "Reject" pair here. Asking, reminding and asking again moved to
+ * the step's one Ask client button beside Submit (`StepAskClient`, Dec 2026: "remove the Ask
+ * client on every field"). The data is `step_field_states` through
  * `/api/engagements/:id/field-states`, which scopes by role; one query per step feeds every
  * field. A client session sees no actions; a field SBC asked for shows the chip
  * "Asked by SBC · 3d", and a field sent back shows "Please correct" (`clientFieldAskChip`).
@@ -63,9 +63,8 @@ export function FieldReviewControls({
       if (!res.ok || !out.ok) throw new Error(out.error || 'Could not save');
       return action;
     },
-    onSuccess: (action) => {
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: stepFieldStatesKey(engagementId!, itemId) });
-      if (action === 'remind') toastSuccess('Reminder sent', label);
     },
     onError: (err) => toastError('Could not update the field', errorMessage(err)),
   });
@@ -86,11 +85,6 @@ export function FieldReviewControls({
   const btn = 'h-7 px-2.5 text-[12px]';
   return (
     <span className="flex flex-none items-center gap-1.5">
-      {state?.state === 'asked' ? (
-        <Button type="button" size="sm" variant="outline" className={btn} disabled={busy} onClick={() => run.mutate('remind')}>
-          Send reminder
-        </Button>
-      ) : null}
       {state?.state === 'answered' ? (
         <>
           <Button type="button" size="sm" variant="soft" className={btn} disabled={busy} onClick={() => run.mutate('approve')}>
@@ -100,11 +94,6 @@ export function FieldReviewControls({
             Reject
           </Button>
         </>
-      ) : null}
-      {!state || state.state === 'sent_back' ? (
-        <Button type="button" size="sm" variant="ghost" className={btn} disabled={busy} onClick={() => run.mutate('ask')}>
-          {state ? 'Ask again' : 'Ask client'}
-        </Button>
       ) : null}
       {p.chip ? (
         <Chip fixed tone={CHIP_TONE[state?.state ?? 'asked']}>
