@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GRAPH_MAX_CONCURRENT, GraphError, graphDownload, graphItem, graphListChildren, graphLoad, retryWaitMs } from './graph';
+import { GRAPH_MAX_CONCURRENT, GraphError, graphDownload, graphItem, graphListChildren, graphLoad, graphUploadFile, retryWaitMs } from './graph';
 
 /**
  * Graph throttling rules: a 429 or 503 is tried again after Retry-After (three tries, at most
@@ -175,5 +175,26 @@ describe('graphFetch concurrency', () => {
     fetchMock.mockRejectedValueOnce(new Error('network down'));
     await expect(graphItem('token', 'drive-1', 'item-1')).rejects.toThrow('network down');
     expect(graphLoad()).toEqual({ running: 0, waiting: 0 });
+  });
+});
+
+describe('graphUploadFile', () => {
+  it('PUTs the bytes under the folder, keeping a file of the same name', async () => {
+    fetchMock.mockResolvedValueOnce(json({ id: 'new-1', name: 'challan.pdf', size: 3, webUrl: 'https://example.sharepoint.com/x/challan.pdf' }, 201));
+    const item = await graphUploadFile('token', 'drive-1', 'folder-1', 'Compliance proofs/GSTR-3B · Nov 2026/challan.pdf', new Uint8Array([1, 2, 3]), 'application/pdf');
+    expect(item).toMatchObject({ id: 'new-1', webUrl: 'https://example.sharepoint.com/x/challan.pdf' });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe(
+      'https://graph.microsoft.com/v1.0/drives/drive-1/items/folder-1:/Compliance%20proofs/GSTR-3B%20%C2%B7%20Nov%202026/challan.pdf:/content?@microsoft.graph.conflictBehavior=rename',
+    );
+    expect(init.method).toBe('PUT');
+    expect(init.headers).toMatchObject({ Authorization: 'Bearer token', 'Content-Type': 'application/pdf' });
+    expect(Array.from(init.body as Uint8Array)).toEqual([1, 2, 3]);
+  });
+
+  it('refuses an empty file and a failed answer', async () => {
+    await expect(graphUploadFile('token', 'drive-1', 'folder-1', 'a.pdf', new Uint8Array(), null)).rejects.toBeInstanceOf(GraphError);
+    fetchMock.mockResolvedValueOnce(json({ error: 'denied' }, 403));
+    await expect(graphUploadFile('token', 'drive-1', 'folder-1', 'a.pdf', new Uint8Array([1]), null)).rejects.toMatchObject({ message: 'graph_upload_403', status: 403 });
   });
 });

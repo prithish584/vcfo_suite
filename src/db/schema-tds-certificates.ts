@@ -1,40 +1,43 @@
 /**
- * TDS certificate sharing (owner, 14 Dec 2026). Re-exported from src/db/schema.ts so drizzle-kit
- * and the repositories see one schema.
+ * TDS certificate sharing (owner, 14 Dec 2026; docs/specs/tds-certificates/PLAN.md). Re-exported
+ * from src/db/schema.ts so drizzle-kit and the repositories see one schema.
  *
- * The certificates themselves are the filing's proof files of kind `certificate`
- * (`compliance_instance_proofs`) on a Form 16 or Form 16A filing: uploaded on the filing, or copied
- * from the client's SharePoint folder by the evidence step. These tables only say who gets each
- * one and what happened to each email.
+ * The certificates come from the zip a person downloads from TRACES: uploaded in VCFO or pulled
+ * from the client's SharePoint folder. Each PDF in it is matched to a recipient by the PAN in its
+ * file name and emailed after a manager approves, like the other emails in the app.
  *
- *  - tds_certificate_recipients — one row per PAN per project: the person or business a
- *                                 certificate is for (an employee for Form 16, a deductee for
- *                                 Form 16A, or the client itself), with the email it goes to and
- *                                 whether it is shared automatically. A certificate is matched to
- *                                 a recipient only by the PAN in its file name; it is never
- *                                 guessed.
- *  - tds_certificate_shares     — one row per email of one certificate: an automatic send (a
- *                                 manager pressed Send all) or a manual share (staff asked, a
- *                                 manager approves or rejects). The partial unique index keeps one
- *                                 live row per certificate and address, so a certificate never goes
- *                                 twice to the same address and never waits twice.
+ *  - tds_certificate_recipients — one row per PAN per project: the deductee (employee, vendor) or
+ *                                 the client, with the email a certificate goes to.
+ *  - tds_certificate_uploads    — one row per zip read: which project, form and period it is for,
+ *                                 where it came from, and whether it was applied or discarded. The
+ *                                 zip's password is never stored.
+ *  - tds_certificate_files      — one row per PDF taken out of a zip, kept in S3.
+ *  - tds_certificate_shares     — one row per email of one certificate. It waits for a manager
+ *                                 (`awaiting`), then is sent from the approver's Outlook. The partial
+ *                                 unique index keeps one live row per certificate and address, so a
+ *                                 certificate never goes twice to the same address.
  *
  * Circular import note: this file is evaluated BEFORE schema.ts's body, so `profiles`,
  * `engagements` and the other base tables may only be touched lazily, inside
  * `.references(() => base.x.id)` callbacks.
  */
 import { sql } from 'drizzle-orm';
-import { boolean, index, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import * as base from './schema';
 
 /** Who a certificate is for. */
-export type TdsRecipientKind = 'client' | 'employee' | 'vendor';
+export const TDS_RECIPIENT_KINDS = ['employee', 'vendor', 'client'] as const;
+export type TdsRecipientKind = (typeof TDS_RECIPIENT_KINDS)[number];
 
-/** Where one email of one certificate stands. */
+/** Form 16 (salary, once a year) or Form 16A (other payments, each quarter). */
+export const TDS_FORMS = ['16', '16A'] as const;
+export type TdsForm = (typeof TDS_FORMS)[number];
+
+export type TdsUploadSource = 'upload' | 'sharepoint';
+export type TdsUploadStatus = 'staged' | 'applied' | 'discarded';
+/** manual: Share on one certificate. bulk: "Ask approval for all ready". Both wait for a manager. */
+export type TdsShareMode = 'manual' | 'bulk';
 export type TdsShareStatus = 'awaiting' | 'sending' | 'sent' | 'failed' | 'rejected';
-
-/** How the share started: a manager's Send all (auto) or a staff request that needs approval (manual). */
-export type TdsShareMode = 'auto' | 'manual';
 
 export const tdsCertificateRecipients = pgTable(
   'tds_certificate_recipients',
@@ -43,21 +46,70 @@ export const tdsCertificateRecipients = pgTable(
     engagementId: uuid('engagement_id')
       .notNull()
       .references(() => base.engagements.id, { onDelete: 'cascade' }),
-    /** Upper case, ten characters (AAAAA9999A). */
     pan: text('pan').notNull(),
     name: text('name').notNull(),
     email: text('email').notNull(),
     kind: text('kind').$type<TdsRecipientKind>().notNull().default('vendor'),
-    /** On: the certificate is in the Send all list. Off: it goes only by a manual share. */
+    /** In "Ask approval for all ready". Off keeps a recipient to one-by-one Share. */
     autoShare: boolean('auto_share').notNull().default(true),
     createdBy: uuid('created_by').references(() => base.profiles.id, { onDelete: 'set null' }),
-    updatedBy: uuid('updated_by').references(() => base.profiles.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid('updated_by').references(() => base.profiles.id, { onDelete: 'set null' }),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => ({
-    panIdx: uniqueIndex('tds_certificate_recipients_pan_idx').on(t.engagementId, t.pan),
-  }),
+  (t) => [uniqueIndex('tds_certificate_recipients_pan_uq').on(t.engagementId, t.pan)],
+);
+
+export const tdsCertificateUploads = pgTable(
+  'tds_certificate_uploads',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    engagementId: uuid('engagement_id')
+      .notNull()
+      .references(() => base.engagements.id, { onDelete: 'cascade' }),
+    form: text('form').$type<TdsForm>().notNull(),
+    /** Financial year, `2026-27`. */
+    fy: text('fy').notNull(),
+    /** `Q1`..`Q4` for Form 16A; empty for Form 16. */
+    quarter: text('quarter').notNull().default(''),
+    fileName: text('file_name').notNull(),
+    source: text('source').$type<TdsUploadSource>().notNull(),
+    /** The SharePoint item it was pulled from, or the copy saved there. */
+    sharepointItemId: text('sharepoint_item_id'),
+    sharepointUrl: text('sharepoint_url'),
+    /** Why the zip was not saved to SharePoint (off, reconnect, failed), when it was not. */
+    sharepointNote: text('sharepoint_note'),
+    status: text('status').$type<TdsUploadStatus>().notNull().default('staged'),
+    pdfCount: integer('pdf_count').notNull().default(0),
+    /** Files in the zip that are not PDFs, by name. */
+    skipped: jsonb('skipped').$type<string[]>().notNull().default([]),
+    uploadedBy: uuid('uploaded_by').references(() => base.profiles.id, { onDelete: 'set null' }),
+    uploadedAt: timestamp('uploaded_at', { withTimezone: true }).notNull().defaultNow(),
+    decidedBy: uuid('decided_by').references(() => base.profiles.id, { onDelete: 'set null' }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+  },
+  (t) => [index('tds_certificate_uploads_period_idx').on(t.engagementId, t.form, t.fy, t.quarter)],
+);
+
+export const tdsCertificateFiles = pgTable(
+  'tds_certificate_files',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    uploadId: uuid('upload_id')
+      .notNull()
+      .references(() => tdsCertificateUploads.id, { onDelete: 'cascade' }),
+    engagementId: uuid('engagement_id')
+      .notNull()
+      .references(() => base.engagements.id, { onDelete: 'cascade' }),
+    fileName: text('file_name').notNull(),
+    /** Path in the engagement-documents bucket. */
+    storagePath: text('storage_path').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    /** A PAN typed by staff for a file whose name holds none or several; else the file name's PAN is used. */
+    panOverride: text('pan_override'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('tds_certificate_files_upload_idx').on(t.uploadId)],
 );
 
 export const tdsCertificateShares = pgTable(
@@ -67,33 +119,29 @@ export const tdsCertificateShares = pgTable(
     engagementId: uuid('engagement_id')
       .notNull()
       .references(() => base.engagements.id, { onDelete: 'cascade' }),
-    instanceId: uuid('instance_id')
+    fileId: uuid('file_id')
       .notNull()
-      .references(() => base.complianceInstances.id, { onDelete: 'cascade' }),
-    proofId: uuid('proof_id')
-      .notNull()
-      .references(() => base.complianceInstanceProofs.id, { onDelete: 'cascade' }),
+      .references(() => tdsCertificateFiles.id, { onDelete: 'cascade' }),
     recipientId: uuid('recipient_id').references(() => tdsCertificateRecipients.id, { onDelete: 'set null' }),
-    /** The recipient's name and address when the share started, so a later edit never changes where it goes. */
+    /** The recipient as it was when asked, so the log reads the same after an edit. */
     recipientName: text('recipient_name').notNull(),
     toEmail: text('to_email').notNull(),
-    pan: text('pan'),
+    pan: text('pan').notNull(),
     mode: text('mode').$type<TdsShareMode>().notNull(),
-    status: text('status').$type<TdsShareStatus>().notNull(),
+    status: text('status').$type<TdsShareStatus>().notNull().default('awaiting'),
     requestedBy: uuid('requested_by').references(() => base.profiles.id, { onDelete: 'set null' }),
     requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
-    /** The manager who pressed Approve, Reject or Send all: the email goes from their Outlook. */
     decidedBy: uuid('decided_by').references(() => base.profiles.id, { onDelete: 'set null' }),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
-    note: text('note'),
+    /** The Outlook address it went from. */
+    sentFrom: text('sent_from'),
     sentAt: timestamp('sent_at', { withTimezone: true }),
-    /** A short reason code when it failed (outlook_not_connected, client_messages_off, ...). */
     error: text('error'),
   },
-  (t) => ({
-    instanceIdx: index('tds_certificate_shares_instance_idx').on(t.instanceId),
-    liveIdx: uniqueIndex('tds_certificate_shares_live_idx')
-      .on(t.proofId, t.toEmail)
-      .where(sql`${t.status} IN ('awaiting', 'sending', 'sent')`),
-  }),
+  (t) => [
+    index('tds_certificate_shares_engagement_idx').on(t.engagementId, t.status),
+    uniqueIndex('tds_certificate_shares_live_uq')
+      .on(t.fileId, t.toEmail)
+      .where(sql`status in ('awaiting', 'sending', 'sent')`),
+  ],
 );

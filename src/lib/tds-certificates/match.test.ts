@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { certificateEmail, isTdsCertificateObligation, matchCertificate, normalizeEmail, normalizePan, pansInFileName } from './match';
+import { certificateEmail, fyOf, matchCertificate, normalizeEmail, normalizeFy, normalizePan, normalizeQuarter, pansInFileName, periodLabel, quarterInFileName, recentFys } from './match';
 
 const recipients = [
   { id: 'r1', pan: 'ABCDE1234F', name: 'Asha Rao', email: 'asha@example.com', autoShare: true },
@@ -37,6 +37,10 @@ describe('matchCertificate', () => {
   it('holds a PAN nobody has', () => {
     expect(matchCertificate('ZZZZZ9999Z.pdf', recipients)).toEqual({ status: 'held', pan: 'ZZZZZ9999Z', reason: 'no_recipient' });
   });
+  it('uses a PAN set by staff over the file name', () => {
+    expect(matchCertificate('Form16A Asha Rao.pdf', recipients, 'abcde1234f')).toMatchObject({ status: 'matched', pan: 'ABCDE1234F' });
+    expect(matchCertificate('ABCDE1234F-PQRSX5678K.pdf', recipients, 'ABCDE1234F')).toMatchObject({ status: 'matched' });
+  });
   it('holds a recipient with a bad email', () => {
     expect(matchCertificate('PQRSX5678K.pdf', recipients)).toMatchObject({ status: 'held', reason: 'bad_email' });
   });
@@ -49,10 +53,20 @@ describe('helpers', () => {
     expect(normalizeEmail(' A@B.co ')).toBe('a@b.co');
     expect(normalizeEmail('a@b')).toBeNull();
   });
-  it('knows the two obligations', () => {
-    expect(isTdsCertificateObligation('it-form-16')).toBe(true);
-    expect(isTdsCertificateObligation('it-tds-cert-16a')).toBe(true);
-    expect(isTdsCertificateObligation('it-tds-26q')).toBe(false);
+  it('reads the financial year and quarter', () => {
+    expect(normalizeFy('2026-27')).toBe('2026-27');
+    expect(normalizeFy('2026-28')).toBeNull();
+    expect(normalizeFy('1999-00')).toBeNull();
+    expect(fyOf(new Date(2026, 2, 31))).toBe('2025-26');
+    expect(fyOf(new Date(2026, 3, 1))).toBe('2026-27');
+    expect(recentFys(2, new Date(2026, 11, 14))).toEqual(['2026-27', '2025-26']);
+    expect(normalizeQuarter('16A', 'q2')).toBe('Q2');
+    expect(normalizeQuarter('16A', '')).toBeNull();
+    expect(normalizeQuarter('16', 'Q2')).toBe('');
+    expect(periodLabel('2026-27', 'Q2')).toBe('Q2 FY 2026-27');
+    expect(periodLabel('2026-27', '')).toBe('FY 2026-27');
+    expect(quarterInFileName('ABCDE1234F_Q3_2026-27.pdf')).toBe('Q3');
+    expect(quarterInFileName('ABCDE1234F.pdf')).toBeNull();
   });
   it('writes the email and escapes names', () => {
     const mail = certificateEmail({ formName: 'Form 16A', recipientName: 'A <b>', companyName: 'Acme', periodLabel: 'Q2 FY 2026-27', senderName: 'Farhath' });

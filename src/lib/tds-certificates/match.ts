@@ -1,6 +1,6 @@
 /**
- * TDS certificate sharing (owner, 14 Dec 2026): which certificate goes to whom. Pure, so the
- * board, the Send all list and the tests share one rule.
+ * TDS certificate sharing (owner, 14 Dec 2026): which certificate goes to whom, and the period
+ * helpers. Pure, so the board, the bulk list and the tests share one rule.
  *
  * A certificate is matched to a recipient ONLY by the PAN in its file name, the way TRACES names
  * the files it gives out (`ABCDE1234F_Q2_2026-27.pdf`). A file with no PAN, with two different
@@ -8,16 +8,53 @@
  * the reason, and never sent. Nothing is guessed from a name.
  */
 
-/** The obligations whose certificates this feature shares: Form 16 (salary) and Form 16A (other payments). */
-export const TDS_CERTIFICATE_OBLIGATIONS: readonly string[] = ['it-form-16', 'it-tds-cert-16a'];
+/** Form 16 (salary, once a year) or Form 16A (other payments, each quarter). */
+export type CertificateForm = '16' | '16A';
+export const QUARTERS = ['Q1', 'Q2', 'Q3', 'Q4'] as const;
 
-export function isTdsCertificateObligation(obligationId: string | null | undefined): boolean {
-  return Boolean(obligationId && TDS_CERTIFICATE_OBLIGATIONS.includes(obligationId));
+export function certificateFormName(form: CertificateForm): string {
+  return form === '16' ? 'Form 16' : 'Form 16A';
 }
 
-/** The form a certificate of this obligation is, for the email's words. */
-export function certificateFormName(obligationId: string): string {
-  return obligationId === 'it-form-16' ? 'Form 16' : 'Form 16A';
+const FY = /^(\d{4})-(\d{2})$/;
+
+/** A financial year written `2026-27`, checked so the two years follow each other. */
+export function normalizeFy(raw: string | null | undefined): string | null {
+  const m = FY.exec((raw ?? '').trim());
+  if (!m) return null;
+  const start = Number(m[1]);
+  return (start + 1) % 100 === Number(m[2]) && start >= 2000 && start <= 2099 ? `${m[1]}-${m[2]}` : null;
+}
+
+/** The financial year a date falls in (India: April to March). */
+export function fyOf(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const start = date.getMonth() >= 3 ? y : y - 1;
+  return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
+}
+
+/** The last few financial years, newest first, for the picker. */
+export function recentFys(count = 5, date: Date = new Date()): string[] {
+  const first = Number(fyOf(date).slice(0, 4));
+  return Array.from({ length: count }, (_, i) => `${first - i}-${String((first - i + 1) % 100).padStart(2, '0')}`);
+}
+
+/** The quarter a Form 16A period uses; Form 16 has none. */
+export function normalizeQuarter(form: CertificateForm, raw: string | null | undefined): string | null {
+  if (form === '16') return '';
+  const q = (raw ?? '').trim().toUpperCase();
+  return (QUARTERS as readonly string[]).includes(q) ? q : null;
+}
+
+/** "Q2 FY 2026-27" or "FY 2026-27", for the email and the page. */
+export function periodLabel(fy: string, quarter: string): string {
+  return quarter ? `${quarter} FY ${fy}` : `FY ${fy}`;
+}
+
+/** The quarter written in a file name (`_Q2_`), if one is, to warn when a zip is for another quarter. */
+export function quarterInFileName(fileName: string): string | null {
+  const m = /(?<![A-Z0-9])(Q[1-4])(?![0-9])/.exec(fileName.toUpperCase());
+  return m ? m[1]! : null;
 }
 
 const PAN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
@@ -55,8 +92,8 @@ export interface MatchRecipient {
 export type HoldReason = 'no_pan' | 'several_pans' | 'no_recipient' | 'bad_email';
 
 export const HOLD_COPY: Record<HoldReason, string> = {
-  no_pan: 'No PAN in the file name. Rename the file so it holds the PAN, such as ABCDE1234F_Q2.pdf.',
-  several_pans: 'The file name holds more than one PAN, so it is not clear who it is for.',
+  no_pan: 'No PAN in the file name. Set the PAN on this file.',
+  several_pans: 'The file name holds more than one PAN. Set the right PAN on this file.',
   no_recipient: 'No saved recipient has this PAN. Add the recipient with their email.',
   bad_email: 'The saved recipient has no valid email.',
 };
@@ -65,8 +102,13 @@ export type CertificateMatch =
   | { status: 'matched'; pan: string; recipient: MatchRecipient }
   | { status: 'held'; pan: string | null; reason: HoldReason };
 
-export function matchCertificate(fileName: string, recipients: readonly MatchRecipient[]): CertificateMatch {
-  const pans = pansInFileName(fileName);
+/**
+ * Who a certificate is for. `panOverride` is a PAN staff typed for a file whose name holds none or
+ * several; it replaces what the name says.
+ */
+export function matchCertificate(fileName: string, recipients: readonly MatchRecipient[], panOverride?: string | null): CertificateMatch {
+  const override = normalizePan(panOverride);
+  const pans = override ? [override] : pansInFileName(fileName);
   if (pans.length === 0) return { status: 'held', pan: null, reason: 'no_pan' };
   if (pans.length > 1) return { status: 'held', pan: null, reason: 'several_pans' };
   const pan = pans[0]!;
@@ -105,6 +147,7 @@ export function certificateEmail(input: {
 /** Plain words for a failed send's reason code. */
 export const SEND_ERROR_COPY: Record<string, string> = {
   outlook_not_connected: 'The approver has not connected Outlook in Settings > Connections.',
+  rejected: 'A manager rejected it.',
   outlook_reconnect: 'The approver needs to reconnect Outlook in Settings > Connections.',
   client_messages_off: 'Client emails are switched off for the app, so it was not sent.',
   file_missing: 'The certificate file could not be read from storage.',
