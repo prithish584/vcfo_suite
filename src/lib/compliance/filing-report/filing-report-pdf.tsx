@@ -318,7 +318,7 @@ function detailCols(cadence: Cadence, oneClient: boolean): Col[] {
     { key: 'filing', label: 'Filing', flex: 2.4 },
     ...(cadence === 'yearly'
       ? [
-          { key: 'area', label: 'Area', flex: 1.1 },
+          { key: 'area', label: 'Act', flex: 1.1 },
           { key: 'period', label: 'Period', flex: 1.4 },
         ]
       : []),

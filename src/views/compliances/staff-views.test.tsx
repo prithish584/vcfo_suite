@@ -679,7 +679,7 @@ describe('FilingsView and ComplianceCalendarView', () => {
     expect(push).toHaveBeenLastCalledWith('/app/manager/compliances/obligations/gst-3b/a');
     // The period is far ahead, so every number is 0 and the KPI strip is not drawn (P19).
     expect(screen.queryByRole('group', { name: 'Filter by state' })).toBeNull();
-    const regulators = screen.getByRole('heading', { name: 'By area' }).closest('section')!;
+    const regulators = screen.getByRole('heading', { name: 'By act' }).closest('section')!;
     expect(within(regulators).getByRole('button', { name: /^GST: 1 of 2 filed/ })).toBeInTheDocument();
     expect(within(regulators).getByRole('button', { name: /^Labour: 0 of 0 filed/ })).toBeInTheDocument();
   });
@@ -706,7 +706,7 @@ describe('FilingsView and ComplianceCalendarView', () => {
     const link = within(grid).getByRole('link', { name: 'Board pack' });
     expect(link.getAttribute('href')).toBe('/app/manager/compliances/obligations/tasks/t2');
     expect(within(grid).getByRole('button', { name: 'Open board-pack.pdf' })).toBeInTheDocument();
-    const regulators = screen.getByRole('heading', { name: 'By area' }).closest('section')!;
+    const regulators = screen.getByRole('heading', { name: 'By act' }).closest('section')!;
     expect(within(regulators).getByText('Internal')).toBeInTheDocument();
 
     act(() => screen.getByRole('tab', { name: /^Non-statutory/ }).click());
@@ -718,7 +718,7 @@ describe('FilingsView and ComplianceCalendarView', () => {
     render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
     const grid = screen.getByRole('region', { name: 'Filings' });
     expect(within(grid).queryByText('GSTR-3B')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Remove Regulator filter' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Act filter' })).toBeInTheDocument();
   });
 
   it('plots the month with day tags and the coming-up rail', () => {
