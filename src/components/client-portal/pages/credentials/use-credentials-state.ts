@@ -8,6 +8,7 @@ import {
   cellLabel,
   scopeLabel,
   scopesCovering,
+  UNLOCK_ALL_SCOPE,
   type CredMode,
   type CredSheet,
   type CredentialsPayload,
@@ -82,6 +83,13 @@ export function useCredentialsState() {
   const modeOf = useCallback((scope: string): '' | 'Edit' | 'Preview' => (until(scope, ['edit']) ? 'Edit' : until(scope) ? 'Preview' : ''), [until]);
   const previewed = useCallback((key: string) => staff || scopesCovering(key).some((s) => until(s) > 0), [staff, until]);
   const hasEdit = useCallback((scope: string) => staff || until(scope, ['edit']) > 0, [staff, until]);
+  /** End time of a live "Unlock all" grant (0 when none). */
+  const allOpenUntil = until(UNLOCK_ALL_SCOPE);
+  /** One code for all: every masked value asks for the same whole-page unlock. */
+  const unlockAll = useCallback(
+    (ret: Focus) => setOtp((o) => ({ mode: 'preview', scope: UNLOCK_ALL_SCOPE, ret, n: (o?.n ?? 0) + 1 })),
+    [],
+  );
 
   /* a grant ran out: re-mask from the server and close an open edit */
   const expiredSeen = useRef(0);
@@ -216,7 +224,11 @@ export function useCredentialsState() {
     if (sc.startsWith('cell:')) refocus({ act: 'hide', key: sc.slice(5), alt: 'copy' });
     else if (sc.startsWith('row:')) refocus({ act: g.mode === 'edit' ? 'row-edit' : 'row-preview', key: sc.slice(4) });
     else refocus({ act: 'lock', key: sc });
-    toast(`${g.mode === 'edit' ? 'Edit' : g.mode === 'preview' ? 'Preview' : 'Visible'} for 10 minutes`);
+    toast(
+      sc === UNLOCK_ALL_SCOPE && g.mode === 'preview'
+        ? 'All saved credentials are visible for 10 minutes'
+        : `${g.mode === 'edit' ? 'Edit' : g.mode === 'preview' ? 'Preview' : 'Visible'} for 10 minutes`,
+    );
     o?.then?.();
   };
   const endScope = async (scope: string, spec: Focus) => {
@@ -414,6 +426,8 @@ export function useCredentialsState() {
     modeOf,
     previewed,
     hasEdit,
+    allOpenUntil,
+    unlockAll,
     expiredSeen,
     sheets,
     T,

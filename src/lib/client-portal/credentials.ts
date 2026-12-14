@@ -286,6 +286,30 @@ export function parseCellKey(key: string): { sheet: string; row: string; col: st
   return { sheet: p[0], row: p[1], col: p[2] };
 }
 
+/**
+ * The scope of "Unlock all": one manager-approved OTP opens a 10-minute
+ * Preview grant on the whole page, so every saved password, the PAN / TAN
+ * and the directors' KYC show at once (Farhath, 14 Dec 2026: one code for
+ * all credentials instead of one code per password).
+ */
+export const UNLOCK_ALL_SCOPE = 'page';
+
+/** What the OTP asks for, in the words the email and the Access log use. */
+export function otpAskPhrase(mode: CredMode, scope: string, label: string): string {
+  if (scope === UNLOCK_ALL_SCOPE && mode === 'preview') return 'unlock all saved credentials';
+  const verb = mode === 'edit' ? 'edit' : mode === 'preview' ? 'preview' : 'reveal';
+  return `${verb} ${label}`;
+}
+
+/** The Access log line for a new grant. "Unlock all" names how many saved secret values it shows. */
+export function grantSummary(mode: CredMode, scope: string, label: string, approver: string, secrets: number): string {
+  if (scope === UNLOCK_ALL_SCOPE && mode === 'preview') {
+    return `unlocked all saved credentials (${secrets} saved secret value${secrets === 1 ? '' : 's'}) · OTP approved by ${approver}`;
+  }
+  if (mode === 'reveal') return `revealed ${label} · OTP approved by ${approver}`;
+  return `started ${mode === 'edit' ? 'Edit' : 'Preview'} · ${label} · OTP approved by ${approver}`;
+}
+
 /** Scopes that cover a cell (a grant on any of them shows / unlocks it). */
 export function scopesCovering(key: string): string[] {
   const p = parseCellKey(key);
@@ -367,7 +391,7 @@ export function scopeLabel(
   ids: Pick<WireIdTile, 'key' | 'name'>[],
   scope: string,
 ): string {
-  if (scope === 'page') return 'whole page';
+  if (scope === UNLOCK_ALL_SCOPE) return 'all saved credentials';
   if (scope.startsWith('tab:')) return tabLabel(scope.slice(4));
   if (scope.startsWith('row:')) {
     const [sh, row] = scope.slice(4).split('|');

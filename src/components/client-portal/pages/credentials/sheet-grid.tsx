@@ -193,7 +193,7 @@ export function createSheetGrid(ctx: CredentialsState & CellControls) {
                 data-act="info"
                 data-key={key}
                 aria-label="About this field"
-                onClick={() => toast(`${label(key)}: masked. Preview or Reveal needs an OTP from ${mgrName}.`)}
+                onClick={() => toast(`${label(key)}: masked. Unlock all asks for one OTP from ${mgrName} and shows every saved password for 10 minutes.`)}
               >
                 <Ic n="info" s={13} />
               </button>

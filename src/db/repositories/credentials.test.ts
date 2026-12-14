@@ -89,6 +89,13 @@ describe('client cannot reach another firm’s credentials', () => {
     noDbCalls();
   });
 
+  it('"Unlock all" (preview on the whole page) is a valid ask, but never for a foreign engagement', async () => {
+    await expect(
+      repo.requestCredentialOtp(ctx('client'), { engagementId: OTHER, mode: 'preview', scope: 'page' }),
+    ).rejects.toMatchObject({ status: 403 });
+    noDbCalls();
+  });
+
   it('a client with no engagement of its own gets 404, not someone else’s', async () => {
     getMyEngagement.mockResolvedValue(null);
     await expect(repo.getCredentials(ctx('client'), OTHER)).rejects.toMatchObject({ status: 404 });
