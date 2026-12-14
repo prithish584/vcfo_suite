@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { getPreIncPhases } from '@/data/checklist';
 import { gateActiveCatalog } from '@/lib/checklist/checklist-step-gate';
-import { journeyRailItems } from './helpers';
+import { journeyRailItems, railCompletenessEngagement } from './helpers';
+import { isRailRowTicked } from '@/lib/incorporation/step-completeness';
 
 describe('SB-01 step side rail', () => {
   const partB = getPreIncPhases()[1]!.items;
@@ -23,10 +24,10 @@ describe('SB-01 step side rail', () => {
   });
 });
 
-describe('PLAN K completeness marks on the lead rail', () => {
+describe('PLAN K completeness marks on the staff rail', () => {
   const phase1 = getPreIncPhases()[0]!.items;
 
-  it('marks the open step and steps holding drafts, never untouched later steps or the manager rail', () => {
+  it('marks the open step and steps holding drafts, never untouched later steps or a rail without an engagement (the client rail)', () => {
     const state = { 'pre-5': { status: 'in-progress', responses: { approvedCompanyName: 'Bonterra Private Limited' } } } as never;
     const gates = gateActiveCatalog(state, 'intern');
     const rows = journeyRailItems(phase1, gates, state, null, 'independent', undefined, false, { ownershipType: 'independent' });
@@ -38,8 +39,8 @@ describe('PLAN K completeness marks on the lead rail', () => {
     expect(byId['pre-5']!.missing).toBeGreaterThan(0);
     // Name Application is untouched and not open: no mark.
     expect(byId['pre-4']).toBeUndefined();
-    const managerRows = journeyRailItems(phase1, gates, state, null, 'independent', undefined, false);
-    expect(managerRows.every((r) => r.completeness === undefined)).toBe(true);
+    const clientRows = journeyRailItems(phase1, gates, state, null, 'independent', undefined, false);
+    expect(clientRows.every((r) => r.completeness === undefined)).toBe(true);
   });
 });
 
@@ -88,5 +89,26 @@ describe('rail marks follow the step head', () => {
     expect(done(admin)).toEqual(['pre-2', 'pre-4']);
     expect(done(lead)).toEqual(done(admin));
     expect(done(client)).toEqual(done(admin));
+  });
+});
+
+describe('the same rail ticks on every staff view (14 Dec 2026)', () => {
+  const partB = getPreIncPhases()[1]!.items;
+  // Subscriber Details submitted; KYC Review & DSC filled with every required answer but not submitted.
+  const eng = { ownershipType: 'independent' };
+
+  it('gives the lead and the admin views the completeness marks, and the client none', () => {
+    expect(railCompletenessEngagement(false, eng)).toBe(eng);
+    expect(railCompletenessEngagement(true, eng)).toBeNull();
+    expect(railCompletenessEngagement(false, null)).toBeNull();
+  });
+
+  it('marks the same steps for the lead and for an admin reading the same saved answers', () => {
+    const state = { 'pre-13': { status: 'in-progress', responses: { authorisedCapital: '100000' } } } as never;
+    const lead = journeyRailItems(partB, gateActiveCatalog(state, 'intern'), state, null, 'independent', undefined, false, railCompletenessEngagement(false, eng));
+    const admin = journeyRailItems(partB, gateActiveCatalog(state, 'staff'), state, null, 'independent', undefined, false, railCompletenessEngagement(false, eng));
+    const marks = (rows: typeof lead) => rows.map((r) => [r.item.id, r.completeness?.complete ?? null, isRailRowTicked(r)]);
+    expect(marks(admin)).toEqual(marks(lead));
+    expect(admin.some((r) => r.completeness)).toBe(true);
   });
 });
