@@ -42,6 +42,8 @@ const LOGIN_ROW_FOR_STEP: Record<string, string> = {
 export interface RegistrationLogin {
   username: string;
   password: string;
+  /** A password is saved, but the viewer's profile lacks "Client credentials: View", so it is not sent. */
+  passwordHidden?: boolean;
 }
 
 function requireStaff(ctx: AuthContext) {
@@ -72,7 +74,8 @@ function loginOf(payload: CredentialsPayload, rowKey: string | null): Registrati
     // The workbook writes "Pending COI" into company IDs it cannot know yet; that is not a username.
     return typeof v === 'string' && v !== 'Pending COI' ? v : '';
   };
-  return { username: value('id'), password: value('password') };
+  const hidden = Boolean(row?.cells.password?.has) && row?.cells.password?.v == null;
+  return { username: value('id'), password: value('password'), ...(hidden ? { passwordHidden: true } : {}) };
 }
 
 export async function getRegistrationLogin(

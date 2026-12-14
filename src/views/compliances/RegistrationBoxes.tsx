@@ -327,6 +327,7 @@ const LOGIN_ERROR: Record<string, string> = {
   forbidden: 'You do not have access to this client.',
   not_found: 'This client could not be found.',
   empty_value: 'Enter a username or a password.',
+  credentials_box_required: 'Your profile does not include Client credentials: Edit. An admin can tick it on the Access page.',
 };
 
 function loginErrorText(error: unknown): string {
@@ -334,7 +335,7 @@ function loginErrorText(error: unknown): string {
   return (code && LOGIN_ERROR[code]) || (error instanceof Error ? error.message : 'The login could not be saved.');
 }
 
-type SavedLogin = { username: string; password: string };
+type SavedLogin = { username: string; password: string; passwordHidden?: boolean };
 
 function LoginForm({
   box,
@@ -416,7 +417,7 @@ function LoginForm({
               autoComplete="new-password"
               value={value.password}
               onChange={(event) => set({ password: event.target.value })}
-              placeholder="Portal password"
+              placeholder={saved.data?.passwordHidden ? 'Saved · hidden by your profile' : 'Portal password'}
               className="pr-10"
               disabled={saved.isLoading}
             />

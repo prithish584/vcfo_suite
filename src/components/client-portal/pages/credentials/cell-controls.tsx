@@ -3,7 +3,7 @@ import { Chip, type ChipTone } from '@/components/ui/spectrum-chip';
 import { CRED_SRC_TIP, CRED_STATUS, type WireCell } from '@/lib/client-portal/credentials';
 import { Ic } from './Ic';
 import { fmtS } from './format';
-import type { CredentialsState } from './use-credentials-state';
+import { NO_VIEW_BOX, type CredentialsState } from './use-credentials-state';
 
 /** The board's status classes mapped to the shared Spectrum chip tones (R-13). */
 const TONE: Record<string, ChipTone> = { ok: 'ok', due: 'warn', over: 'bad', up: 'idle' };
@@ -54,6 +54,8 @@ export function createCellControls(ctx: CredentialsState) {
     copyText,
     allOpenUntil,
     unlockAll,
+    staff,
+    toast,
   } = ctx;
 
   const sessChip = (scope: string) => {
@@ -62,6 +64,8 @@ export function createCellControls(ctx: CredentialsState) {
     return crChip(m === 'Edit' ? 'warn' : 'ok', `${m} · ${fmtS(until(scope) - now)}`);
   };
   const modeBtns = (scope: string, sm: string, ids: boolean) => {
+    // Staff never use an OTP: their profile's "Client credentials" box decides.
+    if (staff) return null;
     const m = modeOf(scope);
     return (
       <>
@@ -110,7 +114,7 @@ export function createCellControls(ctx: CredentialsState) {
       data-key={key}
       aria-label={`Unlock all saved credentials to see ${label(key)}`}
       title="Unlock all saved credentials with one code"
-      onClick={() => unlockAll({ act: 'lock', key: 'page', alt: 'unlock-all' })}
+      onClick={() => (staff ? toast(NO_VIEW_BOX) : unlockAll({ act: 'lock', key: 'page', alt: 'unlock-all' }))}
     >
       <Ic n={icon} s={13} />
     </button>

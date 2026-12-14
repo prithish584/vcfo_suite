@@ -397,11 +397,14 @@ const preInc: ChecklistItem[] = [
     description:
       'Project lead reviews MCA portal remarks, requests client information or documents if needed, and resubmits with a clarification letter.',
     forms: ['Clarification Letter'],
+    // All optional: a form MCA approves the first time has no remarks (owner, 2026-12-14).
     infoRequired: [
-      'MCA remarks summary',
+      'ROC observation received on (if any)',
+      'MCA remarks summary (if any)',
       'Client information or documents requested (if any)',
-      'Clarification letter (attachment)',
-      'Resubmission notes',
+      'Clarification letter (attachment, if any)',
+      'Resubmitted to MCA on (if any)',
+      'Resubmission notes (if any)',
     ],
     deadline: { kind: 'estimated-weeks', weeks: [11, 12] },
     expectedTimeline: '5–7 working days',
