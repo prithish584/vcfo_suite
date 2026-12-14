@@ -20,8 +20,9 @@ import { Banner, Card, Field } from './parts';
 import { SigningLoop, SigningPanel } from './SigningCard';
 
 /**
- * MOM TAB — VCFO does not write the minutes. The lead gets the MoM from outside the tool and
- * uploads it here (one button). Then: send to the directors to sign, upload the signed copy,
+ * MOM TAB — the lead can download a first draft of the minutes as a Word file (board meetings:
+ * the agenda, attendance and chairperson filled in, on the client's letterhead), finish it
+ * outside the tool and upload the MoM here (one button). Then: send to the directors to sign, upload the signed copy,
  * and the document locks and the final copy goes to the directors, the admin and the lead.
  */
 export function MomTab({ meeting }: { meeting: MeetingDto }) {
@@ -45,9 +46,18 @@ export function MomTab({ meeting }: { meeting: MeetingDto }) {
         title="Minutes of meeting"
         right={
           mom?.status !== 'locked' && meeting.can.uploadMom ? (
-            <Button size="sm" variant={mom ? 'secondary' : 'default'} onClick={() => ref.current?.click()} disabled={actions.uploadMom.isPending}>
-              <FileUp className="h-4 w-4" aria-hidden /> {actions.uploadMom.isPending ? 'Uploading…' : mom ? 'Replace MoM' : 'Upload MoM'}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {meeting.kind === 'board' ? (
+                <Button size="sm" variant="secondary" asChild>
+                  <a download href={`/api/board-meetings/${meeting.id}/minutes-draft`} title="The minutes drafted from the agenda and attendance, on the client's letterhead">
+                    <Download className="h-4 w-4" aria-hidden /> Minutes draft (Word)
+                  </a>
+                </Button>
+              ) : null}
+              <Button size="sm" variant={mom ? 'secondary' : 'default'} onClick={() => ref.current?.click()} disabled={actions.uploadMom.isPending}>
+                <FileUp className="h-4 w-4" aria-hidden /> {actions.uploadMom.isPending ? 'Uploading…' : mom ? 'Replace MoM' : 'Upload MoM'}
+              </Button>
+            </div>
           ) : null
         }
       >
