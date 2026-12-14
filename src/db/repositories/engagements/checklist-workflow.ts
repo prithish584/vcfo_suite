@@ -34,6 +34,7 @@ import { clientChangesNameExpiry } from '@/lib/checklist/name-approval-expiry';
 import { LEGACY_ENGAGEMENT_IDS, engagementDbId } from '@/lib/projects/legacy-engagement-ids';
 import { auditChecklistItemPatch, recordAuditEvent } from '@/db/repositories/audit-events';
 import { isFirmWideAdmin } from '@/lib/auth';
+import { fillsCompanySetup } from '@/lib/access/company-setup';
 import {
   ChecklistStepLockedError,
   sequentialLockMessage,
@@ -200,10 +201,21 @@ export async function submitDirectFlowStep(
 ): Promise<DirectSubmitOutcome> {
   if (!isDirectFlowStep(itemId)) throw new Error('step_not_direct_flow');
   // Roles plus (Q7): a manager named lead on this client submits as its lead.
+  const asked = ctx;
   ctx = await leadContextFor(ctx, appEngagementId);
-  if (ctx.role !== 'client' && ctx.role !== 'intern') {
-    throw new Error('Only the client or the project lead may submit this step');
+  const namedLead = asked.role === 'manager' && ctx.role === 'intern';
+  // Zoho profiles (Z2): staff fill and submit company setup steps when their profile ticks
+  // "Company setup forms" Edit. The default profiles tick it for the Project lead only.
+  const fills = ctx.role !== 'client' && (namedLead || fillsCompanySetup(ctx));
+  if (ctx.role !== 'client' && !fills) {
+    throw new Error(
+      ctx.role === 'intern'
+        ? 'Your profile does not let you fill company setup forms'
+        : 'Only the client or the project lead may submit this step',
+    );
   }
+  // A staff filler fills as the lead does (lead-only fields too, never the client's own answers).
+  const fillRole = ctx.role === 'client' ? 'client' : 'intern';
   const existing = await getEngagementById(ctx, engagementDbId(appEngagementId));
   if (!existing) throw new Error('Engagement not found or not permitted');
 
@@ -216,7 +228,7 @@ export async function submitDirectFlowStep(
     if (clientChangesNameExpiry(itemId, responses, slice?.responses)) throw new Error('name_expiry_staff_only');
   }
   // DR-02: a lead's submit that would change the client's own answers is refused, not trimmed.
-  if (clientOnlyFieldsChangedBy(ctx.role, itemId, responses, slice).length > 0) {
+  if (clientOnlyFieldsChangedBy(fillRole, itemId, responses, slice).length > 0) {
     throw new Error('client_only_fields');
   }
 
@@ -233,7 +245,7 @@ export async function submitDirectFlowStep(
   });
   const blocking: Record<string, string> = {};
   for (const [key, message] of Object.entries(validation.errors)) {
-    if (canRoleEditField(ctx.role, itemId, key, slice)) blocking[key] = message;
+    if (canRoleEditField(fillRole, itemId, key, slice)) blocking[key] = message;
   }
 
   const now = new Date().toISOString();
@@ -244,7 +256,7 @@ export async function submitDirectFlowStep(
 
   // A project lead cannot finish a step while the client's own answers (Part A)
   // are still missing: those errors come back so the form can say so.
-  if (ctx.role === 'intern' && Object.keys(blocking).length === 0 && Object.keys(validation.errors).length > 0) {
+  if (fillRole === 'intern' && Object.keys(blocking).length === 0 && Object.keys(validation.errors).length > 0) {
     Object.assign(blocking, validation.errors);
   }
 

@@ -110,9 +110,13 @@ export function isChecklistStepSequentiallyComplete(
 /**
  * The current direct-flow step: the client and the lead both fill it. After a
  * client submit that stopped on lead-only fields it waits on the lead.
+ *
+ * `fillsSetup` is the staff person's "Company setup forms" Edit box (Z2). Undefined keeps the old
+ * rule (the lead fills, other staff wait). A staff filler fills like the lead, lead-only fields too.
  */
-function directFlowCurrentGate(viewer: ChecklistGateViewer, waitingOnLead: boolean): ChecklistStepGate {
-  if (viewer === 'intern') return { kind: 'active', canOpen: true, canEdit: true, message: null };
+function directFlowCurrentGate(viewer: ChecklistGateViewer, waitingOnLead: boolean, fillsSetup?: boolean): ChecklistStepGate {
+  const staffFills = viewer === 'client' ? false : fillsSetup ?? viewer === 'intern';
+  if (staffFills) return { kind: 'active', canOpen: true, canEdit: true, message: null };
   if (waitingOnLead) {
     return { kind: 'waiting', canOpen: true, canEdit: false, message: WAITING_LEAD };
   }
@@ -135,8 +139,10 @@ export function gateChecklistSteps(params: {
   items: readonly ChecklistItem[];
   state?: Record<string, ChecklistItemStateSlice | undefined>;
   viewer: ChecklistGateViewer;
+  /** The viewer's "Company setup forms" Edit box (src/lib/access/company-setup.ts); undefined = old rule. */
+  fillsSetup?: boolean;
 }): Record<string, ChecklistStepGate> {
-  const { items, state = {}, viewer } = params;
+  const { items, state = {}, viewer, fillsSetup } = params;
   const complete = items.map((item) =>
     isChecklistStepSequentiallyComplete(
       coerceStatusCode(state[item.id]?.status),
@@ -167,7 +173,7 @@ export function gateChecklistSteps(params: {
     }
 
     if (directFlow && (currentIndex < 0 || index === currentIndex)) {
-      out[item.id] = directFlowCurrentGate(viewer, isWaitingOnLead(item.id, state[item.id]));
+      out[item.id] = directFlowCurrentGate(viewer, isWaitingOnLead(item.id, state[item.id]), fillsSetup);
       return;
     }
 
@@ -223,6 +229,11 @@ export function gateChecklistSteps(params: {
 
   if (viewer === 'intern') {
     for (const id of Object.keys(out)) {
+      // A lead whose profile has no "Company setup forms" Edit box reads company setup steps only.
+      if (fillsSetup === false && isDirectFlowStep(id)) {
+        out[id] = { ...out[id]!, canOpen: true, canEdit: false };
+        continue;
+      }
       out[id] = internViewerAccess(out[id]!);
     }
   }
@@ -233,11 +244,13 @@ export function gateChecklistSteps(params: {
 export function gateActiveCatalog(
   state: Record<string, ChecklistItemStateSlice | undefined> | undefined,
   viewer: ChecklistGateViewer,
+  opts: { fillsSetup?: boolean } = {},
 ): Record<string, ChecklistStepGate> {
   return gateChecklistSteps({
     items: getActiveCatalogItems(),
     state,
     viewer,
+    fillsSetup: opts.fillsSetup,
   });
 }
 

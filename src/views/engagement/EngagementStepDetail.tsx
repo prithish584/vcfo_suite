@@ -82,6 +82,7 @@ export default function EngagementStepDetail() {
     isClientRoute,
     isInternRoute,
     readOnlyView,
+    fillsHere,
     engagementParam,
     stepParam,
     projectPath,
@@ -306,7 +307,7 @@ export default function EngagementStepDetail() {
         hideStatus={internWorkspace}
         hideWorkspaceRail={internWorkspace}
         viewer={isClientRoute ? 'client' : 'staff'}
-        readOnly={readOnlyView && !isClientRoute}
+        readOnly={readOnlyView && !isClientRoute && !fillsHere}
         clientNothingYet={clientNothingYet || staffAwaitingLead}
         nothingYetIntro={nothingYetIntro}
       />

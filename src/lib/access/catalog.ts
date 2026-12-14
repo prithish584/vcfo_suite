@@ -166,6 +166,16 @@ const RAW_MODULES: readonly AccessModule[] = [
     ],
   },
   {
+    id: 'company_setup',
+    label: 'Company setup forms',
+    group: 'practice',
+    hint: 'Fill and submit the company setup steps the client also fills (SPICe+ details)',
+    // A box inside Incorporation, not a page: the checklist reads it (src/lib/access/company-setup.ts).
+    noCreate: true,
+    actions: { view: ALL, edit: ALL },
+    defaults: { intern: VE, manager: V, admin: V },
+  },
+  {
     id: 'registrations',
     label: 'Registrations',
     group: 'practice',

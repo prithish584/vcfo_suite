@@ -2,6 +2,7 @@ import 'server-only';
 
 import type { AuthContext } from '@/auth/guards';
 import { isAdminOrManager } from '@/lib/auth';
+import { fillsCompanySetup } from '@/lib/access/company-setup';
 import {
   checklistStateFromRow,
   getEngagementById,
@@ -60,12 +61,15 @@ export class ChecklistPatchRefused extends Error {
 
 export type ChecklistPatchInput = { resendManagerEmail?: unknown } & Partial<ChecklistItemStateSlice>;
 
+/** A project lead whose profile has no "Company setup forms" Edit box saves a company setup step. */
+export const COMPANY_SETUP_REFUSED = 'Your profile does not let you fill company setup forms. Ask an admin to tick Company setup forms > Edit.';
+
 /** What this person may write of the patch they sent. Pure; throws when the step is closed to them. */
 /** Steps whose hidden questions lose their answers on save (SB-03). */
 const CLEAR_HIDDEN_ANSWER_STEP_IDS: ReadonlySet<string> = new Set(['pre-16']);
 
 export function checklistPatchForRole(
-  ctx: Pick<AuthContext, 'role' | 'name'>,
+  ctx: Pick<AuthContext, 'role' | 'name' | 'access'>,
   itemId: string,
   patchFields: Partial<ChecklistItemStateSlice>,
   prevSlice: ChecklistItemStateSlice | undefined,
@@ -90,6 +94,9 @@ export function checklistPatchForRole(
       throw new ChecklistPatchRefused(NAME_EXPIRY_CLIENT_REFUSED, 403);
     }
     patch = { responses: stripLeadOnlyResponses(itemId, patchFields.responses ?? {}) };
+  } else if (ctx.role === 'intern' && directFlow && patchFields.responses && !fillsCompanySetup(ctx)) {
+    // Zoho profiles (Z2): this lead's profile has no "Company setup forms" Edit box.
+    throw new ChecklistPatchRefused(COMPANY_SETUP_REFUSED, 403);
   } else if (ctx.role === 'intern' && directFlow && patchFields.responses) {
     // Direct flow: client-only keys sent with the stored value are dropped (a change was refused above).
     patch = { ...savable, responses: stripClientOnlyResponses(itemId, patchFields.responses, prevSlice) };
