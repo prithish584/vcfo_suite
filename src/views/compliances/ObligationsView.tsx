@@ -60,6 +60,7 @@ import {
   type ObligationGroupBy,
 } from '@/lib/compliance/obligations-list';
 import type { Category } from '@/views/compliances/tasks/task-model';
+import { serviceOff } from '@/lib/scope/client-scope';
 import {
   dueWithinSoon,
   flowCounts,
@@ -388,7 +389,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
         <NewWorkMenu
           canCreateTask={canCreate}
           onTask={() => setTaskRequest((n) => n + 1)}
-          companies={engagements.map((e) => ({
+          companies={engagements.filter((e) => !serviceOff(e.scopeOff, 'svc-board-meetings')).map((e) => ({
             id: e.id,
             name: e.companyName,
             preIncorporation: scope.preIncorporationIds.has(e.id),

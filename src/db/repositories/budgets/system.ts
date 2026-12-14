@@ -2,6 +2,7 @@ import 'server-only';
 
 import { and, eq, inArray, isNotNull, isNull, lte, ne, or } from 'drizzle-orm';
 import { db } from '@/db/client';
+import { serviceNotOff } from '@/db/repositories/scope-services';
 import { budgetActuals, budgetSectionOwners, budgetSections, budgets, budgetVarianceMonths, engagements, profiles } from '@/db/schema';
 import { resolveEngagementRecipients } from '@/db/repositories/engagement-recipients';
 import { budgetVsActual, computeBudget } from '@/lib/budget/engine';
@@ -76,6 +77,7 @@ export async function systemListSectionsToRemind(throughDate: string, remindedBe
         lte(budgetSections.dueDate, throughDate),
         ne(budgetSections.status, 'done'),
         or(isNull(budgetSections.lastRemindedAt), lte(budgetSections.lastRemindedAt, remindedBefore)),
+        serviceNotOff(budgets.engagementId, 'svc-budget'),
       ),
     );
 }
@@ -99,7 +101,7 @@ export async function systemFindOverspends(): Promise<OverspendAlert[]> {
   const live = await db
     .select()
     .from(budgets)
-    .where(and(isNull(budgets.deletedAt), inArray(budgets.status, ['published', 'approved'])));
+    .where(and(isNull(budgets.deletedAt), inArray(budgets.status, ['published', 'approved']), serviceNotOff(budgets.engagementId, 'svc-budget')));
   if (!live.length) return [];
   const ids = live.map((b) => b.id);
   const actuals = await db.select().from(budgetActuals).where(inArray(budgetActuals.budgetId, ids));

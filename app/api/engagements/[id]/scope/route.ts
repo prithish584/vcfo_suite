@@ -5,7 +5,7 @@ import { noDemo } from '@/lib/demo-logins';
 import { parseJsonBody } from '@/lib/api/parse-body';
 import { publicErrorMessage } from '@/lib/api-error';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
-import { getClientScope, scopeRequestRecipients, setScopeItems } from '@/db/repositories/client-scope';
+import { copyScopeFrom, getClientScope, scopeRequestRecipients, setScopeItems } from '@/db/repositories/client-scope';
 import { getEngagementObligations, removeEngagementObligations, upsertEngagementObligations } from '@/db/repositories/engagement-obligations';
 import { createNotificationsForUsers } from '@/db/repositories/notifications';
 import { requestComplianceRegenerate } from '@/lib/compliance/regenerate-event';
@@ -57,6 +57,8 @@ const putSchema = z.discriminatedUnion('action', [
     note,
     from: isoDate.nullable().optional(),
   }),
+  /** Copy another client's registration and service switches onto this one. */
+  z.object({ action: z.literal('copy'), fromEngagementId: z.string().trim().min(1).max(80) }),
   /** A project lead asks the managers for a change. */
   z.object({ action: z.literal('request'), text: z.string().trim().min(3).max(500) }),
 ]);
@@ -147,6 +149,18 @@ export async function PUT(request: Request, context: RouteContext) {
             .slice(0, 500),
           metadata: { obligationId: data.obligationId, on: data.on, from: data.from ?? null, scopeTab: true },
         });
+        break;
+      }
+      case 'copy': {
+        const copied = await copyScopeFrom(guard.ctx, id, data.fromEngagementId);
+        if (copied.registrations.length || copied.services.length) {
+          await recordAuditEvent(guard.ctx, {
+            engagementId: id,
+            action: 'scope.set',
+            summary: `Copied the scope of ${copied.sourceName}: ${[...copied.registrations, ...copied.services].join(', ')}`.slice(0, 500),
+            metadata: { copiedFrom: data.fromEngagementId, registrations: copied.registrations, services: copied.services },
+          });
+        }
         break;
       }
       case 'request': {

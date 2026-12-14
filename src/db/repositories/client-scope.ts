@@ -288,3 +288,41 @@ export async function isRegistrationScopedOff(engagementDbId: string, stepId: st
   const off = await systemScopeOff([engagementDbId]);
   return off.get(engagementDbId)?.registrations.includes(stepId) ?? false;
 }
+
+/**
+ * Copies the registration and service switches of another client onto this one (admins and
+ * managers who reach both). Afterwards this client has the same items off; items the source has on
+ * are switched back on. Compliances are not copied, because they follow this client's own
+ * questionnaire. Returns what changed, by kind.
+ */
+export async function copyScopeFrom(
+  ctx: AuthContext,
+  engagementId: string,
+  sourceEngagementId: string,
+): Promise<{ sourceName: string; registrations: string[]; services: string[] }> {
+  if (!mayEditScope(ctx)) throw new Error('not_permitted');
+  const [target, source] = await Promise.all([reachable(ctx, engagementId), reachable(ctx, sourceEngagementId)]);
+  if (!target || !source) throw new Error('not_found');
+  if (target.id === source.id) throw new Error('same_client');
+  const sourceRows = await scopeRows(source.id, ['registration', 'service']);
+  const note = `Copied from ${source.companyName}`.slice(0, 500);
+  const out = { sourceName: source.companyName, registrations: [] as string[], services: [] as string[] };
+  for (const kind of ['registration', 'service'] as const) {
+    const off = new Map(sourceRows.filter((r) => r.kind === kind && r.mode === 'exclude').map((r) => [r.obligationId, r] as const));
+    const ids = kind === 'registration' ? scopeRegistrationSteps().map((s) => s.id) : SCOPE_SERVICES.map((s) => s.id);
+    const items: ScopeItemInput[] = ids.map((id) => {
+      const row = off.get(id);
+      if (!row) return { id, on: true };
+      const from = (row.params as { from?: unknown } | null)?.from;
+      return { id, on: false, note: row.note ? `${note}: ${row.note}` : note, from: typeof from === 'string' ? from : null };
+    });
+    const current = new Map((await scopeRows(target.id, [kind])).map((r) => [r.obligationId, r] as const));
+    // Only items whose on/off differs: an item already off keeps its own reason and date.
+    const diff = items.filter((i) => (i.on ? current.has(i.id) : !current.has(i.id)));
+    if (!diff.length) continue;
+    const { changed } = await setScopeItems(ctx, engagementId, kind, diff);
+    if (kind === 'registration') out.registrations = changed;
+    else out.services = changed;
+  }
+  return out;
+}

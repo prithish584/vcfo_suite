@@ -65,3 +65,25 @@ describe('client scope access', () => {
     expect(getEngagementById).not.toHaveBeenCalled();
   });
 });
+
+describe('copy scope from another client', () => {
+  const OTHER = '22222222-2222-4222-8222-222222222222';
+
+  it.each(['intern', 'client'] as const)('%s cannot copy', async (role) => {
+    await expect(repo.copyScopeFrom(ctx(role), ENG, OTHER)).rejects.toThrow('not_permitted');
+    expect(getEngagementById).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(0);
+  });
+
+  it('needs both clients in reach', async () => {
+    getEngagementById.mockImplementation(async (_c: unknown, id: string) => (id === ENG ? { id: ENG, companyName: 'A' } : null));
+    await expect(repo.copyScopeFrom(ctx('manager'), ENG, OTHER)).rejects.toThrow('not_found');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('refuses to copy a client onto itself', async () => {
+    getEngagementById.mockResolvedValue({ id: ENG, companyName: 'A' });
+    await expect(repo.copyScopeFrom(ctx('admin'), ENG, ENG)).rejects.toThrow('same_client');
+    expect(calls).toHaveLength(0);
+  });
+});
