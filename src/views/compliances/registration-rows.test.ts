@@ -8,6 +8,7 @@ import {
   regFlow,
   registrationKey,
   registrationRows,
+  registrationsTurnedOff,
   workbookRowKey,
 } from '@/views/compliances/registration-rows';
 
@@ -141,5 +142,15 @@ describe('registrationRows for a project lead (leadOwns)', () => {
 
   it('keeps every row for managers and admins (no lead given)', () => {
     expect(rows().length).toBe(23);
+  });
+});
+
+describe('scope switches', () => {
+  it('hides registrations turned off on the Scope tab and counts them', () => {
+    const off = { scopeOff: { registrations: ['reg-4'], services: [] } } as Partial<Engagement>;
+    const rows = rowsFor({}, off);
+    expect(rows.length).toBe(22);
+    expect(rows.some((r) => r.item.id === 'reg-4')).toBe(false);
+    expect(registrationsTurnedOff([engagement(off), engagement()])).toBe(1);
   });
 });

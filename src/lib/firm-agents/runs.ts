@@ -157,6 +157,10 @@ export async function startFirmAgentRun(ctx: AuthContext, engagementId: string, 
   const blocked = firmAgentBlockedNote(firmAgentConfig());
   if (blocked) return fail(503, 'not_configured', blocked);
 
+  if (subject.kind === 'registration') {
+    const { isRegistrationScopedOff } = await import('@/db/repositories/client-scope');
+    if (await isRegistrationScopedOff(access.dbId, subject.stepId)) return fail(409, 'scope_off', "This registration is turned off on the client's Scope tab.");
+  }
   const companyName = access.row.companyName;
   const packet = await packetFor(ctx, engagementId, companyName, code, subject);
   if (packet.ok === false) return packet;

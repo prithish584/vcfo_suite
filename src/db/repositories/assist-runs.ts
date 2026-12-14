@@ -105,6 +105,10 @@ export async function requestAssistRun(
   const scope = await scopeEngagement(ctx, input.engagementId);
   if (!scope) return null;
   if (!(await subjectInEngagement(scope.dbId, input.subjectKind, input.subjectKey))) return null;
+  if (input.subjectKind === 'registration') {
+    const { isRegistrationScopedOff } = await import('@/db/repositories/client-scope');
+    if (await isRegistrationScopedOff(scope.dbId, input.subjectKey)) throw new AssistForbiddenError("This registration is turned off on the client's Scope tab");
+  }
   const open = await db
     .select()
     .from(assistRuns)

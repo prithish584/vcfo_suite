@@ -45,6 +45,8 @@ export async function listScopedEngagementIds(ctx: AuthContext): Promise<string[
  */
 export async function listChecklistIndex(
   ctx: AuthContext,
+  /** `raw`: the stored statuses, for the browser (it applies the Scope tab itself). */
+  opts: { raw?: boolean } = {},
 ): Promise<Record<string, EngagementChecklistState>> {
   const scope = await scopeFor(ctx);
   const rows = await db
@@ -64,6 +66,16 @@ export async function listChecklistIndex(
       continue;
     }
     out[appId] = checklistStateForViewer(ctx, slimChecklistIndexState(raw));
+  }
+  if (opts.raw || !rows.length) return out;
+  // Registrations switched off on the Scope tab read as "not needed" for every server count,
+  // dashboard, digest, export and Ask VCFO answer built from this index.
+  const { systemScopeOff } = await import('../client-scope');
+  const { withScopeOff } = await import('@/lib/scope/client-scope');
+  const off = await systemScopeOff(rows.map((r) => r.id));
+  for (const [dbId, entry] of off) {
+    const appId = LEGACY_ENGAGEMENT_IDS[dbId] ?? dbId;
+    if (out[appId]) out[appId] = withScopeOff(out[appId], entry.registrations);
   }
   return out;
 }

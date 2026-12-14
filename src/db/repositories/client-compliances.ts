@@ -39,6 +39,7 @@ import {
 } from '@/lib/client-portal/compliances';
 import { titleWithPeriod } from '@/lib/compliance/period-title';
 import { keepLeadOwned } from '@/db/repositories/lead-ownership';
+import { notMarkedNotApplicable } from '@/db/repositories/compliance-na';
 
 /**
  * CLIENT COMPLIANCES REPOSITORY — the client portal's calendar / filings read,
@@ -148,7 +149,7 @@ export async function getPortalFilings(ctx: AuthContext, query: PortalFilingsQue
     .leftJoin(owner, eq(owner.id, complianceInstances.ownerId))
     .leftJoin(complianceInstanceDetails, eq(complianceInstanceDetails.instanceId, complianceInstances.id))
     .leftJoin(filer, eq(filer.id, complianceInstanceDetails.filedBy))
-    .where(and(...conditions))
+    .where(and(...conditions, notMarkedNotApplicable))
     .orderBy(asc(complianceInstances.dueDate));
   // A lead keeps only the periods assigned to them or shared by the engagement's leads.
   const rows = await keepLeadOwned(ctx, all, (r) => ({ engagementDbId: r.engagementId, ownerProfileId: r.ownerId }));

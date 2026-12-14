@@ -28,3 +28,13 @@ describe('buildPostInc (After incorporation card)', () => {
     expect(open.some((p) => p.overDays > 0)).toBe(true);
   });
 });
+
+describe('buildIncorporationModel with hidden steps', () => {
+  it('leaves out steps turned off on the Scope tab', () => {
+    const all = buildIncorporationModel({}, undefined, '2026-11-01');
+    const ids = all.phases.flatMap((p) => p.steps.map((s) => s.id));
+    expect(ids).toContain('reg-4');
+    const hidden = buildIncorporationModel({}, undefined, '2026-11-01', new Set(['reg-4']));
+    expect(hidden.phases.flatMap((p) => p.steps.map((s) => s.id))).not.toContain('reg-4');
+  });
+});

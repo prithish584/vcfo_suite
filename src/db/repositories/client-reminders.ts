@@ -20,6 +20,7 @@ import { clientIncorporationPath } from '@/lib/projects/project-step-path';
 import { isUuid } from '@/lib/slug';
 import { parseItemKey } from '@/lib/work/item-key';
 import { titleWithPeriod } from '@/lib/compliance/period-title';
+import { notMarkedNotApplicable } from '@/db/repositories/compliance-na';
 
 /**
  * CLIENT REMINDERS REPOSITORY (G-15). Read side of `POST /api/engagements/:id/remind`.
@@ -100,7 +101,7 @@ export async function resolveReminderTarget(
       })
       .from(complianceInstances)
       .innerJoin(complianceObligations, eq(complianceObligations.id, complianceInstances.obligationId))
-      .where(and(eq(complianceInstances.id, ref.id), eq(complianceInstances.engagementId, access.dbId)))
+      .where(and(eq(complianceInstances.id, ref.id), eq(complianceInstances.engagementId, access.dbId), notMarkedNotApplicable))
       .limit(1);
     if (!row) return { ok: false, reason: 'invalid_item' };
     const itemTitle = titleWithPeriod(row.particular, row.periodLabel);

@@ -43,9 +43,11 @@ export function usePortalIncorporation(): {
   loading: boolean;
 } {
   const { engagement, state, loading } = useMyEngagement();
+  // Registrations switched off on the client's Scope tab are not shown to the client at all.
+  const offKey = engagement?.scopeOff?.registrations.join(',') ?? '';
   const model = useMemo(
-    () => buildIncorporationModel(state as never, engagement?.schedule ?? null, todayIST()),
-    [state, engagement?.schedule],
+    () => buildIncorporationModel(state as never, engagement?.schedule ?? null, todayIST(), offKey ? new Set(offKey.split(',')) : null),
+    [state, engagement?.schedule, offKey],
   );
   return { model, engagement, loading };
 }

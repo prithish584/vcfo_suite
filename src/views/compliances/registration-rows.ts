@@ -1,4 +1,5 @@
 import { coerceStatusCode, getRegistrationPhases, type ChecklistItem, type StatusCode } from '@/data/checklist';
+import { registrationOff } from '@/lib/scope/client-scope';
 import type { Engagement } from '@/data/engagements';
 import type { ChecklistItemStateSlice } from '@/lib/checklist/checklist-state-key';
 import { extractItemResponses, getClientResponseFields } from '@/lib/checklist/checklist-responses';
@@ -158,6 +159,8 @@ export function registrationRows(
     const state = stateFor(engagement) ?? {};
     const incorporated = engagement.incorporationDate ? new Date(`${engagement.incorporationDate.slice(0, 10)}T00:00:00Z`) : null;
     items.forEach((item, index) => {
+      // Switched off on the client's Scope tab: left out of the lists and counts.
+      if (registrationOff(engagement.scopeOff, item.id)) return;
       const slice = state[item.id];
       if (lead && !leadOwns(engagement, { internId: slice?.assigneeId }, lead)) return;
       const code = coerceStatusCode(slice?.status);
@@ -191,6 +194,11 @@ export function registrationRows(
     });
   }
   return out;
+}
+
+/** How many registrations are switched off on the Scope tab across these clients. */
+export function registrationsTurnedOff(engagements: readonly Engagement[]): number {
+  return engagements.reduce((n, e) => n + (e.scopeOff?.registrations.length ?? 0), 0);
 }
 
 /** Not done, not needed, and due today or within the next 15 days (or already late). */

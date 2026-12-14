@@ -8,6 +8,7 @@ import {
   registrationSuggestion,
   scopeRegistrationSteps,
   serviceOff,
+  withScopeOff,
 } from '@/lib/scope/client-scope';
 
 describe('scope rules', () => {
@@ -48,5 +49,21 @@ describe('scope rules', () => {
 
   it('gives the first day of the month', () => {
     expect(monthStart(new Date(2026, 11, 14))).toBe('2026-12-01');
+  });
+});
+
+describe('withScopeOff', () => {
+  it('returns the same state when nothing is off', () => {
+    const state = { 'reg-15': { status: 'pending' } };
+    expect(withScopeOff(state, [])).toBe(state);
+    expect(withScopeOff(state, null)).toBe(state);
+  });
+
+  it('marks off registrations not needed without touching the original', () => {
+    const state: Record<string, { status?: unknown; note?: string }> = { 'reg-15': { status: 'pending', note: 'x' } };
+    const out = withScopeOff(state, ['reg-15', 'reg-9']);
+    expect(out['reg-15']).toEqual({ status: 'not-applicable', note: 'x' });
+    expect(out['reg-9']).toEqual({ status: 'not-applicable' });
+    expect(state['reg-15']!.status).toBe('pending');
   });
 });
