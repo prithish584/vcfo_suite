@@ -51,11 +51,24 @@ describe('FieldReviewControls', () => {
     states = [];
   });
 
-  it('shows only the Ask client button and no mark when the field is not asked', () => {
+  it('shows nothing on a field not asked: the step has one Ask client button instead', () => {
     const { container } = renderControls();
-    expect(screen.getByRole('button', { name: 'Ask client' })).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByText('Not asked')).toBeNull();
     expectNothingTickable(container);
+  });
+
+  it.each(['asked', 'sent_back'] as const)('has no Ask or Send reminder button on a %s field', (state) => {
+    states = [row(state)];
+    renderControls();
+    expect(screen.queryByRole('button', { name: /ask|remind/i })).toBeNull();
+  });
+
+  it('keeps Accept and Reject on a field the client answered', () => {
+    states = [row('answered')];
+    renderControls();
+    expect(screen.getByRole('button', { name: 'Accept' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reject' })).toBeTruthy();
   });
 
   it.each([

@@ -84,3 +84,50 @@ export function openAsksByStep(
   }
   return [...by.values()].sort((a, b) => (a.oldestAskedAt ?? '9999').localeCompare(b.oldestAskedAt ?? '9999'));
 }
+
+/** What one field of a step shows in the Ask client pop-up. */
+export type AskRowStatus = 'empty' | 'filled' | 'asked' | 'answered' | 'approved' | 'sent_back';
+
+export interface AskRow {
+  fieldId: string;
+  label: string;
+  status: AskRowStatus;
+  /** Ticked when the pop-up opens: empty fields, fields still asked and fields sent back. */
+  defaultOn: boolean;
+  /** "Empty", "Filled", "Asked · 3d", "Review", "Accepted", "Sent back". */
+  note: string;
+}
+
+/** True when a field (or any entry of a repeat field) holds a value. */
+export function fieldHasValue(fieldId: string, values: Record<string, unknown>): boolean {
+  const own = values[fieldId];
+  if (typeof own === 'string' ? own.trim() !== '' : own != null && own !== '') return true;
+  const prefix = `${fieldId}.`;
+  return Object.entries(values).some(([k, v]) => k.startsWith(prefix) && typeof v === 'string' && v.trim() !== '');
+}
+
+/**
+ * THE ONE ASK CLIENT POP-UP of a step page (Dec 2026, owner: "remove the Ask client on every
+ * field, keep one near Submit"). One row per field staff may ask for, in form order, with its
+ * state from `step_field_states` or, with no row, whether the field is empty. Empty, asked and
+ * sent-back fields open ticked; filled, answered and accepted fields open unticked, since asking
+ * for them again is the rare case. Pure, so the ticks are unit tested.
+ */
+export function askClientRows(
+  fields: ReadonlyArray<{ id: string; label: string }>,
+  values: Record<string, unknown>,
+  states: ReadonlyArray<Pick<StepFieldState, 'fieldId' | 'state' | 'askedAt'>>,
+  now: Date = new Date(),
+): AskRow[] {
+  const byField = new Map(states.map((s) => [s.fieldId, s]));
+  return fields.map((f) => {
+    const s = byField.get(f.id);
+    if (!s) {
+      const filled = fieldHasValue(f.id, values);
+      return { fieldId: f.id, label: f.label, status: filled ? 'filled' : 'empty', defaultOn: !filled, note: filled ? 'Filled' : 'Empty' };
+    }
+    const chip = fieldStatePresentation(s, now).chip ?? '';
+    const on = s.state === 'asked' || s.state === 'sent_back';
+    return { fieldId: f.id, label: f.label, status: s.state, defaultOn: on, note: chip };
+  });
+}
