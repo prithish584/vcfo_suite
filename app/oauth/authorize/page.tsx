@@ -45,7 +45,7 @@ export default async function AuthorizePage({ searchParams }: Props) {
   if (!viewer.ok || !mayUseLink(viewer.ctx, { clients: true })) {
     return (
       <Shell title="This login cannot connect apps">
-        Only active SBC staff with Ask VCFO, and client logins, can connect an app to VCFO Suite. Partner, developer and demo logins cannot.
+        Only active SBC staff with Ask VCFO, and client logins, can connect an app to VCFO Suite. Client partner (receivables), developer and demo logins cannot.
         {viewer.ok === false && viewer.status === 403 ? ' If you were asked to change your password, change it first and try again.' : ''}
       </Shell>
     );

@@ -82,8 +82,10 @@ per-project read marks them as read.
 - Proposals use the person's own scope: a card only on their own clients.
 - `mayUseLink(ctx, { clients })` (`src/lib/mcp-oauth/server.ts`): active staff with Ask VCFO
   (`ask.view`) on both ways in; a client login with its client on the sign-in path only; never a
-  partner, developer, demo login or view-as. The person's module keys and client scope (roles plus)
-  come with them.
+  client partner (`partner`, the receivables-only login, off unless `RECEIVABLES_EXTERNAL=on`;
+  `systemTokenContext` refuses it too), developer, demo login or view-as. The firm's partners sign
+  in as `super_admin` or `admin` and get the firm, as in the app. The person's module keys and
+  client scope (roles plus) come with them.
 - Results are masked with `maskIdentityNumbers` (PAN, Aadhaar, passport, DIN); GSTIN and CIN stay.
 - Audit rows `firm_os.mcp.read` and `firm_os.mcp.propose` hold the tool name and argument keys,
   never values or results.
