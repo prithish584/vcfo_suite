@@ -578,22 +578,46 @@ export function Phase1Pre11Panel(props: Phase1StepPanelRoutesProps) {
   const { className, isClient, deliveredToClient, responses } = props;
   const remarks = responses.mcaRemarksSummary?.trim();
   const clarification = responses.clarificationLetterUrl?.trim();
+  const observedOn = responses.rocObservationReceivedOn?.trim();
+  const resubmittedOn = responses.mcaResubmittedOn?.trim();
+  const hasRemarks = Boolean(remarks || clarification || observedOn || resubmittedOn);
 
   if (isClient) {
     return (
       <div className={className}>
         <PanelShell title="MCA Remarks">
-          {deliveredToClient && remarks ? (
+          {deliveredToClient && hasRemarks ? (
             <>
               <p className="flex items-center gap-1.5 text-positive">
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
                 Your project lead has addressed MCA remarks and resubmitted the application.
               </p>
-              <p className="text-ink-faint">{remarks}</p>
+              {remarks && <p className="text-ink-faint">{remarks}</p>}
+              {(observedOn || resubmittedOn) && (
+                <dl className="space-y-2">
+                  {observedOn && (
+                    <div>
+                      <dt className="text-[10px] text-ink-faint">ROC observation received on</dt>
+                      <dd>{formatPre1DateDisplay(observedOn) ?? observedOn}</dd>
+                    </div>
+                  )}
+                  {resubmittedOn && (
+                    <div>
+                      <dt className="text-[10px] text-ink-faint">Resubmitted to MCA on</dt>
+                      <dd>{formatPre1DateDisplay(resubmittedOn) ?? resubmittedOn}</dd>
+                    </div>
+                  )}
+                </dl>
+              )}
               {clarification && (
                 <MilestoneFileDisplay storagePath={clarification} label="Clarification letter" />
               )}
             </>
+          ) : deliveredToClient ? (
+            <p className="flex items-center gap-1.5 text-positive">
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              MCA raised no remarks on the application.
+            </p>
           ) : (
             <p>
               MCA remarks, if any, are answered by your lead.
