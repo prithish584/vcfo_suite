@@ -156,8 +156,8 @@ describe('uploadRequestFiles (Documents)', () => {
   const png = { name: 'b.png', type: 'image/png', size: 1, bytes };
   const exe = { name: 'c.exe', type: 'application/octet-stream', size: 1, bytes };
 
-  it('refuses staff and gives a client with no engagement nothing', async () => {
-    await expect(uploadRequestFiles({ ...clientCtx, role: 'intern' }, REQ, [pdf])).rejects.toThrow(/clients only/);
+  it('refuses a role that is not the client or firm staff, and gives a client with no engagement nothing', async () => {
+    await expect(uploadRequestFiles({ ...clientCtx, role: 'developer' }, REQ, [pdf])).rejects.toThrow(/client or firm staff/);
     getMyEngagement.mockResolvedValue(null);
     await expect(uploadRequestFiles(clientCtx, REQ, [pdf])).resolves.toBeNull();
     expect(putObject).not.toHaveBeenCalled();
@@ -183,6 +183,22 @@ describe('uploadRequestFiles (Documents)', () => {
     const rows = inserted[0] as Array<Record<string, unknown>>;
     expect(new Set(rows.map((r) => (r.uploadedAt as Date).getTime())).size).toBe(1);
     expect(rows.every((r) => r.engagementId === OWN && r.requestId === REQ)).toBe(true);
+  });
+
+  it('lets staff answer a request of an engagement they may access; it is accepted at once', async () => {
+    const sets: unknown[] = [];
+    dbUpdate.mockImplementation(() => ({
+      set: (v: unknown) => {
+        sets.push(v);
+        return { where: () => ({ returning: () => Promise.resolve([{ id: REQ }]), then: (r: (v: unknown) => unknown) => Promise.resolve().then(r) }) };
+      },
+    }));
+    assertEngagementAccess.mockResolvedValue({ ok: true, dbId: OWN, row: {} });
+    selectQueue = [[{ id: REQ, engagementId: OWN, title: 'PAN', status: 'pending' }]];
+    const out = await uploadRequestFiles({ ...clientCtx, role: 'manager', clientId: undefined }, REQ, [pdf]);
+    expect(out?.byStaff).toBe(true);
+    expect(assertEngagementAccess).toHaveBeenCalledWith(expect.objectContaining({ role: 'manager' }), OWN);
+    expect(sets).toContainEqual(expect.objectContaining({ status: 'approved' }));
   });
 
   it('refuses a closed request', async () => {

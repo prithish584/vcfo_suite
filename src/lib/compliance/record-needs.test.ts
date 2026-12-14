@@ -65,3 +65,26 @@ describe('What is needed (record-needs)', () => {
     );
   });
 });
+
+describe('What is needed reads the client Documents', () => {
+  const specs = registrationNeedSpecs('reg-4', ['MOA', 'PAN', 'Board Resolution']);
+  const sources: PortalNeedSources = { subjectValue: () => undefined, checklistValue: () => null, registrationNumber: () => null, docs: [], directors: [], stepTitle: () => 'Incorporation' };
+  const run = (onFile: Parameters<typeof buildNeedLists>[0]['onFile']) =>
+    buildNeedLists({ docs: [], notAsked: [], specs, needs: resolvePortalNeeds(specs, sources), onFile });
+
+  it('turns a missing document into Have when the same document is already on file', () => {
+    const l = run([{ label: 'Memorandum of Association', fileName: 'moa.pdf', status: 'Final', ref: 'm:1', from: 'Incorporation' }]);
+    const moa = l.documents.find((r) => r.label === 'MOA')!;
+    expect(moa).toMatchObject({ state: 'have', value: 'moa.pdf', fileRef: 'm:1', sub: 'In Documents · from Incorporation' });
+    expect(l.documents.find((r) => r.label === 'PAN')!.state).toBe('missing');
+  });
+
+  it('shows a file still to review as To review, and never matches a board resolution from elsewhere', () => {
+    const l = run([
+      { label: 'MOA', fileName: 'moa.pdf', status: 'In review', ref: 'r:1' },
+      { label: 'Board Resolution', fileName: 'br-bank.pdf', status: 'Approved', ref: 'r:2' },
+    ]);
+    expect(l.documents.find((r) => r.label === 'MOA')!.state).toBe('review');
+    expect(l.documents.find((r) => r.label === 'Board Resolution')!.state).toBe('missing');
+  });
+});

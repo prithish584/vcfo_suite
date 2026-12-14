@@ -719,6 +719,34 @@ export const MAX_FILES_PER_REQUEST_UPLOAD = 10;
  * file shares one `uploadedAt` (so Undo removes the whole batch), and the
  * request turns fulfilled when at least one file landed.
  */
+const UPLOAD_STAFF_ROLES = new Set(['super_admin', 'admin', 'manager', 'intern']);
+
+/**
+ * The open request a caller may answer, with its engagement. A client answers its own
+ * engagement's requests; firm staff (Dec 2026, owner: "put an upload button so that I can upload
+ * the thing from here itself") answer any request of an engagement `assertEngagementAccess`
+ * allows. Any other role is refused.
+ */
+async function requestForUpload(ctx: AuthContext, requestId: string): Promise<{ dbId: string; req: typeof documentRequests.$inferSelect; byStaff: boolean } | null> {
+  if (ctx.role === 'client') {
+    const mine = await myEngagement(ctx);
+    if (!mine) return null;
+    const [req] = await db
+      .select()
+      .from(documentRequests)
+      .where(and(eq(documentRequests.id, requestId), eq(documentRequests.engagementId, mine.dbId)))
+      .limit(1);
+    return req ? { dbId: mine.dbId, req, byStaff: false } : null;
+  }
+  if (!UPLOAD_STAFF_ROLES.has(ctx.role)) throw new ClientDocumentsForbiddenError('Only the client or firm staff upload documents');
+  if (!/^[0-9a-f-]{36}$/i.test(requestId)) return null;
+  const [req] = await db.select().from(documentRequests).where(eq(documentRequests.id, requestId)).limit(1);
+  if (!req) return null;
+  const access = await assertEngagementAccess(ctx, req.engagementId);
+  if (!access.ok || access.dbId !== req.engagementId) return null;
+  return { dbId: access.dbId, req, byStaff: true };
+}
+
 export async function uploadRequestFiles(
   ctx: AuthContext,
   requestId: string,
@@ -730,16 +758,12 @@ export async function uploadRequestFiles(
   requestLabel: string;
   engagementId: string;
   requestId: string;
+  /** Firm staff uploaded: the request is accepted at once and nobody is e-mailed. */
+  byStaff: boolean;
 } | null> {
-  const mine = await myEngagement(ctx);
-  if (!mine) return null;
-  const { dbId } = mine;
-  const [req] = await db
-    .select()
-    .from(documentRequests)
-    .where(and(eq(documentRequests.id, requestId), eq(documentRequests.engagementId, dbId)))
-    .limit(1);
-  if (!req) return null;
+  const found = await requestForUpload(ctx, requestId);
+  if (!found) return null;
+  const { dbId, req, byStaff } = found;
   if (req.status !== 'pending') throw new UploadRejectedError('This request is not open any more');
   if (files.length === 0) throw new UploadRejectedError('Choose a file to upload');
   if (files.length > MAX_FILES_PER_REQUEST_UPLOAD) throw new UploadRejectedError(`Up to ${MAX_FILES_PER_REQUEST_UPLOAD} files at a time`);
@@ -766,7 +790,7 @@ export async function uploadRequestFiles(
     stored.push({ key, fileName, contentType, size: file.size });
   }
   if (stored.length === 0) {
-    return { fileIds: [], files: [], rejected, requestLabel: req.title, engagementId: appEngagementId(dbId), requestId };
+    return { fileIds: [], files: [], rejected, requestLabel: req.title, engagementId: appEngagementId(dbId), requestId, byStaff };
   }
 
   const now = new Date();
@@ -790,8 +814,8 @@ export async function uploadRequestFiles(
         })),
       )
       .returning();
-    // closed_at feeds the staff home trend lines (migration 0027).
-    await tx.update(documentRequests).set({ status: 'fulfilled', closedAt: now }).where(eq(documentRequests.id, requestId));
+    // closed_at feeds the staff home trend lines (migration 0027). A staff upload needs no review.
+    await tx.update(documentRequests).set({ status: byStaff ? 'approved' : 'fulfilled', closedAt: now }).where(eq(documentRequests.id, requestId));
     return rows;
   });
   return {
@@ -801,6 +825,7 @@ export async function uploadRequestFiles(
     requestLabel: req.title,
     engagementId: appEngagementId(dbId),
     requestId,
+    byStaff,
   };
 }
 
@@ -810,7 +835,9 @@ export async function uploadRequestFiles(
  * with it, and the request reopens.
  */
 export async function undoRequestUpload(ctx: AuthContext, requestId: string, fileId: string): Promise<boolean> {
-  const mine = await myEngagement(ctx);
+  // A client undoes inside their own engagement; staff inside the request's engagement they may access.
+  const byStaff = ctx.role !== 'client';
+  const mine = byStaff ? await requestForUpload(ctx, requestId).catch(() => null) : await myEngagement(ctx);
   if (!mine) return false;
   const [f] = await db
     .select()
@@ -826,7 +853,7 @@ export async function undoRequestUpload(ctx: AuthContext, requestId: string, fil
     .limit(1);
   if (!f || Date.now() - f.uploadedAt.getTime() > UNDO_WINDOW_MS) return false;
   const [req] = await db.select().from(documentRequests).where(eq(documentRequests.id, requestId)).limit(1);
-  if (!req || req.status !== 'fulfilled') return false;
+  if (!req || req.status !== (byStaff ? 'approved' : 'fulfilled')) return false;
   const batch = await db
     .select({ id: documentRequestFiles.id, objectKey: documentRequestFiles.objectKey })
     .from(documentRequestFiles)

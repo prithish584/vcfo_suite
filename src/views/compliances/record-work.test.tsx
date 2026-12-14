@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 /**
  * "What is needed" with the one Ask client button (owner redesign, Dec 2026): no row has its
@@ -44,6 +44,14 @@ vi.mock('@/views/compliances/use-portal-needs', () => ({
 }));
 vi.mock('@/components/compliances/use-compliance-records', () => ({ useInputsAction: () => ({ mutate, isPending: false }) }));
 vi.mock('@/components/ui/toast-saved', () => ({ toastSaved: vi.fn() }));
+const onFile: { nodes: { id: string; ref: string; label: string; fileName: string; status: string; replaced: boolean; from: string; stepId?: string }[] } = { nodes: [] };
+const invalidate = vi.fn(() => Promise.resolve());
+vi.mock('@/hooks/use-client-documents', () => ({
+  DOCS_KEY: ['client-portal', 'documents'],
+  useClientDocuments: () => ({ data: onFile }),
+  documentFileUrl: (ref: string, e?: string) => `/file?ref=${ref}&engagement=${e}`,
+}));
+vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: invalidate }) }));
 vi.mock('@/lib/toast-errors', () => ({ toastError: vi.fn(), errorMessage: (_e: unknown, f?: string) => f }));
 
 class ResizeObserverStub {
@@ -58,6 +66,8 @@ const subject = { kind: 'registration' as const, stepId: 'reg-4', infoRequired: 
 
 beforeEach(() => {
   mutate.mockReset();
+  invalidate.mockClear();
+  onFile.nodes = [];
   vi.stubGlobal('ResizeObserver', ResizeObserverStub);
 });
 
@@ -74,10 +84,40 @@ describe('RecordNeedsCard', () => {
     expect(within(card).getByText('2 missing from Demo Foods Pvt Ltd')).toBeInTheDocument();
   });
 
-  it('moves a Missing pill to the Ask client button, since staff cannot upload here', () => {
+  it('uploads a missing document from the row, and from a press on Missing', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 201 })));
+    vi.stubGlobal('fetch', fetchMock);
+    const { container } = render(<RecordNeedsCard engagementId="acme" subject={subject} subjectName="GST registration" clientName="Demo Foods Pvt Ltd" />);
+    const picker = container.querySelector('input[data-need-picker]') as HTMLInputElement;
+    const click = vi.spyOn(picker, 'click');
+    fireEvent.click(screen.getByRole('button', { name: 'Electricity bill is missing. Upload it' }));
+    expect(click).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Upload List of services' }));
+    expect(click).toHaveBeenCalledTimes(2);
+    const file = new File(['x'], 'services.pdf', { type: 'application/pdf' });
+    await act(async () => {
+      fireEvent.change(picker, { target: { files: [file] } });
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('/api/compliance-inputs/upload');
+    const form = init.body as FormData;
+    expect([form.get('engagementId'), form.get('kind'), form.get('key'), form.get('label')]).toEqual(['acme', 'registration', 'reg-4', 'List of services']);
+    expect((form.get('file') as File).name).toBe('services.pdf');
+    // The card and the Documents tab both refetch.
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['client-portal', 'documents'] }));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['compliance-inputs'] });
+    vi.unstubAllGlobals();
+  });
+
+  it('shows a document already in the client Documents as Have, not Missing', () => {
+    onFile.nodes = [{ id: 'n1', ref: 'm:1', label: 'Electricity bill', fileName: 'Electricity bill Nov.pdf', status: 'Approved', replaced: false, from: 'Incorporation', stepId: 'pre-14' }];
     render(<RecordNeedsCard engagementId="acme" subject={subject} subjectName="GST registration" clientName="Demo Foods Pvt Ltd" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Electricity bill is missing. Go to Ask client' }));
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ask client' }));
+    const row = screen.getByText('Electricity bill').closest('li')!;
+    expect(row).toHaveAttribute('data-state', 'have');
+    expect(within(row).getByText('In Documents · from Incorporation')).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Open Electricity bill' })).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: /Upload/ })).toBeNull();
   });
 
   it('accepts an upload and returns one with a reason', () => {

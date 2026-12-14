@@ -30,15 +30,32 @@ import { FilingsDashboard } from '@/components/compliances/FilingsDashboard';
 import { useDashboardRanges } from '@/views/compliances/use-dashboard-ranges';
 import { PdfPreviewModal } from '@/components/compliances/PdfPreviewModal';
 import { toastUndo } from '@/components/ui/undo-toast';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { OnTimeColumns } from '@/components/compliances/OnTimeColumns';
 import {
   PreIncorporationNotice,
 } from '@/components/compliances/PreIncorporationNotice';
 import { useApp } from '@/context/AppContext';
 import { isFirmWideAdmin } from '@/lib/auth';
-import { useFilings } from '@/hooks/use-filings';
-import { useCompFilings } from '@/components/client-portal/pages/compliances/api';
+import { filingsQueryOptions, useFilings } from '@/hooks/use-filings';
+import { compFilingsQueryOptions, useCompFilings, useEngagementParam } from '@/components/client-portal/pages/compliances/api';
+import { DateRangeMenu } from '@/components/compliances/DateRangeMenu';
+import {
+  DEFAULT_DATE_RANGE_KEY,
+  dateRangeParams,
+  fyBounds,
+  fyStartOfIso,
+  fyStartsInRange,
+  inDateRange,
+  legacyDateRange,
+  parseDateRange,
+  presetRange,
+  rangeFileKey,
+  rangeMatrixKind,
+  rangeTitle,
+  shiftDateRange,
+  type DateRange,
+} from '@/lib/compliance/date-range';
 import { errorMessage, toastError, toastInfo, toastSuccess } from '@/lib/toast-errors';
 import type { PortalFiling } from '@/lib/client-portal/compliances';
 import {
@@ -105,7 +122,6 @@ import {
   boardWord,
   groupByClient,
   groupByFiling,
-  isBoardPeriod,
   isBoardTile,
   matchesStatus,
   matchesTile,
@@ -113,15 +129,11 @@ import {
   onTimeByMonth,
   parseBoardStatus,
   parseRegulator,
-  periodWindow,
   regulatorCounts,
   regulatorOf,
-  stepAnchor,
   tileCounts,
   tileSubs,
-  windowLabel,
   type BoardGroup,
-  type BoardPeriod,
   type BoardTile,
 } from '@/views/compliances/filings-board';
 
@@ -159,30 +171,30 @@ const ON_TIME_MONTHS = 6;
  * `getFilings`, which scopes by `AuthContext` — the client's register and the
  * super admin's are this component reading the same rows.
  *
- * Layout (prototype FilingsScreen): a plain page head with the window as the
- * 28px title ("Sep to Oct 2026"), the FY, filing and client counts, and the
- * period controls (previous and next window, the FY stepper, Monthly /
- * Quarterly / Annual, Full year, Export, Calendar); underline tabs By filing
- * (default), By client and All filings; four KPI tiles with a line under each
- * that toggle their filter; a search box and filter chips for act,
- * status, lead and client; then the list. Monthly shows two months, Quarterly
- * the quarter and Annual the year, with filings of every cadence. "By filing"
- * bands each filing (one obligation and due date) with its client rows, "By
- * client" bands each company, and "All filings" is the flat register (with
- * row selection and the bulk bar), or, for a quarter or the year, the period
- * matrix. The rail has "On time vs late" (C4), "By act" for all six
- * regulators, and "Filings by status".
+ * Layout (prototype FilingsScreen): the view tabs share one row with the period controls (the
+ * Date Range menu with its previous and next arrows, Export, Calendar); four KPI tiles with a
+ * line under each that toggle their filter; a search box and filter chips for act, status, lead
+ * and client; then the list. The Date Range (owner, 14 Dec 2026, Zoho's report filter) holds the
+ * filings due inside it, of every cadence: Today, This Week, This Month (the default), Month To
+ * Date, the financial quarter and year (April to March) and their to-date ranges, the previous
+ * day, week, month, quarter and year, or Custom dates. "By filing" bands each filing (one
+ * obligation and due date) with its client rows, "By client" bands each company, and "All
+ * filings" is the flat register (with row selection and the bulk bar), or, for a whole quarter or
+ * year, the period matrix. The rail has "On time vs late" (C4), "By act" for all six regulators,
+ * and "Filings by status". The Dashboard tab steps through financial years instead; its panels
+ * keep their own From / To ranges.
  *
  * URL state: `?tab=`, `?kpi=`, `?area=` (a regulator, shown as its act), `?status=`, `?lead=`,
- * `?company=`, `?cadence=` (the window), `?period=` (the anchor month),
- * `?fy=`, `?matrix=1`; the old `?view=year` opens the year matrix.
+ * `?company=`, `?range=` (a preset, or `custom` with `?from=` and `?to=`), `?fy=` (the
+ * Dashboard's year), `?matrix=1`. Older links with `?cadence=`, `?period=` or `?view=year` open
+ * the closest range.
  *
  * The pre-COI notice appears for a company in `scope.preIncorporationIds`
  * (derived by the caller from `isIncorporated`); on "All companies" the
  * portfolio keeps its real rows and prints at most the one-line count.
  */
 const FILINGS_MEMORY_KEY = 'vcfo:remember:filings:params';
-type FilingsMemory = { cadence: string; area: string; status: string; lead: string };
+type FilingsMemory = { range: string; from: string; to: string; area: string; status: string; lead: string };
 
 function readFilingsMemory(): FilingsMemory | null {
   try {
@@ -190,7 +202,9 @@ function readFilingsMemory(): FilingsMemory | null {
     if (typeof raw !== 'object' || raw === null) return null;
     const o = raw as Record<string, unknown>;
     const pick = (k: string) => (typeof o[k] === 'string' ? (o[k] as string) : '');
-    const mem = { cadence: pick('cadence'), area: pick('area'), status: pick('status'), lead: pick('lead') };
+    // A page saved before the Date Range kept a cadence: it opens the matching range.
+    const legacy = ({ monthly: 'this_month', quarterly: 'this_quarter', annual: 'this_year' } as Record<string, string>)[pick('cadence')] ?? '';
+    const mem = { range: pick('range') || legacy, from: pick('from'), to: pick('to'), area: pick('area'), status: pick('status'), lead: pick('lead') };
     return Object.values(mem).some(Boolean) ? mem : null;
   } catch {
     return null;
@@ -223,8 +237,6 @@ export function FilingsView({
   const sole = soleCompany(engagements);
 
   const legacyYear = params.get('view') === 'year';
-  const cadenceParam = params.get('cadence');
-  const period: BoardPeriod = legacyYear ? 'annual' : isBoardPeriod(cadenceParam) ? cadenceParam : 'monthly';
   const matrixOn = legacyYear || params.get('matrix') === '1';
   const fyFromUrl = parseFyParam(params.get('fy'));
   const periodParam = parseMonthParam(params.get('period'));
@@ -248,19 +260,52 @@ export function FilingsView({
   const q = query.trim().toLowerCase();
 
   const currentFy = financialYearForDate(now);
-  // A `?period=` month decides the FY it belongs to, so a calendar cross-link
-  // lands on the right sheet without needing both params.
+  const todayIso = todayIST(now);
+  // The Date Range of the list tabs (owner, 14 Dec 2026): `?range=` (a preset) or
+  // `?range=custom&from=&to=`. Older links (`?cadence=`, `?period=`, `?fy=`, `?view=year`) open the
+  // closest range; with none of them the page opens on This Month.
+  const range: DateRange = useMemo(
+    () =>
+      parseDateRange({ range: params.get('range'), from: params.get('from'), to: params.get('to') }, todayIso) ??
+      legacyDateRange({ cadence: params.get('cadence'), period: periodParam, fy: fyFromUrl, view: params.get('view') }, todayIso) ??
+      presetRange(DEFAULT_DATE_RANGE_KEY, todayIso),
+    [params, periodParam, fyFromUrl, todayIso],
+  );
+  // The financial year of the sheet: the Dashboard steps through `?fy=`; the list tabs take the year
+  // the range ends in, which is also the year the KPI tiles and the matrix count.
   const fyStartYear = matrixTab
     ? currentFy.startYear
-    : fyFromUrl ?? (periodParam ? financialYearForDate(new Date(`${periodParam}-01T00:00:00Z`)).startYear : currentFy.startYear);
-  const nowMonthKey = monthKeyOf(todayIST(now))!;
-  const anchorKey = periodParam ?? nowMonthKey;
+    : tab === 'dashboard'
+      ? fyFromUrl ?? (periodParam ? financialYearForDate(new Date(`${periodParam}-01T00:00:00Z`)).startYear : currentFy.startYear)
+      : fyStartOfIso(range.to);
+  const nowMonthKey = monthKeyOf(todayIso)!;
 
   const query_ = useFilings({ fyStartYear });
+  // A range that reaches into other financial years (Previous Year in early April, a custom range)
+  // loads those years' filings too, scoped like the page.
+  const otherFys = useMemo(
+    () => (tab === 'dashboard' || matrixTab ? [] : fyStartsInRange(range).filter((fy) => fy !== fyStartYear)),
+    [tab, matrixTab, range, fyStartYear],
+  );
+  const otherYearRows = useQueries({
+    queries: otherFys.map((fy) => filingsQueryOptions({ fyStartYear: fy })),
+    combine: (results) => ({ rows: results.flatMap((r) => r.data?.rows ?? []), pending: results.some((r) => r.isPending) }),
+  });
+  const engParam = useEngagementParam();
+  const otherYearFacts = useQueries({
+    queries: otherFys.map((fy) => compFilingsQueryOptions(fy, engParam)),
+    combine: (results) => results.flatMap((r) => r.data?.rows ?? []),
+  });
   // F-1: All, Statutory, Non-statutory (`?cat=`). F-2: a non-statutory row is a completed task with its deliverable.
   const catParam = params.get('cat');
   const cat: CatFilter = catParam === 'statutory' || catParam === 'non-statutory' ? catParam : 'all';
-  const doneTasks = useTasks({ done: true, ...fyRange(fyStartYear) });
+  // Done tasks of the sheet's year and of the range, whichever reach further.
+  const sheetYear = fyRange(fyStartYear);
+  const doneTasks = useTasks({
+    done: true,
+    from: tab === 'dashboard' || range.from > sheetYear.from ? sheetYear.from : range.from,
+    to: tab === 'dashboard' || range.to < sheetYear.to ? sheetYear.to : range.to,
+  });
   // The Mine / Team switch (managers, admins) narrows the rows to the clients it keeps.
   const narrowedTo = scope.narrowedTo;
   const taskById = useMemo(
@@ -268,6 +313,7 @@ export function FilingsView({
     [doneTasks.data?.tasks, narrowedTo],
   );
   const statRows = useMemo(() => rowsInScope(query_.data?.rows ?? [], { narrowedTo }), [query_.data?.rows, narrowedTo]);
+  const otherStatRows = useMemo(() => rowsInScope(otherYearRows.rows, { narrowedTo }), [otherYearRows.rows, narrowedTo]);
   const taskRows = useMemo(() => [...taskById.values()].map(taskAsFilingRow), [taskById]);
   // F-3: everything below (tiles, groups, donut, regulator bars) reads these rows, so it follows the filter.
   const allRows = useMemo(
@@ -278,23 +324,23 @@ export function FilingsView({
   const facts = useCompFilings(fyStartYear);
   const details = useMemo(() => {
     const map = new Map<string, PortalFiling>();
-    for (const f of facts.data?.rows ?? []) map.set(f.id, f);
+    for (const f of [...(facts.data?.rows ?? []), ...otherYearFacts]) map.set(f.id, f);
     return map;
-  }, [facts.data?.rows]);
+  }, [facts.data?.rows, otherYearFacts]);
   // This FY and the last, for the "On time vs late" months (the cache Obligations shares).
   const history = useRegister(now);
 
   const months = useMemo(() => financialYearMonths(fyStartYear), [fyStartYear]);
-  const monthKeys = useMemo(() => months.map((m) => m.key), [months]);
   const quarters = useMemo(() => financialYearQuarters(fyStartYear), [fyStartYear]);
   const fyRows = useMemo(() => rowsInFinancialYear(allRows, fyStartYear), [allRows, fyStartYear]);
   const companyRows = useMemo(() => rowsForCompany(fyRows, companyId), [fyRows, companyId]);
-  // The window in view: two months, the quarter, or the year, with filings of every cadence.
-  const win = useMemo(() => periodWindow(monthKeys, period, anchorKey), [monthKeys, period, anchorKey]);
+  // The rows the Date Range holds, by due date, with filings of every cadence and from every year it touches.
   const windowRows = useMemo(() => {
-    const keys = new Set(win.keys);
-    return companyRows.filter((row) => keys.has(monthKeyOf(row.dueDate) ?? ''));
-  }, [companyRows, win]);
+    const own = allRows.filter((row) => inDateRange(row.dueDate, range));
+    const ids = new Set(own.map((row) => row.id));
+    const other = showStat(cat) ? otherStatRows.filter((row) => inDateRange(row.dueDate, range) && !ids.has(row.id)) : [];
+    return sortByDueDate(rowsForCompany([...own, ...other], companyId));
+  }, [allRows, otherStatRows, cat, range, companyId]);
   // A KPI tile counts the company's whole sheet, so a picked tile replaces the period window.
   const baseRows = useMemo(
     () => (tile ? companyRows.filter((row) => matchesTile(row, tile, now)) : windowRows),
@@ -337,7 +383,9 @@ export function FilingsView({
   );
   // The matrices plot every period of the year, so they take the year's rows through the same filters.
   const matrixRows = companyRows.filter((row) => chipMatch(row));
-  const mayMatrix = !tile && period !== 'monthly';
+  // A whole quarter or year (or a quarter or year to date) may switch the register to its period matrix.
+  const matrixKind = rangeMatrixKind(range);
+  const mayMatrix = !tile && matrixKind !== null;
   const useMatrix = tab === 'all' && mayMatrix && matrixOn;
 
   const picked = pickedCompany(engagements, companyId);
@@ -358,38 +406,39 @@ export function FilingsView({
   const firstRun = useRef(true);
   useEffect(() => {
     const cur = {
-      cadence: params.get('cadence') ?? '',
+      range: params.get('range') ?? '',
+      from: params.get('from') ?? '',
+      to: params.get('to') ?? '',
       area: params.get('area') ?? '',
       status: params.get('status') ?? '',
       lead: params.get('lead') ?? '',
     };
     if (firstRun.current) {
       firstRun.current = false;
-      const own = ['cadence', 'area', 'status', 'lead', 'period', 'fy', 'kpi', 'view', 'matrix', 'tab', 'cat', 'company'];
+      const own = ['range', 'from', 'to', 'cadence', 'area', 'status', 'lead', 'period', 'fy', 'kpi', 'view', 'matrix', 'tab', 'cat', 'company'];
       if (!own.some((k) => params.has(k))) {
         const saved = readFilingsMemory();
         if (saved) {
-          setParams({ cadence: saved.cadence, area: saved.area, status: saved.status, lead: saved.lead });
+          setParams({ range: saved.range, from: saved.from, to: saved.to, area: saved.area, status: saved.status, lead: saved.lead });
           return;
         }
       }
     }
     writeFilingsMemory(cur);
-    // setParams only reads the URL; the four values are what this effect follows.
+    // setParams only reads the URL; the six values are what this effect follows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
 
-  const prevAnchor = stepAnchor(monthKeys, period, win, -1);
-  const nextAnchor = stepAnchor(monthKeys, period, win, 1);
-  const step = (key: string | null) => {
-    if (key) setParams({ period: key, fy: String(fyStartYear), view: null });
-  };
-  const pickPeriod = (next: BoardPeriod) =>
-    setParams({ cadence: next === 'monthly' ? null : next, view: null, kpi: null, period: next === 'annual' ? null : win.keys[next === 'monthly' ? win.keys.length - 1 : 0] ?? null });
+  // Picking or stepping a range replaces the older period params, so the URL holds one source of truth.
+  const pickRange = (next: DateRange) =>
+    setParams({ ...dateRangeParams(next), cadence: null, period: null, fy: null, view: null, kpi: null });
+  // The arrows stop at the end of the year after next, as the FY stepper did.
+  const lastDay = fyBounds(currentFy.startYear + 2).to;
+  const nextRange = shiftDateRange(range, 1, todayIso);
 
   const listTitle = tile ? TILE_LABEL[tile] : tab === 'client' ? 'Clients' : 'Filings';
-  // The period sits beside the list title; a tile counts the whole year, so it shows the year only.
-  const periodMeta = windowLabel(win, tile ? 'annual' : period, fyStartYear);
+  // The range sits beside the list title; a tile counts the whole year, so it shows the year only.
+  const periodMeta = tile ? financialYearLabel(fyStartYear) : rangeTitle(range);
   // The Export report names the period and the year in its notes.
   const fyLabel = financialYearLabel(fyStartYear);
   const periodShort = tile ? TILE_LABEL[tile] : periodMeta;
@@ -441,7 +490,7 @@ export function FilingsView({
     return hrefs?.record?.(row) ?? statHref(basePath, row.obligationId, row.id);
   };
   // Category counts of the window in view (F-1).
-  const inWindow = (row: FilingRow) => win.keys.includes(monthKeyOf(row.dueDate) ?? '') && (companyId === ALL_COMPANIES || row.engagementId === companyId);
+  const inWindow = (row: FilingRow) => inDateRange(row.dueDate, range) && (companyId === ALL_COMPANIES || row.engagementId === companyId);
   const catStat = statRows.filter(inWindow).length;
   const catTasks = taskRows.filter(inWindow).length;
   const internalRows = baseRows.filter((row) => row.compliance === INTERNAL_AREA && chipMatch(row, false));
@@ -592,53 +641,32 @@ export function FilingsView({
   // The period controls of the page head (prototype Filings head).
   const controls = (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="inline-flex gap-1.5">
-        {/* The arrows run past the year's ends into the next or previous financial year. */}
-        <Button
-          size="icon"
-          variant="outline"
-          disabled={!!tile && tab !== 'dashboard'}
-          onClick={() =>
-            tab === 'dashboard' ? setParams({ fy: String(fyStartYear - 1), period: null }) : prevAnchor ? step(prevAnchor) : setParams({ fy: String(fyStartYear - 1), period: null })
-          }
-          aria-label="Previous period"
-        >
-          <ChevronLeft aria-hidden />
-        </Button>
-        <Button
-          size="icon"
-          variant="outline"
-          disabled={tab === 'dashboard' ? fyStartYear >= currentFy.startYear + 2 : !!tile || (!nextAnchor && fyStartYear >= currentFy.startYear + 2)}
-          onClick={() =>
-            tab === 'dashboard'
-              ? setParams({ fy: String(fyStartYear + 1), period: null })
-              : nextAnchor
-                ? step(nextAnchor)
-                : setParams({ fy: String(fyStartYear + 1), period: null })
-          }
-          aria-label="Next period"
-        >
-          <ChevronRight aria-hidden />
-        </Button>
-      </span>
-      {tab === 'dashboard' ? null : (
-      <SpectrumTabs
-        label="Filing period"
-        items={[
-          { key: 'monthly', label: 'Monthly' },
-          { key: 'quarterly', label: 'Quarterly' },
-          { key: 'annual', label: 'Annual' },
-        ]}
-        value={period}
-        onChange={(next) => pickPeriod(next as BoardPeriod)}
-      />
-      )}
       {tab === 'dashboard' ? (
-        <span className="px-1 text-[14px] font-semibold tabular-nums text-ink">{fyLabel}</span>
+        <span className="inline-flex gap-1.5">
+          {/* The Dashboard steps through financial years; its panels have their own From / To. */}
+          <Button size="icon" variant="outline" onClick={() => setParams({ fy: String(fyStartYear - 1), period: null, range: null, from: null, to: null })} aria-label="Previous year">
+            <ChevronLeft aria-hidden />
+          </Button>
+          <Button
+            size="icon"
+            variant="outline"
+            disabled={fyStartYear >= currentFy.startYear + 2}
+            onClick={() => setParams({ fy: String(fyStartYear + 1), period: null, range: null, from: null, to: null })}
+            aria-label="Next year"
+          >
+            <ChevronRight aria-hidden />
+          </Button>
+          <span className="self-center px-1 text-[14px] font-semibold tabular-nums text-ink">{fyLabel}</span>
+        </span>
       ) : (
-      <Button variant="outline" disabled={period === 'annual'} onClick={() => pickPeriod('annual')}>
-        Full year
-      </Button>
+        <DateRangeMenu
+          value={range}
+          today={todayIso}
+          onChange={pickRange}
+          onStep={(dir) => pickRange(shiftDateRange(range, dir, todayIso))}
+          canNext={nextRange.to <= lastDay}
+          disabled={!!tile}
+        />
       )}
       <FilingsExportMenu
         onPick={(format) =>
@@ -647,7 +675,7 @@ export function FilingsView({
                 ranges: dashRanges.ranges,
                 otherYears: dashRanges.otherYears,
               })
-            : runExport(format, exportRows, String(tile || (period === 'annual' ? fyStartYear : win.keys.join('_'))))
+            : runExport(format, exportRows, tile || rangeFileKey(range))
         }
       >
         <Button variant="outline" disabled={(tab === 'dashboard' ? dashRows.length : exportRows.length) === 0 || exporting || (tab === 'dashboard' && dashRanges.loadingYears)}>
@@ -907,7 +935,7 @@ export function FilingsView({
     list = (
       <ComplianceMatrix rows={complianceMatrixRows} now={now} hrefOf={recordHref} personId={user?.id} loading={query_.isPending} />
     );
-  else if (query_.isPending) list = loadingCard;
+  else if (query_.isPending || otherYearRows.pending) list = loadingCard;
   else if (query_.isError) list = errorCard;
   else if (tab === 'filing' || tab === 'client')
     list = (
@@ -928,7 +956,7 @@ export function FilingsView({
   else
     list = (
       <HeadCard title={listTitle} count={exportRows.length} meta={periodMeta} right={matrixSwitch}>
-        {useMatrix && period === 'annual' ? (
+        {useMatrix && matrixKind === 'annual' ? (
           <PeriodMatrix
             rows={matrixRows}
             now={now}
@@ -940,7 +968,7 @@ export function FilingsView({
             }))}
             periodOf={(row) => monthKeyOf(row.dueDate)}
           />
-        ) : useMatrix && period === 'quarterly' ? (
+        ) : useMatrix && matrixKind === 'quarterly' ? (
           <PeriodMatrix
             rows={matrixRows}
             now={now}
@@ -965,7 +993,7 @@ export function FilingsView({
             details={details}
             tasks={taskById}
             recordHref={recordHref}
-            numbered={period === 'annual' && !tile}
+            numbered={matrixKind === 'annual' && !tile}
             mode={columnsMode}
             bulkActions={bulkActions}
             onClearFilters={anyFilter ? clearAll : undefined}
@@ -1005,7 +1033,10 @@ export function FilingsView({
               setParams(
                 next === 'matrix'
                   ? { tab: next, fy: null, period: null, kpi: null, status: null, view: null }
-                  : { tab: next === 'dashboard' ? null : next },
+                  : next === 'dashboard'
+                    ? // The Dashboard opens on the year the range ends in.
+                      { tab: null, fy: fyStartYear === currentFy.startYear ? null : String(fyStartYear) }
+                    : { tab: next },
               )
             }
           />

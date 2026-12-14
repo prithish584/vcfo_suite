@@ -1,13 +1,14 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
-import { CircleCheck, CircleDashed, Clock, Download, MonitorSmartphone, Send, Undo2 } from 'lucide-react';
+import { useId, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { CircleCheck, CircleDashed, Clock, Download, MonitorSmartphone, Send, Undo2, Upload } from 'lucide-react';
 import { DashSection } from '@/components/dash/DashSection';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SkeletonRows } from '@/components/ui/empty-state';
 import { toastSaved } from '@/components/ui/toast-saved';
-import { focusFill } from '@/lib/submit-block';
+import { DOCS_KEY, documentFileUrl, useClientDocuments } from '@/hooks/use-client-documents';
 import { useInputsAction } from '@/components/compliances/use-compliance-records';
 import { AskClientDialog } from '@/views/compliances/AskClientDialog';
 import { usePortalNeeds, type PortalNeedsSubject } from '@/views/compliances/use-portal-needs';
@@ -24,6 +25,22 @@ async function downloadRequestFile(fileId: string) {
   if (!res.ok || !body.url) throw new Error('Could not open the file');
   window.open(body.url, '_blank', 'noopener');
 }
+
+/** Staff upload one needed document; it answers the subject's request with that label (or a new one) and is accepted. */
+async function uploadNeed(body: { engagementId: string; kind: string; key: string; label: string; files: File[] }) {
+  const form = new FormData();
+  form.set('engagementId', body.engagementId);
+  form.set('kind', body.kind);
+  form.set('key', body.key);
+  form.set('label', body.label);
+  for (const f of body.files) form.append('file', f);
+  const res = await fetch('/api/compliance-inputs/upload', { method: 'POST', body: form });
+  const out = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; rejected?: { name: string; reason: string }[] };
+  if (!res.ok || !out.ok) throw new Error(out.rejected?.[0] ? `${out.rejected[0].name}: ${out.rejected[0].reason}` : out.error ?? 'Upload failed');
+}
+
+/** The states where the document is not in hand, so staff may upload it themselves. */
+const UPLOADABLE: ReadonlySet<NeedRowState> = new Set(['missing', 'asked', 'sent-back']);
 
 const WORD: Record<NeedRowState, string> = { have: 'Have', review: 'To review', asked: 'Asked', 'sent-back': 'Returned', missing: 'Missing' };
 const WORD_CLASS: Record<NeedRowState, string> = {
@@ -47,6 +64,9 @@ function StateIcon({ state }: { state: NeedRowState }) {
  * Dec 2026). One list of the documents and the details the work needs, each Have, To review,
  * Asked, Returned or Missing, with Accept and Return on an upload to review. The card ends with
  * the one "Ask client" button, which opens the pop-up (`AskClientDialog`); no row has its own Ask.
+ * A row not in hand has Upload (a press on Missing opens the same file picker): staff upload it
+ * themselves, it is accepted at once and shows in Documents and the client portal. A document
+ * already in the client's Documents (`useClientDocuments`, matched by kind in `doc-kinds.ts`) is Have.
  *
  * Data: `/api/compliance-inputs` (documents, needs, the client's details) and the portal rules in
  * `portal-needs.ts`, merged without repeats in `record-needs.ts`.
@@ -70,14 +90,39 @@ export function RecordNeedsCard({
   const [returning, setReturning] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [asking, setAsking] = useState(false);
-  // Staff cannot upload a needed document here; only the client can. So a Missing pill moves to the Ask client button.
+  // Staff may upload a needed document here (Upload, or a press on Missing), or ask the client for it.
   const askId = `ask-client-${useId()}`;
   const now = useMemo(() => new Date(), []);
   const data = inputs.data;
+  // The client's whole Documents list: a document already there (any registration, period or step) counts as Have.
+  const onFile = useClientDocuments(engagementId).data?.nodes;
+  const qc = useQueryClient();
+  const picker = useRef<HTMLInputElement>(null);
+  const [uploadFor, setUploadFor] = useState<string | null>(null);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const pick = (label: string) => {
+    setUploadFor(label);
+    picker.current?.click();
+  };
+  const onPicked = async (files: File[]) => {
+    const label = uploadFor;
+    if (!label || files.length === 0) return;
+    setUploading(label);
+    try {
+      await uploadNeed({ engagementId, kind, key: subjectKey, label, files });
+      await Promise.all([qc.invalidateQueries({ queryKey: ['compliance-inputs'] }), qc.invalidateQueries({ queryKey: DOCS_KEY })]);
+      toastSaved(`${label} uploaded`);
+    } catch (e) {
+      toastError('Could not upload', errorMessage(e));
+    } finally {
+      setUploading(null);
+      setUploadFor(null);
+    }
+  };
 
   const lists = useMemo(
-    () => buildNeedLists({ docs: data?.docs ?? [], notAsked: data?.needs ?? [], specs, needs }),
-    [data, specs, needs],
+    () => buildNeedLists({ docs: data?.docs ?? [], notAsked: data?.needs ?? [], specs, needs, onFile }),
+    [data, specs, needs, onFile],
   );
   const count = needCount(lists);
   const missing = useMemo(() => askFirst(lists), [lists]);
@@ -141,18 +186,28 @@ export function RecordNeedsCard({
           >
             <Download aria-hidden />
           </Button>
+        ) : r.fileRef ? (
+          <Button size="iconSm" variant="ghost" aria-label={`Open ${r.label}`} onClick={() => window.open(documentFileUrl(r.fileRef!, engagementId), '_blank', 'noopener')}>
+            <Download aria-hidden />
+          </Button>
+        ) : null}
+        {UPLOADABLE.has(r.state) ? (
+          <Button size="sm" variant="outline" aria-label={`Upload ${r.label}`} disabled={uploading !== null} onClick={() => pick(r.label)}>
+            <Upload aria-hidden />
+            {uploading === r.label ? 'Uploading' : 'Upload'}
+          </Button>
         ) : null}
         {r.state === 'missing' ? (
           <button
             type="button"
-            aria-label={`${r.label} is missing. Go to Ask client`}
+            aria-label={`${r.label} is missing. Upload it`}
             className={cn(
               'flex-none rounded-mark px-1.5 py-0.5 text-[12px] font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/40',
               WORD_CLASS[r.state],
             )}
             onClick={(e) => {
               e.stopPropagation();
-              focusFill(askId);
+              pick(r.label);
             }}
           >
             {WORD[r.state]}
@@ -213,6 +268,20 @@ export function RecordNeedsCard({
         <p className="px-4 py-3 text-[13px] text-ink-faint md:px-5">Could not load what is needed</p>
       ) : (
         <>
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            hidden
+            aria-hidden
+            tabIndex={-1}
+            data-need-picker
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? []);
+              e.target.value = '';
+              void onPicked(files);
+            }}
+          />
           {group('Documents', lists.documents)}
           {group('Details the portal asks for', lists.details)}
           {clientFields.length ? (
