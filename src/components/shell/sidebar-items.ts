@@ -117,6 +117,15 @@ export function isNavGroup(entry: NavEntry): entry is NavGroupDef {
   return 'items' in entry;
 }
 
+/**
+ * The key a person's saved sidebar order uses for a row: a group's id, or a link's address.
+ * A section break has no key (null), because it is not a row the person moves.
+ */
+export function navEntryKey(entry: NavEntry): string | null {
+  if (isNavSectionBreak(entry)) return null;
+  return isNavGroup(entry) ? entry.id : entry.to;
+}
+
 /** Compliances → Obligations, Calendar and Filings, the same disclosure shape as Updates. */
 function compliancesGroup(base: string, items: SidebarNavLeaf[] = complianceLeaves(base)): NavGroupDef {
   return {

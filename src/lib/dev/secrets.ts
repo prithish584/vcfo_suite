@@ -25,6 +25,7 @@ const APP_SECRETS: Array<{ name: string; scope: string; secretIdVar?: string }> 
   { name: 'INNGEST_EVENT_KEY', scope: 'Background jobs, sends' },
   { name: 'ANTHROPIC_API_KEY', scope: 'Ask VCFO answers', secretIdVar: 'ANTHROPIC_API_KEY_SECRET_ID' },
   { name: 'CLAUDE_AGENTS_API_KEY', scope: 'Firm OS portal agents (Run on portal)', secretIdVar: 'CLAUDE_AGENTS_API_KEY_SECRET_ID' },
+  { name: 'CLIENT_TEMP_PASSWORD', scope: 'Shared first password for new clients', secretIdVar: 'CLIENT_TEMP_PASSWORD_SECRET_ID' },
   { name: 'AZURE_AD_CLIENT_SECRET', scope: 'Outlook mail sign-in', secretIdVar: 'AZURE_AD_CLIENT_SECRET_SECRET_ID' },
   { name: 'S3_SECRET_ACCESS_KEY', scope: 'File storage with a key (local only)' },
 ];

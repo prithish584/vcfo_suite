@@ -21,6 +21,16 @@
 .vps .vps-i .vps-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vps .vps-i[aria-current=page],.vps .vps-i[data-cur]{color:oklch(var(--side-active-ink));font-weight:500}
 .vps .vps-i[aria-current=page] .vps-ic,.vps .vps-i[data-cur] .vps-ic{color:oklch(var(--side-active-ink))}
+/* Drag to reorder (owner request, 14 Dec 2026): a grip at the right end of each row, shown on hover or keyboard focus. */
+.vps .vps-row{position:relative;padding-right:14px}
+.vps .vps-row[data-dragging]{z-index:5}
+.vps .vps-grip{position:absolute;top:0;right:0;z-index:2;display:grid;place-items:center;width:14px;height:34px;padding:0;border:0;border-radius:4px;background:none;color:oklch(var(--side-muted));opacity:0;cursor:grab;touch-action:none;transition:opacity .15s,color .15s}
+.vps .vps-grip-i{width:14px;height:14px}
+.vps .vps-row:hover .vps-grip,.vps .vps-grip:focus-visible,.vps .vps-row[data-dragging] .vps-grip{opacity:1}
+.vps .vps-grip:hover{color:oklch(var(--side-ink))}
+.vps .vps-grip:active{cursor:grabbing}
+.vps .vps-grip:focus-visible{outline:2px solid rgba(255,255,255,.55);outline-offset:-2px}
+@media (hover:none){.vps .vps-grip{opacity:.6}}
 .vps .vps-b{flex:0 0 auto;min-width:20px;height:20px;padding:0 6px;border-radius:6px;display:grid;place-items:center;font:500 12px/1 var(--font-sans),sans-serif;background:none;color:oklch(var(--side-muted));transition:opacity .2s,transform .2s}
 .vps .vps-b.hot{background:oklch(var(--danger-mid));color:#fff;border-radius:4px}
 .vps .vps-cv{display:flex;color:#8c9ab0;transition:transform .28s cubic-bezier(.22,1,.36,1)}
@@ -130,6 +140,7 @@
 #vp-drawer .vps-x{flex:none;width:40px;height:40px;border-radius:6px;display:grid;place-items:center;background:rgba(255,255,255,.08)}
 #vp-drawer .vps-nav{padding:10px 8px}
 #vp-drawer .vps-i{height:44px;font-size:14px}
+#vp-drawer .vps-grip{height:44px}
 #vp-drawer .vps-sub .vps-i{height:40px;font-size:13.5px}
 #vp-drawer .vps-team{padding:12px 8px 8px}
 #vp-drawer .vps-p{display:grid;grid-template-columns:32px minmax(0,1fr);align-items:center;gap:6px 10px;height:auto;padding:8px}

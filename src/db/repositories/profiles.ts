@@ -28,6 +28,7 @@ import { checkTotpCode } from '@/lib/totp/check';
 import { mayDeleteAccountOfRole, mayManageAdmins } from '@/lib/access/owner';
 import { effectiveMustChangePassword, type NewPasswordProblem } from '@/lib/password/policy';
 import { newPasswordProblem } from '@/lib/password/temp-password';
+import { clientPasswordFor, clientTempPassword } from '@/lib/password/client-temp-password';
 
 /**
  * PROFILES REPOSITORY — intern provisioning + roster listing.
@@ -224,7 +225,8 @@ export async function createClientProfile(
     throw new Error('email_already_registered');
   }
 
-  const passwordHash = await bcrypt.hash(input.password, 10);
+  // The shared default (or a blank) becomes the client temporary password from Secrets Manager.
+  const passwordHash = await bcrypt.hash(await clientPasswordFor(input.password), 10);
 
   const phoneE164 = input.phoneE164?.trim() || null;
 
@@ -267,7 +269,7 @@ export async function updateOwnPassword(
   newPassword: string,
 ): Promise<'ok' | 'invalid_credentials' | 'account_not_found' | NewPasswordProblem> {
   assertNotDemo(ctx, 'updateOwnPassword');
-  const problem = newPasswordProblem(currentPassword, newPassword);
+  const problem = newPasswordProblem(currentPassword, newPassword, [await clientTempPassword()]);
   if (problem) return problem;
   const [row] = await db
     .select({ passwordHash: profiles.passwordHash })

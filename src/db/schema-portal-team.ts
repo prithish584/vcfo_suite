@@ -79,6 +79,20 @@ export const notificationPrefs = pgTable('notification_prefs', {
 });
 
 /**
+ * SIDEBAR PREFS (owner request, 14 Dec 2026): the order each person dragged their sidebar rows
+ * into, kept on the server so it is the same on every laptop. `navOrder` holds one list of row
+ * keys per sidebar (`staff`, `portal`; src/lib/shell/nav-order.ts). It only orders the rows the
+ * person can already see. Owner-only: every read and write is keyed by `ctx.userId`.
+ */
+export const sidebarPrefs = pgTable('sidebar_prefs', {
+  profileId: uuid('profile_id')
+    .primaryKey()
+    .references(() => profiles.id, { onDelete: 'cascade' }),
+  navOrder: jsonb('nav_order').$type<Record<string, string[]>>().notNull().default({}),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
  * CLIENT ACCOUNT META (Settings › Security): when the person last changed their
  * password (the "changed 2 Sep" caption). Owner-only, keyed by `ctx.userId`.
  */

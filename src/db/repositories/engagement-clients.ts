@@ -8,6 +8,7 @@ import { assertEngagementAccess } from '@/db/repositories/engagements';
 import { isFirmWideAdmin } from '@/lib/auth';
 import { LEGACY_ENGAGEMENT_IDS } from '@/lib/projects/legacy-engagement-ids';
 import bcrypt from 'bcryptjs';
+import { clientPasswordFor } from '@/lib/password/client-temp-password';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
 
 export type EngagementClientMember = {
@@ -191,7 +192,8 @@ export async function inviteEngagementClient(
   if (!email || !email.includes('@')) {
     throw new Error('invalid_email');
   }
-  const password = input.password.trim();
+  // The shared default becomes the client temporary password from Secrets Manager.
+  const password = await clientPasswordFor(input.password.trim());
   if (password.length < 8) {
     throw new Error('password_too_short');
   }
@@ -377,7 +379,7 @@ export async function substituteEngagementClient(
 
   const email = input.email.trim().toLowerCase();
   if (!email || !email.includes('@')) throw new Error('invalid_email');
-  const password = input.password.trim();
+  const password = await clientPasswordFor(input.password.trim());
   if (password.length < 8) throw new Error('password_too_short');
 
   const [eng] = await db

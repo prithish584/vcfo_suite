@@ -18,6 +18,8 @@ import { Switch } from '@/components/ui/switch';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { useShellAppearance } from '@/hooks/use-shell-appearance';
+import { useSidebarOrder } from '@/hooks/use-sidebar-order';
+import { useApp } from '@/context/AppContext';
 import { TwoStepRows } from '@/views/settings/account/TwoStepRows';
 import { DevicesRows } from '@/views/settings/account/DevicesRows';
 import { cn } from '@/lib/utils';
@@ -530,7 +532,40 @@ function LookSection() {
       <FormRow k="Reduce motion">
         <MotionSwitch />
       </FormRow>
+      <FormRow k="Menu order" hint="To move a menu item, point at it and drag the grip at its right end.">
+        <MenuOrderSetting />
+      </FormRow>
     </SectionShell>
+  );
+}
+
+/**
+ * Menu order (owner request, 14 Dec 2026): each person drags the sidebar rows by the grip at the
+ * right end of a row. This puts the menu back in the usual order.
+ */
+export function MenuOrderSetting() {
+  const { user } = useApp();
+  const { toast } = usePortal();
+  const { order, reset, saving } = useSidebarOrder('portal', user?.id);
+  const custom = Boolean(order && order.length > 0);
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <span className="text-[13px] text-ink-2">
+        {custom ? 'Your own order' : 'Usual order'}
+      </span>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={!custom || saving}
+        onClick={() => {
+          reset();
+          toast('Menu back in the usual order');
+        }}
+      >
+        Reset order
+      </Button>
+    </div>
   );
 }
 

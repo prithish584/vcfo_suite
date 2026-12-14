@@ -1,4 +1,5 @@
 import { notifyTeamAssignmentsSoon } from '@/lib/email/send-after-response';
+import { clientPasswordFor } from '@/lib/password/client-temp-password';
 import { NextResponse } from 'next/server';
 import { requireAuth, requireAdminOrManager } from '@/auth/guards';
 import {
@@ -45,7 +46,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: body.error }, { status: body.status });
   }
 
-  const data = body.data;
+  // The shared default the form prefills becomes the client temporary password (Secrets Manager),
+  // so the login and the welcome email carry the same value. A password staff typed is kept.
+  const data = { ...body.data, clientPassword: await clientPasswordFor(body.data.clientPassword) };
 
   let created: Awaited<ReturnType<typeof createProjectWithClient>>;
   try {
