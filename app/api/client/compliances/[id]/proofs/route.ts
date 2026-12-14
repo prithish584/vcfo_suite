@@ -9,6 +9,7 @@ import {
   complianceErrorStatus,
   listFilingProofs,
 } from '@/db/repositories/client-compliances';
+import { saveProofToSharepoint } from '@/lib/sharepoint/proof-copy';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -35,7 +36,9 @@ const clientKindSchema = z.enum(['acknowledgement', 'challan', 'other']);
 
 /**
  * POST multipart `file` (+ `kind`).
- *  - Staff: upload of an acknowledgement / challan / certificate (unchanged).
+ *  - Staff: upload of an acknowledgement / challan / certificate. When SHAREPOINT_WRITE_ENABLED is
+ *    on, the file is also saved into the project's SharePoint client folder, and `sharepoint` says
+ *    whether it was (never a failure of the upload itself).
  *  - Client (G-03): add a proof file to a filing of their own engagement. It is
  *    stored as the client's upload, never as the primary proof, and the filing
  *    stays as it is: staff decide whether it is filed. The lead is notified.
@@ -55,10 +58,10 @@ export async function POST(request: Request, ctx: Ctx) {
   if (!kind.success) return NextResponse.json({ error: 'invalid_kind' }, { status: 400 });
   try {
     const input = { name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()) };
-    const proof = isClient
-      ? await addClientFilingProof(guard.ctx, id, input, kind.data)
-      : await addFilingProof(guard.ctx, id, input, kind.data);
-    return NextResponse.json({ proof }, { status: 201 });
+    if (isClient) return NextResponse.json({ proof: await addClientFilingProof(guard.ctx, id, input, kind.data) }, { status: 201 });
+    const proof = await addFilingProof(guard.ctx, id, input, kind.data);
+    const sharepoint = await saveProofToSharepoint(guard.ctx, id, proof.id, input);
+    return NextResponse.json({ proof, sharepoint }, { status: 201 });
   } catch (e) {
     return fail(e);
   }

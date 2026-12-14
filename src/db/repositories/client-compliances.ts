@@ -276,6 +276,8 @@ export interface FilingProof {
   byClient?: boolean;
   /** Legacy `compliance_instances.evidence_url` entry (external link or storage path). */
   legacy?: boolean;
+  /** Where the proof sits in SharePoint: the file it was copied from, or the copy saved there. */
+  sharepointWebUrl?: string | null;
 }
 
 const LEGACY_PROOF_ID = 'evidence';
@@ -293,6 +295,7 @@ export async function listFilingProofs(ctx: AuthContext, instanceId: string): Pr
       uploadedAt: complianceInstanceProofs.uploadedAt,
       uploadedBy: profiles.name,
       uploaderRole: profiles.role,
+      sharepointWebUrl: complianceInstanceProofs.sharepointWebUrl,
     })
     .from(complianceInstanceProofs)
     .leftJoin(profiles, eq(profiles.id, complianceInstanceProofs.uploadedBy))
@@ -309,6 +312,8 @@ export async function listFilingProofs(ctx: AuthContext, instanceId: string): Pr
       uploadedAt: r.uploadedAt.toISOString(),
       uploadedBy: r.uploadedBy ?? null,
       byClient: r.uploaderRole === 'client',
+      // The firm's own SharePoint address is for staff; a client gets the file through the app.
+      sharepointWebUrl: ctx.role === 'client' ? null : (r.sharepointWebUrl ?? null),
     }))
     .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
   if (inst.evidenceUrl?.trim()) {
@@ -326,6 +331,39 @@ export async function listFilingProofs(ctx: AuthContext, instanceId: string): Pr
     });
   }
   return out;
+}
+
+/** What a staff upload needs to be saved into SharePoint as well: the project and the filing's name. */
+export async function filingProofSharepointTarget(ctx: AuthContext, instanceId: string): Promise<{ engagementId: string; filingName: string }> {
+  if (!STAFF.has(ctx.role)) throw new ComplianceForbiddenError();
+  const inst = await scopedInstance(ctx, instanceId);
+  const [about] = await db
+    .select({ particular: complianceObligations.particular, periodLabel: complianceInstances.periodLabel })
+    .from(complianceInstances)
+    .innerJoin(complianceObligations, eq(complianceObligations.id, complianceInstances.obligationId))
+    .where(eq(complianceInstances.id, inst.id))
+    .limit(1);
+  return { engagementId: inst.engagementId, filingName: about ? titleWithPeriod(displayName(about.particular), about.periodLabel) : 'Filing' };
+}
+
+/**
+ * Records where a staff upload was saved in SharePoint, on the proof row itself, so the proof shows
+ * an "Open in SharePoint" link and the evidence crawl never copies the same file back as a second
+ * proof. Only a proof of a filing in the caller's scope, and only one with no SharePoint item yet.
+ */
+export async function recordProofSharepointCopy(
+  ctx: AuthContext,
+  instanceId: string,
+  proofId: string,
+  copy: { driveId: string; itemId: string; webUrl: string | null },
+): Promise<void> {
+  if (!STAFF.has(ctx.role)) throw new ComplianceForbiddenError();
+  const inst = await scopedInstance(ctx, instanceId);
+  await db
+    .update(complianceInstanceProofs)
+    .set({ sharepointDriveId: copy.driveId, sharepointItemId: copy.itemId, sharepointWebUrl: copy.webUrl })
+    .where(and(eq(complianceInstanceProofs.id, proofId), eq(complianceInstanceProofs.instanceId, inst.id), isNull(complianceInstanceProofs.sharepointItemId)));
+  void recordFilingEvent(ctx, { instanceId: inst.id, side: 'sbc', label: 'Proof saved to SharePoint' });
 }
 
 /** Short-lived URL for one proof (preview / download). */
