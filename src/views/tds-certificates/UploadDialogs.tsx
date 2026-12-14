@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { UploadTile } from '@/components/ui/upload-tile';
 import { useTdsPull, useTdsSharepointZips, useTdsUpload } from '@/hooks/use-tds-certificates';
 import { certificateFormName, periodLabel } from '@/lib/tds-certificates/match';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
@@ -19,12 +20,13 @@ function staged(card: TdsReadCardDto) {
 
 /** The zip password box: used to open the zip once, never kept. */
 function PasswordField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const id = useId();
   return (
-    <label className="flex flex-col gap-1 text-[13px] text-ink-2">
-      Zip password (TRACES sends it; leave empty if the zip has none)
-      <Input type="password" autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} />
+    <div className="flex flex-col gap-1 text-[13px] text-ink-2">
+      <label htmlFor={id}>Zip password (TRACES sends it; leave empty if the zip has none)</label>
+      <Input id={id} type="password" autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} />
       <span className="text-[12px] text-ink-muted">Used once to open the zip. It is not saved anywhere.</span>
-    </label>
+    </div>
   );
 }
 
@@ -79,25 +81,15 @@ export function UploadDialog({
       }
     >
       <div className="flex flex-col gap-3">
-        <label
-          className="flex min-h-[96px] cursor-pointer flex-col items-center justify-center gap-1 rounded-md border-1.5 border-dashed border-line-strong px-4 py-6 text-center text-[13px] text-ink-2"
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            const f = e.dataTransfer.files?.[0];
-            if (f) setFile(f);
-          }}
-        >
-          <input type="file" accept=".zip,.pdf,application/zip,application/pdf" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          {file ? (
-            <span className="font-medium text-ink">
-              {file.name} · {kb(file.size)}
-            </span>
-          ) : (
-            <span>Drop the zip here, or click to pick it (zip or one PDF, up to 50 MB)</span>
-          )}
-          <span className="text-[12px] text-ink-muted">Each PDF is matched to a deductee by the PAN in its file name.</span>
-        </label>
+        <UploadTile
+          label="TRACES zip"
+          hint="Drop the zip here, or click to pick it (zip or one PDF, up to 50 MB). Each PDF is matched to a deductee by the PAN in its file name."
+          fileName={file ? file.name : null}
+          detail={file ? kb(file.size) : undefined}
+          busy={upload.isPending}
+          accept=".zip,.pdf,application/zip,application/pdf"
+          onPick={setFile}
+        />
         <PasswordField value={password} onChange={setPassword} />
         <label className="flex items-start gap-2 text-[13px] text-ink-2">
           <Checkbox checked={sharepointWriteOn && save} disabled={!sharepointWriteOn} onCheckedChange={(v) => setSave(v === true)} className="mt-0.5" />

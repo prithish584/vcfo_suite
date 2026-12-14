@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Chip } from '@/components/ui/spectrum-chip';
+import { WarnNote } from '@/components/ui/warn-note';
 import { useTdsBoard, useTdsRequestShares, useTdsSetPan } from '@/hooks/use-tds-certificates';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import type { TdsCertificateDto, TdsPeriod } from '@/lib/tds-certificates/wire';
@@ -67,17 +68,11 @@ export function DashboardTab({ client, period, onTab }: { client: string; period
         ))}
       </div>
 
-      {b.staged.length ? (
-        <div className="rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-[13px] text-ink-2">
-          {b.staged.length === 1 ? 'A zip is' : `${b.staged.length} zips are`} read but not applied yet.{' '}
-          <button type="button" className="font-medium text-brand underline" onClick={() => onTab('uploads')}>
-            Open Uploads
-          </button>
-        </div>
-      ) : null}
-
       <div className={CARD}>
         <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+          {b.staged.length ? (
+            <WarnNote message={`${b.staged.length === 1 ? 'A zip is' : `${b.staged.length} zips are`} read but not applied yet.`} actionLabel="Open Uploads" onAction={() => onTab('uploads')} />
+          ) : null}
           <p className="text-[13px] text-ink-2">Nothing is emailed until a manager approves it. Each email goes from the approver&apos;s Outlook with the certificate attached.</p>
           <span className="ml-auto flex gap-2">
             {readyPicked.length ? (
@@ -228,10 +223,10 @@ function SetPanDialog({ client, cert, onClose }: { client: string; cert: TdsCert
         </>
       }
     >
-      <label className="flex flex-col gap-1 text-[13px] text-ink-2">
-        PAN of the deductee
-        <Input value={pan} onChange={(e) => setPanText(e.target.value.toUpperCase())} placeholder="ABCDE1234F" maxLength={10} className="font-mono" />
-      </label>
+      <div className="flex flex-col gap-1 text-[13px] text-ink-2">
+        <label htmlFor="tds-set-pan">PAN of the deductee</label>
+        <Input id="tds-set-pan" value={pan} onChange={(e) => setPanText(e.target.value.toUpperCase())} placeholder="ABCDE1234F" maxLength={10} className="font-mono" />
+      </div>
       <p className="mt-2 text-[12.5px] text-ink-muted">The certificate then goes to the saved recipient with this PAN. Check it against the certificate itself.</p>
     </Modal>
   );

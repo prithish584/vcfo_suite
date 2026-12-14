@@ -112,31 +112,32 @@ function RecipientDialog({ client, recipient, onClose }: { client: string; recip
       }
     >
       <div className="flex flex-col gap-3 text-[13px] text-ink-2">
-        <label className="flex flex-col gap-1">
-          PAN
-          <Input value={v.pan} maxLength={10} className="font-mono" onChange={(e) => setV({ ...v, pan: e.target.value.toUpperCase() })} />
-        </label>
-        <label className="flex flex-col gap-1">
-          Name
-          <Input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
-        </label>
-        <label className="flex flex-col gap-1">
-          Email
-          <Input type="email" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} />
-        </label>
-        <label className="flex flex-col gap-1">
-          Kind
+        <div className="flex flex-col gap-1">
+          <label htmlFor="tds-recipient-pan">PAN</label>
+          <Input id="tds-recipient-pan" value={v.pan} maxLength={10} className="font-mono" onChange={(e) => setV({ ...v, pan: e.target.value.toUpperCase() })} />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label htmlFor="tds-recipient-name">Name</label>
+          <Input id="tds-recipient-name" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label htmlFor="tds-recipient-email">Email</label>
+          <Input id="tds-recipient-email" type="email" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label htmlFor="tds-recipient-kind">Kind</label>
           <FilterSelect
+            id="tds-recipient-kind"
             size="md"
             value={v.kind}
             onChange={(e) => setV({ ...v, kind: e.target.value as TdsRecipientKindWire })}
             options={(Object.keys(KIND_LABEL) as TdsRecipientKindWire[]).map((k) => ({ value: k, label: KIND_LABEL[k] }))}
           />
-        </label>
-        <label className="flex items-center gap-2">
-          <Checkbox checked={v.autoShare} onCheckedChange={(c) => setV({ ...v, autoShare: c === true })} />
-          Include in &quot;Ask approval for all ready&quot;
-        </label>
+        </div>
+        <div className="flex items-center gap-2">
+          <Checkbox id="tds-recipient-bulk" checked={v.autoShare} onCheckedChange={(c) => setV({ ...v, autoShare: c === true })} />
+          <label htmlFor="tds-recipient-bulk">Include in &quot;Ask approval for all ready&quot;</label>
+        </div>
       </div>
     </Modal>
   );

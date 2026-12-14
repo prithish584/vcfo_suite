@@ -77,7 +77,8 @@ export function TdsCertificatesPage() {
     <div className="flex flex-col gap-3">
       <header className={`${CARD} flex flex-col`}>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3">
-          <h1 className="text-[17px] font-semibold text-ink">TDS certificates</h1>
+          <h1 className="sr-only">TDS certificates</h1>
+          <p className="text-[17px] font-semibold text-ink">TDS certificates</p>
           <p className="text-[13px] text-ink-2">
             {board.data ? `${board.data.companyName} · ${board.data.formName} · ${board.data.periodLabel}` : 'Form 16 and Form 16A, emailed to each deductee after a manager approves'}
           </p>
