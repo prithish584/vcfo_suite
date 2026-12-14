@@ -83,6 +83,8 @@ vi.mock('@/hooks/use-filings', () => ({
 }));
 vi.mock('@/components/client-portal/pages/compliances/api', () => ({
   useCompFilings: () => ({ data: { rows: [] } }),
+  compFilingsQueryOptions: (fy: number) => ({ queryKey: ['client-compliances', fy] }),
+  useEngagementParam: () => '',
   useReminder: () => ({ set: { mutate: vi.fn(), isPending: false }, clear: { mutate: vi.fn(), isPending: false } }),
 }));
 // The slim registration facts read (G-05, G-06): a number typed on the workbook and an
@@ -185,8 +187,8 @@ vi.mock('@/hooks/use-card-agent', async () => {
 vi.mock('@tanstack/react-query', async (orig) => ({
   ...(await orig<typeof import('@tanstack/react-query')>()),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
-  // The dashboard's From / To loads earlier years only for an Annual range across years.
-  useQueries: () => ({ data: [], pending: false }),
+  // Other years load only for a range across years (the dashboard's From / To, a list range): none here.
+  useQueries: (o: { combine?: (r: unknown[]) => unknown }) => (o.combine ? o.combine([]) : []),
 }));
 
 function engagement(id: string, name: string): Engagement {
@@ -633,6 +635,22 @@ describe('FilingsView and ComplianceCalendarView', () => {
     expect(screen.getByRole('button', { name: /Export/ })).toBeEnabled();
   });
 
+  it('shows the Date Range menu in place of the cadence tabs, and its arrows step the range', () => {
+    replace.mockClear();
+    search = new URLSearchParams('period=2099-10&fy=2099&tab=all');
+    render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
+    // An older ?period= link opens that month as a custom range.
+    expect(screen.getByRole('button', { name: /^Date range: Custom, 1 Oct – 31 Oct 2099/ })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /^Quarterly/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Full year' })).toBeNull();
+    act(() => screen.getByRole('button', { name: 'Previous range' }).click());
+    const url = String(replace.mock.calls.at(-1)?.[0]);
+    expect(url).toContain('range=custom');
+    expect(url).toContain('from=2099-09-01');
+    expect(url).toContain('to=2099-09-30');
+    expect(url).not.toMatch(/period=|fy=/);
+  });
+
   it('opens the Export menu with the Excel report, the PDF report and the raw CSV', async () => {
     search = new URLSearchParams('period=2099-10&fy=2099&tab=filing&cat=statutory');
     render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
@@ -771,7 +789,7 @@ describe('FilingsView Matrix tab (clients × compliances)', () => {
       render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
       expect(screen.getByRole('tab', { name: 'Matrix' })).toHaveAttribute('aria-selected', 'true');
       expect(screen.getByText(/^Clients × compliances · /)).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Previous period' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Previous range' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Remove Status filter' })).toBeNull();
       expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Client', 'GST', 'TDS']);
       fireEvent.click(screen.getByRole('button', { name: 'Acme · TDS · overdue' }));
@@ -801,16 +819,24 @@ describe('FilingsView Matrix tab (clients × compliances)', () => {
 });
 
 describe('FilingsView remembers the period and filters (P27)', () => {
-  it('restores the saved cadence and regulator when the page opens with no params, and lets URL params win', () => {
+  it('restores the saved Date Range and regulator when the page opens with no params, and lets URL params win', () => {
     window.localStorage.setItem(
       'vcfo:remember:filings:params',
-      JSON.stringify({ cadence: 'quarterly', area: 'gst', status: '', lead: '' }),
+      JSON.stringify({ range: 'this_quarter', from: '', to: '', area: 'gst', status: '', lead: '' }),
     );
     replace.mockClear();
     search = new URLSearchParams('');
     render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
-    expect(replace).toHaveBeenCalledWith(expect.stringContaining('cadence=quarterly'), expect.anything());
+    expect(replace).toHaveBeenCalledWith(expect.stringContaining('range=this_quarter'), expect.anything());
     expect(replace).toHaveBeenCalledWith(expect.stringContaining('area=gst'), expect.anything());
+  });
+
+  it('opens the matching range for a cadence saved before the Date Range', () => {
+    window.localStorage.setItem('vcfo:remember:filings:params', JSON.stringify({ cadence: 'quarterly', area: '', status: '', lead: '' }));
+    replace.mockClear();
+    search = new URLSearchParams('');
+    render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
+    expect(replace).toHaveBeenCalledWith(expect.stringContaining('range=this_quarter'), expect.anything());
   });
 
   it('does not restore when the URL has its own params', () => {

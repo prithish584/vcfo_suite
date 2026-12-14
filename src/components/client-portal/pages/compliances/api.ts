@@ -7,7 +7,7 @@
 import { sep } from '@/lib/date-format';
 import { downloadFile } from '@/lib/open-file';
 import { useCallback } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { todayIso, type PortalFiling } from '@/lib/client-portal/compliances';
 import type { ViewerDoc } from '../documents/DocViewer';
 import { usePortalOptional } from '../../PortalProvider';
@@ -25,9 +25,13 @@ export function useEngagementParam(): string {
 
 export function useCompFilings(fy: number, enabled = true) {
   const eng = useEngagementParam();
-  return useQuery({
+  return useQuery({ ...compFilingsQueryOptions(fy, eng), enabled });
+}
+
+/** One financial year of the register as query options (`eng` from `useEngagementParam`), for `useQueries` over several years. */
+export function compFilingsQueryOptions(fy: number, eng = '') {
+  return queryOptions({
     queryKey: eng ? [...COMP_KEY, fy, eng] : [...COMP_KEY, fy],
-    enabled,
     queryFn: async (): Promise<{ rows: PortalFiling[]; today: string }> => {
       const res = await fetch(`/api/client/compliances?fy=${fy}${eng}`, { cache: 'no-store' });
       const data = (await res.json().catch(() => ({}))) as { rows?: PortalFiling[]; today?: string; error?: string };
