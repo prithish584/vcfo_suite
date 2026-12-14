@@ -1,11 +1,13 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Download, FileUp, Lock, Pencil, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { EmptyState } from '@/components/ui/empty-state';
 import { toastSaved } from '@/components/ui/toast-saved';
@@ -223,26 +225,38 @@ function ResolutionForm({
 }) {
   const set = (p: Partial<ResolutionBody>) => onChange({ ...value, ...p });
   const toggle = (id: string, on: boolean) => set({ signerIds: on ? [...value.signerIds, id] : value.signerIds.filter((x) => x !== id) });
-  const ok = value.title.trim() && value.description.trim() && value.resolutionDate && value.signerIds.length > 0;
+  const fieldId = useId();
+  const hasDirectors = meeting.directors.some((d) => d.current);
+  // Why the resolution cannot be saved yet, in form order; each reason moves to its field.
+  const blocker = firstBlocker([
+    { when: !value.title.trim(), reason: 'Write the title', to: `${fieldId}-title` },
+    { when: !value.resolutionDate, reason: 'Pick the resolution date', to: `${fieldId}-date` },
+    { when: !value.description.trim(), reason: 'Write the resolution text', to: `${fieldId}-text` },
+    {
+      when: value.signerIds.length === 0,
+      reason: hasDirectors ? 'Tick who signs' : 'Add a director first',
+      to: hasDirectors ? `${fieldId}-signers` : undefined,
+    },
+  ]);
   return (
     <Card title={isNew ? 'New resolution by circulation' : 'Edit resolution'}>
       <div className="grid grid-cols-1 gap-4 px-5 py-4 md:grid-cols-2">
         <Field label="Title" className="md:col-span-2">
-          <Input value={value.title} placeholder="Opening of a current account with HDFC Bank" onChange={(e) => set({ title: e.target.value })} />
+          <Input id={`${fieldId}-title`} value={value.title} placeholder="Opening of a current account with HDFC Bank" onChange={(e) => set({ title: e.target.value })} />
         </Field>
         <Field label="Date of resolution">
-          <Input type="date" value={value.resolutionDate} onChange={(e) => set({ resolutionDate: e.target.value })} />
+          <Input id={`${fieldId}-date`} type="date" value={value.resolutionDate} onChange={(e) => set({ resolutionDate: e.target.value })} />
         </Field>
         <Field label="Changes an earlier item (optional)">
           <Input value={value.changesItem ?? ''} placeholder="e.g. Item 6 of the last meeting" onChange={(e) => set({ changesItem: e.target.value || null })} />
         </Field>
         <Field label="Resolution text (starts after “RESOLVED THAT”)" className="md:col-span-2">
-          <Textarea rows={5} value={value.description} onChange={(e) => set({ description: e.target.value })} />
+          <Textarea id={`${fieldId}-text`} rows={5} value={value.description} onChange={(e) => set({ description: e.target.value })} />
         </Field>
         <Field label="Why it could not wait for the next meeting (optional)" className="md:col-span-2">
           <Input value={value.reason ?? ''} onChange={(e) => set({ reason: e.target.value || null })} />
         </Field>
-        <fieldset className="m-0 flex flex-col gap-2 border-0 p-0 md:col-span-2">
+        <fieldset id={`${fieldId}-signers`} className="m-0 flex flex-col gap-2 border-0 p-0 md:col-span-2">
           <legend className="mb-1.5 text-[12px] font-medium text-ink-muted">Directors who approve and sign</legend>
           {meeting.directors
             .filter((d) => d.current)
@@ -255,13 +269,14 @@ function ResolutionForm({
               </label>
             ))}
         </fieldset>
-        <div className="flex gap-2 md:col-span-2">
-          <Button size="sm" onClick={onSave} disabled={!ok || busy}>
+        <div className="flex flex-wrap items-center gap-2 md:col-span-2">
+          <Button size="sm" onClick={onSave} disabled={Boolean(blocker) || busy} aria-describedby={blocker ? `${fieldId}-why` : undefined}>
             {isNew ? 'Add resolution' : 'Save'}
           </Button>
           <Button size="sm" variant="ghost" onClick={onCancel}>
             Cancel
           </Button>
+          <SubmitBlockNote id={`${fieldId}-why`} blocker={blocker} />
         </div>
       </div>
     </Card>

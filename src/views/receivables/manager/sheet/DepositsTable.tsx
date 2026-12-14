@@ -5,6 +5,8 @@ import { ArrowUp, Plus, X } from 'lucide-react';
 import { DashSection } from '@/components/dash/DashSection';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { Textarea } from '@/components/ui/textarea';
 import { DEPOSIT_LIMITS, amountProblem, croreLabel, depositsPayload, depositsTotal, depositsTotalLabel, emptyDraftRow, formatInr, parseAmountInr, parseDepositsPaste, type DepositDraftRow, type DepositRow } from '@/lib/receivables/deposits';
 import { useDeposits, useSaveDeposits } from '@/hooks/use-receivables-v2';
@@ -50,6 +52,9 @@ export function DepositsTable({ sheetId }: { sheetId: string }) {
   const problems = rows.map((r, i) => ({ row: i + 1, text: r.amount.trim(), bad: amountProblem(r.amount) })).filter((p) => p.bad);
   const total = depositsTotal(rows.map((r) => ({ totalInr: parseAmountInr(r.amount) })));
   const dirty = !same(rows, base);
+  // Why Save is off besides "nothing changed": an amount that is not a number. The reason moves
+  // to the first such amount box.
+  const blocker = firstBlocker([{ when: problems.length > 0, reason: problems.length ? `Fix the amount in row ${problems[0]!.row}` : '', to: problems.length ? `${id}-amount-${problems[0]!.row - 1}` : undefined }]);
   const change = (i: number, key: keyof DepositDraftRow, value: string) => setRows(rows.map((r, n) => (n === i ? { ...r, [key]: value } : r)));
   const move = (i: number) => {
     if (i === 0) return;
@@ -86,13 +91,14 @@ export function DepositsTable({ sheetId }: { sheetId: string }) {
       meta={saved.data ? `${base.length} row${base.length === 1 ? '' : 's'} · leaders only` : undefined}
       right={
         <div className="flex items-center gap-1.5">
+          <SubmitBlockNote id={`${id}-why`} blocker={blocker} className="mr-1.5" />
           <Button size="sm" variant="quiet" onClick={() => setPasteOpen((o) => !o)} aria-expanded={pasteOpen} aria-controls={`${id}-paste-box`}>
             Paste a table
           </Button>
           <Button size="sm" variant="secondary" disabled={rows.length >= DEPOSIT_LIMITS.rows} onClick={() => setRows([...rows, emptyDraftRow()])}>
             <Plus aria-hidden /> Add row
           </Button>
-          <Button size="sm" disabled={!dirty || problems.length > 0 || save.isPending} onClick={submit}>
+          <Button size="sm" disabled={!dirty || Boolean(blocker) || save.isPending} aria-describedby={blocker ? `${id}-why` : undefined} onClick={submit}>
             {save.isPending ? 'Saving…' : 'Save'}
           </Button>
         </div>
@@ -149,6 +155,7 @@ export function DepositsTable({ sheetId }: { sheetId: string }) {
                     return (
                       <td key={c.key} className="px-1 py-1">
                         <Input
+                          id={c.key === 'amount' ? `${id}-amount-${i}` : undefined}
                           aria-label={`${c.label}, row ${i + 1}`}
                           aria-invalid={bad || undefined}
                           aria-describedby={bad ? `${id}-problems` : undefined}

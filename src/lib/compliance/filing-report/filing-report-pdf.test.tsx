@@ -46,6 +46,21 @@ describe('FilingStatusDoc', () => {
   });
 });
 
+describe('FilingStatusDoc with From / To ranges', () => {
+  it('names the range in the banners and lists only the periods asked', async () => {
+    const sep = String(2026 * 12 + 8);
+    const options = { fyLabel: 'FY 2026-27', ranges: { monthly: { from: sep, to: sep } } };
+    const bytes = await renderDocPdf(createElement(FilingStatusDoc, { rows, options, today: TODAY }));
+    expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+    const text = pdfText(bytes);
+    if (text === null) return;
+    expect(text).toContain('Monthly Compliances · Sep 2026');
+    expect(text).toContain('1 filing in Sep 2026');
+    // The Oct 2026 period is outside the range, so its group line is not on the Monthly page.
+    expect(text).not.toMatch(/Oct 2026\s+\d+ filed · \d+ open/);
+  });
+});
+
 describe('halves', () => {
   const group = (key: string, n: number) => ({ key, label: key, rows: Array.from({ length: n }, () => ({}) as never) });
 

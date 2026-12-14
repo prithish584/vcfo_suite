@@ -10,6 +10,8 @@ import { FilterSelect } from '@/components/ui/native-select';
 import { Chip, type ChipTone } from '@/components/ui/spectrum-chip';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { filingPacketUrl, openFilingDocument, useAssistAttachments, useMcaFiling, useMcaFilingActions } from '@/hooks/use-mca-filing';
 import {
   FILING_FORMS,
@@ -47,9 +49,14 @@ const fmt = (iso: string | null | undefined) => {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'The request failed.');
 
-function Block({ title, meta, children }: { title: string; meta?: ReactNode; children: ReactNode }) {
+/** The id of a filing's approval block, so the signers' reason can move there. */
+function approvalBlockId(form: FilingForm): string {
+  return `mca-approval-${form}`;
+}
+
+function Block({ title, meta, children, id }: { title: string; meta?: ReactNode; children: ReactNode; id?: string }) {
   return (
-    <section className="border-t border-line px-4 py-3.5 first:border-t-0 md:px-5">
+    <section id={id} className="border-t border-line px-4 py-3.5 first:border-t-0 md:px-5">
       <div className="mb-2 flex flex-wrap items-baseline gap-2">
         <h4 className="text-[13px] font-medium text-ink">{title}</h4>
         {meta ? <span className="text-[12.5px] text-ink-muted">{meta}</span> : null}
@@ -316,7 +323,12 @@ function Signers({ bundle, filing, signed }: { bundle: FilingBundle; filing: Fil
       ),
     },
   ];
-  const canAsk = Boolean(filing.reviewedAt) && bundle.signers.length > 0;
+  // Why the signers cannot be emailed yet; the approval reason moves to the approval block.
+  const askBlocker = firstBlocker([
+    { when: !filing.reviewedAt, reason: 'Approve the portal PDF first', to: approvalBlockId(filing.form) },
+    { when: bundle.signers.length === 0, reason: 'Add a director or subscriber first' },
+  ]);
+  const askWhyId = `mca-ask-why-${filing.form}`;
   return (
     <Block
       title="Signers"
@@ -334,7 +346,8 @@ function Signers({ bundle, filing, signed }: { bundle: FilingBundle; filing: Fil
         <Button
           size="sm"
           variant="outline"
-          disabled={!canAsk || actions.askSignatures.isPending}
+          disabled={Boolean(askBlocker) || actions.askSignatures.isPending}
+          aria-describedby={askBlocker ? askWhyId : undefined}
           onClick={() =>
             actions.askSignatures.mutate(
               { form: filing.form },
@@ -351,7 +364,11 @@ function Signers({ bundle, filing, signed }: { bundle: FilingBundle; filing: Fil
         >
           Email the PDF to signers
         </Button>
-        <span className="text-[12.5px] text-ink-muted">{filing.reviewedAt ? 'Each signer gets a separate email. You check it before it goes, and nothing goes out until you press Send.' : 'Available after the professional approves the PDF.'}</span>
+        {askBlocker ? (
+          <SubmitBlockNote id={askWhyId} blocker={askBlocker} />
+        ) : (
+          <span className="text-[12.5px] text-ink-muted">Each signer gets a separate email. You check it before it goes, and nothing goes out until you press Send.</span>
+        )}
       </div>
     </Block>
   );
@@ -374,6 +391,7 @@ function SignerFacts({ engagementId, checks }: { engagementId: string; checks: S
     setDscAssociatedOn(c?.portal.dscAssociatedOn ?? '');
   };
   const today = istDate(new Date());
+  const blocker = firstBlocker([{ when: !signerId, reason: 'Pick a signer', to: `${id}-signer` }]);
   return (
     <div className="mt-3 flex flex-wrap items-end gap-2">
       <div className="grid gap-1 text-[12.5px] text-ink-muted">
@@ -391,7 +409,8 @@ function SignerFacts({ engagementId, checks }: { engagementId: string; checks: S
       <Button
         size="sm"
         variant="outline"
-        disabled={!signerId || actions.signerFacts.isPending}
+        disabled={Boolean(blocker) || actions.signerFacts.isPending}
+        aria-describedby={blocker ? `${id}-why` : undefined}
         onClick={() =>
           actions.signerFacts.mutate(
             { signerId, businessUserOn: businessUserOn || null, dscAssociatedOn: dscAssociatedOn || null },
@@ -401,11 +420,12 @@ function SignerFacts({ engagementId, checks }: { engagementId: string; checks: S
       >
         Save
       </Button>
+      <SubmitBlockNote id={`${id}-why`} blocker={blocker} className="basis-full" />
     </div>
   );
 }
 
-function UploadButton({ label, onFile, disabled }: { label: string; onFile: (file: File) => void; disabled?: boolean }) {
+function UploadButton({ label, onFile, disabled, id, describedBy }: { label: string; onFile: (file: File) => void; disabled?: boolean; id?: string; describedBy?: string }) {
   const ref = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -421,7 +441,7 @@ function UploadButton({ label, onFile, disabled }: { label: string; onFile: (fil
           if (file) onFile(file);
         }}
       />
-      <Button size="sm" variant="outline" disabled={disabled} onClick={() => ref.current?.click()}>
+      <Button id={id} size="sm" variant="outline" disabled={disabled} aria-describedby={describedBy} onClick={() => ref.current?.click()}>
         {label}
       </Button>
     </>
@@ -511,11 +531,24 @@ function Pdfs({ bundle, filing, portal, signed }: { bundle: FilingBundle; filing
       },
     );
   };
+  // The signed PDF is checked against the portal PDF, so the portal PDF comes first.
+  const signedBlocker = firstBlocker([{ when: !portal, reason: 'Add the portal PDF first', to: `mca-add-portal-${filing.form}` }]);
+  const signedWhyId = `mca-signed-why-${filing.form}`;
   return (
     <Block title="PDFs">
-      <div className="mb-3 flex flex-wrap gap-2">
-        <UploadButton label="Add portal PDF" onFile={add('portal_pdf')} disabled={actions.upload.isPending} />
-        {filing.form === 'spice-part-b' ? <UploadButton label="Add signed PDF" onFile={add('signed_pdf')} disabled={actions.upload.isPending || !portal} /> : null}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <UploadButton id={`mca-add-portal-${filing.form}`} label="Add portal PDF" onFile={add('portal_pdf')} disabled={actions.upload.isPending} />
+        {filing.form === 'spice-part-b' ? (
+          <>
+            <UploadButton
+              label="Add signed PDF"
+              onFile={add('signed_pdf')}
+              disabled={Boolean(signedBlocker) || actions.upload.isPending}
+              describedBy={signedBlocker ? signedWhyId : undefined}
+            />
+            <SubmitBlockNote id={signedWhyId} blocker={signedBlocker} />
+          </>
+        ) : null}
       </div>
       {refusal ? (
         <p role="alert" className="mb-3 text-[13px] text-danger">
@@ -541,7 +574,7 @@ function Approval({ engagementId, filing, portal }: { engagementId: string; fili
   const check = portal?.check as PortalPdfCheck | undefined;
   const needsNote = Boolean(check) && (check!.unreadable || (check!.missing?.length ?? 0) > 0 || !check!.checked);
   return (
-    <Block title="Professional approval">
+    <Block title="Professional approval" id={approvalBlockId(filing.form)}>
       {filing.reviewedAt ? (
         <p className="text-[13px] text-ink">
           Approved by {filing.reviewedBy ?? 'a person no longer on the team'} on {fmt(filing.reviewedAt)}.{filing.reviewNote ? <span className="text-ink-muted"> Note: {filing.reviewNote}</span> : null}

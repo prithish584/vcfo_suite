@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import { EmptyState, SkeletonRows } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { Switch } from '@/components/ui/switch';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import { useChangePassword, usePartnerHome, useSetNotifyOnPublish } from '@/hooks/use-receivables-partner';
@@ -38,7 +40,15 @@ function PasswordCard() {
   const [confirm, setConfirm] = useState('');
   const tooShort = next.length > 0 && next.length < MIN_PASSWORD;
   const mismatch = confirm.length > 0 && confirm !== next;
-  const ready = current.length > 0 && next.length >= MIN_PASSWORD && confirm === next && !change.isPending;
+  // Why Change password is off, in form order; each reason moves to its box.
+  const blocker = firstBlocker([
+    { when: !current, reason: 'Enter your current password', to: 'rcv-pw-current' },
+    { when: !next, reason: 'Enter a new password', to: 'rcv-pw-new' },
+    { when: next.length < MIN_PASSWORD, reason: `Use at least ${MIN_PASSWORD} characters`, to: 'rcv-pw-new' },
+    { when: !confirm, reason: 'Retype the new password', to: 'rcv-pw-confirm' },
+    { when: confirm !== next, reason: 'The two passwords differ', to: 'rcv-pw-confirm' },
+  ]);
+  const ready = !blocker && !change.isPending;
 
   const submit = () => {
     if (!ready) return;
@@ -74,10 +84,11 @@ function PasswordCard() {
         <Field label="Confirm new password" htmlFor="rcv-pw-confirm" error={mismatch ? 'The two passwords do not match.' : undefined}>
           <Input id="rcv-pw-confirm" type="password" autoComplete="new-password" value={confirm} aria-invalid={mismatch} onChange={(e) => setConfirm(e.target.value)} />
         </Field>
-        <div>
-          <Button type="submit" size="sm" disabled={!ready}>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" size="sm" disabled={!ready} aria-describedby={blocker ? 'rcv-pw-why' : undefined}>
             {change.isPending ? 'Saving…' : 'Change password'}
           </Button>
+          <SubmitBlockNote id="rcv-pw-why" blocker={blocker} />
         </div>
       </form>
     </Card>

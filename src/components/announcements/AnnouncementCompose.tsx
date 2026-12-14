@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { AnnouncementKindPicker } from '@/components/announcements/AnnouncementList';
 import { useApp } from '@/context/AppContext';
 import { addAnnouncementPopupIds, type AnnouncementKind } from '@/lib/notifications/announcements';
@@ -36,6 +38,9 @@ export function AnnouncementComposeForm({
   const messageId = `${idPrefix}-message`;
   const linkId = `${idPrefix}-link`;
   const headingId = `${idPrefix}-compose-heading`;
+  const whyId = `${idPrefix}-post-why`;
+  // Why Post is off: the message is the one field it needs.
+  const blocker = firstBlocker([{ when: !message.trim(), reason: 'Write the message', to: messageId }]);
 
   const post = async () => {
     const body = message.trim();
@@ -136,13 +141,14 @@ export function AnnouncementComposeForm({
             className="mt-1.5"
           />
         </div>
-        <div className="flex justify-end gap-2">
+        <div className="flex items-center justify-end gap-2">
+          <SubmitBlockNote id={whyId} blocker={blocker} className="mr-auto" />
           {bare ? (
             <Button type="button" variant="outline" onClick={onClose} disabled={posting}>
               Cancel
             </Button>
           ) : null}
-          <Button type="submit" disabled={posting || !message.trim()}>
+          <Button type="submit" disabled={Boolean(blocker) || posting} aria-describedby={blocker ? whyId : undefined}>
             <Plus aria-hidden />
             {posting ? 'Posting…' : 'Post'}
           </Button>

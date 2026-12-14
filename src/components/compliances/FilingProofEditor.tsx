@@ -20,6 +20,8 @@ import { Paperclip } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SubmitBlockNote } from "@/components/ui/submit-block";
+import { firstBlocker } from "@/lib/submit-block";
 import { todayIST } from "@/lib/compliance/filings";
 
 interface Proof {
@@ -160,6 +162,8 @@ export function FilingProofEditorDialog({ instanceId, label, onClose }: { instan
 
   const set = (k: keyof Details, v: string) => setDraft({ ...d, [k]: v });
   const filedOnSaved = details.data?.filedOn ?? null;
+  // Why Mark filed is off: the filed-on date was cleared.
+  const filedBlocker = firstBlocker([{ when: !filedOn, reason: "Pick the filed-on date", to: `${fid}-filed` }]);
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -219,9 +223,16 @@ export function FilingProofEditorDialog({ instanceId, label, onClose }: { instan
                 Filed on
                 <Input id={`${fid}-filed`} type="date" className="w-[170px]" value={filedOn} max={today} onChange={(e) => setFiledOn(e.target.value)} />
               </label>
-              <Button size="sm" variant="outline" onClick={() => markFiled.mutate()} disabled={markFiled.isPending || details.isPending || !filedOn}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => markFiled.mutate()}
+                disabled={Boolean(filedBlocker) || markFiled.isPending || details.isPending}
+                aria-describedby={filedBlocker ? `${fid}-filed-why` : undefined}
+              >
                 Mark filed
               </Button>
+              <SubmitBlockNote id={`${fid}-filed-why`} blocker={filedBlocker} className="h-9" />
             </>
           )}
         </section>

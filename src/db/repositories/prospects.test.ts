@@ -214,8 +214,11 @@ describe('the Growth box (docs/specs/access-control/ONE-APP.md, P2)', () => {
     await expect(repo.createProspect(viewer, { name: 'X' })).rejects.toThrow('super admin');
   });
 
-  it('never opens the pipeline to a manager, whatever boxes they hold', async () => {
-    const manager: AuthContext = { ...ctx('manager'), access: ['growth.view', 'growth.edit'] };
-    await expect(repo.listProspects(manager)).rejects.toThrow('super admin');
+  it('opens the pipeline to a manager or a lead whose profile has the box (Zoho profiles, Z4)', async () => {
+    const manager: AuthContext = { ...ctx('manager'), access: ['growth.view'] };
+    results = [[prospectRow()]];
+    await expect(repo.listProspects(manager)).resolves.toHaveLength(1);
+    const lead: AuthContext = { ...ctx('intern'), access: [] };
+    await expect(repo.listProspects(lead)).rejects.toThrow('super admin');
   });
 });

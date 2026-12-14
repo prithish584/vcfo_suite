@@ -1,10 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, MonitorPlay } from 'lucide-react';
 import { DashSection } from '@/components/dash/DashSection';
 import { Button } from '@/components/ui/button';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import type { FirmAgentSubject } from '@/lib/firm-agents/config';
 import type { FirmAgentStatus, FirmRunView } from '@/lib/firm-agents/runs';
 import { cn } from '@/lib/utils';
@@ -46,6 +48,7 @@ export function RunOnPortalCard({ engagementId, subject }: { engagementId: strin
     staleTime: 30_000,
   });
   const [startedId, setStartedId] = useState<string | null>(null);
+  const whyId = useId();
   const sessionId = startedId ?? status.data?.latestSessionId ?? null;
 
   const run = useQuery({
@@ -94,6 +97,9 @@ export function RunOnPortalCard({ engagementId, subject }: { engagementId: strin
   const open = view !== null && view.state !== 'failed' && !(view.state === 'completed' && !view.yourTurn && !view.result);
   const busy = start.isPending || act.isPending;
   const error = (start.error ?? act.error ?? run.error)?.message ?? null;
+  // Why Run on portal is off: the agents are not set up in this app. The server's note says why;
+  // the fix is in the app's settings on the server, so there is no page to move to.
+  const blocker = firstBlocker([{ when: s && !s.configured, reason: s?.note || 'The agent is not set up yet' }]);
 
   return (
     <DashSection title="Run on portal" meta={s?.agentCode ? `Firm OS ${s.agentCode}, ${s.agentLabel}` : undefined} loading={status.isPending} bodyClassName="p-0">
@@ -103,7 +109,12 @@ export function RunOnPortalCard({ engagementId, subject }: { engagementId: strin
       </p>
 
       <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-        <Button size="sm" disabled={!s?.configured || busy || (open && view?.state === 'running')} onClick={() => start.mutate()}>
+        <Button
+          size="sm"
+          disabled={Boolean(blocker) || !s || busy || (open && view?.state === 'running')}
+          onClick={() => start.mutate()}
+          aria-describedby={blocker ? whyId : undefined}
+        >
           <Bot aria-hidden />
           {view ? 'Run again' : 'Run on portal'}
         </Button>
@@ -112,7 +123,7 @@ export function RunOnPortalCard({ engagementId, subject }: { engagementId: strin
             Stop the agent
           </Button>
         ) : null}
-        {s && !s.configured && s.note ? <span className="text-[12.5px] text-ink-muted">{s.note}</span> : null}
+        <SubmitBlockNote id={whyId} blocker={blocker} />
       </div>
 
       {s?.configured ? <LiveView url={s.liveViewUrl} /> : null}
@@ -124,24 +135,34 @@ export function RunOnPortalCard({ engagementId, subject }: { engagementId: strin
           </p>
           {view.problem ? <p className="text-[12.5px] text-danger">{view.problem}</p> : null}
 
-          {view.pending.map((c) => (
-            <div key={c.id} className="mt-2 rounded-md border border-line-soft p-2.5" data-call={c.id}>
-              <p className="text-[12.5px] text-ink">
-                The agent asks to use <span className="font-mono">{c.tool}</span>
-                {c.connector ? ` on ${c.connector}` : ''}.
-              </p>
-              <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words text-[11.5px] text-ink-muted">{c.input}</pre>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <Button size="sm" disabled={busy || !c.mayAllow} onClick={() => act.mutate({ action: 'allow', callId: c.id })}>
-                  Allow
-                </Button>
-                <Button size="sm" variant="secondary" disabled={busy} onClick={() => act.mutate({ action: 'deny', callId: c.id })}>
-                  Decline
-                </Button>
-                {!c.mayAllow ? <span className="text-[12px] text-ink-muted">You do this step yourself in the live browser.</span> : null}
+          {view.pending.map((c) => {
+            // Why Allow is off: this step is the person's own, in the live browser.
+            const allowBlocker = firstBlocker([{ when: !c.mayAllow, reason: 'You do this step in the live browser' }]);
+            const allowWhyId = `${whyId}-allow-${c.id}`;
+            return (
+              <div key={c.id} className="mt-2 rounded-md border border-line-soft p-2.5" data-call={c.id}>
+                <p className="text-[12.5px] text-ink">
+                  The agent asks to use <span className="font-mono">{c.tool}</span>
+                  {c.connector ? ` on ${c.connector}` : ''}.
+                </p>
+                <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words text-[11.5px] text-ink-muted">{c.input}</pre>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    disabled={Boolean(allowBlocker) || busy}
+                    onClick={() => act.mutate({ action: 'allow', callId: c.id })}
+                    aria-describedby={allowBlocker ? allowWhyId : undefined}
+                  >
+                    Allow
+                  </Button>
+                  <Button size="sm" variant="secondary" disabled={busy} onClick={() => act.mutate({ action: 'deny', callId: c.id })}>
+                    Decline
+                  </Button>
+                  <SubmitBlockNote id={allowWhyId} blocker={allowBlocker} />
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
 
           {view.yourTurn ? <CarryOn busy={busy} onDone={(note) => act.mutate({ action: 'carry_on', note })} /> : null}
 

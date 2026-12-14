@@ -1,5 +1,6 @@
 import type { DbRole } from '@/lib/auth';
 import { getItem } from '@/data/checklist';
+import { ACCESS_ACTION_LABEL, parseAccessKey } from '@/lib/access/catalog';
 
 /**
  * Audit log — PURE display/formatting half.
@@ -194,6 +195,24 @@ export function getAuditTargetType(action: string): string {
     default:
       return 'System';
   }
+}
+
+/**
+ * Zoho profiles (Z5): one line on which box and profile allowed the action, from the row's
+ * `metadata.access` (src/db/repositories/audit-events.ts). Null when the row has none.
+ */
+export function auditAccessLine(metadata: Record<string, unknown> | null): string | null {
+  const a = metadata?.access;
+  if (!a || typeof a !== 'object') return null;
+  const { box, byBox, profile } = a as { box?: unknown; byBox?: unknown; profile?: unknown };
+  const parts: string[] = [];
+  if (typeof box === 'string') {
+    const parsed = parseAccessKey(box);
+    const label = parsed ? `${parsed.module.label}: ${ACCESS_ACTION_LABEL[parsed.action]}` : box;
+    parts.push(byBox === true ? `${label} box (given on the profile, not by the role)` : `${label} box`);
+  }
+  if (typeof profile === 'string' && profile.trim()) parts.push(`profile ${profile.trim()}`);
+  return parts.length ? parts.join(' · ') : null;
 }
 
 export function formatAuditMetadata(

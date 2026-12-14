@@ -1,8 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { DashSection } from '@/components/dash/DashSection';
 import { Button } from '@/components/ui/button';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { useMisActions } from '@/hooks/use-mis';
 import type { ServiceLine, TimesheetRow } from '@/lib/mis/model';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
@@ -19,6 +21,9 @@ export function NewEmployeeCard({ bookId, month, rows, serviceLines }: { bookId:
   const actions = useMisActions(bookId, month);
   const row = rows[0];
   const [form, setForm] = useState({ code: '', name: row.rawName, department: '', serviceLineId: '', subLine: '' });
+  const baseId = useId();
+  // Why Save is off; the reason moves to the name box.
+  const blocker = firstBlocker([{ when: !form.name.trim(), reason: 'Enter the name in the master', to: `${baseId}-name` }]);
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
   const save = () =>
     actions.createEmployee.mutate(
@@ -52,7 +57,7 @@ export function NewEmployeeCard({ bookId, month, rows, serviceLines }: { bookId:
         </label>
         <label className={LABEL}>
           Name in the master
-          <input className={INPUT} value={form.name} onChange={set('name')} />
+          <input id={`${baseId}-name`} className={INPUT} value={form.name} onChange={set('name')} />
         </label>
         <label className={LABEL}>
           Department
@@ -71,9 +76,12 @@ export function NewEmployeeCard({ bookId, month, rows, serviceLines }: { bookId:
         </label>
         <p className="self-end text-[12.5px] text-ink-muted">From {monthLabel(month)}. The name &ldquo;{row.rawName}&rdquo; is remembered for future uploads.</p>
       </div>
-      <Button className="mt-3" disabled={!form.name.trim() || actions.createEmployee.isPending} onClick={save}>
-        Save{rows.length > 1 ? ', next' : ''}
-      </Button>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <Button disabled={Boolean(blocker) || actions.createEmployee.isPending} onClick={save} aria-describedby={blocker ? `${baseId}-why` : undefined}>
+          Save{rows.length > 1 ? ', next' : ''}
+        </Button>
+        <SubmitBlockNote id={`${baseId}-why`} blocker={blocker} />
+      </div>
     </DashSection>
   );
 }

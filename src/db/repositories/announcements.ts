@@ -7,8 +7,6 @@ import type { AuthContext } from '@/auth/guards';
 import {
   assertSafeFeedUrl,
   assertSafeHttpsUrl,
-  canManageAnnouncementSources,
-  canWriteAnnouncements,
   inferAnnouncementKind,
   parseAnnouncementKind,
   safePortalLinkPath,
@@ -21,16 +19,18 @@ import {
 import { audienceFor, isWatchStaff } from '@/lib/watch/recipients';
 import { boardBody, boardKind } from '@/lib/watch/board';
 import type { RegImportance } from '@/lib/watch/types';
+import { holdsBox } from '@/lib/access/effective';
 
 type AnnouncementRow = typeof announcements.$inferSelect;
 type SourceRow = typeof announcementSources.$inferSelect;
 
 function assertCanWrite(ctx: AuthContext) {
-  if (!canWriteAnnouncements(ctx.role)) throw new Error('not permitted');
+  // Zoho profiles (Z4): the Announcements edit box decides.
+  if (!holdsBox(ctx, 'announcements.edit')) throw new Error('not permitted');
 }
 
 function assertCanManageSources(ctx: AuthContext) {
-  if (!canManageAnnouncementSources(ctx.role)) throw new Error('not permitted');
+  if (!holdsBox(ctx, 'announcements.edit')) throw new Error('not permitted');
 }
 
 function mapAnnouncement(

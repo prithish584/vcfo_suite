@@ -15,6 +15,8 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { FileBadge } from '@/components/ui/file-badge';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { PortalModal } from '../incorporation/modal';
 import { dShort, type NeedRow } from './derive';
 
@@ -92,7 +94,15 @@ export function UploadDialog({
 
   const req = requests.find((r) => r.requestId === forId);
   const good = files.filter((f) => !f.error);
-  const ready = good.length > 0 && Boolean(req);
+  // Why Upload is off, in screen order; each reason moves to its place in the dialog.
+  const blocker = firstBlocker([
+    { when: !req, reason: 'Pick what the files are for', to: 'home-upload-for' },
+    {
+      when: good.length === 0,
+      reason: files.length > 0 ? 'Add a PDF, JPG or PNG' : 'Choose files to upload',
+      to: 'home-upload-drop',
+    },
+  ]);
 
   return (
     <PortalModal
@@ -101,11 +111,13 @@ export function UploadDialog({
       size="md"
       footer={
         <>
+          <SubmitBlockNote id="home-upload-why" blocker={blocker} className="mr-auto" />
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button
-            disabled={!ready}
+            disabled={Boolean(blocker)}
+            aria-describedby={blocker ? 'home-upload-why' : undefined}
             onClick={() => {
               if (!req) return;
               onUpload(
@@ -124,7 +136,7 @@ export function UploadDialog({
         {requests.length > 0 ? (
           <fieldset className="m-0 grid gap-1.5 border-0 p-0">
             <legend className="mb-1.5 p-0 text-[12.5px] font-medium text-ink-muted">For</legend>
-            <div role="radiogroup" aria-label="For" className="overflow-hidden rounded-md border border-line">
+            <div id="home-upload-for" role="radiogroup" aria-label="For" className="overflow-hidden rounded-md border border-line">
               {requests.map((r) => {
                 const on = r.requestId === forId;
                 return (
@@ -161,6 +173,7 @@ export function UploadDialog({
         ) : null}
 
         <div
+          id="home-upload-drop"
           role="button"
           tabIndex={0}
           aria-label="Choose files to upload"

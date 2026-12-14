@@ -9,6 +9,7 @@ import { approveBoardResolution } from '@/db/repositories/board-resolution';
 import { checklistStateForViewer, toAppEngagement } from '@/db/repositories/engagements';
 import { publicErrorMessage } from '@/lib/api-error';
 import { ChecklistStepLockedError } from '@/lib/checklist/checklist-step-gate';
+import { isApprovalRefusal } from '@/lib/access/approve';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -75,7 +76,7 @@ export async function POST(_request: Request, context: RouteContext) {
     }
     const status =
       message.includes('not found') ? 404
-      : message.includes('may not') || message.includes('Only the project') ? 403
+      : isApprovalRefusal(message) || message.includes('may not') || message.includes('Only the project') ? 403
       : 400;
     return NextResponse.json({ ok: false, error: message }, { status });
   }

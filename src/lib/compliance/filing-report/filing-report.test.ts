@@ -52,7 +52,7 @@ describe('buildFilingReport', () => {
 describe('filingReportCsv', () => {
   it('writes the same ten columns as before, with a BOM, due date order and the on-screen status', () => {
     const csv = filingReportCsv([row({ dueDate: '2026-12-01', filing: 'B' }), row({ dueDate: '2026-11-01', filing: 'A', reference: '=cmd', proofFiles: 2 })]);
-    expect(csv.startsWith('﻿Due,Client,Area,Filing,Period,Frequency,Filed on,Reference,Status,Proof files')).toBe(true);
+    expect(csv.startsWith('﻿Due,Client,Act,Filing,Period,Frequency,Filed on,Reference,Status,Proof files')).toBe(true);
     expect(csv.split('\r\n')[1]).toContain("2026-11-01,Sharma Textiles Pvt Ltd,GST,A,Oct 2026,monthly,,'=cmd,Overdue,2");
   });
 });

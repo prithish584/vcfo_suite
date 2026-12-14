@@ -18,6 +18,8 @@ import type { OpenRequest } from '@/lib/client-portal/documents';
 import { validateMilestoneUploadFile } from '@/lib/documents/milestone-document-storage';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { FileBadge } from '@/components/ui/file-badge';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { PagePortal } from './shared-ui';
 import { missingLabel } from './model';
 import { dayMonth } from './file-types';
@@ -143,6 +145,12 @@ export function UploadDialog({
 
   const uploading = up.busy;
   const showRows = up.rows.length > 0 && (uploading || partial != null || up.rows.length > 1);
+  // Why Upload is off, in screen order; each reason moves to its place in the dialog.
+  const blocker = firstBlocker([
+    { when: !req, reason: 'Pick what the file is for', to: 'vup-for-group' },
+    { when: error, reason: 'Try another file', to: 'vup-file-error' },
+    { when: !file, reason: 'Choose a file to upload', to: 'vup-drop' },
+  ]);
 
   return (
     <PagePortal>
@@ -168,7 +176,7 @@ export function UploadDialog({
                 <span id="up-for" className="vup-lbl">
                   For
                 </span>
-                <div className="vup-for" role="radiogroup" aria-labelledby="up-for">
+                <div id="vup-for-group" className="vup-for" role="radiogroup" aria-labelledby="up-for">
                   {shown.map((r) => {
                     const on = r.id === sel;
                     return (
@@ -196,7 +204,7 @@ export function UploadDialog({
                 </div>
               ) : null}
               {error ? (
-                <div role="alert" className="vup-file err">
+                <div id="vup-file-error" role="alert" className="vup-file err">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: 'none' }}>
                     <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z M12 9v4 M12 17h.01" />
                   </svg>
@@ -225,6 +233,7 @@ export function UploadDialog({
                 </div>
               ) : (
                 <div
+                  id="vup-drop"
                   className={`vup-big${over ? ' over' : ''}`}
                   role="button"
                   tabIndex={0}
@@ -279,6 +288,7 @@ export function UploadDialog({
               />
             </div>
             <div className="vup-foot">
+              {partial && req ? null : <SubmitBlockNote id="vup-why" blocker={blocker} className="mr-auto self-center" />}
               <button type="button" className="sx-btn" onClick={close}>
                 Cancel
               </button>
@@ -287,7 +297,13 @@ export function UploadDialog({
                   Done
                 </button>
               ) : (
-                <button type="button" className="sx-btn p" disabled={!file || !req || uploading || !!error} onClick={() => start()}>
+                <button
+                  type="button"
+                  className="sx-btn p"
+                  disabled={Boolean(blocker) || uploading}
+                  aria-describedby={blocker ? 'vup-why' : undefined}
+                  onClick={() => start()}
+                >
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d={UP_ICON} />
                   </svg>

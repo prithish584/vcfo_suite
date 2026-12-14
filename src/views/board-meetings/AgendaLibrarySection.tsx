@@ -7,6 +7,8 @@ import { DashSection } from '@/components/dash/DashSection';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { FilterSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { Tag } from '@/components/ui/spectrum-chip';
@@ -183,10 +185,12 @@ function LibraryEditor({
   busy: boolean;
 }) {
   const set = (p: Partial<LibraryItemDto>) => onChange({ ...item, ...p });
+  const wordingId = `library-wording-${item.id}`;
+  const blocker = firstBlocker([{ when: !item.wording.trim(), reason: 'Write the agenda wording', to: wordingId }]);
   return (
     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
       <Field label={`Agenda wording (${item.id}) — use [square brackets] for fields the lead fills`} className="sm:col-span-2">
-        <Textarea rows={3} value={item.wording} onChange={(e) => set({ wording: e.target.value })} />
+        <Textarea id={wordingId} rows={3} value={item.wording} onChange={(e) => set({ wording: e.target.value })} />
       </Field>
       <Field label="Scenario">
         <Input value={item.scenario} onChange={(e) => set({ scenario: e.target.value })} />
@@ -200,13 +204,14 @@ function LibraryEditor({
       <Field label="Action">
         <Input value={item.action} onChange={(e) => set({ action: e.target.value })} />
       </Field>
-      <div className="flex gap-2 sm:col-span-2">
-        <Button size="sm" onClick={onSave} disabled={busy || !item.wording.trim()}>
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+        <Button size="sm" onClick={onSave} disabled={Boolean(blocker) || busy} aria-describedby={blocker ? `${wordingId}-why` : undefined}>
           Save
         </Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
+        <SubmitBlockNote id={`${wordingId}-why`} blocker={blocker} />
       </div>
     </div>
   );

@@ -1,6 +1,9 @@
 import { useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { Loader2, Trash2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { UserFace } from '@/components/common/UserFace';
 import { compressImageFile } from '@/lib/shell/shell-appearance';
 import { toastError, toastSuccess, errorMessage } from '@/lib/toast-errors';
@@ -38,6 +41,15 @@ export function IdentityCard({
   const fileRef = useRef<HTMLInputElement>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState<'upload' | 'outlook' | 'remove' | null>(null);
+
+  // Why Use Outlook photo is off: Outlook is not connected. The reason reopens this page on the
+  // Connections section (`?tab=`, or `?section=` inside the super admin's own Settings tabs). A
+  // full load, because the page reads the section from the address only when it opens.
+  const pathname = usePathname() ?? '';
+  const connectionsHref = `${pathname}?${pathname.startsWith('/app/super/settings') ? 'section' : 'tab'}=connections`;
+  const outlookBlocker = firstBlocker([
+    { when: !outlookConnected, reason: 'Connect Outlook first', to: connectionsHref, reload: true },
+  ]);
 
   const src = previewUrl || avatarUrl;
   const hasPhoto = Boolean(src);
@@ -134,7 +146,7 @@ export function IdentityCard({
         onChange={(e) => void onPickFile(e.target.files?.[0])}
       />
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
           variant="secondary"
@@ -154,8 +166,9 @@ export function IdentityCard({
             type="button"
             variant="secondary"
             size="sm"
-            disabled={loading || busy !== null || !outlookConnected}
+            disabled={loading || busy !== null || Boolean(outlookBlocker)}
             title={outlookConnected ? undefined : 'Connect Outlook in Connections to use your Microsoft photo'}
+            aria-describedby={outlookBlocker ? 'identity-outlook-why' : undefined}
             onClick={() => void applyOutlookPhoto()}
           >
             {busy === 'outlook' ? <Loader2 className="animate-spin" aria-hidden /> : null}
@@ -179,6 +192,7 @@ export function IdentityCard({
             Remove
           </Button>
         ) : null}
+        {isStaff ? <SubmitBlockNote id="identity-outlook-why" blocker={loading ? null : outlookBlocker} /> : null}
       </div>
     </div>
   );

@@ -21,6 +21,8 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Download, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SkeletonRows } from '@/components/ui/empty-state';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { EFilingGrid, type EFilingColumn } from '@/components/dash/EFilingGrid';
 import { usePortal, usePortalCrumbs } from '../../PortalProvider';
 import { portalHref } from '../../routes';
@@ -164,11 +166,16 @@ function ObligationRecord({ o, today }: { o: Obligation; today: string }) {
       .catch(() => toast('Could not download the proof'));
   };
 
+  // The server stops uploads once the filing is completed (`can.upload` in compliance-statutory).
+  const uploadBlocker = firstBlocker([{ when: x?.canUpload === false, reason: 'This filing is complete' }]);
   // The one main action (prototype DetailHeader): upload while a period is open, else the acknowledgement.
   const action = o.next ? (
-    <Button disabled={x?.canUpload === false} onClick={toInputs}>
-      <Upload size={16} strokeWidth={1.6} aria-hidden /> Upload
-    </Button>
+    <span className="flex flex-col items-end gap-1.5">
+      <Button disabled={Boolean(uploadBlocker)} aria-describedby={uploadBlocker ? 'obligation-upload-why' : undefined} onClick={toInputs}>
+        <Upload size={16} strokeWidth={1.6} aria-hidden /> Upload
+      </Button>
+      <SubmitBlockNote id="obligation-upload-why" blocker={uploadBlocker} />
+    </span>
   ) : o.last && o.last.proofCount > 0 ? (
     <Button onClick={() => downloadPrimary(o.last!)}>
       <Download size={16} strokeWidth={1.6} aria-hidden /> Download acknowledgement

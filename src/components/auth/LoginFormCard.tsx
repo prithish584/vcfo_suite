@@ -5,6 +5,8 @@ import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import {
   Dialog,
   DialogContent,
@@ -146,6 +148,12 @@ export function LoginFormCard({
   emailLabel = 'Work email',
 }: LoginFormCardProps) {
   const codeDigits = code.replace(/[\s-]/g, '');
+  // Why Verify or Sign in is off; each reason moves to its field.
+  const codeBlocker = firstBlocker([{ when: codeDigits.length !== 6, reason: 'Enter the 6-digit code', to: 'otp' }]);
+  const signInBlocker = firstBlocker([
+    { when: !email, reason: 'Enter your email', to: 'email' },
+    { when: !password, reason: 'Enter your password', to: 'password' },
+  ]);
   const footLink =
     'rounded-sm font-semibold text-brand-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring';
   /* A demo button fills the work email only; the password field takes the focus next. */
@@ -218,7 +226,12 @@ export function LoginFormCard({
               </p>
             )}
 
-            <Button type="submit" className="h-10 w-full" disabled={codeDigits.length !== 6 || loading}>
+            <Button
+              type="submit"
+              className="h-10 w-full"
+              disabled={Boolean(codeBlocker) || loading}
+              aria-describedby={codeBlocker ? 'otp-why' : undefined}
+            >
               {loading ? (
                 <>
                   <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />
@@ -228,6 +241,7 @@ export function LoginFormCard({
                 'Verify'
               )}
             </Button>
+            <SubmitBlockNote id="otp-why" blocker={codeBlocker} className="-mt-1.5 justify-center" />
             <Button type="button" variant="quiet" className="h-9 w-full" onClick={onBackToPassword} disabled={loading}>
               Use another account
             </Button>
@@ -280,7 +294,12 @@ export function LoginFormCard({
               </p>
             )}
 
-            <Button type="submit" className="h-10 w-full dark:border dark:border-brand-line" disabled={!email || !password || loading}>
+            <Button
+              type="submit"
+              className="h-10 w-full dark:border dark:border-brand-line"
+              disabled={Boolean(signInBlocker) || loading}
+              aria-describedby={signInBlocker ? 'sign-in-why' : undefined}
+            >
               {loading ? (
                 <>
                   <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />
@@ -290,6 +309,7 @@ export function LoginFormCard({
                 'Sign in'
               )}
             </Button>
+            <SubmitBlockNote id="sign-in-why" blocker={signInBlocker} className="-mt-1.5 justify-center" />
             {onMicrosoft ? (
               <Button type="button" variant="secondary" className="h-10 w-full" onClick={onMicrosoft} disabled={loading}>
                 <MicrosoftMark />

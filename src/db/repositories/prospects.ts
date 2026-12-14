@@ -4,7 +4,7 @@ import { desc, eq, inArray, and } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { profiles, prospects } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
-import { adminHolds } from '@/lib/access/effective';
+import { holdsBox } from '@/lib/access/effective';
 import { assertEngagementAccess } from '@/db/repositories/engagements';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
 import { getDemoRequest, markDemoRequestProspect } from '@/db/repositories/demo-requests';
@@ -22,9 +22,9 @@ import {
 /**
  * PROSPECTS — the Growth sales pipeline (G-21).
  *
- * Super admin, or a firm admin given the Growth box (`growth.view` to read, `growth.edit` to change;
- * docs/specs/access-control/ONE-APP.md). Every other role is refused before the first query, and
- * a firm admin without the box is refused too: the pipeline is the partner's own book by default. Every change writes an audit
+ * Super admin, or anyone whose profile has the Growth box (`growth.view` to read, `growth.edit` to
+ * change; Zoho profiles Z4). Everyone else is refused before the first query. The pipeline is the
+ * whole firm's book, so the admin screen tags this box "Whole firm". Every change writes an audit
  * event (R-40). "Convert to client" only links a won prospect to an engagement the caller can
  * see (`assertEngagementAccess`); it never creates an engagement. No fee amounts (R-37).
  */
@@ -33,8 +33,8 @@ import {
 const OWNER_ROLES = ['super_admin', 'admin', 'manager'] as const;
 
 function assertSuper(ctx: AuthContext, action: 'view' | 'edit' = 'view'): void {
-  // The super admin, or a firm admin the super admin gave the Growth box (ONE-APP.md, P2).
-  if (!adminHolds(ctx, `growth.${action}`)) {
+  // The super admin, or anyone whose profile has the Growth box (Z4).
+  if (!holdsBox(ctx, `growth.${action}`)) {
     throw new Error('Only the super admin may use the sales pipeline');
   }
 }

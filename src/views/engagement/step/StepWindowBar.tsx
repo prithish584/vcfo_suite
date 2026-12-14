@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { NoirDatePicker } from '@/components/noir/NoirDatePicker';
 import { toastSaved } from '@/components/ui/toast-saved';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { isValidWindowRange } from '@/lib/projects/schedule-windows';
 import { errorMessage, toastError } from '@/lib/toast-errors';
 import { cn } from '@/lib/utils';
@@ -59,6 +61,13 @@ export function StepWindowBar({
   const [to, setTo] = useState(value?.to ?? '');
   const [busy, setBusy] = useState(false);
   const valid = isValidWindowRange(from, to);
+  // Why Save is off, in form order; each reason moves to its date.
+  const blocker = firstBlocker([
+    { when: !from, reason: 'Pick the start date', to: 'step-window-from' },
+    { when: !to, reason: 'Pick the end date', to: 'step-window-to' },
+    { when: from > to, reason: 'End must not be before start', to: 'step-window-to' },
+    { when: !valid, reason: 'Check the dates', to: 'step-window-from' },
+  ]);
 
   // Nothing to read and nothing to do: leads and clients get no empty bar.
   if (!value && !canEdit && !trailing) return null;
@@ -156,10 +165,16 @@ export function StepWindowBar({
                   Clear
                 </Button>
               ) : null}
+              <SubmitBlockNote id="step-window-why" blocker={blocker} className={value ? undefined : 'sm:mr-auto'} />
               <Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>
                 Cancel
               </Button>
-              <Button type="button" disabled={busy || !valid} onClick={() => void commit({ from, to })}>
+              <Button
+                type="button"
+                disabled={Boolean(blocker) || busy}
+                onClick={() => void commit({ from, to })}
+                aria-describedby={blocker ? 'step-window-why' : undefined}
+              >
                 {busy ? 'Saving…' : 'Save'}
               </Button>
             </DialogFooter>

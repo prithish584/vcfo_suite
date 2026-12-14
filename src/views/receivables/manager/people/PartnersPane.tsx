@@ -5,6 +5,8 @@ import { Pencil, Plus, Send, Trash2, X } from 'lucide-react';
 import { DangerConfirm } from '@/components/ui/danger-confirm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { Switch } from '@/components/ui/switch';
 import { compactInr } from '@/lib/receivables/kpis';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
@@ -180,6 +182,11 @@ function SwitchItem({ id, label, checked, onChange }: { id: string; label: strin
 function AddPartnerForm({ actions, onDone }: { actions: Actions; onDone: () => void }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  // Why Add partner is off, in form order; each reason moves to its box.
+  const blocker = firstBlocker([
+    { when: !name.trim(), reason: 'Enter the partner name', to: 'rcv-add-partner-name' },
+    { when: !email.trim(), reason: 'Enter the partner email', to: 'rcv-add-partner-email' },
+  ]);
   return (
     <form
       className="flex flex-col gap-1.5 border-b border-line bg-surface-sunken p-2"
@@ -192,12 +199,13 @@ function AddPartnerForm({ actions, onDone }: { actions: Actions; onDone: () => v
         );
       }}
     >
-      <Input className="h-8 text-[13px]" aria-label="Partner name" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="Name" />
-      <Input className="h-8 text-[13px]" aria-label="Partner email" type="email" value={email} maxLength={200} onChange={(e) => setEmail(e.target.value)} placeholder="name@sbcllp.in" />
-      <Button type="submit" size="sm" className={ROW_BTN} disabled={!name.trim() || !email.trim() || actions.addPartner.isPending}>
+      <Input id="rcv-add-partner-name" className="h-8 text-[13px]" aria-label="Partner name" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="Name" />
+      <Input id="rcv-add-partner-email" className="h-8 text-[13px]" aria-label="Partner email" type="email" value={email} maxLength={200} onChange={(e) => setEmail(e.target.value)} placeholder="name@sbcllp.in" />
+      <Button type="submit" size="sm" className={ROW_BTN} disabled={Boolean(blocker) || actions.addPartner.isPending} aria-describedby={blocker ? 'rcv-add-partner-why' : undefined}>
         <Plus aria-hidden />
         Add partner
       </Button>
+      <SubmitBlockNote id="rcv-add-partner-why" blocker={blocker} />
     </form>
   );
 }
@@ -239,11 +247,19 @@ function ClientTable({ clients, act, empty, secondOf }: { clients: ClientDto[]; 
                     disabled={!!block || act.sendStatement.isPending}
                     title={block ?? 'Email the open invoices to the client from your Outlook'}
                     aria-label={`Send statement to ${c.name}`}
+                    aria-describedby={c.billingEmail ? undefined : `rcv-pt-stmt-why-${c.id}`}
                     onClick={() => sendStatement(act, c)}
                   >
                     <Send aria-hidden />
                     Send
                   </Button>
+                  {/* A missing billing email is shown; it is added on the Clients tab, so there is no link here.
+                      "No open invoices" stays in the tooltip only: there is nothing to fill. */}
+                  <SubmitBlockNote
+                    id={`rcv-pt-stmt-why-${c.id}`}
+                    blocker={c.billingEmail ? null : { when: true, reason: 'Add a billing email on Clients' }}
+                    className="mt-0.5 justify-end"
+                  />
                 </td>
               </tr>
             );

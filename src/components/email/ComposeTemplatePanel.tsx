@@ -16,6 +16,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import {
   emailBrandingLabel,
   type EmailBranding,
@@ -145,6 +147,12 @@ export function ComposeTemplatePanel({ selectedId, onApply, onClear }: Props) {
       toastError('Could not delete template', errorMessage(err));
     }
   }
+
+  // Why Save template is off, in form order; each reason moves to its field.
+  const saveBlocker = firstBlocker([
+    { when: !draft.name.trim(), reason: 'Name the template', to: 'tpl-name' },
+    { when: !draft.subject.trim(), reason: 'Add a subject', to: 'tpl-subject' },
+  ]);
 
   return (
     <>
@@ -331,13 +339,15 @@ export function ComposeTemplatePanel({ selectedId, onApply, onClear }: Props) {
           </div>
 
           <DialogFooter className="gap-2">
+            <SubmitBlockNote id="tpl-save-why" blocker={saveBlocker} className="sm:mr-auto" />
             <Button type="button" variant="ghost" onClick={() => setEditor(null)} disabled={saving}>
               Cancel
             </Button>
             <Button
               type="button"
               onClick={() => void save()}
-              disabled={saving || !draft.name.trim() || !draft.subject.trim()}
+              disabled={Boolean(saveBlocker) || saving}
+              aria-describedby={saveBlocker ? 'tpl-save-why' : undefined}
             >
               {saving ? 'Saving' : 'Save template'}
             </Button>

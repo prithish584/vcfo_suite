@@ -4,13 +4,15 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { CalendarPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { useApp } from '@/context/AppContext';
 import { shortDate } from '@/lib/board-meetings/dates';
 import { useMeetings } from '@/hooks/use-board-meetings';
 import { MeetingWord } from './MeetingWord';
 import { NewMeetingDialog } from './NewMeetingDialog';
 import { incorporationDateOf, isIncorporated } from '@/lib/compliance/incorporation-state';
-import { MEETINGS_AFTER_COI, meetingsBase } from './view-model';
+import { meetingsBase } from './view-model';
 
 /**
  * INCORPORATION › POST-1 (First board meeting): staff only. Shows the first meeting of the
@@ -28,6 +30,9 @@ export function FirstMeetingStepPanel({ engagementId, companyName }: { engagemen
   const incorporated = engagement ? isIncorporated(engagement, state) : false;
   const incorporatedOn = engagement ? incorporationDateOf(engagement, state) : null;
   const first = (q.data ?? []).find((m) => m.postInc && m.status !== 'cancelled') ?? (q.data ?? []).find((m) => m.meetingType === 'first' && m.status !== 'cancelled');
+  // Why the first meeting cannot be created yet. The certificate is recorded on the incorporation
+  // steps, not in one field here, so the reason has no place to move to.
+  const blocker = firstBlocker([{ when: !incorporated, reason: 'Needs the incorporation certificate first' }]);
   if (q.isPending) return null;
   return (
     <section aria-label="First board meeting" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface px-4 py-3">
@@ -50,8 +55,12 @@ export function FirstMeetingStepPanel({ engagementId, companyName }: { engagemen
         </>
       ) : (
         <>
-          <p className="m-0 text-[14px] text-ink-2">{incorporated ? 'Within 30 days of incorporation.' : MEETINGS_AFTER_COI}</p>
-          <Button size="sm" onClick={() => setOpen(true)} disabled={!incorporated}>
+          {blocker ? (
+            <SubmitBlockNote id={`first-meeting-why-${engagementId}`} blocker={blocker} />
+          ) : (
+            <p className="m-0 text-[14px] text-ink-2">Within 30 days of incorporation.</p>
+          )}
+          <Button size="sm" onClick={() => setOpen(true)} disabled={Boolean(blocker)} aria-describedby={blocker ? `first-meeting-why-${engagementId}` : undefined}>
             <CalendarPlus className="h-4 w-4" aria-hidden /> Create first board meeting
           </Button>
           {open && incorporated ? (

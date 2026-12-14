@@ -8,9 +8,10 @@ import { isFirmWideAdmin, isValidDbRole } from '@/lib/auth';
 import { systemIsSessionActive, systemTouchLastSeen } from '@/db/repositories/user-sessions';
 import { demoEnabled, isDemoScope } from '@/db/demo-scope';
 import { PASSWORD_CHANGE_REQUIRED, effectiveMustChangePassword } from '@/lib/password/policy';
-import { systemAccessRoleKeys } from '@/db/repositories/access';
+import { systemAccessRole } from '@/db/repositories/access';
 import { accessLevelOf, can, effectiveAccess } from '@/lib/access/effective';
 import { keyForApiRequest } from '@/lib/access/paths';
+import { boxPasses } from '@/lib/access/box-pass';
 import { ACCESS_PATH_HEADER, ACCESS_METHOD_HEADER } from '@/lib/access/headers';
 import { VIEW_AS_COOKIE, mayViewAs } from '@/lib/access/view-as-cookie';
 import { verifyViewAs } from '@/lib/access/view-as';
@@ -94,6 +95,17 @@ export interface AuthContext {
    * refuses every write, and audit rows name the admin (src/db/repositories/audit-events.ts).
    */
   viewAs?: { userId: string; name: string; email: string; role: AppRole };
+  /**
+   * Zoho profiles (Z5): the profile this staff person works under (`access_roles`), for the audit
+   * log. Absent for the super admin, clients, partners and developers.
+   */
+  profile?: { id: string; name: string };
+  /**
+   * Zoho profiles (Z5): the box that let this API request through, set by the guard. `byBox` is
+   * true when the box opened a role guard that the role alone would not pass (box-pass.ts). Every
+   * audit row written for the request carries it (src/db/repositories/audit-events.ts).
+   */
+  gate?: { box: string; byBox: boolean };
 }
 
 type Ok = { ok: true; ctx: AuthContext };
@@ -127,6 +139,8 @@ type PersonLookup = {
   sessionActive: boolean;
   /** The person's module keys; null outside the catalog (clients, partners, developers). */
   access: string[] | null;
+  /** The profile they work under (Z5); null for the super admin and outside the catalog. */
+  profile: { id: string; name: string } | null;
 };
 const lookups = new Map<string, { at: number; value: Promise<PersonLookup> }>();
 
@@ -159,41 +173,64 @@ function lookupPerson(userId: string, sid: string | undefined, demo: boolean): P
       .where(eq(profiles.id, userId))
       .limit(1),
     sid ? systemIsSessionActive(sid, userId) : Promise.resolve(true),
-  ]).then(async ([[row], sessionActive]) => ({ row, sessionActive, access: row ? await loadAccess(row) : null }));
+  ]).then(async ([[row], sessionActive]) => ({ row, sessionActive, ...(row ? await loadAccess(row) : { access: null, profile: null }) }));
   lookups.set(key, { at: now, value });
   // A failed lookup is not kept, so the next call tries again.
   value.catch(() => lookups.delete(key));
   return value;
 }
 
-/** The person's module keys from their level, access role and own boxes (null outside the catalog). */
+/** The person's module keys from their level, access role and own boxes, and the profile (Z5). */
 async function loadAccess(row: {
   role: string;
   accessRoleId?: string | null;
   accessAdded?: string[] | null;
   accessRemoved?: string[] | null;
-}): Promise<string[] | null> {
-  if (row.role === 'super_admin') return effectiveAccess({ role: row.role, roleKeys: [] });
+}): Promise<Pick<PersonLookup, 'access' | 'profile'>> {
+  if (row.role === 'super_admin') return { access: effectiveAccess({ role: row.role, roleKeys: [] }), profile: null };
   const level = accessLevelOf(row.role);
-  if (!level) return null;
-  const roleKeys = await systemAccessRoleKeys(row.accessRoleId ?? null, level);
-  return effectiveAccess({ role: row.role, roleKeys, added: row.accessAdded, removed: row.accessRemoved });
+  if (!level) return { access: null, profile: null };
+  const role = await systemAccessRole(row.accessRoleId ?? null, level);
+  return {
+    access: effectiveAccess({ role: row.role, roleKeys: role?.keys ?? null, added: row.accessAdded, removed: row.accessRemoved }),
+    profile: role ? { id: role.id, name: role.name } : null,
+  };
 }
 
 /**
- * The module key the current API request needs, from the path and method the proxy stamped on it
- * (proxy.ts). Null outside a request, for a page, or for a core API path.
+ * The API path and the module key the current request needs, from the path and method the proxy
+ * stamped on it (proxy.ts). Both null outside a request or for a page; the key is null for a core
+ * API path.
  */
-async function requestAccessKey(): Promise<string | null> {
+async function requestAccessTarget(): Promise<{ path: string | null; key: string | null }> {
   try {
     const { headers } = await import('next/headers');
     const h = await headers();
     const path = h.get(ACCESS_PATH_HEADER);
-    if (!path || !path.startsWith('/api/')) return null;
-    return keyForApiRequest(path, h.get(ACCESS_METHOD_HEADER) ?? 'GET');
+    if (!path || !path.startsWith('/api/')) return { path: null, key: null };
+    return { path, key: keyForApiRequest(path, h.get(ACCESS_METHOD_HEADER) ?? 'GET') };
   } catch {
-    return null;
+    return { path: null, key: null };
   }
+}
+
+/** The module key the current API request needs; null outside a request, for a page, or a core path. */
+async function requestAccessKey(): Promise<string | null> {
+  return (await requestAccessTarget()).key;
+}
+
+/**
+ * Zoho profiles (Z4): true when the person's profile holds this request's box and the box opens the
+ * role guard that refused them (src/lib/access/box-pass.ts). Only for an API request.
+ */
+async function passesByBox(ctx: AuthContext): Promise<boolean> {
+  const { path, key } = await requestAccessTarget();
+  return boxPasses(ctx, key, path);
+}
+
+/** The context marked as let through by its box (Z5), so the audit row says so. */
+function openedByBox(ctx: AuthContext): AuthContext {
+  return ctx.gate ? { ...ctx, gate: { ...ctx.gate, byBox: true } } : ctx;
 }
 
 /** The request's method as the proxy stamped it on an API call, upper case; null outside an API call. */
@@ -255,6 +292,8 @@ async function signedIn(opts: ContextOptions = {}): Promise<GuardResult> {
   // The module gate: one check for every API route, from the catalog's path rules.
   const key = await requestAccessKey();
   if (key && !can(found.ctx, key)) return noModuleAccess(key);
+  // Zoho profiles (Z5): the box that let the request through goes on every audit row it writes.
+  if (key && accessLevelOf(found.ctx.role)) return { ok: true, ctx: { ...found.ctx, gate: { box: key, byBox: false } } };
   return { ok: true, ctx: found.ctx };
 }
 
@@ -286,7 +325,7 @@ async function currentContext(opts: ContextOptions = {}): Promise<{ ctx: AuthCon
   if (demo && !demoEnabled()) return null;
 
   // Prefer live profile row over JWT custom claims (source of truth).
-  const { row, sessionActive, access } = await lookupPerson(u.id, sid, demo);
+  const { row, sessionActive, access, profile } = await lookupPerson(u.id, sid, demo);
 
   if (!sessionActive) return null;
   if (!row || row.status !== 'active') return null;
@@ -312,6 +351,7 @@ async function currentContext(opts: ContextOptions = {}): Promise<{ ctx: AuthCon
     ...(row.isDemo ? { demo: true } : {}),
     ...((await showDemoRequested(row.role)) ? { showDemo: true } : {}),
     ...(access ? { access } : {}),
+    ...(profile ? { profile } : {}),
     ...clientScopeOf(row),
   };
   // Never for a demo login (one shared password) or a Microsoft sign-in (H1: no password used).
@@ -339,7 +379,7 @@ async function currentContext(opts: ContextOptions = {}): Promise<{ ctx: AuthCon
  */
 export async function systemTokenContext(userId: string, sid?: string): Promise<AuthContext | null> {
   if (!isUuid(userId) || (sid !== undefined && !isUuid(sid))) return null;
-  const { row, sessionActive, access } = await lookupPerson(userId, sid, false);
+  const { row, sessionActive, access, profile } = await lookupPerson(userId, sid, false);
   if (!sessionActive) return null;
   if (!row || row.status !== 'active') return null;
   if (!isValidDbRole(row.role)) return null;
@@ -356,6 +396,7 @@ export async function systemTokenContext(userId: string, sid?: string): Promise<
     clientId: row.clientId ?? undefined,
     ...(sid ? { sessionId: sid } : {}),
     ...(access ? { access } : {}),
+    ...(profile ? { profile } : {}),
     ...clientScopeOf(row),
   };
 }
@@ -431,10 +472,9 @@ export async function requireAdmin(): Promise<GuardResult> {
   const g = await signedIn();
   if (g.ok === false) return g;
   const { ctx } = g;
-  if (!isFirmWideAdmin(ctx.role)) {
-    return { ok: false, status: 403, error: 'Requires admin role' };
-  }
-  return { ok: true, ctx };
+  if (isFirmWideAdmin(ctx.role)) return { ok: true, ctx };
+  if (await passesByBox(ctx)) return { ok: true, ctx: openedByBox(ctx) };
+  return { ok: false, status: 403, error: 'Requires admin role' };
 }
 
 /**
@@ -470,6 +510,8 @@ export async function requireAnyRole(...roles: AppRole[]): Promise<GuardResult> 
   const { ctx } = g;
   if (roles.includes(ctx.role)) return { ok: true, ctx };
   if (ctx.role === 'super_admin' && roles.includes('admin')) return { ok: true, ctx };
+  // Zoho profiles (Z4): a box the profile holds opens a staff role guard for its own module.
+  if (roles.some((r) => r === 'admin' || r === 'manager') && (await passesByBox(ctx))) return { ok: true, ctx: openedByBox(ctx) };
   return { ok: false, status: 403, error: `Requires one of: ${roles.join(', ')}` };
 }
 

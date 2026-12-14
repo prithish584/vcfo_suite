@@ -42,7 +42,24 @@ export function toAuditEventRow(r: typeof auditEvents.$inferSelect): AuditEventR
 }
 
 /** The row values for one write. Actor is ALWAYS the session user (the old WITH CHECK clause). */
-function auditRowValues(ctx: AuthContext, input: RecordAuditEventInput, metadata: Record<string, unknown>) {
+/**
+ * Zoho profiles (Z5): the box and the profile behind the action, from the guard (`ctx.gate`,
+ * `ctx.profile`). Kept under one `access` key so it never clashes with the caller's own fields.
+ */
+function withAccess(ctx: AuthContext, metadata: Record<string, unknown>): Record<string, unknown> {
+  if (!ctx.gate && !ctx.profile) return metadata;
+  if ('access' in metadata) return metadata;
+  return {
+    ...metadata,
+    access: {
+      ...(ctx.gate ? { box: ctx.gate.box, byBox: ctx.gate.byBox } : {}),
+      ...(ctx.profile ? { profileId: ctx.profile.id, profile: ctx.profile.name } : {}),
+    },
+  };
+}
+
+function auditRowValues(ctx: AuthContext, input: RecordAuditEventInput, rawMetadata: Record<string, unknown>) {
+  const metadata = withAccess(ctx, rawMetadata);
   // View as (roles plus): the admin who is looking is the actor, never the viewed person.
   if (ctx.viewAs) {
     return {

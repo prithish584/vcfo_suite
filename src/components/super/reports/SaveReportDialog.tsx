@@ -5,6 +5,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import {
   REPORT_FORMAT_LABEL,
   REPORT_FORMATS,
@@ -71,6 +73,12 @@ export function SaveReportDialog({
   const list = splitRecipients(recipients);
   const bad = list.filter((e) => !EMAIL.test(e));
   const needsRecipient = schedule !== 'none' && list.length === 0;
+  // Why Save is off, in form order; each reason moves to its field.
+  const blocker = firstBlocker([
+    { when: !name.trim(), reason: 'Enter a name', to: 'sr-name' },
+    { when: bad.length > 0, reason: 'Fix the email addresses', to: 'sr-to' },
+    { when: needsRecipient, reason: 'Add a recipient for the schedule', to: 'sr-to' },
+  ]);
   const fixedMonth = report && report.params.month !== 'latest' ? report.params.month : monthKey;
   const fixedLabel = report && report.params.month !== 'latest' ? monthKeyLabel(report.params.month) : monthLabel;
 
@@ -138,10 +146,11 @@ export function SaveReportDialog({
           </div>
         </form>
         <DialogFooter className="gap-2">
+          <SubmitBlockNote id="sr-why" blocker={blocker} className="sm:mr-auto" />
           <Button type="button" variant="quiet" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="submit" form="save-report-form" disabled={saving || !name.trim() || bad.length > 0 || needsRecipient}>
+          <Button type="submit" form="save-report-form" disabled={Boolean(blocker) || saving} aria-describedby={blocker ? 'sr-why' : undefined}>
             Save
           </Button>
         </DialogFooter>

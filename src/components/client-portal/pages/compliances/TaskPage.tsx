@@ -17,6 +17,8 @@ import { Input } from '@/components/ui/input';
 import { FileBadge, fileType } from '@/components/ui/file-badge';
 import { StepMark } from '@/components/ui/step-track';
 import { SkeletonRows } from '@/components/ui/empty-state';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { Tag } from '@/components/ui/spectrum-chip';
 import { fmtDM, todayIso } from '@/lib/client-portal/compliances';
 import { usePortal, usePortalCrumbs } from '../../PortalProvider';
@@ -115,11 +117,19 @@ function TaskRecord({ d }: { d: TaskDetail }) {
       .catch(() => toast('Could not open the file'));
   };
 
+  // Why Upload is off: the task is completed, or this login may not upload to it (`can.upload`).
+  const uploadBlocker = firstBlocker([
+    { when: done, reason: 'This task is complete' },
+    { when: !d.can.upload, reason: 'Uploads are closed for you' },
+  ]);
   const uploadButton = (
-    <Button disabled={!canUpload || upload.isPending} onClick={pick}>
-      <Upload size={16} strokeWidth={1.6} aria-hidden />
-      {upload.isPending ? 'Uploading' : 'Upload'}
-    </Button>
+    <span className="flex flex-col items-end gap-1.5">
+      <Button disabled={Boolean(uploadBlocker) || upload.isPending} aria-describedby={uploadBlocker ? 'task-upload-why' : undefined} onClick={pick}>
+        <Upload size={16} strokeWidth={1.6} aria-hidden />
+        {upload.isPending ? 'Uploading' : 'Upload'}
+      </Button>
+      <SubmitBlockNote id="task-upload-why" blocker={uploadBlocker} />
+    </span>
   );
 
   return (

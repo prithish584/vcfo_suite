@@ -16,6 +16,8 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { AreaPill } from '@/components/ui/spectrum-chip';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { SkeletonRows } from '@/components/ui/empty-state';
 import { FilterChip, FilterChipRow, type FilterRowChip } from '@/components/ui/filter-chip';
 import { Term } from '@/components/ui/term';
@@ -25,6 +27,7 @@ import { FilingsExportMenu } from '@/components/compliances/FilingsExportMenu';
 import type { ReportFormat } from '@/lib/compliance/filing-report/filing-report';
 import { downloadFilingsExport, fetchFilingsExport, toReportRows, type ExportRequest } from '@/views/compliances/filings-export';
 import { FilingsDashboard } from '@/components/compliances/FilingsDashboard';
+import { useDashboardRanges } from '@/views/compliances/use-dashboard-ranges';
 import { PdfPreviewModal } from '@/components/compliances/PdfPreviewModal';
 import { toastUndo } from '@/components/ui/undo-toast';
 import { useQueryClient } from '@tanstack/react-query';
@@ -161,16 +164,16 @@ const ON_TIME_MONTHS = 6;
  * period controls (previous and next window, the FY stepper, Monthly /
  * Quarterly / Annual, Full year, Export, Calendar); underline tabs By filing
  * (default), By client and All filings; four KPI tiles with a line under each
- * that toggle their filter; a search box and filter chips for regulator,
+ * that toggle their filter; a search box and filter chips for act,
  * status, lead and client; then the list. Monthly shows two months, Quarterly
  * the quarter and Annual the year, with filings of every cadence. "By filing"
  * bands each filing (one obligation and due date) with its client rows, "By
  * client" bands each company, and "All filings" is the flat register (with
  * row selection and the bulk bar), or, for a quarter or the year, the period
- * matrix. The rail has "On time vs late" (C4), "By area" for all six
+ * matrix. The rail has "On time vs late" (C4), "By act" for all six
  * regulators, and "Filings by status".
  *
- * URL state: `?tab=`, `?kpi=`, `?area=` (a regulator), `?status=`, `?lead=`,
+ * URL state: `?tab=`, `?kpi=`, `?area=` (a regulator, shown as its act), `?status=`, `?lead=`,
  * `?company=`, `?cadence=` (the window), `?period=` (the anchor month),
  * `?fy=`, `?matrix=1`; the old `?view=year` opens the year matrix.
  *
@@ -395,6 +398,8 @@ export function FilingsView({
   // The Dashboard counts the company's statutory filings for the whole FY; done tasks are not filings.
   const dashRows = useMemo(() => companyRows.filter((row) => !taskIdOfRow(row)), [companyRows]);
   const dashReportRows = useMemo(() => toReportRows(dashRows, now, details), [dashRows, now, details]);
+  // The From / To ranges of the dashboard panels; the Export PDF of the dashboard uses them too.
+  const dashRanges = useDashboardRanges({ fyStartYear, companyId, narrowedTo, includeStatutory: showStat(cat), now });
 
   const counts = useMemo(() => {
     const c = emptyCounts();
@@ -480,6 +485,8 @@ export function FilingsView({
   const [filing, setFiling] = useState(false);
   const [fileAsk, setFileAsk] = useState<FilingRow[] | null>(null);
   const [filedOnDraft, setFiledOnDraft] = useState('');
+  // Why Mark filed is off; the reason moves to the date field.
+  const markFiledBlocker = firstBlocker([{ when: !filedOnDraft, reason: 'Pick the filing date', to: 'filings-mark-filed-on' }]);
   const setFiled = async (ids: string[], action: 'file' | 'reopen', filedOn?: string) => {
     let done = 0;
     for (const id of ids) {
@@ -534,7 +541,7 @@ export function FilingsView({
       `Period: ${periodShort}`,
       picked ? `Client: ${picked.companyName}` : '',
       cat !== 'all' ? `Type: ${cat}` : '',
-      regulator ? `Area: ${REGULATORS.find((r) => r.key === regulator)?.label ?? regulator}` : '',
+      regulator ? `Act: ${REGULATORS.find((r) => r.key === regulator)?.label ?? regulator}` : '',
       status ? `Status: ${BOARD_STATUS_OPTIONS.find((o) => o.value === status)?.label ?? status}` : '',
       lead ? `Lead: ${people.get(lead) ?? lead}` : '',
       q ? `Search: ${query.trim()}` : '',
@@ -542,8 +549,8 @@ export function FilingsView({
   // The PDF report opens in a preview first; Download PDF there saves it (owner, 12 Dec 2026).
   const [preview, setPreview] = useState<{ request: ExportRequest; chips: string[] } | null>(null);
   /** The Export menu: the Excel or PDF report, or the raw CSV, of the rows given. */
-  const runExport = (format: ReportFormat, rows: FilingRow[], fileKey: string, filters: string[] = activeFilters()) => {
-    const request: ExportRequest = { format, rows: toReportRows(rows, now, details), fileKey, filters, fyLabel };
+  const runExport = (format: ReportFormat, rows: FilingRow[], fileKey: string, filters: string[] = activeFilters(), extra: Pick<ExportRequest, 'ranges' | 'otherYears'> = {}) => {
+    const request: ExportRequest = { format, rows: toReportRows(rows, now, details), fileKey, filters, fyLabel, ...extra };
     if (format === 'pdf') {
       const clients = new Set(rows.map((r) => r.companyName));
       setPreview({ request, chips: [clients.size === 1 ? [...clients][0]! : `${clients.size} clients`, fyLabel, `${rows.length} ${rows.length === 1 ? 'filing' : 'filings'}`] });
@@ -636,11 +643,14 @@ export function FilingsView({
       <FilingsExportMenu
         onPick={(format) =>
           tab === 'dashboard'
-            ? runExport(format, dashRows, String(fyStartYear), [picked ? `Client: ${picked.companyName}` : ''].filter(Boolean))
+            ? runExport(format, dashRows, String(fyStartYear), [picked ? `Client: ${picked.companyName}` : ''].filter(Boolean), {
+                ranges: dashRanges.ranges,
+                otherYears: dashRanges.otherYears,
+              })
             : runExport(format, exportRows, String(tile || (period === 'annual' ? fyStartYear : win.keys.join('_'))))
         }
       >
-        <Button variant="outline" disabled={(tab === 'dashboard' ? dashRows.length : exportRows.length) === 0 || exporting}>
+        <Button variant="outline" disabled={(tab === 'dashboard' ? dashRows.length : exportRows.length) === 0 || exporting || (tab === 'dashboard' && dashRanges.loadingYears)}>
           <Download aria-hidden />
           Export
           <ChevronDown aria-hidden />
@@ -745,7 +755,7 @@ export function FilingsView({
         </span>
       ),
     },
-    { key: 'area', label: 'Area', width: 124, className: 'hidden md:table-cell', render: (row) => <AreaPill area={areaLabel(row.compliance)} /> },
+    { key: 'area', label: 'Act', width: 124, className: 'hidden md:table-cell', render: (row) => <AreaPill area={areaLabel(row.compliance)} /> },
     noteCol,
     statusCol,
     actionCol,
@@ -769,7 +779,7 @@ export function FilingsView({
         </span>
       ),
     },
-    { key: 'area', label: 'Area', width: 124, className: 'hidden md:table-cell', render: (row) => <AreaPill area={areaLabel(row.compliance)} /> },
+    { key: 'area', label: 'Act', width: 124, className: 'hidden md:table-cell', render: (row) => <AreaPill area={areaLabel(row.compliance)} /> },
     ...(showLead ? [leadCol] : []),
     statusCol,
     actionCol,
@@ -820,7 +830,7 @@ export function FilingsView({
       set: !!regulator,
       node: (
         <FilterChip
-          label="Regulator"
+          label="Act"
           value={regulator}
           options={REGULATORS.map((r) => ({ value: r.key, label: r.label }))}
           onChange={(v) => setParams({ area: v || null })}
@@ -1003,7 +1013,15 @@ export function FilingsView({
         </div>
 
         {tab === 'dashboard' ? (
-          <FilingsDashboard rows={dashReportRows} fyLabel={fyLabel} today={todayIST(now)} loading={query_.isPending} />
+          <FilingsDashboard
+            rows={dashReportRows}
+            fyLabel={fyLabel}
+            today={todayIST(now)}
+            loading={query_.isPending}
+            ranges={dashRanges.ranges}
+            onRangesChange={dashRanges.setRanges}
+            otherYears={dashRanges.otherYears}
+          />
         ) : (
         <>
         {matrixTab ? null : <FilterStrip items={strip} value={tile} onChange={(k) => setParams({ kpi: k || null })} />}
@@ -1053,7 +1071,7 @@ export function FilingsView({
                 <p className="text-[13px] text-ink-faint">No filing recorded in the last {ON_TIME_MONTHS} months</p>
               )}
             </DashSection>
-            <DashSection title="By area" loading={query_.isPending}>
+            <DashSection title="By act" loading={query_.isPending}>
               <div className="grid gap-1">
                 {regulators.map((r) => {
                   const pct = r.total ? Math.round((r.filed / r.total) * 100) : 0;
@@ -1139,10 +1157,15 @@ export function FilingsView({
         description="Choose the date the filing was made."
         footer={
           <>
+            <SubmitBlockNote id="filings-mark-filed-why" blocker={markFiledBlocker} className="mr-auto" />
             <Button variant="ghost" onClick={() => setFileAsk(null)}>
               Cancel
             </Button>
-            <Button onClick={() => void confirmMarkFiled()} disabled={filing || !filedOnDraft}>
+            <Button
+              onClick={() => void confirmMarkFiled()}
+              disabled={Boolean(markFiledBlocker) || filing}
+              aria-describedby={markFiledBlocker ? 'filings-mark-filed-why' : undefined}
+            >
               Mark filed
             </Button>
           </>
@@ -1227,7 +1250,7 @@ function RegisterTable({
         </Link>
       ),
     },
-    { key: 'area', header: 'Area', width: '124px', render: (row) => <AreaPill area={areaLabel(row.compliance)} /> },
+    { key: 'area', header: 'Act', width: '124px', render: (row) => <AreaPill area={areaLabel(row.compliance)} /> },
     {
       key: 'filing',
       header: 'Filing',

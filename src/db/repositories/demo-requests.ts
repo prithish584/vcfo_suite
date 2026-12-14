@@ -4,7 +4,7 @@ import { desc, eq } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { demoRequests, firmSettings } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
-import { adminHolds } from '@/lib/access/effective';
+import { holdsBox } from '@/lib/access/effective';
 import type { DemoRequest } from '@/lib/growth/demo-request';
 
 /**
@@ -16,15 +16,15 @@ import type { DemoRequest } from '@/lib/growth/demo-request';
  * form sends; it never reads or changes an existing row, and the route in front of it
  * validates the input with zod, drops honeypot hits and rate-limits by IP.
  *
- * Every read and every other write needs the super admin (`ctx.role === 'super_admin'`; a
- * firm admin does not see the sales inbox), and is refused before the first query.
+ * Every read and every other write needs the Growth box (`growth.view` / `growth.edit`, Zoho
+ * profiles Z4; the super admin always has it), and is refused before the first query.
  */
 
 export type { DemoRequest };
 
 function assertSuper(ctx: AuthContext, action: 'view' | 'edit' = 'view'): void {
-  // The super admin, or a firm admin the super admin gave the Growth box (ONE-APP.md, P2).
-  if (!adminHolds(ctx, `growth.${action}`)) {
+  // The super admin, or anyone whose profile has the Growth box (Z4).
+  if (!holdsBox(ctx, `growth.${action}`)) {
     throw new Error('Only the super admin may read demo requests');
   }
 }

@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { tabStateClass } from '@/components/ui/tab-classes';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import {
   activeView,
   addSavedView,
@@ -45,6 +47,9 @@ export function SavedViews({ storageKey, views, current, onApply, className }: S
   const all = [...views, ...mine];
   const on = activeView(all, current);
   const taken = viewLabelTaken(all, name);
+  // An empty name needs no words beside its own box; a taken name does.
+  const nameId = useId();
+  const blocker = firstBlocker([{ when: taken, reason: 'That name is taken', to: nameId }]);
 
   const save = () => {
     const next = addSavedView(mine, name, current, { others: views });
@@ -127,10 +132,13 @@ export function SavedViews({ storageKey, views, current, onApply, className }: S
             }}
           >
             {/* eslint-disable-next-line jsx-a11y/no-autofocus -- deliberate: focuses the name field when the popover opens */}
-            <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="View name" aria-label="View name" maxLength={32} />
-            <Button type="submit" size="sm" disabled={!name.trim() || taken} className="justify-self-end">
-              Save view
-            </Button>
+            <Input id={nameId} autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="View name" aria-label="View name" maxLength={32} />
+            <div className="flex items-center justify-end gap-2">
+              <SubmitBlockNote id={`${nameId}-why`} blocker={blocker} className="mr-auto" />
+              <Button type="submit" size="sm" disabled={!name.trim() || Boolean(blocker)} aria-describedby={blocker ? `${nameId}-why` : undefined}>
+                Save view
+              </Button>
+            </div>
           </form>
         </PopoverContent>
       </Popover>

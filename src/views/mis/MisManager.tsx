@@ -10,6 +10,8 @@ import { Modal } from '@/components/ui/modal';
 import { FilterSelect } from '@/components/ui/native-select';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { useCreateBook, useDraftMonth, useMisBooks } from '@/hooks/use-mis';
 import { toastError } from '@/lib/toast-errors';
 import { DashboardTab } from './dashboard/DashboardTab';
@@ -199,21 +201,26 @@ function NewBookDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpe
         onError: (e) => toastError('Could not start the MIS', e.message),
       },
     );
+  // Why Start is off; the reason moves to the organisation box.
+  const blocker = firstBlocker([{ when: !name.trim(), reason: 'Enter the client organisation', to: 'mis-new-org' }]);
   return (
     <Modal
       open={open}
       onOpenChange={onOpenChange}
       title="Start an MIS"
       footer={
-        <Button onClick={submit} disabled={!name.trim() || create.isPending}>
-          Start
-        </Button>
+        <>
+          <SubmitBlockNote id="mis-new-why" blocker={blocker} className="mr-auto" />
+          <Button onClick={submit} disabled={Boolean(blocker) || create.isPending} aria-describedby={blocker ? 'mis-new-why' : undefined}>
+            Start
+          </Button>
+        </>
       }
     >
       <div className="flex flex-col gap-3">
         <label className="flex flex-col gap-1 text-[13px] font-medium text-ink">
           Client organisation
-          <input value={name} onChange={(e) => setName(e.target.value)} className="h-control-md rounded-md border-1.5 border-line-strong bg-surface-raised px-2.5 text-[14px]" />
+          <input id="mis-new-org" value={name} onChange={(e) => setName(e.target.value)} className="h-control-md rounded-md border-1.5 border-line-strong bg-surface-raised px-2.5 text-[14px]" />
         </label>
         <label className="flex flex-col gap-1 text-[13px] font-medium text-ink">
           First month of the reporting year (optional)

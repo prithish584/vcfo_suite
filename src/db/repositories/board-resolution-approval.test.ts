@@ -94,6 +94,19 @@ describe('approveBoardResolution', () => {
     await expect(approveBoardResolution(ctx('admin'), OWN)).rejects.toThrow('board_resolution_not_pending');
   });
 
+  it('refuses the manager who sent it for approval, before anything is finalized (Z3)', async () => {
+    selectRows = [row({ ...PENDING, approvalRequestedBy: 'user-manager' })];
+    await expect(approveBoardResolution(ctx('manager'), OWN)).rejects.toThrow(/you sent this for approval/i);
+    expect(updateCalls).toHaveLength(0);
+  });
+
+  it('refuses a manager whose profile has no Approve box (Z3)', async () => {
+    selectRows = [row(PENDING)];
+    const noBox = { ...ctx('manager'), access: ['approvals.view'] } as AuthContext;
+    await expect(approveBoardResolution(noBox, OWN)).rejects.toThrow(/does not let you approve/i);
+    expect(updateCalls).toHaveLength(0);
+  });
+
   it('is not found for an engagement outside the caller scope', async () => {
     selectRows = [];
     await expect(approveBoardResolution(ctx('manager'), OWN)).rejects.toThrow(/not found or not permitted/i);

@@ -16,6 +16,8 @@ import { WarnNote } from '@/components/ui/warn-note';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { FieldError } from '@/components/admin/create-project-form-shared';
 import {
   listEngagementClientsFromDb,
@@ -103,6 +105,12 @@ export function ChangeClientDialog({
   const valid = Object.values(errors).every((e) => !e);
   const sameAsReplaced =
     Boolean(replaced?.email) && replaced?.email.toLowerCase() === email.trim().toLowerCase();
+
+  // Why the submit is off. A change request needs a current client to replace, and only an admin
+  // can add the first one, so there is no field here to send the user to.
+  const blocker = firstBlocker([
+    { when: !clientsQuery.isLoading && clients.length === 0 && !adding, reason: 'No client to replace yet' },
+  ]);
 
   const submit = async () => {
     setShowValidation(true);
@@ -281,10 +289,15 @@ export function ChangeClientDialog({
         </div>
 
         <DialogFooter>
+          <SubmitBlockNote id="change-client-why" blocker={blocker} className="sm:mr-auto" />
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={submitting || clientsQuery.isLoading || (clients.length === 0 && !adding)}>
+          <Button
+            onClick={submit}
+            disabled={Boolean(blocker) || submitting || clientsQuery.isLoading}
+            aria-describedby={blocker ? 'change-client-why' : undefined}
+          >
             {submitting
               ? 'Working…'
               : adding

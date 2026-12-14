@@ -58,10 +58,10 @@ export function AccessEditor({
     <div className="flex flex-col gap-2">
       <div className="flex items-end gap-2">
         <div className="flex-1">
-          <Label className="text-[12px]">Access role</Label>
+          <Label className="text-[12px]">Profile</Label>
           <Select value={value.roleId} onValueChange={pickRole} disabled={disabled}>
-            <SelectTrigger className="mt-1" aria-label="Access role">
-              <SelectValue placeholder="Pick a role" />
+            <SelectTrigger className="mt-1" aria-label="Profile">
+              <SelectValue placeholder="Pick a profile" />
             </SelectTrigger>
             <SelectContent>
               {roles.map((r) => (
@@ -253,7 +253,7 @@ export function PersonAccessDialog({
 
 export function NewPersonAccessFields({ state, disabled }: { state: ReturnType<typeof useNewPersonAccess>; disabled?: boolean }) {
   if (!state.level) return null;
-  if (state.roles.isError) return <EmptyState tone="notice" title="Access roles could not load. The level's default access applies." />;
+  if (state.roles.isError) return <EmptyState tone="notice" title="Profiles could not load. The default profile of their role applies." />;
   if (!state.roles.data || !state.choice) {
     return (
       <div className="grid h-16 place-items-center">

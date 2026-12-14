@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { PersonAvatar } from '@/views/admin/firm-people/parts';
 import type { Engagement, TaskInstance } from '@/data/engagements';
 import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
@@ -71,6 +73,12 @@ export function AssignClientDialog({
   const cur = sorted.find((e) => e.id === cid);
   const managerName = (id: string | undefined) => managers.find((m) => m.id === id)?.name ?? 'no manager';
 
+  // Why Assign is off, in form order. Picking the manager the client already has needs no words.
+  const blocker = firstBlocker([
+    { when: !cur, reason: 'Pick a client', to: 'assign-client' },
+    { when: !mgr, reason: 'Pick a manager', to: 'assign-client-manager' },
+  ]);
+
   async function submit() {
     if (!cur || !mgr) return;
     setSaving(true);
@@ -114,7 +122,7 @@ export function AssignClientDialog({
               </SelectContent>
             </Select>
           </div>
-          <fieldset className="grid gap-1.5">
+          <fieldset id="assign-client-manager" className="grid gap-1.5">
             <legend className="mb-1.5 text-[12.5px] font-medium text-ink-muted">Manager</legend>
             {managers.length === 0 ? <p className="text-[13px] text-ink-muted">No managers yet</p> : null}
             <div role="radiogroup" aria-label="Manager" className="grid max-h-[320px] gap-2 overflow-y-auto">
@@ -150,10 +158,11 @@ export function AssignClientDialog({
           </fieldset>
         </div>
         <DialogFooter>
+          <SubmitBlockNote id="assign-client-why" blocker={blocker} className="sm:mr-auto" />
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
             Cancel
           </Button>
-          <Button onClick={() => void submit()} disabled={!cur || !mgr || saving || mgr === cur?.managerId}>
+          <Button onClick={() => void submit()} disabled={Boolean(blocker) || saving || mgr === cur?.managerId} aria-describedby={blocker ? 'assign-client-why' : undefined}>
             {saving ? <Loader2 className="animate-spin" aria-hidden /> : null}
             Assign
           </Button>

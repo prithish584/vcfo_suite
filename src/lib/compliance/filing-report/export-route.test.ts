@@ -39,6 +39,9 @@ describe('POST /api/compliances/filings/export', () => {
     expect((await call('csv', 'not json')).status).toBe(400);
     expect((await call('csv', { rows: [{ ...row, dueDate: 'soon' }], fileKey: 'x' })).status).toBe(400);
     expect((await call('csv', { rows: [row], fileKey: '../x' })).status).toBe(400);
+    expect((await call('csv', { rows: [row], fileKey: 'x', ranges: { monthly: { from: 'Apr', to: 'Nov' } } })).status).toBe(400);
+    expect((await call('csv', { rows: [row], fileKey: 'x', ranges: { weekly: { from: '1', to: '2' } } })).status).toBe(400);
+    expect((await call('csv', { rows: [row], fileKey: 'x', ranges: { monthly: { from: '24320', to: '24321' } } })).status).toBe(200);
   });
 
   it('caps the real body size even when content-length is missing or lies', async () => {
