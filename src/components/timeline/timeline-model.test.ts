@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChecklistItemStateSlice } from '@/lib/checklist/checklist-state-key';
-import { axisFraction, buildRecordTimeline, shortDate } from './timeline-model';
+import { axisFraction, buildRecordTimeline, monthLabel, shortDate } from './timeline-model';
 
 type State = Record<string, ChecklistItemStateSlice | undefined>;
 
@@ -88,6 +88,31 @@ describe('buildRecordTimeline', () => {
     expect(t.rows.map((r) => r.name)).toEqual(['Name application', 'Incorporation', 'Post-incorporation']);
     expect(t.rows[1]!.milestone).toBe('2026-06-28');
     expect(t.rows[2]!.count).toMatch(/^\d+\/\d+$/);
+  });
+});
+
+describe('axis ticks', () => {
+  it('keeps Monday week ticks with day labels on a short axis', () => {
+    const t = buildRecordTimeline({ state: {}, schedule: { incorporation: window('2026-10-01', '2026-11-09') }, today: '2026-10-20' });
+    expect(t.ticks.length).toBeGreaterThan(0);
+    expect(t.ticks.length).toBeLessThanOrEqual(9);
+    expect(t.ticks.every((iso) => new Date(`${iso}T00:00:00Z`).getUTCDay() === 1)).toBe(true);
+    expect(t.tickLabels).toEqual(t.ticks.map(shortDate));
+  });
+
+  it('switches to at most 9 month ticks when the axis spans two years, so labels never pile up', () => {
+    const t = buildRecordTimeline({ state: {}, schedule: { incorporation: window('2024-11-14', '2024-12-30') }, today: '2026-12-15' });
+    expect(t.ticks.length).toBeGreaterThan(1);
+    expect(t.ticks.length).toBeLessThanOrEqual(9);
+    expect(t.ticks.every((iso) => iso.endsWith('-01'))).toBe(true);
+    expect(t.tickLabels).toEqual(t.ticks.map(monthLabel));
+    expect(t.ticks).toEqual([...t.ticks].sort());
+    expect(t.ticks[0]! > t.start!).toBe(true);
+    expect(t.ticks.at(-1)! < t.end!).toBe(true);
+  });
+
+  it('labels a month tick with its month and year', () => {
+    expect(monthLabel('2026-01-01').replace(/\s/g, ' ')).toBe('Jan 2026');
   });
 });
 
