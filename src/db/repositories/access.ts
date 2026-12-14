@@ -6,7 +6,7 @@ import type { AuthContext } from '@/auth/guards';
 import { isFirmWideAdmin } from '@/lib/auth';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
 import { assertNotDemo } from '@/lib/demo-logins';
-import { ACCESS_LEVELS, SYSTEM_ROLE_NAME, defaultKeysFor, isAccessLevel, type AccessLevel } from '@/lib/access/catalog';
+import { ACCESS_LEVELS, SYSTEM_ROLE_NAME, defaultKeysFor, describeBoxChange, isAccessLevel, type AccessLevel } from '@/lib/access/catalog';
 import { CLIENT_ROLE_KEY, CLIENT_ROLE_NAME, normalisePortalKeys } from '@/lib/access/client-portal';
 import { accessLevelOf, effectiveAccess, normaliseKeys, overridesFor } from '@/lib/access/effective';
 import { mayViewAs } from '@/lib/access/view-as-cookie';
@@ -128,6 +128,21 @@ export async function systemAccessRoleKeys(accessRoleId: string | null, level: A
   return row ? row.keys : null;
 }
 
+/**
+ * Zoho profiles (Z5): the profile a staff person works under, with its name, so the guard can put
+ * the profile on every audit row. Null when the row is missing (the level's defaults apply).
+ */
+export async function systemAccessRole(
+  accessRoleId: string | null,
+  level: AccessLevel,
+): Promise<{ id: string; name: string; keys: string[] } | null> {
+  const cols = { id: accessRoles.id, name: accessRoles.name, keys: accessRoles.keys };
+  const [row] = accessRoleId
+    ? await db.select(cols).from(accessRoles).where(eq(accessRoles.id, accessRoleId)).limit(1)
+    : await db.select(cols).from(accessRoles).where(eq(accessRoles.systemKey, level)).limit(1);
+  return row ?? null;
+}
+
 function toRoleRow(r: typeof accessRoles.$inferSelect, people: number): AccessRoleRow {
   return {
     id: r.id,
@@ -235,11 +250,16 @@ export async function updateAccessRole(
   const [row] = await db.update(accessRoles).set(patch).where(eq(accessRoles.id, id)).returning();
   await recordAuditEvent(ctx, {
     action: 'access.role.update',
-    summary: `Changed access role ${row.name}`,
+    summary: withChange(`Changed access role ${row.name}`, describeBoxChange(addedKeys, removedKeys)),
     metadata: { roleId: id, added: addedKeys, removed: removedKeys },
   });
   const roles = await listAccessRoles(ctx);
   return roles.find((r) => r.id === id) ?? toRoleRow(row, 0);
+}
+
+/** An audit summary with the boxes that changed (Z5), when any did. */
+function withChange(summary: string, change: string): string {
+  return change ? `${summary} (${change})` : summary;
 }
 
 /** Where the people on a deleted profile go: another profile's id, or `default` for their role's own profile. */
@@ -404,7 +424,7 @@ async function applyPlan(ctx: AuthContext, plan: AccessPlan, meta: Record<string
     .where(eq(profiles.id, p.id));
   await recordAuditEvent(ctx, {
     action: 'access.person.update',
-    summary: `Changed access for ${p.name?.trim() || p.email}: role ${role.name}`,
+    summary: withChange(`Changed access for ${p.name?.trim() || p.email}: role ${role.name}`, describeBoxChange(gained, lost)),
     metadata: { userId: p.id, roleId: role.id, gained, lost, clientIds, clientsBefore, ...meta },
   });
 }

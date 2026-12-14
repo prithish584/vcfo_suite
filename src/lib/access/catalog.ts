@@ -660,3 +660,25 @@ export const SYSTEM_ROLE_NAME: Record<AccessLevel, string> = {
   manager: 'Manager',
   intern: 'Project lead',
 };
+
+/**
+ * Zoho profiles (Z5): boxes in plain words for an audit summary, for example
+ * "gave Growth: View, Edit; took Announcements: Edit". Empty when nothing changed.
+ */
+export function describeBoxChange(gained: readonly string[], lost: readonly string[]): string {
+  const words = (keys: readonly string[]) => {
+    const byModule = new Map<string, string[]>();
+    for (const key of keys) {
+      const parsed = parseAccessKey(key);
+      if (!parsed) continue;
+      const list = byModule.get(parsed.module.label) ?? [];
+      list.push(ACCESS_ACTION_LABEL[parsed.action]);
+      byModule.set(parsed.module.label, list);
+    }
+    return [...byModule].map(([label, actions]) => `${label}: ${actions.join(', ')}`).join('; ');
+  };
+  const parts: string[] = [];
+  if (gained.length) parts.push(`gave ${words(gained)}`);
+  if (lost.length) parts.push(`took ${words(lost)}`);
+  return parts.join('; ');
+}
