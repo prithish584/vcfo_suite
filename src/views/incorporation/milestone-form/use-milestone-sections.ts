@@ -1,3 +1,4 @@
+import { MANAGER_APPROVAL_STEP_ID } from '@/lib/incorporation/pre-inc-direct-flow';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { sectionSlug } from '@/lib/doc-pack/section-slug';
@@ -240,7 +241,11 @@ export function useMilestoneSections({
     selectedSectionIndex,
     internSectionNav ? internSectionGroups.length : 0,
   );
-  const internSectionNextLabel = internSectionFooterLabel(internFooterAction);
+  // Step 2's submit sends the board resolution to the manager; the button says so.
+  const internSectionNextLabel =
+    internFooterAction === 'submit' && item.id === MANAGER_APPROVAL_STEP_ID
+      ? 'Send for manager approval'
+      : internSectionFooterLabel(internFooterAction);
 
   const router = useRouter();
   const navigateInternAfterLastTab = useCallback(() => {
