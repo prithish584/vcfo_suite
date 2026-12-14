@@ -11,7 +11,7 @@ import { filingStatus, type FilingRow, type FilingStatus } from '@/lib/complianc
 import { regOf, type Regulator } from '@/lib/ui/regulator';
 import { slugOf } from '@/lib/client-portal/compliances';
 
-export type SearchGroup = 'Pages' | 'Steps' | 'Filings' | 'Obligations' | 'Registrations' | 'Documents';
+export type SearchGroup = 'Pages' | 'Steps' | 'Filings' | 'Compliances' | 'Registrations' | 'Documents';
 
 export interface SearchHit {
   group: SearchGroup;
@@ -99,7 +99,7 @@ export function obligationHits(rows: FilingInput[], q: string, now: Date, limit 
     const status = open.includes('overdue') ? 'Overdue' : open.includes('due-soon') ? 'Due soon' : open.length ? 'Not started' : 'Done';
     const id = many ? `${slugOf(head.particular)}--${slugOf(head.engagementId)}` : slugOf(head.particular);
     out.push({
-      group: 'Obligations',
+      group: 'Compliances',
       title: head.particular,
       meta: [head.compliance, head.frequency].filter(Boolean).join(' · '),
       href: `/app/client/compliances/obligations/${encodeURIComponent(id)}`,

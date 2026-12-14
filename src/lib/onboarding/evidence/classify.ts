@@ -360,7 +360,7 @@ export function classifyEvidence(input: ClassifyEvidenceInput, options: Classify
     obligationId = rule.target.obligationId;
     const shape = periodShapeFor(obligationId, catalogue);
     if (!shape) {
-      notes.push(`The obligation ${obligationId} is not in the catalogue yet.`);
+      notes.push(`The compliance ${obligationId} is not in the catalogue yet.`);
       return { ...base, obligationId };
     }
     period = periodFor(obligationId, shape, hints, catalogue);

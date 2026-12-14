@@ -91,6 +91,9 @@ const CAD_FREQ: Record<Exclude<Cadence, 'all'>, string[]> = { monthly: ['monthly
 const inCadence = (r: PortalFiling, c: Cadence) => c === 'all' || (!isTaskRow(r) && CAD_FREQ[c].includes(r.frequency.toLowerCase()));
 const STATUS_KEYS: ('all' | CompStatus)[] = ['all', 'over', 'due', 'up', 'ok'];
 
+/** Staff: submitted for review and waiting on this viewer (`awaitingMyReview`, set by the server). */
+const awaitsMe = (r: object) => Boolean((r as { awaitingMyReview?: boolean }).awaitingMyReview);
+
 function useFilingsState() {
   const params = useSearchParams();
   const router = useRouter();
@@ -124,6 +127,8 @@ function useFilingsState() {
   const filing = params.get('filing') ?? params.get('open');
   const catP = params.get('cat');
   const cat: Category = catP === 'statutory' || catP === 'non-statutory' ? catP : 'all';
+  // Staff: only the filings submitted for review that wait on me (owner request, 14 Dec 2026).
+  const mine = params.get('mine') === 'review';
   const set = useCallback(
     (patch: Record<string, string | null>) => {
       const next = new URLSearchParams(params.toString());
@@ -137,7 +142,7 @@ function useFilingsState() {
     },
     [params, router, pathname],
   );
-  return { today, nowKey, curFy, fy, cadence, area, status, range, filing, cat, set };
+  return { today, nowKey, curFy, fy, cadence, area, status, range, filing, cat, mine, set };
 }
 
 export function CompliancesFilings() {
@@ -165,7 +170,7 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
   const [previewing, setPreviewing] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   usePageTips(root);
-  const { fy, area, status, range, cat, set } = st;
+  const { fy, area, status, range, cat, mine, set } = st;
   const q = useCompFilings(fy, after);
   const tq = useClientTasks(after);
   const statAll = useMemo(() => (after ? q.data?.rows ?? [] : []), [after, q.data]);
@@ -202,9 +207,10 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
   );
   const inView = useMemo(() => inWindow.filter((r) => inCadence(r, cadence)), [inWindow, cadence]);
   const table = useMemo(
-    () => sortByDue(filterArea(inView, area).filter((r) => status === 'all' || statusOf(r, today) === status)),
-    [inView, area, status, today],
+    () => sortByDue(filterArea(inView, area).filter((r) => (status === 'all' || statusOf(r, today) === status) && (!mine || awaitsMe(r)))),
+    [inView, area, status, mine, today],
   );
+  const waitingCount = useMemo(() => inWindow.filter(awaitsMe).length, [inWindow]);
   const detail = st.filing ? statAll.find((r) => r.id === st.filing) ?? other.rows.find((r) => r.id === st.filing) ?? null : null;
   // deep link to a filing outside the years in view (?filing= / ?open=): look it up and show its whole FY
   const missing = Boolean(st.filing) && after && q.isSuccess && !other.pending && !detail;
@@ -343,8 +349,21 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
         onChange={(v) => set({ status: v ?? 'all' })}
         options={STATUS_ORDER.map((s) => ({ value: s, label: WORD[s], count: filterArea(inView, area).filter((r) => statusOf(r, today) === s).length }))}
       />
-      {area !== 'all' || status !== 'all' ? (
-        <button type="button" className="text-[13px] font-medium text-brand-text hover:underline" onClick={() => set({ area: 'all', status: 'all' })}>
+      {engagementId && (waitingCount > 0 || mine) ? (
+        <button
+          type="button"
+          aria-pressed={mine}
+          onClick={() => set({ mine: mine ? null : 'review' })}
+          className={cn(
+            'inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[13px] font-medium',
+            mine ? 'border-brand bg-brand-soft text-brand-text' : 'border-line text-ink hover:bg-ink/[.04]',
+          )}
+        >
+          Waiting for my review <span className="tabular-nums text-ink-muted">{waitingCount}</span>
+        </button>
+      ) : null}
+      {area !== 'all' || status !== 'all' || mine ? (
+        <button type="button" className="text-[13px] font-medium text-brand-text hover:underline" onClick={() => set({ area: 'all', status: 'all', mine: null })}>
           Clear filters
         </button>
       ) : null}

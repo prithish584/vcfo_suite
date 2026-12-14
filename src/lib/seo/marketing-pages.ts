@@ -275,7 +275,7 @@ export const FEATURE_PAGES: MarketingPageData[] = [
       },
       {
         q: 'Which regulators does the compliance calendar cover?',
-        a: 'MCA, GST, Income tax, Payroll, FEMA and Labour obligations for the financial year, generated from the certificate date and the registrations the company holds.',
+        a: 'MCA, GST, Income tax, Payroll, FEMA and Labour compliances for the financial year, generated from the certificate date and the registrations the company holds.',
       },
       {
         q: 'How are reminders sent?',

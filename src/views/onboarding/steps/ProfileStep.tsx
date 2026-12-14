@@ -120,7 +120,7 @@ export function ProfileStep({ engagementId, onboarding, canEdit }: OnboardingSte
           if (rows.length) await put.mutateAsync({ action: 'set', rows });
           if (reset.length) await put.mutateAsync({ action: 'reset', obligationIds: reset });
           toastSuccess('Compliance profile saved', `${rows.length + reset.length} changed. Rebuild the calendar to apply it.`);
-          change.mutate({ action: 'step', key: 'profile', status: 'done', note: `${rows.length + reset.length} obligations changed.` });
+          change.mutate({ action: 'step', key: 'profile', status: 'done', note: `${rows.length + reset.length} compliances changed.` });
         } catch (err) {
           toastError('Could not save the compliance profile', errorMessage(err));
         }
@@ -197,7 +197,7 @@ function ProfileEditor({
       <table className="w-full text-[13px]">
         <thead>
           <tr className="text-left text-[12px] text-ink-muted">
-            <th className="pb-2 font-medium">Obligation</th>
+            <th className="pb-2 font-medium">Compliance</th>
             <th className="pb-2 font-medium">Now</th>
             {editable ? <th className="pb-2 font-medium">Profile</th> : null}
             <th className="pb-2 font-medium">Settings</th>

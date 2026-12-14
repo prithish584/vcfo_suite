@@ -340,7 +340,7 @@ export function resolveTrackerRows(parsed: Pick<ParsedTracker, 'rows' | 'sheets'
     }
     else if (match.kind === 'ignore') setOutcome(w, 'ignored', match.note ?? 'An alias says to ignore this row.');
     else if (match.kind === 'none') setOutcome(w, 'unmapped', match.note);
-    else if (!shape) setOutcome(w, 'error', `"${target}" is not in the obligation catalogue, so its period cannot be worked out.`);
+    else if (!shape) setOutcome(w, 'error', `"${target}" is not in the compliance catalogue, so its period cannot be worked out.`);
     else if (!keyed) setOutcome(w, 'error', 'The period of this row could not be worked out from its dates.');
     else if (row.filedError) setOutcome(w, 'invalid_date', row.filedError);
     else if (row.filedOn && row.filedOn > today) setOutcome(w, 'invalid_date', `The filed date ${formatIsoDay(row.filedOn)} is in the future.`);

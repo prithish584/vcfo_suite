@@ -318,6 +318,20 @@ describe('statutory detail and workflow', () => {
     await expect(statutory.updateStatutory(ctx('intern'), INSTANCE, { action: 'approve' })).rejects.toMatchObject({ status: 403 });
     expect(writes()).toHaveLength(0);
   });
+
+  it('refuses a manager approving their own submission', async () => {
+    results = [[{ inst: { id: INSTANCE, engagementId: OWN, status: 'in-progress', filedOn: null }, obligation: { id: 'gst-gstr-3b', particular: 'GSTR-3B' } }], [{ stage: 'review', reviewerId: null, submittedBy: 'user-manager' }]];
+    assertEngagementAccess.mockResolvedValueOnce({ ok: true, dbId: OWN, row: engRow({ managerId: 'user-manager' }) });
+    await expect(statutory.updateStatutory(ctx('manager'), INSTANCE, { action: 'approve' })).rejects.toMatchObject({ status: 403, code: 'own_submission' });
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('refuses a submit with no proof file', async () => {
+    results = [[{ inst: { id: INSTANCE, engagementId: OWN, status: 'in-progress', filedOn: null }, obligation: { id: 'gst-gstr-3b', particular: 'GSTR-3B' } }], [{ stage: 'in-progress', reviewerId: null }]];
+    assertEngagementAccess.mockResolvedValueOnce({ ok: true, dbId: OWN, row: engRow() });
+    await expect(statutory.updateStatutory(ctx('intern'), INSTANCE, { action: 'submit' })).rejects.toMatchObject({ status: 409, code: 'proof_required' });
+    expect(writes()).toHaveLength(0);
+  });
 });
 
 describe('reminder schedule and counts', () => {

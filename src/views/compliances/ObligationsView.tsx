@@ -267,7 +267,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
   const flatCols: GridColumn<FlatRow>[] = [
     {
       key: 'name',
-      label: 'Obligation',
+      label: 'Compliance',
       render: (r) => (
         <span className="block min-w-0">
           <b className="block truncate text-[14px] font-medium text-ink">{r.group.name}</b>
@@ -423,7 +423,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
       ) : null}
       {/* GL-06: the server rebuilds every row the filters keep, in the order the grids show them. */}
       <ExportToExcelButton
-        title={cat === 'ns' ? 'Non-statutory tasks' : 'Obligations'}
+        title={cat === 'ns' ? 'Non-statutory tasks' : 'Compliances'}
         client={companyId !== ALL_COMPANIES ? (picked?.companyName ?? null) : null}
         source={{ source: 'obligations', companyId, groupBy, state: filter, cat, workType, line }}
       />
@@ -478,10 +478,10 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
   return (
     <PageTransition>
       {embedded ? null : (
-        <SEO title="Obligations — VCFO Suite" description="Statutory obligations grouped by filing, with each client's status." path={`${basePath}/obligations`} />
+        <SEO title="Compliances — VCFO Suite" description="Statutory compliances grouped by filing, with each client's status." path={`${basePath}/obligations`} />
       )}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        {embedded ? null : <h1 className="sr-only">{line ? `${serviceLine(line).label} compliances` : 'Obligations'}</h1>}
+        {embedded ? null : <h1 className="sr-only">{line ? `${serviceLine(line).label} compliances` : 'Compliances'}</h1>}
         {hasStat ? (
           <SpectrumTabs
             variant="underline"
@@ -503,7 +503,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div ref={embedded ? undefined : listRef} className="min-w-0">
             {register.isPending ? (
-              <div className="surface p-4" aria-busy="true" aria-label="Loading obligations">
+              <div className="surface p-4" aria-busy="true" aria-label="Loading compliances">
                 <SkeletonRows rows={6} />
               </div>
             ) : register.isError ? (
@@ -518,7 +518,7 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
                   groups={gridGroups}
                   rowKey={(r) => r.key}
                   rowHref={hrefOf}
-                  empty="No obligations in view"
+                  empty="No compliances in view"
                   footer={embedded ? undefined : <KeyHint />}
                 />
                 {cat === 'all' ? taskGrid(false) : null}

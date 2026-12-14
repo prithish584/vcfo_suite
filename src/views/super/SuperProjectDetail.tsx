@@ -174,7 +174,7 @@ export default function SuperProjectDetail() {
   const tabs = [
     { key: 'steps', label: 'Incorporation', count: inc && cur ? `${cur}/${incTotal}` : `${incDone}/${preRegTotal}` },
     { key: 'registrations', label: 'Registrations', count: regSteps.length },
-    { key: 'filings', label: 'Obligations', count: detail.filings.length },
+    { key: 'filings', label: 'Compliances', count: detail.filings.length },
     { key: 'documents', label: 'Documents', count: detail.documents.length },
     { key: 'escalations', label: 'Escalations' },
     { key: 'notes', label: 'Notes' },

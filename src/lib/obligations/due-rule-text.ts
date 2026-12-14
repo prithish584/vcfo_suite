@@ -75,7 +75,7 @@ export function dueRuleSentence(rule: unknown, opts: { fyEnd?: boolean } = {}): 
     case 'end-of-next-month':
       return 'Due by the last day of the following month.';
     case 'monthly-from-anchor':
-      return 'Due every month from the date the obligation starts.';
+      return 'Due every month from the date the compliance starts.';
     default:
       return null;
   }

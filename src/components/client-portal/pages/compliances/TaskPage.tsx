@@ -34,10 +34,10 @@ import '../../css/compliances-board.css';
 export function CompliancesTask({ id }: { id: string }) {
   const { after } = usePortal();
   const q = useClientTask(id, after);
-  usePortalCrumbs(['Compliances', 'Obligations', q.data?.task.name ?? 'Task']);
+  usePortalCrumbs(['Compliances', 'All compliances', q.data?.task.name ?? 'Task']);
   const back = (
     <GoLink href={OBLIGATIONS_BASE} className="text-[13px] font-medium text-brand-text hover:underline">
-      All obligations
+      All compliances
     </GoLink>
   );
   const notFound = (q.error as { status?: number } | null)?.status === 404;

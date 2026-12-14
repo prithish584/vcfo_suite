@@ -26,7 +26,7 @@ export function complianceCalendarPath(role: string | undefined, staffBase: stri
 /** The leaves of the Compliances disclosure, in nav order (R-33: Obligations, Calendar, Filings). */
 export function complianceLeaves(base: string): SidebarNavLeaf[] {
   return [
-    { to: `${base}/compliances/obligations`, label: 'Obligations', icon: ListChecks, iconTone: TONE.work },
+    { to: `${base}/compliances/obligations`, label: 'Compliances', icon: ListChecks, iconTone: TONE.work },
     { to: `${base}/compliances/calendar`, label: 'Calendar', icon: CalendarDays, iconTone: TONE.calendar },
     { to: `${base}/compliances/filings`, label: 'Filings', icon: FileSpreadsheet, iconTone: TONE.files },
   ];

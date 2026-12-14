@@ -54,7 +54,7 @@ export function MeetingPage({ basePath, meetingId, scope }: { basePath: string; 
         action={
           locked ? undefined : (
             <Button size="sm" variant="secondary" asChild>
-              <Link href={`${basePath}/obligations?cat=ns&type=meeting`}>Open obligations</Link>
+              <Link href={`${basePath}/obligations?cat=ns&type=meeting`}>Open compliances</Link>
             </Button>
           )
         }

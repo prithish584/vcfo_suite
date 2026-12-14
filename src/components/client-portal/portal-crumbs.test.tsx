@@ -33,9 +33,9 @@ const isClientPage = (href: string) => href.startsWith('/app/client') && isPage(
 /** The trails the client pages set with usePortalCrumbs (labels as the pages give them). */
 const PAGE_TRAILS: Array<[string, PortalCrumbInput[]]> = [
   ['/app/client/registrations/reg-1', ['Registrations', 'GST']],
-  ['/app/client/compliances/obligations/ob-1', ['Compliances', 'Obligations', 'Annual return']],
-  ['/app/client/compliances/obligations/meetings/m-1', ['Compliances', 'Obligations', 'Board meeting']],
-  ['/app/client/compliances/obligations/tasks/t-1', ['Compliances', 'Obligations', 'Task']],
+  ['/app/client/compliances/obligations/ob-1', ['Compliances', 'All compliances', 'Annual return']],
+  ['/app/client/compliances/obligations/meetings/m-1', ['Compliances', 'All compliances', 'Board meeting']],
+  ['/app/client/compliances/obligations/tasks/t-1', ['Compliances', 'All compliances', 'Task']],
   ['/app/client/library/some-item', ['Library', 'Reading']],
   ['/app/client/incorporation/phase/1', ['Incorporation', 'Phase 1 · SPICe+ Part A']],
   ['/app/client/board-resolution', ['Incorporation', 'Board resolution (NOC)']],
@@ -59,7 +59,7 @@ describe('portalTrail', () => {
     for (const c of trail.slice(0, -1)) expect(isClientPage(c.href ?? ''), `${c.label} -> ${c.href}`).toBe(true);
   });
 
-  it('opens SPICe+ Part A from a step page and Obligations from an obligation', () => {
+  it('opens SPICe+ Part A from a step page and All compliances from a compliance', () => {
     expect(portalTrail('/app/client/incorporation/step/name-application', PAGE_TRAILS[7]![1])).toEqual([
       { label: 'Incorporation', href: '/app/client/incorporation' },
       { label: 'SPICe+ Part A', href: '/app/client/incorporation/phase/1' },

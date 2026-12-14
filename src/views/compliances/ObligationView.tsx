@@ -88,7 +88,7 @@ export function ObligationView({
 
   if (register.isPending) {
     return (
-      <div className="surface p-4" aria-busy="true" aria-label="Loading obligation">
+      <div className="surface p-4" aria-busy="true" aria-label="Loading compliance">
         <SkeletonRows rows={6} />
       </div>
     );
@@ -96,10 +96,10 @@ export function ObligationView({
   if (!group) {
     return (
       <EmptyState
-        title="This obligation has no filings for your clients"
+        title="This compliance has no filings for your clients"
         action={
           <Button size="sm" variant="secondary" asChild>
-            <Link href={`${basePath}/obligations`}>Open obligations</Link>
+            <Link href={`${basePath}/obligations`}>Open compliances</Link>
           </Button>
         }
       />
@@ -225,7 +225,7 @@ export function ObligationView({
       {/* Nothing floats over a filing: the Ask VCFO robot stays tucked, only its pill shows. */}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4" data-ask-robot="tuck">
         {/* R-02 plain head: the date tile, the 28px name, a muted meta line, the facts and the links. */}
-        <header className="grid gap-3" aria-label="Obligation">
+        <header className="grid gap-3" aria-label="Compliance">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
             <div className="flex min-w-0 flex-[1_1_320px] items-center gap-3.5">
               <HeadRing done={ringDone} total={ringTotal} lateDays={ringLate} label={ringLabel} />
