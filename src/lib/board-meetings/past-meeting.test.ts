@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { directorEmailBlocked, pastResolutionLabels, presentQuorum, recordedAfterEvent } from './past-meeting';
+import { directorEmailBlocked, minutesEmailBlocked, pastResolutionLabels, presentQuorum, recordedAfterEvent } from './past-meeting';
 
 describe('past meeting rule', () => {
   const today = '2026-12-14';
@@ -28,5 +28,12 @@ describe('past meeting rule', () => {
     expect(presentQuorum(1, 2)).toEqual({ ok: false, needed: 2 });
     expect(presentQuorum(2, 3)).toEqual({ ok: true, needed: 2 });
     expect(presentQuorum(0, 0).ok).toBe(true);
+  });
+});
+
+describe('minutes emails', () => {
+  it('may go only when the notice went out from VCFO', () => {
+    expect(minutesEmailBlocked({ sentAt: '2026-11-20T10:00:00Z' })).toBe(false);
+    expect(minutesEmailBlocked({ sentAt: null })).toBe(true);
   });
 });

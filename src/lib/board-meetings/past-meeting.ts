@@ -5,9 +5,14 @@ import { quorumNeeded } from './rules';
  *
  * The rule: no email goes to any director about a meeting dated before today, or about a
  * meeting that staff recorded after the event. That covers the notice, the calendar invite,
- * the attendance reminder, the cancellation, the request to sign the minutes or a resolution,
- * the signing reminder and the signed final copy. Staff still upload a signed copy that the
- * directors signed outside VCFO Suite. Emails to staff (the lead's reminders) are not affected.
+ * the attendance reminder and the cancellation. Emails to staff (the lead's reminders) are not
+ * affected.
+ *
+ * One exception (owner's choice, 14 Dec 2026, "Go with 2"): the minutes always come after the
+ * meeting, so when the notice went out from VCFO Suite, the request to sign the minutes or a
+ * resolution, its reminder and the signed final copy can still go to the directors. A meeting
+ * whose notice never went out from VCFO Suite (recorded after the event) gets none of these;
+ * staff upload the copy the directors signed outside VCFO Suite.
  *
  * A meeting is "recorded after the event" when it is held but its notice never went out from
  * VCFO Suite. The normal path only reaches "held" from "sent", which sets `sentAt`, so a held
@@ -37,6 +42,14 @@ export function recordedAfterEvent(m: Pick<PastMeetingFacts, 'status' | 'sentAt'
 /** True when no email may go to any director about this meeting (`today` is an IST date). */
 export function directorEmailBlocked(m: PastMeetingFacts, today: string): boolean {
   return m.meetingDate < today || recordedAfterEvent(m);
+}
+
+/**
+ * True when the minutes emails (sign request, signing reminder, final copy) may not go to the
+ * directors: the notice never went out from VCFO Suite.
+ */
+export function minutesEmailBlocked(m: Pick<PastMeetingFacts, 'sentAt'>): boolean {
+  return !m.sentAt;
 }
 
 /** The decisions a recorded first board meeting can carry, which later steps read. */
