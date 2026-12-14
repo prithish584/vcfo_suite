@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { ArrowLeft, ArrowRight, ChevronsRight, GripVertical, Lock, Plus, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -95,14 +95,21 @@ export function AgendaPickerDialog({
   const [dropAt, setDropAt] = useState<number | null>(null);
   const [overLibrary, setOverLibrary] = useState(false);
 
+  /**
+   * Start from the meeting's agenda each time the pop-up opens, and only then. It used to reset
+   * whenever the agenda prop changed, so a refresh of the meeting behind the open pop-up wiped
+   * the items just added (owner, 14 Dec 2026: "unable to add the additional items").
+   */
+  const wasOpen = useRef(false);
   useEffect(() => {
-    if (open) {
+    if (open && !wasOpen.current) {
       setLeft(agenda);
       setSelL([]);
       setSelR([]);
       setQuery('');
       setFilter('sug');
     }
+    wasOpen.current = open;
   }, [open, agenda]);
 
   const items = useMemo(() => lib.data?.items ?? [], [lib.data]);
@@ -204,6 +211,11 @@ export function AgendaPickerDialog({
       [next[i], next[j]] = [next[j]!, next[i]!];
       return next;
     });
+  const addOwn = () => {
+    if (!custom.trim()) return;
+    setLeft((l) => order([...l, { key: key(), libraryId: null, text: custom.trim(), subs: [] }]));
+    setCustom('');
+  };
   const toggle = (arr: string[], id: string) => (arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id]);
   const blanks = left.reduce((n, a) => n + placeholdersIn(a.text).length + a.subs.reduce((m, s) => m + placeholdersIn(s).length, 0), 0);
   const resolutions = left.filter((a) => a.libraryId && byId.get(a.libraryId) && kindOf(byId.get(a.libraryId)!) === 'Resolution').length;
@@ -212,8 +224,8 @@ export function AgendaPickerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[1320px] gap-0 overflow-hidden p-0 sm:max-w-[1320px]">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b-1.5 border-line px-5 py-3.5">
+      <DialogContent className="flex max-w-[1320px] flex-col gap-0 overflow-hidden p-0 sm:max-w-[1320px]">
+        <div className="flex flex-none flex-wrap items-center justify-between gap-3 border-b-1.5 border-line px-5 py-3.5">
           <div className="min-w-0">
             <DialogTitle className="text-[16px] font-medium">Agenda · pick from the SBC library</DialogTitle>
             <DialogDescription className="text-[12.5px] text-ink-muted">
@@ -221,8 +233,11 @@ export function AgendaPickerDialog({
             </DialogDescription>
           </div>
         </div>
-        <div className="grid min-h-[560px] grid-cols-1 md:grid-cols-[minmax(0,1fr)_64px_minmax(0,1fr)]">
-          <div className="flex min-w-0 flex-col">
+        {/* The body takes the room left between the header and the footer and scrolls inside, so
+            "Add your own item" and "Use this agenda" stay on screen on a laptop (they were cut
+            off below the pop-up's height limit before). */}
+        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[minmax(0,1fr)_64px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden">
+          <div className="flex min-h-0 min-w-0 flex-col">
             <div className="flex min-h-[52px] items-center justify-between gap-2 border-b border-line-soft px-4">
               <h3 className="m-0 flex items-center gap-2 text-[15px] font-medium">
                 Agenda library <span className="rounded-[4px] bg-brand-soft px-1.5 text-[12px] font-medium text-brand-text">{pool.length}</span>
@@ -252,7 +267,7 @@ export function AgendaPickerDialog({
               ))}
             </div>
             <div
-              className={cn('flex max-h-[520px] flex-1 flex-col gap-0.5 overflow-auto p-1.5', overLibrary && 'bg-danger-soft/40 outline outline-1.5 -outline-offset-4 outline-danger/50')}
+              className={cn('flex max-h-[520px] min-h-0 flex-1 flex-col gap-0.5 overflow-auto p-1.5 md:max-h-none', overLibrary && 'bg-danger-soft/40 outline outline-1.5 -outline-offset-4 outline-danger/50')}
               aria-label="Agenda library"
               onDragOver={(e) => {
                 if (drag?.from !== 'agenda') return;
@@ -307,7 +322,16 @@ export function AgendaPickerDialog({
                   })}
                 </div>
               ))}
-              {!lib.isPending && groups.length === 0 ? <p className="p-6 text-center text-[13px] text-ink-muted">{q ? 'No items found' : 'All suggested items added'}</p> : null}
+              {!lib.isPending && groups.length === 0 ? (
+                <div className="flex flex-col items-center gap-2 p-6 text-center text-[13px] text-ink-muted">
+                  <p className="m-0">{q ? 'No items found' : filter === 'sug' ? 'All suggested items added' : 'No more items in this topic'}</p>
+                  {!q && filter !== 'all' ? (
+                    <Button size="sm" variant="secondary" onClick={() => setFilter('all')}>
+                      Show all items
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           </div>
           <div className="flex items-center justify-center gap-2.5 border-y-1.5 border-line bg-surface-sunken p-2.5 md:flex-col md:border-x-1.5 md:border-y-0">
@@ -322,7 +346,7 @@ export function AgendaPickerDialog({
             </Button>
           </div>
 
-          <div className="flex min-w-0 flex-col">
+          <div className="flex min-h-0 min-w-0 flex-col">
             <div className="flex min-h-[52px] items-center justify-between gap-2 border-b border-line-soft px-4">
               <h3 className="m-0 flex items-center gap-2 text-[15px] font-medium">
                 This meeting&apos;s agenda <span className="rounded-[4px] bg-brand-soft px-1.5 text-[12px] font-medium text-brand-text">{left.length}</span>
@@ -332,7 +356,7 @@ export function AgendaPickerDialog({
               </Button>
             </div>
             <ol
-              className={cn('m-0 flex max-h-[520px] flex-1 list-none flex-col gap-0.5 overflow-auto p-1.5', drag?.from === 'lib' && 'bg-brand-soft/40 outline outline-1.5 -outline-offset-4 outline-brand/50')}
+              className={cn('m-0 flex max-h-[520px] min-h-0 flex-1 list-none flex-col gap-0.5 overflow-auto p-1.5 md:max-h-none', drag?.from === 'lib' && 'bg-brand-soft/40 outline outline-1.5 -outline-offset-4 outline-brand/50')}
               aria-label="This meeting's agenda"
               onDragOver={(e) => {
                 if (!drag) return;
@@ -454,24 +478,28 @@ export function AgendaPickerDialog({
                 {drag?.from === 'lib' ? <p className="m-0 p-3 text-center text-[12.5px] text-brand-text">Drop here to add it to the agenda</p> : null}
               </li>
             </ol>
-            <div className="flex gap-2 border-t border-line-soft px-4 py-2.5">
-              <Input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Add your own item" aria-label="Add your own item" className="h-9" />
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  if (!custom.trim()) return;
-                  setLeft((l) => order([...l, { key: key(), libraryId: null, text: custom.trim(), subs: [] }]));
-                  setCustom('');
+            <div className="flex flex-none gap-2 border-t border-line-soft px-4 py-2.5">
+              <Input
+                value={custom}
+                onChange={(e) => setCustom(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addOwn();
+                  }
                 }}
-              >
+                placeholder="Add your own item"
+                aria-label="Add your own item"
+                className="h-9"
+              />
+              <Button size="sm" variant="secondary" onClick={addOwn}>
                 Add
               </Button>
             </div>
           </div>
 
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t-1.5 border-line bg-surface-sunken px-5 py-3">
+        <div className="flex flex-none flex-wrap items-center justify-between gap-3 border-t-1.5 border-line bg-surface-sunken px-5 py-3">
           <div className="flex flex-wrap items-center gap-1.5 text-[12.5px] text-ink-muted">
             <strong className="font-medium text-ink">{left.length} items</strong>
             <span>·</span>

@@ -77,7 +77,7 @@ describe('scopeFromText', () => {
   });
   it('reads phase names and numbers', () => {
     expect(scopeFromText('fill the incorporation steps into the app')?.stepIds[0]).toBe('pre-13');
-    expect(scopeFromText('fill post-incorporation into the app')?.stepIds[0]).toBe('post-1');
+    expect(scopeFromText('fill post-incorporation into the app')?.stepIds[0]).toBe('post-9');
     expect(scopeFromText('fill post incorporation into the app')?.label).toMatch(/Phase 3/);
     expect(scopeFromText('fill phase 2 into the app')?.label).toMatch(/Phase 2/);
     expect(scopeFromText('fill pre-incorporation into the app')?.stepIds).toHaveLength(14);

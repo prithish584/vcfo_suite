@@ -16,6 +16,7 @@ import { siteUrl } from '@/lib/site-url';
 import { getObjectBuffer, bucketKey } from '@/storage/s3';
 import {
   finalAgenda,
+  letterheadOf,
   meetingHref,
   notifyMeeting,
   noticeFor,
@@ -117,7 +118,8 @@ async function composeNotice(bundle: Bundle, update: boolean, today: string): Pr
   const m = bundle.meeting;
   const { agenda } = await finalAgenda(m);
   const notice = noticeFor(m, bundle.company, bundle.directors, agenda, today);
-  const docx = noticeDocx(notice);
+  // On the client's letterhead when one is uploaded in the Company letterhead step.
+  const docx = noticeDocx(notice, await letterheadOf(bundle.engagement));
   const ev = eventOf(bundle, m.teamsLink);
   const ics = meetingIcs(ev, 'REQUEST');
   const { to, cc, directors } = people(bundle);

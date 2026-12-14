@@ -1,6 +1,6 @@
 import { getItem } from '@/data/checklist';
 import { extractItemResponses, type ChecklistItemResponses } from '@/lib/checklist/checklist-responses';
-import { resolveRegisteredOfficeResponses } from '@/lib/checklist/registered-office-responses';
+import { filedInc22Address, resolveRegisteredOfficeResponses } from '@/lib/checklist/registered-office-responses';
 import { directorResponsesFromState, readProposedDirectors, type ProposedDirector, type StepStateMap } from '@/lib/incorporation/proposed-directors';
 import { resolveProposedCompanyName } from '@/lib/incorporation-docs/shared';
 import { splitMobile, toMcaDate, trailingPinCode } from '@/lib/assist-profile/build';
@@ -517,7 +517,8 @@ export function buildGstProfile(input: GstBuildInput): GstProfileResult {
   if (!cin) f.miss('business.cin', 'Company CIN', { source: 'sharepoint', where: WHERE.pre12, stepId: 'pre-12' });
 
   // ---- principal place ----
-  const placeText = c(GST_CLIENT_KEY.place) ?? txt(office.registeredOfficeCompleteAddress);
+  // A registered office changed on INC-22 (filed, with its acknowledgement) replaces the incorporation one.
+  const placeText = c(GST_CLIENT_KEY.place) ?? txt(filedInc22Address(responses(state, 'post-11')) ?? undefined) ?? txt(office.registeredOfficeCompleteAddress);
   if (!c(GST_CLIENT_KEY.place) && placeText) f.note('principalPlace.address', 'The principal place is taken as the registered office. Record another address on the GST step if the business runs elsewhere.');
   const principal: GstPrincipalPlace = placeFrom(
     placeText,

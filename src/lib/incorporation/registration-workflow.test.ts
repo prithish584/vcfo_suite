@@ -9,8 +9,8 @@ import { coerceStatusCode, getPhaseItems, getPostIncPhases, getRegistrationPhase
 describe('sheet alignment helpers', () => {
   it('orders post-inc to master sheet sequence', () => {
     expect(getPhaseItems(getPostIncPhases()).map((i) => i.id)).toEqual([
-      'post-1',
       'post-9',
+      'post-1',
       'post-3',
       'post-4',
       'post-5',

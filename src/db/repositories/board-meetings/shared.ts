@@ -9,6 +9,10 @@ import type { EngagementDbRow } from '@/db/repositories/engagements';
 import { createNotificationsForUsers } from '@/db/repositories/notifications';
 import { appEngagementId } from '@/lib/projects/legacy-engagement-ids';
 import { companyFactsFromState, type CompanyFacts } from '@/lib/board-meetings/company-facts';
+import { letterheadKindOf, letterheadPathFromState } from '@/lib/board-meetings/letterhead';
+import type { LetterheadFile } from '@/lib/board-meetings/notice-docx';
+import { MILESTONE_DOCUMENTS_BUCKET } from '@/lib/documents/milestone-document-storage';
+import { bucketKey, getObjectBuffer } from '@/storage/s3';
 import type { MeetingStatus } from '@/lib/board-meetings/model';
 import { incorporationDateOf, isIncorporated } from '@/lib/compliance/incorporation-state';
 
@@ -150,6 +154,27 @@ export function companyInfoOf(row: EngagementDbRow): CompanyInfo {
   }
   const name = facts.legalName || row.subsidiaryLegalName?.trim() || row.companyName;
   return { name, cin: facts.cin, address: facts.registeredOffice || row.subsidiaryRegisteredAddress?.trim() || null };
+}
+
+/** The storage path of the letterhead uploaded in the Company letterhead step, or null. */
+export function letterheadPathOf(row: EngagementDbRow): string | null {
+  try {
+    return letterheadPathFromState(checklistStateFromRow(row) as never);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The client's letterhead for the notice, read from storage. Null when none is uploaded, the
+ * file is of another kind, or storage cannot return it: the notice then keeps the name line.
+ */
+export async function letterheadOf(row: EngagementDbRow): Promise<LetterheadFile | null> {
+  const path = letterheadPathOf(row);
+  const kind = path ? letterheadKindOf(path) : null;
+  if (!path || !kind) return null;
+  const bytes = await getObjectBuffer(bucketKey(MILESTONE_DOCUMENTS_BUCKET, path)).catch(() => null);
+  return bytes ? { data: new Uint8Array(bytes), kind } : null;
 }
 
 export type PersonLite = { id: string; name: string; email: string; role: string };

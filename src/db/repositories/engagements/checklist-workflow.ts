@@ -15,7 +15,8 @@ import {
   type ClientFillDecision,
 } from '@/lib/checklist/checklist-client-fill';
 import { buildManagerApproval } from '@/lib/checklist/checklist-step-approval';
-import { responseFieldIdsForItem } from '@/lib/checklist/checklist-responses';
+import { extractItemResponses, responseFieldIdsForItem } from '@/lib/checklist/checklist-responses';
+import { filedInc22Address } from '@/lib/checklist/registered-office-responses';
 import {
   canRoleEditField,
   directReopenPatch,
@@ -114,7 +115,35 @@ export async function patchChecklistItem(
   });
   auditChecklistItemPatch(ctx, LEGACY_ENGAGEMENT_IDS[existing.id] ?? existing.id, itemId, patch, base);
   if (complianceTriggersChanged(base, normalized)) await regenerateCalendar(existing.id);
+  if (itemId === INC22_STEP_ID) await syncFiledRegisteredOffice(ctx, existing, normalized);
   return normalized;
+}
+
+/** The registered office change step (INC-22). */
+const INC22_STEP_ID = 'post-11';
+
+/**
+ * After an INC-22 save: once the new address and the filed acknowledgement are both on the
+ * step, the project record's registered office takes the new address (owner, 14 Dec 2026).
+ * Only a project that keeps a registered office on its record (a subsidiary) is changed; the
+ * readers of the checklist (notice footer, GST profile, portal logins) take the new address
+ * from the step itself. Best effort: a failure here never fails the save.
+ */
+async function syncFiledRegisteredOffice(
+  ctx: AuthContext,
+  existing: NonNullable<Awaited<ReturnType<typeof getEngagementById>>>,
+  state: EngagementChecklistState,
+): Promise<void> {
+  const item = getItem(INC22_STEP_ID);
+  if (!item || ctx.role === 'client') return;
+  const address = filedInc22Address(extractItemResponses(item, state[INC22_STEP_ID]));
+  const current = existing.subsidiaryRegisteredAddress?.trim();
+  if (!address || !current || current === address) return;
+  try {
+    await updateEngagement(ctx, existing.id, { subsidiaryRegisteredAddress: address });
+  } catch (err) {
+    console.error('[checklist] could not update the registered office after INC-22', existing.id, err);
+  }
 }
 
 /** One step's patch merged over the stored state; its answers merge field by field. */
