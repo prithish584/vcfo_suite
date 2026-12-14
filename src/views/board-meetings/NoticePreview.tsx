@@ -36,6 +36,11 @@ export function NoticePreview({
           onChange={(k) => setTab(k as 'notice' | 'agenda')}
         />
       </div>
+      <p className="m-0 px-5 pt-2 text-[12.5px] text-ink-muted">
+        {meeting.letterhead === 'uploaded'
+          ? 'The Word file and the email print this on the letterhead uploaded in the Company letterhead step.'
+          : 'No letterhead is uploaded in the Company letterhead step yet, so the Word file uses a plain company name line at the top.'}
+      </p>
       <div className="bg-surface-sunken p-5">
         <article className="rounded-md border border-line bg-white px-8 py-8 font-serif text-[13.5px] leading-relaxed text-[#16181d]">
           {tab === 'notice' ? (

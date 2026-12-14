@@ -135,6 +135,14 @@ export function gateDisplayStatus(
   return status;
 }
 
+/**
+ * Steps that moved later in the order. First board meeting moved behind Company letterhead
+ * (owner, 14 Dec 2026). An engagement that had already finished the board meeting before the
+ * move keeps it as done, even while the letterhead step now in front of it is still open,
+ * so finished work is never shown locked again.
+ */
+const MOVED_LATER = new Set(['post-1']);
+
 export function gateChecklistSteps(params: {
   items: readonly ChecklistItem[];
   state?: Record<string, ChecklistItemStateSlice | undefined>;
@@ -160,7 +168,7 @@ export function gateChecklistSteps(params: {
     // company's board-resolution steps, say) — never "opens after".
     const notApplicable = state[item.id]?.status === 'not-applicable';
     const directFlow = isDirectFlowStep(item.id);
-    if (complete[index] && (notApplicable || currentIndex < 0 || index < currentIndex)) {
+    if (complete[index] && (notApplicable || MOVED_LATER.has(item.id) || currentIndex < 0 || index < currentIndex)) {
       out[item.id] = {
         kind: 'done',
         canOpen: true,

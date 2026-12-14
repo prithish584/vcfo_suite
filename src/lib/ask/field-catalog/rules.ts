@@ -10,7 +10,7 @@ export const normalizeLabel = (text: string): string =>
 
 /**
  * A field id with its slot number as `#` (`director2FirstName` → `director#FirstName`). The digits of a
- * form's name are not a slot: `mgt4Srn`, `inc22Srn` and `adt1…` stay as they are.
+ * form's name are not a slot: `mgt6Srn`, `inc22Srn` and `adt1…` stay as they are.
  */
 export const slotlessFieldId = (fieldId: string): string => fieldId.replace(/(?<!^(?:mgt|inc|adt|dir)\d*)\d+(?=[A-Z])/, '#');
 
@@ -209,10 +209,6 @@ export const CANONICAL_RULES: readonly CanonicalRule[] = [
   { key: 'filing.fcgpr_remittance_amount', label: 'Remittance amount (INR)', format: 'amount', subject: 'company', synonyms: ['remittance amount', 'remittance amount inr', 'amount remitted', 'inr equivalent'], fields: ['post-7/fcgprRemittanceAmount'], foundIn: [...ON_FILING, 'bank_document'], extract: 'The amount of the foreign remittance in rupees, as printed.' },
   { key: 'filing.fcgpr_remittance_date', label: 'Remittance date', format: 'date', subject: 'company', synonyms: ['remittance date', 'date of remittance', 'date of receipt of remittance'], fields: ['post-7/fcgprRemittanceDate'], foundIn: [...ON_FILING, 'bank_document'], extract: 'The date the foreign remittance was received, as printed.' },
   { key: 'filing.firms_registration', label: 'FIRMS portal registration number', subject: 'company', synonyms: ['firms portal registration number', 'firms registration number', 'entity master registration number'], fields: ['post-7/fcgprFirmsRegistrationNumber'], foundIn: ON_FILING, extract: 'The registration number on the RBI FIRMS portal (entity master), as printed.' },
-  srn('mgt4', 'MGT-4', 'post-8/mgt4Srn', ['mgt 4 srn']),
-  filedOn('mgt4', 'MGT-4', 'post-8/mgt4FilingDate'),
-  srn('mgt5', 'MGT-5', 'post-8/mgt5Srn', ['mgt 5 srn']),
-  filedOn('mgt5', 'MGT-5', 'post-8/mgt5FilingDate'),
   srn('mgt6', 'MGT-6', 'post-8/mgt6Srn', ['mgt 6 srn']),
   filedOn('mgt6', 'MGT-6', 'post-8/mgt6FilingDate'),
   { key: 'company.cin', label: 'Company CIN', format: 'cin', subject: 'company', synonyms: ['cin', 'corporate identification number', 'corporate identity number', 'company cin'], fields: ['pre-12/cin'], inputs: ['cin'], foundIn: IN_COI, onlyFrom: OF_RECORD, extract: 'The 21-character corporate identity number (CIN).' },

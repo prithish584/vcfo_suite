@@ -1452,6 +1452,33 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       label: 'Board resolution & consent letters status',
       type: 'textarea',
     },
+    {
+      id: 'adt1BoardResolution',
+      label: 'Board resolution appointing the auditor',
+      type: 'file',
+      section: 'Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'adt1FiledAcknowledgement',
+      label: 'Filed ADT-1 acknowledgement',
+      type: 'file',
+      section: 'Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'adt1PaymentReceipt',
+      label: 'ADT-1 payment receipt (challan)',
+      type: 'file',
+      section: 'Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
   ],
   'post-3': [
     {
@@ -1459,6 +1486,16 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       label: 'HDFC bank account opening — documents status',
       type: 'textarea',
       placeholder: 'COI, PAN, rental deed, board resolution for bank account',
+    },
+    {
+      id: 'bankWelcomeLetter',
+      label: 'Bank welcome letter',
+      type: 'file',
+      section: 'Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+      helperText: 'The letter the bank sends when the account is opened.',
     },
   ],
   'post-4': [
@@ -1469,6 +1506,16 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       placeholder: 'Bank statement reference, amount, date',
       helperText: 'Notify the Director by email when infusion is ready to proceed.',
     },
+    {
+      id: 'fircCopy',
+      label: 'FIRC copy',
+      type: 'file',
+      section: 'Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+      helperText: 'Foreign Inward Remittance Certificate from the bank for the share capital received.',
+    },
   ],
   'post-5': [{ id: 'allotteeDetails', label: 'Details of allottees (Form SH-1)', type: 'textarea' }],
   'post-6': [
@@ -1477,6 +1524,15 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       id: 'inc20aNotes',
       label: 'Commencement of business (INC-20A) status',
       type: 'textarea',
+    },
+    {
+      id: 'inc20aSignedForm',
+      label: 'Signed and filed INC-20A form',
+      type: 'file',
+      section: 'Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
     },
   ],
   'post-7': [
@@ -1549,6 +1605,16 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       type: 'textarea',
       placeholder: 'Design, printing, and delivery status for company letterhead…',
     },
+    {
+      id: 'letterheadFile',
+      label: 'Company letterhead',
+      type: 'file',
+      section: 'Attachments',
+      filledBy: 'intern',
+      accept: '.docx,.png,.jpg,.jpeg',
+      required: false,
+      helperText: 'Upload the final letterhead as a Word file (.docx) or an image of the header (.png or .jpg). The first board meeting notice and agenda are printed on it.',
+    },
   ],
   'post-10': [
     {
@@ -1597,38 +1663,42 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       section: 'INC-22 Filing',
       placeholder: 'Proof of address / occupancy status, or remarks…',
     },
+    {
+      id: 'inc22BoardResolution',
+      label: 'Board resolution for the registered office',
+      type: 'file',
+      section: 'INC-22 Filing',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'inc22FiledAcknowledgement',
+      label: 'Filed INC-22 acknowledgement',
+      type: 'file',
+      section: 'INC-22 Filing',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+      helperText: 'Once this is uploaded with the new address above, VCFO Suite uses the new address as the registered office everywhere.',
+    },
+    {
+      id: 'inc22PaymentReceipt',
+      label: 'INC-22 payment receipt (challan)',
+      type: 'file',
+      section: 'INC-22 Filing',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
   ],
+  /**
+   * Nominee shareholder (owner, 14 Dec 2026): MGT-4 (the nominee's declaration) and MGT-5 (the
+   * beneficial owner's declaration) are offline forms that go as attachments to MGT-6, so VCFO
+   * Suite drafts them as Word files on this step; MGT-6 is the MCA e-form, with its SRN and the
+   * filed acknowledgement. The old MGT-4 and MGT-5 date and SRN answers stay in stored state.
+   */
   'post-8': [
-    {
-      id: 'mgt4FilingDate',
-      label: 'MGT-4 Filing Date',
-      type: 'date',
-      section: 'Nominee Shareholder',
-      required: true,
-    },
-    {
-      id: 'mgt4Srn',
-      label: `${SRN_LABEL} of MGT-4`,
-      type: 'text',
-      section: 'Nominee Shareholder',
-      placeholder: 'Service Request Number from MCA portal',
-      required: true,
-    },
-    {
-      id: 'mgt5FilingDate',
-      label: 'MGT-5 Filing Date',
-      type: 'date',
-      section: 'Nominee Shareholder',
-      required: true,
-    },
-    {
-      id: 'mgt5Srn',
-      label: `${SRN_LABEL} of MGT-5`,
-      type: 'text',
-      section: 'Nominee Shareholder',
-      placeholder: 'Service Request Number from MCA portal',
-      required: true,
-    },
     {
       id: 'mgt6FilingDate',
       label: 'MGT-6 Filing Date',
@@ -1643,6 +1713,16 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       section: 'Nominee Shareholder',
       placeholder: 'Service Request Number from MCA portal',
       required: true,
+    },
+    {
+      id: 'mgt6FiledAcknowledgement',
+      label: 'Filed MGT-6 acknowledgement',
+      type: 'file',
+      section: 'Nominee Shareholder',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+      helperText: 'Attach the signed MGT-4 and MGT-5 to MGT-6 on the MCA portal, then upload the acknowledgement here.',
     },
     {
       id: 'nomineeShareholderNotes',
@@ -2272,11 +2352,7 @@ export function formatResponseSummary(
       ]);
       break;
     case 'post-8':
-      summary = joinSummaryParts([
-        r.mgt4Srn?.trim(),
-        r.mgt5Srn?.trim(),
-        r.mgt6Srn?.trim(),
-      ]);
+      summary = r.mgt6Srn?.trim() ? `MGT-6 SRN ${r.mgt6Srn.trim()}` : null;
       break;
     case 'post-9':
       summary = r.letterheadNotes?.trim() ? truncateSummary(r.letterheadNotes) : null;

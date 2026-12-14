@@ -18,7 +18,7 @@ const WORKFLOW_KEYS = [
   ['filing.fcgpr_srn', 'post-7/fcgprSrn'],
   ['filing.fcgpr_date', 'post-7/fcgprFilingDate'],
   ['filing.fcgpr_firc', 'post-7/fcgprFircNumber'],
-  ['filing.mgt4_srn', 'post-8/mgt4Srn'],
+  ['filing.mgt6_srn', 'post-8/mgt6Srn'],
   ['filing.mgt6_date', 'post-8/mgt6FilingDate'],
   ['company.pf_code', 'pre-12/pfCode'],
   ['company.esi_code', 'pre-12/esiCode'],

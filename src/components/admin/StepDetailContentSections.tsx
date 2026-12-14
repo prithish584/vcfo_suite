@@ -13,6 +13,7 @@ import { ClientStepFieldPreview } from '@/components/client/ClientStepFieldPrevi
 import { InternStepActionBar } from '@/components/admin/InternStepActionBar';
 import { BoardResolutionStepLink } from '@/components/incorporation/BoardResolutionStepLink';
 import { FirstMeetingStepPanel } from '@/views/board-meetings/FirstMeetingStepPanel';
+import { NomineeDeclarationsPanel } from '@/views/nominee/NomineeDeclarationsPanel';
 import { StepWorkspaceRail } from '@/components/admin/StepWorkspaceRail';
 import { Eyebrow, Mono, GoldDivider, StatusDot, AccentButton } from '@/components/noir';
 import {
@@ -121,6 +122,9 @@ export function StepDetailContentView(props: any) {
     ) : item.id === 'post-1' && engagement && !isClientViewer ? (
       // Board meetings: the first meeting runs on its own page; this links or creates it.
       <FirstMeetingStepPanel engagementId={engagement.id} companyName={engagement.companyName} />
+    ) : item.id === 'post-8' && engagement && !isClientViewer ? (
+      // Nominee shareholder: Word drafts of MGT-4 and MGT-5, the offline forms attached to MGT-6.
+      <NomineeDeclarationsPanel engagementId={engagement.id} />
     ) : null;
 
   /**
