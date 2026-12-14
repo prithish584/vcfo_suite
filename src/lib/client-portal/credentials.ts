@@ -270,8 +270,10 @@ export interface CredentialsPayload {
   directors: number;
   sheets: Record<CredSheet, WireSheet>;
   grants: WireGrant[];
-  /** Staff see secrets without an OTP. */
+  /** Staff need no OTP; their profile's "Client credentials" box decides (`staffBox`). */
   staff: boolean;
+  /** Staff only: the "Client credentials" box of the viewer's profile (View shows secrets, Edit changes). */
+  staffBox?: { view: boolean; edit: boolean };
 }
 
 export interface CredentialsLogEntry {
