@@ -1,4 +1,5 @@
 import type { PortalNeed, PortalNeedSpec } from '@/lib/compliance/portal-needs';
+import { filesForNeed, type DocFile } from '@/lib/documents/doc-kinds';
 
 /**
  * WHAT IS NEEDED — the one list on a registration or a compliance period (owner redesign,
@@ -28,6 +29,14 @@ export interface NeedRow {
   fileId?: string;
   /** When the client was asked (ISO), for asked and sent-back rows. */
   askedOn?: string;
+  /** A file of the same document elsewhere in the client's Documents (`/api/client/documents` ref). */
+  fileRef?: string;
+}
+
+/** A file of the client's Documents tab, as the card reads it (`DocNode`). */
+export interface OnFileDoc extends DocFile {
+  ref?: string;
+  from?: string;
 }
 
 export interface NeedLists {
@@ -57,7 +66,23 @@ export function buildNeedLists(input: {
   /** The portal needs, resolved, with the specs they came from (same order). */
   specs: readonly PortalNeedSpec[];
   needs: readonly PortalNeed[];
+  /**
+   * Every file in the client's Documents (the Documents tab list). A document not asked yet that
+   * is already there, from any registration, period or incorporation step, counts as Have.
+   */
+  onFile?: readonly OnFileDoc[];
 }): NeedLists {
+  const onFile = input.onFile ?? [];
+  /** A missing row, or Have when the same standing document is already in the client's Documents. */
+  const missingOrOnFile = (key: string, label: string, required: boolean): NeedRow => {
+    const hits = filesForNeed(label, onFile);
+    // An accepted file wins; a file still to review shows as To review (its Accept is in Documents).
+    const hit = hits.find((f) => f.status !== 'In review') ?? hits[0];
+    if (!hit) return { key, label, state: 'missing', required, sub: 'Not asked yet' };
+    const where = hit.from ? `In Documents · from ${hit.from}` : 'In Documents';
+    const state: NeedRowState = hit.status === 'In review' ? 'review' : 'have';
+    return { key, label, state, required, value: hit.fileName, sub: state === 'review' ? `${where} · to review` : where, fileRef: hit.ref };
+  };
   const documents: NeedRow[] = input.docs.map((d) => {
     const file = d.files[0];
     return {
@@ -88,7 +113,7 @@ export function buildNeedLists(input: {
     if (need.kind === 'document') {
       if (covered(need.label, spec.docMatch)) return;
       labels.add(norm(need.label));
-      documents.push({ key: `need-${need.key}`, label: need.label, state: 'missing', required: need.required, sub: 'Not asked yet' });
+      documents.push(missingOrOnFile(`need-${need.key}`, need.label, need.required));
       return;
     }
     details.push({
@@ -103,7 +128,7 @@ export function buildNeedLists(input: {
   for (const label of input.notAsked) {
     if (covered(label)) continue;
     labels.add(norm(label));
-    documents.push({ key: `ask-${norm(label)}`, label, state: 'missing', required: true, sub: 'Not asked yet' });
+    documents.push(missingOrOnFile(`ask-${norm(label)}`, label, true));
   }
   return { documents, details, portalSteps };
 }

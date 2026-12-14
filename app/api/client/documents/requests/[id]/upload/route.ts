@@ -16,7 +16,9 @@ type RouteContext = { params: Promise<{ id: string }> };
  * POST /api/client/documents/requests/[id]/upload (multipart `file`) — the
  * client answers one of its own OPEN document requests. The file is stored in
  * S3, earlier files of the request become "Replaced", the request turns
- * "uploaded" and the lead gets the existing `client_uploaded` e-mail.
+ * "uploaded" and the lead gets the existing `client_uploaded` e-mail. Firm staff
+ * may answer a request of an engagement they can open (Dec 2026): their upload is
+ * accepted at once and sends no e-mail.
  *
  * G-09: the form may carry several `file` entries (up to 10). Each is checked
  * on its own; the response keeps `fileId` (the first stored file, which is also
@@ -53,13 +55,16 @@ export async function POST(request: Request, context: RouteContext) {
     if (out.fileIds.length === 0) {
       return NextResponse.json({ error: out.rejected[0]?.error ?? 'Upload failed', rejected: out.rejected }, { status: 422 });
     }
-    const email = await notifyEngagementEventSoon({
-      engagementId: out.engagementId,
-      itemId: 'document-request',
-      event: 'client_uploaded',
-      requestLabel: out.requestLabel,
-      actorUserId: guard.ctx.userId,
-    }).catch(() => null);
+    // A staff upload is accepted at once; the lead's "client uploaded" e-mail is for client uploads only.
+    const email = out.byStaff
+      ? null
+      : await notifyEngagementEventSoon({
+          engagementId: out.engagementId,
+          itemId: 'document-request',
+          event: 'client_uploaded',
+          requestLabel: out.requestLabel,
+          actorUserId: guard.ctx.userId,
+        }).catch(() => null);
     return NextResponse.json({ ok: true, fileId: out.fileIds[0], files: out.files, rejected: out.rejected, email }, { status: 201 });
   } catch (e) {
     if (e instanceof UploadRejectedError) return NextResponse.json({ error: e.message }, { status: 422 });
