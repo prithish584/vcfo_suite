@@ -27,6 +27,7 @@ vi.mock('@/db/repositories/profiles', () => ({
 }));
 vi.mock('@/db/repositories/audit-events', () => ({ recordAuditEvent: (...a: unknown[]) => recordAuditEvent(...a) }));
 vi.mock('@/lib/email/welcome-email', () => ({ sendWelcomeEmail: (...a: unknown[]) => sendWelcomeEmail(...a), resolvePortalUrl: () => 'https://app.test' }));
+vi.mock('@/lib/password/client-temp-password', () => ({ clientTempPassword: async () => 'Test-Client-Temp-1' }));
 vi.mock('@/lib/compliance/regenerate-event', () => ({ requestComplianceRegenerate: (...a: unknown[]) => requestComplianceRegenerate(...a) }));
 
 const { createProjectWithClientAction: action, pickPerson } = await import('./create');
@@ -82,8 +83,8 @@ describe('clients.createProjectWithClient', () => {
     expect(ctx).toBe(admin);
     expect(opts).toEqual({ origin: 'ask_card' });
     expect(input).toMatchObject({ companyName: 'WebPT India Private Limited', clientEmail: 'ops@webpt.com', internIds: ['i-lena'], managerId: 'u-mira', companyType: 'foreign', ownershipType: 'subsidiary' });
-    // A one-time password that is never the shared default.
-    expect(input.clientPassword).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    // The shared client temporary password (Secrets Manager), changed at first sign-in.
+    expect(input.clientPassword).toBe('Test-Client-Temp-1');
     expect(sendWelcomeEmail).not.toHaveBeenCalled();
     expect(requestComplianceRegenerate).toHaveBeenCalledTimes(1);
     expect(recordAuditEvent.mock.calls[0]![1]).toMatchObject({ action: 'engagement.create', metadata: { via: 'ask', welcomeEmailRequested: false } });

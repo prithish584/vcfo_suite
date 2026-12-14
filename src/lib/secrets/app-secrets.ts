@@ -41,6 +41,17 @@ export const entraSignInSecret = runtimeSecret({
   jsonKeys: ['AUTH_MICROSOFT_ENTRA_ID_SECRET', 'AZURE_AD_CLIENT_SECRET', 'clientSecret', 'client_secret', 'value'],
 });
 
+/**
+ * Client logins (Dec 2026): the one shared temporary password every new client gets, and every
+ * client who never signed in (scripts/reset-unused-client-passwords.ts). Farhath sets the value in
+ * Secrets Manager himself; it never goes in code, logs or chat. See src/lib/password/client-temp-password.ts.
+ */
+export const clientTempPasswordSecret = runtimeSecret({
+  envVar: 'CLIENT_TEMP_PASSWORD',
+  secretIdVar: 'CLIENT_TEMP_PASSWORD_SECRET_ID',
+  jsonKeys: ['CLIENT_TEMP_PASSWORD', 'password', 'value'],
+});
+
 /** True for an OAuth token error that means the client secret was refused. */
 export function isInvalidClient(err: unknown): boolean {
   const e = err as { code?: unknown; status?: unknown; message?: unknown } | null;

@@ -1,5 +1,5 @@
 import 'server-only';
-import { randomBytes } from 'node:crypto';
+import { clientTempPassword } from '@/lib/password/client-temp-password';
 import { desc, inArray, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 import {
@@ -187,10 +187,6 @@ export async function bulkCreateLookups(ctx: AuthContext): Promise<{
   };
 }
 
-/** A one-time password nobody is told: the client signs in only after a welcome or a reset. */
-function unsentPassword(): string {
-  return `Ob-${randomBytes(18).toString('base64url')}`;
-}
 
 export interface OnboardingProjectCreated {
   engagementId: string;
@@ -224,7 +220,8 @@ export async function createOnboardingProject(
       subsidiaryLegalName: subsidiary ? input.companyName : undefined,
       subsidiaryRegisteredAddress: input.registeredAddress ?? undefined,
       clientEmail: input.clientEmail,
-      clientPassword: unsentPassword(),
+      // The shared client temporary password (Secrets Manager); changed at first sign-in.
+      clientPassword: await clientTempPassword(),
       clientName: input.companyName,
       internIds: input.leadIds,
       managerIds: input.managerIds,

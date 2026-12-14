@@ -26,6 +26,7 @@ function chain(rows: () => unknown[]): unknown {
   return self;
 }
 
+vi.mock('@/lib/password/client-temp-password', () => ({ clientTempPassword: async () => 'Test-Client-Temp-1' }));
 vi.mock('@/db/client', () => ({
   db: {
     select: () => ({ from: (table: unknown) => chain(() => tableRows.get(table) ?? []) }),
@@ -185,8 +186,8 @@ describe('createOnboardingProject', () => {
       incorporationDate: '2019-03-15',
       trackFrom: '2026-04-01',
     });
-    expect(input.clientPassword).not.toBe('SBC@2026');
-    expect(input.clientPassword.length).toBeGreaterThanOrEqual(20);
+    // The shared client temporary password (Secrets Manager), changed at first sign-in.
+    expect(input.clientPassword).toBe('Test-Client-Temp-1');
     expect(opts).toEqual({ origin: 'form' });
     expect(engagements.setSharepointFolder).toHaveBeenCalledWith(admin, 'eng-new', link);
     // A later start builds its calendar inside createProjectWithClient, not here.

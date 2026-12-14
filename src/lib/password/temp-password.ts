@@ -12,10 +12,17 @@ import { basicPasswordProblem, type NewPasswordProblem } from './policy';
  */
 export const SHARED_TEMP_PASSWORD = 'SBC@2026';
 
-/** Why `next` cannot be the new password, or null when it is fine. */
-export function newPasswordProblem(current: string, next: string): NewPasswordProblem | null {
+/**
+ * Why `next` cannot be the new password, or null when it is fine. `otherTemps` are more
+ * temporary passwords to refuse, such as the client one from Secrets Manager
+ * (`clientTempPassword` in ./client-temp-password).
+ */
+export function newPasswordProblem(current: string, next: string, otherTemps: readonly string[] = []): NewPasswordProblem | null {
   const basic = basicPasswordProblem(current, next);
   if (basic) return basic;
-  if (next.trim().toLowerCase() === SHARED_TEMP_PASSWORD.toLowerCase()) return 'password_is_temporary';
+  const candidate = next.trim().toLowerCase();
+  for (const temp of [SHARED_TEMP_PASSWORD, ...otherTemps]) {
+    if (temp && candidate === temp.trim().toLowerCase()) return 'password_is_temporary';
+  }
   return null;
 }

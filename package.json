@@ -61,6 +61,8 @@
     "demo:clean:prod": "node scripts/demo-prod.mjs --remove",
     "clients:reset": "node --conditions=react-server --import tsx scripts/reset-client-data.ts",
     "clients:reset:prod": "node scripts/demo-prod.mjs --reset-clients",
+    "clients:reset-unused-passwords": "node --conditions=react-server --import tsx scripts/reset-unused-client-passwords.ts",
+    "clients:reset-unused-passwords:prod": "node scripts/demo-prod.mjs --reset-unused-client-passwords",
     "compliance:generate": "node --conditions=react-server --import tsx scripts/compliance-generate.ts",
     "onboarding:dry-run": "node --conditions=react-server --import tsx scripts/onboarding-tracker-dry-run.ts",
     "onboarding:load": "node --conditions=react-server --import tsx scripts/onboarding-load.ts",

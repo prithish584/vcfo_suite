@@ -66,6 +66,9 @@ function arg(name, fallback) {
 
 const remove = process.argv.includes('--remove');
 const resetClients = process.argv.includes('--reset-clients');
+// `--reset-unused-client-passwords` runs scripts/reset-unused-client-passwords.ts (npm run
+// clients:reset-unused-passwords:prod): a dry run unless `--yes`; `--include-unflagged` goes through.
+const resetUnusedPasswords = process.argv.includes('--reset-unused-client-passwords');
 const migrate = process.argv.includes('--migrate');
 // `--demo-logins` runs scripts/seed-demo-logins.ts (npm run db:seed-demo-logins:prod).
 const demoLogins = process.argv.includes('--demo-logins');
@@ -297,6 +300,8 @@ const seed = (child = spawn(
     ...(migrate ? ['node_modules/drizzle-kit/bin.cjs', 'migrate'] : ['--conditions=react-server', '--import', 'tsx']),
     ...(migrate ? [] : resetClients
       ? ['scripts/reset-client-data.ts', ...(confirmed ? ['--yes'] : [])]
+      : resetUnusedPasswords
+        ? ['scripts/reset-unused-client-passwords.ts', ...(confirmed ? ['--yes'] : []), ...(process.argv.includes('--include-unflagged') ? ['--include-unflagged'] : [])]
       : removeDemoFromMain
         ? ['scripts/remove-demo-from-main.ts', ...(confirmed ? ['--yes'] : [])]
       : migrateDemo

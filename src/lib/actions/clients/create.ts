@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { randomBytes } from 'node:crypto';
+import { clientTempPassword } from '@/lib/password/client-temp-password';
 import { z } from 'zod';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
 import { createProjectWithClient, listEngagements } from '@/db/repositories/engagements';
@@ -209,8 +209,8 @@ export const createProjectWithClientAction = defineAction({
   async execute(actx, input) {
     const { team, canApply, heldReason } = await check(actx, input);
     if (!canApply) return { ok: false, error: heldReason ?? 'A check failed.' };
-    // Never stored or shown; the welcome email carries it, or the client resets it later.
-    const password = randomBytes(18).toString('base64url');
+    // The shared client temporary password (Secrets Manager); the client changes it at first sign-in.
+    const password = await clientTempPassword();
     let created: Awaited<ReturnType<typeof createProjectWithClient>>;
     try {
       created = await createProjectWithClient(
