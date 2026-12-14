@@ -21,6 +21,8 @@ export const STATUTORY_ALLOWLIST = [
 export const READER_ALLOWLIST = [
   'src/lib/ask/data-router/read.ts',
   'src/lib/budget/import-linked.ts',
+  // Builds the invented input workbooks the MIS demo books import (like a test helper); no document for people.
+  'src/lib/mis/demo-books.ts',
   'src/lib/mis/report/switch.ts',
   'src/lib/mis/sales/parse-client-revenue.ts',
   'src/lib/mis/sales/parse-cost-centre-pl.ts',
