@@ -15,6 +15,8 @@ import {
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { useApp } from '@/context/AppContext';
+import { useMyAccess } from '@/hooks/use-my-access';
+import { APPROVE_KEY, selfApprovalReason } from '@/lib/access/approve';
 import { getItem } from '@/data/checklist';
 import type { Engagement } from '@/data/engagements';
 import { isLeadRequestPending } from '@/lib/checklist/checklist-item-review';
@@ -51,7 +53,12 @@ export function ManagerBoardResolutionReview({
   const [note, setNote] = useState('');
 
   const pending = isLeadRequestPending(pre2State);
-  const canDecide = user?.role === 'manager' || user?.role === 'admin' || user?.role === 'super_admin';
+  const access = useMyAccess();
+  // Z3: the Approvals > Approve box decides, on top of the role (until Z4).
+  const canDecide =
+    (user?.role === 'manager' || user?.role === 'admin' || user?.role === 'super_admin') && access.can(APPROVE_KEY);
+  // Nobody approves their own work; Send back stays open to them.
+  const ownWork = selfApprovalReason(pre2State, user?.id);
   const downloadUrl = `/api/engagements/${engagement.id}/board-resolution/download`;
 
   const clientDetails = useMemo(() => {
@@ -148,10 +155,14 @@ export function ManagerBoardResolutionReview({
             <Undo2 className="h-3.5 w-3.5" aria-hidden />
             Send back
           </Button>
-          <Button type="button" variant="success" size="sm" disabled={busy !== null} onClick={() => void approve()}>
-            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
-            {busy === 'approve' ? 'Approving…' : 'Approve and send to client'}
-          </Button>
+          {ownWork ? (
+            <p className="text-[11px] text-ink-muted" role="note">{ownWork}</p>
+          ) : (
+            <Button type="button" variant="success" size="sm" disabled={busy !== null} onClick={() => void approve()}>
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+              {busy === 'approve' ? 'Approving…' : 'Approve and send to client'}
+            </Button>
+          )}
         </div>
       ) : null}
 

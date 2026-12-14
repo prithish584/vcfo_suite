@@ -96,6 +96,16 @@ describe('approve from email (Q12)', () => {
     expect(repo.systemUseApprovalLink).not.toHaveBeenCalled();
   });
 
+  it('refuses to approve own work before the link is used; Send back still works (Z3)', async () => {
+    const own = { companyName: 'Acme', checklistState: { 'post-4': { reviewStatus: 'reviewing', clientSubmittedAt: SINCE, lastEditedBy: 'p-1' } } };
+    eng.getEngagementById.mockResolvedValueOnce(own);
+    expect(await actOnApprovalLink(token('accept'), null)).toEqual({ ok: false, reason: 'own_work' });
+    expect(repo.systemUseApprovalLink).not.toHaveBeenCalled();
+    expect(decide.reviewStepAndNotify).not.toHaveBeenCalled();
+    eng.getEngagementById.mockResolvedValueOnce(own);
+    expect(await actOnApprovalLink(token('reject'), 'Wrong PAN')).toMatchObject({ ok: true, action: 'reject' });
+  });
+
   it('acts once: a used link is refused and nothing is decided', async () => {
     repo.systemUseApprovalLink.mockResolvedValueOnce(false);
     expect(await actOnApprovalLink(token('accept'), null)).toEqual({ ok: false, reason: 'used' });

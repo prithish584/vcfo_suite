@@ -8,6 +8,7 @@ import { MANAGER_APPROVAL_STEP_ID } from '@/lib/incorporation/pre-inc-direct-flo
 import { publicErrorMessage } from '@/lib/api-error';
 import { ChecklistStepLockedError } from '@/lib/checklist/checklist-step-gate';
 import { SEND_BACK_REASON_REQUIRED, sendBackReason } from '@/lib/checklist/send-back-reason';
+import { isApprovalRefusal } from '@/lib/access/approve';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -73,7 +74,7 @@ export async function POST(request: Request, context: RouteContext) {
       );
     }
     const status =
-      message.includes('may not review') ? 403
+      isApprovalRefusal(message) || message.includes('may not review') ? 403
       : message.includes('not found') || message.includes('not permitted') ? 404
       : 400;
     return NextResponse.json({ error: message }, { status });
@@ -99,7 +100,7 @@ async function reviewBoardResolution(
       );
     }
     const status =
-      message.includes('Only the project') ? 403
+      isApprovalRefusal(message) || message.includes('Only the project') ? 403
       : message.includes('not found') || message.includes('not permitted') ? 404
       : 400;
     return NextResponse.json({ error: message }, { status });

@@ -1,3 +1,4 @@
+import { selfApprovalReason } from '@/lib/access/approve';
 import 'server-only';
 import { getEngagementById, checklistStateFromRow, NOTHING_TO_REVIEW } from '@/db/repositories/engagements';
 import {
@@ -44,6 +45,7 @@ export type ApprovalLinkRefusal =
   | 'no_access'
   | 'sign_in'
   | 'reason_required'
+  | 'own_work'
   | 'failed';
 
 export type ApprovalLinkView =
@@ -72,6 +74,7 @@ export const APPROVAL_LINK_REFUSAL_TEXT: Record<ApprovalLinkRefusal, string> = {
   no_access: 'You no longer have access to approve this step.',
   sign_in: 'Sign in to VCFO Suite and change your password first, then decide the step there.',
   reason_required: 'Add a short reason so they know what to change.',
+  own_work: 'You sent this step for approval or edited it last, so another person with Approve signs it off.',
   failed: 'The decision did not go through. Open the step in VCFO Suite to try again.',
 };
 
@@ -110,6 +113,9 @@ export async function actOnApprovalLink(token: string | null | undefined, note: 
   if (!isAwaitingManagerDecision(link.stepId, slice) || slice?.clientSubmittedAt !== link.since) {
     return deny(ctx, link, 'moved');
   }
+  // Z3: nobody approves their own work. Checked before the link is used, so it stays usable by no one
+  // else but is not burnt by a refusal. Send back stays open.
+  if (link.action === 'accept' && selfApprovalReason(slice, ctx.userId)) return deny(ctx, link, 'own_work');
 
   if (!(await systemUseApprovalLink(link))) return deny(ctx, link, 'used');
 

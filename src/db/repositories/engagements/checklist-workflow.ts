@@ -34,6 +34,7 @@ import { clientChangesNameExpiry } from '@/lib/checklist/name-approval-expiry';
 import { LEGACY_ENGAGEMENT_IDS, engagementDbId } from '@/lib/projects/legacy-engagement-ids';
 import { auditChecklistItemPatch, recordAuditEvent } from '@/db/repositories/audit-events';
 import { isFirmWideAdmin } from '@/lib/auth';
+import { holdsApprove, NO_APPROVE_BOX, OWN_REQUEST, selfApprovalReason } from '@/lib/access/approve';
 import { fillsCompanySetup } from '@/lib/access/company-setup';
 import {
   ChecklistStepLockedError,
@@ -104,6 +105,8 @@ export async function patchChecklistItem(
     if (lockMessage) throw new ChecklistStepLockedError(lockMessage);
   }
 
+  patch = withApprovalStamps(ctx, patch);
+
   // The merge runs inside updateChecklistState's row lock, on the state as
   // stored at that moment, so a save that finished meanwhile is kept.
   let base: EngagementChecklistState = persisted;
@@ -116,6 +119,26 @@ export async function patchChecklistItem(
   auditChecklistItemPatch(ctx, LEGACY_ENGAGEMENT_IDS[existing.id] ?? existing.id, itemId, patch, base);
   if (complianceTriggersChanged(base, normalized)) await regenerateCalendar(existing.id);
   return normalized;
+}
+
+/**
+ * Zoho profiles Z3: who edited a step and who sent it for approval are stamped here, from the
+ * signed-in person, never from the browser's patch. An approval itself (an accepted review) is not
+ * an edit, so the approver is not stamped as the editor.
+ */
+export function withApprovalStamps(
+  ctx: Pick<AuthContext, 'userId'>,
+  patch: Partial<ChecklistItemStateSlice>,
+): Partial<ChecklistItemStateSlice> {
+  const { lastEditedBy: _edited, approvalRequestedBy: _requested, ...rest } = patch;
+  const out: Partial<ChecklistItemStateSlice> = rest;
+  if (patch.responses && Object.keys(patch.responses).length > 0 && patch.reviewStatus !== 'accepted') {
+    out.lastEditedBy = ctx.userId;
+  }
+  if (patch.reviewSource === 'lead_manager_request' && patch.reviewStatus === 'reviewing') {
+    out.approvalRequestedBy = ctx.userId;
+  }
+  return out;
 }
 
 /** One step's patch merged over the stored state; its answers merge field by field. */
@@ -315,6 +338,7 @@ export async function reviewChecklistItem(
   if (!isFirmWideAdmin(ctx.role) && ctx.role !== 'manager') {
     throw new Error('Only the project manager or admin may approve KYC / milestone reviews');
   }
+  if (!holdsApprove(ctx)) throw new Error(NO_APPROVE_BOX);
   if (isDirectFlowStep(itemId)) {
     throw new Error('step_has_no_approval');
   }
@@ -325,6 +349,9 @@ export async function reviewChecklistItem(
     // path that already reopens this step and re-locks the ones after it.
     const existing = await getEngagementById(ctx, engagementDbId(appEngagementId));
     const previousSlice = existing ? checklistStateFromRow(existing)[itemId] : undefined;
+    // Z3: nobody approves their own work, the super admin included.
+    const own = selfApprovalReason(previousSlice, ctx.userId);
+    if (own) throw new Error(own);
     const previous = previousSlice?.approval;
     // A lead's request is delivered BY this accept — there is no separate
     // "Deliver to client" any more — so the delivery stamp lands here, and
@@ -450,6 +477,7 @@ export async function decideClientFillRequest(
   if (!isFirmWideAdmin(ctx.role) && ctx.role !== 'manager') {
     throw new Error('Only the project manager or admin may decide a client fill request');
   }
+  if (!holdsApprove(ctx)) throw new Error(NO_APPROVE_BOX);
   if (isDirectFlowStep(itemId)) {
     throw new Error('step_has_no_approval');
   }
@@ -459,6 +487,8 @@ export async function decideClientFillRequest(
   if (!isClientFillPending(current) || !current) {
     throw new Error('client_fill_not_pending');
   }
+  // Z3: the lead who asked does not approve their own ask (declining it is fine).
+  if (decision === 'approve' && current.requestedBy === ctx.userId) throw new Error(OWN_REQUEST);
 
   const request = applyClientFillDecision(current, {
     decision,
