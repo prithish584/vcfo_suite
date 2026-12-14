@@ -139,7 +139,7 @@ describe('buildClientProgressPhases', () => {
     expect(phases[0]!.steps).toHaveLength(5);
     expect(phases[1]!.steps).toHaveLength(getPreIncPhases()[1]!.items.length);
     expect(phases[2]!.steps).toHaveLength(12);
-    expect(phases[3]!.steps).toHaveLength(23);
+    expect(phases[3]!.steps).toHaveLength(21);
     expect(phases.reduce((n, p) => n + p.totalCount, 0)).toBe(getActiveCatalogItems().length);
   });
 
@@ -189,10 +189,8 @@ describe('buildClientProgressPhases', () => {
       'reg-17',
       'reg-18',
       'reg-19',
-      'reg-20',
       'reg-21',
       'reg-22',
-      'reg-23',
       'reg-24',
     ]);
     expect(phases[0]!.steps[0]!.title).toBe('Client Details');

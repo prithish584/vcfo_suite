@@ -657,7 +657,11 @@ const POST_INC_PHASES: ChecklistPhaseGroup[] = [
   },
 ];
 
-// ---------- REGISTRATION — Phase 4 (23 active; reg-2 legacy-only) ----------
+// ---------- REGISTRATION — Phase 4 (21 active; reg-2, reg-20 and reg-23 legacy-only) ----------
+// Owner, 14 Dec 2026: FC-GPR is filed once, as the Post-Incorporation step `post-7`, so the
+// registration copy `reg-20` left the phase. The FLA return is a yearly compliance to the RBI
+// (obligation `fema-fla`), so `reg-23` left the phase too. Both rows stay in the catalogue so a
+// client's saved state, inputs and files under those ids are kept and still readable.
 const KYC_CORE = [
   'Self-attested COI',
   'PAN',
@@ -1013,7 +1017,7 @@ const REGISTRATION_PHASES: ChecklistPhaseGroup[] = [
   {
     id: 'registration-phase-4',
     title: 'Phase 4 — Registration',
-    subtitle: 'Steps 1–23',
+    subtitle: 'Steps 1–21',
     itemIds: [
       'reg-4',
       'reg-1',
@@ -1033,10 +1037,8 @@ const REGISTRATION_PHASES: ChecklistPhaseGroup[] = [
       'reg-17',
       'reg-18',
       'reg-19',
-      'reg-20',
       'reg-21',
       'reg-22',
-      'reg-23',
       'reg-24',
     ],
   },
