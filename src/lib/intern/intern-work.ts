@@ -13,7 +13,7 @@ import {
   isReviewAccepted,
   isReviewRejected,
 } from '@/lib/checklist/checklist-item-review';
-import { computeDueDate } from '@/lib/projects/deadlines';
+import { stepDueDate } from '@/lib/checklist/step-due';
 import { columnOfTaskStatus, orderColumn } from '@/lib/work/board-moves';
 import {
   internOverviewCurrentItemInPhase,
@@ -666,7 +666,7 @@ export function buildInternWorkItems(opts: {
       // date. The queue already dropped locked steps, so a window on a future
       // step never badges it overdue.
       const window = windowForStep(engagement.schedule, def.id);
-      const dueDate = computeDueDate(def.deadline, incorporation);
+      const dueDate = stepDueDate(def, incorporation, slice);
       const dueAt = window?.to ?? (dueDate ? ymdInIst(dueDate) : undefined);
       const startedAt = slice?.clientSubmittedAt || slice?.reviewedAt || engagement.createdAt;
       const overdue = q.isOverdue || (Boolean(dueAt) && dueAt < todayYmd && kind !== 'done');

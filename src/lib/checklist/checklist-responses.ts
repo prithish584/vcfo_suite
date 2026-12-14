@@ -1536,7 +1536,19 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       helperText: 'Foreign Inward Remittance Certificate from the bank for the share capital received.',
     },
   ],
-  'post-5': [{ id: 'allotteeDetails', label: 'Details of allottees (Form SH-1)', type: 'textarea' }],
+  'post-5': [
+    { id: 'allotteeDetails', label: 'Details of allottees (Form SH-1)', type: 'textarea' },
+    {
+      id: 'shareCertificatesSigned',
+      label: 'Signed share certificates',
+      type: 'file',
+      section: 'Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+      helperText: 'Upload the SH-1 certificates after the directors sign them.',
+    },
+  ],
   'post-6': [
     { ...srnField('Filing'), label: `${SRN_LABEL} of INC-20A` },
     {
@@ -1555,6 +1567,14 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
     },
   ],
   'post-7': [
+    {
+      id: 'fcgprAllotmentDate',
+      label: 'Date of allotment of shares',
+      type: 'date',
+      section: 'FC-GPR Filing',
+      required: false,
+      helperText: 'FC-GPR is due 30 days from this date. Until it is filled in, the due date counts from incorporation.',
+    },
     {
       id: 'fcgprFirmsRegistrationNumber',
       label: 'FIRMS Portal Registration Number',
@@ -1609,12 +1629,178 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       required: true,
     },
     {
+      id: 'fcgprInvestorKyc',
+      label: 'KYC of the foreign investor (from the remitting bank)',
+      type: 'file',
+      section: 'FC-GPR Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'fcgprAllotmentResolution',
+      label: 'Board resolution for allotment',
+      type: 'file',
+      section: 'FC-GPR Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'fcgprCsCertificate',
+      label: 'Signed company secretary certificate',
+      type: 'file',
+      section: 'FC-GPR Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+      helperText: 'Download the draft above, get it signed, then upload it here.',
+    },
+    {
+      id: 'fcgprDeclaration',
+      label: 'Signed declaration of the authorised person',
+      type: 'file',
+      section: 'FC-GPR Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+      helperText: 'Download the draft above, get it signed, then upload it here.',
+    },
+    {
+      id: 'fcgprAcknowledgement',
+      label: 'FIRMS acknowledgement or RBI approval',
+      type: 'file',
+      section: 'FC-GPR Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
       id: 'fcgprNotes',
       label: 'Additional notes (optional)',
       required: false,
       type: 'textarea',
       section: 'FC-GPR Filing',
       placeholder: 'Any remarks about the filing or follow-up required…',
+    },
+  ],
+  /**
+   * Share transfer (owner, 14 Dec 2026): one entry for each transfer (subscriber shares to the
+   * foreign parent, or the nominee share). VCFO Suite drafts an SH-4 for each entry. FC-TRS is
+   * filed on the FIRMS portal when a resident transfers to a non-resident.
+   */
+  'post-12': [
+    {
+      id: 'transfers',
+      label: 'Share transfers',
+      type: 'repeat',
+      section: 'SH-4 Transfer',
+      entryLabel: 'Transfer',
+      minEntries: 0,
+      maxEntries: 20,
+      emptyLabel: 'No transfers added. Mark the step not applicable when there is no transfer.',
+      helperText: 'Add one entry for each transfer. Each entry gets its own SH-4 draft.',
+      entryFields: [
+        {
+          id: 'kind',
+          label: 'Transfer type',
+          type: 'segmented',
+          options: [
+            { value: 'to-parent', label: 'To the foreign parent' },
+            { value: 'nominee', label: 'Nominee share' },
+            { value: 'other', label: 'Other' },
+          ],
+          required: true,
+        },
+        { id: 'transferor', label: 'Transferor (seller)', type: 'text', required: true },
+        { id: 'transferorAddress', label: 'Transferor address', type: 'text', required: false },
+        { id: 'transferee', label: 'Transferee (buyer)', type: 'text', required: true },
+        { id: 'transfereeAddress', label: 'Transferee address', type: 'text', required: false },
+        { id: 'shares', label: 'Number of shares', type: 'text', required: true, layout: 'short' },
+        { id: 'distinctiveFrom', label: 'Distinctive number from', type: 'text', required: false, layout: 'short' },
+        { id: 'distinctiveTo', label: 'Distinctive number to', type: 'text', required: false, layout: 'short' },
+        { id: 'folio', label: 'Transferor folio number', type: 'text', required: false, layout: 'short' },
+        { id: 'consideration', label: 'Consideration (INR)', type: 'text', required: false, layout: 'short' },
+        { id: 'executionDate', label: 'Date of execution', type: 'date', required: false },
+        { id: 'stampDuty', label: 'Stamp duty paid (INR)', type: 'text', required: false, layout: 'short' },
+        { id: 'eStampNumber', label: 'E-stamp certificate number', type: 'text', required: false },
+      ],
+    },
+    {
+      id: 'sh4Signed',
+      label: 'Signed SH-4 forms',
+      type: 'file',
+      section: 'SH-4 Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'sh4StampDutyProof',
+      label: 'Stamp duty proof',
+      type: 'file',
+      section: 'SH-4 Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'sh4BoardResolution',
+      label: 'Board resolution approving the transfer',
+      type: 'file',
+      section: 'SH-4 Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'sh4EndorsedCertificate',
+      label: 'Endorsed share certificate',
+      type: 'file',
+      section: 'SH-4 Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'fctrsFilingDate',
+      label: 'FC-TRS Filing Date',
+      type: 'date',
+      section: 'FC-TRS (resident to non-resident)',
+      required: false,
+      helperText: 'Only when a resident transfers shares to a non-resident. Due within 60 days of the transfer.',
+    },
+    {
+      id: 'fctrsSrn',
+      label: 'FC-TRS reference number',
+      type: 'text',
+      section: 'FC-TRS (resident to non-resident)',
+      required: false,
+    },
+    {
+      id: 'fctrsValuation',
+      label: 'Valuation certificate',
+      type: 'file',
+      section: 'FC-TRS (resident to non-resident)',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'fctrsAcknowledgement',
+      label: 'FIRMS acknowledgement of FC-TRS',
+      type: 'file',
+      section: 'FC-TRS (resident to non-resident)',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'shareTransferNotes',
+      label: 'Additional notes (optional)',
+      required: false,
+      type: 'textarea',
+      section: 'SH-4 Transfer',
     },
   ],
   'post-9': [
@@ -2382,6 +2568,12 @@ export function formatResponseSummary(
     case 'post-8':
       summary = r.mgt6Srn?.trim() ? `MGT-6 SRN ${r.mgt6Srn.trim()}` : null;
       break;
+    case 'post-12': {
+      const group = allFields.find((f) => f.id === 'transfers');
+      const count = group && isRepeatField(group) ? repeatEntries(r, group).length : 0;
+      summary = count ? `${count} transfer${count === 1 ? '' : 's'}` : null;
+      break;
+    }
     case 'post-9':
       summary = r.letterheadNotes?.trim() ? truncateSummary(r.letterheadNotes) : null;
       break;
