@@ -991,7 +991,7 @@ const registration: ChecklistItem[] = [
     title: 'FLA Return',
     responsibleRole: 'intern',
     forms: ['FLA'],
-    infoRequired: ['Audited / unaudited financials as applicable', 'Foreign liabilities and assets particulars'],
+    infoRequired: ['Audited / unaudited financials as applicable'],
     deadline: { kind: 'no-statutory-limit' },
     notes: 'Annual Foreign Liabilities and Assets (FLA) return to RBI.',
   },
