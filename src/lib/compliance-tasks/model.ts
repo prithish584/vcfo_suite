@@ -27,6 +27,22 @@ export const STAGE_LABEL: Record<Stage, string> = {
   'not-applicable': 'Not applicable',
 };
 
+/**
+ * The stage words one statutory filing shows. Approval moves the workflow back to "in-progress"
+ * (the owner files next), so an approved filing that is not yet filed reads "Approved, ready to
+ * file" instead of "In progress". Every other stage keeps its own words.
+ */
+/**
+ * The status a statutory filing shows once the checker approves it and before it is filed. The
+ * authorised signatory files on the portal in their own session (policy SBC-STD-AI-02), so the
+ * filing now waits on them.
+ */
+export const AWAITING_SIGNATORY_LABEL = 'Awaiting signatory';
+export function statutoryStageLabel(stage: Stage, approvedOn: string | null | undefined, filed: boolean): string {
+  if (!filed && approvedOn && stage === 'in-progress') return AWAITING_SIGNATORY_LABEL;
+  return STAGE_LABEL[stage];
+}
+
 export function isStage(value: unknown): value is Stage {
   return typeof value === 'string' && (STAGES as readonly string[]).includes(value);
 }
@@ -389,7 +405,11 @@ export function taskSteps(t: {
   ]);
 }
 
-/** D-3: Data from client → Prepared → Submitted for review → Approved → Filed or paid → Acknowledged. */
+/**
+ * D-3: Data from client → Prepared → Submitted for review → Approved → Signed by signatory →
+ * Filed or paid → Acknowledged. The maker prepares and submits, the checker approves, then the
+ * filing waits on the authorised signatory until it is filed.
+ */
 export function statutorySteps(x: {
   stage: Stage;
   clientShort: string | null;
@@ -432,6 +452,7 @@ export function statutorySteps(x: {
     },
     { key: 'submitted', label: 'Submitted for review', done: submitted, who: x.submittedBy ?? x.owner, when: x.submittedAt, evidence: null },
     { key: 'approved', label: 'Approved', done: Boolean(x.approvedOn) || filed, who: x.reviewer, when: x.approvedOn, evidence: null },
+    { key: 'signatory', label: 'Signed by signatory', done: filed, who: null, when: x.filedOn, evidence: null },
     { key: 'filed', label: 'Filed or paid', done: filed, who: x.filedBy ?? x.owner, when: x.filedOn, evidence: x.challan },
     {
       key: 'acknowledged',

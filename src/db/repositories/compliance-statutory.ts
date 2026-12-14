@@ -49,6 +49,7 @@ import {
   stageFromRegister,
   stageForViewer,
   statusWord,
+  statutoryStageLabel,
   statutorySteps,
   type ReminderRowOut,
   type Stage,
@@ -296,7 +297,8 @@ async function buildDetail(
     visibility: 'both',
     // Q11: a client never sees that the filing was sent back inside the firm.
     stage: stageForViewer(stage, forClient),
-    stageLabel: STAGE_LABEL[stageForViewer(stage, forClient)],
+    // After approval and before filing, the label reads "Awaiting signatory" (PR #146).
+    stageLabel: statutoryStageLabel(stageForViewer(stage, forClient), det?.approvedOn, Boolean(inst.filedOn) || stage === 'completed'),
     word: statusWord(stageForViewer(stage, forClient), inst.dueDate, notifyDays, day),
     daysToDue: daysBetweenIso(day, inst.dueDate),
     owner: personOf(people, inst.ownerId),
