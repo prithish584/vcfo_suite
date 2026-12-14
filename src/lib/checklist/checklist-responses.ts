@@ -1295,14 +1295,25 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       helperText: 'Mention that SPICe+ Part B and AGILE-PRO-S were filled and submitted.',
     },
   ],
+  // Every MCA Remarks field is optional: a SPICe+ form that MCA approves the first time has
+  // no remarks, no clarification and no resubmission (owner, 2026-12-14).
   'pre-11': [
+    {
+      id: 'rocObservationReceivedOn',
+      label: 'ROC observation received on',
+      type: 'date',
+      section: 'MCA Remarks',
+      filledBy: 'intern',
+      required: false,
+      helperText: 'The date MCA marked the form for resubmission. Leave blank if MCA approved it without remarks.',
+    },
     {
       id: 'mcaRemarksSummary',
       label: 'MCA remarks summary',
       type: 'textarea',
       section: 'MCA Remarks',
       filledBy: 'intern',
-      required: true,
+      required: false,
     },
     {
       id: 'clientInformationRequested',
@@ -1310,8 +1321,8 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       type: 'textarea',
       section: 'MCA Remarks',
       filledBy: 'intern',
-      required: true,
-      helperText: 'Enter "None" if no additional client input was required.',
+      required: false,
+      helperText: 'Leave blank if no client input was needed.',
     },
     {
       id: 'clarificationLetterUrl',
@@ -1319,8 +1330,16 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       type: 'file',
       section: 'MCA Remarks',
       filledBy: 'intern',
+      required: false,
       accept: '.pdf,image/*',
-      required: true,
+    },
+    {
+      id: 'mcaResubmittedOn',
+      label: 'Resubmitted to MCA on',
+      type: 'date',
+      section: 'MCA Remarks',
+      filledBy: 'intern',
+      required: false,
     },
     {
       id: 'resubmissionNotes',
@@ -1328,7 +1347,7 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       type: 'textarea',
       section: 'MCA Remarks',
       filledBy: 'intern',
-      required: true,
+      required: false,
     },
   ],
   'pre-12': [
@@ -2212,7 +2231,11 @@ export function formatResponseSummary(
   const filledCount = filled.length;
   const fieldCount = countableFields.length;
   const isComplete = fieldCount > 0 && filledCount === fieldCount;
-  const hasAny = filledCount > 0;
+  // A step whose fields are all optional (pre-11, MCA Remarks) still shows a summary once
+  // any of them is filled.
+  const hasAny =
+    filledCount > 0 ||
+    (fieldCount === 0 && fields.some((f) => (r[f.id] ?? '').trim().length > 0));
 
   if (!hasAny) {
     return { summary: null, filledCount, fieldCount, isComplete, hasAny };
@@ -2297,7 +2320,12 @@ export function formatResponseSummary(
         : null;
       break;
     case 'pre-11':
-      summary = r.mcaRemarksSummary?.trim() ? truncateSummary(r.mcaRemarksSummary) : null;
+      summary = r.mcaRemarksSummary?.trim()
+        ? truncateSummary(r.mcaRemarksSummary)
+        : joinSummaryParts([
+            r.rocObservationReceivedOn?.trim() ? `Observation ${r.rocObservationReceivedOn.trim()}` : undefined,
+            r.mcaResubmittedOn?.trim() ? `Resubmitted ${r.mcaResubmittedOn.trim()}` : undefined,
+          ]);
       break;
     case 'pre-15': {
       // The repeat group stores entry ids ("e413…,e41b…"); show the directors' names instead.
