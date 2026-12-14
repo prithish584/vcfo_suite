@@ -16,7 +16,17 @@ describe('who may use the MCP link', () => {
     expect(mayUseLink({ ...base, role: 'super_admin', access: [] })).toBe(true);
   });
 
-  it('refuses clients, partners, developers, demo logins, view-as and staff without Ask VCFO', () => {
+  it('lets a client login in on the sign-in path only, and only with its client', () => {
+    const client = { ...base, role: 'client' as const, clientId: 'c1' };
+    expect(mayUseLink(client, { clients: true })).toBe(true);
+    expect(mayUseLink(client)).toBe(false);
+    expect(mayUseLink({ ...base, role: 'client' }, { clients: true })).toBe(false);
+    expect(mayUseLink({ ...client, demo: true }, { clients: true })).toBe(false);
+    expect(mayUseLink({ ...base, role: 'partner' }, { clients: true })).toBe(false);
+    expect(mayUseLink({ ...base, role: 'developer' }, { clients: true })).toBe(false);
+  });
+
+  it('refuses clients on the shared key, partners, developers, demo logins, view-as and staff without Ask VCFO', () => {
     expect(mayUseLink(null)).toBe(false);
     expect(mayUseLink({ ...base, role: 'client', clientId: 'c1' })).toBe(false);
     expect(mayUseLink({ ...base, role: 'partner' })).toBe(false);

@@ -139,9 +139,10 @@ export function gateDisplayStatus(
  * Steps that moved later in the order. First board meeting moved behind Company letterhead
  * (owner, 14 Dec 2026). An engagement that had already finished the board meeting before the
  * move keeps it as done, even while the letterhead step now in front of it is still open,
- * so finished work is never shown locked again.
+ * so finished work is never shown locked again. FC-GPR moved behind the nominee shareholder
+ * step (MGT-4/5/6) on the same day, so an FC-GPR already finished stays done too.
  */
-const MOVED_LATER = new Set(['post-1']);
+const MOVED_LATER = new Set(['post-1', 'post-7']);
 
 export function gateChecklistSteps(params: {
   items: readonly ChecklistItem[];
@@ -288,6 +289,24 @@ export function sequentialLockMessage(
   if (!catalog.some((item) => item.id === itemId)) return null;
   const gate = gateChecklistSteps({ items: catalog, state, viewer: 'staff' })[itemId];
   return gate?.kind === 'locked' ? gate.message : null;
+}
+
+/**
+ * Steps whose wait a lead should see before starting, not only at "Request approval". A lead may
+ * fill any step ahead, so the lock is normally silent for them; FC-GPR is filed only after the
+ * nominee shareholder step (MGT-4/5/6), and the lead is told so up front (owner, 14 Dec 2026).
+ */
+const LEAD_SEES_WAIT = new Set(['post-7']);
+
+/** The up-front notice for a lead on a step that still waits on an earlier one, else null. */
+export function leadAheadNotice(
+  itemId: string,
+  state: Record<string, ChecklistItemStateSlice | undefined> | undefined,
+): string | null {
+  if (!LEAD_SEES_WAIT.has(itemId)) return null;
+  const lock = sequentialLockMessage(itemId, state);
+  if (!lock) return null;
+  return `${lock} You can fill it now, and ask your manager to approve it once that step is done.`;
 }
 
 /**

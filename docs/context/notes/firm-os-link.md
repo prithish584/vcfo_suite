@@ -30,14 +30,15 @@ from a Run on portal card) is `src/lib/firm-agents/`, PR #162.
 | `src/lib/firm-os-link/protocol.ts` | JSON-RPC: initialize, ping, tools/list, tools/call (pure). |
 | `src/lib/firm-os-link/catalog.ts` | Runs one tool: masked JSON text, cut at 60,000 characters, audited by name and argument keys only. |
 | `src/lib/firm-os-link/link-tools.ts` | The tool list (pure, takes bound sources). |
-| `src/lib/firm-os-link/server-tools.ts` | The real sources: actor, Ask VCFO reads bound to the person, card port, audit. |
+| `src/lib/firm-os-link/link-data.ts` | The full reads (pure, takes a bound data port): `searchVcfo`, `getClientProfile`, `readDocument`, and `queryRecords` over every area. |
+| `src/lib/firm-os-link/server-tools.ts` | The real sources: actor, Ask VCFO reads and the data port bound to the person, card port, audit. |
 
 ## Tools
 
 Reads (all `readOnlyHint: true`, so Firm OS runs them at once): `getClientSnapshot` (one client:
 progress, registrations, compliances overdue / due next / recently filed, open tasks and document
 requests), `listRegistrations` (one client or all, `expiringWithinDays`), `getChangeStatus`, and the
-Ask VCFO reads in `READ_TOOL_NAMES` (20). Firm OS caps all its connectors at 64 tools, so the list is
+Ask VCFO reads in `READ_TOOL_NAMES` (32), and the full reads below. Firm OS caps all its connectors at 64 tools, so the list is
 kept short. `checkGstin` (an outside call) and the Outlook mail reads are not offered.
 
 Writes: only with `FIRM_OS_MCP_WRITES=cards`. Five `propose_*` tools (`tasks.create`,
@@ -46,14 +47,45 @@ Each only prepares an approval card in the person's Approvals inbox (72 hours); 
 they accept it in VCFO Suite. Firm OS also holds every non-read tool for the person's yes first, so
 there are two gates. Never T3 or T4: no mail, WhatsApp, filing, payment, signing or invite.
 
+### Full reads (Dec 2026, `feature/mcp-full-access-farhath`)
+
+Owner: "whatever data the user has, the agent connected via MCP should be able to answer everything:
+client data, any document, anything." Four tools in `link-data.ts`, read only:
+
+| Tool | Answers |
+| --- | --- |
+| `searchVcfo` | Free text across every area the login reaches, plus the knowledge library; every word must match; grouped per area with counts. Checklist steps are left out of free text (noise). |
+| `getClientProfile` | One client: master data, parent and Indian entity, client contact, firm team, proposed directors (names only), registrations, open tasks, requests, filings overdue and due in 30 days, coming meetings, expiries in 90 days, pinned notes, latest documents. |
+| `readDocument` | The text of one vault document (PDF, Word, Excel, CSV, text; `fileText` from the SharePoint reader) by id, or by client and file name; 20,000 characters a page with `offset`; 25 MB cap; pictures and scans answer `unreadable` or `no_text`. Opened only through `resolveVaultFile`, so a file the login cannot see is "not visible". The text is wrapped in `<document>` as data. |
+| `queryRecords` | Ask VCFO's query engine with more entities and paging (`offset`, up to 200 rows): Ask's clients, projects, steps, tasks, requests, compliances, receivables, plus documents, notes, messages, expiries, registrations, meetings, activity, approvals, budgets, labourRegisters, todos, people (firm admins only). Replaces the Ask `queryRecords` on the link. |
+
+Also offered now (Ask VCFO reads): `getBoardMeeting`, `listBoardMinutesDue`, `listRecentReceipts`,
+`listReceivablesFollowUps`, `listSharePointClientFolders`, `searchClientFolder`, `readClientFile`,
+`getTallyLedgers`, `listTallyVouchers`, `getTallyOutstanding`, `listZohoInvoices`, `listZohoContacts`.
+About 43 tools with cards on, under Firm OS's 64.
+
+A repository that refuses an area for the login (people for non-admins) shows as
+`not_available`, never as an error. Client messages are read without an engagement id, because the
+per-project read marks them as read.
+
 ## Scope and safety
 
-- Reads use the person's chat scope (`chatScope`): firm-wide for staff, as in Ask VCFO. A person
-  limited to chosen clients keeps that limit.
+- Owner's rule (Dec 2026): the link shows exactly what the login shows in the app, no more and no
+  less. Every read uses the person's own scope (the pages' scope, not the chat's `chatScope`): a
+  firm admin sees the firm, a manager or lead their own clients, a person limited to chosen clients
+  only those. Before this, staff read firm-wide through the link, as in Ask VCFO.
+- A client login may connect through the sign-in (not the shared key). It gets only the full reads
+  and `listRegistrations`, over `CLIENT_AREAS` (projects, requests, compliances, shared documents,
+  expiries, registrations, meetings, budgets, approvals), each through a repository that already
+  limits a client to its own rows; never the staff tools, notes, messages, activity, work board,
+  receivables, people or the card tools, whatever `FIRM_OS_MCP_WRITES` says.
 - Proposals use the person's own scope: a card only on their own clients.
-- Only active staff logins with Ask VCFO (`ask.view`), read by `systemTokenContext` and checked by
-  `mayUseLink` (`src/lib/mcp-oauth/server.ts`) on both ways in; never a client, partner, developer,
-  demo login or view-as. The person's module keys and client scope (roles plus) come with them.
+- `mayUseLink(ctx, { clients })` (`src/lib/mcp-oauth/server.ts`): active staff with Ask VCFO
+  (`ask.view`) on both ways in; a client login with its client on the sign-in path only; never a
+  client partner (`partner`, the receivables-only login, off unless `RECEIVABLES_EXTERNAL=on`;
+  `systemTokenContext` refuses it too), developer, demo login or view-as. The firm's partners sign
+  in as `super_admin` or `admin` and get the firm, as in the app. The person's module keys and
+  client scope (roles plus) come with them.
 - Results are masked with `maskIdentityNumbers` (PAN, Aadhaar, passport, DIN); GSTIN and CIN stay.
 - Audit rows `firm_os.mcp.read` and `firm_os.mcp.propose` hold the tool name and argument keys,
   never values or results.
