@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getOwnAskRun } from '@/db/repositories/ask-runs';
 import { crewOfState, crewViewEnabled } from '@/lib/ask/agent/crew';
+import { pendingScreen } from '@/lib/ask/agent/screen';
 import { emptyDropState, type DropRunView, type DropState } from '@/lib/ask/drop/types';
 import { requireAsk } from '@/lib/ask/route-guard';
 import { reapIfStale } from '@/lib/ask/stale-run';
@@ -34,6 +35,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       answerMessageId: state.answerMessageId ?? null,
       // The agent crew panel (on for everyone; ASK_AGENT_CREW_VIEW=off hides it).
       crew: run.kind === 'agent' && crewViewEnabled(process.env) ? crewOfState(run.state) : null,
+      // Steps for the person's own browser (the in-app navigator); the panel hands them to the player.
+      screen: run.kind === 'agent' ? pendingScreen(run) : null,
     };
     return NextResponse.json(view, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {

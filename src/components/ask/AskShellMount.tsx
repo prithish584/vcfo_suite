@@ -14,6 +14,7 @@ import { BackToAskPill } from './BackToAskPill';
 import { useAskPushPadding } from './use-ask-layout';
 import { AskProvider } from './AskProvider';
 import { LiveFillPlayer } from './fill/LiveFillPlayer';
+import { NavigatorPlayer } from './navigator/NavigatorPlayer';
 
 /**
  * Mounts Ask VCFO for the roles `canUseAsk` admits (client, project lead, manager,
@@ -42,6 +43,8 @@ export function AskShellMount({ userRole, children }: { userRole: string | null 
         {askOn ? <BackToAskPill /> : null}
         {askOn ? <AskFocusHandler /> : null}
         <LiveFillPlayer />
+        {/* The in-app navigator: carries out the agent's screen steps (docs/context/notes/ask-navigator.md). */}
+        {askOn ? <NavigatorPlayer /> : null}
       </CardAgentProvider>
     </AskProvider>
   );

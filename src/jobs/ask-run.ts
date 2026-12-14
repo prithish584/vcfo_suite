@@ -1,7 +1,7 @@
 import { inngest } from './client';
 import { askBudgets } from '@/lib/ask/config';
 import { agentDecided, agentSegment, agentTimedOut, failAgentRun, isUuid } from '@/lib/ask/agent/run';
-import { ASK_AGENT_CANCELLED_EVENT, ASK_AGENT_DECIDED_EVENT, ASK_AGENT_PLAN_DECIDED_EVENT, ASK_AGENT_RUN_EVENT } from '@/lib/ask/agent/types';
+import { ASK_AGENT_CANCELLED_EVENT, ASK_AGENT_DECIDED_EVENT, ASK_AGENT_PLAN_DECIDED_EVENT, ASK_AGENT_RUN_EVENT, ASK_AGENT_SCREEN_DONE_EVENT } from '@/lib/ask/agent/types';
 
 /**
  * The Ask VCFO agent run (MASTER-PLAN layer 4): the loop runs in steps, and every change it prepares
@@ -13,6 +13,8 @@ import { ASK_AGENT_CANCELLED_EVENT, ASK_AGENT_DECIDED_EVENT, ASK_AGENT_PLAN_DECI
  * `cancelOn` then stops this function at its next step, including while it waits for a card.
  * A plan with writes ends this function with status `plan`; the plan route writes the person's Run
  * into the row and sends `ask/agent.plan-decided`, which starts the function again on the same run.
+ * Steps on the person's screen (the in-app navigator) end this function with status `screen`; the
+ * screen route writes what the browser did into the row and sends `ask/agent.screen-done`.
  */
 
 /** Stops the Inngest run when its person cancels it (matched on the run id). */
@@ -62,6 +64,6 @@ export const askRun = inngest.createFunction(
       if (isUuid(runId)) await failAgentRun(runId, error);
     },
   },
-  [{ event: ASK_AGENT_RUN_EVENT }, { event: ASK_AGENT_PLAN_DECIDED_EVENT }],
+  [{ event: ASK_AGENT_RUN_EVENT }, { event: ASK_AGENT_PLAN_DECIDED_EVENT }, { event: ASK_AGENT_SCREEN_DONE_EVENT }],
   async ({ event, step }) => askRunHandler({ event: event as { data: Record<string, unknown> }, step: step as unknown as AskRunStep }),
 );
