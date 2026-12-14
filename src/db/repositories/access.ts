@@ -164,7 +164,7 @@ export async function listAccessRoles(ctx: AuthContext): Promise<AccessRoleRow[]
 
 function cleanName(name: string): string {
   const n = name.trim().replace(/\s+/g, ' ');
-  if (n.length < 2 || n.length > 60) throw new AccessError('Role name must be 2 to 60 characters');
+  if (n.length < 2 || n.length > 60) throw new AccessError('Profile name must be 2 to 60 characters');
   return n;
 }
 
@@ -174,7 +174,7 @@ async function assertNameFree(name: string, exceptId?: string): Promise<void> {
     .from(accessRoles)
     .where(sql`lower(${accessRoles.name}) = lower(${name})`)
     .limit(1);
-  if (row && row.id !== exceptId) throw new AccessError('A role with this name already exists', 409);
+  if (row && row.id !== exceptId) throw new AccessError('A profile with this name already exists', 409);
 }
 
 export async function createAccessRole(
@@ -184,7 +184,7 @@ export async function createAccessRole(
   assertAccessEditor(ctx);
   const name = cleanName(input.name);
   if ([...Object.values(SYSTEM_ROLE_NAME), CLIENT_ROLE_NAME].some((n) => n.toLowerCase() === name.toLowerCase())) {
-    throw new AccessError('That name belongs to a system role', 409);
+    throw new AccessError('That name belongs to a default profile', 409);
   }
   await assertNameFree(name);
   const keys = normaliseKeys(input.keys, 'admin');
@@ -208,11 +208,11 @@ export async function updateAccessRole(
   if (!current) throw new AccessError('Role not found', 404);
   if (current.systemKey === CLIENT_ROLE_KEY) throw new AccessError('Change the Client role on its own panel');
   if (current.systemKey === 'admin' && !isOwner(ctx.role)) {
-    throw new AccessError('Only the super admin can change the Admin role', 403);
+    throw new AccessError('Only the super admin can change the Admin profile', 403);
   }
   const patch: Partial<typeof accessRoles.$inferInsert> = { updatedAt: new Date() };
   if (input.name !== undefined && input.name.trim() !== current.name) {
-    if (current.systemKey) throw new AccessError('A system role cannot be renamed');
+    if (current.systemKey) throw new AccessError('A default profile cannot be renamed');
     const name = cleanName(input.name);
     await assertNameFree(name, id);
     patch.name = name;
@@ -242,15 +242,47 @@ export async function updateAccessRole(
   return roles.find((r) => r.id === id) ?? toRoleRow(row, 0);
 }
 
-export async function deleteAccessRole(ctx: AuthContext, id: string): Promise<void> {
+/** Where the people on a deleted profile go: another profile's id, or `default` for their role's own profile. */
+export type ProfileMoveTarget = string | 'default';
+
+/**
+ * Delete a custom profile (Zoho: "delete a profile and move its users"). Nobody uses it: it is
+ * deleted. People use it: `moveTo` must say where they go, and only the super admin may move them,
+ * because a move changes people's access without the approval step. The move and the delete are one
+ * transaction, and every moved person is in the audit entry. Their own extra and removed boxes stay.
+ */
+export async function deleteAccessRole(ctx: AuthContext, id: string, opts: { moveTo?: ProfileMoveTarget | null } = {}): Promise<{ moved: number }> {
   assertAccessEditor(ctx);
   const [current] = await db.select().from(accessRoles).where(eq(accessRoles.id, id)).limit(1);
-  if (!current) throw new AccessError('Role not found', 404);
-  if (current.systemKey) throw new AccessError('A system role cannot be deleted');
-  const [used] = await db.select({ n: sql<number>`count(*)::int` }).from(profiles).where(eq(profiles.accessRoleId, id));
-  if ((used?.n ?? 0) > 0) throw new AccessError(`${used.n} people use this role. Move them to another role first.`, 409);
-  await db.delete(accessRoles).where(eq(accessRoles.id, id));
-  await recordAuditEvent(ctx, { action: 'access.role.delete', summary: `Deleted access role ${current.name}`, metadata: { roleId: id } });
+  if (!current) throw new AccessError('Profile not found', 404);
+  if (current.systemKey) throw new AccessError('A default profile cannot be deleted');
+  const users = await db.select({ id: profiles.id }).from(profiles).where(eq(profiles.accessRoleId, id));
+  const moveTo = opts.moveTo ?? null;
+  if (users.length > 0) {
+    if (!moveTo) throw new AccessError(`${users.length} people use this profile. Pick a profile to move them to.`, 409);
+    if (!isOwner(ctx.role)) throw new AccessError('Only the super admin can move people to another profile', 403);
+  }
+  let target: { id: string | null; name: string } = { id: null, name: 'their role default' };
+  if (users.length > 0 && moveTo !== 'default') {
+    if (moveTo === id) throw new AccessError('Pick another profile to move them to');
+    const [row] = await db.select().from(accessRoles).where(eq(accessRoles.id, moveTo as string)).limit(1);
+    if (!row || row.systemKey === CLIENT_ROLE_KEY) throw new AccessError('Profile to move to not found', 404);
+    // A default profile is "their role's default": the person keeps no id, as today.
+    target = row.systemKey ? { id: null, name: row.name } : { id: row.id, name: row.name };
+  }
+  const movedIds = users.map((u) => u.id);
+  await db.transaction(async (tx) => {
+    if (movedIds.length) await tx.update(profiles).set({ accessRoleId: target.id }).where(inArray(profiles.id, movedIds));
+    await tx.delete(accessRoles).where(eq(accessRoles.id, id));
+  });
+  await recordAuditEvent(ctx, {
+    action: 'access.role.delete',
+    summary: movedIds.length
+      ? `Deleted profile ${current.name} and moved ${movedIds.length} people to ${target.name}`
+      : `Deleted profile ${current.name}`,
+    metadata: { roleId: id, movedTo: target.id, movedUserIds: movedIds },
+  });
+  return { moved: movedIds.length };
 }
 
 async function loadPerson(userId: string) {

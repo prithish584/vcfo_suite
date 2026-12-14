@@ -6,18 +6,23 @@
  *
  * Words used in this file:
  *  - module:     one area of the app, for example MIS or Receivables.
- *  - action:     what a person may do inside a module (view, edit, approve, delete, export).
+ *  - action:     what a person may do inside a module (view, create, edit, approve, delete, export).
+ *                Create is Zoho's "Create" box: make a new record. Every module with Edit has it,
+ *                unless the module is one settings page (`noCreate`). It starts ticked wherever
+ *                Edit is ticked, so the default profiles give exactly the access of before.
  *  - key:        `<module>.<action>`, for example `mis.view`. Code checks keys, never role names.
  *  - level:      the person's database role (`admin`, `manager`, `intern`). It decides whose clients
  *                they see (the data scope), and it caps the boxes that can work for them.
- *  - access role: a named set of keys ("Project lead", "MIS viewer"). Stored in `access_roles`.
+ *  - profile:    a named set of keys ("Project lead", "MIS viewer"), as in Zoho. Stored in
+ *                `access_roles`; the code still calls it an access role.
+ *  - role:       Zoho's word for whose records a person sees. Here it is the level above.
  *
  * "Today", "Work", notifications, profile and settings are always on for staff and are not modules.
  * The super admin has every key. Clients, client partners and developers are outside this catalog;
  * their own guards keep them in their own areas.
  */
 
-export const ACCESS_ACTIONS = ['view', 'edit', 'approve', 'delete', 'export'] as const;
+export const ACCESS_ACTIONS = ['view', 'create', 'edit', 'approve', 'delete', 'export'] as const;
 export type AccessAction = (typeof ACCESS_ACTIONS)[number];
 
 export const ACCESS_LEVELS = ['intern', 'manager', 'admin'] as const;
@@ -25,6 +30,7 @@ export type AccessLevel = (typeof ACCESS_LEVELS)[number];
 
 export const ACCESS_ACTION_LABEL: Record<AccessAction, string> = {
   view: 'View',
+  create: 'Create',
   edit: 'Edit',
   approve: 'Approve',
   delete: 'Delete',
@@ -81,6 +87,8 @@ export interface AccessModule {
   api?: ApiRule[];
   /** Only this other key can make this module useful (MIS profitability needs MIS view). */
   needs?: string;
+  /** One settings page with nothing to make new: the module gets no Create box. */
+  noCreate?: boolean;
 }
 
 const ALL: AccessLevel = 'intern';
@@ -94,7 +102,7 @@ const VE: AccessAction[] = ['view', 'edit'];
 const INCORPORATION_SUBROUTES =
   'checklist|board-resolution|dir-2|doc-pack|incorporation-docs|spice-attachments|field-states|expected-coi|assist-profile|step-timings|milestone-documents';
 
-export const ACCESS_MODULES: readonly AccessModule[] = [
+const RAW_MODULES: readonly AccessModule[] = [
   /* ---------- Clients ---------- */
   {
     id: 'clients',
@@ -105,7 +113,7 @@ export const ACCESS_MODULES: readonly AccessModule[] = [
     defaults: { intern: VE, manager: VE, admin: ['view', 'edit', 'delete'] },
     pages: ['projects', 'clients', 'engagements'],
     api: [
-      { pattern: /^\/api\/engagements$/, methods: 'write', action: 'edit' },
+      { pattern: /^\/api\/engagements$/, methods: 'write', action: 'create' },
       { pattern: /^\/api\/engagements\/[^/]+$/, methods: 'delete', action: 'delete' },
       { pattern: /^\/api\/admin\/projects(\/|$)/, methods: 'nonread' },
     ],
@@ -310,6 +318,7 @@ export const ACCESS_MODULES: readonly AccessModule[] = [
   },
   {
     id: 'agent_settings',
+    noCreate: true,
     label: 'Agent settings',
     group: 'agents',
     sensitive: true,
@@ -498,7 +507,7 @@ export const ACCESS_MODULES: readonly AccessModule[] = [
   },
   {
     id: 'access',
-    label: 'Access and roles',
+    label: 'Profiles and roles',
     group: 'firm',
     hint: 'Who sees which module',
     sensitive: true,
@@ -509,6 +518,7 @@ export const ACCESS_MODULES: readonly AccessModule[] = [
   },
   {
     id: 'firm_settings',
+    noCreate: true,
     label: 'Firm settings',
     group: 'firm',
     sensitive: true,
@@ -519,6 +529,7 @@ export const ACCESS_MODULES: readonly AccessModule[] = [
   },
   {
     id: 'integrations',
+    noCreate: true,
     label: 'Integrations',
     group: 'firm',
     hint: 'Zoho and other firm connections',
@@ -531,6 +542,23 @@ export const ACCESS_MODULES: readonly AccessModule[] = [
     ],
   },
 ];
+
+/**
+ * Add the Create box to a module (Zoho's View, Create, Edit, Delete): every module with Edit gets
+ * Create at Edit's level, ticked by default wherever Edit is, so no default profile changes.
+ */
+function withCreate(m: AccessModule): AccessModule {
+  if (m.noCreate || !m.actions.edit || m.actions.create) return m;
+  const defaults: AccessModule['defaults'] = {};
+  for (const level of ACCESS_LEVELS) {
+    const list = m.defaults[level];
+    if (!list) continue;
+    defaults[level] = list.includes('edit') ? ACCESS_ACTIONS.filter((a) => a === 'create' || list.includes(a)) : list;
+  }
+  return { ...m, actions: { ...m.actions, create: m.actions.edit }, defaults };
+}
+
+export const ACCESS_MODULES: readonly AccessModule[] = RAW_MODULES.map(withCreate);
 
 export const ACCESS_MODULE_BY_ID: ReadonlyMap<string, AccessModule> = new Map(ACCESS_MODULES.map((m) => [m.id, m]));
 

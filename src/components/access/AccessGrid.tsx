@@ -9,6 +9,7 @@ import {
   ACCESS_GROUPS,
   ACCESS_LEVEL_LABEL,
   ACCESS_MODULES,
+  SYSTEM_ROLE_NAME,
   accessKey,
   levelAllows,
   type AccessLevel,
@@ -20,7 +21,8 @@ import { toggleAccessKey } from '@/lib/access/effective';
  * action, grouped as the sidebar is. Used by the role editor, Create person and a person's Access
  * dialog.
  *
- *  - `level` caps the boxes: a box the level cannot hold is shown disabled with a short reason.
+ *  - `level` is the person's role (whose clients they see). A box the role cannot hold yet shows a
+ *    lock and the role it needs, so nothing is greyed out without a reason.
  *  - `base` (a person's role keys) marks what differs from the role: "+" extra, "−" removed.
  *  - `editorKeys` (the admin's own keys) disables boxes the admin does not hold; null = all.
  */
@@ -35,9 +37,9 @@ export interface AccessGridProps {
 }
 
 const LEVEL_NEEDS: Record<AccessLevel, string> = {
-  intern: 'Any level',
-  manager: 'Needs Team clients level',
-  admin: 'Needs Whole firm level',
+  intern: 'Any role',
+  manager: 'Works only for the Manager or Admin role',
+  admin: 'Works only for the Admin role',
 };
 
 export function AccessGrid({ value, onChange, level, base, editorKeys, disabled, className }: AccessGridProps) {
@@ -94,11 +96,12 @@ export function AccessGrid({ value, onChange, level, base, editorKeys, disabled,
                     return (
                       <td key={a} className="px-1 py-1.5 text-center" title={reason}>
                         <span className="relative inline-flex">
+                          {!levelOk ? <Lock className="absolute -left-3 top-0.5 h-2.5 w-2.5 text-ink-faint" aria-hidden /> : null}
                           <Checkbox
                             checked={checked && levelOk}
                             disabled={disabled || !levelOk || !editorOk}
                             onCheckedChange={(next) => onChange(toggleAccessKey(value, key, next === true))}
-                            aria-label={`${m.label}: ${ACCESS_ACTION_LABEL[a]}`}
+                            aria-label={`${m.label}: ${ACCESS_ACTION_LABEL[a]}${reason ? ` (${reason})` : ''}`}
                           />
                           {diff ? (
                             <span
@@ -126,7 +129,7 @@ export function AccessGrid({ value, onChange, level, base, editorKeys, disabled,
 export function AccessGridLegend({ level, showDiff }: { level: AccessLevel; showDiff?: boolean }) {
   return (
     <p className="text-[11.5px] text-ink-muted">
-      Sees: <span className="font-medium text-ink-2">{ACCESS_LEVEL_LABEL[level]}</span>
+      Role: <span className="font-medium text-ink-2">{SYSTEM_ROLE_NAME[level]}</span> (sees {ACCESS_LEVEL_LABEL[level].toLowerCase()})
       {showDiff ? (
         <>
           {' · '}

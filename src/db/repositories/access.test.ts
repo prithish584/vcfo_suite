@@ -24,8 +24,8 @@ function selectChain() {
   return chain;
 }
 
-vi.mock('@/db/client', () => ({
-  db: {
+vi.mock('@/db/client', () => {
+  const d: Record<string, unknown> = {
     select: () => selectChain(),
     insert: () => ({
       values: (v: unknown) => {
@@ -40,8 +40,10 @@ vi.mock('@/db/client', () => ({
       },
     }),
     delete: () => ({ where: () => { deletes.push(true); return Promise.resolve(); } }),
-  },
-}));
+  };
+  d.transaction = (fn: (tx: unknown) => Promise<unknown>) => fn(d);
+  return { db: d };
+});
 const recordAuditEvent = vi.fn();
 vi.mock('@/db/repositories/audit-events', () => ({ recordAuditEvent: (...a: unknown[]) => recordAuditEvent(...a) }));
 const createNotificationsForUsers = vi.fn(async () => []);
@@ -109,10 +111,40 @@ describe('access repository rules', () => {
     expect(deletes).toHaveLength(0);
   });
 
-  it('refuses to delete a custom role while people use it', async () => {
-    results = [[{ ...leadRole, id: 'r-mis', systemKey: null, name: 'MIS viewer' }], [{ n: 2 }]];
+  it('refuses to delete a custom profile in use when no move target is given', async () => {
+    results = [[{ ...leadRole, id: 'r-mis', systemKey: null, name: 'MIS viewer' }], [{ id: 'p1' }, { id: 'p2' }]];
     await expect(repo.deleteAccessRole(ADMIN, 'r-mis')).rejects.toMatchObject({ status: 409 });
     expect(deletes).toHaveLength(0);
+  });
+
+  it('lets only the super admin move people off a profile before deleting it', async () => {
+    results = [[{ ...leadRole, id: 'r-mis', systemKey: null, name: 'MIS viewer' }], [{ id: 'p1' }]];
+    await expect(repo.deleteAccessRole(ADMIN, 'r-mis', { moveTo: 'default' })).rejects.toMatchObject({ status: 403 });
+    expect(updates).toHaveLength(0);
+    expect(deletes).toHaveLength(0);
+  });
+
+  it('moves people to their role default, deletes the profile and audits each person', async () => {
+    results = [[{ ...leadRole, id: 'r-mis', systemKey: null, name: 'MIS viewer' }], [{ id: 'p1' }, { id: 'p2' }]];
+    await expect(repo.deleteAccessRole(SUPER, 'r-mis', { moveTo: 'default' })).resolves.toEqual({ moved: 2 });
+    expect(updates[0]).toEqual({ accessRoleId: null });
+    expect(deletes).toHaveLength(1);
+    expect(recordAuditEvent.mock.calls[0][1]).toMatchObject({ metadata: { roleId: 'r-mis', movedTo: null, movedUserIds: ['p1', 'p2'] } });
+  });
+
+  it('moves people to another custom profile', async () => {
+    const target = { ...leadRole, id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', systemKey: null, name: 'MIS lead' };
+    results = [[{ ...leadRole, id: 'r-mis', systemKey: null, name: 'MIS viewer' }], [{ id: 'p1' }], [target]];
+    await repo.deleteAccessRole(SUPER, 'r-mis', { moveTo: target.id });
+    expect(updates[0]).toEqual({ accessRoleId: target.id });
+    expect(deletes).toHaveLength(1);
+  });
+
+  it('deletes an unused custom profile without a move target', async () => {
+    results = [[{ ...leadRole, id: 'r-mis', systemKey: null, name: 'MIS viewer' }], []];
+    await expect(repo.deleteAccessRole(ADMIN, 'r-mis')).resolves.toEqual({ moved: 0 });
+    expect(updates).toHaveLength(0);
+    expect(deletes).toHaveLength(1);
   });
 
   it('refuses a custom role named like a system role, or with keys the admin lacks', async () => {

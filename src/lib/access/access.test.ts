@@ -14,6 +14,31 @@ import { FIELD_LOCKS, stripMisSnapshot } from './fields';
 import type { MisSnapshot } from '@/lib/mis/model';
 import { keyForApiRequest, moduleForAppPath } from './paths';
 
+describe('Create box (Zoho profiles, Z1)', () => {
+  it('gives every module with Edit a Create box at the same level, except one-page settings', () => {
+    for (const m of ACCESS_MODULES) {
+      if (!m.actions.edit) expect(m.actions.create, m.id).toBeUndefined();
+      else if (m.noCreate) expect(m.actions.create, m.id).toBeUndefined();
+      else expect(m.actions.create, m.id).toBe(m.actions.edit);
+    }
+    for (const id of ['firm_settings', 'integrations', 'agent_settings']) expect(ACCESS_MODULES.find((m) => m.id === id)?.actions.create).toBeUndefined();
+  });
+
+  it('ticks Create by default exactly where Edit is ticked, so default profiles do not change', () => {
+    for (const level of ['intern', 'manager', 'admin'] as const) {
+      const keys = new Set(defaultKeysFor(level));
+      for (const m of ACCESS_MODULES) {
+        if (!m.actions.create) continue;
+        expect(keys.has(`${m.id}.create`), `${level} ${m.id}`).toBe(keys.has(`${m.id}.edit`));
+      }
+    }
+  });
+
+  it('keeps create keys through normalising and brings View with them', () => {
+    expect(normaliseKeys(['clients.create'], 'intern')).toEqual(['clients.view', 'clients.create']);
+  });
+});
+
 describe('access catalog', () => {
   it('has unique module ids and unique page segments', () => {
     const ids = ACCESS_MODULES.map((m) => m.id);
@@ -131,7 +156,7 @@ describe('keyForApiRequest', () => {
     ['/api/receivables/sheets', 'DELETE', 'receivables.delete'],
     ['/api/receivables/partner/me', 'GET', null],
     ['/api/engagements', 'GET', null],
-    ['/api/engagements', 'POST', 'clients.edit'],
+    ['/api/engagements', 'POST', 'clients.create'],
     ['/api/engagements/abc', 'DELETE', 'clients.delete'],
     ['/api/engagements/abc/checklist', 'PATCH', 'incorporation.edit'],
     ['/api/engagements/abc/obligations', 'GET', 'compliances.view'],
