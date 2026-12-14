@@ -14,6 +14,8 @@ import { InternStepActionBar } from '@/components/admin/InternStepActionBar';
 import { BoardResolutionStepLink } from '@/components/incorporation/BoardResolutionStepLink';
 import { FirstMeetingStepPanel } from '@/views/board-meetings/FirstMeetingStepPanel';
 import { NomineeDeclarationsPanel } from '@/views/nominee/NomineeDeclarationsPanel';
+import { ShareDocsPanel } from '@/views/share-docs/ShareDocsPanel';
+import { SHARE_DOCS_STEP_IDS } from '@/lib/share-docs/share-facts';
 import { StepWorkspaceRail } from '@/components/admin/StepWorkspaceRail';
 import { Eyebrow, Mono, GoldDivider, StatusDot, AccentButton } from '@/components/noir';
 import {
@@ -125,6 +127,9 @@ export function StepDetailContentView(props: any) {
     ) : item.id === 'post-8' && engagement && !isClientViewer ? (
       // Nominee shareholder: Word drafts of MGT-4 and MGT-5, the offline forms attached to MGT-6.
       <NomineeDeclarationsPanel engagementId={engagement.id} />
+    ) : (SHARE_DOCS_STEP_IDS as readonly string[]).includes(item.id) && engagement && !isClientViewer ? (
+      // Share documents: SH-1, FC-GPR and SH-4 Word drafts.
+      <ShareDocsPanel engagementId={engagement.id} stepId={item.id} />
     ) : null;
 
   /**

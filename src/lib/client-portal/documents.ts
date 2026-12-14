@@ -113,6 +113,7 @@ const STEP_CATEGORY: Record<string, DocCategoryId> = {
   'post-3': 'c5',
   'post-4': 'c5',
   'post-7': 'c5',
+  'post-12': 'c3',
   'reg-20': 'c5',
   'reg-21': 'c5',
   'reg-22': 'c5',

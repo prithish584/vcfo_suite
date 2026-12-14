@@ -509,6 +509,7 @@ const postInc: ChecklistItem[] = [
     forms: ['SH-1'],
     infoRequired: ['Details of the allottees'],
     deadline: { kind: 'days-from-incorporation', days: 60 },
+    notes: 'VCFO Suite drafts the SH-1 share certificates from the subscriber list; directors sign them (owner, 14 Dec 2026).',
   },
   {
     id: 'post-6',
@@ -553,9 +554,13 @@ const postInc: ChecklistItem[] = [
       'Remittance: AD bank, mode of payment, date, amount, FIRC #',
       'Board Resolution for allotment + list of allottees',
       'Share certificates',
+      'KYC of the foreign investor from the remitting bank',
+      'Company secretary certificate and declaration of the authorised person',
     ],
     deadline: { kind: 'days-from-incorporation', days: 30 },
-    notes: 'File FC-GPR with RBI within 30 days of issue of shares (FDI cases).',
+    expectedTimeline: 'Within 30 days of allotment of shares',
+    notes:
+      'File FC-GPR with RBI within 30 days of issue of shares (FDI cases). The due date counts from the allotment date on this step; until it is filled in, it counts from incorporation (owner, 14 Dec 2026). VCFO Suite drafts the company secretary certificate and the declaration of the authorised person.',
   },
   {
     id: 'post-8',
@@ -604,13 +609,32 @@ const postInc: ChecklistItem[] = [
     ],
     deadline: { kind: 'days-from-incorporation', days: 30 },
   },
+  {
+    // Owner, 14 Dec 2026: the last Phase 3 step, so no finished step after it can show as locked.
+    id: 'post-12',
+    slug: 'share-transfer-sh-4',
+    bucket: 'post-inc',
+    order: 12,
+    title: 'Share Transfer (SH-4)',
+    responsibleRole: 'intern',
+    forms: ['SH-4', 'FC-TRS'],
+    infoRequired: [
+      'Transferor and transferee details, number of shares and distinctive numbers',
+      'Consideration and stamp duty paid',
+      'Board resolution approving the transfer',
+      'FC-TRS on the FIRMS portal when a resident transfers to a non-resident',
+    ],
+    deadline: { kind: 'wherever-applicable' },
+    notes:
+      'For the transfer of subscriber shares to the foreign parent and for the nominee share. VCFO Suite drafts an SH-4 for each transfer. File FC-TRS within 60 days of the transfer when a resident transfers to a non-resident. Mark the step not applicable when there is no transfer.',
+  },
 ];
 
 const POST_INC_PHASES: ChecklistPhaseGroup[] = [
   {
     id: 'post-inc-phase-3',
     title: 'Phase 3 — Post-Incorporation',
-    subtitle: 'Steps 1–11',
+    subtitle: 'Steps 1–12',
     itemIds: [
       'post-9',
       'post-1',
@@ -623,6 +647,7 @@ const POST_INC_PHASES: ChecklistPhaseGroup[] = [
       'post-8',
       'post-11',
       'post-10',
+      'post-12',
     ],
   },
 ];
