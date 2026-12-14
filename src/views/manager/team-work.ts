@@ -249,5 +249,5 @@ export function workTimeline(items: InternWorkItem[], today: string, limit = 12)
   start = Math.floor(start / DAY_MS) * DAY_MS;
   const span = end - start;
   const ticks = [1, 2, 3, 4].map((k) => isoDay(start + Math.round((span * k) / 5 / DAY_MS) * DAY_MS));
-  return { start: isoDay(start), end: isoDay(end), ticks, rows, incorporating: false, coi: null };
+  return { start: isoDay(start), end: isoDay(end), ticks, tickLabels: ticks.map(shortDate), rows, incorporating: false, coi: null };
 }

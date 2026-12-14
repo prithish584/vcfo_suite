@@ -56,6 +56,8 @@ export interface RecordTimeline {
   start: string | null;
   end: string | null;
   ticks: string[];
+  /** The text under each tick, same order as `ticks`: "14 Oct" for week ticks, "Oct 2026" for month ticks. */
+  tickLabels: string[];
   rows: TimelineRow[];
   /** True before the certificate: names are wide, labels sit after the bars, no count column. */
   incorporating: boolean;
@@ -170,15 +172,58 @@ function isLate(p: PortalPhase, plan: [string, string] | null, today: string): b
   return p.steps.some(isOpenLateStep) || (p.state === 'active' && !!plan && today > plan[1]);
 }
 
-/** Monday ticks across the axis, every week, or every second or fourth week when the labels would touch. */
-function ticksOf(start: string, end: string): string[] {
-  const span = daysBetween(start, end);
-  const every = span > 224 ? 28 : span > 112 ? 14 : 7;
+/** At most this many date labels on the axis, so they never run into each other (TL-06). */
+const MAX_TICKS = 9;
+/** Week steps first (Monday ticks), then month steps (ticks on the 1st). */
+const WEEK_STEPS = [7, 14, 28];
+const MONTH_STEPS = [1, 2, 3, 6, 12];
+
+function mondayTicks(start: string, end: string, every: number): string[] {
   const first = new Date(`${start}T00:00:00Z`);
   const toMonday = (8 - first.getUTCDay()) % 7;
   const out: string[] = [];
   for (let t = addDays(start, toMonday || 7); t <= addDays(end, -2); t = addDays(t, every)) out.push(t);
   return out;
+}
+
+/** The 1st of every `every`-th month after `start`, on months that divide evenly (Jan, Apr, Jul, Oct for 3). */
+function monthTicks(start: string, end: string, every: number): string[] {
+  const s = new Date(`${start}T00:00:00Z`);
+  const y = s.getUTCFullYear();
+  let m = s.getUTCMonth() + 1;
+  while (m % every !== 0) m += 1;
+  const out: string[] = [];
+  for (;;) {
+    const iso = new Date(Date.UTC(y + Math.floor(m / 12), m % 12, 1)).toISOString().slice(0, 10);
+    if (iso > addDays(end, -2)) return out;
+    if (iso > start) out.push(iso);
+    m += every;
+    if (m >= 12 * 50) return out;
+  }
+}
+
+/**
+ * The axis ticks: Monday ticks every week, two weeks or four weeks while at most MAX_TICKS fit;
+ * a longer axis (a company onboarded long after its COI) gets month ticks, every 1, 2, 3, 6 or 12
+ * months, so the labels never pile up.
+ */
+function ticksOf(start: string, end: string): { ticks: string[]; months: boolean } {
+  for (const every of WEEK_STEPS) {
+    const ticks = mondayTicks(start, end, every);
+    if (ticks.length <= MAX_TICKS) return { ticks, months: false };
+  }
+  for (const every of MONTH_STEPS) {
+    const ticks = monthTicks(start, end, every);
+    if (ticks.length <= MAX_TICKS) return { ticks, months: true };
+  }
+  const years = Math.ceil(daysBetween(start, end) / 365 / MAX_TICKS);
+  return { ticks: monthTicks(start, end, 12).filter((_, i) => i % years === 0), months: true };
+}
+
+/** "Oct 2026": the label of a month tick. */
+export function monthLabel(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return sep(`${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`);
 }
 
 export function buildRecordTimeline(input: RecordTimelineInput): RecordTimeline {
@@ -257,10 +302,12 @@ export function buildRecordTimeline(input: RecordTimelineInput): RecordTimeline 
   }
 
   const dates = rows.flatMap((r) => [...r.bars.flatMap((bar) => [bar.from, bar.to]), ...(r.milestone ? [r.milestone] : [])]);
-  if (!dates.length) return { start: null, end: null, ticks: [], rows, incorporating, coi };
+  if (!dates.length) return { start: null, end: null, ticks: [], tickLabels: [], rows, incorporating, coi };
   dates.push(today);
   dates.sort();
   const start = addDays(dates[0]!, -7);
   const end = addDays(dates.at(-1)!, 7);
-  return { start, end, ticks: ticksOf(start, end), rows, incorporating, coi };
+  const axis = ticksOf(start, end);
+  const tickLabels = axis.ticks.map((t) => (axis.months ? monthLabel(t) : shortDate(t)));
+  return { start, end, ticks: axis.ticks, tickLabels, rows, incorporating, coi };
 }

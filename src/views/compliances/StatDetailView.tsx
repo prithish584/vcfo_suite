@@ -29,6 +29,7 @@ import {
 } from '@/views/compliances/detail/detail-parts';
 import { activityEntries, blockedLine, reminderViews } from '@/views/compliances/detail/detail-model';
 import { FilingProofCell, FilingWindowCell } from '@/views/compliances/filing-actions';
+import { FilingProofEditorDialog } from '@/components/compliances/FilingProofEditor';
 import { StaffSbcFieldsCard } from '@/views/compliances/input-cards';
 import { RecordNeedsCard } from '@/views/compliances/record-work';
 import { RunOnPortalCard } from '@/views/compliances/RunOnPortalCard';
@@ -113,6 +114,7 @@ function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: Sta
   const [sendingBack, setSendingBack] = useState(false);
   const [reason, setReason] = useState('');
   const [tab, setTab] = useState<StatTab>('work');
+  const [markingFiled, setMarkingFiled] = useState(false);
   const needsSubject = useMemo(
     () => ({ kind: 'obligation' as const, instanceId: d.id, obligationId: d.obligationId, authority: d.authority, area: d.area, name: d.name }),
     [d.id, d.obligationId, d.authority, d.area, d.name],
@@ -120,6 +122,8 @@ function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: Sta
 
   const filed = Boolean(d.filedOn) || d.stage === 'completed';
   const inReview = d.stage === 'review';
+  // After the checker approves, recording the filing is the next step; say so where the steps are.
+  const readyToFile = !filed && Boolean(d.filledBySbc.approvedOn) && !inReview && mayWrite;
   const run = async (p: Promise<unknown>, ok: string, sub?: string) => {
     try {
       await p;
@@ -331,6 +335,15 @@ function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: Sta
                     onSave={(ownerId, reviewerId) => run(act.mutateAsync({ action: 'assign', ownerId, reviewerId }), 'Owner and reviewer saved', d.title)}
                   />
                 ) : null}
+                {readyToFile ? (
+                  <div className="flex items-center justify-between gap-3 text-[14px]">
+                    <span className="text-[13px] text-ink-muted">Approved. Filed it? Record the date.</span>
+                    <Button size="sm" onClick={() => setMarkingFiled(true)}>
+                      Mark filed
+                    </Button>
+                  </div>
+                ) : null}
+                {markingFiled ? <FilingProofEditorDialog instanceId={d.id} label={d.title} onClose={() => setMarkingFiled(false)} /> : null}
                 {/* Staff move the working stage by hand; filing itself stays on the filings route. */}
                 {!filed ? (
                   <div className="flex items-center justify-between gap-3 text-[14px]">

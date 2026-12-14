@@ -48,7 +48,7 @@ export function GanttTimeline({
   today?: string;
   className?: string;
 }) {
-  const { start, end, ticks, rows, incorporating } = timeline;
+  const { start, end, ticks, tickLabels, rows, incorporating } = timeline;
   if (!start || !end) return null;
   const x = (iso: string) => `${axisFraction(iso, start, end) * 100}%`;
   const todayX = x(today);
@@ -73,7 +73,7 @@ export function GanttTimeline({
                 className={cn('absolute bottom-0 -translate-x-1/2 whitespace-nowrap tabular-nums', tickHidden(i), nearToday(t) && 'invisible')}
                 style={{ left: x(t) }}
               >
-                {shortDate(t)}
+                {tickLabels[i] ?? shortDate(t)}
               </span>
             ))}
             <span className="absolute -bottom-1.5 h-[22px] border-l-[1.5px] border-highlight-bright" style={{ left: todayX }}>
