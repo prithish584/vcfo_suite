@@ -11,6 +11,7 @@ import { SubmitBlockNote } from '@/components/ui/submit-block';
 import { firstBlocker, focusFill } from '@/lib/submit-block';
 import { errorMessage, toastError } from '@/lib/toast-errors';
 import { cn } from '@/lib/utils';
+import { downloadFile } from '@/lib/open-file';
 import { MODE_LABEL, TYPE_LABEL, type AgendaItem, type MeetingRecipient, type MeetingType } from '@/lib/board-meetings/model';
 import { agendaPlaceholders, splitPlaceholders } from '@/lib/board-meetings/rules';
 import { shortDate } from '@/lib/board-meetings/dates';
@@ -79,24 +80,24 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
     setDirty(true);
   };
 
-  const patchBody = () => ({
-    meetingDate: d.meetingDate,
-    meetingTime: d.meetingTime,
-    secondZone: d.zoneLabel.trim() && d.zoneTime ? { label: d.zoneLabel.trim(), time: d.zoneTime } : null,
-    mode: d.mode,
-    meetingType: d.meetingType,
-    venue: d.venue,
-    teamsLink: d.teamsLink.trim() || null,
-    agenda: d.agenda,
-    recipients: d.recipients,
-    signatoryDirectorId: d.signatoryDirectorId,
-    bodyOverride: d.body,
+  const patchBody = (draft: Draft = d) => ({
+    meetingDate: draft.meetingDate,
+    meetingTime: draft.meetingTime,
+    secondZone: draft.zoneLabel.trim() && draft.zoneTime ? { label: draft.zoneLabel.trim(), time: draft.zoneTime } : null,
+    mode: draft.mode,
+    meetingType: draft.meetingType,
+    venue: draft.venue,
+    teamsLink: draft.teamsLink.trim() || null,
+    agenda: draft.agenda,
+    recipients: draft.recipients,
+    signatoryDirectorId: draft.signatoryDirectorId,
+    bodyOverride: draft.body,
   });
 
-  const save = async (quiet = false): Promise<boolean> => {
-    if (!dirty) return true;
+  const save = async (quiet = false, draft?: Draft): Promise<boolean> => {
+    if (!dirty && !draft) return true;
     try {
-      await actions.patch.mutateAsync(patchBody());
+      await actions.patch.mutateAsync(patchBody(draft ?? d));
       setDirty(false);
       if (!quiet) toastSaved(managerView ? 'Edit saved · new version' : 'Draft saved', { kind: 'saved' });
       return true;
@@ -104,6 +105,27 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
       toastError(errorMessage(e, 'Could not save the notice'));
       return false;
     }
+  };
+
+  /**
+   * Agenda items picked from the library are saved at once (owner, 14 Dec 2026), so the preview
+   * and the Word notice and agenda carry them with no extra Save.
+   */
+  const applyAgenda = (agenda: AgendaItem[]) => {
+    const next = { ...d, agenda };
+    setD(next);
+    setDirty(true);
+    void save(true, next).then((ok) => {
+      if (ok) toastSaved('Agenda updated', { kind: 'saved', sub: 'The preview and the Word file have the new items' });
+    });
+  };
+
+  /** "Download Word" saves unsaved edits first, so the file matches the screen. */
+  const downloadWord = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!dirty) return;
+    e.preventDefault();
+    const href = e.currentTarget.href;
+    if (await save(true)) void downloadFile(href);
   };
 
   const blanks = useMemo(() => agendaPlaceholders(d.agenda), [d.agenda]);
@@ -494,11 +516,11 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
           <NoticePreview meeting={meeting} editBody={editable && editText} body={d.body ?? undefined} onBody={(b) => set({ body: b })} />
           <div className="flex flex-wrap gap-2 border-t border-line-soft px-5 py-3">
             <Button size="sm" variant="secondary" asChild>
-              <a download href={`/api/board-meetings/${meeting.id}/notice`}>
+              <a download href={`/api/board-meetings/${meeting.id}/notice`} onClick={(e) => void downloadWord(e)}>
                 <Download aria-hidden /> Download Word
               </a>
             </Button>
-            {dirty ? <span className="self-center text-[12px] text-warning">Unsaved changes · the preview updates after saving</span> : null}
+            {dirty ? <span className="self-center text-[12px] text-warning">Unsaved changes · Download Word saves them first</span> : null}
           </div>
         </Card>
 
@@ -590,7 +612,7 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
         ) : null}
       </div>
 
-      <AgendaPickerDialog open={picker} onOpenChange={setPicker} meetingType={d.meetingType} agenda={d.agenda} engagementId={meeting.engagementId} onApply={(agenda) => set({ agenda })} />
+      <AgendaPickerDialog open={picker} onOpenChange={setPicker} meetingType={d.meetingType} agenda={d.agenda} engagementId={meeting.engagementId} onApply={applyAgenda} />
     </div>
   );
 }
