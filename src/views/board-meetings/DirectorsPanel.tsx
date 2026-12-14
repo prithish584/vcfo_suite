@@ -256,6 +256,7 @@ export function DirectorsPanel({ engagementId, compliancesBase }: { engagementId
                   <span>
                     <span className="font-mono text-[13px]">{m.meetingNo}</span>
                     <span className="text-ink-muted"> · {shortDate(m.meetingDate)}</span>
+                    {m.recordedAfterEvent ? <span className="text-[12.5px] text-ink-muted"> · Recorded after the event</span> : null}
                   </span>
                   <MeetingWord word={m.word} />
                 </Link>

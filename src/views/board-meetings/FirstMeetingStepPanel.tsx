@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { CalendarPlus } from 'lucide-react';
+import { CalendarPlus, History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SubmitBlockNote } from '@/components/ui/submit-block';
 import { firstBlocker } from '@/lib/submit-block';
@@ -22,7 +22,7 @@ import { meetingsBase } from './view-model';
 export function FirstMeetingStepPanel({ engagementId, companyName }: { engagementId: string; companyName: string }) {
   const { user, engagements, getStateForEngagement } = useApp();
   const q = useMeetings(engagementId);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<false | 'new' | 'held'>(false);
   const base = meetingsBase(user?.role);
   // Stage gate: the first board meeting can only be created after the Certificate of Incorporation.
   const engagement = engagements.find((e) => e.id === engagementId);
@@ -44,6 +44,7 @@ export function FirstMeetingStepPanel({ engagementId, companyName }: { engagemen
             </p>
             <p className="m-0 text-[13px] text-ink-muted">
               {first.meetingNo} · {first.stage}
+              {first.recordedAfterEvent ? ' · Recorded after the event. No email goes to the directors.' : ''}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -60,13 +61,19 @@ export function FirstMeetingStepPanel({ engagementId, companyName }: { engagemen
           ) : (
             <p className="m-0 text-[14px] text-ink-2">Within 30 days of incorporation.</p>
           )}
-          <Button size="sm" onClick={() => setOpen(true)} disabled={Boolean(blocker)} aria-describedby={blocker ? `first-meeting-why-${engagementId}` : undefined}>
-            <CalendarPlus className="h-4 w-4" aria-hidden /> Create first board meeting
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="outline" onClick={() => setOpen('held')} disabled={Boolean(blocker)} aria-describedby={blocker ? `first-meeting-why-${engagementId}` : undefined}>
+              <History className="h-4 w-4" aria-hidden /> Already held
+            </Button>
+            <Button size="sm" onClick={() => setOpen('new')} disabled={Boolean(blocker)} aria-describedby={blocker ? `first-meeting-why-${engagementId}` : undefined}>
+              <CalendarPlus className="h-4 w-4" aria-hidden /> Create first board meeting
+            </Button>
+          </div>
           {open && incorporated ? (
             <NewMeetingDialog
-              open={open}
-              onOpenChange={setOpen}
+              open
+              onOpenChange={(v) => setOpen(v ? open : false)}
+              defaultHeld={open === 'held'}
               companies={[{ id: engagementId, name: companyName, incorporatedOn }]}
               defaultCompany={engagementId}
               basePath={base}

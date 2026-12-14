@@ -602,6 +602,10 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
 export function SendNoticeBanner({ meeting }: { meeting: MeetingDto }) {
   const actions = useMeetingActions(meeting.id);
   if (!meeting.can.sendNotice) return null;
+  // Owner's rule (14 Dec 2026): a meeting dated in the past emails no director.
+  if (!meeting.directorEmails) {
+    return <Banner tone="info">This meeting is in the past, so the notice is not emailed to the directors.</Banner>;
+  }
   return (
     <Banner tone="info">
       <span className="flex flex-wrap items-center gap-3">

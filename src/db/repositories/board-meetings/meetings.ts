@@ -13,6 +13,7 @@ import {
 import type { AuthContext } from '@/auth/guards';
 import { isFirmWideAdmin } from '@/lib/auth';
 import { listScopedEngagementIds } from '@/db/repositories/engagements';
+import { updateChecklistState } from '@/db/repositories/engagements/write';
 import type { EngagementDbRow } from '@/db/repositories/engagements';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
 import { appEngagementId } from '@/lib/projects/legacy-engagement-ids';
@@ -45,6 +46,7 @@ import {
 } from '@/lib/board-meetings/dates';
 import { agendaPlaceholders, companyPrefix, fyLabel, meetingNumber, normaliseAgenda, quorumForecast, withCarriedResolutions } from '@/lib/board-meetings/rules';
 import { buildNotice, type NoticeDoc } from '@/lib/board-meetings/notice';
+import { directorEmailBlocked, isPastResolutionId, pastResolutionLabels, presentQuorum, recordedAfterEvent } from '@/lib/board-meetings/past-meeting';
 import type { LetterheadFile } from '@/lib/board-meetings/notice-docx';
 import { directorsOfEngagement, systemSeedDirectors, toDirectorDto, type DirectorDto, type DirectorRow } from './directors';
 import { systemLibraryMap } from './library';
@@ -107,6 +109,8 @@ export interface MeetingListRow {
   nextBy: string | null;
   leadName: string | null;
   postInc: boolean;
+  /** Recorded with "This meeting already happened": no notice went out from VCFO Suite. */
+  recordedAfterEvent: boolean;
 }
 
 export interface ReplyDto {
@@ -203,6 +207,14 @@ export interface MeetingDto {
   versions: Array<{ version: number; at: string; who: string | null }>;
   lead: { id: string; name: string } | null;
   manager: { id: string; name: string } | null;
+  /** Recorded with "This meeting already happened": no notice went out from VCFO Suite. */
+  recordedAfterEvent: boolean;
+  /**
+   * False when the owner's rule stops every email to the directors (`past-meeting.ts`): the
+   * meeting is dated before today or was recorded after the event. Staff then upload the copy
+   * the directors signed, and no notice, reminder, signing request or final copy goes out.
+   */
+  directorEmails: boolean;
   can: {
     editNotice: boolean;
     submit: boolean;
@@ -341,7 +353,7 @@ function permissions(ctx: AuthContext, meeting: MeetingRow, today: string): Meet
     cancel: staff && s !== 'cancelled' && s !== 'held',
     uploadMom: staff && after && s !== 'cancelled' && s !== 'draft' && s !== 'pending_approval',
     addResolution: staff && after && (s === 'sent' || s === 'held') && !meeting.lockedAt,
-    remind: staff && s === 'sent',
+    remind: staff && s === 'sent' && !directorEmailBlocked(meeting, today),
     sendNotice: staff && s === 'approved',
     delete: mayDeleteMeeting(ctx.role, meeting),
   };
@@ -440,6 +452,8 @@ async function buildDto(ctx: AuthContext, meetingIn: MeetingRow, engagement: Eng
     versions: versionRows.map((v) => ({ version: v.version, at: v.createdAt.toISOString(), who: name(v.actorId) })),
     lead: leadId ? { id: leadId, name: name(leadId) ?? 'Lead' } : null,
     manager: managerId ? { id: managerId, name: name(managerId) ?? 'Manager' } : null,
+    recordedAfterEvent: recordedAfterEvent(meeting),
+    directorEmails: !directorEmailBlocked(meeting, today),
     can: permissions(ctx, meeting, today),
   };
 }
@@ -516,7 +530,9 @@ export async function listMeetings(ctx: AuthContext, opts: { engagementId?: stri
         stage = res.some((d) => d.status !== 'locked') ? 'MoM signed · resolution waiting' : 'MoM signed';
         word = 'Done';
       } else {
-        stage = momState === 'none' ? 'MoM: not uploaded' : momState === 'draft' ? 'MoM: uploaded, not sent' : 'MoM: with the directors';
+        const past = recordedAfterEvent(m);
+        stage =
+          momState === 'none' ? (past ? 'Recorded after the event · signed MoM not uploaded' : 'MoM: not uploaded') : momState === 'draft' ? 'MoM: uploaded, not signed' : 'MoM: with the directors';
         word = today > momDue ? 'Overdue' : 'In progress';
       }
     } else if (status === 'cancelled') {
@@ -545,6 +561,7 @@ export async function listMeetings(ctx: AuthContext, opts: { engagementId?: stri
       nextBy: last ? nextMeetingLimit(last) : null,
       leadName: null,
       postInc: m.postInc,
+      recordedAfterEvent: recordedAfterEvent(m),
     };
   });
 }
@@ -567,6 +584,10 @@ export interface CreateMeetingInput {
    * the MoM and add resolutions at once. The date must be today or earlier.
    */
   alreadyHeld?: boolean;
+  /** With `alreadyHeld`: the directors who were present (company_directors ids). Checked for quorum. */
+  presentDirectorIds?: string[];
+  /** With `alreadyHeld`: the decisions taken, from `PAST_RESOLUTIONS` (auditor, bank, share-allotment). */
+  resolutionsPassed?: string[];
 }
 
 function cleanZone(z: { label: string; time: string } | null | undefined): { label: string; time: string } | null {
@@ -611,6 +632,14 @@ export async function createMeeting(ctx: AuthContext, input: CreateMeetingInput)
   await systemSeedDirectors(engagement);
   const directors = await directorsOfEngagement(engagement.id);
   const company = companyInfoOf(engagement);
+  // Record past meeting: who was present must make the Sec 174 quorum of the directors then in office.
+  const inOffice = directors.filter((d) => (!d.appointedOn || d.appointedOn <= input.meetingDate) && (!d.ceasedOn || d.ceasedOn > input.meetingDate));
+  const present = alreadyHeld && input.presentDirectorIds ? [...new Set(input.presentDirectorIds)] : null;
+  if (present) {
+    if (present.some((id) => !inOffice.some((d) => d.id === id))) throw invalid('bad_director');
+    if (!presentQuorum(present.length, inOffice.length).ok) throw invalid('no_quorum');
+  }
+  const passed = alreadyHeld ? [...new Set((input.resolutionsPassed ?? []).filter(isPastResolutionId))] : [];
   const fy = fyLabel(input.meetingDate);
   // The highest number so far, not the count: after a draft is deleted the count drops, and the
   // next number must not repeat one still in use (the engagement and number are unique).
@@ -700,6 +729,33 @@ export async function createMeeting(ctx: AuthContext, input: CreateMeetingInput)
     alreadyHeld ? 'Recorded a meeting already held (notice sent outside VCFO)' : copy ? `Created the meeting · copied from ${copy.meetingNo}` : 'Created the meeting',
   );
   await recordAuditEvent(ctx, { engagementId: engagement.id, action: 'board_meeting.created', summary: `Created ${meetingNo} on ${input.meetingDate}`, metadata: { meetingId: row.id } });
+  if (present) {
+    // Attendance as the directors' replies, so the meeting page shows who was there and the quorum.
+    const invited = recipients.filter((r) => r.kind === 'to' && r.directorId).map((r) => r.directorId!);
+    if (invited.length) {
+      await db
+        .insert(boardMeetingReplies)
+        .values(invited.map((directorId) => ({ meetingId: row.id, directorId, reply: present.includes(directorId) ? 'yes' : 'no', note: 'Recorded after the event' })))
+        .onConflictDoNothing();
+    }
+    const names = inOffice.filter((d) => present.includes(d.id)).map((d) => d.name);
+    await recordMeetingEvent(ctx.userId, row.id, `Present: ${names.join(', ') || 'none ticked'}`);
+  }
+  if (passed.length) await recordMeetingEvent(ctx.userId, row.id, `Resolutions passed: ${pastResolutionLabels(passed).join('; ')}`);
+  if (passed.length && (input.postInc || meetingType === 'first')) {
+    // The first board meeting step keeps what was decided, so later steps (ADT-1, bank, allotment) can read it.
+    try {
+      await updateChecklistState(ctx, engagement.id, (current) => {
+        const state = { ...(current ?? {}) } as Record<string, { responses?: Record<string, string> } & Record<string, unknown>>;
+        const step = { ...(state['post-1'] ?? {}) };
+        step.responses = { ...(step.responses ?? {}), firstMeetingResolutions: pastResolutionLabels(passed).join('; ') };
+        state['post-1'] = step;
+        return state;
+      });
+    } catch (e) {
+      console.error('[board-meetings] could not save the resolutions on the first meeting step', e instanceof Error ? e.message : e);
+    }
+  }
   if (leadId && leadId !== ctx.userId && !alreadyHeld) {
     await notifyMeeting(
       { userId: ctx.userId, name: ctx.name },
