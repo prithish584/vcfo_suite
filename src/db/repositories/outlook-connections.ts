@@ -319,7 +319,7 @@ export async function systemSendMailAs(
  */
 export async function systemSendMailAsResult(
   userId: string,
-  input: { to: string[]; cc?: string[]; subject: string; html: string; text?: string; purpose?: string },
+  input: { to: string[]; cc?: string[]; subject: string; html: string; text?: string; purpose?: string; attachments?: GraphFileAttachment[] },
   opts: { withLink?: boolean } = {},
 ): Promise<{ ok: true; msEmail: string; webLink: string | null } | { ok: false; code: 'outlook_not_connected' | 'outlook_reconnect' | 'send_failed' | 'client_messages_off' }> {
   const [row] = await db.select({ msEmail: outlookConnections.msEmail }).from(outlookConnections).where(eq(outlookConnections.userId, userId)).limit(1);
@@ -327,7 +327,7 @@ export async function systemSendMailAsResult(
   const access = await systemAccessToken(userId);
   if (!access) return { ok: false, code: 'outlook_reconnect' };
   try {
-    if (opts.withLink) {
+    if (opts.withLink && !input.attachments?.length) {
       const { webLink } = await graphSendMailWithLink(access, input);
       return { ok: true, msEmail: row.msEmail, webLink };
     }
