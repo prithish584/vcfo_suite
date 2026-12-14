@@ -666,6 +666,13 @@
       "when": 1797243473800,
       "tag": "0094_access_credentials_box",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797244841903,
+      "tag": "0095_client_scope_kind",
+      "breakpoints": true
     }
   ]
 }

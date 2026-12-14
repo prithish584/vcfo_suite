@@ -160,11 +160,22 @@ export async function toAppEngagementsWithLeads(
   const ids = rows.map((r) => r.id);
   // Loaded on demand: engagement-obligations reads engagements through this file.
   const { systemObligationProfiles } = await import('../engagement-obligations');
-  const [leadMap, profiles] = await Promise.all([listLeadIdsByEngagementIds(ids), ids.length ? systemObligationProfiles(ids) : new Map()]);
+  const { systemScopeOff } = await import('../client-scope');
+  const [leadMap, profiles, scopeOff] = await Promise.all([
+    listLeadIdsByEngagementIds(ids),
+    ids.length ? systemObligationProfiles(ids) : new Map(),
+    ids.length ? systemScopeOff(ids) : new Map(),
+  ]);
   return rows.map((row) => {
     const app = toAppEngagement(row, null, leadMap.get(row.id));
     const profile = profiles.get(row.id);
-    return profile?.length ? { ...app, obligationProfile: profile } : app;
+    const off = scopeOff.get(row.id);
+    return {
+      ...app,
+      ...(profile?.length ? { obligationProfile: profile } : {}),
+      // Scope tab: the registrations and services switched off for this client.
+      ...(off ? { scopeOff: off } : {}),
+    };
   });
 }
 

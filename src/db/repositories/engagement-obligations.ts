@@ -105,8 +105,14 @@ function toRow(r: typeof engagementObligations.$inferSelect): ObligationProfileR
   };
 }
 
+/** Rows of this file are the compliance kind; registrations and services are `client-scope.ts`. */
+const COMPLIANCE_KIND = eq(engagementObligations.kind, 'compliance');
+
 async function rowsOf(engagementDbIdValue: string): Promise<ObligationProfileRow[]> {
-  const rows = await db.select().from(engagementObligations).where(eq(engagementObligations.engagementId, engagementDbIdValue));
+  const rows = await db
+    .select()
+    .from(engagementObligations)
+    .where(and(eq(engagementObligations.engagementId, engagementDbIdValue), COMPLIANCE_KIND));
   return rows.map(toRow);
 }
 
@@ -204,6 +210,7 @@ async function writeRows(
         obligationId: row.obligationId,
         mode: row.mode,
         params: params as Record<string, unknown>,
+        kind: 'compliance',
         source,
         note,
         updatedBy: ctx.userId,
@@ -247,7 +254,9 @@ export async function removeEngagementObligations(
   if (obligationIds.length) {
     const deleted = await db
       .delete(engagementObligations)
-      .where(and(eq(engagementObligations.engagementId, eng.id), inArray(engagementObligations.obligationId, [...obligationIds])))
+      .where(
+        and(eq(engagementObligations.engagementId, eng.id), COMPLIANCE_KIND, inArray(engagementObligations.obligationId, [...obligationIds])),
+      )
       .returning({ id: engagementObligations.obligationId });
     removed = deleted.length;
   }
@@ -295,6 +304,7 @@ export async function applyRegistrationsHeldProfile(
       .where(
         and(
           eq(engagementObligations.engagementId, eng.id),
+          COMPLIANCE_KIND,
           eq(engagementObligations.source, 'registrations'),
           inArray(engagementObligations.obligationId, stale),
         ),
@@ -320,7 +330,7 @@ export async function systemObligationProfiles(engagementDbIds?: readonly string
       params: engagementObligations.params,
     })
     .from(engagementObligations)
-    .where(ids ? inArray(engagementObligations.engagementId, ids) : undefined);
+    .where(and(COMPLIANCE_KIND, ids ? inArray(engagementObligations.engagementId, ids) : undefined));
   const out = new Map<string, ObligationProfileEntry[]>();
   for (const r of rows) {
     const list = out.get(r.engagementId) ?? [];

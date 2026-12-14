@@ -14,8 +14,8 @@
  * Tables:
  *  - engagement_onboarding       — one row per project being onboarded: start phase, step status, the
  *                                  SharePoint evidence root, and when it went live.
- *  - engagement_obligations      — the project's compliance profile: obligations switched on or off by
- *                                  hand, from registrations or from the tracker.
+ *  - engagement_obligations      — the project's scope: obligations, registrations and services switched
+ *                                  on or off by hand, from registrations or from the tracker (`kind`).
  *  - compliance_imports          — one uploaded tracker workbook or one evidence crawl, preview to publish.
  *  - compliance_import_rows      — each tracker row of an import and what publishing does with it.
  *  - compliance_import_aliases   — firm-wide: a tracker's act and form text mapped to an obligation,
@@ -40,6 +40,12 @@ export type OnboardingSteps = { [K in OnboardingStepKeyDb]?: OnboardingStepEntry
 
 export type EngagementObligationMode = 'include' | 'exclude';
 export type EngagementObligationSource = 'profile' | 'registrations' | 'tracker';
+/**
+ * What a row switches (Scope tab, migration 0095): a catalogue obligation (`compliance`), one of the
+ * registration steps (`registration`, the step id such as `reg-15`) or a service the firm does for the
+ * client (`service`, such as `mis`). The id sits in `obligation_id` for every kind.
+ */
+export type EngagementScopeKind = 'compliance' | 'registration' | 'service';
 
 export type ComplianceImportKind = 'tracker' | 'evidence';
 export type ComplianceImportStatus = 'preview' | 'publishing' | 'published' | 'failed';
@@ -92,8 +98,12 @@ export const engagementObligations = pgTable(
     engagementId: uuid('engagement_id')
       .notNull()
       .references(() => base.engagements.id, { onDelete: 'cascade' }),
-    /** A `compliance_obligations.id` slug. No foreign key; see the file header. */
+    /**
+     * A `compliance_obligations.id` slug for `kind` compliance, a registration step id for
+     * `registration`, a service key for `service`. No foreign key; see the file header.
+     */
     obligationId: text('obligation_id').notNull(),
+    kind: text('kind').$type<EngagementScopeKind>().notNull().default('compliance'),
     mode: text('mode').$type<EngagementObligationMode>().notNull(),
     /** Per-project settings for the obligation, such as a PT state or a quarterly choice. */
     params: jsonb('params').$type<Record<string, unknown>>().notNull().default({}),

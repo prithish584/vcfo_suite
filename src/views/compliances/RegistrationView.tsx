@@ -206,7 +206,7 @@ export function RegistrationView({
     shellBase === '/app/lead'
       ? internEngagementPath(engagement)
       : adminProjectPath(engagement, shellBase === '/app/manager' ? '/app/manager' : '/app/admin')
-  }?tab=questionnaire${firstQuestion ? `&q=${encodeURIComponent(firstQuestion)}` : ''}`;
+  }?tab=scope${firstQuestion ? `&q=${encodeURIComponent(firstQuestion)}` : ''}`;
   const contact = engagement.clientDisplayName?.trim();
   const manager = engagement.managerId ? nameOf(engagement.managerId) : undefined;
   const onIt = [contact, lead, manager].filter(Boolean) as string[];

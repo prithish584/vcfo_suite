@@ -142,6 +142,11 @@ Do not HTML-scrape homepages or login pages. System ingest:
 `systemListEnabledAnnouncementSources` / `systemUpsertFeedAnnouncements` /
 `systemGetOrCreateAnnouncementSource` (only after a catalog URL parses as a feed)
 — job-only, no AuthContext.
+`client-scope.ts` is the client record's Scope tab (migration 0095 adds `kind` to
+`engagement_obligations`: `compliance`, `registration` or `service`, one store for every switch).
+Staff who reach the project read it; only admin / manager switch items (an `exclude` row with the
+reason and an optional "off from" date); a project lead (intern) sends a request; clients have no
+access. `systemScopeOff` (no AuthContext) feeds `Engagement.scopeOff` on `/api/engagements`.
 `statutory_calendars` / `statutory_deadlines` (`statutory-calendar.ts`, migration 0055) hold the
 all-India compliance calendar per financial year. Every signed-in role reads it (no client data in
 it); only `admin` (not `super_admin`, by the owner's decision) replaces a year by importing the

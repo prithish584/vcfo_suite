@@ -92,6 +92,25 @@ describe('planObligations', () => {
   });
 });
 
+describe('off from a date (Scope tab)', () => {
+  it('keeps an obligation turned off from a date, with its periods due before that date only', () => {
+    const plan = planObligations(COMPLIANCE_OBLIGATIONS, {
+      entityLegalForm: 'company',
+      profile: [{ obligationId: 'gst-gstr-1', mode: 'exclude', params: { from: '2026-12-01' } }],
+    });
+    const entry = plan.find((p) => p.obligation.id === 'gst-gstr-1');
+    expect(entry?.dueBefore).toBe('2026-12-01');
+  });
+
+  it('drops it entirely when it is off with no date', () => {
+    const plan = planObligations(COMPLIANCE_OBLIGATIONS, {
+      entityLegalForm: 'company',
+      profile: [{ obligationId: 'gst-gstr-1', mode: 'exclude' }],
+    });
+    expect(ids(plan)).not.toContain('gst-gstr-1');
+  });
+});
+
 describe('cleanObligationParams', () => {
   it('keeps a whole due day, a state and an ISO start date, and drops anything else', () => {
     expect(cleanObligationParams({ dueDay: 10, state: ' Telangana ', from: '2026-04-01', extra: 1 })).toEqual({

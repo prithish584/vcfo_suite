@@ -2,6 +2,7 @@ import { checklist, StatusCode } from './checklist';
 import type { EntityLegalForm } from '@/lib/compliance/types';
 import type { EngagementSchedule } from '@/lib/projects/schedule-windows';
 import type { ObligationProfile } from '@/lib/compliance/obligation-profile';
+import type { ScopeOff } from '@/lib/scope/client-scope';
 
 export type CompanyType = 'domestic' | 'foreign';
 /**
@@ -105,6 +106,11 @@ export interface Engagement {
    * calendar the page projects matches the one the server builds. Missing keeps the defaults.
    */
   obligationProfile?: ObligationProfile | null;
+  /**
+   * Scope tab: the registration steps and services switched off for this client
+   * (`src/lib/scope/client-scope.ts`). Missing means everything is on.
+   */
+  scopeOff?: ScopeOff | null;
   /** Full legal name of the parent entity (overseas or group parent). */
   parentEntityName?: string | null;
   /** Full registered address of the parent entity. */
