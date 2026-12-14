@@ -3,6 +3,8 @@
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { useMisActions, type TimesheetRowChange } from '@/hooks/use-mis';
 import { STAFF_KIND_LABELS, type SalarySplit, type StaffKind } from '@/lib/mis/model';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
@@ -46,6 +48,13 @@ export function EditSalaryRowDialog({ bookId, month, rowId, split, columns, onCl
   const hoursChanged = columns.some((c) => (amount(hours[c] ?? '') ?? 0) !== (amount(before.hours[c]) ?? 0));
   const grossChanged = (amount(gross) ?? 0) !== (amount(before.gross) ?? 0);
   const invalid = Number.isNaN(amount(gross)) || columns.some((c) => Number.isNaN(amount(hours[c] ?? '')));
+  // Why Save is off, in form order; each reason moves to the box with the bad number. A dialog with
+  // no change yet needs no line.
+  const badHours = columns.findIndex((c) => Number.isNaN(amount(hours[c] ?? '')));
+  const blocker = firstBlocker([
+    { when: Number.isNaN(amount(gross)), reason: 'Enter a gross pay of 0 or more', to: 'edit-salary-gross' },
+    { when: badHours >= 0, reason: `Fix the hours on ${columns[badHours] ?? 'a client'}`, to: `edit-salary-hours-${badHours}` },
+  ]);
   const total = hoursKnown || hoursChanged ? round2(columns.reduce((sum, c) => sum + (amount(hours[c] ?? '') || 0), 0)) : split.bookedHours;
   const changed = kind !== before.kind || grossChanged || hoursChanged;
 
@@ -74,10 +83,11 @@ export function EditSalaryRowDialog({ bookId, month, rowId, split, columns, onCl
       sub={`${monthLabel(month)} · the change applies to this month only`}
       footer={
         <>
+          <SubmitBlockNote id="edit-salary-why" blocker={blocker} className="mr-auto" />
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={!changed || invalid || actions.editTimesheetRow.isPending}>
+          <Button onClick={save} disabled={Boolean(blocker) || !changed || actions.editTimesheetRow.isPending} aria-describedby={blocker ? 'edit-salary-why' : undefined}>
             {actions.editTimesheetRow.isPending ? 'Saving…' : 'Save'}
           </Button>
         </>
@@ -97,7 +107,7 @@ export function EditSalaryRowDialog({ bookId, month, rowId, split, columns, onCl
           </label>
           <label className={LABEL}>
             Gross pay (₹)
-            <input className={cn(INPUT, 'text-right font-mono')} type="number" min={0} step="any" inputMode="decimal" value={gross} placeholder="0" onChange={(e) => setGross(e.target.value)} />
+            <input id="edit-salary-gross" className={cn(INPUT, 'text-right font-mono')} type="number" min={0} step="any" inputMode="decimal" value={gross} placeholder="0" onChange={(e) => setGross(e.target.value)} />
           </label>
         </div>
 
@@ -111,12 +121,13 @@ export function EditSalaryRowDialog({ bookId, month, rowId, split, columns, onCl
           )}
           {columns.length ? (
             <ul className="flex max-h-[38vh] flex-col divide-y divide-line-soft overflow-y-auto rounded-md border border-line px-3">
-              {columns.map((c) => (
+              {columns.map((c, i) => (
                 <li key={c} className="flex items-center gap-3 py-1.5">
                   <span className="min-w-0 flex-1 truncate text-ink" title={c}>
                     {c}
                   </span>
                   <input
+                    id={`edit-salary-hours-${i}`}
                     className={cn(INPUT, 'w-28 flex-none text-right font-mono')}
                     type="number"
                     min={0}

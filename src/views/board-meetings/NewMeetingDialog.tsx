@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronDown, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from '@/components/ui/input';
 import { FilterSelect } from '@/components/ui/native-select';
 import { toastSaved } from '@/components/ui/toast-saved';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { errorMessage, toastError } from '@/lib/toast-errors';
 import { MEETING_MODES, MEETING_TYPES, MODE_LABEL, TYPE_LABEL, type MeetingMode, type MeetingType } from '@/lib/board-meetings/model';
 import { addDaysIso, todayIst } from '@/lib/board-meetings/dates';
@@ -69,6 +71,17 @@ export function NewMeetingDialog({
   const today = todayIst();
   const canBeHeld = Boolean(date) && date <= today;
   const asHeld = held && canBeHeld;
+  const fieldId = useId();
+  // Why the meeting cannot be created yet, in form order; each reason moves to its field.
+  const blocker = firstBlocker([
+    {
+      when: !company,
+      reason: ready.length === 0 && !lockedClient ? 'No incorporated company yet' : 'Pick a company',
+      to: lockedClient || ready.length === 0 ? undefined : `${fieldId}-company`,
+    },
+    { when: !date, reason: 'Pick the date', to: `${fieldId}-date` },
+    { when: !time, reason: 'Pick the time', to: `${fieldId}-time` },
+  ]);
 
   const submit = () =>
     create.mutate(
@@ -105,7 +118,7 @@ export function NewMeetingDialog({
         <div className="grid grid-cols-2 gap-4">
           {lockedClient ? null : (
             <Field label="Company" className="col-span-2">
-              <FilterSelect size="md" value={company} onChange={(e) => setCompany(e.target.value)} options={ready.map((c) => ({ value: c.id, label: c.name }))} />
+              <FilterSelect id={`${fieldId}-company`} size="md" value={company} onChange={(e) => setCompany(e.target.value)} options={ready.map((c) => ({ value: c.id, label: c.name }))} />
             </Field>
           )}
           <Field label="Meeting">
@@ -124,10 +137,10 @@ export function NewMeetingDialog({
             <FilterSelect size="md" value={type} onChange={(e) => setPicked(e.target.value as MeetingType)} options={MEETING_TYPES.map((t) => ({ value: t, label: TYPE_LABEL[t] }))} />
           </Field>
           <Field label="Date">
-            <Input type="date" value={date} min={incorporatedOn} onChange={(e) => setDate(e.target.value)} />
+            <Input id={`${fieldId}-date`} type="date" value={date} min={incorporatedOn} onChange={(e) => setDate(e.target.value)} />
           </Field>
           <Field label="Time (IST)">
-            <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+            <Input id={`${fieldId}-time`} type="time" value={time} onChange={(e) => setTime(e.target.value)} />
           </Field>
           <Field label="Mode">
             <FilterSelect size="md" value={mode} onChange={(e) => setMode(e.target.value as MeetingMode)} options={MEETING_MODES.map((m) => ({ value: m, label: MODE_LABEL[m] }))} />
@@ -152,10 +165,11 @@ export function NewMeetingDialog({
           ) : null}
         </div>
         <DialogFooter>
+          <SubmitBlockNote id={`${fieldId}-why`} blocker={blocker} className="sm:mr-auto" />
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={!company || !date || !time || create.isPending}>
+          <Button onClick={submit} disabled={Boolean(blocker) || create.isPending} aria-describedby={blocker ? `${fieldId}-why` : undefined}>
             {create.isPending ? 'Saving…' : asHeld ? 'Record meeting' : 'Create and draft notice'}
           </Button>
         </DialogFooter>
@@ -218,12 +232,10 @@ export function NewWorkMenu({
         </Button>
       ) : (
         <span className="inline-flex items-center gap-2" title={MEETINGS_AFTER_COI}>
+          <SubmitBlockNote id="new-meeting-after-coi" blocker={{ when: true, reason: 'Needs incorporation first' }} />
           <Button size="sm" disabled aria-describedby="new-meeting-after-coi">
             <Plus aria-hidden /> New meeting
           </Button>
-          <span id="new-meeting-after-coi" className="text-[12.5px] text-ink-muted">
-            After incorporation
-          </span>
         </span>
       )}
       {open && canMeet ? <NewMeetingDialog open={open} onOpenChange={setOpen} companies={companies} defaultCompany={defaultCompany} lockedClient={lockedClient} basePath={basePath} openHref={openHref} /> : null}

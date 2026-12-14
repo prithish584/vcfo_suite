@@ -7,6 +7,8 @@ import { useSearchParams } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import { DashSection } from '@/components/dash/DashSection';
 import { Button } from '@/components/ui/button';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { ExportToExcelButton } from '@/components/ui/export-to-excel-button';
 import { Chip, type ChipTone } from '@/components/ui/spectrum-chip';
@@ -188,6 +190,11 @@ function CreateForm({ templates, engagements, onDone }: { templates: TemplateOpt
     },
   });
   const field = 'h-control-md w-full rounded-md border-1.5 border-line-strong bg-surface-raised px-2.5 text-[14px] text-ink';
+  // Why Create draft is off, in form order; each reason moves to its select.
+  const blocker = firstBlocker([
+    { when: !engagementId, reason: 'Choose a client', to: 'rl-create-client' },
+    { when: !templateId, reason: templates.length ? 'Choose a template' : 'No templates to use yet', to: templates.length ? 'rl-create-template' : undefined },
+  ]);
   return (
     <form
       className="grid gap-3 border-b border-line bg-surface-sunken/50 p-4 sm:grid-cols-2"
@@ -198,7 +205,7 @@ function CreateForm({ templates, engagements, onDone }: { templates: TemplateOpt
     >
       <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-2">
         Client
-        <select className={field} value={engagementId} onChange={(e) => setEngagementId(e.target.value)} required>
+        <select id="rl-create-client" className={field} value={engagementId} onChange={(e) => setEngagementId(e.target.value)} required>
           <option value="">Choose a client</option>
           {engagements.map((e) => (
             <option key={e.id} value={e.id}>
@@ -209,7 +216,7 @@ function CreateForm({ templates, engagements, onDone }: { templates: TemplateOpt
       </label>
       <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-2">
         Template
-        <select className={field} value={templateId} onChange={(e) => setTemplateId(e.target.value)} required>
+        <select id="rl-create-template" className={field} value={templateId} onChange={(e) => setTemplateId(e.target.value)} required>
           {templates.map((t) => (
             <option key={t.id} value={t.id}>
               {t.title} ({t.itemCount} items)
@@ -229,10 +236,11 @@ function CreateForm({ templates, engagements, onDone }: { templates: TemplateOpt
         {template ? `${template.summary} Reminders every ${template.cadenceDays} days once sent. ` : ''}The list starts as a draft; nothing reaches the client until you send it.
       </p>
       {m.error ? <p className="text-[13px] text-danger sm:col-span-2">{(m.error as Error).message}</p> : null}
-      <div className="sm:col-span-2">
-        <Button type="submit" size="sm" disabled={!engagementId || !templateId || m.isPending}>
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+        <Button type="submit" size="sm" disabled={Boolean(blocker) || m.isPending} aria-describedby={blocker ? 'rl-create-why' : undefined}>
           {m.isPending ? 'Creating…' : 'Create draft'}
         </Button>
+        <SubmitBlockNote id="rl-create-why" blocker={blocker} />
       </div>
     </form>
   );
@@ -490,15 +498,16 @@ function SendReviewPanel({ id, onCancel, onSent }: { id: string; onCancel: () =>
           </div>
           <pre className="whitespace-pre-wrap rounded-md bg-surface-sunken px-3 py-2 font-sans text-[13px] text-ink-2">{review.summary}</pre>
           <p className="text-[12px] text-ink-muted">One email now, then reminders until done.</p>
-          {review.heldReason ? <p className="text-[13px] font-semibold text-danger">{review.heldReason}</p> : null}
           {m.error ? <p className="text-[13px] text-danger">{(m.error as Error).message}</p> : null}
-          <div className="flex gap-2">
-            <Button size="sm" disabled={Boolean(review.heldReason) || m.isPending} onClick={() => m.mutate()}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" disabled={Boolean(review.heldReason) || m.isPending} aria-describedby={review.heldReason ? 'rl-send-why' : undefined} onClick={() => m.mutate()}>
               {m.isPending ? 'Writing the email…' : 'Write the email'}
             </Button>
             <Button size="sm" variant="quiet" onClick={onCancel}>
               Not now
             </Button>
+            {/* The server's own reason the list is held, beside the button it keeps off. */}
+            <SubmitBlockNote id="rl-send-why" blocker={review.heldReason ? { when: true, reason: review.heldReason } : null} className="basis-full" />
           </div>
         </div>
       ) : null}

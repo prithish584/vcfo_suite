@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { useSaveServiceLines } from '@/hooks/use-mis-lines';
 import type { ServiceLine, ServiceLineKind } from '@/lib/mis/model';
 import { withStandardLines } from '@/lib/mis/service-lines';
@@ -60,6 +62,12 @@ export function ServiceLinesDialog({ bookId, lines, onClose }: { bookId: string;
     );
 
   const newNumber = new Map(rows.filter((r) => !r.saved).map((r, i) => [r.key, i + 1]));
+  const codeId = (key: string) => `service-line-code-${key}`;
+  // Why Save is off: a new line has no code yet. The reason moves to that code box.
+  const noCode = rows.find((r) => !r.code.trim());
+  const blocker = firstBlocker([
+    { when: noCode, reason: noCode && !noCode.saved ? `Enter a code for new line ${newNumber.get(noCode.key)}` : 'Enter a code for every line', to: noCode ? codeId(noCode.key) : undefined },
+  ]);
   return (
     <Modal
       open
@@ -75,10 +83,11 @@ export function ServiceLinesDialog({ bookId, lines, onClose }: { bookId: string;
           <Button variant="quiet" className="mr-auto" onClick={useStandard}>
             Use Summit&apos;s four lines
           </Button>
+          <SubmitBlockNote id="service-lines-why" blocker={blocker} />
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={!ready || save.isPending}>
+          <Button onClick={submit} disabled={Boolean(blocker) || !ready || save.isPending} aria-describedby={blocker ? 'service-lines-why' : undefined}>
             Save
           </Button>
         </>
@@ -101,7 +110,7 @@ export function ServiceLinesDialog({ bookId, lines, onClose }: { bookId: string;
                   {r.saved ? (
                     <span className="font-mono text-[13.5px] text-ink">{r.code}</span>
                   ) : (
-                    <input aria-label={`Code of ${label}`} placeholder="Code" className={`${INPUT} font-mono`} value={r.code} onChange={(e) => change(r.key, { code: e.target.value })} />
+                    <input id={codeId(r.key)} aria-label={`Code of ${label}`} placeholder="Code" className={`${INPUT} font-mono`} value={r.code} onChange={(e) => change(r.key, { code: e.target.value })} />
                   )}
                 </span>
                 <span role="cell" className="min-w-0">

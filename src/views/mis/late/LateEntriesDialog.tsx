@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Modal } from '@/components/ui/modal';
 import { Chip } from '@/components/ui/spectrum-chip';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { useLateEntries } from '@/hooks/use-mis';
 import { exact } from '@/lib/mis/format';
 import type { LateEntriesDto, LateRequestDto, MonthCloseDto } from '@/lib/mis/wire';
@@ -66,6 +68,12 @@ function LateEntriesDialog({ bookId, month, onClose }: { bookId: string; month: 
   const pendingRequests = d?.requests.filter((r) => r.status === 'pending') ?? [];
   const deciding = Boolean(d?.canApprove && pendingRequests.length);
 
+  // Why the ask is off, in the order on screen; each reason moves to its place.
+  const blocker = firstBlocker([
+    { when: !chosen.size, reason: d?.items.length ? 'Tick at least one entry' : 'No late entries to ask about', to: d?.items.length ? 'late-entries-list' : undefined },
+    { when: !reason.trim(), reason: 'Write why they are late', to: 'late-entries-reason' },
+  ]);
+
   const ask = () =>
     request.mutate(
       { keys: [...chosen], reason },
@@ -88,9 +96,12 @@ function LateEntriesDialog({ bookId, month, onClose }: { bookId: string; month: 
       size="lg"
       footer={
         deciding ? null : d?.canRequest ? (
-          <Button onClick={ask} disabled={!chosen.size || !reason.trim() || request.isPending}>
-            {request.isPending ? 'Asking…' : `Ask admin to approve${chosen.size ? ` (${chosen.size})` : ''}`}
-          </Button>
+          <>
+            <SubmitBlockNote id="late-entries-why" blocker={blocker} className="mr-auto" />
+            <Button onClick={ask} disabled={Boolean(blocker) || request.isPending} aria-describedby={blocker ? 'late-entries-why' : undefined}>
+              {request.isPending ? 'Asking…' : `Ask admin to approve${chosen.size ? ` (${chosen.size})` : ''}`}
+            </Button>
+          </>
         ) : null
       }
     >
@@ -128,7 +139,7 @@ function AskList({ d, chosen, setChosen, reason, setReason }: { d: LateEntriesDt
   };
   return (
     <div className="flex flex-col gap-3">
-      <div className="overflow-hidden rounded-md border border-line">
+      <div id="late-entries-list" className="overflow-hidden rounded-md border border-line">
         <table className="w-full border-collapse text-[13px]">
           <thead className="bg-surface-sunken text-left text-[12px] text-ink-2">
             <tr>
@@ -171,7 +182,7 @@ function AskList({ d, chosen, setChosen, reason, setReason }: { d: LateEntriesDt
           </tbody>
         </table>
       </div>
-      {d.canRequest ? <input className={INPUT} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why are these late? (the admin sees this)" aria-label="Reason" maxLength={500} /> : null}
+      {d.canRequest ? <input id="late-entries-reason" className={INPUT} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why are these late? (the admin sees this)" aria-label="Reason" maxLength={500} /> : null}
     </div>
   );
 }

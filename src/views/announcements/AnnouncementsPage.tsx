@@ -14,6 +14,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { DashSection } from '@/components/dash/DashSection';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { useApp } from '@/context/AppContext';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import {
@@ -188,6 +190,11 @@ function FeedsSection({
   onPull: (id: string) => void;
   onRemove: (id: string) => void;
 }) {
+  // Why Add feed is off, in form order; each reason moves to its field.
+  const blocker = firstBlocker([
+    { when: !sourceName.trim(), reason: 'Name the feed', to: 'feed-name' },
+    { when: !feedUrl.trim(), reason: 'Paste the feed URL', to: 'feed-url' },
+  ]);
   return (
     <DashSection title="Official RSS feeds" meta={sources.length || undefined} bodyClassName="p-0">
       <form
@@ -216,8 +223,9 @@ function FeedsSection({
             placeholder="https://pib.gov.in/RssMain.aspx?…"
           />
         </div>
-        <div className="flex justify-end">
-          <Button type="submit" variant="outline" disabled={addingFeed || !sourceName.trim() || !feedUrl.trim()}>
+        <div className="flex items-center justify-end gap-3">
+          <SubmitBlockNote id="feed-why" blocker={blocker} />
+          <Button type="submit" variant="outline" disabled={Boolean(blocker) || addingFeed} aria-describedby={blocker ? 'feed-why' : undefined}>
             {addingFeed ? 'Adding…' : 'Add feed'}
           </Button>
         </div>

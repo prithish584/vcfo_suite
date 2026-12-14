@@ -7,6 +7,8 @@ import { Chip } from '@/components/ui/spectrum-chip';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { openRegistrationCertificate, useSetRegistrationDates, type RegistrationFacts } from '@/hooks/use-registration-facts';
 import { renewalOf } from '@/lib/registrations/registration-facts';
 import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
@@ -130,6 +132,11 @@ function DatesForm({
   const monthsN = months.trim() ? Number.parseInt(months, 10) : null;
   const monthsBad = months.trim() !== '' && (!Number.isFinite(monthsN) || monthsN! < 1 || monthsN! > 240);
   const orderBad = Boolean(issuedOn && expiresOn && expiresOn <= issuedOn);
+  // Why Save is off, in form order; each reason moves to its field.
+  const blocker = firstBlocker([
+    { when: orderBad, reason: 'Set expiry after the issue date', to: 'reg-expires' },
+    { when: monthsBad, reason: 'Enter 1 to 240 months', to: 'reg-months' },
+  ]);
 
   return (
     <form
@@ -171,10 +178,11 @@ function DatesForm({
         {monthsBad ? <p className="text-[12.5px] text-danger">Enter 1 to 240 months.</p> : null}
       </div>
       <DialogFooter className="gap-2">
+        <SubmitBlockNote id="reg-renewal-why" blocker={blocker} className="sm:mr-auto" />
         <Button type="button" variant="secondary" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" disabled={save.isPending || monthsBad || orderBad}>
+        <Button type="submit" disabled={Boolean(blocker) || save.isPending} aria-describedby={blocker ? 'reg-renewal-why' : undefined}>
           {save.isPending ? <Loader2 className="animate-spin" aria-hidden /> : null}
           Save
         </Button>

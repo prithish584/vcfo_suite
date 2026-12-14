@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import type { ManagerInvoiceDto } from '@/lib/receivables/wire';
 import { inr, parseInr } from '../../format';
 import { invoiceName } from './cell-utils';
@@ -30,7 +32,13 @@ export function ChangeAmountDialog({
   const [reason, setReason] = useState('');
   const locked = invoice.status !== 'open' || invoice.partPaid > 0;
   const value = parseInr(amount);
-  const valid = Number.isFinite(value) && value > 0 && Math.round(value * 100) !== Math.round(invoice.amountInr * 100) && reason.trim().length > 0;
+  const unchanged = Math.round(value * 100) === Math.round(invoice.amountInr * 100);
+  // Why Send for approval is off, in form order; each reason moves to its field. An amount not
+  // changed yet keeps the button off with no reason, as with any form not changed yet.
+  const blocker = firstBlocker([
+    { when: !(Number.isFinite(value) && value > 0), reason: 'Enter an amount above zero', to: 'rcv-new-amount' },
+    { when: !reason.trim(), reason: 'Write the reason', to: 'rcv-change-reason' },
+  ]);
   return (
     <Modal
       open
@@ -39,11 +47,12 @@ export function ChangeAmountDialog({
       size="sm"
       footer={
         <>
+          {locked ? null : <SubmitBlockNote id="rcv-change-why" blocker={blocker} className="mr-auto" />}
           <Button variant="secondary" onClick={onClose}>
             {locked ? 'Close' : 'Cancel'}
           </Button>
           {locked ? null : (
-            <Button disabled={!valid || state.busy} onClick={() => onSave({ amountInr: value, reason: reason.trim() })}>
+            <Button disabled={Boolean(blocker) || unchanged || state.busy} aria-describedby={blocker ? 'rcv-change-why' : undefined} onClick={() => onSave({ amountInr: value, reason: reason.trim() })}>
               Send for approval
             </Button>
           )}

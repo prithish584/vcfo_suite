@@ -6,6 +6,8 @@ import { WarnNote } from '@/components/ui/warn-note';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { addDaysIso, monthLong, sheetDate } from '@/lib/receivables/dates';
 import { isForeign, realisedFx } from '@/lib/receivables/fx';
 import type { InvoiceInput, Partner, ReceiptInput, SheetInvoice } from '@/lib/receivables/model';
@@ -127,7 +129,10 @@ export function MarkReceivedDialog({
 
   const badAmount = !(inrValue > 0);
   const badFc = foreign ? !(fcValue > 0) : Boolean(fcTextIn.trim()) && !(fcValue > 0);
-  const bad = badAmount || badFc;
+  // Why Save is off, in the order the two amount boxes show; each reason moves to its box.
+  const amountBlock = { when: badAmount, reason: 'Enter the INR credited', to: 'rcv-amount' };
+  const fcBlock = { when: badFc, reason: foreign ? `Enter the ${cur} received` : 'Fix the USD amount or clear it', to: 'rcv-fc' };
+  const blocker = firstBlocker(foreign ? [fcBlock, amountBlock] : [amountBlock, fcBlock]);
   const realised = foreign ? realisedFx({ fcAmount: invoice.fcAmount ?? null, invoiceRate: invoice.fxRate ?? null, receivedFc: fcValue || null, receivedInr: inrValue || null }) : null;
   const fcDue = fcText(invoice);
   const save = () =>
@@ -167,10 +172,11 @@ export function MarkReceivedDialog({
       size="sm"
       footer={
         <>
+          <SubmitBlockNote id="rcv-received-why" blocker={blocker} className="mr-auto" />
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={bad || state.busy} onClick={save}>
+          <Button disabled={Boolean(blocker) || state.busy} aria-describedby={blocker ? 'rcv-received-why' : undefined} onClick={save}>
             {state.busy ? 'Saving…' : 'Save'}
           </Button>
         </>
@@ -330,7 +336,17 @@ export function AddInvoiceDialog({
   const stored = useDraftRate(sheetId, fx);
   const figures = fxFigures(fx, stored);
   const value = draftIsForeign(fx) ? (figures.bookedInr ?? NaN) : parseInr(amount);
-  const ok = clientName.trim() && value > 0 && dueDate && figures.ok;
+  // Why Add to draft is off, in form order; each reason moves to its field. The three foreign
+  // reasons (fields of FxFields) hold exactly when figures.ok is false.
+  const foreignFx = draftIsForeign(fx);
+  const blocker = firstBlocker([
+    { when: !clientName.trim(), reason: 'Enter the client', to: 'rcv-client' },
+    { when: !dueDate, reason: 'Pick the due date', to: 'rcv-due' },
+    { when: foreignFx && !(figures.fcAmount > 0), reason: `Enter the ${fx.currency} amount`, to: 'rcv-add-fc' },
+    { when: foreignFx && !/^\d{4}-\d{2}-\d{2}$/.test(fx.invoiceDate), reason: 'Pick the invoice date', to: 'rcv-add-date' },
+    { when: foreignFx && !(figures.fxRate > 0), reason: 'Enter the booked rate', to: 'rcv-add-rate' },
+    { when: !(value > 0), reason: 'Enter the amount', to: foreignFx ? 'rcv-add-fc' : 'rcv-amt' },
+  ]);
   return (
     <Modal
       open
@@ -340,11 +356,13 @@ export function AddInvoiceDialog({
       size="sm"
       footer={
         <>
+          <SubmitBlockNote id="rcv-add-why" blocker={blocker} className="mr-auto" />
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button
-            disabled={!ok || state.busy}
+            disabled={Boolean(blocker) || state.busy}
+            aria-describedby={blocker ? 'rcv-add-why' : undefined}
             onClick={() =>
               onSave({ clientName: clientName.trim(), invoiceNo: invoiceNo.trim() || null, partnerId: partnerId || null, invoiceMonth, dueDate, amountInr: value, ...fxPayload(fx, stored) })
             }

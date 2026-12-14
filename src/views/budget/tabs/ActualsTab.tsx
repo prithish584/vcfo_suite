@@ -8,6 +8,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Modal } from '@/components/ui/modal';
 import { FilterSelect } from '@/components/ui/native-select';
 import { Chip } from '@/components/ui/spectrum-chip';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { budgetVsActual } from '@/lib/budget/engine';
 import { fyIndexOfPeriod, periodOfFyIndex } from '@/lib/budget/model';
 import { LOCKED_STATUSES } from '@/lib/budget/variance';
@@ -193,6 +195,13 @@ function ImportActuals({ ready, onDone }: { ready: Ready; onDone: () => void }) 
     }
   };
 
+  // Why Import is off: a ledger still has no budget line. The reason moves to the first one.
+  const firstOpen = unmatched.findIndex((u) => !map[u]);
+  const openCount = unmatched.filter((u) => !map[u]).length;
+  const blocker = firstBlocker([
+    { when: firstOpen >= 0, reason: openCount === 1 ? 'Pick a line for 1 ledger' : `Pick a line for ${openCount} ledgers`, to: `actuals-match-${firstOpen}` },
+  ]);
+
   return (
     <>
       <input ref={input} type="file" accept=".xlsx,.csv" className="hidden" aria-label="Accounts export" onChange={(e) => e.target.files?.[0] && void send(e.target.files[0], {})} />
@@ -207,22 +216,23 @@ function ImportActuals({ ready, onDone }: { ready: Ready; onDone: () => void }) 
           sub="These ledgers have no line yet. The match is kept for later imports."
           footer={
             <>
+              <SubmitBlockNote id="actuals-match-why" blocker={blocker} className="mr-auto" />
               <Button variant="outline" onClick={() => setUnmatched([])}>
                 Cancel
               </Button>
-              <Button disabled={busy || unmatched.some((u) => !map[u])} onClick={() => void send(file, map)}>
+              <Button disabled={Boolean(blocker) || busy} onClick={() => void send(file, map)} aria-describedby={blocker ? 'actuals-match-why' : undefined}>
                 Import
               </Button>
             </>
           }
         >
           <ul className="flex flex-col gap-2">
-            {unmatched.map((ledger) => (
+            {unmatched.map((ledger, i) => (
               <li key={ledger} className="grid grid-cols-2 items-center gap-2 text-[14px] text-ink">
                 <span className="truncate" title={ledger}>
                   {ledger}
                 </span>
-                <span className="overflow-hidden rounded-md border border-line-strong">
+                <span id={`actuals-match-${i}`} className="overflow-hidden rounded-md border border-line-strong">
                   <SelectCell label={`Line for ${ledger}`} value={map[ledger] ?? ''} options={settings.lines.map((l) => ({ value: l.id, label: l.name }))} onChange={(v) => setMap((m) => ({ ...m, [ledger]: v }))} />
                 </span>
               </li>

@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Chip } from '@/components/ui/spectrum-chip';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { EmptyState, SkeletonRows } from '@/components/ui/empty-state';
 import { DangerConfirm } from '@/components/ui/danger-confirm';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -158,6 +160,8 @@ function RoleForm({ draft, onClose }: { draft: Draft; onClose: () => void }) {
   const [name, setName] = useState(draft.name);
   const [keys, setKeys] = useState<string[]>(draft.keys);
   const valid = name.trim().length >= 2;
+  // Why Save is off; the reason moves to the name box.
+  const blocker = firstBlocker([{ when: !valid, reason: name.trim() ? 'Use at least 2 characters' : 'Name the role', to: 'role-name' }]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -195,10 +199,11 @@ function RoleForm({ draft, onClose }: { draft: Draft; onClose: () => void }) {
         <AccessGrid level="admin" value={keys} onChange={setKeys} editorKeys={editorKeys} disabled={save.isPending} />
       </div>
       <DialogFooter>
+        <SubmitBlockNote id="role-form-why" blocker={blocker} className="sm:mr-auto" />
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit" disabled={!valid || save.isPending} className="gap-2">
+        <Button type="submit" disabled={Boolean(blocker) || save.isPending} className="gap-2" aria-describedby={blocker ? 'role-form-why' : undefined}>
           {save.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           {draft.id ? 'Save' : 'Create role'}
         </Button>

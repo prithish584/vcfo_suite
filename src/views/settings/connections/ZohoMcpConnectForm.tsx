@@ -4,6 +4,8 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Chip } from '@/components/ui/spectrum-chip';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 
 /**
  * The connect form on the Zoho MCP row of Settings, Connections (ask-general 4.6). A staff member
@@ -76,6 +78,8 @@ export function ZohoMcpConnectForm({ initial, showStatus = true }: { initial?: M
 
   const connected = Boolean(status?.connected);
   const showForm = !connected || editing;
+  // Why Connect is off: the server URL is empty. The key is optional.
+  const blocker = firstBlocker([{ when: !url.trim(), reason: 'Paste the server URL', to: `${fieldId}-url` }]);
 
   return (
     <div className="flex flex-col gap-3">
@@ -98,8 +102,8 @@ export function ZohoMcpConnectForm({ initial, showStatus = true }: { initial?: M
             <Input id={`${fieldId}-key`} type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" />
           </label>
           {error ? <p className="text-[13px] text-danger">{error}</p> : null}
-          <div className="flex gap-2">
-            <Button type="submit" size="sm" disabled={busy || !url.trim()}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" size="sm" disabled={busy || Boolean(blocker)} aria-describedby={blocker ? `${fieldId}-why` : undefined}>
               {connected ? 'Reconnect' : 'Connect'}
             </Button>
             {editing ? (
@@ -107,6 +111,7 @@ export function ZohoMcpConnectForm({ initial, showStatus = true }: { initial?: M
                 Cancel
               </Button>
             ) : null}
+            <SubmitBlockNote id={`${fieldId}-why`} blocker={blocker} />
           </div>
         </form>
       ) : (

@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { FOREIGN_CURRENCIES } from '@/lib/receivables/currencies';
 import { sheetDate } from '@/lib/receivables/dates';
 import type { InvoicePatch, SheetInvoice } from '@/lib/receivables/model';
@@ -90,6 +92,14 @@ export function FxEditDialog({
   const [draft, setDraft] = useState(() => fxDraftOf(invoice, today));
   const stored = useDraftRate(sheetId, draft);
   const f = fxFigures(draft, stored);
+  // Why Save is off, in form order; each reason moves to its field in FxFields. For a foreign
+  // invoice they hold exactly when f.ok is false; an INR invoice is never blocked.
+  const foreign = draftIsForeign(draft);
+  const blocker = firstBlocker([
+    { when: foreign && !(f.fcAmount > 0), reason: `Enter the ${draft.currency} amount`, to: 'rcv-fx-edit-fc' },
+    { when: foreign && !/^\d{4}-\d{2}-\d{2}$/.test(draft.invoiceDate), reason: 'Pick the invoice date', to: 'rcv-fx-edit-date' },
+    { when: foreign && !(f.fxRate > 0), reason: 'Enter the booked rate', to: 'rcv-fx-edit-rate' },
+  ]);
   return (
     <Modal
       open
@@ -99,10 +109,11 @@ export function FxEditDialog({
       size="sm"
       footer={
         <>
+          <SubmitBlockNote id="rcv-fx-edit-why" blocker={blocker} className="mr-auto" />
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={!f.ok || state.busy} onClick={() => onSave(fxPayload(draft, stored))}>
+          <Button disabled={Boolean(blocker) || state.busy} aria-describedby={blocker ? 'rcv-fx-edit-why' : undefined} onClick={() => onSave(fxPayload(draft, stored))}>
             {state.busy ? 'Saving…' : 'Save'}
           </Button>
         </>

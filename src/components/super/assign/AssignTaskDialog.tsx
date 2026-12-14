@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { shortCompany } from '@/components/super/parts/super-text';
 import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
 import type { SuperEngagementSummary } from '@/lib/super/super-overview';
@@ -82,6 +84,13 @@ export function AssignTaskDialog({
     }
   }
 
+  // Why Assign is off, in form order; each reason moves to its field.
+  const blocker = firstBlocker([
+    { when: !client, reason: 'Pick a client', to: 'assign-task-client' },
+    { when: !title.trim(), reason: 'Write the task', to: 'assign-task-title' },
+    { when: !assigneeId, reason: 'Pick who does it', to: 'assign-task-person' },
+  ]);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
@@ -92,7 +101,7 @@ export function AssignTaskDialog({
           <div>
             <Label className="text-[12.5px] text-ink-muted">Client</Label>
             <Select value={clientId} onValueChange={setClientId}>
-              <SelectTrigger className="mt-1" aria-label="Client">
+              <SelectTrigger id="assign-task-client" className="mt-1" aria-label="Client">
                 <SelectValue placeholder="Pick a client" />
               </SelectTrigger>
               <SelectContent>
@@ -117,7 +126,7 @@ export function AssignTaskDialog({
           <div>
             <Label className="text-[12.5px] text-ink-muted">Assign to</Label>
             <Select value={assigneeId} onValueChange={setAssigneeId}>
-              <SelectTrigger className="mt-1" aria-label="Assign to">
+              <SelectTrigger id="assign-task-person" className="mt-1" aria-label="Assign to">
                 <SelectValue placeholder="Pick a person" />
               </SelectTrigger>
               <SelectContent>
@@ -135,10 +144,11 @@ export function AssignTaskDialog({
           </div>
         </div>
         <DialogFooter className="mt-2 gap-2">
+          <SubmitBlockNote id="assign-task-why" blocker={blocker} className="sm:mr-auto" />
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>
             Cancel
           </Button>
-          <Button onClick={() => void confirm()} disabled={!client || !title.trim() || !assigneeId || saving}>
+          <Button onClick={() => void confirm()} disabled={Boolean(blocker) || saving} aria-describedby={blocker ? 'assign-task-why' : undefined}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
             Assign
           </Button>

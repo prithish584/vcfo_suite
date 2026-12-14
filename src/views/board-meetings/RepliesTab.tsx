@@ -8,6 +8,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { toastSaved } from '@/components/ui/toast-saved';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { errorMessage, toastError } from '@/lib/toast-errors';
 import { googleCalendarLink, outlookCalendarLink } from '@/lib/board-meetings/calendar';
 import { shortDate } from '@/lib/board-meetings/dates';
@@ -49,6 +51,13 @@ export function RepliesTab({ meeting }: { meeting: MeetingDto }) {
         onError: (e) => toastError('Could not reschedule', errorMessage(e)),
       },
     );
+
+  // Why the reschedule cannot be sent yet, in form order; each reason moves to its field.
+  const rescheduleBlocker = firstBlocker([
+    { when: !date, reason: 'Pick the new date', to: 'reschedule-date' },
+    { when: !time, reason: 'Pick the new time', to: 'reschedule-time' },
+    { when: !reason.trim(), reason: 'Write the reason', to: 'reschedule-reason' },
+  ]);
 
   return (
     <div className="grid grid-cols-1 gap-5">
@@ -185,23 +194,29 @@ export function RepliesTab({ meeting }: { meeting: MeetingDto }) {
                 <>
                   <div className="grid grid-cols-2 gap-3">
                     <Field label="New date">
-                      <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+                      <Input id="reschedule-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
                     </Field>
                     <Field label="New time (IST)">
-                      <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+                      <Input id="reschedule-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
                     </Field>
                   </div>
                   <Field label="Reason (goes to the directors)">
-                    <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+                    <Textarea id="reschedule-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
                   </Field>
                   <p className="m-0 text-[12.5px] text-ink-muted">The notice goes back to the manager. Replies reset. The same calendar event moves.</p>
-                  <div className="flex gap-2">
-                    <Button size="sm" onClick={reschedule} disabled={!reason.trim() || !date || !time || actions.reschedule.isPending}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      onClick={reschedule}
+                      disabled={Boolean(rescheduleBlocker) || actions.reschedule.isPending}
+                      aria-describedby={rescheduleBlocker ? 'reschedule-why' : undefined}
+                    >
                       Send for approval
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => setPanel('none')}>
                       Back
                     </Button>
+                    <SubmitBlockNote id="reschedule-why" blocker={rescheduleBlocker} />
                   </div>
                 </>
               )}

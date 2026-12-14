@@ -1,10 +1,12 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { WorkField } from '@/components/work/WorkField';
 import { EmptyState } from '@/components/ui/empty-state';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { toastUndo } from '@/components/ui/undo-toast';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { RequestChangeDialog } from '@/components/work/DrawerWorkSections';
@@ -407,6 +409,16 @@ function BlockDialog({
   const valid = Boolean(f && title && f.date && isValidBlockRange(istIso(f.date, f.start), istIso(f.date, f.end)));
   const set = (patch: Partial<Draft>) => setForm((prev) => (prev ? { ...prev, ...patch } : prev));
   const linked = f?.itemKey ? items.find((i) => i.key === f.itemKey) : undefined;
+  const fieldId = useId();
+  // Why Save is off, in form order; the last line catches a block that is too short, too long
+  // or runs past midnight.
+  const blocker = firstBlocker([
+    { when: f && !title, reason: 'Add a title', to: `${fieldId}-title` },
+    { when: f && !f.date, reason: 'Pick the date', to: `${fieldId}-date` },
+    { when: !valid && f && !f.start, reason: 'Pick the start time', to: `${fieldId}-start` },
+    { when: !valid && f && !f.end, reason: 'Pick the end time', to: `${fieldId}-end` },
+    { when: !valid, reason: 'Make it 15 min to 12 h, same day', to: `${fieldId}-end` },
+  ]);
 
   return (
     <Dialog open={!!draft} onOpenChange={(v) => (!v ? onClose() : undefined)}>
@@ -435,30 +447,38 @@ function BlockDialog({
                 ))}
               </select>
             </label>
-            <WorkField label="Title">
-              {(id) => (
-                <Input id={id} value={f.title} onChange={(e) => set({ title: e.target.value })} maxLength={200} placeholder={linked?.title ?? 'Focus'} />
-              )}
-            </WorkField>
-            <div className="grid grid-cols-3 gap-3">
-              <WorkField label="Date">
-                {(id) => <Input id={id} type="date" value={f.date} onChange={(e) => set({ date: e.target.value })} />}
-              </WorkField>
-              <WorkField label="Start">
-                {(id) => <Input id={id} type="time" step={900} value={f.start} onChange={(e) => set({ start: e.target.value })} />}
-              </WorkField>
-              <WorkField label="End">
+            <div id={`${fieldId}-title`}>
+              <WorkField label="Title">
                 {(id) => (
-                  <Input
-                    id={id}
-                    type="time"
-                    step={900}
-                    value={f.end}
-                    onChange={(e) => set({ end: e.target.value })}
-                    aria-invalid={!valid || undefined}
-                  />
+                  <Input id={id} value={f.title} onChange={(e) => set({ title: e.target.value })} maxLength={200} placeholder={linked?.title ?? 'Focus'} />
                 )}
               </WorkField>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div id={`${fieldId}-date`} className="min-w-0">
+                <WorkField label="Date">
+                  {(id) => <Input id={id} type="date" value={f.date} onChange={(e) => set({ date: e.target.value })} />}
+                </WorkField>
+              </div>
+              <div id={`${fieldId}-start`} className="min-w-0">
+                <WorkField label="Start">
+                  {(id) => <Input id={id} type="time" step={900} value={f.start} onChange={(e) => set({ start: e.target.value })} />}
+                </WorkField>
+              </div>
+              <div id={`${fieldId}-end`} className="min-w-0">
+                <WorkField label="End">
+                  {(id) => (
+                    <Input
+                      id={id}
+                      type="time"
+                      step={900}
+                      value={f.end}
+                      onChange={(e) => set({ end: e.target.value })}
+                      aria-invalid={!valid || undefined}
+                    />
+                  )}
+                </WorkField>
+              </div>
             </div>
           </div>
         ) : null}
@@ -479,11 +499,12 @@ function BlockDialog({
             <Button variant="secondary" onClick={onClose}>
               Cancel
             </Button>
-            <Button disabled={!valid || busy} onClick={() => f && onSave({ ...f, title })}>
+            <Button disabled={Boolean(blocker) || busy} aria-describedby={blocker ? `${fieldId}-why` : undefined} onClick={() => f && onSave({ ...f, title })}>
               Save
             </Button>
           </span>
         </DialogFooter>
+        <SubmitBlockNote id={`${fieldId}-why`} blocker={blocker} className="-mt-2 justify-end" />
       </DialogContent>
     </Dialog>
   );

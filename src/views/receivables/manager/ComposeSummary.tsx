@@ -16,6 +16,8 @@ import { RecipientRow } from '@/components/email/RecipientRow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker, focusFill } from '@/lib/submit-block';
 import { toastError, toastInfo, toastLoading, toastSuccess } from '@/lib/toast-errors';
 import type { EmailRecipient } from '@/lib/receivables/model';
 import type { ManagerSheetDto } from '@/lib/receivables/wire';
@@ -61,6 +63,16 @@ export type CollectionsSend = { today: string; period: CollectionsPeriod; period
 const firstName = (r: EmailRecipient) => (r.name || r.email.split('@')[0] || 'there').trim().split(/\s+/)[0];
 /** The key of the one email all the leaders share. */
 const LEADERS = 'leaders';
+
+/**
+ * Opens one person's card by pressing its tab in the left list (which keeps the edited body of the
+ * card in view, as a click there does), then moves to a field on that card once it has rendered.
+ */
+function openCardAt(key: string, fieldId: string) {
+  document.getElementById(`rcv-tab-${key}`)?.click();
+  window.setTimeout(() => focusFill(fieldId), 0);
+}
+
 const lower = (e: string) => e.toLowerCase();
 
 export function ComposeSummary({
@@ -360,6 +372,19 @@ export function ComposeSummary({
     document.getElementById(`rcv-tab-${next}`)?.focus();
   };
 
+  const leakCard = sendable.find((d) => d.cc.some((c) => partnerEmails.has(c.email.toLowerCase())));
+  const noSubject = sendable.find((d) => !d.subject.trim());
+  // Why Send is off, in screen order; each reason moves to the place it is fixed. Outlook only
+  // counts once its status has loaded, so the line does not flash while it loads.
+  const blocker = firstBlocker([
+    { when: outlook.data && !connected, reason: 'Connect Outlook first', to: OUTLOOK_CONNECT_HREF },
+    { when: s && !keys.length, reason: 'Add who gets the email', to: 'rcv-add-people' },
+    { when: s && keys.length && !sendable.length, reason: 'No invoices left to send' },
+    { when: depositsBlocked, reason: 'Untick deposits or remove non-leaders', to: () => openCardAt(LEADERS, 'rcv-with-deposits') },
+    { when: ccLeak && leakCard, reason: 'Take partners out of Cc', to: leakCard ? () => openCardAt(leakCard.key, 'rcv-rcpt-cc') : undefined },
+    { when: noSubject, reason: 'Add a subject', to: noSubject ? () => openCardAt(noSubject.key, 'rcv-subject') : undefined },
+  ]);
+
   return (
     <Modal
       open
@@ -372,10 +397,11 @@ export function ComposeSummary({
       flush
       footer={
         <>
+          <SubmitBlockNote id="rcv-send-why" blocker={blocker} className="mr-auto" />
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={!s || !connected || !sendable.length || ccLeak || depositsBlocked || sendable.some((d) => !d.subject.trim()) || send.isPending}>
+          <Button onClick={submit} disabled={Boolean(blocker) || !s || !connected || !sendable.length || send.isPending} aria-describedby={blocker ? 'rcv-send-why' : undefined}>
             {send.isPending ? 'Sending…' : `Send ${sendable.length || ''} email${sendable.length === 1 ? '' : 's'}`.replace('  ', ' ')}
           </Button>
         </>
@@ -485,7 +511,7 @@ export function ComposeSummary({
                 ) : (
                   <p className="px-3 py-2 text-[12.5px] text-ink-muted">Partners get their own email; leaders share one.</p>
                 )}
-                <div className="border-t border-line-soft px-2 [&>div]:border-b-0">
+                <div id="rcv-add-people" className="border-t border-line-soft px-2 [&>div]:border-b-0">
                   <RecipientRow field="to" label="Add" people={[]} contacts={contacts} onChange={addPeople} />
                 </div>
               </div>

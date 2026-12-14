@@ -8,6 +8,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { Engagement } from '@/data/engagements';
 import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
@@ -97,7 +99,12 @@ export function AssignTaskDialog({
     else if (!leads.some((l) => l.id === leadId)) setLeadId('');
   }, [leads, leadId, leadKey]);
 
-  const ready = Boolean(engagement && leadId && title.trim()) && !saving;
+  // Why Assign is off, in form order; each reason moves to its field.
+  const blocker = firstBlocker([
+    { when: !engagement, reason: 'Pick a company', to: 'assign-lead-task-company' },
+    { when: !leadId, reason: 'Pick a project lead', to: 'assign-lead-task-lead' },
+    { when: !title.trim(), reason: 'Write the task title', to: 'assign-lead-task-title' },
+  ]);
 
   async function submit() {
     if (!engagement || !leadId || !title.trim()) return;
@@ -144,7 +151,7 @@ export function AssignTaskDialog({
             <div>
               <Label className="text-[12.5px] text-ink-muted">Company</Label>
               <Select value={engagementId} onValueChange={setEngagementId}>
-                <SelectTrigger className="mt-1" aria-label="Company">
+                <SelectTrigger id="assign-lead-task-company" className="mt-1" aria-label="Company">
                   <SelectValue placeholder="Pick a company" />
                 </SelectTrigger>
                 <SelectContent>
@@ -159,7 +166,7 @@ export function AssignTaskDialog({
             <div>
               <Label className="text-[12.5px] text-ink-muted">Project lead</Label>
               <Select value={leadId} onValueChange={setLeadId} disabled={!engagement || leads.length === 0}>
-                <SelectTrigger className="mt-1" aria-label="Project lead">
+                <SelectTrigger id="assign-lead-task-lead" className="mt-1" aria-label="Project lead">
                   <SelectValue placeholder={engagement ? 'Pick a lead' : 'Pick a company first'} />
                 </SelectTrigger>
                 <SelectContent>
@@ -212,10 +219,11 @@ export function AssignTaskDialog({
             />
           </div>
           <DialogFooter className="mt-1 gap-2">
+            <SubmitBlockNote id="assign-lead-task-why" blocker={blocker} className="sm:mr-auto" />
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!ready}>
+            <Button type="submit" disabled={Boolean(blocker) || saving} aria-describedby={blocker ? 'assign-lead-task-why' : undefined}>
               {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
               Assign
             </Button>

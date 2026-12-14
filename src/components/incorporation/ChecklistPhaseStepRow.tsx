@@ -149,7 +149,7 @@ export function ChecklistPhaseStepRow({
               onClick={() => onAbout(item)}
               aria-label={`What's this: ${item.title}`}
               title="What's this step?"
-              className="relative z-[1] inline-flex h-7 w-7 flex-none items-center justify-center rounded-md text-danger hover:bg-danger/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="relative z-[1] inline-flex h-7 w-7 flex-none items-center justify-center rounded-md text-ink hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <HelpCircle className="h-4 w-4" aria-hidden />
             </button>

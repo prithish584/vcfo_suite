@@ -10,6 +10,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import {
   SEND_EMAIL_EVENT,
   type EmailDraftView,
@@ -89,7 +91,18 @@ export function SendEmailDialogHost() {
   const ccList = addresses(cc);
   const bad = [...toList, ...ccList].filter((e) => !EMAIL_RE.test(e));
   const addedBytes = added.reduce((n, f) => n + f.size, 0);
-  const canSend = !sending && toList.length > 0 && bad.length === 0 && subject.trim().length > 0 && addedBytes <= ADD_LIMIT_BYTES;
+  // Why Send is off, in form order; each reason moves to its field.
+  const blocker = firstBlocker([
+    { when: toList.length === 0, reason: 'Add who it goes to', to: 'send-email-to' },
+    {
+      when: bad.length > 0,
+      reason: 'Fix the email addresses',
+      to: toList.some((e) => !EMAIL_RE.test(e)) ? 'send-email-to' : 'send-email-cc',
+    },
+    { when: !subject.trim(), reason: 'Add a subject', to: 'send-email-subject' },
+    { when: addedBytes > ADD_LIMIT_BYTES, reason: 'Keep added files under 10 MB', to: 'send-email-attachments' },
+  ]);
+  const canSend = !sending && !blocker;
 
   const send = async () => {
     if (!pending || !draft) return;
@@ -154,7 +167,7 @@ export function SendEmailDialogHost() {
           </div>
           <div className="grid gap-1.5">
             <Label>Attachments</Label>
-            <ul className="flex flex-wrap gap-2">
+            <ul id="send-email-attachments" className="flex flex-wrap gap-2">
               {kept.map((name) => (
                 <li key={`k-${name}`} className="inline-flex items-center gap-1 rounded-md bg-surface-sunken px-2 py-1 text-[12.5px]">
                   <Paperclip className="h-3 w-3" aria-hidden />
@@ -187,8 +200,9 @@ export function SendEmailDialogHost() {
           </div>
         </div>
         <DialogFooter>
+          <SubmitBlockNote id="send-email-why" blocker={blocker} className="sm:mr-auto" />
           <Button type="button" variant="ghost" disabled={sending} onClick={() => close(false)}>Cancel</Button>
-          <Button type="button" disabled={!canSend} onClick={send}>
+          <Button type="button" disabled={!canSend} aria-describedby={blocker ? 'send-email-why' : undefined} onClick={send}>
             {sending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden /> : null}
             {pending?.request.sendLabel ?? 'Send'}
           </Button>

@@ -9,6 +9,8 @@ import { PageTransition } from '@/components/shell/PageTransition';
 import { SEO } from '@/components/SEO';
 import { Button } from '@/components/ui/button';
 import { Chip, Tag } from '@/components/ui/spectrum-chip';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { useApp } from '@/context/AppContext';
 import { roleSettingsPath } from '@/lib/auth-routes';
 import { emailBrandingLabel, type EmailTemplateDto } from '@/lib/email/compose-branding';
@@ -293,6 +295,17 @@ export default function ComposeMail({ path }: Props) {
         : 'Signature from Outlook · server-side signature off'
       : null;
   const hasRecipient = selected.size > 0 || customEmails.length > 0 || selectedGroupIds.size > 0;
+  // Why Send is off, in screen order; each reason moves to the place it is fixed. Outlook only
+  // counts once its status has loaded, so the line does not flash while it loads.
+  const sendBlocker = firstBlocker([
+    {
+      when: !loadingStatus && !connected,
+      reason: configured ? 'Connect Outlook first' : 'Outlook is not set up yet',
+      to: configured ? settingsHref : undefined,
+    },
+    { when: !hasRecipient, reason: 'Add who gets the email', to: 'mail-to-search' },
+    { when: !subject.trim(), reason: 'Add a subject', to: 'mail-subject' },
+  ]);
 
   const status = loadingStatus
     ? null
@@ -415,22 +428,18 @@ export default function ComposeMail({ path }: Props) {
                   <span className="truncate">{sentTo}</span>
                 </span>
               ) : null}
-              {!loadingStatus && configured && !connected ? (
-                <Link
-                  href={settingsHref}
-                  className="text-[13px] font-medium text-brand-text hover:underline"
-                >
-                  Connect Outlook
-                </Link>
-              ) : null}
-              <span className="ml-auto flex items-center gap-2">
+              {/* The reason Send is off replaces the old "Connect Outlook" link: when Outlook is not
+                  connected, the reason itself links to the mailbox page. */}
+              <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                <SubmitBlockNote id="mail-send-why" blocker={sendBlocker} />
                 <Button type="button" variant="secondary" onClick={discard} disabled={sending}>
                   Discard
                 </Button>
                 <Button
                   type="button"
                   onClick={() => void send()}
-                  disabled={sending || !connected || !hasRecipient || !subject.trim()}
+                  disabled={Boolean(sendBlocker) || sending || !connected}
+                  aria-describedby={sendBlocker ? 'mail-send-why' : undefined}
                 >
                   {sending ? (
                     <>
@@ -457,6 +466,7 @@ export default function ComposeMail({ path }: Props) {
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         connected={connected}
+        connectHref={settingsHref}
         signature={signature}
         onSignatureSaved={setSignature}
         groups={mailGroups.groups}

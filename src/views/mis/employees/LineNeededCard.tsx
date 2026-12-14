@@ -1,8 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { DashSection } from '@/components/dash/DashSection';
 import { Button } from '@/components/ui/button';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { useAssignServiceLines } from '@/hooks/use-mis-lines';
 import type { ServiceLine } from '@/lib/mis/model';
 import type { EmployeeDto } from '@/lib/mis/wire';
@@ -33,6 +35,10 @@ export function LineNeededCard({ bookId, month, people, lines }: { bookId: strin
   const subLineOf = (e: EmployeeDto) => picks[e.id]?.subLine ?? e.subLine ?? '';
   const pick = (id: string, change: RowPick) => setPicks((p) => ({ ...p, [id]: { ...p[id], ...change } }));
   const filled = people.filter((e) => lineOf(e));
+  const baseId = useId();
+  const lineId = (id: string) => `${baseId}-line-${id}`;
+  // Why Save all is off: nobody has a line picked. The reason moves to the first person's picker.
+  const blocker = firstBlocker([{ when: !filled.length, reason: 'Pick a line for someone', to: people[0] ? lineId(people[0].id) : undefined }]);
 
   const groups = new Map<string, EmployeeDto[]>();
   for (const e of people) {
@@ -71,9 +77,12 @@ export function LineNeededCard({ bookId, month, people, lines }: { bookId: strin
       title="Service line needed"
       meta={`${people.length === 1 ? '1 person' : `${people.length} people`} · ${filled.length} picked`}
       right={
-        <Button size="sm" disabled={!filled.length || assign.isPending} onClick={saveAll}>
-          Save all
-        </Button>
+        <span className="flex flex-wrap items-center justify-end gap-2">
+          <SubmitBlockNote id={`${baseId}-why`} blocker={blocker} />
+          <Button size="sm" disabled={Boolean(blocker) || assign.isPending} onClick={saveAll} aria-describedby={blocker ? `${baseId}-why` : undefined}>
+            Save all
+          </Button>
+        </span>
       }
     >
       <p className="text-[13px] text-ink-2">
@@ -107,7 +116,7 @@ export function LineNeededCard({ bookId, month, people, lines }: { bookId: strin
                     {e.name}
                   </p>
                   <p className="truncate text-[12.5px] text-ink-muted">{e.department ?? 'No department'}</p>
-                  <select aria-label={`Service line for ${e.name}`} className={SMALL} value={lineOf(e)} onChange={(ev) => pick(e.id, { serviceLineId: ev.target.value })}>
+                  <select id={lineId(e.id)} aria-label={`Service line for ${e.name}`} className={SMALL} value={lineOf(e)} onChange={(ev) => pick(e.id, { serviceLineId: ev.target.value })}>
                     {options}
                   </select>
                   <input aria-label={`Sub-line for ${e.name}`} placeholder="Sub-line (optional)" className={SMALL} value={subLineOf(e)} onChange={(ev) => pick(e.id, { subLine: ev.target.value })} />

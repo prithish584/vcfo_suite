@@ -11,6 +11,7 @@ import { HotToaster } from "@/components/ui/hot-toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppProvider } from "@/context/AppContext";
 import { NotifiedHighlight } from "@/components/notifications/NotifiedHighlight";
+import { FillTargetFocus } from "@/components/ui/submit-block";
 import { PasswordChangeGate } from "@/components/auth/PasswordChangeGate";
 
 const ComposeOutgoingEmailHost = dynamic(
@@ -67,6 +68,8 @@ export function Providers({ children }: { children: ReactNode }) {
             <ComposeOutgoingEmailHost />
             <SendEmailDialogHost />
             <NotifiedHighlight />
+            {/* A disabled Submit's reason link opens a page with #fill=<field>; focus that field. */}
+            <FillTargetFocus />
           </AppProvider>
         </TooltipProvider>
       </LazyMotion>

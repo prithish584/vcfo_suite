@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Tag } from '@/components/ui/spectrum-chip';
@@ -31,6 +33,8 @@ type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   connected: boolean;
+  /** The Outlook mailbox page, where Outlook is connected; the reason Save is off links there. */
+  connectHref?: string;
   signature: SignatureState;
   onSignatureSaved: (next: SignatureState) => void;
   groups: MailGroup[];
@@ -48,10 +52,12 @@ function SectionHead({ children }: { children: string }) {
 
 function SignatureSection({
   connected,
+  connectHref,
   signature,
   onSaved,
 }: {
   connected: boolean;
+  connectHref?: string;
   signature: SignatureState;
   onSaved: (next: SignatureState) => void;
 }) {
@@ -65,6 +71,8 @@ function SignatureSection({
   }, [signature.signatureEnabled, signature.signatureText]);
 
   const dirty = enabled !== signature.signatureEnabled || text.trim() !== (signature.signatureText ?? '').trim();
+  // Why Save signature is off besides "nothing changed": Outlook is not connected.
+  const blocker = firstBlocker([{ when: !connected, reason: 'Connect Outlook first', to: connectHref }]);
 
   async function save() {
     if (enabled && !text.trim()) {
@@ -106,8 +114,9 @@ function SignatureSection({
         aria-label="Signature text"
         className="text-[13.5px]"
       />
-      <div className="flex justify-end">
-        <Button type="button" size="sm" onClick={() => void save()} disabled={!connected || !dirty || saving}>
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <SubmitBlockNote id="mail-signature-why" blocker={blocker} className="mr-auto" />
+        <Button type="button" size="sm" onClick={() => void save()} disabled={Boolean(blocker) || !dirty || saving} aria-describedby={blocker ? 'mail-signature-why' : undefined}>
           {saving ? <Loader2 className="animate-spin" aria-hidden /> : null}
           Save signature
         </Button>
@@ -297,7 +306,7 @@ export function EmailSettingsDialog(props: Props) {
           <DialogTitle className="text-[18px] font-medium">Email settings</DialogTitle>
         </DialogHeader>
         <div className="grid gap-6">
-          <SignatureSection connected={props.connected} signature={props.signature} onSaved={props.onSignatureSaved} />
+          <SignatureSection connected={props.connected} connectHref={props.connectHref} signature={props.signature} onSaved={props.onSignatureSaved} />
           <GroupsSection
             groups={props.groups}
             loading={props.groupsLoading}

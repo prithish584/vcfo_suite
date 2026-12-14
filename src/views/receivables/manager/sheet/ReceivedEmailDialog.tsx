@@ -5,6 +5,8 @@ import { Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import type { EmailRecipient } from '@/lib/receivables/model';
 import { useOutlookStatus } from '@/hooks/use-receivables';
@@ -79,6 +81,14 @@ export function ReceivedEmailDialog({ sheetId, invoiceIds, onClose }: { sheetId:
       },
     );
   };
+  // Why Send is off, in screen order; each reason moves to the place it is fixed. Outlook only
+  // counts once its status has loaded, so the line does not flash while it loads.
+  const blocker = firstBlocker([
+    { when: outlook.data && !connected, reason: 'Connect Outlook first', to: OUTLOOK_CONNECT_HREF },
+    { when: d && !to.length, reason: 'Add who gets the email', to: 'rcv-rcpt-to' },
+    { when: d && !subject.trim(), reason: 'Add a subject', to: 'rcv-paid-subject' },
+    { when: d && !keptIds.length, reason: 'Keep at least one invoice' },
+  ]);
   return (
     <Modal
       open
@@ -88,10 +98,11 @@ export function ReceivedEmailDialog({ sheetId, invoiceIds, onClose }: { sheetId:
       size="lg"
       footer={
         <>
+          <SubmitBlockNote id="rcv-paid-why" blocker={blocker} className="mr-auto" />
           <Button variant="secondary" onClick={onClose}>
             Skip
           </Button>
-          <Button disabled={!d || !connected || !to.length || !subject.trim() || !keptIds.length || send.isPending} onClick={submit}>
+          <Button disabled={Boolean(blocker) || !d || !connected || send.isPending} aria-describedby={blocker ? 'rcv-paid-why' : undefined} onClick={submit}>
             <Send aria-hidden />
             {send.isPending ? 'Sending…' : 'Send from my Outlook'}
           </Button>

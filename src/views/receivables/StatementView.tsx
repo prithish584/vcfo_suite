@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/button';
 import { PREPARED_WITH } from '@/lib/doc-kit';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { FilterSelect } from '@/components/ui/native-select';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { sheetDate } from '@/lib/receivables/dates';
@@ -133,6 +135,12 @@ export function StatementView({ statement: st, clientOrgName, basePath, keep = {
   const [from, setFrom] = useState(st.from);
   const [to, setTo] = useState(st.to);
   const bad = !from || !to || from > to;
+  // Why Show statement is off; each reason moves to the date to fix.
+  const blocker = firstBlocker([
+    { when: !from, reason: 'Pick the From date', to: 'rcv-st-from' },
+    { when: !to, reason: 'Pick the To date', to: 'rcv-st-to' },
+    { when: from > to, reason: 'Pick a From date before To', to: 'rcv-st-from' },
+  ]);
   const query = { ...keep, client: st.client, from: st.from, to: st.to };
 
   const apply = (e: FormEvent) => {
@@ -193,10 +201,10 @@ export function StatementView({ statement: st, clientOrgName, basePath, keep = {
             <label htmlFor="rcv-st-to">To</label>
             <Input id="rcv-st-to" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className="w-[160px]" />
           </div>
-          <Button type="submit" disabled={bad}>
+          <Button type="submit" disabled={Boolean(blocker)} aria-describedby={blocker ? 'rcv-st-why' : undefined}>
             Show statement
           </Button>
-          {bad ? <span className="text-[12.5px] text-danger">Pick a From date on or before the To date.</span> : null}
+          <SubmitBlockNote id="rcv-st-why" blocker={blocker} className="self-center" />
         </form>
 
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">

@@ -1,11 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FilterSelect } from '@/components/ui/native-select';
 import { Tag } from '@/components/ui/spectrum-chip';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { decidePlanRun, type PlanStepInput } from '@/hooks/ask/ask-api';
 import { useAskOptional } from './ask-context';
 
@@ -38,6 +40,8 @@ export function PlanCard({ runId, plan }: PlanCardProps) {
   const [busy, setBusy] = useState(false);
   const [steps, setSteps] = useState<PlanStepInput[]>(plan.steps);
   const [error, setError] = useState<string | null>(null);
+  const stepsId = useId();
+  const runWhyId = useId();
   const writes = (editing ? steps : plan.steps).filter((s) => s.kind === 'write').length;
 
   const decide = async (body: Parameters<typeof decidePlanRun>[1]) => {
@@ -55,6 +59,8 @@ export function PlanCard({ runId, plan }: PlanCardProps) {
   };
 
   const edited = steps.map((s) => ({ ...s, text: s.text.trim() })).filter((s) => s.text.length > 0);
+  // Why Run edited plan is off: every step was cleared or removed.
+  const runBlocker = firstBlocker([{ when: edited.length === 0, reason: 'Write at least one step', to: stepsId }]);
   const setStep = (index: number, patch: Partial<PlanStepInput>) => setSteps((all) => all.map((s, i) => (i === index ? { ...s, ...patch } : s)));
 
   return (
@@ -65,7 +71,7 @@ export function PlanCard({ runId, plan }: PlanCardProps) {
       </div>
 
       {editing && phase === 'open' ? (
-        <ol className="grid gap-1.5" aria-label="Edit the steps">
+        <ol id={stepsId} className="grid gap-1.5" aria-label="Edit the steps">
           {steps.map((step, i) => (
             <li key={i} className="flex items-center gap-2">
               <span className="w-5 flex-none text-right font-mono text-[12px] tabular-nums text-ink-muted">{i + 1}.</span>
@@ -112,12 +118,19 @@ export function PlanCard({ runId, plan }: PlanCardProps) {
           <div className="flex flex-wrap items-center gap-2">
             {editing ? (
               <>
-                <Button type="button" size="sm" disabled={busy || edited.length === 0} onClick={() => void decide({ action: 'edit', plan: { goal: plan.goal, steps: edited } })}>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={Boolean(runBlocker) || busy}
+                  aria-describedby={runBlocker ? runWhyId : undefined}
+                  onClick={() => void decide({ action: 'edit', plan: { goal: plan.goal, steps: edited } })}
+                >
                   Run edited plan
                 </Button>
                 <Button type="button" size="sm" variant="quiet" disabled={busy} onClick={() => setEditing(false)}>
                   Back
                 </Button>
+                <SubmitBlockNote id={runWhyId} blocker={runBlocker} />
               </>
             ) : (
               <>
