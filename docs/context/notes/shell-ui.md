@@ -115,3 +115,15 @@ Gotchas already paid for once. Append when something costs more than a minute to
   darkens those surfaces (otherwise the white lockup lands on a pale panel).
 - Do not change `variant="navbar"` / TopBar / RoleSidebar from this work —
   shell owns those. Left `public/sbc-logo.png` to the shell agent.
+
+## Sidebar order per person (14 Dec 2026)
+
+- Each person drags the top-level sidebar rows by a grip at the right end of the row
+  (`SortableNav.tsx`). The grip is never before the row (owner). It shows on hover or focus.
+- `SortableNavRow` always draws its wrapper div, also on the icon rail, so opening or closing
+  the sidebar never remounts rows (that would reset the hover glass and the active pill). The
+  wrapper has a transform only while a drag runs, never at rest.
+- The saved order lives in `sidebar_prefs.nav_order` (per surface). Keys: a group's id or a
+  link's address (`navEntryKey`), and a portal item's `g` or `k`. Change a row's address and
+  that row falls back to its default place for people who moved it.
+
