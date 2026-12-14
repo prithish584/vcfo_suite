@@ -339,6 +339,18 @@ describe('pre-incorporation direct flow gate', () => {
     expect(gateActiveCatalog({}, 'staff')['pre-1']).toMatchObject({ canOpen: true, canEdit: false });
   });
 
+  it('follows the Company setup forms Edit box when it is given (Zoho profiles Z2)', () => {
+    expect(gateActiveCatalog({}, 'staff', { fillsSetup: true })['pre-1']).toMatchObject({ kind: 'active', canEdit: true });
+    expect(gateActiveCatalog({}, 'staff', { fillsSetup: false })['pre-1']).toMatchObject({ kind: 'waiting', canEdit: false });
+    expect(gateActiveCatalog({}, 'intern', { fillsSetup: false })['pre-1']).toMatchObject({ kind: 'waiting', canEdit: false });
+    expect(gateActiveCatalog({}, 'client', { fillsSetup: true })['pre-1']).toMatchObject({ kind: 'active', canEdit: true });
+    const waiting = { 'pre-1': { status: 'in-progress', waitingOnLeadAt: NOW } as ChecklistItemStateSlice };
+    expect(gateActiveCatalog(waiting, 'staff', { fillsSetup: true })['pre-1']).toMatchObject({ kind: 'active', canEdit: true });
+    expect(gateActiveCatalog(waiting, 'client', { fillsSetup: true })['pre-1']).toMatchObject({ kind: 'waiting', canEdit: false });
+    // A later step stays locked, whatever the box says.
+    expect(gateActiveCatalog({}, 'staff', { fillsSetup: true })['pre-13']).toMatchObject({ kind: 'locked', canEdit: false });
+  });
+
   it('lets the client open a later step read-only', () => {
     const later = gateActiveCatalog({}, 'client')['pre-13']!;
     expect(later).toMatchObject({ kind: 'locked', canOpen: true, canEdit: false });

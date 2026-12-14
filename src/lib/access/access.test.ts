@@ -9,10 +9,35 @@ import {
   levelAllows,
   parseAccessKey,
 } from './catalog';
-import { adminHolds, can, canOpen, effectiveAccess, normaliseKeys, overridesFor } from './effective';
+import { holdsBox, can, canOpen, effectiveAccess, normaliseKeys, overridesFor } from './effective';
 import { FIELD_LOCKS, stripMisSnapshot } from './fields';
 import type { MisSnapshot } from '@/lib/mis/model';
 import { keyForApiRequest, moduleForAppPath } from './paths';
+
+describe('Create box (Zoho profiles, Z1)', () => {
+  it('gives every module with Edit a Create box at the same level, except one-page settings', () => {
+    for (const m of ACCESS_MODULES) {
+      if (!m.actions.edit) expect(m.actions.create, m.id).toBeUndefined();
+      else if (m.noCreate) expect(m.actions.create, m.id).toBeUndefined();
+      else expect(m.actions.create, m.id).toBe(m.actions.edit);
+    }
+    for (const id of ['firm_settings', 'integrations', 'agent_settings']) expect(ACCESS_MODULES.find((m) => m.id === id)?.actions.create).toBeUndefined();
+  });
+
+  it('ticks Create by default exactly where Edit is ticked, so default profiles do not change', () => {
+    for (const level of ['intern', 'manager', 'admin'] as const) {
+      const keys = new Set(defaultKeysFor(level));
+      for (const m of ACCESS_MODULES) {
+        if (!m.actions.create) continue;
+        expect(keys.has(`${m.id}.create`), `${level} ${m.id}`).toBe(keys.has(`${m.id}.edit`));
+      }
+    }
+  });
+
+  it('keeps create keys through normalising and brings View with them', () => {
+    expect(normaliseKeys(['clients.create'], 'intern')).toEqual(['clients.view', 'clients.create']);
+  });
+});
 
 describe('access catalog', () => {
   it('has unique module ids and unique page segments', () => {
@@ -131,7 +156,7 @@ describe('keyForApiRequest', () => {
     ['/api/receivables/sheets', 'DELETE', 'receivables.delete'],
     ['/api/receivables/partner/me', 'GET', null],
     ['/api/engagements', 'GET', null],
-    ['/api/engagements', 'POST', 'clients.edit'],
+    ['/api/engagements', 'POST', 'clients.create'],
     ['/api/engagements/abc', 'DELETE', 'clients.delete'],
     ['/api/engagements/abc/checklist', 'PATCH', 'incorporation.edit'],
     ['/api/engagements/abc/obligations', 'GET', 'compliances.view'],
@@ -207,12 +232,17 @@ describe('firm overview modules and field locks (docs/specs/access-control/ONE-A
     expect(moduleForAppPath('/app/super/risks')).toBe('risks');
   });
 
-  it('lets only firm admins hold firm overview keys', () => {
-    expect(adminHolds({ role: 'super_admin', access: [] }, 'growth.view')).toBe(true);
-    expect(adminHolds({ role: 'admin', access: ['growth.view'] }, 'growth.view')).toBe(true);
-    expect(adminHolds({ role: 'admin', access: [] }, 'growth.view')).toBe(false);
-    expect(adminHolds({ role: 'manager', access: ['growth.view'] }, 'growth.view')).toBe(false);
-    expect(adminHolds({ role: 'client' }, 'growth.view')).toBe(false);
+  it('lets the box decide firm overview keys for any staff role (Z4)', () => {
+    expect(holdsBox({ role: 'super_admin', access: [] }, 'growth.view')).toBe(true);
+    expect(holdsBox({ role: 'admin', access: ['growth.view'] }, 'growth.view')).toBe(true);
+    expect(holdsBox({ role: 'admin', access: [] }, 'growth.view')).toBe(false);
+    expect(holdsBox({ role: 'manager', access: ['growth.view'] }, 'growth.view')).toBe(true);
+    expect(holdsBox({ role: 'intern', access: [] }, 'growth.view')).toBe(false);
+    // Keys not loaded: the default profile of the level decides.
+    expect(holdsBox({ role: 'admin' }, 'growth.view')).toBe(false);
+    expect(holdsBox({ role: 'manager' }, 'announcements.edit')).toBe(true);
+    expect(holdsBox({ role: 'manager' }, 'growth.view')).toBe(false);
+    expect(holdsBox({ role: 'client' }, 'growth.view')).toBe(false);
   });
 
   it('removes client profitability without its box', () => {
@@ -220,5 +250,30 @@ describe('firm overview modules and field locks (docs/specs/access-control/ONE-A
     expect(stripMisSnapshot({ role: 'intern', access: [] }, snap).clients).toBeNull();
     expect(stripMisSnapshot({ role: 'intern', access: ['mis_profitability.view'] }, snap).clients).toEqual({ rows: [] });
     expect(FIELD_LOCKS.every((f) => isAccessKey(f.key))).toBe(true);
+  });
+});
+
+describe('open boxes (Zoho profiles, Z4)', () => {
+  it('keeps a box on any role when its module is open', () => {
+    expect(normaliseKeys(['growth.view', 'announcements.edit', 'onboarding.edit'], 'intern')).toEqual(
+      expect.arrayContaining(['growth.view', 'announcements.edit', 'announcements.view', 'onboarding.edit', 'onboarding.view']),
+    );
+    expect(normaliseKeys(['agent_results.view'], 'manager')).toContain('agent_results.view');
+  });
+
+  it('still drops a box of a capped module or a capped key below its level', () => {
+    const lead = normaliseKeys(['people.view', 'access.view', 'clients.delete', 'approvals.view', 'watch.edit'], 'intern');
+    expect(lead).toEqual([]);
+    const manager = normaliseKeys(['firm_settings.edit', 'integrations.view', 'risks.view', 'people.delete'], 'manager');
+    expect(manager).toEqual([]);
+  });
+
+  it('gives no role a box above its old level by default', () => {
+    for (const level of ['intern', 'manager', 'admin'] as const) {
+      for (const key of defaultKeysFor(level)) {
+        const parsed = parseAccessKey(key)!;
+        expect(levelAllows(level, parsed.module.actions[parsed.action]!), `${level} ${key}`).toBe(true);
+      }
+    }
   });
 });

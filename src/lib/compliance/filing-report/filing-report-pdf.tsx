@@ -194,7 +194,7 @@ function Panel({ section, fyLabel, rowsShown }: { section: Section; fyLabel: str
   const pad = section.latest.length ? Math.max(0, rowsShown - section.latest.length) : 0;
   return (
     <View style={s.panel} wrap={false}>
-      <Banner cadence={section.cadence} title={section.title} />
+      <Banner cadence={section.cadence} title={section.title} right={section.ranged ? section.rangeLabel : undefined} />
       <View style={s.chartRow}>
         <Pie section={section} />
         <View style={s.legend}>
@@ -318,7 +318,7 @@ function detailCols(cadence: Cadence, oneClient: boolean): Col[] {
     { key: 'filing', label: 'Filing', flex: 2.4 },
     ...(cadence === 'yearly'
       ? [
-          { key: 'area', label: 'Area', flex: 1.1 },
+          { key: 'area', label: 'Act', flex: 1.1 },
           { key: 'period', label: 'Period', flex: 1.4 },
         ]
       : []),
@@ -427,7 +427,7 @@ export function halves(groups: readonly DetailGroup[]): [DetailGroup[], DetailGr
 }
 
 const bandRight = (section: Section, fyLabel: string): string =>
-  [`${section.total} ${section.total === 1 ? 'filing' : 'filings'} in ${fyLabel}`, `${section.counts.filed} filed`, section.counts.overdue ? `${section.counts.overdue} overdue` : null]
+  [`${section.total} ${section.total === 1 ? 'filing' : 'filings'} in ${section.ranged ? section.scopeLabel : fyLabel}`, `${section.counts.filed} filed`, section.counts.overdue ? `${section.counts.overdue} overdue` : null]
     .filter(Boolean)
     .join(' · ');
 
@@ -440,7 +440,7 @@ function DetailPage({ section, dash }: { section: Section; dash: FilingDashboard
     <Fragment>
       <View break />
       <View style={{ borderRadius: 6, overflow: 'hidden' }}>
-        <Banner cadence={section.cadence} title={section.title} right={bandRight(section, dash.fyLabel)} height={24} />
+        <Banner cadence={section.cadence} title={`${section.title} · ${section.rangeLabel}`} right={bandRight(section, dash.fyLabel)} height={24} />
       </View>
       <StatusKey />
       {two ? (
@@ -508,7 +508,7 @@ export type FilingStatusDocProps = { rows: readonly ReportRow[]; options: Report
 
 export function FilingStatusDoc({ rows, options, today }: FilingStatusDocProps) {
   const report = buildFilingReport(rows, options, today);
-  const dash = buildFilingDashboard(rows, options.fyLabel, today);
+  const dash = buildFilingDashboard(rows, options.fyLabel, today, { ranges: options.ranges, otherYears: options.otherYears });
   const filters = options.filters?.filter(Boolean) ?? [];
   const meta = {
     ...report.meta,

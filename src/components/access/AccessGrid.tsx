@@ -9,8 +9,11 @@ import {
   ACCESS_GROUPS,
   ACCESS_LEVEL_LABEL,
   ACCESS_MODULES,
+  SYSTEM_ROLE_NAME,
+  FIRM_WIDE_MODULES,
   accessKey,
   levelAllows,
+  levelCapFor,
   type AccessLevel,
 } from '@/lib/access/catalog';
 import { toggleAccessKey } from '@/lib/access/effective';
@@ -20,7 +23,10 @@ import { toggleAccessKey } from '@/lib/access/effective';
  * action, grouped as the sidebar is. Used by the role editor, Create person and a person's Access
  * dialog.
  *
- *  - `level` caps the boxes: a box the level cannot hold is shown disabled with a short reason.
+ *  - `level` is the person's role (whose clients they see). Most boxes can be given to any role
+ *    (Zoho profiles, Z4). A box that still needs a higher role shows a lock and the role it needs,
+ *    so nothing is greyed out without a reason. "Whole firm" marks a box whose screen is not
+ *    limited to the person's own clients.
  *  - `base` (a person's role keys) marks what differs from the role: "+" extra, "−" removed.
  *  - `editorKeys` (the admin's own keys) disables boxes the admin does not hold; null = all.
  */
@@ -35,9 +41,9 @@ export interface AccessGridProps {
 }
 
 const LEVEL_NEEDS: Record<AccessLevel, string> = {
-  intern: 'Any level',
-  manager: 'Needs Team clients level',
-  admin: 'Needs Whole firm level',
+  intern: 'Any role',
+  manager: 'Works only for the Manager or Admin role',
+  admin: 'Works only for the Admin role',
 };
 
 export function AccessGrid({ value, onChange, level, base, editorKeys, disabled, className }: AccessGridProps) {
@@ -73,11 +79,18 @@ export function AccessGrid({ value, onChange, level, base, editorKeys, disabled,
                     <div className="flex items-center gap-1.5">
                       <span className="font-medium text-ink">{m.label}</span>
                       {m.sensitive ? <Lock className="h-3 w-3 text-warning" aria-label="Sensitive" /> : null}
+                      {FIRM_WIDE_MODULES.has(m.id) ? (
+                        <span className="rounded-sm bg-surface-sunken px-1 text-[10.5px] font-medium text-ink-2" title="Shows data for the whole firm, not only this person's clients">
+                          Whole firm
+                        </span>
+                      ) : null}
                     </div>
                     {m.hint ? <div className="text-[11.5px] text-ink-muted">{m.hint}</div> : null}
                   </td>
                   {ACCESS_ACTIONS.map((a) => {
-                    const min = m.actions[a];
+                    // Zoho profiles (Z4): most boxes can be given to any role; `levelCapFor` keeps the
+                    // few that still need a role (Profiles, People and the firm admin screens).
+                    const min = levelCapFor(m, a);
                     if (!min) {
                       return (
                         <td key={a} className="text-center text-ink-faint" aria-hidden>
@@ -94,11 +107,12 @@ export function AccessGrid({ value, onChange, level, base, editorKeys, disabled,
                     return (
                       <td key={a} className="px-1 py-1.5 text-center" title={reason}>
                         <span className="relative inline-flex">
+                          {!levelOk ? <Lock className="absolute -left-3 top-0.5 h-2.5 w-2.5 text-ink-faint" aria-hidden /> : null}
                           <Checkbox
                             checked={checked && levelOk}
                             disabled={disabled || !levelOk || !editorOk}
                             onCheckedChange={(next) => onChange(toggleAccessKey(value, key, next === true))}
-                            aria-label={`${m.label}: ${ACCESS_ACTION_LABEL[a]}`}
+                            aria-label={`${m.label}: ${ACCESS_ACTION_LABEL[a]}${reason ? ` (${reason})` : ''}`}
                           />
                           {diff ? (
                             <span
@@ -126,7 +140,7 @@ export function AccessGrid({ value, onChange, level, base, editorKeys, disabled,
 export function AccessGridLegend({ level, showDiff }: { level: AccessLevel; showDiff?: boolean }) {
   return (
     <p className="text-[11.5px] text-ink-muted">
-      Sees: <span className="font-medium text-ink-2">{ACCESS_LEVEL_LABEL[level]}</span>
+      Role: <span className="font-medium text-ink-2">{SYSTEM_ROLE_NAME[level]}</span> (sees {ACCESS_LEVEL_LABEL[level].toLowerCase()})
       {showDiff ? (
         <>
           {' · '}

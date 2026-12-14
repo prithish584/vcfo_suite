@@ -1,5 +1,8 @@
 # Access control: module boxes per person
 
+> Since 2026-12-14 the boxes follow Zoho-style profiles: see PROFILES.md. Where this page says a
+> box above the level is grey, PROFILES.md lists the few modules where that still holds.
+
 Owner request, 2026-12-10. MIS, profitability and receivables were tied to fixed roles.
 The owner wants to choose, per person, which modules they can use.
 

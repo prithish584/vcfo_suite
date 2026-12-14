@@ -2,6 +2,7 @@ import { areaLabel, filingWord } from '@/lib/compliance/spectrum-status';
 import type { FilingRow } from '@/lib/compliance/filings';
 import type { PortalFiling } from '@/lib/client-portal/compliances';
 import type { ReportFormat, ReportRow } from '@/lib/compliance/filing-report/filing-report';
+import type { DashRanges, YearRows } from '@/lib/compliance/filing-report/filing-dashboard';
 import { standardNameFromFile } from '@/lib/files/download-name';
 import { boardWord } from './filings-board';
 
@@ -24,17 +25,27 @@ export function toReportRows(rows: readonly FilingRow[], now: Date, details?: Ma
   });
 }
 
-export type ExportRequest = { format: ReportFormat; rows: ReportRow[]; fileKey: string; filters: string[]; fyLabel?: string };
+export type ExportRequest = {
+  format: ReportFormat;
+  rows: ReportRow[];
+  fileKey: string;
+  filters: string[];
+  fyLabel?: string;
+  /** The dashboard panels' From / To ranges, so the PDF shows the same periods. */
+  ranges?: DashRanges;
+  /** Annual filings of earlier years, for an Annual range that spans years. */
+  otherYears?: readonly YearRows[];
+};
 
 /** A file the export route made, ready to show or save. */
 export type ExportFile = { blob: Blob; fileName: string };
 
 /** Ask the export route for the file. Throws with a short message when the route refuses. */
-export async function fetchFilingsExport({ format, rows, fileKey, filters, fyLabel }: ExportRequest): Promise<ExportFile> {
+export async function fetchFilingsExport({ format, rows, fileKey, filters, fyLabel, ranges, otherYears }: ExportRequest): Promise<ExportFile> {
   const res = await fetch(`/api/compliances/filings/export?format=${format}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ rows, fileKey, filters, fyLabel }),
+    body: JSON.stringify({ rows, fileKey, filters, fyLabel, ranges, otherYears: otherYears?.filter((y) => y.rows.length) ?? [] }),
   });
   if (!res.ok) throw new Error(res.status === 413 ? 'Too many rows to export at once' : 'The export failed');
   return { blob: await res.blob(), fileName: standardNameFromFile(`filings-${fileKey}.${format}`) };

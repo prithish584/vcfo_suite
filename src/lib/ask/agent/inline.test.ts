@@ -92,6 +92,9 @@ describe('runInlineAgent', () => {
     const answer = await runInlineAgent(admin, { conversationId: 'conv-1', message: 'for all' }, (e) => events.push(e));
 
     expect(answer?.line).toContain('Three SharePoint folders can be added');
+    // The answer carries its agents panel, so the chat keeps it on the message after the work.
+    expect(answer?.crew?.done).toBe(true);
+    expect(answer?.crew?.handoffs.at(-1)?.to).toBe('vcfo');
     // Each progress event carries the crew (who holds the work and each hand-off) for the live panel.
     const plan = { from: 'vcfo', to: 'intake', label: 'the plan', turn: 1, at: expect.any(String) };
     expect(events).toEqual([

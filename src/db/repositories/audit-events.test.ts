@@ -229,3 +229,25 @@ describe('audit result and cursor (G-28)', () => {
     expect(q.params).not.toContain(OTHER);
   });
 });
+
+describe('the box and the profile on every row (Zoho profiles, Z5)', () => {
+  it('adds the box that let the request through and the profile', async () => {
+    const c: AuthContext = {
+      ...ctx('intern'),
+      profile: { id: 'r-1', name: 'Project lead plus' },
+      gate: { box: 'growth.edit', byBox: true },
+    };
+    await recordAuditEvent(c, { action: 'prospect.create', summary: 'Added a prospect', metadata: { prospectId: 'p-1' } });
+    const insert = calls.find((x) => x.op === 'insert')!;
+    expect((insert.values as { metadata: unknown }).metadata).toEqual({
+      prospectId: 'p-1',
+      access: { box: 'growth.edit', byBox: true, profileId: 'r-1', profile: 'Project lead plus' },
+    });
+  });
+
+  it('leaves the metadata alone when the guard set neither', async () => {
+    await recordAuditEvent(ctx('admin'), { action: 'x.y', summary: 'S', metadata: { a: 1 } });
+    const insert = calls.find((x) => x.op === 'insert')!;
+    expect((insert.values as { metadata: unknown }).metadata).toEqual({ a: 1 });
+  });
+});

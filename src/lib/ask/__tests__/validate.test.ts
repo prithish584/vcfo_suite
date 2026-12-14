@@ -52,4 +52,11 @@ describe('validateAnswer', () => {
   it('rejects a malformed visual', () => {
     expect(validateAnswer({ ...base, line: 'x', visual: { type: 'pie', slices: [] } }, ctx()).ok).toBe(false);
   });
+
+  it('drops an agents panel the model wrote: only code sets it', () => {
+    const crew = { active: 'vcfo', handoffs: [{ from: 'vcfo', to: 'intake', label: 'the plan', turn: 1, at: '2026-12-14T08:00:00Z' }], done: true };
+    const result = validateAnswer({ ...base, line: 'GST is a tax.', crew }, ctx());
+    expect(result.ok).toBe(true);
+    expect(result.ok && 'crew' in result.answer).toBe(false);
+  });
 });

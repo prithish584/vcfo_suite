@@ -6,6 +6,7 @@ import { DashDonut } from '@/components/dash/DashSection';
 import { Modal } from '@/components/ui/modal';
 import { FilterSelect } from '@/components/ui/native-select';
 import { OnTimeColumns } from '@/components/compliances/OnTimeColumns';
+import { PeriodRangePicker } from '@/components/compliances/PeriodRangePicker';
 import { shortDate, type Cadence } from '@/lib/compliance/filing-report/cadence';
 import {
   attentionLine,
@@ -18,8 +19,11 @@ import {
   pct,
   pieNote,
   SECTION_ORDER,
+  type DashRanges,
   type DashStatus,
   type FilingDashboard,
+  type PeriodRange,
+  type YearRows,
   type PanelView,
   type Section,
 } from '@/lib/compliance/filing-report/filing-dashboard';
@@ -37,6 +41,12 @@ import { SBC, SbcBand } from '@/views/mis/dashboard/SbcStyle';
 
 const NAVY_TEXT = 'text-[#0b2a5b] dark:text-ink';
 const SECTION_ICON: Record<Cadence, LucideIcon> = { monthly: CalendarDays, quarterly: LayoutGrid, yearly: CalendarCheck };
+/** The From / To picker per panel: what it picks, and the columns of its grid. */
+const RANGE_UNIT: Record<Cadence, { unit: string; columns: number }> = {
+  monthly: { unit: 'month', columns: 3 },
+  quarterly: { unit: 'quarter', columns: 2 },
+  yearly: { unit: 'year', columns: 2 },
+};
 const KPI_ICON: Record<string, LucideIcon> = { month: CalendarDays, filed: CircleCheck, week: Clock, late: AlertTriangle, ontime: Target };
 
 /** Status pills in the app's status colours: soft background, dark text. */
@@ -241,7 +251,7 @@ function AreaView({ section }: { section: Section }) {
       <table className="w-full text-[12.5px]">
         <thead>
           <tr className={HEAD}>
-            <th className={cn(CELL, 'text-left')}>Area</th>
+            <th className={cn(CELL, 'text-left')}>Act</th>
             <th className={cn(CELL, 'text-right')}>Filed</th>
             <th className={cn(CELL, 'text-right')}>Due</th>
             <th className={cn(CELL, 'text-right')}>Filed %</th>
@@ -282,7 +292,7 @@ function FullTable({ section, oneClient }: { section: Section; oneClient: boolea
           <tr className={HEAD}>
             {oneClient ? null : <th className={cn(CELL, 'text-left')}>Client</th>}
             <th className={cn(CELL, 'text-left')}>Filing</th>
-            {yearly ? <th className={cn(CELL, 'text-left')}>Area</th> : null}
+            {yearly ? <th className={cn(CELL, 'text-left')}>Act</th> : null}
             {yearly ? <th className={cn(CELL, 'text-left')}>Period</th> : null}
             <th className={cn(CELL, 'text-left')}>Due date</th>
             <th className={cn(CELL, 'text-left')}>Filed on</th>
@@ -333,12 +343,41 @@ function FullTable({ section, oneClient }: { section: Section; oneClient: boolea
   );
 }
 
-function Panel({ section, dash, rowsShown }: { section: Section; dash: FilingDashboard; rowsShown: number }) {
+function Panel({
+  section,
+  dash,
+  rowsShown,
+  onRange,
+}: {
+  section: Section;
+  dash: FilingDashboard;
+  rowsShown: number;
+  /** Set (or with null, clear) the panel's From / To range. Without it the banner has no picker. */
+  onRange?: (range: PeriodRange | null) => void;
+}) {
   const [view, setView] = useState<PanelView>('status');
   const [open, setOpen] = useState(false);
+  const { unit, columns } = RANGE_UNIT[section.cadence];
   return (
     <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface-raised shadow-sm" aria-label={section.title}>
-      <SbcBand title={section.title} icon={SECTION_ICON[section.cadence]} className="rounded-none" />
+      <SbcBand
+        title={section.title}
+        icon={SECTION_ICON[section.cadence]}
+        className="rounded-none [&_h3]:text-[14px]"
+        right={
+          onRange ? (
+            <PeriodRangePicker
+              title={section.title}
+              unit={unit}
+              options={section.options}
+              range={section.range}
+              columns={columns}
+              onChange={onRange}
+              onReset={section.ranged ? () => onRange(null) : undefined}
+            />
+          ) : undefined
+        }
+      />
       <div className="flex items-center justify-center gap-2 px-4 pt-3">
         <FilterSelect
           aria-label={`${section.title} view`}
@@ -380,8 +419,14 @@ function Panel({ section, dash, rowsShown }: { section: Section; dash: FilingDas
           <AreaView section={section} />
         </div>
       ) : null}
-      <Modal open={open} onOpenChange={setOpen} size="xl" title={section.title} sub={<span>{`${section.total} ${section.total === 1 ? 'filing' : 'filings'} in ${dash.fyLabel}`}</span>}>
-        {section.groups.length ? <FullTable section={section} oneClient={dash.oneClient} /> : <p className="text-[13px] text-ink-muted">No {section.noun} filings in {dash.fyLabel}</p>}
+      <Modal
+        open={open}
+        onOpenChange={setOpen}
+        size="xl"
+        title={`${section.title} · ${section.rangeLabel}`}
+        sub={<span>{`${section.total} ${section.total === 1 ? 'filing' : 'filings'} in ${section.scopeLabel}`}</span>}
+      >
+        {section.groups.length ? <FullTable section={section} oneClient={dash.oneClient} /> : <p className="text-[13px] text-ink-muted">No {section.noun} filings in {section.scopeLabel}</p>}
       </Modal>
     </section>
   );
@@ -424,9 +469,38 @@ function AttentionStrip({ dash }: { dash: FilingDashboard }) {
   );
 }
 
-/** The whole Dashboard tab: KPI tiles, the three panels, and the Needs attention strip. */
-export function FilingsDashboard({ rows, fyLabel, today, loading }: { rows: readonly ReportRow[]; fyLabel: string; today: string; loading?: boolean }) {
-  const dash = useMemo(() => buildFilingDashboard(rows, fyLabel, today), [rows, fyLabel, today]);
+/**
+ * The whole Dashboard tab: KPI tiles, the three panels, and the Needs attention strip. Each panel's
+ * banner has From / To buttons when `onRangesChange` is given; the Export PDF uses the same ranges.
+ */
+export function FilingsDashboard({
+  rows,
+  fyLabel,
+  today,
+  loading,
+  ranges,
+  onRangesChange,
+  otherYears,
+}: {
+  rows: readonly ReportRow[];
+  fyLabel: string;
+  today: string;
+  loading?: boolean;
+  ranges?: DashRanges;
+  onRangesChange?: (ranges: DashRanges) => void;
+  /** Annual filings of earlier years, loaded for an Annual range that spans years. */
+  otherYears?: readonly YearRows[];
+}) {
+  const dash = useMemo(() => buildFilingDashboard(rows, fyLabel, today, { ranges, otherYears }), [rows, fyLabel, today, ranges, otherYears]);
+  const setRange = (c: Cadence) =>
+    onRangesChange
+      ? (range: PeriodRange | null) => {
+          const next = { ...ranges };
+          if (range) next[c] = range;
+          else delete next[c];
+          onRangesChange(next);
+        }
+      : undefined;
   const rowsShown = Math.max(1, ...SECTION_ORDER.map((c) => dash.sections[c].latest.length));
   if (loading) return <div className="h-[520px] animate-pulse rounded-xl bg-surface-sunken" aria-label="Loading the dashboard" />;
   return (
@@ -434,7 +508,7 @@ export function FilingsDashboard({ rows, fyLabel, today, loading }: { rows: read
       <KpiTiles dash={dash} />
       <div className="grid gap-4 lg:grid-cols-3">
         {SECTION_ORDER.map((c) => (
-          <Panel key={c} section={dash.sections[c]} dash={dash} rowsShown={rowsShown} />
+          <Panel key={c} section={dash.sections[c]} dash={dash} rowsShown={rowsShown} onRange={setRange(c)} />
         ))}
       </div>
       <AttentionStrip dash={dash} />

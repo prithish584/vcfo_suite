@@ -15,6 +15,7 @@ import type { ActionContext } from '@/lib/actions/types';
 import { applyRow, OPEN, OPEN_ROW, recheckRows } from '@/lib/ask/changeset/apply';
 import type { JsonValue, RowCheck } from '@/lib/ask/changeset/types';
 import { checklistGateViewerFrom, gateActiveCatalog, getStepGate } from '@/lib/checklist/checklist-step-gate';
+import { fillsCompanySetup } from '@/lib/access/company-setup';
 import { isDirectFlowStep, isDirectFlowStepComplete, MANAGER_APPROVAL_STEP_ID } from '@/lib/incorporation/pre-inc-direct-flow';
 import { stepCompleteness, type CompletenessEngagement } from '@/lib/incorporation/step-completeness';
 import { engagementDbId } from '@/lib/projects/legacy-engagement-ids';
@@ -116,11 +117,14 @@ function actionContext(ctx: AuthContext, found: ChangesetAccess, now: Date): Act
 
 type Checklist = NonNullable<Awaited<ReturnType<typeof loadChecklist>>>;
 
-const gateOf = (ctx: Pick<AuthContext, 'role'>, checklist: Checklist, stepId: string) =>
-  getStepGate(gateActiveCatalog(checklist, checklistGateViewerFrom('admin', ctx.role)), stepId);
+const gateOf = (ctx: Pick<AuthContext, 'role' | 'access'>, checklist: Checklist, stepId: string) =>
+  getStepGate(
+    gateActiveCatalog(checklist, checklistGateViewerFrom('admin', ctx.role), isDirectFlowStep(stepId) ? { fillsSetup: fillsCompanySetup(ctx) } : {}),
+    stepId,
+  );
 
 /** Why this person may not submit this step now, or null when the submit may go ahead. */
-export function stepBlocker(ctx: Pick<AuthContext, 'role'>, stepId: string, rows: readonly Pick<AskChangesetRowRow, 'target'>[], checklist: Checklist): string | null {
+export function stepBlocker(ctx: Pick<AuthContext, 'role' | 'access'>, stepId: string, rows: readonly Pick<AskChangesetRowRow, 'target'>[], checklist: Checklist): string | null {
   const title = titleOf(stepId);
   const gate = gateOf(ctx, checklist, stepId);
   if (gate.kind === 'locked') return gate.blockedByTitle ? `"${title}" opens after "${gate.blockedByTitle}", so I stopped there.` : `"${title}" is not open yet, so I stopped there.`;
@@ -130,7 +134,8 @@ export function stepBlocker(ctx: Pick<AuthContext, 'role'>, stepId: string, rows
       ? `"${title}" is the client's step, so I stopped there.`
       : `"${title}" is finished on its own page, not by a submit, so I stopped there.`;
   }
-  if (ctx.role !== 'intern') return `Only the project lead submits "${title}", so I stopped there.`;
+  // Zoho profiles (Z2): whoever's profile ticks "Company setup forms" Edit submits it.
+  if (!fillsCompanySetup(ctx)) return `Your profile does not let you submit "${title}" (Company setup forms > Edit), so I stopped there.`;
   return null;
 }
 
