@@ -25,8 +25,7 @@ function wordLetterhead(): Uint8Array {
   return zip.generate({ type: 'uint8array' });
 }
 
-const notice = () =>
-  buildNotice({
+const input = {
     companyName: 'Acme Private Limited',
     cin: 'U12345KA2026PTC000001',
     address: '1 MG Road, Bengaluru',
@@ -43,7 +42,8 @@ const notice = () =>
     agenda: [],
     teamsLink: null,
     bodyOverride: null,
-  });
+  } as const;
+const notice = () => buildNotice({ ...input, to: [], agenda: [] });
 
 describe('letterhead', () => {
   it('reads the upload from the Company letterhead step and its kind', () => {
@@ -84,6 +84,23 @@ describe('noticeDocx with a letterhead', () => {
     const header = zip.file('word/header1.xml')!.asText();
     expect(header).toContain('r:embed="rIdLetterhead"');
     expect(zip.file('word/media/letterhead.png')).toBeTruthy();
+  });
+
+  it('prints agenda items picked from the library on the letterhead agenda page', () => {
+    const doc = buildNotice({
+      ...input,
+      to: [],
+      agenda: [
+        { key: 'a1', libraryId: 'lib-auditor', text: 'To appoint the first statutory auditors of the Company', subs: [] },
+        { key: 'a2', libraryId: 'lib-bank', text: 'To open a current account with a scheduled bank', subs: ['To authorise the directors to operate the account'] },
+      ],
+    } as never);
+    const zip = new PizZip(noticeDocx(doc, { data: wordLetterhead(), kind: 'docx' }));
+    const body = zip.file('word/document.xml')!.asText();
+    expect(body).toContain('To appoint the first statutory auditors of the Company');
+    expect(body).toContain('To open a current account with a scheduled bank');
+    expect(body).toContain('To authorise the directors to operate the account');
+    expect(zip.file('word/header1.xml')!.asText()).toContain('LETTERHEAD FROM WORD');
   });
 
   it('falls back to the name line when the letterhead cannot be read', () => {
