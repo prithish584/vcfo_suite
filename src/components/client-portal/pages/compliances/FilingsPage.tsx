@@ -6,6 +6,7 @@
  * filter in its head bar (R-08): the two-month window with Full year, the frequency switch with
  * counts, the Act and Status filter chips, the FY stepper, Export (Excel, PDF or CSV) and the calendar link.
  * A row opens the side panel at the right edge (F-10); that row keeps a soft blurple fill.
+ * The row has no portal ↗ arrow: a client opens the filing here, not on the government portal.
  *
  * URL state: ?fy= · ?cadence=all|monthly|quarterly|annual · ?area= · ?status=
  * all|over|due|up|ok · ?period=YYYY-MM (window end month) · ?view=year · ?filing=<id>
@@ -61,7 +62,7 @@ import { ComplianceTabs } from './ComplianceTabs';
 import { DateTile, Empty, FILL, FilterMenu, Island, SCard, STATUS_ORDER, StatusChip, WORD } from './spectrum';
 import { CardHeadTile } from '@/components/common/CardHeadTile';
 import { FiledCell, ProofCell } from './cells';
-import { CategoryTabs, RowArea, RowPortalLink } from './task-marks';
+import { CategoryTabs, RowArea } from './task-marks';
 import { taskHref, useClientTasks } from './task-api';
 import { doneTaskRows, fyOfIso, isTaskRow, showStat, showTasks, type Category } from './tasks';
 import { filingsEmptyMessage } from './empty-copy';
@@ -237,7 +238,6 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
             </span>
             <span className="block truncate text-[12.5px] leading-tight text-ink-muted">{isTaskRow(r) ? r.task.deliverable?.fileName ?? r.period : r.period}</span>
           </button>
-          <RowPortalLink r={r} />
         </span>
       ),
     },
