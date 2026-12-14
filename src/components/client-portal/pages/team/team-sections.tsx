@@ -13,6 +13,8 @@ import { MessageCircle, RefreshCw, UserRoundCog, Video, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApp } from '@/context/AppContext';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { usePortal, usePortalOptional } from '../../PortalProvider';
 import type { ClientPortalContact } from '@/lib/client-portal/types';
 import type { ClientTeamView } from '@/db/repositories/client-team';
@@ -547,7 +549,12 @@ function InviteDialog({
   const [token] = useState(makeSetPasswordToken);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const valid = name.trim().length > 0 && EMAIL_OK.test(email.trim());
+  // Why Send invite is off, in form order; each reason moves to its field.
+  const blocker = firstBlocker([
+    { when: !name.trim(), reason: 'Enter their name', to: 'inv-name' },
+    { when: !EMAIL_OK.test(email.trim()), reason: 'Enter a valid work email', to: 'inv-email' },
+  ]);
+  const valid = !blocker;
   const send = async () => {
     if (!valid) {
       setErr(!name.trim() ? 'Enter a name.' : 'Enter a valid work email.');
@@ -579,11 +586,11 @@ function InviteDialog({
       >
         <label className="fl">
           Name
-          <input className="inp" value={name} placeholder="Full name" onChange={(e) => setName(e.target.value)} autoComplete="off" />
+          <input id="inv-name" className="inp" value={name} placeholder="Full name" onChange={(e) => setName(e.target.value)} autoComplete="off" />
         </label>
         <label className="fl">
           Work email
-          <input className="inp" type="email" value={email} placeholder="name@company.in" onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
+          <input id="inv-email" className="inp" type="email" value={email} placeholder="name@company.in" onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
         </label>
         <label className="fl">
           Role
@@ -610,10 +617,11 @@ function InviteDialog({
         <button type="submit" hidden />
       </form>
       <div className="dlg-f">
+        <SubmitBlockNote id="inv-why" blocker={blocker} className="mr-auto self-center" />
         <button type="button" className="btn btn-g" onClick={onClose}>
           Cancel
         </button>
-        <button type="button" className="btn btn-n" disabled={busy || !valid} onClick={() => void send()}>
+        <button type="button" className="btn btn-n" disabled={busy || !valid} aria-describedby={blocker ? 'inv-why' : undefined} onClick={() => void send()}>
           Send invite
         </button>
       </div>
@@ -645,7 +653,12 @@ function SubstituteDialog({
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const first = name.trim().split(/\s+/)[0] || 'them';
-  const valid = EMAIL_OK.test(email.trim()) && ok;
+  // Why the hand-off is off, in form order; each reason moves to its field.
+  const blocker = firstBlocker([
+    { when: !EMAIL_OK.test(email.trim()), reason: 'Enter a valid work email', to: 'ho-email' },
+    { when: !ok, reason: 'Tick the confirmation box', to: 'ho-ok' },
+  ]);
+  const valid = !blocker;
   const submit = async () => {
     if (!valid || busy) return;
     setBusy(true);
@@ -726,12 +739,12 @@ function SubstituteDialog({
           </label>
           <label className="fl">
             Work email
-            <input className="inp" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
+            <input id="ho-email" className="inp" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
           </label>
         </div>
         <SignInBox pw={pw} email={email.trim()} label={`Sign-in for ${first}`} />
         <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}>
-          <input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />
+          <input id="ho-ok" type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />
           {self ? 'I understand I will be signed out' : `I understand ${row.name} loses access`}
         </label>
         {err ? (
@@ -742,6 +755,7 @@ function SubstituteDialog({
         <button type="submit" hidden />
       </form>
       <div className="dlg-f">
+        <SubmitBlockNote id="ho-why" blocker={blocker} className="mr-auto self-center" />
         <button type="button" className="btn btn-g" onClick={onClose}>
           Cancel
         </button>
@@ -750,12 +764,13 @@ function SubstituteDialog({
             type="button"
             className="btn btn-n"
             disabled={!valid || busy}
+            aria-describedby={blocker ? 'ho-why' : undefined}
             onClick={() => void submit()}
           >
             Hand off and leave
           </button>
         ) : (
-          <button type="button" className="btn btn-n" disabled={!valid || busy} onClick={() => void submit()}>
+          <button type="button" className="btn btn-n" disabled={!valid || busy} aria-describedby={blocker ? 'ho-why' : undefined} onClick={() => void submit()}>
             Substitute
           </button>
         )}

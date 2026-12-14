@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { PlannerItem } from '@/components/work/PlannerCalendar';
 import { useTimeBlockActions, useTimeBlocks } from '@/components/work/use-work';
@@ -88,6 +90,11 @@ export function PlanWeekDialog({
     });
   }, [items, blocks.data, days, now, opts, shuffle]);
   const picked = suggestions.filter((s) => !skip.has(s.itemKey));
+  // Why nothing can be added: no suggestions at all, or every one was skipped on the grid.
+  const blocker = firstBlocker([
+    { when: suggestions.length === 0, reason: 'Nothing left to plan' },
+    { when: picked.length === 0, reason: 'Keep at least one block', to: 'plan-week-grid' },
+  ]);
   const shown = mode === 'day' ? [workDays[Math.min(dayIdx, workDays.length - 1)] ?? days[0]!] : workDays;
   const load = dayLoadHours([...(blocks.data ?? []), ...picked], shown);
   const heavy = shown.filter((_, i) => load[i]! > HEAVY_DAY_HOURS);
@@ -185,7 +192,7 @@ export function PlanWeekDialog({
             {heavy.map((d) => `${weekdayShort(d)} ${dayMonth(d)}`).join(', ')} {heavy.length === 1 ? 'is' : 'are'} over {HEAVY_DAY_HOURS} h.
           </p>
         ) : null}
-        <div className="max-h-[min(30rem,60vh)] overflow-auto">
+        <div id="plan-week-grid" className="max-h-[min(30rem,60vh)] overflow-auto">
           {blocks.isLoading ? null : suggestions.length === 0 ? (
             <div className="p-4">
               <EmptyState title="Nothing left to plan this week" />
@@ -262,6 +269,7 @@ export function PlanWeekDialog({
           )}
         </div>
         <DialogFooter className="gap-2 border-t border-line-soft px-5 py-3">
+          <SubmitBlockNote id="plan-week-why" blocker={blocker} className="sm:mr-auto" />
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -275,7 +283,7 @@ export function PlanWeekDialog({
           >
             <Shuffle className="h-4 w-4" strokeWidth={1.6} /> Reshuffle
           </Button>
-          <Button disabled={picked.length === 0 || create.isPending} onClick={apply}>
+          <Button disabled={Boolean(blocker) || create.isPending} aria-describedby={blocker ? 'plan-week-why' : undefined} onClick={apply}>
             Add {picked.length} {picked.length === 1 ? 'block' : 'blocks'} to calendar
           </Button>
         </DialogFooter>

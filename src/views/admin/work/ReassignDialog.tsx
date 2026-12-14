@@ -9,6 +9,8 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import type { TeamTaskRow } from '@/components/staff/today/today-rows';
 import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
 
@@ -84,6 +86,10 @@ export function ReassignDialog({
     }
   }
 
+  const blocker = firstBlocker([
+    { when: !to, reason: options.length === 0 ? 'No other lead to move it to' : 'Pick the new lead', to: options.length === 0 ? undefined : 'reassign-lead' },
+  ]);
+
   return (
     <Dialog open={Boolean(row)} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -121,7 +127,7 @@ export function ReassignDialog({
             <div>
               <Label className="text-[12.5px] text-ink-muted">Project lead</Label>
               <Select value={to} onValueChange={setTo}>
-                <SelectTrigger className="mt-1" aria-label="Project lead">
+                <SelectTrigger id="reassign-lead" className="mt-1" aria-label="Project lead">
                   <SelectValue placeholder="Pick a lead" />
                 </SelectTrigger>
                 <SelectContent>
@@ -147,10 +153,11 @@ export function ReassignDialog({
               />
             </div>
             <DialogFooter className="gap-2">
+              <SubmitBlockNote id="reassign-why" blocker={blocker} className="sm:mr-auto" />
               <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={!to || saving}>
+              <Button type="submit" disabled={Boolean(blocker) || saving} aria-describedby={blocker ? 'reassign-why' : undefined}>
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
                 Reassign
               </Button>

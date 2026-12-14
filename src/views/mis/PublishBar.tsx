@@ -118,7 +118,7 @@ export function PublishBar({ bookId, month }: { bookId: string; month: string })
   return (
     <div className="flex flex-wrap items-center gap-2">
       {latest ? <Chip tone="ok">{`Published v${latest.seq}`}</Chip> : <Chip tone="idle">Draft</Chip>}
-      <Button size="sm" disabled={nothingToExport} title={why ?? undefined} onClick={() => setExporting(true)}>
+      <Button id="mis-export" size="sm" disabled={nothingToExport} title={why ?? undefined} onClick={() => setExporting(true)}>
         Export
       </Button>
       {latest && d.manages ? (

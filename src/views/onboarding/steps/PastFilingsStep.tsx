@@ -6,6 +6,8 @@ import { InlineConfirm } from '@/components/ui/inline-confirm';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FilterSelect } from '@/components/ui/native-select';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
 import { showDay, todayIst } from '@/views/onboarding/format';
 import { useComplianceHistory, type ComplianceHistoryView } from '@/views/onboarding/use-compliance-history';
@@ -95,6 +97,12 @@ export function PastFilingsStep({ engagementId, onboarding, canEdit }: Onboardin
       onError: (err) => toastError('Could not remove the filing', errorMessage(err)),
     });
   };
+
+  // Why Add filing is off, in form order; each reason moves to its field.
+  const addBlocker = firstBlocker([
+    { when: !draft.obligationId, reason: 'Pick the filing', to: 'history-filing' },
+    { when: !draft.month, reason: 'Pick the period month', to: 'history-month' },
+  ]);
 
   return (
     <div className="space-y-4">
@@ -206,8 +214,8 @@ export function PastFilingsStep({ engagementId, onboarding, canEdit }: Onboardin
               <Input value={draft.note} maxLength={500} onChange={(e) => set({ note: e.target.value })} id="history-note" />
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={save} disabled={!draft.obligationId || !draft.month || add.isPending}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={save} disabled={Boolean(addBlocker) || add.isPending} aria-describedby={addBlocker ? 'history-add-why' : undefined}>
               {add.isPending ? 'Saving…' : 'Add filing'}
             </Button>
             {stepStatus === 'todo' && !state.rows.length ? (
@@ -215,6 +223,7 @@ export function PastFilingsStep({ engagementId, onboarding, canEdit }: Onboardin
                 Nothing before go-live
               </Button>
             ) : null}
+            <SubmitBlockNote id="history-add-why" blocker={addBlocker} />
           </div>
         </div>
       ) : null}

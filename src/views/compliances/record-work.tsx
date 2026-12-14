@@ -1,12 +1,13 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { CircleCheck, CircleDashed, Clock, Download, MonitorSmartphone, Send, Undo2 } from 'lucide-react';
 import { DashSection } from '@/components/dash/DashSection';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SkeletonRows } from '@/components/ui/empty-state';
 import { toastSaved } from '@/components/ui/toast-saved';
+import { focusFill } from '@/lib/submit-block';
 import { useInputsAction } from '@/components/compliances/use-compliance-records';
 import { AskClientDialog } from '@/views/compliances/AskClientDialog';
 import { usePortalNeeds, type PortalNeedsSubject } from '@/views/compliances/use-portal-needs';
@@ -69,6 +70,8 @@ export function RecordNeedsCard({
   const [returning, setReturning] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [asking, setAsking] = useState(false);
+  // Staff cannot upload a needed document here; only the client can. So a Missing pill moves to the Ask client button.
+  const askId = `ask-client-${useId()}`;
   const now = useMemo(() => new Date(), []);
   const data = inputs.data;
 
@@ -139,7 +142,24 @@ export function RecordNeedsCard({
             <Download aria-hidden />
           </Button>
         ) : null}
-        <span className={cn('flex-none rounded-mark px-1.5 py-0.5 text-[12px] font-medium', WORD_CLASS[r.state])}>{WORD[r.state]}</span>
+        {r.state === 'missing' ? (
+          <button
+            type="button"
+            aria-label={`${r.label} is missing. Go to Ask client`}
+            className={cn(
+              'flex-none rounded-mark px-1.5 py-0.5 text-[12px] font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/40',
+              WORD_CLASS[r.state],
+            )}
+            onClick={(e) => {
+              e.stopPropagation();
+              focusFill(askId);
+            }}
+          >
+            {WORD[r.state]}
+          </button>
+        ) : (
+          <span className={cn('flex-none rounded-mark px-1.5 py-0.5 text-[12px] font-medium', WORD_CLASS[r.state])}>{WORD[r.state]}</span>
+        )}
       </div>
       {returning && returning === r.requestId ? (
         <form
@@ -242,7 +262,9 @@ export function RecordNeedsCard({
                 {asked.length ? ` · ${asked.length} with the client` : ''}
               </span>
             </p>
-            <Button onClick={() => setAsking(true)}>Ask client</Button>
+            <Button id={askId} onClick={() => setAsking(true)}>
+              Ask client
+            </Button>
           </div>
         </>
       )}

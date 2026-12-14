@@ -6,6 +6,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import type { ClientDto } from '@/lib/receivables/v2-wire';
 import type { PartnerDto } from '@/lib/receivables/wire';
 import type { ClientWrite } from '@/hooks/use-receivables-v2';
@@ -15,6 +17,11 @@ import type { ClientWrite } from '@/hooks/use-receivables-v2';
 export function EditPartnerDialog({ partner, busy, onClose, onSave }: { partner: PartnerDto; busy: boolean; onClose: () => void; onSave: (patch: { name: string; email: string }) => void }) {
   const [name, setName] = useState(partner.name);
   const [email, setEmail] = useState(partner.email);
+  // Why Save is off, in form order; each reason moves to its box.
+  const blocker = firstBlocker([
+    { when: !name.trim(), reason: 'Enter the name', to: 'rcv-partner-name' },
+    { when: !email.trim(), reason: 'Enter the email', to: 'rcv-partner-email' },
+  ]);
   return (
     <Modal
       open
@@ -23,10 +30,11 @@ export function EditPartnerDialog({ partner, busy, onClose, onSave }: { partner:
       size="sm"
       footer={
         <>
+          <SubmitBlockNote id="rcv-partner-why" blocker={blocker} className="mr-auto" />
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={busy || !name.trim() || !email.trim()} onClick={() => onSave({ name: name.trim(), email: email.trim() })}>
+          <Button disabled={busy || Boolean(blocker)} aria-describedby={blocker ? 'rcv-partner-why' : undefined} onClick={() => onSave({ name: name.trim(), email: email.trim() })}>
             Save
           </Button>
         </>
@@ -119,7 +127,12 @@ export function ClientDialog({ client, partners, busy, onClose, onSave }: { clie
   const [cc, setCc] = useState((client?.billingCc ?? []).join(', '));
   const [gstin, setGstin] = useState(client?.gstin ?? '');
   const days = Math.round(Number(creditDays));
-  const valid = name.trim() && Number.isFinite(days) && days >= 0 && days <= 365;
+  // Why Save is off, in form order; each reason moves to its field. Together they hold exactly
+  // when the form is not valid.
+  const blocker = firstBlocker([
+    { when: !name.trim(), reason: 'Enter the client name', to: 'rcv-client-name' },
+    { when: !(Number.isFinite(days) && days >= 0 && days <= 365), reason: 'Credit days must be 0 to 365', to: 'rcv-client-days' },
+  ]);
   return (
     <Modal
       open
@@ -128,11 +141,13 @@ export function ClientDialog({ client, partners, busy, onClose, onSave }: { clie
       size="sm"
       footer={
         <>
+          <SubmitBlockNote id="rcv-client-why" blocker={blocker} className="mr-auto" />
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button
-            disabled={busy || !valid}
+            disabled={busy || Boolean(blocker)}
+            aria-describedby={blocker ? 'rcv-client-why' : undefined}
             onClick={() =>
               onSave({
                 name: name.trim(),

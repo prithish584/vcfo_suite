@@ -10,6 +10,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Modal } from '@/components/ui/modal';
 import { FilterSelect } from '@/components/ui/native-select';
 import { Chip } from '@/components/ui/spectrum-chip';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { BUDGET_TEMPLATES } from '@/data/budget-templates';
 import { MONTHS } from '@/lib/budget/model';
 import type { BudgetSummary } from '@/lib/budget/wire';
@@ -138,6 +140,9 @@ function CreateDialog({ clients, budgets, onClose, onCreated }: { clients: { id:
     }
   }
 
+  // Why Create is off; the reason moves to the client picker.
+  const blocker = firstBlocker([{ when: !engagementId, reason: 'Pick a client', to: 'budget-new-client' }]);
+
   return (
     <Modal
       open
@@ -145,10 +150,11 @@ function CreateDialog({ clients, budgets, onClose, onCreated }: { clients: { id:
       title="New budget"
       footer={
         <>
+          <SubmitBlockNote id="budget-new-why" blocker={blocker} className="mr-auto" />
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={!engagementId || busy} onClick={create}>
+          <Button disabled={Boolean(blocker) || busy} onClick={create} aria-describedby={blocker ? 'budget-new-why' : undefined}>
             Create
           </Button>
         </>
@@ -156,7 +162,7 @@ function CreateDialog({ clients, budgets, onClose, onCreated }: { clients: { id:
     >
       <div className="grid gap-3">
         <FormRow label="Client">
-          <FilterSelect size="md" className="w-full" aria-label="Client" value={engagementId} onChange={(e) => setEngagementId(e.target.value)} options={clients.map((c) => ({ value: c.id, label: c.name }))} />
+          <FilterSelect id="budget-new-client" size="md" className="w-full" aria-label="Client" value={engagementId} onChange={(e) => setEngagementId(e.target.value)} options={clients.map((c) => ({ value: c.id, label: c.name }))} />
         </FormRow>
         <div className="grid grid-cols-2 gap-3">
           <FormRow label="Year starts in">

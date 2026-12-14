@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { SkeletonRows } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { PanelSection, SidePanel } from '@/components/ui/side-panel';
 import { Chip, OwnerChip } from '@/components/ui/spectrum-chip';
 import { Textarea } from '@/components/ui/textarea';
@@ -102,6 +104,11 @@ export function InvoiceDetails({ invoiceId, today, preview, onClose }: InvoiceDe
   const open = row?.status === 'open';
   const latest = addDaysIso(today, PROMISE_MAX_DAYS);
   const badDate = Boolean(promisedOn) && (promisedOn < today || promisedOn > latest);
+  // Why Save promise is off; both reasons move to the date box.
+  const promiseBlocker = firstBlocker([
+    { when: !promisedOn, reason: 'Pick the promised date', to: 'rcv-promise-date' },
+    { when: badDate, reason: 'Pick a date within a year', to: 'rcv-promise-date' },
+  ]);
   const noteText = note.trim();
 
   const sendPromise = () =>
@@ -193,10 +200,11 @@ export function InvoiceDetails({ invoiceId, today, preview, onClose }: InvoiceDe
                   <Input id="rcv-promise-note" value={promiseNote} maxLength={NOTE_MAX} onChange={(e) => setPromiseNote(e.target.value)} />
                 </Field>
               </div>
-              <div className="mt-3">
-                <Button size="sm" disabled={!promisedOn || badDate || actions.promise.isPending} onClick={sendPromise}>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <Button size="sm" disabled={Boolean(promiseBlocker) || actions.promise.isPending} aria-describedby={promiseBlocker ? 'rcv-promise-why' : undefined} onClick={sendPromise}>
                   {actions.promise.isPending ? 'Saving…' : row.promisedOn ? 'Change promise' : 'Save promise'}
                 </Button>
+                <SubmitBlockNote id="rcv-promise-why" blocker={promiseBlocker} />
               </div>
             </PanelSection>
           ) : null}

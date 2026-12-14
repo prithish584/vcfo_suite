@@ -5,6 +5,8 @@ import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { decideChangeset, editChangesetRow, fetchChangeset, skipChangesetRow, startFill, undoChangeset, updateFinishedChangesetRow } from '@/hooks/ask/ask-api';
 import type { ChangesetRowView, ChangesetView } from '@/lib/ask/changeset/view-types';
 import { ChangesetGroup } from './changeset/ChangesetGroup';
@@ -87,6 +89,7 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
   const [fillMode] = useFillMode();
   const [valuesOpen, setValuesOpen] = useState(false);
   const valuesId = useId();
+  const saveWhyId = useId();
   // Fill now: the card's other rows (files, vault entries) are saved as before, then the live player
   // opens each step in order and types every checklist value, held rows included. "Check each page"
   // waits on the person at every page; "Fill all" saves each typed page itself. Both run in the
@@ -129,6 +132,8 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
   const open = card.status === 'proposed' || card.status === 'partly_applied';
   const canPick = (row: ChangesetRowView) => open && row.canDecide && row.canAccept && !row.heldReason;
   const chosen = card.rows.filter((row) => accepted.has(row.id) && canPick(row));
+  // Why Save accepted is off. The rows to tick are spread over the card, so there is no one place to go.
+  const saveBlocker = firstBlocker([{ when: chosen.length === 0, reason: 'Accept at least one row' }]);
   const isClear = (row: ChangesetRowView) => canPick(row) && !row.needsLook;
   const easy = card.rows.filter(isClear);
   const heldByOrder = fillWaiting(card);
@@ -341,7 +346,8 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
               type="button"
               size="sm"
               variant={batch ? 'outline' : 'default'}
-              disabled={chosen.length === 0 || change.isPending}
+              disabled={Boolean(saveBlocker) || change.isPending}
+              aria-describedby={saveBlocker ? saveWhyId : undefined}
               onClick={() => change.mutate(() => decideChangeset(card.id, { contentHash: card.contentHash, accept: chosen.map((row) => row.id) }))}
             >
               Save accepted{chosen.length > 0 ? ` (${chosen.length})` : ''}
@@ -349,6 +355,7 @@ export function AskChangesetCard({ changesetId }: { changesetId: string }) {
             <Button type="button" size="sm" variant="ghost" disabled={change.isPending} onClick={() => change.mutate(() => decideChangeset(card.id, { reject: true }))}>
               Discard
             </Button>
+            <SubmitBlockNote id={saveWhyId} blocker={saveBlocker} />
           </>
         ) : null}
         {heldByOrder ? (

@@ -5,6 +5,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import {
   PROSPECT_SERVICE_LABEL,
   PROSPECT_SERVICES,
@@ -65,6 +67,8 @@ export function ProspectDialog({
     e.preventDefault();
     onSave(v);
   }
+
+  const blocker = firstBlocker([{ when: !v.name.trim(), reason: 'Enter the name', to: 'pr-name' }]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -133,10 +137,11 @@ export function ProspectDialog({
           </div>
         </form>
         <DialogFooter className="gap-2">
+          <SubmitBlockNote id="pr-why" blocker={blocker} className="sm:mr-auto" />
           <Button type="button" variant="quiet" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="submit" form="prospect-form" disabled={saving || !v.name.trim()}>
+          <Button type="submit" form="prospect-form" disabled={Boolean(blocker) || saving} aria-describedby={blocker ? 'pr-why' : undefined}>
             {prospect ? 'Save' : 'Add prospect'}
           </Button>
         </DialogFooter>

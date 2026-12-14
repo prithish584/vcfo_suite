@@ -2,6 +2,8 @@
 
 import { AlertCircle, Check, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import type { MilestoneResponseFormViewModel } from '@/views/incorporation/useMilestoneResponseFormState';
 
 export function MilestoneResponseFormViewFooters(p: MilestoneResponseFormViewModel) {
@@ -41,6 +43,14 @@ export function MilestoneResponseFormViewFooters(p: MilestoneResponseFormViewMod
   } = p;
   // Staff Submit moves the step forward; the server refuses it on a locked step, so it is off here.
   const submitLocked = !isClient && Boolean(stepLockMessage);
+  // The same lock that disables Submit below, shown as the amber reason beside it. The
+  // message already names the earlier step, so it has no link of its own.
+  const submitBlocker = firstBlocker([
+    {
+      when: internFooterAction === 'submit' && submitLocked,
+      reason: (stepLockMessage ?? '').replace(/\.$/, ''),
+    },
+  ]);
 
   // The sectioned layout's footer exists to save / submit / advance the form.
   // A client writes only on a pre-incorporation direct-flow step, where they
@@ -192,9 +202,7 @@ export function MilestoneResponseFormViewFooters(p: MilestoneResponseFormViewMod
                     </span>
                   ) : null}
                   {p.extraFooterActions}
-                  {internFooterAction === 'submit' && submitLocked ? (
-                    <span className="text-[12px] text-ink-muted">{stepLockMessage}</span>
-                  ) : null}
+                  <SubmitBlockNote id="step-submit-why" blocker={submitBlocker} />
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   {showStaffSaveFooter && (
@@ -230,7 +238,7 @@ export function MilestoneResponseFormViewFooters(p: MilestoneResponseFormViewMod
                         ? submitLocked || submitting || saving || uploading || autoSaveStatus === 'saving'
                         : submitting
                     }
-                    title={internFooterAction === 'submit' && submitLocked ? stepLockMessage ?? undefined : undefined}
+                    aria-describedby={submitBlocker ? 'step-submit-why' : undefined}
                     className="cursor-pointer"
                   >
                     {internFooterAction === 'submit' && submitting

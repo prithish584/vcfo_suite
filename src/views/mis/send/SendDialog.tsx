@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { RecipientRow, type Recipient } from '@/components/email/RecipientRow';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker, focusFill } from '@/lib/submit-block';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { useDraftMonth, useMisActions, useMisSendPreview, useMisSends, useMisVersion, waitForMisSend } from '@/hooks/use-mis';
 import { useMisViews } from '@/hooks/use-mis-views';
@@ -135,6 +137,18 @@ export function SendDialog({
 
   const connectHref = typeof window === 'undefined' ? '/api/outlook/connect' : `/api/outlook/connect?return=${encodeURIComponent(window.location.pathname + window.location.search)}`;
   const orgName = snapshot?.orgName ?? 'this client';
+  // Why Send is off. The MIS still loading is only a wait, so it has no line. The reason opens the
+  // Recipients tab and moves to the To box.
+  const blocker = firstBlocker([
+    {
+      when: to.length === 0,
+      reason: 'Add someone in To',
+      to: () => {
+        setTab('people');
+        window.setTimeout(() => focusFill('mis-rcpt-to'), 0);
+      },
+    },
+  ]);
 
   return (
     <Modal
@@ -151,7 +165,8 @@ export function SendDialog({
             <input type="checkbox" checked={edit.save} onChange={() => edit.setSave(!edit.save)} />
             Save these email choices for {orgName}&rsquo;s next months
           </label>
-          <Button onClick={send} disabled={busy || to.length === 0 || !snapshot}>
+          <SubmitBlockNote id="mis-send-why" blocker={blocker} />
+          <Button onClick={send} disabled={Boolean(blocker) || busy || !snapshot} aria-describedby={blocker ? 'mis-send-why' : undefined}>
             {busy ? 'Sending…' : 'Send'}
           </Button>
         </>

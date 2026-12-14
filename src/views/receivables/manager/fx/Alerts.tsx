@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Chip } from '@/components/ui/spectrum-chip';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { FOREIGN_CURRENCIES } from '@/lib/receivables/currencies';
 import { sheetDate } from '@/lib/receivables/dates';
 import type { FxAlertDirection, FxDeskDto } from '@/lib/receivables/fx-desk-wire';
@@ -30,6 +32,8 @@ export function Alerts({ sheetId, desk }: { sheetId: string; desk: FxDeskDto }) 
   const [level, setLevel] = useState('');
   const n = Number(level.replace(/[,\s]/g, ''));
   const ok = Number.isFinite(n) && n > 0;
+  // Why Add alert is off: the level is empty or not a rate above zero.
+  const blocker = firstBlocker([{ when: !ok, reason: 'Enter a level above zero', to: 'fx-alert-level' }]);
   const spot = (c: string) => desk.currencies.find((x) => x.currency === c)?.today?.rate ?? null;
   const add = () =>
     act.createAlert.mutate(
@@ -73,9 +77,10 @@ export function Alerts({ sheetId, desk }: { sheetId: string; desk: FxDeskDto }) 
           {`Level (INR per ${currency})`}
           <Input id="fx-alert-level" inputMode="decimal" placeholder={now ? now.toFixed(2) : ''} value={level} onChange={(e) => setLevel(e.target.value)} className="h-8 w-[130px] font-mono" />
         </label>
-        <Button size="sm" type="submit" disabled={!ok || act.createAlert.isPending}>
+        <Button size="sm" type="submit" disabled={Boolean(blocker) || act.createAlert.isPending} aria-describedby={blocker ? 'fx-alert-why' : undefined}>
           Add alert
         </Button>
+        <SubmitBlockNote id="fx-alert-why" blocker={blocker} className="pb-1.5" />
         {now ? <span className="pb-1.5 text-[12px] text-ink-faint">{`Today ${rateText(now)}`}</span> : null}
       </form>
       {desk.alerts.length === 0 ? (

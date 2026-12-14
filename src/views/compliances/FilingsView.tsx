@@ -16,6 +16,8 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { AreaPill } from '@/components/ui/spectrum-chip';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { SkeletonRows } from '@/components/ui/empty-state';
 import { FilterChip, FilterChipRow, type FilterRowChip } from '@/components/ui/filter-chip';
 import { Term } from '@/components/ui/term';
@@ -483,6 +485,8 @@ export function FilingsView({
   const [filing, setFiling] = useState(false);
   const [fileAsk, setFileAsk] = useState<FilingRow[] | null>(null);
   const [filedOnDraft, setFiledOnDraft] = useState('');
+  // Why Mark filed is off; the reason moves to the date field.
+  const markFiledBlocker = firstBlocker([{ when: !filedOnDraft, reason: 'Pick the filing date', to: 'filings-mark-filed-on' }]);
   const setFiled = async (ids: string[], action: 'file' | 'reopen', filedOn?: string) => {
     let done = 0;
     for (const id of ids) {
@@ -1153,10 +1157,15 @@ export function FilingsView({
         description="Choose the date the filing was made."
         footer={
           <>
+            <SubmitBlockNote id="filings-mark-filed-why" blocker={markFiledBlocker} className="mr-auto" />
             <Button variant="ghost" onClick={() => setFileAsk(null)}>
               Cancel
             </Button>
-            <Button onClick={() => void confirmMarkFiled()} disabled={filing || !filedOnDraft}>
+            <Button
+              onClick={() => void confirmMarkFiled()}
+              disabled={Boolean(markFiledBlocker) || filing}
+              aria-describedby={markFiledBlocker ? 'filings-mark-filed-why' : undefined}
+            >
               Mark filed
             </Button>
           </>

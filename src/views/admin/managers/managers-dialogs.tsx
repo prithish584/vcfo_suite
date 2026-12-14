@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import type { Engagement } from '@/data/engagements';
 import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
 
@@ -57,6 +59,12 @@ export function AssignClientDialog({
   const fixedClient = engagementId ? engagements.find((e) => e.id === engagementId) : undefined;
   const fixedManager = managerId ? managers.find((m) => m.id === managerId) : undefined;
 
+  // Why Assign is off, in form order. A fixed client or manager is no field to move to.
+  const blocker = firstBlocker([
+    { when: !client, reason: 'Pick a client', to: fixedClient ? undefined : 'manager-client-client' },
+    { when: !manager, reason: 'Pick a manager', to: fixedManager ? undefined : 'manager-client-manager' },
+  ]);
+
   async function submit() {
     if (!client || !manager) return;
     setSaving(true);
@@ -85,7 +93,7 @@ export function AssignClientDialog({
               <p className="mt-1 text-[14px] font-medium text-ink">{fixedClient.companyName}</p>
             ) : (
               <Select value={client} onValueChange={setClient}>
-                <SelectTrigger className="mt-1" aria-label="Client">
+                <SelectTrigger id="manager-client-client" className="mt-1" aria-label="Client">
                   <SelectValue placeholder="Pick a client" />
                 </SelectTrigger>
                 <SelectContent>
@@ -104,7 +112,7 @@ export function AssignClientDialog({
               <p className="mt-1 text-[14px] font-medium text-ink">{fixedManager.name}</p>
             ) : (
               <Select value={manager} onValueChange={setManager}>
-                <SelectTrigger className="mt-1" aria-label="Manager">
+                <SelectTrigger id="manager-client-manager" className="mt-1" aria-label="Manager">
                   <SelectValue placeholder="Pick a manager" />
                 </SelectTrigger>
                 <SelectContent>
@@ -121,10 +129,11 @@ export function AssignClientDialog({
           </div>
         </div>
         <DialogFooter className="gap-2">
+          <SubmitBlockNote id="manager-client-why" blocker={blocker} className="sm:mr-auto" />
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={() => void submit()} disabled={!client || !manager || saving}>
+          <Button onClick={() => void submit()} disabled={Boolean(blocker) || saving} aria-describedby={blocker ? 'manager-client-why' : undefined}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Assign
           </Button>
@@ -162,6 +171,13 @@ export function AssignManagerTaskDialog({
     setTitle('');
     setDue('');
   }, [open, engagements]);
+
+  // Why Assign is off: the manager comes from the page, then the fields in form order.
+  const taskBlocker = firstBlocker([
+    { when: !manager, reason: 'Pick a manager first' },
+    { when: !client, reason: 'Pick a client', to: 'manager-task-client' },
+    { when: !title.trim(), reason: 'Write the task', to: 'manager-task-title' },
+  ]);
 
   async function submit() {
     if (!manager || !client || !title.trim()) return;
@@ -206,7 +222,7 @@ export function AssignManagerTaskDialog({
           <div>
             <Label className="text-[12.5px] text-ink-muted">Client</Label>
             <Select value={client} onValueChange={setClient}>
-              <SelectTrigger className="mt-1" aria-label="Client">
+              <SelectTrigger id="manager-task-client" className="mt-1" aria-label="Client">
                 <SelectValue placeholder="Pick a client" />
               </SelectTrigger>
               <SelectContent>
@@ -234,10 +250,11 @@ export function AssignManagerTaskDialog({
           </div>
         </form>
         <DialogFooter className="gap-2">
+          <SubmitBlockNote id="manager-task-why" blocker={taskBlocker} className="sm:mr-auto" />
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="submit" form="assign-manager-task" disabled={!client || !title.trim() || saving || !manager}>
+          <Button type="submit" form="assign-manager-task" disabled={Boolean(taskBlocker) || saving} aria-describedby={taskBlocker ? 'manager-task-why' : undefined}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Assign
           </Button>

@@ -7,6 +7,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Tag } from '@/components/ui/spectrum-chip';
 import { toastSaved } from '@/components/ui/toast-saved';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker, focusFill } from '@/lib/submit-block';
 import { errorMessage, toastError } from '@/lib/toast-errors';
 import { cn } from '@/lib/utils';
 import { MODE_LABEL, TYPE_LABEL, type AgendaItem, type MeetingRecipient, type MeetingType } from '@/lib/board-meetings/model';
@@ -126,6 +128,20 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
   ];
 
   const busy = actions.patch.isPending || actions.submit.isPending || actions.approve.isPending || actions.sendBack.isPending;
+
+  // The agenda line that still holds a blank; the reason link moves to it, or to the agenda card when it is read-only.
+  const firstBlank = d.agenda.find((a) => splitPlaceholders(a.text).some((p) => p.blank));
+  const agendaFieldId = (key: string) => `notice-agenda-${key}`;
+  // Why Approve and Send for approval are off.
+  const sendBlocker = firstBlocker([
+    {
+      when: blanks.length > 0,
+      reason: blanks.length === 1 ? 'Fill the blank in the agenda' : `Fill ${blanks.length} blanks in the agenda`,
+      to: () => {
+        if (!firstBlank || !focusFill(agendaFieldId(firstBlank.key))) focusFill('h-bm-agenda');
+      },
+    },
+  ]);
 
   return (
     <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,520px)]">
@@ -323,6 +339,7 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
                 <div className="flex min-w-0 flex-col gap-1.5">
                   {editable && splitPlaceholders(a.text).some((p) => p.blank) ? (
                     <Input
+                      id={agendaFieldId(a.key)}
                       aria-label={`Agenda item ${i + 1}`}
                       value={a.text}
                       onChange={(e) => set({ agenda: d.agenda.map((x) => (x.key === a.key ? { ...x, text: e.target.value } : x)) })}
@@ -501,7 +518,8 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
                 />
               </Field>
               {noteErr ? <span className="text-[13px] text-danger">Write a note so the lead knows what to change.</span> : null}
-              <div className="flex flex-wrap justify-end gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <SubmitBlockNote id="notice-approve-why" blocker={sendBlocker} className="mr-auto" />
                 <Button
                   variant="secondary"
                   disabled={busy}
@@ -520,7 +538,8 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
                 </Button>
                 <Button
                   variant="strong"
-                  disabled={busy || blanks.length > 0}
+                  disabled={Boolean(sendBlocker) || busy}
+                  aria-describedby={sendBlocker ? 'notice-approve-why' : undefined}
                   onClick={async () => {
                     if (!(await save(true))) return;
                     try {
@@ -540,17 +559,19 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
 
         {editable || meeting.can.submit ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface px-5 py-3.5">
-            <span className={cn('text-[13px]', blanks.length ? 'font-medium text-warning' : 'text-ink-2')}>
-              {blanks.length ? `${blanks.length === 1 ? '1 field' : `${blanks.length} fields`} to fill before sending.` : meeting.can.submit ? 'The manager approves. Then the notice email opens to check and send.' : 'Save your edits, then decide.'}
-            </span>
+            {sendBlocker ? (
+              <SubmitBlockNote id="notice-submit-why" blocker={sendBlocker} />
+            ) : (
+              <span className="text-[13px] text-ink-2">{meeting.can.submit ? 'The manager approves. Then the notice email opens to check and send.' : 'Save your edits, then decide.'}</span>
+            )}
             <div className="flex gap-2">
               <Button variant="secondary" disabled={!dirty || busy} onClick={() => void save()}>
                 {managerView ? 'Save edit' : 'Save draft'}
               </Button>
               {meeting.can.submit ? (
                 <Button
-                  disabled={busy || blanks.length > 0}
-                  title={blanks.length ? 'Fill the highlighted fields first' : undefined}
+                  disabled={Boolean(sendBlocker) || busy}
+                  aria-describedby={sendBlocker ? 'notice-submit-why' : undefined}
                   onClick={async () => {
                     if (!(await save(true))) return;
                     try {

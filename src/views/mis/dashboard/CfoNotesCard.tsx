@@ -5,6 +5,8 @@ import { DashSection } from '@/components/dash/DashSection';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { Chip } from '@/components/ui/spectrum-chip';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { useMisActions, useMisNotes, type NoteOptionsInput } from '@/hooks/use-mis';
 import { AI_NOTICE_LABEL } from '@/lib/ask/ai-review';
 import type { NoteCategory, NoteFlag } from '@/lib/mis/model';
@@ -58,6 +60,8 @@ export function CfoNotesCard({ bookId, month, className }: { bookId: string; mon
   };
 
   const toggleFocus = (c: NoteCategory) => setOptions((o) => ({ ...o, focus: o.focus.includes(c) ? o.focus.filter((x) => x !== c) : [...o.focus, c] }));
+  // Why Save is off in the note dialog; the reason moves to the text box.
+  const noteBlocker = firstBlocker([{ when: editing && !editing.text.trim(), reason: 'Write the note', to: 'cfo-note-text' }]);
 
   return (
     <DashSection title="CFO notes" meta={monthLabel(month)} className={className}>
@@ -154,9 +158,16 @@ export function CfoNotesCard({ bookId, month, className }: { bookId: string; mon
         title={editing?.id ? 'Edit note' : 'Write a note'}
         sub="Your words go out as written; the number check is for AI drafts only."
         footer={
-          <Button onClick={save} disabled={!editing?.text.trim() || actions.changeNote.isPending || actions.addNote.isPending}>
-            Save
-          </Button>
+          <>
+            <SubmitBlockNote id="cfo-note-why" blocker={noteBlocker} className="mr-auto" />
+            <Button
+              onClick={save}
+              disabled={Boolean(noteBlocker) || !editing || actions.changeNote.isPending || actions.addNote.isPending}
+              aria-describedby={noteBlocker ? 'cfo-note-why' : undefined}
+            >
+              Save
+            </Button>
+          </>
         }
       >
         {editing ? (
@@ -182,7 +193,7 @@ export function CfoNotesCard({ bookId, month, className }: { bookId: string; mon
             </fieldset>
             <label className={LABEL}>
               Text
-              <textarea className={`${INPUT} h-28 py-2`} maxLength={600} value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })} />
+              <textarea id="cfo-note-text" className={`${INPUT} h-28 py-2`} maxLength={600} value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })} />
             </label>
           </div>
         ) : null}

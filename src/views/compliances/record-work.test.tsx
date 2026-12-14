@@ -74,6 +74,12 @@ describe('RecordNeedsCard', () => {
     expect(within(card).getByText('2 missing from Demo Foods Pvt Ltd')).toBeInTheDocument();
   });
 
+  it('moves a Missing pill to the Ask client button, since staff cannot upload here', () => {
+    render(<RecordNeedsCard engagementId="acme" subject={subject} subjectName="GST registration" clientName="Demo Foods Pvt Ltd" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Electricity bill is missing. Go to Ask client' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ask client' }));
+  });
+
   it('accepts an upload and returns one with a reason', () => {
     render(<RecordNeedsCard engagementId="acme" subject={subject} subjectName="GST registration" clientName="Demo Foods Pvt Ltd" />);
     fireEvent.click(screen.getByRole('button', { name: 'Accept' }));

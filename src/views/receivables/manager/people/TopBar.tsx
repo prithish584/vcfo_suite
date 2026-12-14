@@ -2,6 +2,8 @@
 
 import { Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { fillHref, firstBlocker } from '@/lib/submit-block';
 import { FilterSelect } from '@/components/ui/native-select';
 import { PopoverCard } from '@/components/ui/popover';
 import { Switch } from '@/components/ui/switch';
@@ -99,6 +101,12 @@ export function Integrations({
   testing: boolean;
 }) {
   const waTone = !whatsapp.configured ? 'warn' : whatsapp.myPhone ? 'ok' : 'off';
+  // Why Send test message is off. Setting up WhatsApp is server work, so that reason has no link;
+  // the phone number is added on the Account settings page.
+  const testBlocker = firstBlocker([
+    { when: !whatsapp.configured, reason: 'WhatsApp is not set up yet' },
+    { when: !whatsapp.myPhone, reason: 'Add your WhatsApp number', to: fillHref(settingsHref, 'profile-phone') },
+  ]);
   return (
     <div className="flex items-center gap-1" role="group" aria-label="Integrations">
       <PopoverCard
@@ -140,10 +148,11 @@ export function Integrations({
               {whatsapp.myPhone ? 'Change in Account settings' : 'Add it in Account settings'}
             </a>
           </p>
-          <Button size="sm" variant="secondary" disabled={!whatsapp.configured || !whatsapp.myPhone || testing} onClick={onTest}>
+          <Button size="sm" variant="secondary" disabled={Boolean(testBlocker) || testing} aria-describedby={testBlocker ? 'rcv-wa-test-why' : undefined} onClick={onTest}>
             <Send aria-hidden />
             Send test message
           </Button>
+          <SubmitBlockNote id="rcv-wa-test-why" blocker={testBlocker} />
         </div>
       </PopoverCard>
     </div>

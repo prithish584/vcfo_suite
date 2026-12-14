@@ -8,6 +8,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { toastSaved } from '@/components/ui/toast-saved';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { useInputsAction } from '@/components/compliances/use-compliance-records';
 import { askMessage, type NeedRow } from '@/lib/compliance/record-needs';
 import { plainDate } from '@/lib/compliance/spectrum-status';
@@ -76,6 +78,8 @@ export function AskClientDialog({
   }, [open, missing, subjectName]);
 
   const chosen = items.filter((i) => i.on).map((i) => i.label);
+  // Why Send is off; the reason moves to the list of items.
+  const blocker = firstBlocker([{ when: !chosen.length, reason: 'Tick at least one item', to: 'ask-client-items' }]);
   // The message follows the ticks and the date until staff edit it.
   useEffect(() => {
     if (open && !edited) setMessage(askMessage(subjectName, chosen, dueOn ? plainDate(dueOn, new Date()) : null));
@@ -113,13 +117,15 @@ export function AskClientDialog({
       description="Choose what to ask the client for, write the message and send it to the client portal."
       footer={
         <div className="flex w-full flex-wrap items-center gap-2">
-          <span className="min-w-0 flex-1 text-[12.5px] text-ink-muted">
-            {chosen.length ? `${chosen.length} item${chosen.length === 1 ? '' : 's'} will show as Asked on this page` : 'Tick at least one item'}
-          </span>
+          {blocker ? (
+            <SubmitBlockNote id="ask-client-why" blocker={blocker} className="flex-1" />
+          ) : (
+            <span className="min-w-0 flex-1 text-[12.5px] text-ink-muted">{`${chosen.length} item${chosen.length === 1 ? '' : 's'} will show as Asked on this page`}</span>
+          )}
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button disabled={!chosen.length || act.isPending} onClick={send}>
+          <Button disabled={Boolean(blocker) || act.isPending} onClick={send} aria-describedby={blocker ? 'ask-client-why' : undefined}>
             Send to client
           </Button>
         </div>
@@ -130,7 +136,7 @@ export function AskClientDialog({
           Goes to <b className="font-medium text-ink">{clientName}</b> on the client portal.
         </p>
 
-        <fieldset className="grid gap-1.5">
+        <fieldset id="ask-client-items" className="grid gap-1.5">
           <legend className="mb-1.5 text-[12px] font-medium uppercase tracking-wide text-ink-muted">What you need</legend>
           {items.length === 0 ? <p className="text-ink-faint">Nothing is missing. Add what you need below.</p> : null}
           {items.map((it, i) => (

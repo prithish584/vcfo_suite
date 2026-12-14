@@ -168,9 +168,22 @@ export function DocsDrill({
                     </LinkButton>
                     <span className="mono cnt">{missing ? (f.due ? `Due ${dayMonth(f.due)}` : 'No due date') : dayMonth(f.date)}</span>
                     <span className="cp-tw">
-                      <Chip fixed tone={STATUS_TONE[f.status]}>
-                        {f.status}
-                      </Chip>
+                      {missing ? (
+                        <button
+                          type="button"
+                          aria-label={`${f.label} is missing. Upload it`}
+                          className="rounded-full hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/40"
+                          onClick={() => onUpload(f)}
+                        >
+                          <Chip fixed tone={STATUS_TONE[f.status]}>
+                            {f.status}
+                          </Chip>
+                        </button>
+                      ) : (
+                        <Chip fixed tone={STATUS_TONE[f.status]}>
+                          {f.status}
+                        </Chip>
+                      )}
                     </span>
                     {missing ? (
                       <button type="button" className="sx-ib sm edge" data-tip="Upload" aria-label={`Upload ${f.label}`} onClick={() => onUpload(f)}>

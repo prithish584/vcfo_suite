@@ -12,6 +12,8 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Briefcase, Check, FolderPlus, KeyRound, Loader2, Mail, ShieldMinus, ShieldPlus } from 'lucide-react';
 import { DangerConfirm } from '@/components/ui/danger-confirm';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { cn } from '@/lib/utils';
 import { NO_ADMIN, ROLE_LABEL } from './types';
 import type { FirmPeopleState } from './use-firm-people';
@@ -95,6 +97,12 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
     </Dialog>
   );
 
+  // Why Assign is off: nothing to attach, or no project picked in the list yet.
+  const assignBlocker = firstBlocker([
+    { when: !assignProjectId && portfolio.rows.length === 0, reason: 'No active projects to assign' },
+    { when: !assignProjectId, reason: 'Pick a project', to: 'firm-assign-projects' },
+  ]);
+
   const assignDialog = (
     <Dialog
       open={assignTarget !== null}
@@ -123,7 +131,7 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
                 className="py-8"
               />
             ) : (
-              <div className="max-h-72 space-y-1 overflow-y-auto rounded-lg border border-line p-1">
+              <div id="firm-assign-projects" className="max-h-72 space-y-1 overflow-y-auto rounded-lg border border-line p-1">
                 {portfolio.rows.map((c) => {
                   const attached = attachedToPerson(c, assignTarget);
                   const selected = assignProjectId === c.id;
@@ -162,12 +170,14 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
               </div>
             )}
             <DialogFooter>
+              <SubmitBlockNote id="firm-assign-why" blocker={assignBlocker} className="sm:mr-auto" />
               <Button type="button" variant="outline" onClick={closeAssign}>
                 Cancel
               </Button>
               <Button
                 type="button"
-                disabled={!assignProjectId || assigning}
+                disabled={Boolean(assignBlocker) || assigning}
+                aria-describedby={assignBlocker ? 'firm-assign-why' : undefined}
                 className="gap-2"
                 onClick={() => void onAssignProject()}
               >

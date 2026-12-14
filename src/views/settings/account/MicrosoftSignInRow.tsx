@@ -5,6 +5,8 @@ import { signIn } from 'next-auth/react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/spectrum-chip';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import { SettingsRow } from './settings-layout';
 import { shortDate } from './device-label';
@@ -65,6 +67,9 @@ export function MicrosoftSignInRow() {
     void signIn(state.provider, { callbackUrl: window.location.href });
   }
 
+  // Why Connect is off: two-step sign-in is on. The reason moves to its Turn off button above.
+  const connectBlocker = firstBlocker([{ when: state?.twoStepOn, reason: 'Turn off two-step sign-in first', to: 'two-step-turn-off' }]);
+
   let hint: string | undefined;
   if (state && !state.configured) hint = 'Not set up for the firm';
   else if (state?.link) hint = `${state.link.email} · since ${shortDate(state.link.linkedAt)}`;
@@ -91,10 +96,13 @@ export function MicrosoftSignInRow() {
                 Disconnect
               </Button>
             ) : (
-              <Button type="button" variant="secondary" size="sm" className="ml-auto" disabled={busy || state.twoStepOn} onClick={connect}>
-                {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
-                Connect
-              </Button>
+              <>
+                <SubmitBlockNote id="ms-sign-in-why" blocker={connectBlocker} />
+                <Button type="button" variant="secondary" size="sm" className="ml-auto" disabled={busy || Boolean(connectBlocker)} aria-describedby={connectBlocker ? 'ms-sign-in-why' : undefined} onClick={connect}>
+                  {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
+                  Connect
+                </Button>
+              </>
             )
           ) : null}
         </span>

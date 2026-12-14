@@ -8,6 +8,8 @@ import { DashSection } from '@/components/dash/DashSection';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FilterSelect } from '@/components/ui/native-select';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker, focusFill } from '@/lib/submit-block';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { SkeletonRows } from '@/components/ui/empty-state';
 import { toastSaved } from '@/components/ui/toast-saved';
@@ -66,6 +68,13 @@ export function DirectorsPanel({ engagementId, compliancesBase }: { engagementId
     );
   };
 
+  // Why the director form cannot be saved: the name is the one field it needs.
+  const formBlocker = firstBlocker([{ when: form && !form.f.name.trim(), reason: 'Enter the name', to: 'director-name' }]);
+  // Why "Mark as left" cannot be saved: the date they left is needed.
+  const leavingBlocker = firstBlocker([
+    { when: leaving && !leaving.on, reason: 'Pick the date they left', to: leaving ? `director-left-on-${leaving.id}` : undefined },
+  ]);
+
   const edit = (d: DirectorDto) =>
     setForm({ id: d.id, f: { name: d.name, din: d.din ?? '', email: d.email ?? '', phone: d.phone ?? '', designation: d.designation, appointedOn: d.appointedOn ?? '' } });
 
@@ -95,7 +104,7 @@ export function DirectorsPanel({ engagementId, compliancesBase }: { engagementId
               ] as Array<[keyof Form, string]>
             ).map(([k, label]) => (
               <Field key={k} label={label}>
-                <Input value={form.f[k]} inputMode={k === 'din' || k === 'phone' ? 'numeric' : undefined} onChange={(e) => setForm({ ...form, f: { ...form.f, [k]: e.target.value } })} />
+                <Input id={k === 'name' ? 'director-name' : k === 'din' ? 'director-din' : undefined} value={form.f[k]} inputMode={k === 'din' || k === 'phone' ? 'numeric' : undefined} onChange={(e) => setForm({ ...form, f: { ...form.f, [k]: e.target.value } })} />
               </Field>
             ))}
             {form.id ? null : (
@@ -103,13 +112,19 @@ export function DirectorsPanel({ engagementId, compliancesBase }: { engagementId
                 <Input type="date" value={form.f.appointedOn} onChange={(e) => setForm({ ...form, f: { ...form.f, appointedOn: e.target.value } })} />
               </Field>
             )}
-            <div className="flex gap-2 sm:col-span-3">
-              <Button size="sm" onClick={save} disabled={!form.f.name.trim() || acts.add.isPending || acts.update.isPending}>
+            <div className="flex flex-wrap items-center gap-2 sm:col-span-3">
+              <Button
+                size="sm"
+                onClick={save}
+                disabled={Boolean(formBlocker) || acts.add.isPending || acts.update.isPending}
+                aria-describedby={formBlocker ? 'director-form-why' : undefined}
+              >
                 {form.id ? 'Save' : 'Add director'}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setForm(null)}>
                 Cancel
               </Button>
+              <SubmitBlockNote id="director-form-why" blocker={formBlocker} />
             </div>
           </div>
         ) : null}
@@ -148,6 +163,20 @@ export function DirectorsPanel({ engagementId, compliancesBase }: { engagementId
                         {d.din}
                         <IdPortalLink kind="din" className="ml-1" />
                       </>
+                    ) : d.current ? (
+                      // The DIN is filled in the director form, so Missing opens it on the DIN field.
+                      <button
+                        type="button"
+                        className="text-warning underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/40"
+                        title="8-digit DIN; printed on the notice."
+                        aria-label={`Add the DIN of ${d.name}`}
+                        onClick={() => {
+                          edit(d);
+                          window.setTimeout(() => focusFill('director-din'), 0);
+                        }}
+                      >
+                        Missing
+                      </button>
                     ) : (
                       <span className="text-warning" title="8-digit DIN; printed on the notice.">
                         Missing
@@ -166,7 +195,7 @@ export function DirectorsPanel({ engagementId, compliancesBase }: { engagementId
                     {d.current ? (
                       leaving?.id === d.id ? (
                         <div className="flex flex-wrap justify-end gap-2">
-                          <Input type="date" aria-label="Left on" className="w-[150px]" value={leaving.on} onChange={(e) => setLeaving({ ...leaving, on: e.target.value })} />
+                          <Input id={`director-left-on-${d.id}`} type="date" aria-label="Left on" className="w-[150px]" value={leaving.on} onChange={(e) => setLeaving({ ...leaving, on: e.target.value })} />
                           <FilterSelect
                             aria-label="Reason"
                             value={leaving.reason}
@@ -178,12 +207,18 @@ export function DirectorsPanel({ engagementId, compliancesBase }: { engagementId
                               { value: 'other', label: 'Other' },
                             ]}
                           />
-                          <Button size="sm" onClick={cease} disabled={!leaving.on || acts.update.isPending}>
+                          <Button
+                            size="sm"
+                            onClick={cease}
+                            disabled={Boolean(leavingBlocker) || acts.update.isPending}
+                            aria-describedby={leavingBlocker ? `director-left-why-${d.id}` : undefined}
+                          >
                             Save
                           </Button>
                           <Button size="sm" variant="ghost" onClick={() => setLeaving(null)}>
                             Cancel
                           </Button>
+                          <SubmitBlockNote id={`director-left-why-${d.id}`} blocker={leavingBlocker} className="basis-full justify-end" />
                         </div>
                       ) : (
                         <div className="flex justify-end gap-1">

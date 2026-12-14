@@ -5,6 +5,8 @@ import { MessageCircle, Plus, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { Switch } from '@/components/ui/switch';
 import { useTeam, type TeamMember } from '@/hooks/use-receivables-v2';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
@@ -41,6 +43,8 @@ export function TeamPane({ sheetId }: { sheetId: string }) {
       },
     );
   };
+  // Why Add is off: the email is the one field a new member needs.
+  const addBlocker = firstBlocker([{ when: !form.email.trim(), reason: 'Enter their email', to: 'rcv-add-member-email' }]);
   return (
     <div className="overflow-hidden rounded-md border border-line bg-surface-raised">
       <div className="flex h-10 items-center justify-between border-b border-line bg-surface-sunken pl-4 pr-2">
@@ -70,9 +74,10 @@ export function TeamPane({ sheetId }: { sheetId: string }) {
         >
           <Input className="h-8 min-w-[140px] flex-1 text-[13px]" aria-label="Name" placeholder="Name" value={form.name} maxLength={120} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <Input className="h-8 w-[140px] text-[13px]" aria-label="Role" placeholder="Role (e.g. Accounts)" value={form.role} maxLength={60} onChange={(e) => setForm({ ...form, role: e.target.value })} />
-          <Input className="h-8 min-w-[200px] flex-1 text-[13px]" aria-label="Email" placeholder="Email" type="email" value={form.email} maxLength={200} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+          <Input id="rcv-add-member-email" className="h-8 min-w-[200px] flex-1 text-[13px]" aria-label="Email" placeholder="Email" type="email" value={form.email} maxLength={200} onChange={(e) => setForm({ ...form, email: e.target.value })} />
           <Input className="h-8 w-[170px] text-[13px]" aria-label="WhatsApp number" placeholder="WhatsApp +91…" inputMode="tel" value={form.phone} maxLength={30} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-          <Button size="sm" type="submit" disabled={!form.email.trim() || add.isPending}>
+          <SubmitBlockNote id="rcv-add-member-why" blocker={addBlocker} />
+          <Button size="sm" type="submit" disabled={Boolean(addBlocker) || add.isPending} aria-describedby={addBlocker ? 'rcv-add-member-why' : undefined}>
             {add.isPending ? 'Adding…' : 'Add'}
           </Button>
         </form>
