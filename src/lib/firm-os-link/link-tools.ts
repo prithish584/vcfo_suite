@@ -7,6 +7,7 @@ import { agentMayExecute, type ActionContext, type AnyAction } from '@/lib/actio
 import type { RegistrationFactsMap } from '@/lib/registrations/registration-facts';
 import { CARD_HOURS } from './config';
 import { LinkToolError, type LinkTool } from './catalog';
+import { fullReadTools, type LinkDataPort } from './link-data';
 
 /**
  * The tools Firm OS gets, built from what Ask VCFO already has. No database import here: the
@@ -14,6 +15,9 @@ import { LinkToolError, type LinkTool } from './catalog';
  *
  *   reads      the same read tools Ask VCFO offers (a curated list), plus three made for Firm OS:
  *              getClientSnapshot, listRegistrations and getChangeStatus.
+ *   full reads when the sources carry `data` (the real server always does): searchVcfo,
+ *              getClientProfile, readDocument, and a queryRecords over every area of the app
+ *              (`link-data.ts`), so a connected agent can answer anything the person could see.
  *   proposals  only when FIRM_OS_MCP_WRITES=cards: five record changes (T2) that only prepare an
  *              approval card for the person. Nothing changes until they accept it in VCFO Suite.
  *              Never an outward (T3) or legal (T4) action: no mail, no WhatsApp, no filing, no payment.
@@ -60,6 +64,8 @@ export interface LinkSources {
   changeStatus(id: string): Promise<ChangeStatus | null>;
   /** Null when Firm OS may not prepare cards (the default). */
   actions: ActionPort | null;
+  /** The scoped reads behind the full-read tools. Without it the link offers the curated reads only. */
+  data?: LinkDataPort;
 }
 
 /** The Ask VCFO reads Firm OS gets, by name. Firm OS caps all its connectors at 64 tools, so the list is kept short. */
@@ -87,6 +93,19 @@ export const READ_TOOL_NAMES = [
   'queryRecords',
   'listReceivablesOutstanding',
   'listOverdueInvoices',
+  // full reads (Dec 2026): board detail, receipts, SharePoint client folders, Tally and Zoho books
+  'getBoardMeeting',
+  'listBoardMinutesDue',
+  'listRecentReceipts',
+  'listReceivablesFollowUps',
+  'listSharePointClientFolders',
+  'searchClientFolder',
+  'readClientFile',
+  'getTallyLedgers',
+  'listTallyVouchers',
+  'getTallyOutstanding',
+  'listZohoInvoices',
+  'listZohoContacts',
 ] as const;
 
 /** Record changes Firm OS may prepare as cards, and the tool name Firm OS sees for each. */
@@ -249,7 +268,14 @@ function readTools(sources: LinkSources): LinkTool[] {
     },
   };
 
-  return [snapshot, registrations, ...askReads, changeStatus];
+  if (!sources.data) return [snapshot, registrations, ...askReads, changeStatus];
+  const audience = sources.ctx.role === 'client' ? 'client' : 'staff';
+  // The full-read queryRecords covers Ask VCFO's entities and every other area, so it replaces the Ask one.
+  const full = fullReadTools({ audience, now: sources.now, loadStaff: sources.loadStaff, registrations: sources.registrations, stepTitle: sources.stepTitle, pickClient, data: sources.data });
+  // A client gets the full reads over its own portal's areas and its registrations; never the staff tools.
+  if (audience === 'client') return [...full, registrations];
+  const fullNames = new Set(full.map((t) => t.name));
+  return [...full, snapshot, registrations, ...askReads.filter((t) => !fullNames.has(t.name)), changeStatus];
 }
 
 /** The card line Firm OS shows the person. */
@@ -324,5 +350,7 @@ async function proposalTools(sources: LinkSources): Promise<LinkTool[]> {
 
 /** The tools for one request, for this person. */
 export async function buildLinkTools(sources: LinkSources): Promise<LinkTool[]> {
+  // A client login only reads: it never gets the card tools, whatever the switch says.
+  if (sources.ctx.role === 'client') return readTools(sources);
   return [...readTools(sources), ...(await proposalTools(sources))];
 }

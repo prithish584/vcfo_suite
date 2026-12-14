@@ -22,12 +22,12 @@ import { numberArg, type AskTool } from './types';
  * keys. Tasks and requests carry their id, so `records.update` can name the one to change.
  */
 
-type Value = string | number | boolean | null;
-type Row = Record<string, Value>;
+export type Value = string | number | boolean | null;
+export type Row = Record<string, Value>;
 
-type FieldType = 'text' | 'number' | 'date' | 'boolean';
+export type FieldType = 'text' | 'number' | 'date' | 'boolean';
 
-interface Entity {
+export interface Entity {
   description: string;
   fields: Readonly<Record<string, FieldType>>;
   load(sac: StaffAreaContext, deps: QueryRecordsDeps): Promise<Row[] | { error: 'not_available' }>;
@@ -39,7 +39,8 @@ export interface QueryRecordsDeps {
   readSheets: typeof readSheets;
 }
 
-const repositoryDeps: QueryRecordsDeps = { listTasks, listDocumentRequests, readSheets };
+/** The real reads behind the default entities, for callers outside this file (the Firm OS link). */
+export const repositoryDeps: QueryRecordsDeps = { listTasks, listDocumentRequests, readSheets };
 
 const masked = (s: string | null | undefined) => (s ? maskIdentityNumbers(s) : null);
 
@@ -271,13 +272,24 @@ function filtersOf(entity: Entity, entityName: string, raw: unknown): Filter[] {
   });
 }
 
+/**
+ * Where a query reads and how many rows one answer may hold. The Firm OS link (`src/lib/firm-os-link/`)
+ * passes more entities and a larger page; Ask VCFO keeps the defaults.
+ */
+export interface QueryOptions {
+  entities?: Readonly<Record<string, Entity>>;
+  /** The most rows one answer returns (default 100). `offset` pages past them. */
+  maxLimit?: number;
+}
+
 /** Runs one query; exported for tests. Throws QueryRefused for an unknown entity, field or filter. */
-export async function queryRecords(sac: StaffAreaContext, input: Record<string, unknown>, deps: QueryRecordsDeps = repositoryDeps) {
+export async function queryRecords(sac: StaffAreaContext, input: Record<string, unknown>, deps: QueryRecordsDeps = repositoryDeps, options: QueryOptions = {}) {
+  const entities = options.entities ?? ENTITIES;
   const entityName = typeof input.entity === 'string' ? input.entity : '';
-  if (!Object.hasOwn(ENTITIES, entityName)) {
-    throw new QueryRefused(`I cannot query "${entityName || '(none)'}". Entities: ${Object.keys(ENTITIES).join(', ')}.`);
+  if (!Object.hasOwn(entities, entityName)) {
+    throw new QueryRefused(`I cannot query "${entityName || '(none)'}". Entities: ${Object.keys(entities).join(', ')}.`);
   }
-  const entity = ENTITIES[entityName]!;
+  const entity = entities[entityName]!;
   const filters = filtersOf(entity, entityName, input.filters);
   const sortBy = input.sortBy === undefined ? null : fieldOf(entity, entityName, input.sortBy);
   const countBy = input.countBy === undefined ? null : fieldOf(entity, entityName, input.countBy);
@@ -303,15 +315,22 @@ export async function queryRecords(sac: StaffAreaContext, input: Record<string, 
     result.countBy = Object.fromEntries([...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 50));
   }
   if (entity.fields.amountInr && rows.length) result.totalInr = Math.round(rows.reduce((s, r) => s + Number(r.amountInr ?? 0), 0) * 100) / 100;
-  const limit = numberArg(input, 'limit', 25, 100);
-  result.rows = rows.slice(0, limit).map((row) => (fields ? Object.fromEntries(fields.map((f) => [f, row[f] ?? null])) : row));
-  if (rows.length > limit) result.more = rows.length - limit;
+  const limit = numberArg(input, 'limit', 25, options.maxLimit ?? 100);
+  const offset = Math.max(0, Math.floor(Number(input.offset) || 0));
+  result.rows = rows.slice(offset, offset + limit).map((row) => (fields ? Object.fromEntries(fields.map((f) => [f, row[f] ?? null])) : row));
+  if (offset) result.offset = offset;
+  if (rows.length > offset + limit) result.more = rows.length - offset - limit;
   return result;
 }
 
-const ENTITY_LINES = Object.entries(ENTITIES)
-  .map(([name, e]) => `${name} (${e.description}): ${Object.keys(e.fields).join(', ')}`)
-  .join('. ');
+/** One line per entity: its name, what a row is, and its fields. For a tool description. */
+export function entityLines(entities: Readonly<Record<string, Entity>>): string {
+  return Object.entries(entities)
+    .map(([name, e]) => `${name} (${e.description}): ${Object.keys(e.fields).join(', ')}`)
+    .join('. ');
+}
+
+const ENTITY_LINES = entityLines(ENTITIES);
 
 export function createQueryRecordsTool(deps: QueryRecordsDeps = repositoryDeps): AskTool<StaffAreaContext> {
   return {
