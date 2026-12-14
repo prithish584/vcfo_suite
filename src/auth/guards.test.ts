@@ -144,6 +144,25 @@ describe('module gate (docs/specs/access-control/PLAN.md)', () => {
     profileRow = { id: ME, email: 'me@sbc.in', name: 'Me', role: 'intern', internId: 'L1', clientId: null, status: 'active', keys };
   };
 
+  it('lets a box open a role guard for its module, and marks the context (Zoho profiles, Z4 and Z5)', async () => {
+    systemIsSessionActive.mockResolvedValue(true);
+    asLead(['growth.view']);
+    requestHeaders = { 'x-vcfo-path': '/api/super/growth/prospects', 'x-vcfo-method': 'GET' };
+    const g = await requireAdmin();
+    expect(g.ok).toBe(true);
+    if (g.ok) {
+      expect(g.ctx.gate).toEqual({ box: 'growth.view', byBox: true });
+      expect(g.ctx.profile).toEqual({ id: ME, name: 'Me' });
+    }
+    clearGuardLookups();
+    asLead(['announcements.view']);
+    expect(await requireAdmin()).toMatchObject({ ok: false, status: 403 });
+    clearGuardLookups();
+    asLead(['onboarding.edit']);
+    requestHeaders = { 'x-vcfo-path': '/api/onboarding/bulk', 'x-vcfo-method': 'POST' };
+    expect(await requireAdmin()).toEqual({ ok: false, status: 403, error: 'Requires admin role' });
+  });
+
   it('refuses an API path whose module the person was not given', async () => {
     asLead(['mis.view']);
     requestHeaders = { 'x-vcfo-path': '/api/receivables/sheets', 'x-vcfo-method': 'GET' };

@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import type { AuditEventRow } from '@/lib/audit/audit-log';
-import { formatAuditMetadata, getAuditTargetType } from '@/lib/audit/audit-log';
+import { auditAccessLine, formatAuditMetadata, getAuditTargetType } from '@/lib/audit/audit-log';
 import { mapDbRoleToAppRole, ROLE_UI_LABEL } from '@/lib/auth';
 import {
   AUDIT_AREAS,
@@ -148,6 +148,7 @@ function AuditEventPanel({
 }) {
   const metadataText = ev ? formatAuditMetadata(ev.metadata) : null;
   const change = ev ? auditChange(ev.metadata) : null;
+  const accessLine = ev ? auditAccessLine(ev.metadata) : null;
   return (
     <Sheet open={ev !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent side="right" className="flex w-full flex-col overflow-y-auto sm:max-w-[440px]">
@@ -187,6 +188,12 @@ function AuditEventPanel({
                 </dd>
                 {ev.actor_name && ev.actor_email ? <dd className="text-[12.5px] text-ink-muted">{ev.actor_email}</dd> : null}
               </div>
+              {accessLine ? (
+                <div>
+                  <dt className="text-[12.5px] text-ink-muted">Allowed by</dt>
+                  <dd className="text-ink">{accessLine}</dd>
+                </div>
+              ) : null}
             </dl>
 
             {change ? (
