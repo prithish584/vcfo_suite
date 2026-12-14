@@ -10,8 +10,10 @@ import {
   ACCESS_LEVEL_LABEL,
   ACCESS_MODULES,
   SYSTEM_ROLE_NAME,
+  FIRM_WIDE_MODULES,
   accessKey,
   levelAllows,
+  levelCapFor,
   type AccessLevel,
 } from '@/lib/access/catalog';
 import { toggleAccessKey } from '@/lib/access/effective';
@@ -21,8 +23,10 @@ import { toggleAccessKey } from '@/lib/access/effective';
  * action, grouped as the sidebar is. Used by the role editor, Create person and a person's Access
  * dialog.
  *
- *  - `level` is the person's role (whose clients they see). A box the role cannot hold yet shows a
- *    lock and the role it needs, so nothing is greyed out without a reason.
+ *  - `level` is the person's role (whose clients they see). Most boxes can be given to any role
+ *    (Zoho profiles, Z4). A box that still needs a higher role shows a lock and the role it needs,
+ *    so nothing is greyed out without a reason. "Whole firm" marks a box whose screen is not
+ *    limited to the person's own clients.
  *  - `base` (a person's role keys) marks what differs from the role: "+" extra, "−" removed.
  *  - `editorKeys` (the admin's own keys) disables boxes the admin does not hold; null = all.
  */
@@ -75,11 +79,18 @@ export function AccessGrid({ value, onChange, level, base, editorKeys, disabled,
                     <div className="flex items-center gap-1.5">
                       <span className="font-medium text-ink">{m.label}</span>
                       {m.sensitive ? <Lock className="h-3 w-3 text-warning" aria-label="Sensitive" /> : null}
+                      {FIRM_WIDE_MODULES.has(m.id) ? (
+                        <span className="rounded-sm bg-surface-sunken px-1 text-[10.5px] font-medium text-ink-2" title="Shows data for the whole firm, not only this person's clients">
+                          Whole firm
+                        </span>
+                      ) : null}
                     </div>
                     {m.hint ? <div className="text-[11.5px] text-ink-muted">{m.hint}</div> : null}
                   </td>
                   {ACCESS_ACTIONS.map((a) => {
-                    const min = m.actions[a];
+                    // Zoho profiles (Z4): most boxes can be given to any role; `levelCapFor` keeps the
+                    // few that still need a role (Profiles, People and the firm admin screens).
+                    const min = levelCapFor(m, a);
                     if (!min) {
                       return (
                         <td key={a} className="text-center text-ink-faint" aria-hidden>
