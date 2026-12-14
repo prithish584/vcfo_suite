@@ -403,10 +403,10 @@ describe('RegistrationsView by role', () => {
     window.localStorage.clear();
   });
 
-  it('gives a manager the Labour Registers link in their own shell', () => {
+  it('has no Labour Registers box: the page has its own place in the side menu (owner, 14 Dec 2026)', () => {
     search = new URLSearchParams('company=acme&view=boxes');
     render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
-    expect(screen.getByRole('link', { name: /Labour Registers/ }).getAttribute('href')).toBe('/app/manager/labour-registers');
+    expect(screen.queryByRole('link', { name: /Labour Registers/ })).toBeNull();
   });
 
   it('shows the one status sign in the grid, not word chips (P26)', () => {
@@ -571,10 +571,10 @@ describe('views locked to one client (inside the client record)', () => {
     }
   });
 
-  it('Registrations: the Labour Registers tile stays and opens the page with this client chosen', () => {
+  it('Registrations: no Labour Registers tile inside a client record either', () => {
     lock();
     render(<RegistrationsView shellBase="/app/admin" scope={locked} embedded />);
-    expect(screen.getByRole('link', { name: /Labour Registers/ }).getAttribute('href')).toBe('/app/admin/labour-registers?client=acme');
+    expect(screen.queryByRole('link', { name: /Labour Registers/ })).toBeNull();
     unlock();
   });
 

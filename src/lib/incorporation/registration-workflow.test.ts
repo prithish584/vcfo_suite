@@ -46,10 +46,8 @@ describe('sheet alignment helpers', () => {
       'reg-17',
       'reg-18',
       'reg-19',
-      'reg-20',
       'reg-21',
       'reg-22',
-      'reg-23',
       'reg-24',
     ]);
     expect(ids).not.toContain('reg-2');

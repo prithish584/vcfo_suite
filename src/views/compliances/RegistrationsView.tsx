@@ -135,15 +135,6 @@ export function RegistrationsView({
   const defaultView = embedded ? 'boxes' : 'list';
   const viewParam = params.get('view');
   const view: 'boxes' | 'list' | 'grid' = viewParam === 'grid' || viewParam === 'list' || viewParam === 'boxes' ? viewParam : defaultView;
-  // Every staff shell has labour registers; super admin opens the admin ones.
-  const labourRegistersBase =
-    shellBase === '/app/admin' || shellBase === '/app/lead' || shellBase === '/app/manager'
-      ? `${shellBase}/labour-registers`
-      : shellBase === '/app/super'
-        ? '/app/admin/labour-registers'
-        : null;
-  // Inside a client's record the page opens with that client chosen and its picker hidden.
-  const labourRegistersHref = labourRegistersBase && locked ? `${labourRegistersBase}?client=${encodeURIComponent(locked.id)}` : labourRegistersBase;
   const filter = filterOf(params.get('state') ?? '');
 
   const inView: Engagement[] = useMemo(
@@ -348,7 +339,6 @@ export function RegistrationsView({
                 <RegistrationBoxes
                   rows={boxItems ? boxItems.filter((r) => r.word === 'Not needed' ? !filter : match(r, filter)) : filter ? shown : [...shown, ...notNeeded]}
                   hrefOf={hrefOf}
-                  labourRegistersHref={labourRegistersHref}
                   hoverClients={!embedded}
                   lockedClientId={locked?.id}
                 />
