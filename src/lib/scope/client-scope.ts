@@ -130,3 +130,19 @@ export function monthStart(date: Date): string {
   const m = String(date.getMonth() + 1).padStart(2, '0');
   return `${y}-${m}-01`;
 }
+
+/**
+ * A checklist state in which every registration switched off for the client reads as "not needed".
+ * The counts and dashboards already leave "not needed" steps out, so this one overlay makes them
+ * follow the Scope tab. It returns the same object when nothing is off. The stored state is not
+ * changed: turning the item back on shows its real status again.
+ */
+export function withScopeOff<S extends { status?: unknown }>(
+  state: Record<string, S>,
+  offRegistrations: readonly string[] | null | undefined,
+): Record<string, S> {
+  if (!offRegistrations?.length) return state;
+  const out: Record<string, S> = { ...state };
+  for (const id of offRegistrations) out[id] = { ...(state[id] ?? {}), status: 'not-applicable' } as S;
+  return out;
+}

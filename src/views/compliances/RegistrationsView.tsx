@@ -28,6 +28,7 @@ import { GroupedGrid, HeadCard, KeyHint, useListKeys, type GridColumn, type Grid
 import {
   regDateLabel,
   registrationRows,
+  registrationsTurnedOff,
   workbookRowKey,
   type RegistrationRow,
   type RegWord,
@@ -157,6 +158,7 @@ export function RegistrationsView({
     () => (boxEngagements ? registrationRows(boxEngagements, getStateForEngagement, now, lead) : null),
     [boxEngagements, getStateForEngagement, now, lead],
   );
+  const turnedOff = registrationsTurnedOff(inView);
   const live = items.filter((r) => r.word !== 'Not needed');
   const notNeeded = items.filter((r) => r.word === 'Not needed');
   // A renewal is a granted registration whose stored expiry falls within 60 days or has passed.
@@ -333,6 +335,11 @@ export function RegistrationsView({
       {embedded ? null : <SEO title="Registrations — VCFO Suite" description="Statutory registrations across your clients." path={basePath} />}
       <div className="reg-soft grid grid-cols-[minmax(0,1fr)] gap-4">
         {embedded ? null : <h1 className="sr-only">Registrations</h1>}
+        {turnedOff ? (
+          <p className="text-[12.5px] text-ink-muted">
+            {turnedOff === 1 ? '1 registration is' : `${turnedOff} registrations are`} turned off on the client&apos;s Scope tab and not listed.
+          </p>
+        ) : null}
         <div ref={embedded ? undefined : listRef} className="min-w-0">
           {view === 'boxes' ? (
             <HeadCard title={title} count={shown.length} right={head}>

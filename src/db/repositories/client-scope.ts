@@ -282,3 +282,9 @@ export async function systemScopeOff(engagementDbIds: readonly string[]): Promis
   }
   return out;
 }
+
+/** True when the client's Scope tab turned this registration step off. Agents refuse such steps. */
+export async function isRegistrationScopedOff(engagementDbId: string, stepId: string): Promise<boolean> {
+  const off = await systemScopeOff([engagementDbId]);
+  return off.get(engagementDbId)?.registrations.includes(stepId) ?? false;
+}

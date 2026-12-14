@@ -192,8 +192,17 @@ describe('getFilings — shape', () => {
   it('bounds the query to the financial year when one is asked for', async () => {
     await getFilings(clientCtx, { fyStartYear: 2026 });
     // Apr 2026 → Mar 2027, the Indian FY the deck is laid out on.
-    expect(JSON.stringify(capturedWhere)).toContain('2026-04-01');
-    expect(JSON.stringify(capturedWhere)).toContain('2027-03-31');
+    // The where clause also holds table objects (the N/A stage check), which refer to themselves.
+    const seen = new WeakSet<object>();
+    const text = JSON.stringify(capturedWhere, (_k, v: unknown) => {
+      if (v && typeof v === 'object') {
+        if (seen.has(v)) return undefined;
+        seen.add(v);
+      }
+      return v;
+    });
+    expect(text).toContain('2026-04-01');
+    expect(text).toContain('2027-03-31');
   });
 });
 

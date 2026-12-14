@@ -11,13 +11,13 @@ WITH "opened" ("role", "key") AS (
 "held" AS (
   SELECT p."id", o."key"
   FROM "profiles" p
-  JOIN "opened" o ON o."role" = p."role"
+  JOIN "opened" o ON o."role" = p."role"::text
   WHERE NOT (o."key" = ANY(p."access_removed"))
     AND (
       o."key" = ANY(p."access_added")
       OR o."key" = ANY(COALESCE(
         (SELECT r."keys" FROM "access_roles" r WHERE r."id" = p."access_role_id"),
-        (SELECT r."keys" FROM "access_roles" r WHERE r."system_key" = p."role"),
+        (SELECT r."keys" FROM "access_roles" r WHERE r."system_key" = p."role"::text),
         ARRAY[]::text[]
       ))
     )

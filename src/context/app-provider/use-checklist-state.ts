@@ -3,6 +3,7 @@ import type { ChecklistItemResponses } from '@/lib/checklist/checklist-responses
 import type { ChecklistItemState } from '@/context/AppContext';
 import type { Engagement } from '@/data/engagements';
 import { fetchChecklistState } from '@/lib/projects/engagements-db';
+import { withScopeOff } from '@/lib/scope/client-scope';
 import { toastError, errorMessage } from '@/lib/toast-errors';
 import { EMPTY_CHECKLIST_STATE, type AppProviderStore } from './state';
 import type { ActivityFeed } from './use-activity-feed';
@@ -74,9 +75,20 @@ export function useChecklistState({
     [setDbChecklistState],
   );
 
+  // Registrations switched off on the Scope tab read as "not needed" everywhere the app counts.
+  // One overlaid copy per stored state, so memoised views keep a stable object.
+  const scopeOverlay = useRef(new WeakMap<object, { key: string; state: Record<string, ChecklistItemState> }>());
   const engagementChecklist = useCallback(
     (engagement: Engagement): Record<string, ChecklistItemState> => {
-      return dbChecklistState[engagement.id] ?? EMPTY_CHECKLIST_STATE;
+      const base = dbChecklistState[engagement.id] ?? EMPTY_CHECKLIST_STATE;
+      const off = engagement.scopeOff?.registrations;
+      if (!off?.length) return base;
+      const key = off.join(',');
+      const hit = scopeOverlay.current.get(base);
+      if (hit?.key === key) return hit.state;
+      const state = withScopeOff(base, off);
+      scopeOverlay.current.set(base, { key, state });
+      return state;
     },
     [dbChecklistState],
   );

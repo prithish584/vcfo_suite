@@ -41,6 +41,7 @@ const op = (name: string) => () => {
 const db = { select: op('select'), insert: op('insert'), update: op('update'), delete: op('delete'), transaction: async (fn: (tx: unknown) => unknown) => fn(db) };
 vi.mock('@/db/client', () => ({ db }));
 vi.mock('server-only', () => ({}));
+vi.mock('@/db/repositories/client-scope', () => ({ isRegistrationScopedOff: async () => false }));
 vi.mock('@/storage/s3', () => ({ bucketKey: (b: string, p: string) => `${b}/${p}`, putObject: vi.fn(), getObjectBuffer: vi.fn() }));
 
 const assertEngagementAccess = vi.fn();

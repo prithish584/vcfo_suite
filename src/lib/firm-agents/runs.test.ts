@@ -35,6 +35,8 @@ vi.mock('@/lib/registrations/gst-assist', () => ({
   saveGstResult: (...a: unknown[]) => saveGstResult(...a),
 }));
 vi.mock('@/lib/secrets/app-secrets', () => ({ claudeAgentsApiKey: {} }));
+const isRegistrationScopedOff = vi.fn(async (..._a: unknown[]) => false);
+vi.mock('@/db/repositories/client-scope', () => ({ isRegistrationScopedOff: (...a: unknown[]) => isRegistrationScopedOff(...a) }));
 vi.mock('@/lib/projects/legacy-engagement-ids', () => ({ appEngagementId: (id: string) => id }));
 
 const { setFirmAgentsForTests } = await import('./client');
@@ -124,6 +126,15 @@ describe('without the API key', () => {
 });
 
 describe('starting a run', () => {
+  it('refuses a registration turned off on the Scope tab and starts nothing', async () => {
+    const c = fakeConsole();
+    useConsole(c);
+    isRegistrationScopedOff.mockResolvedValueOnce(true);
+    const out = await startFirmAgentRun(ctx, ENG, { kind: 'registration', stepId: 'reg-4' });
+    expect(out).toMatchObject({ ok: false, status: 409, error: 'scope_off' });
+    expect(c.created).toHaveLength(0);
+  });
+
   it('starts G01 with the place, the tags and the packet, and leaves an audit row', async () => {
     const c = fakeConsole();
     useConsole(c);
