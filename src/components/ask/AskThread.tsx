@@ -10,10 +10,11 @@ import { ConnectPrompt } from './ConnectPrompt';
 import { AskPreviewPicker } from './AskPreviewPicker';
 import { AskHandoffForm } from './AskHandoffForm';
 import { useApp } from '@/context/AppContext';
-import { useAskOptional } from './ask-context';
+import { useAskOptional, type ThreadItem } from './ask-context';
 import { AskAvatar, AskUserBubble } from './AskUserBubble';
 import { DropProgress } from './drop/DropProgress';
 import { AgentCrewPanel } from './crew/AgentCrew';
+import type { AgentCrew } from '@/lib/ask/agent/crew';
 import { DropRunCards } from './drop/DropRunCards';
 import { FillRail } from './fill/FillRail';
 import { useFillState } from './fill/fill-store';
@@ -37,10 +38,19 @@ export function AskThread() {
   const count = ask?.thread.length ?? 0;
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
-  }, [count, ask?.status, ask?.handoffDraft, ask?.activeRunId, ask?.crew?.handoffs.length, fill?.runId, fill?.phase]);
+  }, [count, ask?.status, ask?.handoffDraft, ask?.activeRunId, ask?.crew?.handoffs.length, ask?.run?.crew?.handoffs.length, fill?.runId, fill?.phase]);
   if (!ask) return null;
-  // The live agents panel: the polled run's crew while a background run works, the stream's while the chat answers.
-  const crew = ask.activeRunId ? (ask.run?.crew ?? null) : ask.busy ? (ask.crew ?? null) : null;
+  const staff = ask.shell !== 'client';
+  // The agents panel (owner, 14 Dec 2026: "it should be there"). While the work runs it shows live
+  // under the thread: the polled run's crew for a background run (the stream's until the first poll
+  // lands), the stream's while the chat answers. Once the answer is in, the answer carries its own
+  // crew and the panel stays on that message, so it never vanishes when the work ends.
+  const lastItem = ask.thread.at(-1);
+  const answered = lastItem?.kind === 'assistant' && Boolean(lastItem.answer.crew);
+  const crew = !staff ? null : ask.activeRunId ? (ask.run?.crew ?? ask.crew ?? null) : ask.busy && !answered ? (ask.crew ?? null) : null;
+  // One run's panel shows once: a message's crew hides while that run works live, and an earlier
+  // message's crew hides when a later message carries the same run's crew (a plan, then its result).
+  const shownCrew = messageCrews(ask.thread, crew);
 
   let lastQuestion = '';
   return (
@@ -74,8 +84,14 @@ export function AskThread() {
             </AnswerRow>
           );
         }
+        const itemCrew = staff ? shownCrew.get(item.id) : undefined;
         return (
           <AnswerRow key={item.id}>
+            {itemCrew ? (
+              <div className="mb-2">
+                <AgentCrewPanel crew={itemCrew} settled />
+              </div>
+            ) : null}
             <AskAnswerCard answer={item.answer} messageId={item.messageId} lastQuestion={lastQuestion} />
             {item.answer.changesetId || item.answer.unplaced?.length ? (
               <div className="mt-2 grid gap-2">
@@ -117,6 +133,28 @@ export function AskThread() {
       <div ref={endRef} />
     </div>
   );
+}
+
+/** The first hand-off's time: the same for every crew of one run, so it tells one run's panels apart. */
+function runKey(crew: AgentCrew): string | null {
+  return crew.handoffs[0]?.at ?? null;
+}
+
+/** The crew each answer shows on its message, with repeats of one run (and the live one) left out. */
+export function messageCrews(thread: readonly ThreadItem[], live: AgentCrew | null): Map<string, AgentCrew> {
+  const out = new Map<string, AgentCrew>();
+  const seen = new Set<string>();
+  const liveKey = live ? runKey(live) : null;
+  if (liveKey) seen.add(liveKey);
+  for (let i = thread.length - 1; i >= 0; i -= 1) {
+    const item = thread[i];
+    if (item?.kind !== 'assistant' || !item.answer.crew || item.answer.crew.handoffs.length === 0) continue;
+    const key = runKey(item.answer.crew);
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    out.set(item.id, item.answer.crew);
+  }
+  return out;
 }
 
 /** The lines of a paste or a file that fit no field: shown with the card, never dropped without a word. */

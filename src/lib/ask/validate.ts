@@ -119,7 +119,10 @@ export function validateAnswer(raw: unknown, ctx: ValidationContext): Validation
       errors: parsed.error.issues.slice(0, 5).map((i) => `schema: ${i.path.join('.')} ${i.message}`),
     };
   }
-  const answer = blocksForShell(parsed.data, ctx.shell);
+  // The agents panel is set by code from the run, never by the model.
+  const { crew: _modelCrew, ...data } = parsed.data;
+  void _modelCrew;
+  const answer = blocksForShell(data, ctx.shell);
   const errors: string[] = [];
 
   if (answer.visual) {

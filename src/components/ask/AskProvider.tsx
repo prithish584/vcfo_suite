@@ -471,6 +471,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
       abortRef.current = null;
       setThread((t) => [...t, { id: nextId(), kind: 'user', text: maskIdentityNumbers(text).slice(0, ECHO_MAX) }]);
       setBusy(true);
+      setCrew(null);
       setStatus(`Uploading ${count} file${count === 1 ? '' : 's'}…`);
       try {
         const drop = await createAskDrop(conversationId);
@@ -537,6 +538,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
     setStatus(null);
     setBusy(false);
     setActiveRunId(null);
+    setCrew(null);
     setConversationId(null);
     writeSession(key, null);
     refreshList();
@@ -551,6 +553,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
       setBusy(false);
       setHandoffDraft(null);
       setActiveRunId(null);
+    setCrew(null);
       hydrated.current = null;
       setConversationId(id);
       writeSession(key, id);
