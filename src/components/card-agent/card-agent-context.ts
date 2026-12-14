@@ -20,6 +20,13 @@ export interface CardAgentContextValue {
   open: boolean;
   setOpen: (open: boolean) => void;
   toggle: () => void;
+  /**
+   * True while a page shows the robot in its own header (`CardAgentButton`), so the corner dock
+   * stays hidden and nothing floats over the page (owner report on filings, Dec 2026).
+   */
+  inline: boolean;
+  /** Called by `CardAgentButton` on mount; the returned function undoes it. */
+  showInline: () => () => void;
 }
 
 export const CardAgentContext = createContext<CardAgentContextValue | null>(null);

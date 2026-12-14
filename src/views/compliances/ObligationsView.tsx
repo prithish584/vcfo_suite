@@ -170,6 +170,9 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
   }, [companyRows]);
   const rows = useMemo(() => rowsInServiceLine(companyRows, line), [companyRows, line]);
   const gridTitle = line ? serviceLine(line).label : 'Compliances';
+  // A board meeting is ROC work: "New meeting" shows only with the ROC / MCA line picked, not on
+  // All lines, another line or the non-statutory task list (owner, Dec 2026).
+  const meetingHere = canMeet && line === 'roc' && cat !== 'ns';
   const groups = groupObligations(rows, register.details, now);
   const allClientRows = obligationFlatRows(groups);
 
@@ -385,9 +388,10 @@ export function ObligationsView({ basePath, scope, embedded = false }: { basePat
           Clear
         </Button>
       ) : null}
-      {canCreate || canMeet ? (
+      {canCreate || meetingHere ? (
         <NewWorkMenu
           canCreateTask={canCreate}
+          showMeeting={meetingHere}
           onTask={() => setTaskRequest((n) => n + 1)}
           companies={engagements.filter((e) => !serviceOff(e.scopeOff, 'svc-board-meetings')).map((e) => ({
             id: e.id,

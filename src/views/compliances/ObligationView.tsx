@@ -36,6 +36,7 @@ import { LateFeeAmount } from '@/components/compliances/LateFee';
 import { formatRupees, totalLateFees } from '@/lib/compliance/late-fees';
 import { useMayWriteFilings, useRegister } from '@/views/compliances/use-register';
 import { useCardAgent } from '@/hooks/use-card-agent';
+import { CardAgentButton } from '@/components/card-agent/CardAgentButton';
 import { statHref } from '@/views/compliances/tasks/task-list';
 import {
   dueWithinSoon,
@@ -81,7 +82,7 @@ export function ObligationView({
   const companyId = clients.length === 1 ? clients[0]!.id : normaliseCompanyParam(params.get('company'), clients);
   const scoped = useMemo(() => rowsForCompany(instances, companyId), [instances, companyId]);
   const group = useMemo(() => groupObligations(scoped, register.details, now)[0], [scoped, register.details, now]);
-  // With one client's period in view, that filing's card robot sits beside Ask VCFO (staff shell only).
+  // With one client's period in view, that filing's card robot shows in the head (staff shell only).
   const oneFiling = group?.rows.length === 1 ? group.rows[0]!.row : null;
   useCardAgent({ engagementId: oneFiling?.engagementId, obligationId, instanceId: oneFiling?.id });
 
@@ -221,7 +222,8 @@ export function ObligationView({
   return (
     <PageTransition>
       <SEO title={`${group.name} — VCFO Suite`} description={`${group.name}: each client's filing status.`} path={`${basePath}/obligations/${obligationId}`} />
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      {/* Nothing floats over a filing: the Ask VCFO robot stays tucked, only its pill shows. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4" data-ask-robot="tuck">
         {/* R-02 plain head: the date tile, the 28px name, a muted meta line, the facts and the links. */}
         <header className="grid gap-3" aria-label="Obligation">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -244,6 +246,7 @@ export function ObligationView({
             {clients.length > 1 ? (
               <CompanyPicker engagements={clients} value={companyId} allLabel="All my clients" allHint="Every client with this filing" onChange={setCompany} />
             ) : null}
+            <CardAgentButton />
             <Button size="sm" variant="secondary" asChild>
               <Link href={`${basePath}/calendar?date=${group.dueDate}${companyQuery}`}>
                 <CalendarDays aria-hidden />

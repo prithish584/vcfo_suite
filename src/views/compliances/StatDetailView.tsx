@@ -49,6 +49,7 @@ import { FilterSelect } from '@/components/ui/native-select';
 import { isAdminOrManager } from '@/lib/auth';
 import { useMayWriteFilings, useRegister } from '@/views/compliances/use-register';
 import { useCardAgent } from '@/hooks/use-card-agent';
+import { CardAgentButton } from '@/components/card-agent/CardAgentButton';
 import { recordItemHref, type ComplianceScope } from '@/views/compliances/compliance-scope';
 
 
@@ -101,7 +102,7 @@ export function StatDetailView({ basePath, obligationId, instanceId, scope }: { 
 
 function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: StatutoryDetailDto; now: Date; locked: boolean }) {
   const { user } = useApp();
-  // This filing's card robot beside Ask VCFO (staff shell only).
+  // This filing's card robot, shown as a button in the header (staff shell only).
   useCardAgent({ engagementId: d.engagementId, obligationId: d.obligationId, instanceId: d.id });
   const act = useStatutoryAction(d.id);
   const setDays = useSetReminderDays();
@@ -149,6 +150,7 @@ function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: Sta
     ) : null;
   const aside = (
     <>
+      <CardAgentButton />
       {inReview && d.can.sendBack ? (
         <Button size="sm" variant="secondary" onClick={() => setSendingBack(true)}>
           Send back
@@ -174,7 +176,8 @@ function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: Sta
   return (
     <PageTransition>
       <SEO title={`${d.title} — VCFO Suite`} description={`${d.title} for ${d.companyName}.`} path={`${basePath}/obligations/${d.obligationId}/${d.id}`} />
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+      {/* Nothing floats over a filing: the Ask VCFO robot stays tucked, only its pill shows. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5" data-ask-robot="tuck">
         <DetailHeader
           dateIso={d.dueDate}
           done={filed}
