@@ -14,7 +14,7 @@ import {
   isDirectFlowStepComplete,
   isWaitingOnLead,
 } from '@/lib/incorporation/pre-inc-direct-flow';
-import { journeyRailItems, lastEditedLine } from '@/views/engagement/step-detail/helpers';
+import { journeyRailItems, lastEditedLine, railCompletenessEngagement } from '@/views/engagement/step-detail/helpers';
 import type { useEngagementStepDetail } from '@/views/engagement/step-detail/use-engagement-step-detail';
 import { getSentBackNotice } from '@/lib/checklist/checklist-item-review';
 import { isRailRowTicked } from '@/lib/incorporation/step-completeness';
@@ -94,9 +94,7 @@ export function createStepView(state: StepDetailState, eng: Engagement, item: Ch
     ? 'Your project lead is still preparing this step. Their answers appear here once they ask for your approval.'
     : undefined;
 
-  // Completeness marks read the lead's own drafts; a manager's copy of the state hides them, so only
-  // the lead's rail shows the marks.
-  const completenessFor = isIntern && !isClientRoute ? eng : null;
+  const completenessFor = railCompletenessEngagement(isClientRoute, eng);
   const railItems = journeyRailItems(
     bucketSteps,
     gates,

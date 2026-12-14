@@ -32,6 +32,20 @@ function railCompleteness(
   return stepCompleteness({ stepId, state: checklistState, engagement });
 }
 
+/**
+ * Whose rail shows the completeness marks (a filled step shows a tick before Submit). The marks only
+ * exist for company setup (direct-flow) steps, whose answers every staff viewer reads in full, so
+ * every staff view shows them: the lead's and the admin's or manager's alike. One login on two
+ * devices, or the lead and admin views of one project, must tick the same steps (owner, 14 Dec
+ * 2026). The client's rail keeps ticks for finished steps only.
+ */
+export function railCompletenessEngagement<E extends CompletenessEngagement>(
+  isClientRoute: boolean,
+  engagement: E | null | undefined,
+): E | null {
+  return isClientRoute ? null : engagement ?? null;
+}
+
 /** "Last edited by Kiran Rao (Client), 12 Oct 2026, 4:05 pm" — IST, like every other time in the app. */
 export function lastEditedLine(slice: ChecklistItemStateSlice | undefined): string | null {
   const at = slice?.lastEditedAt?.trim();
