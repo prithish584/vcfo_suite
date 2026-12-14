@@ -15,6 +15,7 @@ import {
 import { siteUrl } from '@/lib/site-url';
 import { getObjectBuffer, bucketKey } from '@/storage/s3';
 import {
+  BoardMeetingError,
   finalAgenda,
   letterheadOf,
   meetingHref,
@@ -34,6 +35,7 @@ import { noticeDocx } from './notice-docx';
 import { resolutionDocx } from './resolution';
 import { signDirectorLink } from './reply-token';
 import { KIND_LABEL, MODE_LABEL, type MeetingKind, type MeetingMode } from './model';
+import { DIRECTOR_EMAIL_BLOCKED, directorEmailBlocked, type PastMeetingFacts } from './past-meeting';
 
 /**
  * BOARD MEETING EMAIL — the system of record for everything a director receives
@@ -45,7 +47,16 @@ import { KIND_LABEL, MODE_LABEL, type MeetingKind, type MeetingMode } from './mo
  *  - sendForSignature:  the MoM or a resolution to the signing directors (reply to the lead).
  *  - sendFinalCopy:     the signed, locked copy to all directors, CC admin and lead.
  *  - remindLead:        T-10 "prepare the notice" and the MoM due reminders.
+ *
+ * Owner's rule of 14 Dec 2026 (`past-meeting.ts`): nothing here emails a director about a meeting
+ * dated before today, or about one recorded after the event. Each director email checks it first
+ * (`assertDirectorEmailAllowed`); the lead's reminders go to staff and are not affected.
  */
+
+/** Stops a director email for a past meeting (409 `past_meeting_no_director_email`). */
+export function assertDirectorEmailAllowed(meeting: PastMeetingFacts, today = todayIst()): void {
+  if (directorEmailBlocked(meeting, today)) throw new BoardMeetingError(409, DIRECTOR_EMAIL_BLOCKED);
+}
 
 type Bundle = NonNullable<Awaited<ReturnType<typeof systemMeetingBundle>>>;
 
@@ -177,6 +188,7 @@ async function composeNotice(bundle: Bundle, update: boolean, today: string): Pr
 export async function previewNotice(meetingId: string, update: boolean): Promise<EmailDraftView | null> {
   const bundle = await systemMeetingBundle(meetingId);
   if (!bundle) return null;
+  assertDirectorEmailAllowed(bundle.meeting);
   return draftView(await composeNotice(bundle, update, todayIst()));
 }
 
@@ -191,6 +203,8 @@ export async function sendNotice(
   let bundle = await systemMeetingBundle(meetingId);
   if (!bundle) return { sent: false, to: 0, cc: 0, teams: false };
   const today = todayIst();
+  // Before anything changes: the meeting stays unsent and no Teams meeting is made.
+  assertDirectorEmailAllowed(bundle.meeting, today);
   const teams = await teamsFor(bundle, opts.leadId);
   const { agenda } = await finalAgenda(bundle.meeting);
   const marked = await systemMarkSent(meetingId, {
@@ -221,6 +235,8 @@ export async function sendNotice(
 
 function composeCancellation(bundle: Bundle): ComposedEmail | null {
   const m = bundle.meeting;
+  // A past meeting is cancelled without telling the directors (the meeting still cancels).
+  if (directorEmailBlocked(m, todayIst())) return null;
   const { to, cc } = people(bundle);
   if (!to.length) return null;
   const ev = eventOf(bundle, m.teamsLink);
@@ -308,6 +324,7 @@ async function composeSignature(docId: string, opts: { lead: { name: string; ema
   if (!doc) return null;
   const bundle = await systemMeetingBundle(doc.meetingId);
   if (!bundle) return null;
+  assertDirectorEmailAllowed(bundle.meeting);
   const signers = doc.signerIds.map((id) => bundle.directors.find((d) => d.id === id)).filter((d): d is NonNullable<typeof d> => Boolean(d?.email));
   if (!signers.length) return null;
   const att = await documentFile(doc, bundle, 'file');
@@ -358,6 +375,7 @@ async function composeFinalCopy(docId: string, ccEmails: string[]) {
   const bundle = await systemMeetingBundle(doc.meetingId);
   if (!bundle) return null;
   const today = todayIst();
+  assertDirectorEmailAllowed(bundle.meeting, today);
   const current = bundle.directors.filter((d) => (!d.ceasedOn || d.ceasedOn > today) && d.email);
   if (!current.length) return null;
   const att = await documentFile(doc, bundle, 'signed');
@@ -434,6 +452,7 @@ export async function remindLead(input: { meetingId: string; lead: { id: string;
 
 function composeReplyReminder(bundle: Bundle, replied: string[]): ComposedEmail | null {
   const m = bundle.meeting;
+  assertDirectorEmailAllowed(m);
   const { directors } = people(bundle);
   const open = directors.filter((d) => d.email && !replied.includes(d.id));
   if (!open.length) return null;

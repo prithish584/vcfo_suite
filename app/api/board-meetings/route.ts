@@ -32,6 +32,8 @@ const createSchema = z.object({
   postInc: z.boolean().optional(),
   copyFromLast: z.boolean().optional(),
   alreadyHeld: z.boolean().optional(),
+  presentDirectorIds: z.array(z.string().uuid()).max(30).optional(),
+  resolutionsPassed: z.array(z.string().max(40)).max(10).optional(),
 });
 
 export async function POST(request: Request) {

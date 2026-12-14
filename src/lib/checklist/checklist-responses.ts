@@ -1462,6 +1462,22 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
   'post-1': [
     { id: 'boardMeetingAgenda', label: 'Agenda of first board meeting', type: 'textarea' },
     { id: 'boardMeetingMinutes', label: 'Minutes / resolutions summary', type: 'textarea' },
+    {
+      id: 'firstMeetingResolutions',
+      label: 'Resolutions passed',
+      type: 'text',
+      required: false,
+      helperText: 'Filled when a past meeting is recorded with "This meeting already happened".',
+    },
+    {
+      id: 'firstMeetingAttendance',
+      label: 'Attendance sheet',
+      type: 'file',
+      section: 'Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
   ],
   'post-2': [
     { id: 'auditorName', label: 'Proposed auditor / firm name', type: 'text' },

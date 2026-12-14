@@ -106,6 +106,7 @@ function MeetingBody({ basePath, meeting: m, locked }: { basePath: string; meeti
                 <MeetingStatusChip meeting={m} />
                 {m.postInc ? <Tag>Post-incorporation</Tag> : <Tag>Non-statutory</Tag>}
                 {m.shortNotice ? <Tag tone="warn">Short notice</Tag> : null}
+                {m.recordedAfterEvent ? <Tag>Recorded after the event</Tag> : null}
                 {m.version > 1 ? <Tag>v{m.version}</Tag> : null}
               </div>
             </div>
