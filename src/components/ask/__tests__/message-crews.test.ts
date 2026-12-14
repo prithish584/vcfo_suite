@@ -3,7 +3,7 @@ import { closeCrew, handTo, newCrew, type AgentCrew } from '@/lib/ask/agent/crew
 import type { ThreadItem } from '../ask-context';
 import { messageCrews } from '../AskThread';
 
-const base = { citations: [], actions: [], origin: 'generated', depth: 'normal' } as const;
+const base = { citations: [], actions: [], origin: 'generated' as const, depth: 'normal' as const };
 const at = (s: number) => new Date(Date.parse('2026-12-14T08:00:00Z') + s * 1000);
 
 function run(start: number): AgentCrew {
