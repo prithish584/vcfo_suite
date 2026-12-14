@@ -1,5 +1,6 @@
 import type { AgentCrew } from '@/lib/ask/agent/crew';
 import type { Covered, FillTargets } from './fill-targets';
+import type { ScreenBatchView } from '@/lib/navigator/types';
 /**
  * The shapes of an Ask VCFO drop. A drop is an `ask_runs` row with `workflow: 'drop'`; everything the
  * job knows about it lives in that row's `state` column as a `DropState`. The files link to the run
@@ -189,4 +190,6 @@ export interface DropRunView {
   answerMessageId: string | null;
   /** An agent run's crew: who holds the work and each hand-off, for the live panel. Null for a drop or when ASK_AGENT_CREW_VIEW=off. */
   crew?: AgentCrew | null;
+  /** An agent run's steps for the person's browser to carry out now (the in-app navigator). Null when it waits on none. */
+  screen?: ScreenBatchView | null;
 }

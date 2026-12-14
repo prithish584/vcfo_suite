@@ -57,6 +57,8 @@ const line = (text: string, extra: Partial<AnswerEnvelope> = {}): AnswerEnvelope
 });
 
 export const AGENT_STARTED_COPY = 'I am working on this. You can close the panel; any change comes to you as a card first, and nothing is saved until you accept.';
+/** What the chat says when the run starts working on the person's own screen (the in-app navigator). */
+export const SCREEN_STARTED_COPY = 'I am doing this on your screen now. Watch the cursor; press Stop at any time.';
 export const PLAN_SHOWN_COPY = 'Here is my plan. Nothing changes until you press Run, and each change still comes to you as a card.';
 
 function readState(run: Pick<AskRunRow, 'state' | 'goal'>): AgentRunState {
@@ -217,7 +219,7 @@ export async function driveAgent(
   // Firm rules in the cached block; the specialist's playbook, the project's and the person's own notes after it.
   // Then answers staff gave a thumbs up for similar questions, as examples of shape and detail.
   const memory = withExamples(await recallMemories(ctx, run.engagementId, state.specialist ?? null), await recallLikedExamples(ctx, run.engagementId, state.instruction ?? ''));
-  const system = agentSystem({ firmName: firmDisplayName(), today: now.toISOString().slice(0, 10), memory, templates: templatePrompt(shell) });
+  const system = agentSystem({ firmName: firmDisplayName(), today: now.toISOString().slice(0, 10), memory, templates: templatePrompt(shell), navigator: tools.some((t) => t.kind === 'screen') });
   // The closing answer is checked like any chat answer, against this run's own read tool results.
   const answerDeps: AgentAnswerDeps = { shell, readToolNames: tools.filter((t) => t.kind === 'read').map((t) => t.definition.name), linkBase: myDayBase(ctx.role) };
   // Built on the first call, so a refusal (client data off, budget, no model) reaches the loop as a refusal.
@@ -269,6 +271,14 @@ export async function driveAgent(
       next.progress = { ...next.progress, label: 'Carrying on in the background…' };
       await runCtx.close('running', { state: asJson(next) });
       return { result: { kind: 'handover' }, answer: await queueAgentRun(ctx, runId) };
+    }
+    case 'screen': {
+      // The run stays open (running) while the person's browser carries out the batch; the panel's
+      // poll hands the batch to the browser, and the screen route carries the run on with the results.
+      // Nothing is said in the chat for each batch, so the job stays quiet; the inline chat shows one line.
+      next.progress = { ...next.progress, label: 'Working on your screen…' };
+      await runCtx.close('running', { state: asJson(next) });
+      return { result: { kind: 'screen' }, answer: line(SCREEN_STARTED_COPY, { runId }) };
     }
     case 'plan': {
       // Nothing has changed yet. The plan card's Run, Edit and Cancel go to the plan route with the run id.

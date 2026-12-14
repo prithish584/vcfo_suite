@@ -23,6 +23,7 @@ import { STAFF_AREA_TOOLS } from '@/lib/ask/tools/staff-areas';
 import { connectorTools } from '@/lib/ask/tools/connectors';
 import { listZohoMcpTools } from '@/lib/ask/tools/mcp/client';
 import { zohoMcpAgentTools } from '@/lib/ask/tools/mcp/agent-tools';
+import { screenTools } from './screen-tools';
 import type { AgentTool, AgentToolOutput } from './types';
 
 /**
@@ -340,5 +341,6 @@ function memoryTools(deps: AgentToolDeps): AgentTool[] {
 /** Every tool this person's run may call. A client gets none: the agent is for staff. */
 export async function buildAgentTools(deps: AgentToolDeps): Promise<AgentTool[]> {
   if (deps.ctx.role === 'client') return [];
-  return [...readTools(deps), ...actionTools(deps, await agentActions(deps.ctx)), ...memoryTools(deps), ...(await mcpTools(deps))];
+  // The navigator's screen tools work the app on the person's own screen (docs/context/notes/ask-navigator.md).
+  return [...readTools(deps), ...actionTools(deps, await agentActions(deps.ctx)), ...memoryTools(deps), ...screenTools(deps.ctx), ...(await mcpTools(deps))];
 }

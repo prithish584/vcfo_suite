@@ -3,6 +3,7 @@ import type { AgentCrew } from '@/lib/ask/agent/crew';
 import type { ChangesetView } from '@/lib/ask/changeset/view-types';
 import type { DropRunView } from '@/lib/ask/drop/types';
 import type { FillMode, FillRunView } from '@/lib/ask/fill/types';
+import type { ScreenBatchReport } from '@/lib/navigator/types';
 
 /** Browser client for /api/ask/*. Every call surfaces a friendly error message. */
 
@@ -380,6 +381,15 @@ export async function decidePlanRun(
 ): Promise<{ ok: true; status: 'running' | 'cancelled'; runId: string }> {
   const res = await fetch(`/api/ask/runs/${encodeURIComponent(runId)}/plan`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   return json(res, 'Could not send your decision on the plan.');
+}
+
+/** The in-app navigator: what the browser did with a batch of screen steps, or the person's Stop. */
+export async function postScreenReport(
+  runId: string,
+  body: { action: 'report'; report: ScreenBatchReport } | { action: 'stop' },
+): Promise<{ ok: true; status: 'running' | 'cancelled'; runId: string }> {
+  const res = await fetch(`/api/ask/runs/${encodeURIComponent(runId)}/screen`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return json(res, 'Could not send what happened on your screen.');
 }
 
 const changesetUrl = (id: string) => `/api/ask/changesets/${encodeURIComponent(id)}`;
