@@ -46,7 +46,7 @@ import {
 } from '@/lib/board-meetings/dates';
 import { agendaPlaceholders, companyPrefix, fyLabel, meetingNumber, normaliseAgenda, quorumForecast, withCarriedResolutions } from '@/lib/board-meetings/rules';
 import { buildNotice, type NoticeDoc } from '@/lib/board-meetings/notice';
-import { directorEmailBlocked, isPastResolutionId, pastResolutionLabels, presentQuorum, recordedAfterEvent } from '@/lib/board-meetings/past-meeting';
+import { directorEmailBlocked, minutesEmailBlocked, isPastResolutionId, pastResolutionLabels, presentQuorum, recordedAfterEvent } from '@/lib/board-meetings/past-meeting';
 import type { LetterheadFile } from '@/lib/board-meetings/notice-docx';
 import { directorsOfEngagement, systemSeedDirectors, toDirectorDto, type DirectorDto, type DirectorRow } from './directors';
 import { systemLibraryMap } from './library';
@@ -215,6 +215,8 @@ export interface MeetingDto {
    * the directors signed, and no notice, reminder, signing request or final copy goes out.
    */
   directorEmails: boolean;
+  /** The minutes may be emailed to the directors to sign, and the signed copy after: the notice went out from VCFO Suite. */
+  minutesEmails: boolean;
   can: {
     editNotice: boolean;
     submit: boolean;
@@ -454,6 +456,7 @@ async function buildDto(ctx: AuthContext, meetingIn: MeetingRow, engagement: Eng
     manager: managerId ? { id: managerId, name: name(managerId) ?? 'Manager' } : null,
     recordedAfterEvent: recordedAfterEvent(meeting),
     directorEmails: !directorEmailBlocked(meeting, today),
+    minutesEmails: !minutesEmailBlocked(meeting),
     can: permissions(ctx, meeting, today),
   };
 }

@@ -35,7 +35,7 @@ import { noticeDocx } from './notice-docx';
 import { resolutionDocx } from './resolution';
 import { signDirectorLink } from './reply-token';
 import { KIND_LABEL, MODE_LABEL, type MeetingKind, type MeetingMode } from './model';
-import { DIRECTOR_EMAIL_BLOCKED, directorEmailBlocked, type PastMeetingFacts } from './past-meeting';
+import { DIRECTOR_EMAIL_BLOCKED, directorEmailBlocked, minutesEmailBlocked, type PastMeetingFacts } from './past-meeting';
 
 /**
  * BOARD MEETING EMAIL — the system of record for everything a director receives
@@ -50,12 +50,19 @@ import { DIRECTOR_EMAIL_BLOCKED, directorEmailBlocked, type PastMeetingFacts } f
  *
  * Owner's rule of 14 Dec 2026 (`past-meeting.ts`): nothing here emails a director about a meeting
  * dated before today, or about one recorded after the event. Each director email checks it first
- * (`assertDirectorEmailAllowed`); the lead's reminders go to staff and are not affected.
+ * (`assertDirectorEmailAllowed`); the lead's reminders go to staff and are not affected. The
+ * minutes emails (sign request, its reminder, final copy) check `assertMinutesEmailAllowed`
+ * instead: they may go when the notice went out from VCFO Suite, even after the meeting date.
  */
 
 /** Stops a director email for a past meeting (409 `past_meeting_no_director_email`). */
 export function assertDirectorEmailAllowed(meeting: PastMeetingFacts, today = todayIst()): void {
   if (directorEmailBlocked(meeting, today)) throw new BoardMeetingError(409, DIRECTOR_EMAIL_BLOCKED);
+}
+
+/** Stops a minutes email (sign request, reminder, final copy) when the notice never went out from VCFO Suite. */
+export function assertMinutesEmailAllowed(meeting: Pick<PastMeetingFacts, 'sentAt'>): void {
+  if (minutesEmailBlocked(meeting)) throw new BoardMeetingError(409, DIRECTOR_EMAIL_BLOCKED);
 }
 
 type Bundle = NonNullable<Awaited<ReturnType<typeof systemMeetingBundle>>>;
@@ -324,7 +331,7 @@ async function composeSignature(docId: string, opts: { lead: { name: string; ema
   if (!doc) return null;
   const bundle = await systemMeetingBundle(doc.meetingId);
   if (!bundle) return null;
-  assertDirectorEmailAllowed(bundle.meeting);
+  assertMinutesEmailAllowed(bundle.meeting);
   const signers = doc.signerIds.map((id) => bundle.directors.find((d) => d.id === id)).filter((d): d is NonNullable<typeof d> => Boolean(d?.email));
   if (!signers.length) return null;
   const att = await documentFile(doc, bundle, 'file');
@@ -375,7 +382,7 @@ async function composeFinalCopy(docId: string, ccEmails: string[]) {
   const bundle = await systemMeetingBundle(doc.meetingId);
   if (!bundle) return null;
   const today = todayIst();
-  assertDirectorEmailAllowed(bundle.meeting, today);
+  assertMinutesEmailAllowed(bundle.meeting);
   const current = bundle.directors.filter((d) => (!d.ceasedOn || d.ceasedOn > today) && d.email);
   if (!current.length) return null;
   const att = await documentFile(doc, bundle, 'signed');

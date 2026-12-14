@@ -70,7 +70,7 @@ export function SigningPanel({ meeting, doc, canAct }: { meeting: MeetingDto; do
   const uploadSigned = (file: File | undefined) => {
     if (!file) return;
     actions.uploadSigned.mutate(
-      { docId: doc.id, file, email: meeting.directorEmails },
+      { docId: doc.id, file, email: meeting.minutesEmails },
       {
         onSuccess: (r) => toastSaved('Signed copy saved and locked', { sub: r.emailed ? 'The final copy went to the directors, admin and lead' : 'The final copy is not sent yet. Use "Send the signed copy".' }),
         onError: (e) => toastError('Could not upload', errorMessage(e)),
@@ -118,8 +118,8 @@ export function SigningPanel({ meeting, doc, canAct }: { meeting: MeetingDto; do
         <p className="m-0 flex items-center gap-2 text-[13px] text-ink-muted">
           <Lock className="h-4 w-4" aria-hidden /> Locked {stamp(doc.lockedAt)}. No edits.
           {doc.finalSentAt ? ` Final copy emailed ${stamp(doc.finalSentAt)}.` : ''}
-          {!meeting.directorEmails ? ' This meeting is in the past, so no copy is emailed to the directors.' : ''}
-          {!doc.finalSentAt && canAct && meeting.directorEmails ? (
+          {!meeting.minutesEmails ? ' The notice did not go out from VCFO, so no copy is emailed to the directors.' : ''}
+          {!doc.finalSentAt && canAct && meeting.minutesEmails ? (
             <Button
               size="sm"
               variant="outline"
@@ -138,12 +138,12 @@ export function SigningPanel({ meeting, doc, canAct }: { meeting: MeetingDto; do
         </p>
       ) : canAct ? (
         <div className="flex flex-wrap items-center gap-2">
-          {!meeting.directorEmails ? (
+          {!meeting.minutesEmails ? (
             <>
               <Button size="sm" onClick={() => signedRef.current?.click()} disabled={actions.uploadSigned.isPending}>
                 <Upload className="h-4 w-4" aria-hidden /> {actions.uploadSigned.isPending ? 'Uploading…' : 'Upload signed copy'}
               </Button>
-              <span className="text-[12.5px] text-ink-muted">This meeting is in the past, so nothing is emailed to the directors. Upload the copy they signed.</span>
+              <span className="text-[12.5px] text-ink-muted">The notice did not go out from VCFO, so nothing is emailed to the directors. Upload the copy they signed.</span>
             </>
           ) : doc.status === 'draft' ? (
             <>
