@@ -9,6 +9,10 @@ import type { ReportRow } from './filing-report';
  * five KPI tiles, one panel each for Monthly, Quarterly and Annual Compliances, and the Needs
  * attention strip. Pages 2 to 4 of the PDF list every filing of each panel by period.
  *
+ * Each panel has a From / To range (owner, 14 Dec 2026): months for Monthly, quarters for
+ * Quarterly, and financial years for Annual. A range set on screen narrows that panel and its
+ * PDF page; with no range a panel shows the whole financial year, as before.
+ *
  * Pure: no React, no database. The status words and colours are the app's own four (Filed, Due
  * soon, Overdue, Upcoming), so the panels read like the rest of the Filings page.
  */
@@ -161,7 +165,39 @@ export type Section = {
   groups: DetailGroup[];
   /** Periods after the latest one, left out of the full table because nothing in them is due yet. */
   laterRows: number;
+  /** The choices of the From / To picker, in order. */
+  options: PeriodOption[];
+  /** The periods shown: the range asked for, or the default (the year up to the latest period). */
+  range: PeriodRange;
+  /** The range in words: "Apr–Nov 2026", "Q1–Q3 · Apr–Dec 2026", "FY 2024-25 to FY 2026-27". */
+  rangeLabel: string;
+  /** True when a range was asked for, so the panel counts only the periods in it. */
+  ranged: boolean;
+  /** What the panel's counts cover: the range when one was asked for, else the financial year. */
+  scopeLabel: string;
 };
+
+/** A choice in a panel's From / To picker: a month, a quarter or a financial year. */
+export type PeriodOption = {
+  key: string;
+  /** In full: "Apr 2026", "Q1 · Apr–Jun 2026", "FY 2024-25". */
+  label: string;
+  /** On the picker button: "Apr 2026", "Q1", "FY 24-25". */
+  short: string;
+  /** In a picker cell: the big word and the small line under it. */
+  cell: string;
+  sub: string;
+  /** False for periods with nothing due yet; the picker does not offer them. */
+  due: boolean;
+};
+/** The periods a panel shows, by option key, both ends included. */
+export type PeriodRange = { from: string; to: string };
+export type DashRanges = Partial<Record<Cadence, PeriodRange>>;
+/** The annual filings of an earlier financial year, for an Annual range that spans years. */
+export type YearRows = { fyStart: number; rows: readonly ReportRow[] };
+export type DashOptions = { ranges?: DashRanges; otherYears?: readonly YearRows[] };
+/** The financial years the Annual picker offers before the report's own year. */
+export const EARLIER_YEARS = 3;
 
 export type AttentionItem = { key: string; filing: string; client: string; period: string; dueDate: string; days: number };
 
@@ -281,18 +317,20 @@ function areaBars(rows: readonly ReportRow[], today: string): AreaBar[] {
   return [...map.values()].sort((a, b) => b.due - a.due || a.area.localeCompare(b.area));
 }
 
+const detailRow = (cadence: Cadence, today: string) => (r: ReportRow, i: number): DetailRow => ({
+  key: rowKey(r, i),
+  client: r.client,
+  filing: r.filing,
+  area: r.area,
+  period: periodText(cadence, r),
+  dueDate: r.dueDate,
+  filedOn: r.filedOn,
+  status: dashStatus(r, today),
+  days: daysWord(r, today),
+});
+
 function detailGroups(cadence: Cadence, rows: readonly ReportRow[], today: string, upTo: number | null): { groups: DetailGroup[]; later: number } {
-  const toDetail = (r: ReportRow, i: number): DetailRow => ({
-    key: rowKey(r, i),
-    client: r.client,
-    filing: r.filing,
-    area: r.area,
-    period: periodText(cadence, r),
-    dueDate: r.dueDate,
-    filedOn: r.filedOn,
-    status: dashStatus(r, today),
-    days: daysWord(r, today),
-  });
+  const toDetail = detailRow(cadence, today);
   if (cadence === 'yearly') return { groups: rows.length ? [{ key: 'all', label: '', rows: [...rows].sort(byDue).map(toDetail) }] : [], later: 0 };
   const map = new Map<number, ReportRow[]>();
   let later = 0;
@@ -310,12 +348,104 @@ function detailGroups(cadence: Cadence, rows: readonly ReportRow[], today: strin
   return { groups, later };
 }
 
-function buildSection(cadence: Cadence, rows: readonly ReportRow[], today: string, oneClient: boolean): Section {
+/* ------------------------------------------------------------------------------------------ */
+/* From / To ranges                                                                            */
+/* ------------------------------------------------------------------------------------------ */
+
+export const fyWords = (fy: number): string => `FY ${fy}-${pad((fy + 1) % 100)}`;
+const fyShort = (fy: number): string => `FY ${pad(fy % 100)}-${pad((fy + 1) % 100)}`;
+/** The quarter of its financial year that ends in month `end`: 1 for June, 4 for March. */
+const quarterNo = (end: number) => Math.ceil(((((end % 12) - 3 + 12) % 12) + 1) / 3);
+const fyOfMonth = (m: number) => Math.floor((m - 3) / 12);
+/** "Apr–Nov 2026", or "Nov 2025–Feb 2026" across a year end. */
+function monthSpan(first: number, last: number): string {
+  if (first === last) return monthWord(first);
+  const a = MONTH_WORDS[((first % 12) + 12) % 12];
+  return Math.floor(first / 12) === Math.floor(last / 12) ? `${a}–${monthWord(last)}` : `${monthWord(first)}–${monthWord(last)}`;
+}
+
+/** The picker's months or quarters: the financial year, and any earlier period a row reports on. */
+function periodOptions(cadence: 'monthly' | 'quarterly', fyStart: number, rows: readonly ReportRow[], dueUpTo: number): PeriodOption[] {
+  const step = cadence === 'monthly' ? 1 : 3;
+  const first = fyStart * 12 + 3 + (step - 1);
+  const keys = rows.map((r) => periodKey(cadence, r));
+  const lo = Math.min(first, ...keys);
+  const hi = Math.max(first + 12 - step, ...keys);
+  const options: PeriodOption[] = [];
+  for (let k = lo; k <= hi; k += step) {
+    if (cadence === 'quarterly' && ((k % 12) + 12) % 12 % 3 !== 2) continue;
+    const due = k <= dueUpTo;
+    if (cadence === 'monthly') {
+      options.push({ key: String(k), label: monthWord(k), short: monthWord(k), cell: MONTH_WORDS[((k % 12) + 12) % 12]!, sub: due ? String(Math.floor(k / 12)) : 'Not due', due });
+    } else {
+      const q = `Q${quarterNo(k)}`;
+      const own = fyOfMonth(k) === fyStart;
+      options.push({ key: String(k), label: `${q} · ${monthSpan(k - 2, k)}`, short: own ? q : `${q} ${fyShort(fyOfMonth(k)).slice(3)}`, cell: own ? q : `${q} ${fyShort(fyOfMonth(k)).slice(3)}`, sub: due ? monthSpan(k - 2, k).replace(/ \d{4}$/, '') : 'Not due', due });
+    }
+  }
+  return options;
+}
+
+/** The range asked for when both ends are periods the picker offers, in order; else null. */
+function askedRange(options: readonly PeriodOption[], asked: PeriodRange | undefined): PeriodRange | null {
+  if (!asked) return null;
+  const i = options.findIndex((o) => o.due && o.key === asked.from);
+  const j = options.findIndex((o) => o.due && o.key === asked.to);
+  if (i < 0 || j < 0) return null;
+  return { from: options[Math.min(i, j)]!.key, to: options[Math.max(i, j)]!.key };
+}
+
+function rangeWords(cadence: Cadence, range: PeriodRange): string {
+  const a = Number(range.from);
+  const b = Number(range.to);
+  if (cadence === 'monthly') return monthSpan(a, b);
+  if (cadence === 'quarterly') return a === b ? `Q${quarterNo(a)} · ${monthSpan(a - 2, a)}` : `Q${quarterNo(a)}–Q${quarterNo(b)} · ${monthSpan(a - 2, b)}`;
+  return a === b ? fyWords(a) : `${fyWords(a)} to ${fyWords(b)}`;
+}
+
+type SectionContext = { fyStart: number; fyLabel: string; asked?: PeriodRange; older?: readonly YearRows[] };
+
+function buildSection(cadence: Cadence, fyRows: readonly ReportRow[], today: string, oneClient: boolean, ctx: SectionContext): Section {
+  // The latest period of the whole year decides which periods are due, whatever range is asked.
+  const yearLatest = latestRows(cadence, fyRows, today);
+  let options: PeriodOption[];
+  let range: PeriodRange | null;
+  let fallback: PeriodRange;
+  let rows: readonly ReportRow[] = fyRows;
+  let yearGroups: DetailGroup[] | null = null;
+  if (cadence === 'yearly') {
+    options = [];
+    for (let fy = ctx.fyStart - EARLIER_YEARS; fy <= ctx.fyStart; fy += 1)
+      options.push({ key: String(fy), label: fyWords(fy), short: fyShort(fy), cell: fyWords(fy), sub: fy === ctx.fyStart ? 'This report' : `Due in ${fy + 1}`, due: true });
+    fallback = { from: String(ctx.fyStart), to: String(ctx.fyStart) };
+    range = askedRange(options, ctx.asked);
+    if (range && range.from !== range.to) {
+      const years: YearRows[] = [...(ctx.older ?? []).filter((y) => y.fyStart !== ctx.fyStart), { fyStart: ctx.fyStart, rows: fyRows }]
+        .filter((y) => y.fyStart >= Number(range!.from) && y.fyStart <= Number(range!.to))
+        .sort((x, y) => x.fyStart - y.fyStart);
+      rows = years.flatMap((y) => y.rows);
+      const toDetail = detailRow(cadence, today);
+      yearGroups = years.filter((y) => y.rows.length).map((y) => ({ key: String(y.fyStart), label: fyWords(y.fyStart), rows: [...y.rows].sort(byDue).map(toDetail) }));
+    } else if (range) rows = range.from === String(ctx.fyStart) ? fyRows : (ctx.older ?? []).find((y) => String(y.fyStart) === range!.from)?.rows ?? [];
+  } else {
+    const dueUpTo = yearLatest.key ?? isoMonth(today);
+    options = periodOptions(cadence, ctx.fyStart, fyRows, dueUpTo);
+    const dueKeys = options.filter((o) => o.due);
+    fallback = { from: options[0]!.key, to: (dueKeys[dueKeys.length - 1] ?? options[0]!).key };
+    range = askedRange(options, ctx.asked);
+    if (range) {
+      const lo = Number(range.from);
+      const hi = Number(range.to);
+      rows = fyRows.filter((r) => periodKey(cadence, r) >= lo && periodKey(cadence, r) <= hi);
+    }
+  }
   const counts = emptyCounts();
   for (const r of rows) counts[dashStatus(r, today)] += 1;
-  const latest = latestRows(cadence, rows, today);
+  const latest = range ? latestRows(cadence, rows, today) : yearLatest;
   const lines = latestLines(cadence, latest.rows, today, oneClient);
-  const detail = detailGroups(cadence, rows, today, latest.key);
+  const detail = yearGroups ? { groups: yearGroups, later: 0 } : detailGroups(cadence, rows, today, range ? null : latest.key);
+  const shown = range ?? fallback;
+  const rangeLabel = rangeWords(cadence, shown);
   return {
     cadence,
     title: SECTION_TITLE[cadence],
@@ -331,6 +461,11 @@ function buildSection(cadence: Cadence, rows: readonly ReportRow[], today: strin
     areas: areaBars(rows, today),
     groups: detail.groups,
     laterRows: detail.later,
+    options,
+    range: shown,
+    rangeLabel,
+    ranged: range !== null,
+    scopeLabel: range ? rangeLabel : ctx.fyLabel,
   };
 }
 
@@ -346,8 +481,11 @@ const item = (cadence: Cadence, r: ReportRow, i: number, days: number): Attentio
 const fullDate = (iso: string) => `${shortDate(iso)} ${iso.slice(0, 4)}`;
 
 /** Everything the Dashboard tab and page 1 of the PDF draw, worked out once. */
-export function buildFilingDashboard(rows: readonly ReportRow[], fyLabel: string | undefined, today: string): FilingDashboard {
+export function buildFilingDashboard(rows: readonly ReportRow[], fyLabel: string | undefined, today: string, options: DashOptions = {}): FilingDashboard {
   const fyStart = reportFyStart(rows, fyLabel, today);
+  const fyName = fyLabel ?? fyWords(fyStart);
+  const older = (options.otherYears ?? []).map((y) => ({ fyStart: y.fyStart, rows: y.rows.filter((r) => cadenceOf(r.frequency) === 'yearly') }));
+  const ctx = (c: Cadence): SectionContext => ({ fyStart, fyLabel: fyName, asked: options.ranges?.[c], older: c === 'yearly' ? older : undefined });
   const clients = new Set(rows.map((r) => r.client).filter(Boolean));
   const oneClient = clients.size <= 1;
   const by: Record<Cadence, ReportRow[]> = { monthly: [], quarterly: [], yearly: [] };
@@ -387,7 +525,7 @@ export function buildFilingDashboard(rows: readonly ReportRow[], fyLabel: string
   return {
     today,
     fyStart,
-    fyLabel: fyLabel ?? `FY ${fyStart}-${String((fyStart + 1) % 100).padStart(2, '0')}`,
+    fyLabel: fyName,
     oneClient,
     clientLine: clients.size === 1 ? [...clients][0]! : clients.size === 0 ? 'All clients' : `${clients.size} clients`,
     kpis: {
@@ -403,9 +541,9 @@ export function buildFilingDashboard(rows: readonly ReportRow[], fyLabel: string
       onTimePct: dueSoFar ? Math.round((onTime / dueSoFar) * 100) : null,
     },
     sections: {
-      monthly: buildSection('monthly', by.monthly, today, oneClient),
-      quarterly: buildSection('quarterly', by.quarterly, today, oneClient),
-      yearly: buildSection('yearly', by.yearly, today, oneClient),
+      monthly: buildSection('monthly', by.monthly, today, oneClient, ctx('monthly')),
+      quarterly: buildSection('quarterly', by.quarterly, today, oneClient, ctx('quarterly')),
+      yearly: buildSection('yearly', by.yearly, today, oneClient, ctx('yearly')),
     },
     attention,
   };
@@ -447,7 +585,7 @@ export function filedOnText(line: LatestRow): { text: string; late?: string; ton
 
 /** "Pie counts all 72 monthly filings in FY 2026-27." */
 export const pieNote = (s: Section, fyLabel: string): string =>
-  `Pie counts all ${s.total} ${s.noun} ${s.total === 1 ? 'filing' : 'filings'} in ${fyLabel}.${s.latestMore ? ` ${s.latestMore} more ${s.latestMore === 1 ? 'line' : 'lines'} of this period are in the list.` : ''}`;
+  `Pie counts all ${s.total} ${s.noun} ${s.total === 1 ? 'filing' : 'filings'} in ${s.ranged ? s.scopeLabel : fyLabel}.${s.latestMore ? ` ${s.latestMore} more ${s.latestMore === 1 ? 'line' : 'lines'} of this period are in the list.` : ''}`;
 
 /** An attention line: "GSTR-1 · Nov 2026 · due 11 Dec · 1 day late", with the client first when there are many. */
 export function attentionLine(it: AttentionItem, kind: 'overdue' | 'soon' | 'late', oneClient: boolean): string {

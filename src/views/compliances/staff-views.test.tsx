@@ -79,6 +79,7 @@ vi.mock('@/views/compliances/use-register', () => ({
 
 vi.mock('@/hooks/use-filings', () => ({
   useFilings: () => ({ data: { rows: register.rows, companies: [] }, isPending: false, isError: false }),
+  filingsQueryOptions: (o: { fyStartYear?: number }) => ({ queryKey: ['filings', 'scope', o.fyStartYear] }),
 }));
 vi.mock('@/components/client-portal/pages/compliances/api', () => ({
   useCompFilings: () => ({ data: { rows: [] } }),
@@ -184,6 +185,8 @@ vi.mock('@/hooks/use-card-agent', async () => {
 vi.mock('@tanstack/react-query', async (orig) => ({
   ...(await orig<typeof import('@tanstack/react-query')>()),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  // The dashboard's From / To loads earlier years only for an Annual range across years.
+  useQueries: () => ({ data: [], pending: false }),
 }));
 
 function engagement(id: string, name: string): Engagement {
