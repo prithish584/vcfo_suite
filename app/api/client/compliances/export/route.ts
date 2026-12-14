@@ -45,7 +45,7 @@ export async function GET(request: Request) {
   const clientName = companies.size === 1 ? [...companies][0] : null;
   const label = `Filings ${fy ? fyLabelOf(fy) : 'All'}${cadence ? ` ${cadence}` : ''}`;
   if (format !== 'csv') {
-    const filters = [cadence && CADENCE[cadence] ? `Frequency: ${cadence}` : '', area && area !== 'all' && AREAS.some((a) => a.id === area) ? `Area: ${area}` : '', status && STATUSES.includes(status) ? `Status: ${status}` : ''].filter(Boolean);
+    const filters = [cadence && CADENCE[cadence] ? `Frequency: ${cadence}` : '', area && area !== 'all' && AREAS.some((a) => a.id === area) ? `Act: ${area}` : '', status && STATUSES.includes(status) ? `Status: ${status}` : ''].filter(Boolean);
     const file = await buildReportFile(format, portalReportRows(rows, today), { filters, fyLabel: fy ? fyLabelOf(fy) : undefined }, 'portal');
     const name = standardDownloadName(label, clientName, format);
     return reportResponse({ ...file, fileName: name });
