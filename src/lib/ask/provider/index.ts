@@ -67,6 +67,20 @@ export function outputConfigFor(req: LlmRequest) {
   };
 }
 
+/**
+ * The `thinking` field for a request that asks for thinking off. Models differ here:
+ * Sonnet 5.5 rejects `disabled` and takes `between_tools` instead (only at effort high or below,
+ * which is all LlmRequest allows). Opus 5.5 and Fable/Mythos reject every off setting, so the
+ * field is left out and effort stays the lever. Haiku 5.5 and older models still take `disabled`.
+ */
+export function thinkingFor(req: LlmRequest) {
+  if (req.thinking !== 'off') return {};
+  const model = req.model;
+  if (/opus-5-5|fable|mythos/.test(model)) return {};
+  if (model.includes('sonnet-5-5')) return { thinking: { type: 'between_tools' as const } };
+  return { thinking: { type: 'disabled' as const } };
+}
+
 /** The one mapping from an API response to the seam, shared by both adapters. A refusal carries no content. */
 export function toLlmResult(response: Anthropic.Beta.BetaMessage): LlmResult {
   return {

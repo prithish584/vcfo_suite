@@ -25,7 +25,9 @@ import { areaLabel, daysUntil, filingWord, isIdentifier, plainDate } from '@/lib
 import { Fact, FlowCard, HeadRing, RailCard, StatusCell } from '@/views/compliances/spectrum-parts';
 import { areaOf, focusNodes, portalFor } from '@/lib/client-portal/compliances';
 import { AssistCard } from '@/components/compliances/AssistParts';
-import { StaffFromClientCard, StaffSbcFieldsCard } from '@/views/compliances/input-cards';
+import { StaffSbcFieldsCard } from '@/views/compliances/input-cards';
+import { RecordNeedsCard } from '@/views/compliances/record-work';
+import { RunOnPortalCard } from '@/views/compliances/RunOnPortalCard';
 import { BeforeFilingCard, FilingThreadCard } from '@/views/compliances/record-cards';
 import { obligationChecklist } from '@/data/before-filing';
 import { FilingProofCell, FilingWindowCell } from '@/views/compliances/filing-actions';
@@ -34,6 +36,7 @@ import { LateFeeAmount } from '@/components/compliances/LateFee';
 import { formatRupees, totalLateFees } from '@/lib/compliance/late-fees';
 import { useMayWriteFilings, useRegister } from '@/views/compliances/use-register';
 import { useCardAgent } from '@/hooks/use-card-agent';
+import { CardAgentButton } from '@/components/card-agent/CardAgentButton';
 import { statHref } from '@/views/compliances/tasks/task-list';
 import {
   dueWithinSoon,
@@ -79,13 +82,13 @@ export function ObligationView({
   const companyId = clients.length === 1 ? clients[0]!.id : normaliseCompanyParam(params.get('company'), clients);
   const scoped = useMemo(() => rowsForCompany(instances, companyId), [instances, companyId]);
   const group = useMemo(() => groupObligations(scoped, register.details, now)[0], [scoped, register.details, now]);
-  // With one client's period in view, that filing's card robot sits beside Ask VCFO (staff shell only).
+  // With one client's period in view, that filing's card robot shows in the head (staff shell only).
   const oneFiling = group?.rows.length === 1 ? group.rows[0]!.row : null;
   useCardAgent({ engagementId: oneFiling?.engagementId, obligationId, instanceId: oneFiling?.id });
 
   if (register.isPending) {
     return (
-      <div className="surface p-4" aria-busy="true" aria-label="Loading obligation">
+      <div className="surface p-4" aria-busy="true" aria-label="Loading compliance">
         <SkeletonRows rows={6} />
       </div>
     );
@@ -93,10 +96,10 @@ export function ObligationView({
   if (!group) {
     return (
       <EmptyState
-        title="This obligation has no filings for your clients"
+        title="This compliance has no filings for your clients"
         action={
           <Button size="sm" variant="secondary" asChild>
-            <Link href={`${basePath}/obligations`}>Open obligations</Link>
+            <Link href={`${basePath}/obligations`}>Open compliances</Link>
           </Button>
         }
       />
@@ -219,9 +222,10 @@ export function ObligationView({
   return (
     <PageTransition>
       <SEO title={`${group.name} — VCFO Suite`} description={`${group.name}: each client's filing status.`} path={`${basePath}/obligations/${obligationId}`} />
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      {/* Nothing floats over a filing: the Ask VCFO robot stays tucked, only its pill shows. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4" data-ask-robot="tuck">
         {/* R-02 plain head: the date tile, the 28px name, a muted meta line, the facts and the links. */}
-        <header className="grid gap-3" aria-label="Obligation">
+        <header className="grid gap-3" aria-label="Compliance">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
             <div className="flex min-w-0 flex-[1_1_320px] items-center gap-3.5">
               <HeadRing done={ringDone} total={ringTotal} lateDays={ringLate} label={ringLabel} />
@@ -242,6 +246,7 @@ export function ObligationView({
             {clients.length > 1 ? (
               <CompanyPicker engagements={clients} value={companyId} allLabel="All my clients" allHint="Every client with this filing" onChange={setCompany} />
             ) : null}
+            <CardAgentButton />
             <Button size="sm" variant="secondary" asChild>
               <Link href={`${basePath}/calendar?date=${group.dueDate}${companyQuery}`}>
                 <CalendarDays aria-hidden />
@@ -298,9 +303,15 @@ export function ObligationView({
             </DashSection>
             {oneRow ? (
               <>
-                {/* S-774, S-773: one client's period — what the client gave, SBC's values and VCFO Assist (migration 0029). */}
-                <StaffFromClientCard engagementId={oneRow.row.engagementId} kind="obligation" subjectKey={oneRow.row.id} clientName={oneRow.row.companyName} />
+                {/* One client's period: what is needed (with the one Ask client button), SBC's values and VCFO Assist. */}
+                <RecordNeedsCard
+                  engagementId={oneRow.row.engagementId}
+                  subject={{ kind: 'obligation', instanceId: oneRow.row.id, obligationId: group.obligationId, authority: group.authority, area: group.area, name: group.name }}
+                  subjectName={oneRow.row.periodLabel ? `${group.name} · ${oneRow.row.periodLabel}` : group.name}
+                  clientName={oneRow.row.companyName}
+                />
                 <StaffSbcFieldsCard engagementId={oneRow.row.engagementId} kind="obligation" subjectKey={oneRow.row.id} locked={Boolean(oneRow.row.filedOn)} />
+                <RunOnPortalCard engagementId={oneRow.row.engagementId} subject={{ kind: 'obligation', instanceId: oneRow.row.id, obligationId: group.obligationId }} />
                 <AssistCard
                   engagementId={oneRow.row.engagementId}
                   kind="filing"

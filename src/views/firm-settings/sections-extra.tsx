@@ -10,11 +10,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Chip, type ChipTone } from '@/components/ui/spectrum-chip';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { EmptyState, SkeletonRows } from '@/components/ui/empty-state';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { PersonAvatar } from '@/components/super/parts/super-parts';
 import { useSuperStaff, type SuperStaffRow } from '@/components/super/assign/use-super-staff';
 import { TEMP_PASSWORD } from '@/views/admin/firm-people/types';
+import { creatableStaffRoles, type CreatableStaffRole } from '@/lib/access/owner';
 import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
 import { cn } from '@/lib/utils';
 import {
@@ -100,7 +103,7 @@ const ROLE_ORDER: SuperStaffRow['role'][] = ['super_admin', 'admin', 'manager', 
 
 type PersonRow = SuperStaffRow & { reportsTo: string | null };
 
-export function PeopleRolesSection() {
+export function PeopleRolesSection({ viewerRole }: { viewerRole: string | undefined }) {
   const staff = useSuperStaff();
   const people = useQuery({
     queryKey: ['admin-people'],
@@ -182,13 +185,12 @@ export function PeopleRolesSection() {
       ) : (
         <EFilingGrid caption="People and roles" columns={columns} rows={rows} rowKey={(p) => p.id} pageSize={20} minWidth={520} empty="Nobody yet" />
       )}
-      <AddPersonDialog open={adding} onOpenChange={setAdding} staff={staff} />
+      <AddPersonDialog open={adding} onOpenChange={setAdding} staff={staff} viewerRole={viewerRole} />
     </DashSection>
   );
 }
 
-type NewRole = 'admin' | 'manager' | 'intern';
-const NEW_ROLES: NewRole[] = ['admin', 'manager', 'intern'];
+type NewRole = Exclude<CreatableStaffRole, 'developer'>;
 const SELECT =
   'h-control-md w-full rounded-md border-1.5 border-line-strong bg-surface-raised px-3 text-[14px] text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-focus-ring/25';
 
@@ -197,11 +199,15 @@ function AddPersonDialog({
   open,
   onOpenChange,
   staff,
+  viewerRole,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   staff: ReturnType<typeof useSuperStaff>;
+  viewerRole: string | undefined;
 }) {
+  // The same rule as People (src/lib/access/owner.ts). Developers are created on People only.
+  const newRoles = creatableStaffRoles(viewerRole).filter((r): r is NewRole => r !== 'developer');
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -214,6 +220,13 @@ function AddPersonDialog({
   const bosses = role === 'intern' ? staff.managers : role === 'manager' ? staff.firmAdmins.filter((a) => a.role === 'admin') : [];
   const needsBoss = role === 'intern';
   const ready = name.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && (!needsBoss || reportsTo);
+  // Why Add person is off, in form order; each reason moves to its field.
+  const blocker = firstBlocker([
+    { when: !name.trim(), reason: 'Enter the name', to: 'ap-name' },
+    { when: !email.trim(), reason: 'Enter the work email', to: 'ap-email' },
+    { when: !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()), reason: 'Check the work email', to: 'ap-email' },
+    { when: needsBoss && !reportsTo, reason: 'Pick who they report to', to: 'ap-boss' },
+  ]);
 
   const reset = () => {
     setName('');
@@ -292,7 +305,7 @@ function AddPersonDialog({
                   setReportsTo('');
                 }}
               >
-                {NEW_ROLES.map((r) => (
+                {newRoles.map((r) => (
                   <option key={r} value={r}>
                     {ROLE_WORD[r]}
                   </option>
@@ -321,10 +334,11 @@ function AddPersonDialog({
           <NewPersonAccessFields state={access} disabled={saving} />
         </form>
         <DialogFooter className="gap-2">
+          <SubmitBlockNote id="add-person-why" blocker={blocker} className="sm:mr-auto" />
           <Button type="button" variant="quiet" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="submit" form="add-person-form" disabled={saving || !ready}>
+          <Button type="submit" form="add-person-form" disabled={Boolean(blocker) || saving} aria-describedby={blocker ? 'add-person-why' : undefined}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
             Add person
           </Button>
@@ -351,10 +365,16 @@ export function ServiceTargetsSection({ settings, canEdit, save }: { settings: F
       return [k, raw === '' ? null : Number(raw)];
     }),
   ) as unknown as ServiceTargets;
-  const valid = SERVICE_TARGET_KEYS.every((k) => {
+  const targetOk = (k: (typeof SERVICE_TARGET_KEYS)[number]) => {
     const v = parsed[k];
     return v === null || (Number.isInteger(v) && v >= (k === 'partnerReportDay' ? 1 : 0) && (k !== 'partnerReportDay' || v <= 28));
-  });
+  };
+  const valid = SERVICE_TARGET_KEYS.every(targetOk);
+  // Why Done is off: the first target that is not a whole number in range. The reason moves to it.
+  const badKey = SERVICE_TARGET_KEYS.find((k) => !targetOk(k));
+  const blocker = firstBlocker([
+    { when: badKey, reason: badKey === 'partnerReportDay' ? 'Use a day from 1 to 28' : 'Use a whole number, 0 or more', to: `st-${badKey}` },
+  ]);
   const done = (e?: FormEvent) => {
     e?.preventDefault();
     if (!valid) return;
@@ -369,11 +389,12 @@ export function ServiceTargetsSection({ settings, canEdit, save }: { settings: F
       right={
         canEdit ? (
           editing ? (
-            <span className="flex gap-2">
+            <span className="flex items-center gap-2">
+              <SubmitBlockNote id="service-targets-why" blocker={blocker} />
               <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
                 Cancel
               </Button>
-              <Button size="sm" onClick={() => done()} disabled={!valid}>
+              <Button size="sm" onClick={() => done()} disabled={Boolean(blocker)} aria-describedby={blocker ? 'service-targets-why' : undefined}>
                 Done
               </Button>
             </span>

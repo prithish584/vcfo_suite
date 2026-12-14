@@ -31,6 +31,8 @@ export const NOTIFICATION_KIND_LABEL: Record<NotificationKind, string> = {
   'mis.late_entries': 'MIS',
   'watch.update': 'Update',
   'watch.alert': 'Source',
+  'access.change': 'Access',
+  'scope.request': 'Scope',
   'team.assigned': 'Assigned',
   'team.removed': 'Removed',
   'email.sent': 'Sent',

@@ -9,17 +9,18 @@ import { coerceStatusCode, getPhaseItems, getPostIncPhases, getRegistrationPhase
 describe('sheet alignment helpers', () => {
   it('orders post-inc to master sheet sequence', () => {
     expect(getPhaseItems(getPostIncPhases()).map((i) => i.id)).toEqual([
-      'post-1',
       'post-9',
+      'post-1',
       'post-3',
       'post-4',
       'post-5',
       'post-6',
       'post-2',
-      'post-7',
       'post-8',
+      'post-7',
       'post-11',
       'post-10',
+      'post-12',
     ]);
   });
 
@@ -45,10 +46,8 @@ describe('sheet alignment helpers', () => {
       'reg-17',
       'reg-18',
       'reg-19',
-      'reg-20',
       'reg-21',
       'reg-22',
-      'reg-23',
       'reg-24',
     ]);
     expect(ids).not.toContain('reg-2');

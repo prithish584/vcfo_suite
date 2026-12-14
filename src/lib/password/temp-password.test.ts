@@ -22,6 +22,11 @@ describe('newPasswordProblem (server only)', () => {
     expect(newPasswordProblem('other-old-pass', padded.toLowerCase())).toBe('password_is_temporary');
     expect(newPasswordProblem('other-old-pass', `xx${SHARED_TEMP_PASSWORD}xx`)).toBeNull();
   });
+
+  it('also refuses the other temporary passwords it is given, such as the client one', () => {
+    expect(newPasswordProblem('other-old-pass', 'Client-Temp-77', ['client-temp-77'])).toBe('password_is_temporary');
+    expect(newPasswordProblem('other-old-pass', 'river-lamp-orange-42', ['Client-Temp-77'])).toBeNull();
+  });
 });
 
 describe('the change-password page bundle', () => {

@@ -3,8 +3,8 @@
 import { useMemo } from 'react';
 import { DashSection } from '@/components/dash/DashSection';
 import { EmptyState } from '@/components/ui/empty-state';
-import { ClientDot } from '@/components/staff/today/today-parts';
-import { shortCompany } from '@/components/super/parts/super-text';
+import { MATRIX_BOX, MATRIX_CELL, MATRIX_TD, MATRIX_TH, MATRIX_TH_CLIENT } from '@/components/intern/matrix-classes';
+import { MatrixClientCell, MatrixLegend } from '@/components/intern/matrix-parts';
 import type { ComplianceFiling } from '@/data/compliance';
 import type { Engagement } from '@/data/engagements';
 import { ymdInIst } from '@/lib/intern/intern-work';
@@ -12,23 +12,7 @@ import { cn } from '@/lib/utils';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MAX_FORMS = 9;
-const LEGEND = [
-  ['Filed', 'bg-positive-mid'],
-  ['Due soon', 'bg-warning-mid'],
-  ['Overdue', 'bg-danger-mid'],
-  ['Upcoming', 'bg-upcoming-mid'],
-  ['Not applicable', 'border-1.5 border-line-strong'],
-] as const;
-
 type Cell = { state: 'filed' | 'soon' | 'late' | 'upcoming'; day: number };
-
-const CELL: Record<Cell['state'] | 'na', string> = {
-  filed: 'bg-positive-soft text-positive',
-  soon: 'bg-warning-soft text-warning',
-  late: 'bg-danger-soft text-danger',
-  upcoming: 'bg-surface-sunken text-ink-2',
-  na: 'border-1.5 border-line',
-};
 
 /**
  * Clients × filings for this month (prototype `FilingsMatrix`): one row per client, one column
@@ -66,22 +50,6 @@ export function FilingsMatrix({ filings, engagements, now }: { filings: Complian
     return { forms, rows };
   }, [filings, engagements, month, today]);
 
-  const legend = (
-    <footer className="flex flex-wrap items-center gap-3 px-4 py-2 text-[13px] text-ink-muted md:px-5">
-      <span className="tabular-nums">
-        {rows.length ? `1–${rows.length} of ${rows.length}` : ''}
-      </span>
-      <span className="hidden flex-wrap items-center gap-3 md:flex">
-        {LEGEND.map(([label, dot]) => (
-          <span key={label} className="flex items-center gap-1.5">
-            <i className={cn('h-2 w-2 rounded-[2px]', dot)} aria-hidden />
-            {label}
-          </span>
-        ))}
-      </span>
-    </footer>
-  );
-
   return (
     <DashSection title={`Clients × filings · ${MONTHS[Number(month.slice(5, 7)) - 1]}`} meta={String(rows.length)} flush>
       {rows.length === 0 ? (
@@ -93,11 +61,11 @@ export function FilingsMatrix({ filings, engagements, now }: { filings: Complian
             <caption className="sr-only">Clients by filings due this month</caption>
             <thead>
               <tr>
-                <th scope="col" className="h-9 border-b-1.5 border-line pl-4 pr-3 text-left md:pl-5 text-[11.5px] font-medium uppercase tracking-[.07em] text-ink-muted">
+                <th scope="col" className={MATRIX_TH_CLIENT}>
                   Client
                 </th>
                 {forms.map((form) => (
-                  <th key={form} scope="col" title={form} className="h-9 w-[58px] whitespace-nowrap border-b-1.5 border-line px-1 text-center text-[11.5px] font-medium uppercase tracking-[.07em] text-ink-muted">
+                  <th key={form} scope="col" title={form} className={cn('w-[58px]', MATRIX_TH)}>
                     {/* "MGT-7" fits the 58px column; "Form MGT-7" ran past the card edge. */}
                     {form.replace(/^form\s+/i, '')}
                   </th>
@@ -107,18 +75,13 @@ export function FilingsMatrix({ filings, engagements, now }: { filings: Complian
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
-                  <td className="h-11 border-b border-line-soft pl-4 pr-3 md:pl-5">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <ClientDot name={r.name} />
-                      <span className="truncate text-[14px] font-medium text-ink">{shortCompany(r.name)}</span>
-                    </span>
-                  </td>
+                  <MatrixClientCell name={r.name} />
                   {forms.map((form) => {
                     const c = r.cells.get(form);
                     return (
-                      <td key={form} className="border-b border-line-soft px-1 text-center">
+                      <td key={form} className={MATRIX_TD}>
                         <span
-                          className={cn('mx-auto grid h-6 w-10 place-items-center rounded-sm font-medium tabular-nums', CELL[c?.state ?? 'na'])}
+                          className={cn(MATRIX_BOX, MATRIX_CELL[c?.state ?? 'na'])}
                           title={c ? `${form} · ${c.state === 'filed' ? 'filed' : c.state === 'late' ? 'overdue' : `due ${c.day}`}` : `${form} · not applicable`}
                         >
                           {!c ? '' : c.state === 'filed' ? '✓' : c.state === 'late' ? '!' : c.day}
@@ -131,7 +94,7 @@ export function FilingsMatrix({ filings, engagements, now }: { filings: Complian
             </tbody>
           </table>
         </div>
-        {legend}
+        <MatrixLegend count={rows.length} />
         </>
       )}
     </DashSection>

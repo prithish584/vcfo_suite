@@ -1,5 +1,6 @@
 import 'server-only';
 import type { AuthContext } from '@/auth/guards';
+import { editsCredentials, seesCredentials } from '@/lib/access/credentials-box';
 import { resolveEngagementRecipients } from '@/db/repositories/engagement-recipients';
 import { appEngagementId } from '@/lib/projects/legacy-engagement-ids';
 import { decryptSecrets } from '@/lib/credentials-crypto';
@@ -60,7 +61,9 @@ export async function build(ctx: AuthContext, acc: Access): Promise<Built> {
     if (!dec.has(k)) dec.set(k, decryptSecrets(s.secretCiphertext, aadOf(acc.dbId, s.sheet, s.rowKey)));
     return dec.get(k)!;
   };
-  const visible = (key: string) => acc.staff || canSee(grants, key);
+  // Staff see secrets in clear only with the "Client credentials: View" box; clients need a grant.
+  const staffSees = acc.staff && seesCredentials(ctx);
+  const visible = (key: string) => (acc.staff ? staffSees : canSee(grants, key));
 
   /** One cell: stored value wins (Edited when it overrides an auto value). */
   const cellOf = (sheet: CredSheet, rowKey: string, colKey: string, storeRow: StoredRow | undefined, storeField: string, autoKey: string): WireCell => {
@@ -194,6 +197,7 @@ export async function build(ctx: AuthContext, acc: Access): Promise<Built> {
       sheets,
       grants: grants.map((g) => ({ id: g.id, mode: g.mode, scope: g.scope, expiresAt: g.expiresAt.toISOString() })),
       staff: acc.staff,
+      ...(acc.staff ? { staffBox: { view: staffSees, edit: editsCredentials(ctx) } } : {}),
     },
     secrets,
     stored,

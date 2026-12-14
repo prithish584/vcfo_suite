@@ -19,6 +19,10 @@ import { Lu, ShellIcon, type LuName } from './icons';
 import { usePortal } from './PortalProvider';
 import { activeKeyFor, portalHref, PORTAL_TITLES, type PortalRouteKey } from './routes';
 import type { ClientPortalContact } from '@/lib/client-portal/types';
+import { useApp } from '@/context/AppContext';
+import { SortableNavList, SortableNavRow } from '@/components/shell/SortableNav';
+import { useSidebarOrder } from '@/hooks/use-sidebar-order';
+import { mergeNavOrder, orderSectionedEntries } from '@/lib/shell/nav-order';
 
 /** The full Ask VCFO page in the client portal. */
 const ASK_PAGE = '/app/client/ask';
@@ -166,12 +170,33 @@ function isCurrentItem(n: NavItem, act: PortalRouteKey | null): boolean {
  * (R-33 puts Obligations first; the portal has no Obligations page yet).
  */
 function useNav(): NavItem[] {
+  return useOrderedNav().nav;
+}
+
+/** The key a person's saved order uses for a sidebar item: its group or its route key. */
+function portalNavKey(n: NavItem): string {
+  return n.g ?? n.k ?? n.t;
+}
+
+/**
+ * The sidebar in this person's own order (owner request, 14 Dec 2026): each person drags the
+ * rows by the grip at the right end, and the order is saved on the server, so it is the same on
+ * every computer. Items the person has never placed keep their usual place.
+ */
+function useOrderedNav() {
   const { shell, after } = usePortal();
-  return portalNav({
+  const { user } = useApp();
+  const { order, save } = useSidebarOrder('portal', user?.id);
+  const base = portalNav({
     after,
     inc: shell ? `${shell.badges.spiceDone}/${shell.badges.spiceTotal}` : undefined,
     docs: shell?.badges.documents ?? 0,
   });
+  const nav = orderSectionedEntries(base, portalNavKey, order);
+  const keys = nav.map(portalNavKey);
+  const onReorder = useCallback((next: string[]) => save(mergeNavOrder(order, next)), [save, order]);
+  // A firm admin viewing the portal as this client sees it read-only: no grips.
+  return { nav, keys, onReorder, sortable: !user?.viewAs };
 }
 
 /**
@@ -366,12 +391,13 @@ function usePill(navRef: React.RefObject<HTMLElement | null>, mode: string, deps
 function SidebarFull({ drawer, onPin }: { drawer?: boolean; onPin?: () => void }) {
   const pathname = usePathname();
   const act = activeKeyFor(pathname);
-  const nav = useNav();
+  const { nav, keys: navKeys, onReorder, sortable } = useOrderedNav();
   const { shell, prefs, savePrefs, toast, go, setDrawerOpen } = usePortal();
   const navRef = useRef<HTMLElement>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   useEffect(() => setOpen(prefs?.navOpen ?? {}), [prefs?.navOpen]);
-  const { pillRef, railRef, place } = usePill(navRef, drawer ? 'drawer' : 'full', [act, JSON.stringify(open)]);
+  // The order is a dependency too: after a drop the pill moves to where the current item now is.
+  const { pillRef, railRef, place } = usePill(navRef, drawer ? 'drawer' : 'full', [act, JSON.stringify(open), navKeys.join('|')]);
 
   const isOpen = (n: NavItem) => {
     const has = n.kids ? Boolean(currentLeaf(n.kids, act, pathname)) : false;
@@ -399,6 +425,67 @@ function SidebarFull({ drawer, onPin }: { drawer?: boolean; onPin?: () => void }
     go(href ?? k);
   };
 
+  const renderItem = (n: NavItem) => {
+    if (n.kids) {
+      const o = isOpen(n);
+      const cur = currentLeaf(n.kids, act, pathname);
+      const has = Boolean(cur);
+      return (
+        <Fragment key={n.g}>
+          <button
+            type="button"
+            className="vps-i vps-g"
+            data-group={n.g}
+            aria-expanded={o}
+            data-holds={has ? '1' : undefined}
+            onClick={() => toggleGroup(n.g!, !o)}
+          >
+            <span className="vps-ic">
+              <Lu name={n.i} />
+            </span>
+            <span className="vps-t">{n.t}</span>
+            <Badge b={n.badge} hot={n.hot} />
+            <span className="vps-cv">
+              <ShellIcon name="chev" size={14} />
+            </span>
+          </button>
+          <div className={`vps-sub${o ? ' open' : ''}`} data-sub={n.g}>
+            <div inert={!o ? true : undefined}>
+              {n.kids.map((c) => (
+                <a
+                  key={leafHref(c)}
+                  href={leafHref(c)}
+                  className="vps-i"
+                  aria-current={c === cur ? 'page' : undefined}
+                  tabIndex={o ? undefined : -1}
+                  onClick={(e) => onLeaf(e, c.k, c.t, c.href, c === cur)}
+                >
+                  <span className="vps-t">{c.t}</span>
+                  <Badge b={c.badge} hot={c.hot} />
+                </a>
+              ))}
+            </div>
+          </div>
+        </Fragment>
+      );
+    }
+    return (
+      <a
+        key={n.k}
+        href={portalHref(n.k!)}
+        className="vps-i"
+        aria-current={isCurrentItem(n, act) ? 'page' : undefined}
+        onClick={(e) => onLeaf(e, n.k!, n.t, undefined, pathname.replace(/\/+$/, '') === portalHref(n.k!))}
+      >
+        <span className="vps-ic">
+          <Lu name={n.i} />
+        </span>
+        <span className="vps-t">{n.t}</span>
+        <Badge b={n.badge} />
+      </a>
+    );
+  };
+
   const company = shell?.companyShort ?? '';
   const team = shell?.team ?? [];
   const me = shell?.me;
@@ -423,66 +510,21 @@ function SidebarFull({ drawer, onPin }: { drawer?: boolean; onPin?: () => void }
       <nav className="vps-nav" aria-label="Main" ref={navRef}>
         <span className="vps-pill" aria-hidden="true" ref={pillRef} />
         <span className="vps-rail" aria-hidden="true" ref={railRef} />
-        {nav.map((n) => {
-          if (n.kids) {
-            const o = isOpen(n);
-            const cur = currentLeaf(n.kids, act, pathname);
-            const has = Boolean(cur);
-            return (
-              <Fragment key={n.g}>
-                <button
-                  type="button"
-                  className="vps-i vps-g"
-                  data-group={n.g}
-                  aria-expanded={o}
-                  data-holds={has ? '1' : undefined}
-                  onClick={() => toggleGroup(n.g!, !o)}
-                >
-                  <span className="vps-ic">
-                    <Lu name={n.i} />
-                  </span>
-                  <span className="vps-t">{n.t}</span>
-                  <Badge b={n.badge} hot={n.hot} />
-                  <span className="vps-cv">
-                    <ShellIcon name="chev" size={14} />
-                  </span>
-                </button>
-                <div className={`vps-sub${o ? ' open' : ''}`} data-sub={n.g}>
-                  <div inert={!o ? true : undefined}>
-                    {n.kids.map((c) => (
-                      <a
-                        key={leafHref(c)}
-                        href={leafHref(c)}
-                        className="vps-i"
-                        aria-current={c === cur ? 'page' : undefined}
-                        tabIndex={o ? undefined : -1}
-                        onClick={(e) => onLeaf(e, c.k, c.t, c.href, c === cur)}
-                      >
-                        <span className="vps-t">{c.t}</span>
-                        <Badge b={c.badge} hot={c.hot} />
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              </Fragment>
-            );
-          }
-          return (
-            <a
-              key={n.k}
-              href={portalHref(n.k!)}
-              className="vps-i"
-              aria-current={isCurrentItem(n, act) ? 'page' : undefined}
-              onClick={(e) => onLeaf(e, n.k!, n.t, undefined, pathname.replace(/\/+$/, '') === portalHref(n.k!))}
-            >
-              <span className="vps-ic">
-                <Lu name={n.i} />
-              </span>
-              <span className="vps-t">{n.t}</span>
-              <Badge b={n.badge} />
-            </a>
-          );
-        })}
+        <SortableNavList id={drawer ? 'cp-nav-drawer-order' : 'cp-nav-order'} keys={navKeys} onReorder={onReorder}>
+        {nav.map((n) => (
+          <SortableNavRow
+            key={portalNavKey(n)}
+            id={portalNavKey(n)}
+            label={n.t}
+            enabled={sortable}
+            className={(on) => (on ? 'vps-row' : undefined)}
+            gripClassName="vps-grip"
+            gripIconClassName="vps-grip-i"
+          >
+            {renderItem(n)}
+          </SortableNavRow>
+        ))}
+        </SortableNavList>
       </nav>
       <div className="vps-team">
         <div className="vps-lbl">{company ? `${company}’s team` : 'Your team'}</div>

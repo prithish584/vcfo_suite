@@ -11,7 +11,7 @@ import type {
   OnboardingSteps,
 } from '@/db/schema-onboarding';
 import type { AuthContext } from '@/auth/guards';
-import { isAdminOrManager, isStaffRole } from '@/lib/auth';
+import { isStaffRole } from '@/lib/auth';
 import { appEngagementId, engagementDbId } from '@/lib/projects/legacy-engagement-ids';
 import {
   START_POINT_STAGE,
@@ -25,6 +25,7 @@ import {
 import { checklistStateFromRow, getEngagementById } from './engagements/read';
 import { updateChecklistState, updateEngagement } from './engagements/write';
 import type { EngagementDbRow } from './engagements/scope';
+import { holdsBox } from '@/lib/access/effective';
 
 /**
  * CLIENT ONBOARDING — one row per project that joins at a later start (migration 0081): its start
@@ -100,7 +101,7 @@ export interface ApplyStartInput {
   pan?: string | null;
 }
 
-const ONBOARDING_STEP_KEYS: readonly OnboardingStepKey[] = ['start', 'registrations', 'profile', 'calendar', 'import', 'evidence', 'live'];
+const ONBOARDING_STEP_KEYS: readonly OnboardingStepKey[] = ['start', 'registrations', 'profile', 'calendar', 'import', 'history', 'evidence', 'live'];
 
 export function isOnboardingStepKey(value: string): value is OnboardingStepKey {
   return (ONBOARDING_STEP_KEYS as readonly string[]).includes(value);
@@ -112,7 +113,8 @@ function mayEdit(ctx: AuthContext): boolean {
 }
 
 function mayPublish(ctx: AuthContext): boolean {
-  return isAdminOrManager(ctx.role) && !ctx.chat;
+  // Zoho profiles (Z4): the Onboarding edit box decides who may publish.
+  return holdsBox(ctx, 'onboarding.edit') && !ctx.chat;
 }
 
 /** The engagement when this person may see its onboarding, else null. */

@@ -140,6 +140,24 @@ describe('non-statutory tasks', () => {
     await expect(tasks.getTask(ctx('client'), TASK)).rejects.toMatchObject({ status: 404 });
   });
 
+  it('shows a client a task sent back inside the firm as in progress, with no review note (Q11)', async () => {
+    results = [[taskRow({ stage: 'rework', reviewNote: 'Fix the totals' })]];
+    assertEngagementAccess.mockResolvedValueOnce({ ok: true, dbId: OWN, row: engRow() });
+    const seen = await tasks.getTask(ctx('client'), TASK);
+    expect(seen.stage).toBe('in-progress');
+    expect(seen.stageLabel).toBe('In progress');
+    expect(JSON.stringify(seen)).not.toContain('Fix the totals');
+    expect(JSON.stringify(seen)).not.toContain('Rework');
+  });
+
+  it('still shows staff that a task was sent back (Q11)', async () => {
+    results = [[taskRow({ stage: 'rework', reviewNote: 'Fix the totals' })]];
+    assertEngagementAccess.mockResolvedValueOnce({ ok: true, dbId: OWN, row: engRow() });
+    const seen = await tasks.getTask(ctx('manager'), TASK);
+    expect(seen.stage).toBe('rework');
+    expect(seen.stageLabel).toBe('Rework required');
+  });
+
   it('limits the client list to its own engagement and client-visible tasks', async () => {
     listScopedEngagementIds.mockResolvedValueOnce([OWN]);
     results = [[]];
@@ -209,6 +227,46 @@ describe('non-statutory tasks', () => {
   });
 });
 
+describe('non-statutory tasks — delete (audit T2)', () => {
+  it.each(['intern', 'client'] as const)('refuses a %s before any query', async (role) => {
+    await expect(tasks.deleteTask(ctx(role), TASK)).rejects.toMatchObject({ status: 403 });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('reads a task of a foreign engagement as not found and deletes nothing', async () => {
+    results = [[taskRow({ engagementId: OTHER })]];
+    assertEngagementAccess.mockResolvedValueOnce({ ok: false });
+    await expect(tasks.deleteTask(ctx('manager'), TASK)).rejects.toMatchObject({ status: 404 });
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("refuses a board meeting's task with 409 and deletes nothing", async () => {
+    results = [[taskRow({ boardMeetingId: '55555555-5555-5555-5555-555555555505' })]];
+    assertEngagementAccess.mockResolvedValueOnce({ ok: true, dbId: OWN, row: engRow() });
+    await expect(tasks.deleteTask(ctx('admin'), TASK)).rejects.toMatchObject({ status: 409, code: 'meeting_task' });
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('refuses a repeating task with other occurrences with 409 and deletes nothing', async () => {
+    results = [[taskRow({ repeats: 'monthly', seriesId: TASK })], [{ id: 'next-occurrence' }]];
+    assertEngagementAccess.mockResolvedValueOnce({ ok: true, dbId: OWN, row: engRow() });
+    await expect(tasks.deleteTask(ctx('manager'), TASK)).rejects.toMatchObject({ status: 409, code: 'series_task' });
+    expect(writes()).toHaveLength(0);
+  });
+
+  it.each(['manager', 'admin', 'super_admin'] as const)('%s deletes a task in scope, its reminder rows, and writes an audit event', async (role) => {
+    results = [[taskRow()], [{ storagePath: `${OWN}/compliance-tasks/${TASK}/a.pdf` }]];
+    assertEngagementAccess.mockResolvedValueOnce({ ok: true, dbId: OWN, row: engRow() });
+    expect(await tasks.deleteTask(ctx(role), TASK)).toEqual({ id: TASK, name: 'Receivables update' });
+    const deletes = calls.filter((c) => c.op === 'delete');
+    // Reminder changes, the reminder log, then the task (its checklist, comments and files cascade).
+    expect(deletes).toHaveLength(3);
+    for (const d of deletes) expect(paramsOf(d)).toContain(TASK);
+    const audit = calls.find((c) => c.op === 'insert')?.values as { action: string; engagementId: string };
+    expect(audit).toMatchObject({ action: 'compliance_task.deleted', engagementId: OWN });
+  });
+});
+
 describe('non-statutory tasks — lead scope (leadOwns)', () => {
   const listed = [
     { task: taskRow({ id: 'mine', ownerId: 'user-a' }), companyName: 'Acme', activityName: null },
@@ -258,6 +316,20 @@ describe('statutory detail and workflow', () => {
     results = [[{ inst: { id: INSTANCE, engagementId: OWN, status: 'in-progress', filedOn: null }, obligation: { id: 'gst-gstr-3b', particular: 'GSTR-3B' } }], [{ stage: 'review', reviewerId: 'someone-else' }]];
     assertEngagementAccess.mockResolvedValueOnce({ ok: true, dbId: OWN, row: engRow() });
     await expect(statutory.updateStatutory(ctx('intern'), INSTANCE, { action: 'approve' })).rejects.toMatchObject({ status: 403 });
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('refuses a manager approving their own submission', async () => {
+    results = [[{ inst: { id: INSTANCE, engagementId: OWN, status: 'in-progress', filedOn: null }, obligation: { id: 'gst-gstr-3b', particular: 'GSTR-3B' } }], [{ stage: 'review', reviewerId: null, submittedBy: 'user-manager' }]];
+    assertEngagementAccess.mockResolvedValueOnce({ ok: true, dbId: OWN, row: engRow({ managerId: 'user-manager' }) });
+    await expect(statutory.updateStatutory(ctx('manager'), INSTANCE, { action: 'approve' })).rejects.toMatchObject({ status: 403, code: 'own_submission' });
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('refuses a submit with no proof file', async () => {
+    results = [[{ inst: { id: INSTANCE, engagementId: OWN, status: 'in-progress', filedOn: null }, obligation: { id: 'gst-gstr-3b', particular: 'GSTR-3B' } }], [{ stage: 'in-progress', reviewerId: null }]];
+    assertEngagementAccess.mockResolvedValueOnce({ ok: true, dbId: OWN, row: engRow() });
+    await expect(statutory.updateStatutory(ctx('intern'), INSTANCE, { action: 'submit' })).rejects.toMatchObject({ status: 409, code: 'proof_required' });
     expect(writes()).toHaveLength(0);
   });
 });

@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { useCardAgentContext } from './card-agent-context';
 import { LevelBadge } from './LevelBadge';
 import { Robot } from './Robot';
+import './card-agent.css';
 
 /** The gap between the card robot and the Ask VCFO robot. */
 const GAP = 8;
@@ -54,7 +55,8 @@ export function CardAgentLauncher() {
   const card = ctx?.card ?? null;
   const info = useCardAgentInfo(card);
   const lead = info.data?.agents[0];
-  const visible = Boolean(ctx && card && lead && !ask?.pageOpen);
+  // A page that shows the robot in its header (`CardAgentButton`) keeps the corner clear.
+  const visible = Boolean(ctx && card && lead && !ask?.pageOpen && !ctx.inline);
   const ref = useRef<HTMLDivElement>(null);
   const open = Boolean(ctx?.open);
   const { yieldOn } = useAvatarYield(ref, open);

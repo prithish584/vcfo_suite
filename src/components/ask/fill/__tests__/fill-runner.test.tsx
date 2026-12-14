@@ -21,7 +21,7 @@ const { FillRunner } = await import('../fill-runner');
 const { fillActions, getFillState, clearFillState, patchFillState, startFillState } = await import('../fill-store');
 const { FillModeChip } = await import('../FillModeChip');
 const { FillRail } = await import('../FillRail');
-const { serverFillMode, writeFillSpeed, writeFillMode, readFillSpeed } = await import('../fill-mode');
+const { serverFillMode, writeFillSpeed, writeFillMode, readFillSpeed, fillStartOf } = await import('../fill-mode');
 
 const view = (patch: Partial<FillRunView> = {}): FillRunView => ({
   id: 'run-1',
@@ -293,5 +293,18 @@ describe('Fill rail completeness (PLAN K)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Submit ready steps' }));
     await vi.waitFor(() => expect(screen.getByText(/Submitted 1 step: Client Details/)).toBeInTheDocument());
     expect(submitReadyFill).toHaveBeenCalledWith('run-1');
+  });
+});
+
+describe('a fill started from a chat answer', () => {
+  it('runs Fill all when the answer says the person asked for it, whatever the switch says', () => {
+    writeFillMode('manual');
+    expect(fillStartOf({ fill: { runId: 'run-1', mode: 'manual', chip: 'auto' } })).toEqual({ runId: 'run-1', mode: 'manual', autoAccept: true });
+    expect(fillStartOf({ fill: { runId: 'run-1', mode: 'manual', chip: 'manual' } })).toEqual({ runId: 'run-1', mode: 'manual', autoAccept: false });
+  });
+
+  it('leaves it to the switch when the answer names no chip', () => {
+    expect(fillStartOf({ fill: { runId: 'run-1', mode: 'manual' } })).toEqual({ runId: 'run-1', mode: 'manual' });
+    expect(fillStartOf({ line: 'no fill' })).toBeNull();
   });
 });

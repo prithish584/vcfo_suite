@@ -1,5 +1,6 @@
 import PizZip from 'pizzip';
 import type { NoticeDoc } from './notice';
+import { letterheadParts, type LetterheadKind, type RawPart } from './letterhead';
 
 /**
  * The notice and agenda as a Word file (.docx), built without a template, in the layout of the
@@ -95,7 +96,7 @@ const block = (b: Block) => (isTable(b) ? table(b) : para(b));
 
 /** A4 with 2.5 cm side margins (the sample's text column). */
 const PAGE = { width: 11906, height: 16838, top: 1418, bottom: 1418, side: 1418 };
-const TEXT_WIDTH = PAGE.width - 2 * PAGE.side;
+export const TEXT_WIDTH = PAGE.width - 2 * PAGE.side;
 
 /** Bold "Notice" at the start and "Meeting No. …" inside the first body paragraph, as in the sample. */
 function firstBodyRuns(text: string, meetingNo: string): Run[] {
@@ -150,11 +151,21 @@ export interface DocxFrame {
   header?: P[];
   /** Page footer paragraphs (every page). */
   footer?: P[];
+  /** A ready-made page header (the client's letterhead); wins over `header`. */
+  headerPart?: RawPart;
+  /** A ready-made page footer (the letterhead's own footer); wins over `footer`. */
+  footerPart?: RawPart;
 }
 
-/** The letterhead line and the company footer the notice carries on both pages. */
-function noticeFrame(doc: NoticeDoc): DocxFrame {
-  const [name, ...rest] = doc.footer;
+/** An uploaded letterhead: the file's bytes and what kind of file it is. */
+export interface LetterheadFile {
+  data: Uint8Array;
+  kind: LetterheadKind;
+}
+
+/** The letterhead line and the company footer the notice carries on every page. */
+function plainFrame(footerLines: string[]): DocxFrame {
+  const [name, ...rest] = footerLines;
   return {
     header: [{ text: name ?? '', bold: true, size: 28, ruleBelow: true, after: 0 }],
     footer: [
@@ -164,20 +175,64 @@ function noticeFrame(doc: NoticeDoc): DocxFrame {
   };
 }
 
-export function noticeDocx(doc: NoticeDoc): Buffer {
-  return simpleDocx(noticeDocxParagraphs(doc), noticeFrame(doc));
+/**
+ * A board paper as a Word file on the client's letterhead (uploaded in the Company letterhead
+ * step). The letterhead's header replaces the name line; its footer replaces the company footer
+ * when it has one, and the company footer stays when it does not. A letterhead that cannot be
+ * read falls back to the name line, so a paper is never blocked by it. The notice and agenda and
+ * the minutes draft both use this, so they print the same way.
+ */
+export function boardPaperDocx(blocks: Block[], footerLines: string[], letterhead?: LetterheadFile | null): Buffer {
+  const frame = plainFrame(footerLines);
+  const parts = letterhead ? letterheadParts(letterhead.data, letterhead.kind, TEXT_WIDTH) : null;
+  if (parts) {
+    frame.headerPart = parts.header;
+    if (parts.footer) frame.footerPart = parts.footer;
+  }
+  return simpleDocx(blocks, frame);
 }
 
+/** The notice and agenda as a Word file, on the client's letterhead when one is uploaded. */
+export function noticeDocx(doc: NoticeDoc, letterhead?: LetterheadFile | null): Buffer {
+  return boardPaperDocx(noticeDocxParagraphs(doc), doc.footer, letterhead);
+}
+
+/** Content types for the pictures a letterhead may carry. */
+const MEDIA_TYPES: Record<string, string> = {
+  png: 'image/png',
+  jpeg: 'image/jpeg',
+  jpg: 'image/jpeg',
+  gif: 'image/gif',
+  bmp: 'image/bmp',
+  tif: 'image/tiff',
+  tiff: 'image/tiff',
+  emf: 'image/x-emf',
+  wmf: 'image/x-wmf',
+  svg: 'image/svg+xml',
+};
+
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+
+/** A copied header or footer with its relationships and pictures. */
+function writePart(zip: PizZip, name: string, part: RawPart) {
+  zip.file(`word/${name}`, part.xml);
+  if (part.rels) zip.file(`word/_rels/${name}.rels`, part.rels);
+  for (const f of part.files) zip.file(`word/${f.path}`, f.data);
+}
 
 /** A one-section A4 Word file from blocks, with an optional page header and footer (Times New Roman, no template). */
 export function simpleDocx(blocks: Block[], frame: DocxFrame = {}): Buffer {
   const zip = new PizZip();
-  const hasHeader = Boolean(frame.header?.length);
-  const hasFooter = Boolean(frame.footer?.length);
+  const hasHeader = Boolean(frame.headerPart || frame.header?.length);
+  const hasFooter = Boolean(frame.footerPart || frame.footer?.length);
+  const media = [...(frame.headerPart?.files ?? []), ...(frame.footerPart?.files ?? [])];
+  const mediaDefaults = [...new Set(media.map((f) => f.path.split('.').pop()!.toLowerCase()))]
+    .filter((ext) => MEDIA_TYPES[ext])
+    .map((ext) => `<Default Extension="${ext}" ContentType="${MEDIA_TYPES[ext]}"/>`)
+    .join('');
   zip.file(
     '[Content_Types].xml',
-    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>${hasHeader ? '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>' : ''}${hasFooter ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : ''}</Types>`,
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${mediaDefaults}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>${hasHeader ? '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>' : ''}${hasFooter ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : ''}</Types>`,
   );
   zip.file(
     '_rels/.rels',
@@ -186,11 +241,13 @@ export function simpleDocx(blocks: Block[], frame: DocxFrame = {}): Buffer {
   const rels: string[] = [];
   if (hasHeader) {
     rels.push('<Relationship Id="rIdHeader1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>');
-    zip.file('word/header1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${W}>${frame.header!.map(para).join('')}</w:hdr>`);
+    if (frame.headerPart) writePart(zip, 'header1.xml', frame.headerPart);
+    else zip.file('word/header1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${W}>${frame.header!.map(para).join('')}</w:hdr>`);
   }
   if (hasFooter) {
     rels.push('<Relationship Id="rIdFooter1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>');
-    zip.file('word/footer1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${W}>${frame.footer!.map(para).join('')}</w:ftr>`);
+    if (frame.footerPart) writePart(zip, 'footer1.xml', frame.footerPart);
+    else zip.file('word/footer1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${W}>${frame.footer!.map(para).join('')}</w:ftr>`);
   }
   zip.file(
     'word/_rels/document.xml.rels',

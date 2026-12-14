@@ -5,6 +5,7 @@ import {
   roleNotificationsPath,
   roleProfilePath,
   roleSettingsPath,
+  staffSharedBasePath,
 } from './auth-routes';
 
 describe('roleProfilePath', () => {
@@ -79,5 +80,25 @@ describe('postLoginPath for a client partner', () => {
 
   it('does not send staff to the partner pages', () => {
     expect(postLoginPath('manager', '/receivables')).toBe('/app/manager/dashboard');
+  });
+  it('sends staff back to the MCP sign-in consent page with its plain query, and nobody else', () => {
+    const page = '/oauth/authorize?response_type=code&client_id=eyJ.abc_-&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback&state=x~y';
+    expect(postLoginPath('manager', page)).toBe(page);
+    expect(postLoginPath('intern', page)).toBe(page);
+    expect(postLoginPath('client', page)).toBe('/app/client/overview');
+    expect(postLoginPath('partner', page)).toBe('/receivables');
+    expect(postLoginPath('manager', '/oauth/authorize?a=1#x')).toBe('/app/manager/dashboard');
+    expect(postLoginPath('manager', '/oauth/authorize?next=//evil.example')).toBe('/app/manager/dashboard');
+    expect(postLoginPath('manager', '//evil.example/oauth/authorize?a=1')).toBe('/app/manager/dashboard');
+    expect(postLoginPath('manager', '/oauth/authorizex?a=1')).toBe('/app/manager/dashboard');
+    expect(postLoginPath('manager', '/oauth/authorize/x?a=1')).toBe('/app/manager/dashboard');
+  });
+});
+
+describe('staffSharedBasePath', () => {
+  it('sends the super admin to the firm admin pages that have no /app/super copy', () => {
+    expect(staffSharedBasePath('/app/super')).toBe('/app/admin');
+    expect(staffSharedBasePath('/app/admin')).toBe('/app/admin');
+    expect(staffSharedBasePath('/app/manager')).toBe('/app/manager');
   });
 });

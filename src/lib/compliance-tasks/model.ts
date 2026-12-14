@@ -47,6 +47,26 @@ export function isStage(value: unknown): value is Stage {
   return typeof value === 'string' && (STAGES as readonly string[]).includes(value);
 }
 
+/*
+ * Q11 (owner, 12 Dec 2026): clients do not see internal send-backs. A reviewer sending work back
+ * to the firm's own preparer is internal; the client reads the item as simply in progress, and
+ * the history drops the send-back line. The review note was already hidden from clients.
+ */
+
+/** The stage a viewer sees: for a client, "Rework required" reads as "In progress". */
+export function stageForViewer(stage: Stage, forClient: boolean): Stage {
+  return forClient && stage === 'rework' ? 'in-progress' : stage;
+}
+
+/** The history label a statutory filing records when its reviewer sends it back. */
+export const SENT_BACK_EVENT_LABEL = 'Sent back for rework';
+
+/** True for a history line that tells of an internal send-back (hidden from clients). */
+export function isInternalSendBackLabel(label: string | null | undefined): boolean {
+  const l = (label ?? '').trim();
+  return l.startsWith('Sent back') || l === `Moved to ${STAGE_LABEL.rework}`;
+}
+
 /** The six status words of R-13. */
 export type StatusWord = 'Not started' | 'In progress' | 'Waiting' | 'Due soon' | 'Overdue' | 'Done';
 

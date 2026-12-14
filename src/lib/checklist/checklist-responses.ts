@@ -1295,14 +1295,25 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       helperText: 'Mention that SPICe+ Part B and AGILE-PRO-S were filled and submitted.',
     },
   ],
+  // Every MCA Remarks field is optional: a SPICe+ form that MCA approves the first time has
+  // no remarks, no clarification and no resubmission (owner, 2026-12-14).
   'pre-11': [
+    {
+      id: 'rocObservationReceivedOn',
+      label: 'ROC observation received on',
+      type: 'date',
+      section: 'MCA Remarks',
+      filledBy: 'intern',
+      required: false,
+      helperText: 'The date MCA marked the form for resubmission. Leave blank if MCA approved it without remarks.',
+    },
     {
       id: 'mcaRemarksSummary',
       label: 'MCA remarks summary',
       type: 'textarea',
       section: 'MCA Remarks',
       filledBy: 'intern',
-      required: true,
+      required: false,
     },
     {
       id: 'clientInformationRequested',
@@ -1310,8 +1321,8 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       type: 'textarea',
       section: 'MCA Remarks',
       filledBy: 'intern',
-      required: true,
-      helperText: 'Enter "None" if no additional client input was required.',
+      required: false,
+      helperText: 'Leave blank if no client input was needed.',
     },
     {
       id: 'clarificationLetterUrl',
@@ -1319,8 +1330,16 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       type: 'file',
       section: 'MCA Remarks',
       filledBy: 'intern',
+      required: false,
       accept: '.pdf,image/*',
-      required: true,
+    },
+    {
+      id: 'mcaResubmittedOn',
+      label: 'Resubmitted to MCA on',
+      type: 'date',
+      section: 'MCA Remarks',
+      filledBy: 'intern',
+      required: false,
     },
     {
       id: 'resubmissionNotes',
@@ -1328,7 +1347,7 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       type: 'textarea',
       section: 'MCA Remarks',
       filledBy: 'intern',
-      required: true,
+      required: false,
     },
   ],
   'pre-12': [
@@ -1443,6 +1462,22 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
   'post-1': [
     { id: 'boardMeetingAgenda', label: 'Agenda of first board meeting', type: 'textarea' },
     { id: 'boardMeetingMinutes', label: 'Minutes / resolutions summary', type: 'textarea' },
+    {
+      id: 'firstMeetingResolutions',
+      label: 'Resolutions passed',
+      type: 'text',
+      required: false,
+      helperText: 'Filled when a past meeting is recorded with "This meeting already happened".',
+    },
+    {
+      id: 'firstMeetingAttendance',
+      label: 'Attendance sheet',
+      type: 'file',
+      section: 'Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
   ],
   'post-2': [
     { id: 'auditorName', label: 'Proposed auditor / firm name', type: 'text' },
@@ -1452,6 +1487,33 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       label: 'Board resolution & consent letters status',
       type: 'textarea',
     },
+    {
+      id: 'adt1BoardResolution',
+      label: 'Board resolution appointing the auditor',
+      type: 'file',
+      section: 'Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'adt1FiledAcknowledgement',
+      label: 'Filed ADT-1 acknowledgement',
+      type: 'file',
+      section: 'Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'adt1PaymentReceipt',
+      label: 'ADT-1 payment receipt (challan)',
+      type: 'file',
+      section: 'Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
   ],
   'post-3': [
     {
@@ -1459,6 +1521,16 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       label: 'HDFC bank account opening — documents status',
       type: 'textarea',
       placeholder: 'COI, PAN, rental deed, board resolution for bank account',
+    },
+    {
+      id: 'bankWelcomeLetter',
+      label: 'Bank welcome letter',
+      type: 'file',
+      section: 'Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+      helperText: 'The letter the bank sends when the account is opened.',
     },
   ],
   'post-4': [
@@ -1469,8 +1541,30 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       placeholder: 'Bank statement reference, amount, date',
       helperText: 'Notify the Director by email when infusion is ready to proceed.',
     },
+    {
+      id: 'fircCopy',
+      label: 'FIRC copy',
+      type: 'file',
+      section: 'Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+      helperText: 'Foreign Inward Remittance Certificate from the bank for the share capital received.',
+    },
   ],
-  'post-5': [{ id: 'allotteeDetails', label: 'Details of allottees (Form SH-1)', type: 'textarea' }],
+  'post-5': [
+    { id: 'allotteeDetails', label: 'Details of allottees (Form SH-1)', type: 'textarea' },
+    {
+      id: 'shareCertificatesSigned',
+      label: 'Signed share certificates',
+      type: 'file',
+      section: 'Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+      helperText: 'Upload the SH-1 certificates after the directors sign them.',
+    },
+  ],
   'post-6': [
     { ...srnField('Filing'), label: `${SRN_LABEL} of INC-20A` },
     {
@@ -1478,8 +1572,25 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       label: 'Commencement of business (INC-20A) status',
       type: 'textarea',
     },
+    {
+      id: 'inc20aSignedForm',
+      label: 'Signed and filed INC-20A form',
+      type: 'file',
+      section: 'Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
   ],
   'post-7': [
+    {
+      id: 'fcgprAllotmentDate',
+      label: 'Date of allotment of shares',
+      type: 'date',
+      section: 'FC-GPR Filing',
+      required: false,
+      helperText: 'FC-GPR is due 30 days from this date. Until it is filled in, the due date counts from incorporation.',
+    },
     {
       id: 'fcgprFirmsRegistrationNumber',
       label: 'FIRMS Portal Registration Number',
@@ -1534,6 +1645,53 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       required: true,
     },
     {
+      id: 'fcgprInvestorKyc',
+      label: 'KYC of the foreign investor (from the remitting bank)',
+      type: 'file',
+      section: 'FC-GPR Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'fcgprAllotmentResolution',
+      label: 'Board resolution for allotment',
+      type: 'file',
+      section: 'FC-GPR Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'fcgprCsCertificate',
+      label: 'Signed company secretary certificate',
+      type: 'file',
+      section: 'FC-GPR Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+      helperText: 'Download the draft above, get it signed, then upload it here.',
+    },
+    {
+      id: 'fcgprDeclaration',
+      label: 'Signed declaration of the authorised person',
+      type: 'file',
+      section: 'FC-GPR Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+      helperText: 'Download the draft above, get it signed, then upload it here.',
+    },
+    {
+      id: 'fcgprAcknowledgement',
+      label: 'FIRMS acknowledgement or RBI approval',
+      type: 'file',
+      section: 'FC-GPR Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
       id: 'fcgprNotes',
       label: 'Additional notes (optional)',
       required: false,
@@ -1542,12 +1700,141 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       placeholder: 'Any remarks about the filing or follow-up required…',
     },
   ],
+  /**
+   * Share transfer (owner, 14 Dec 2026): one entry for each transfer (subscriber shares to the
+   * foreign parent, or the nominee share). VCFO Suite drafts an SH-4 for each entry. FC-TRS is
+   * filed on the FIRMS portal when a resident transfers to a non-resident.
+   */
+  'post-12': [
+    {
+      id: 'transfers',
+      label: 'Share transfers',
+      type: 'repeat',
+      section: 'SH-4 Transfer',
+      entryLabel: 'Transfer',
+      minEntries: 0,
+      maxEntries: 20,
+      emptyLabel: 'No transfers added. Mark the step not applicable when there is no transfer.',
+      helperText: 'Add one entry for each transfer. Each entry gets its own SH-4 draft.',
+      entryFields: [
+        {
+          id: 'kind',
+          label: 'Transfer type',
+          type: 'segmented',
+          options: [
+            { value: 'to-parent', label: 'To the foreign parent' },
+            { value: 'nominee', label: 'Nominee share' },
+            { value: 'other', label: 'Other' },
+          ],
+          required: true,
+        },
+        { id: 'transferor', label: 'Transferor (seller)', type: 'text', required: true },
+        { id: 'transferorAddress', label: 'Transferor address', type: 'text', required: false },
+        { id: 'transferee', label: 'Transferee (buyer)', type: 'text', required: true },
+        { id: 'transfereeAddress', label: 'Transferee address', type: 'text', required: false },
+        { id: 'shares', label: 'Number of shares', type: 'text', required: true, layout: 'short' },
+        { id: 'distinctiveFrom', label: 'Distinctive number from', type: 'text', required: false, layout: 'short' },
+        { id: 'distinctiveTo', label: 'Distinctive number to', type: 'text', required: false, layout: 'short' },
+        { id: 'folio', label: 'Transferor folio number', type: 'text', required: false, layout: 'short' },
+        { id: 'consideration', label: 'Consideration (INR)', type: 'text', required: false, layout: 'short' },
+        { id: 'executionDate', label: 'Date of execution', type: 'date', required: false },
+        { id: 'stampDuty', label: 'Stamp duty paid (INR)', type: 'text', required: false, layout: 'short' },
+        { id: 'eStampNumber', label: 'E-stamp certificate number', type: 'text', required: false },
+      ],
+    },
+    {
+      id: 'sh4Signed',
+      label: 'Signed SH-4 forms',
+      type: 'file',
+      section: 'SH-4 Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'sh4StampDutyProof',
+      label: 'Stamp duty proof',
+      type: 'file',
+      section: 'SH-4 Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'sh4BoardResolution',
+      label: 'Board resolution approving the transfer',
+      type: 'file',
+      section: 'SH-4 Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'sh4EndorsedCertificate',
+      label: 'Endorsed share certificate',
+      type: 'file',
+      section: 'SH-4 Attachments',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'fctrsFilingDate',
+      label: 'FC-TRS Filing Date',
+      type: 'date',
+      section: 'FC-TRS (resident to non-resident)',
+      required: false,
+      helperText: 'Only when a resident transfers shares to a non-resident. Due within 60 days of the transfer.',
+    },
+    {
+      id: 'fctrsSrn',
+      label: 'FC-TRS reference number',
+      type: 'text',
+      section: 'FC-TRS (resident to non-resident)',
+      required: false,
+    },
+    {
+      id: 'fctrsValuation',
+      label: 'Valuation certificate',
+      type: 'file',
+      section: 'FC-TRS (resident to non-resident)',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'fctrsAcknowledgement',
+      label: 'FIRMS acknowledgement of FC-TRS',
+      type: 'file',
+      section: 'FC-TRS (resident to non-resident)',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'shareTransferNotes',
+      label: 'Additional notes (optional)',
+      required: false,
+      type: 'textarea',
+      section: 'SH-4 Transfer',
+    },
+  ],
   'post-9': [
     {
       id: 'letterheadNotes',
       label: 'Letterhead design / print status',
       type: 'textarea',
       placeholder: 'Design, printing, and delivery status for company letterhead…',
+    },
+    {
+      id: 'letterheadFile',
+      label: 'Company letterhead',
+      type: 'file',
+      section: 'Attachments',
+      filledBy: 'intern',
+      accept: '.docx,.png,.jpg,.jpeg',
+      required: false,
+      helperText: 'Upload the final letterhead as a Word file (.docx) or an image of the header (.png or .jpg). The first board meeting notice and agenda are printed on it.',
     },
   ],
   'post-10': [
@@ -1597,38 +1884,42 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       section: 'INC-22 Filing',
       placeholder: 'Proof of address / occupancy status, or remarks…',
     },
+    {
+      id: 'inc22BoardResolution',
+      label: 'Board resolution for the registered office',
+      type: 'file',
+      section: 'INC-22 Filing',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
+    {
+      id: 'inc22FiledAcknowledgement',
+      label: 'Filed INC-22 acknowledgement',
+      type: 'file',
+      section: 'INC-22 Filing',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+      helperText: 'Once this is uploaded with the new address above, VCFO Suite uses the new address as the registered office everywhere.',
+    },
+    {
+      id: 'inc22PaymentReceipt',
+      label: 'INC-22 payment receipt (challan)',
+      type: 'file',
+      section: 'INC-22 Filing',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+    },
   ],
+  /**
+   * Nominee shareholder (owner, 14 Dec 2026): MGT-4 (the nominee's declaration) and MGT-5 (the
+   * beneficial owner's declaration) are offline forms that go as attachments to MGT-6, so VCFO
+   * Suite drafts them as Word files on this step; MGT-6 is the MCA e-form, with its SRN and the
+   * filed acknowledgement. The old MGT-4 and MGT-5 date and SRN answers stay in stored state.
+   */
   'post-8': [
-    {
-      id: 'mgt4FilingDate',
-      label: 'MGT-4 Filing Date',
-      type: 'date',
-      section: 'Nominee Shareholder',
-      required: true,
-    },
-    {
-      id: 'mgt4Srn',
-      label: `${SRN_LABEL} of MGT-4`,
-      type: 'text',
-      section: 'Nominee Shareholder',
-      placeholder: 'Service Request Number from MCA portal',
-      required: true,
-    },
-    {
-      id: 'mgt5FilingDate',
-      label: 'MGT-5 Filing Date',
-      type: 'date',
-      section: 'Nominee Shareholder',
-      required: true,
-    },
-    {
-      id: 'mgt5Srn',
-      label: `${SRN_LABEL} of MGT-5`,
-      type: 'text',
-      section: 'Nominee Shareholder',
-      placeholder: 'Service Request Number from MCA portal',
-      required: true,
-    },
     {
       id: 'mgt6FilingDate',
       label: 'MGT-6 Filing Date',
@@ -1643,6 +1934,16 @@ export const CLIENT_RESPONSE_FIELDS: Record<string, ChecklistField[]> = {
       section: 'Nominee Shareholder',
       placeholder: 'Service Request Number from MCA portal',
       required: true,
+    },
+    {
+      id: 'mgt6FiledAcknowledgement',
+      label: 'Filed MGT-6 acknowledgement',
+      type: 'file',
+      section: 'Nominee Shareholder',
+      filledBy: 'intern',
+      accept: '.pdf,image/*',
+      required: false,
+      helperText: 'Attach the signed MGT-4 and MGT-5 to MGT-6 on the MCA portal, then upload the acknowledgement here.',
     },
     {
       id: 'nomineeShareholderNotes',
@@ -2132,7 +2433,11 @@ export function formatResponseSummary(
   const filledCount = filled.length;
   const fieldCount = countableFields.length;
   const isComplete = fieldCount > 0 && filledCount === fieldCount;
-  const hasAny = filledCount > 0;
+  // A step whose fields are all optional (pre-11, MCA Remarks) still shows a summary once
+  // any of them is filled.
+  const hasAny =
+    filledCount > 0 ||
+    (fieldCount === 0 && fields.some((f) => (r[f.id] ?? '').trim().length > 0));
 
   if (!hasAny) {
     return { summary: null, filledCount, fieldCount, isComplete, hasAny };
@@ -2217,7 +2522,12 @@ export function formatResponseSummary(
         : null;
       break;
     case 'pre-11':
-      summary = r.mcaRemarksSummary?.trim() ? truncateSummary(r.mcaRemarksSummary) : null;
+      summary = r.mcaRemarksSummary?.trim()
+        ? truncateSummary(r.mcaRemarksSummary)
+        : joinSummaryParts([
+            r.rocObservationReceivedOn?.trim() ? `Observation ${r.rocObservationReceivedOn.trim()}` : undefined,
+            r.mcaResubmittedOn?.trim() ? `Resubmitted ${r.mcaResubmittedOn.trim()}` : undefined,
+          ]);
       break;
     case 'pre-15': {
       // The repeat group stores entry ids ("e413…,e41b…"); show the directors' names instead.
@@ -2272,12 +2582,14 @@ export function formatResponseSummary(
       ]);
       break;
     case 'post-8':
-      summary = joinSummaryParts([
-        r.mgt4Srn?.trim(),
-        r.mgt5Srn?.trim(),
-        r.mgt6Srn?.trim(),
-      ]);
+      summary = r.mgt6Srn?.trim() ? `MGT-6 SRN ${r.mgt6Srn.trim()}` : null;
       break;
+    case 'post-12': {
+      const group = allFields.find((f) => f.id === 'transfers');
+      const count = group && isRepeatField(group) ? repeatEntries(r, group).length : 0;
+      summary = count ? `${count} transfer${count === 1 ? '' : 's'}` : null;
+      break;
+    }
     case 'post-9':
       summary = r.letterheadNotes?.trim() ? truncateSummary(r.letterheadNotes) : null;
       break;

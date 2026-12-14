@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import type { Prospect } from '@/lib/growth/pipeline';
 import { FIELD_LABEL, FIELD_SELECT } from './growth-ui';
 
@@ -46,6 +48,8 @@ export function ConvertDialog({
     return [...list].sort((a, b) => a.companyName.localeCompare(b.companyName));
   }, [engagements, query]);
 
+  const blocker = firstBlocker([{ when: !picked, reason: 'Pick the engagement', to: 'cv-engagement' }]);
+
   return (
     <Dialog open={!!prospect} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
@@ -72,10 +76,11 @@ export function ConvertDialog({
           </div>
         </div>
         <DialogFooter className="gap-2">
+          <SubmitBlockNote id="cv-why" blocker={blocker} className="sm:mr-auto" />
           <Button type="button" variant="quiet" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="button" disabled={!picked || saving} onClick={() => onConvert(picked)}>
+          <Button type="button" disabled={Boolean(blocker) || saving} aria-describedby={blocker ? 'cv-why' : undefined} onClick={() => onConvert(picked)}>
             Link client
           </Button>
         </DialogFooter>

@@ -205,3 +205,20 @@ describe('createProspectFromDemoRequest', () => {
     expect(calls.some((c) => c.op === 'insert')).toBe(false);
   });
 });
+
+describe('the Growth box (docs/specs/access-control/ONE-APP.md, P2)', () => {
+  it('lets a firm admin with growth.view read, and only growth.edit write', async () => {
+    const viewer: AuthContext = { ...ctx('admin'), access: ['growth.view'] };
+    results = [[prospectRow()]];
+    await expect(repo.listProspects(viewer)).resolves.toHaveLength(1);
+    await expect(repo.createProspect(viewer, { name: 'X' })).rejects.toThrow('super admin');
+  });
+
+  it('opens the pipeline to a manager or a lead whose profile has the box (Zoho profiles, Z4)', async () => {
+    const manager: AuthContext = { ...ctx('manager'), access: ['growth.view'] };
+    results = [[prospectRow()]];
+    await expect(repo.listProspects(manager)).resolves.toHaveLength(1);
+    const lead: AuthContext = { ...ctx('intern'), access: [] };
+    await expect(repo.listProspects(lead)).rejects.toThrow('super admin');
+  });
+});

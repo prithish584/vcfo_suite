@@ -20,6 +20,13 @@ const FILE_SCOPES = ['Files.Read.All', 'Sites.Read.All'];
  * scope the person never consented to is refused. Each person reconnects once to grant them.
  */
 const MAIL_READ_SCOPES = ['Mail.Read', 'Calendars.Read'];
+/**
+ * Files.ReadWrite.All (13 Dec 2026) lets the app save a filing's proof (challan, acknowledgement)
+ * into the project's SharePoint client folder, as the person who uploaded it. Asked for only when
+ * SHAREPOINT_WRITE_ENABLED is true and a SharePoint site is set, so nobody meets the new consent
+ * before the Azure app has the permission. Each person reconnects once to grant it.
+ */
+const FILE_WRITE_SCOPES = ['Files.ReadWrite.All'];
 
 /**
  * The file scopes are asked for only once a SharePoint site is set (SHAREPOINT_SITE_URL), so a
@@ -30,8 +37,14 @@ function connectScopes(): string {
   return [
     ...BASE_SCOPES,
     ...(process.env.SHAREPOINT_SITE_URL?.trim() ? FILE_SCOPES : []),
+    ...(sharepointWriteRequested() ? FILE_WRITE_SCOPES : []),
     ...(mailReadRequested() ? MAIL_READ_SCOPES : []),
   ].join(' ');
+}
+
+/** True when the connect flow asks for Files.ReadWrite.All, so proofs can be saved to SharePoint. */
+export function sharepointWriteRequested(): boolean {
+  return Boolean(process.env.SHAREPOINT_SITE_URL?.trim()) && process.env.SHAREPOINT_WRITE_ENABLED?.trim().toLowerCase() === 'true';
 }
 
 /** True when the connect flow asks for Mail.Read and Calendars.Read. */
@@ -55,7 +68,13 @@ export function grantedScopes(scope: string | null | undefined): string[] {
 /** True when the stored scopes let the app read SharePoint files. */
 export function hasFileScope(scopes: string | null | undefined): boolean {
   const names = grantedScopes(scopes).map((s) => s.toLowerCase());
-  return names.includes('files.read.all') || names.includes('sites.read.all');
+  return ['files.read.all', 'sites.read.all', 'files.readwrite.all', 'sites.readwrite.all'].some((n) => names.includes(n));
+}
+
+/** True when the stored scopes let the app write files into SharePoint (save a proof there). */
+export function hasFileWriteScope(scopes: string | null | undefined): boolean {
+  const names = grantedScopes(scopes).map((s) => s.toLowerCase());
+  return names.includes('files.readwrite.all') || names.includes('sites.readwrite.all');
 }
 
 /** True when the stored scopes let the app read the person's own mail. A row with no scopes predates it. */

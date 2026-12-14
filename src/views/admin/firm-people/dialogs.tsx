@@ -10,12 +10,15 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Briefcase, Check, FolderPlus, KeyRound, Loader2, Mail } from 'lucide-react';
+import { Briefcase, Check, FolderPlus, KeyRound, Loader2, Mail, ShieldMinus, ShieldPlus } from 'lucide-react';
 import { DangerConfirm } from '@/components/ui/danger-confirm';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { cn } from '@/lib/utils';
 import { NO_ADMIN, ROLE_LABEL } from './types';
 import type { FirmPeopleState } from './use-firm-people';
 import { PersonAccessDialog } from '@/components/access/AccessEditor';
+import { LeaveEditor } from '@/views/settings/account/LeaveEditor';
 
 /**
  * The Assign project and Change email dialogs, and the typed confirms for Delete person and Reset
@@ -45,6 +48,9 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
     resetTarget,
     setResetTarget,
     confirmResetTwoStep,
+    roleTarget,
+    setRoleTarget,
+    confirmRoleChange,
     reportsToTarget,
     setReportsToTarget,
     admins,
@@ -53,6 +59,9 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
     setManagerAdmin,
     accessTarget,
     setAccessTarget,
+    peopleQuery,
+    leaveTarget,
+    setLeaveTarget,
   } = ctx;
 
   // "Reports to" opens from the row menu; picking an admin saves and closes (G-20).
@@ -88,6 +97,12 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
     </Dialog>
   );
 
+  // Why Assign is off: nothing to attach, or no project picked in the list yet.
+  const assignBlocker = firstBlocker([
+    { when: !assignProjectId && portfolio.rows.length === 0, reason: 'No active projects to assign' },
+    { when: !assignProjectId, reason: 'Pick a project', to: 'firm-assign-projects' },
+  ]);
+
   const assignDialog = (
     <Dialog
       open={assignTarget !== null}
@@ -116,7 +131,7 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
                 className="py-8"
               />
             ) : (
-              <div className="max-h-72 space-y-1 overflow-y-auto rounded-lg border border-line p-1">
+              <div id="firm-assign-projects" className="max-h-72 space-y-1 overflow-y-auto rounded-lg border border-line p-1">
                 {portfolio.rows.map((c) => {
                   const attached = attachedToPerson(c, assignTarget);
                   const selected = assignProjectId === c.id;
@@ -155,12 +170,14 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
               </div>
             )}
             <DialogFooter>
+              <SubmitBlockNote id="firm-assign-why" blocker={assignBlocker} className="sm:mr-auto" />
               <Button type="button" variant="outline" onClick={closeAssign}>
                 Cancel
               </Button>
               <Button
                 type="button"
-                disabled={!assignProjectId || assigning}
+                disabled={Boolean(assignBlocker) || assigning}
+                aria-describedby={assignBlocker ? 'firm-assign-why' : undefined}
                 className="gap-2"
                 onClick={() => void onAssignProject()}
               >
@@ -232,7 +249,15 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
 
   const dangerDialogs = (
     <>
-      <PersonAccessDialog person={accessTarget} onClose={() => setAccessTarget(null)} />
+      <PersonAccessDialog person={accessTarget} people={peopleQuery.data ?? []} onClose={() => setAccessTarget(null)} />
+      <Dialog open={leaveTarget !== null} onOpenChange={(open) => !open && setLeaveTarget(null)}>
+        <DialogContent className="sm:max-w-[560px]">
+          <DialogHeader>
+            <DialogTitle>{leaveTarget ? `Leave for ${leaveTarget.name}` : 'Leave'}</DialogTitle>
+          </DialogHeader>
+          {leaveTarget ? <LeaveEditor profileId={leaveTarget.id} onSaved={() => setLeaveTarget(null)} /> : null}
+        </DialogContent>
+      </Dialog>
       <DangerConfirm
         open={!!deleteTarget}
         onOpenChange={(open) => (!open ? setDeleteTarget(null) : undefined)}
@@ -254,6 +279,28 @@ export function createFirmPeopleDialogs(ctx: FirmPeopleState) {
         icon={KeyRound}
         onConfirm={async () => {
           if (resetTarget) await confirmResetTwoStep(resetTarget);
+        }}
+      />
+      <DangerConfirm
+        open={!!roleTarget}
+        onOpenChange={(open) => (!open ? setRoleTarget(null) : undefined)}
+        title={
+          roleTarget
+            ? roleTarget.role === 'admin'
+              ? `Make ${roleTarget.person.name} a firm admin?`
+              : `Remove ${roleTarget.person.name} as firm admin?`
+            : 'Change role?'
+        }
+        body={
+          roleTarget?.role === 'admin'
+            ? 'They see every client and can manage people and settings. Their access starts on the Admin role.'
+            : 'They become a project manager and start on the Manager role. You can pick who they report to after.'
+        }
+        word={roleTarget?.role === 'admin' ? 'ADMIN' : 'REMOVE'}
+        confirm={roleTarget?.role === 'admin' ? 'Make admin' : 'Remove admin'}
+        icon={roleTarget?.role === 'admin' ? ShieldPlus : ShieldMinus}
+        onConfirm={async () => {
+          if (roleTarget) await confirmRoleChange(roleTarget.person, roleTarget.role);
         }}
       />
     </>

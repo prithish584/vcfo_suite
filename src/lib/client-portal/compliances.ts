@@ -69,6 +69,11 @@ export interface PortalFiling {
   proofCount: number;
   /** The caller's own reminder day for this filing, or null. */
   reminderOn: string | null;
+  /**
+   * Staff only (owner request, 14 Dec 2026): submitted for review and waiting on this viewer, who did
+   * not submit it. Feeds the Filings tab's "Waiting for my review" filter. A client never has it.
+   */
+  awaitingMyReview?: boolean;
 }
 
 export const AREAS: { id: AreaFilter; label: string }[] = [
@@ -467,7 +472,7 @@ function csvEscape(v: string | number | null | undefined): string {
   return /[",\n']/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 export function filingsCsv(rows: PortalFiling[], today: string): string {
-  const head = ['Due date', 'Area', 'Filing', 'Period', 'Frequency', 'Authority', 'Status', 'Filed on', 'ARN', 'Tax paid (INR)', 'Proof files'];
+  const head = ['Due date', 'Act', 'Filing', 'Period', 'Frequency', 'Authority', 'Status', 'Filed on', 'ARN', 'Tax paid (INR)', 'Proof files'];
   const lines = sortByDue(rows).map((r) =>
     [r.dueDate, AREA_LABEL[r.area], r.name, r.period, r.freqLabel, r.authorityName, FILING_WORD[FILING_OF[statusOf(r, today)]], r.filedOn ?? '', r.acknowledgementNo ?? '', r.amountPaid ?? '', r.proofCount]
       .map(csvEscape)

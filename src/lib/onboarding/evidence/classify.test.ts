@@ -145,6 +145,35 @@ describe('classifyEvidence: what is not a filing proof', () => {
   });
 });
 
+describe('classifyEvidence: payroll files outside the calendar', () => {
+  it('files an NPS proof with its filing and also in the vault', () => {
+    const result = classify(`NPS/${FY}/1.April/NPS challan.pdf`);
+    expect(result).toMatchObject({ obligationId: 'payroll-nps', periodKey: 'payroll-nps|m|2026-04', kind: 'challan', copy: true });
+    expect(result.routes).toEqual([{ to: 'vault', category: 'NPS' }]);
+  });
+
+  it('sends PF and PT workings to the vault, and leaves their proofs to the filing alone', () => {
+    expect(classify(`PF/${FY}/1.April/PF summary.xlsx`).routes).toEqual([{ to: 'vault', category: 'Payroll workings' }]);
+    expect(classify(`Professional Tax/${FY}/1.April/PT computation.pdf`).routes).toEqual([{ to: 'vault', category: 'Payroll workings' }]);
+    expect(classify(`PF/${FY}/1.April/PF challan.pdf`).routes).toBeUndefined();
+    expect(classify(`TDS & TCS/${FY}/1.April/TDS computation.pdf`).routes).toBeUndefined();
+  });
+
+  it('sends an Excel or CSV paysheet to the labour registers of its month, and any other paysheet to the vault', () => {
+    const sheet = classify(`Payroll/Paysheet/${FY}/1.April/Paysheet April.xlsx`);
+    expect(sheet).toMatchObject({ family: 'payroll-paysheet', obligationId: null });
+    expect(sheet.routes).toEqual([{ to: 'registers', month: '2026-04' }]);
+    expect(classify(`Payroll/${FY}/5.August/Salary register.csv`).routes).toEqual([{ to: 'registers', month: '2026-08' }]);
+    expect(classify(`Payroll/Paysheet/${FY}/1.April/Paysheet April.pdf`).routes).toEqual([{ to: 'vault', category: 'Paysheets' }]);
+    expect(classify(`Payroll/Paysheet/${FY}/1.April/Paysheet April.xls`).routes).toEqual([{ to: 'vault', category: 'Paysheets' }]);
+  });
+
+  it('sends insurance to the vault, and keeps monthly ESI as it was', () => {
+    expect(classify('Insurance/GMC policy.pdf')).toMatchObject({ family: 'payroll-insurance', obligationId: null, routes: [{ to: 'vault', category: 'Insurance' }] });
+    expect(classify(`ESIC/${FY}/1.April/Employees State Insurance challan.pdf`)).toMatchObject({ family: 'labour-esi-monthly' });
+  });
+});
+
 describe('the pieces', () => {
   it('reads period hints from folders and the name', () => {
     expect(periodHints(`GST/GSTR 3B/${FY}/1.April/x.pdf`)).toEqual({ fyStart: 2026, month: '2026-04', monthSource: 'folder', quarter: null, half: null, fyFromName: false });

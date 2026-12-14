@@ -27,14 +27,14 @@ import { StaffClientFilings } from '@/components/client-portal/pages/compliances
 import { StatDetailView } from '@/views/compliances/StatDetailView';
 import { SharepointFolderControl } from '@/components/incorporation/SharepointFolderControl';
 import { ProgressEmailCcSection } from '@/components/incorporation/ProgressEmailCcSection';
-import { RecordQuestionnaire } from '@/views/client-record/RecordQuestionnaire';
+import { RecordScope } from '@/views/client-record/RecordScope';
 import { questionnaireProgress, type QuestionnaireAnswers } from '@/data/compliance-questionnaire';
 
 /**
  * CLIENT RECORD TABS (G-19, owner taste pass 4 Dec 2026): the staff record of one client switches
- * in place between its incorporation steps (the first tab), Registrations, Compliances, Questionnaire (the compliance
- * questionnaire that decides which obligations apply, saved as it is answered,
- * `RecordQuestionnaire.tsx`), Filings
+ * in place between its incorporation steps (the first tab), Registrations, Compliances, Scope (what
+ * applies to the client: the compliance questionnaire and a switch for every registration and
+ * compliance, `RecordScope.tsx`), Filings
  * (the client's own Filings page, `StaffClientFilings`), Calendar, Directors, Documents, Team,
  * Notes and Settings (SharePoint folder and progress email CC). The record holds these, so the
  * sidebar does not repeat them.
@@ -46,7 +46,7 @@ export type RecordTabKey =
   | 'overview'
   | 'registrations'
   | 'compliances'
-  | 'questionnaire'
+  | 'scope'
   | 'filings'
   | 'calendar'
   | 'directors'
@@ -54,9 +54,9 @@ export type RecordTabKey =
   | 'team'
   | 'notes'
   | 'settings';
-const TABS: RecordTabKey[] = ['overview', 'registrations', 'compliances', 'questionnaire', 'filings', 'calendar', 'directors', 'documents', 'team', 'notes', 'settings'];
-/** Older links (`?tab=obligations`) open the Compliances tab. */
-const TAB_ALIAS: Record<string, RecordTabKey> = { obligations: 'compliances' };
+const TABS: RecordTabKey[] = ['overview', 'registrations', 'compliances', 'scope', 'filings', 'calendar', 'directors', 'documents', 'team', 'notes', 'settings'];
+/** Older links: `?tab=obligations` opens Compliances and `?tab=questionnaire` opens Scope. */
+const TAB_ALIAS: Record<string, RecordTabKey> = { obligations: 'compliances', questionnaire: 'scope' };
 
 function parseTab(raw: string | null | undefined): RecordTabKey | null {
   if (!raw) return null;
@@ -106,8 +106,8 @@ export function useRecordTab(): [RecordTabKey, (key: RecordTabKey) => void] {
       const next = withoutRecordItem(params);
       if (key === 'overview') next.delete('tab');
       else next.set('tab', key);
-      // `?q=` marks one questionnaire question; it only means something on that tab.
-      if (key !== 'questionnaire') next.delete('q');
+      // `?q=` marks one questionnaire question; it only means something on the Scope tab.
+      if (key !== 'scope') next.delete('q');
       const q = next.toString();
       router.replace(`${pathname}${q ? `?${q}` : ''}`, { scroll: false });
     },
@@ -147,6 +147,9 @@ export function RecordTabBar({
   }, [engagement, getStateForEngagement, role, myInternId, myUserId]);
 
   const questionnaire = questionnaireProgress((engagement.complianceQuestionnaire ?? {}) as QuestionnaireAnswers);
+  // Unanswered questions while the questionnaire is open; otherwise how many items are turned off.
+  const scopeOff = (engagement.scopeOff?.registrations.length ?? 0) + (engagement.scopeOff?.services.length ?? 0);
+  const scopeCount = questionnaire.answered < questionnaire.total ? `${questionnaire.answered}/${questionnaire.total}` : scopeOff ? `${scopeOff} off` : undefined;
 
   return (
     <SpectrumTabs
@@ -157,7 +160,7 @@ export function RecordTabBar({
         { key: 'overview', label: overviewLabel, count: overviewCount },
         { key: 'registrations', label: 'Registrations', count: regCount || undefined },
         { key: 'compliances', label: 'Compliances', count: obligationCount || undefined },
-        { key: 'questionnaire', label: 'Questionnaire', count: `${questionnaire.answered}/${questionnaire.total}` },
+        { key: 'scope', label: 'Scope', count: scopeCount },
         { key: 'filings', label: 'Filings' },
         { key: 'calendar', label: 'Calendar' },
         { key: 'directors', label: 'Directors' },
@@ -182,7 +185,7 @@ export function RecordTabPanel({ tab, engagement, shellBase }: { tab: Exclude<Re
   );
   if (tab === 'registrations') return <RecordRegistrations engagement={engagement} shellBase={shellBase} scope={scope} />;
   if (tab === 'compliances') return <RecordCompliances engagement={engagement} shellBase={shellBase} scope={scope} />;
-  if (tab === 'questionnaire') return <RecordQuestionnaire engagement={engagement} />;
+  if (tab === 'scope') return <RecordScope engagement={engagement} />;
   if (tab === 'filings') return <StaffClientFilings engagementId={engagement.id} projectHref={pathname} />;
   if (tab === 'calendar') return <ComplianceCalendarView basePath={`${shellBase}/compliances`} scope={scope} embedded />;
   const planned = scope.preIncorporationIds.has(engagement.id);

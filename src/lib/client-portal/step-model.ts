@@ -128,6 +128,8 @@ export function buildIncorporationModel(
   state: Record<string, ChecklistItemStateSlice | undefined> | undefined,
   schedule?: EngagementSchedule | null,
   today: string = new Date().toISOString().slice(0, 10),
+  /** Steps switched off on the client's Scope tab: left out of the model entirely. */
+  hidden?: ReadonlySet<string> | null,
 ): PortalIncorporationModel {
   const st = state ?? {};
   const gates = gateActiveCatalog(st, 'client');
@@ -139,6 +141,7 @@ export function buildIncorporationModel(
   getIncorporationPhases().forEach((phase, pi) => {
     const out: PortalStep[] = [];
     for (const item of phase.items) {
+      if (hidden?.has(item.id)) continue;
       n += 1;
       const slice = st[item.id];
       const gate = getStepGate(gates, item.id);

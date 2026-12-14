@@ -8,6 +8,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { NoirDatePicker } from '@/components/noir/NoirDatePicker';
 import { toastSaved } from '@/components/ui/toast-saved';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { useSetExpectedCoi } from '@/components/metrics/use-metrics';
 import type { Engagement } from '@/data/engagements';
 import type { ChecklistItemStateSlice } from '@/lib/checklist/checklist-state-key';
@@ -24,8 +26,8 @@ import { buildRecordTimeline } from './timeline-model';
  *
  * "Edit the timeline" writes only what the real tool stores for a plan: the incorporation window
  * (SPICe+ Part A and Part B, `POST /api/engagements/:id/schedule`) and, before the certificate,
- * the expected COI (`PUT /api/engagements/:id/expected-coi`). Post-incorporation and registration
- * dates follow their steps' own windows, which the step pages set. Managers, admins and super
+ * the expected COI (`PUT /api/engagements/:id/expected-coi`). Post-incorporation dates follow
+ * their steps' own windows, which the step pages set. The registrations are on their own tab. Managers, admins and super
  * admins edit (`canSetScheduleWindows`, the same rule the repository enforces); project leads
  * read the card without "Edit".
  */
@@ -116,6 +118,13 @@ function EditTimelineDialog({
   const windowBlank = !from && !to;
   const windowValid = windowBlank || isValidWindowRange(from, to);
   const coiValid = !coi || /^\d{4}-\d{2}-\d{2}$/.test(coi);
+  // Why Save is off, in form order. A blank window is allowed; half a window is not.
+  const blocker = firstBlocker([
+    { when: !windowValid && !from, reason: 'Add the start date', to: 'timeline-inc-from' },
+    { when: !windowValid && !to, reason: 'Add the end date', to: 'timeline-inc-to' },
+    { when: !windowValid, reason: 'Check the incorporation dates', to: 'timeline-inc-to' },
+    { when: !coiValid, reason: 'Fix the expected COI date', to: 'timeline-coi' },
+  ]);
   const windowChanged = (win?.from ?? '') !== from || (win?.to ?? '') !== to;
   const coiChanged = !incorporated && (engagement.expectedCoiOn ?? '') !== coi;
 
@@ -183,10 +192,11 @@ function EditTimelineDialog({
             </div>
           ) : null}
           <DialogFooter>
+            <SubmitBlockNote id="timeline-why" blocker={blocker} className="sm:mr-auto" />
             <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={busy || !windowValid || !coiValid}>
+            <Button type="submit" disabled={Boolean(blocker) || busy} aria-describedby={blocker ? 'timeline-why' : undefined}>
               {busy ? 'Saving…' : 'Save'}
             </Button>
           </DialogFooter>

@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { Link2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { useDraftMonth, useShareLink } from '@/hooks/use-mis';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import { monthLabel } from './format';
@@ -22,6 +24,9 @@ export function ShareLinkButton({ bookId, month }: { bookId: string; month: stri
   const draft = useDraftMonth(bookId, month);
   // A month under the close is shared as it stands, so it needs no Update first (owner, 7 Dec 2026).
   const published = Boolean(draft.data?.publishedVersionId || draft.data?.close);
+  // Why Share link is off once the month has loaded: nothing is exported yet. The reason moves to
+  // Export in the same header.
+  const blocker = firstBlocker([{ when: draft.data && !published, reason: 'Export the month first', to: 'mis-export' }]);
   const { link, create, revoke } = useShareLink(bookId, month, open);
   const current = link.data?.link ?? null;
   const url = current ? `${typeof window === 'undefined' ? '' : window.location.origin}/mis/s/${current.token}` : '';
@@ -39,9 +44,17 @@ export function ShareLinkButton({ bookId, month }: { bookId: string; month: stri
 
   return (
     <>
-      <Button size="sm" variant="secondary" onClick={() => setOpen(true)} disabled={!published} title={published ? 'Share this month with your seniors' : 'Export the month first'}>
+      <Button
+        size="sm"
+        variant="secondary"
+        onClick={() => setOpen(true)}
+        disabled={Boolean(blocker) || !published}
+        title={published ? 'Share this month with your seniors' : undefined}
+        aria-describedby={blocker ? 'mis-share-why' : undefined}
+      >
         <Link2 size={14} strokeWidth={1.8} aria-hidden /> Share link
       </Button>
+      <SubmitBlockNote id="mis-share-why" blocker={blocker} />
       <Modal
         open={open}
         onOpenChange={setOpen}

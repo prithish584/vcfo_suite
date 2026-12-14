@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAnyRole } from '@/auth/guards';
-import { addFeedbackReason, recordAnswerFeedback } from '@/db/repositories/ask-feedback';
+import { addFeedbackReason, linkFeedbackMemory, recordAnswerFeedback } from '@/db/repositories/ask-feedback';
 import { captureVote } from '@/lib/ask/memory/capture';
 import { parseJsonBody } from '@/lib/api/parse-body';
 
@@ -13,7 +13,7 @@ const bodySchema = z.object({
 });
 
 /**
- * POST /api/ask/feedback — "Helpful?" vote under a staff Ask VCFO answer (G-24).
+ * POST /api/ask/feedback — thumbs up or down under a staff Ask VCFO answer (G-24).
  * The staff twin of `/api/client/portal/feedback`; the vote is stored for the
  * caller only, and a message id counts only when it is in their own conversation.
  */
@@ -39,5 +39,7 @@ export async function PATCH(request: Request) {
   const vote = await addFeedbackReason(guard.ctx, body.data.id, body.data.reason);
   if (!vote) return NextResponse.json({ error: 'This vote cannot take a reason' }, { status: 404 });
   const memoryId = await captureVote(guard.ctx, { ...vote, reason: body.data.reason });
+  // The proposed rule and the vote are one item on the admin review list.
+  if (memoryId) await linkFeedbackMemory(guard.ctx, vote.id, memoryId).catch(() => undefined);
   return NextResponse.json({ proposed: Boolean(memoryId) });
 }

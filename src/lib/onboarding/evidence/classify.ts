@@ -27,7 +27,7 @@ import {
   quarterOfMonth,
   trackFromMonthOf,
 } from './folder-periods';
-import type { EvidenceClassification, EvidenceKind } from './types';
+import type { EvidenceClassification, EvidenceKind, EvidenceRoute } from './types';
 
 /**
  * EVIDENCE CLASSIFY — which filing, which period and which kind of paper one proof file is.
@@ -293,6 +293,28 @@ function familyPeriod(
   return { obligationId, period: period ? { ...period, note: h.note } : null };
 }
 
+/** Sheets the labour registers can read as a paysheet (`src/lib/labour-registers/parse.ts`). */
+const REGISTER_SHEET = /\.(xlsx|xlsm|csv)$/i;
+
+/**
+ * The copies a file gets outside the filing calendar (the payroll import): NPS proofs also go to
+ * the vault, PF and PT workings go to the vault, a paysheet sheet goes to its month's labour
+ * registers (any other paysheet file to the vault), and insurance goes to the vault.
+ */
+export function evidenceRoutesOf(rule: EvidenceFamilyRule | null, kind: EvidenceKind, name: string, month: string | null): EvidenceRoute[] {
+  const route = rule?.route;
+  if (!route) return [];
+  if ('vault' in route) return [{ to: 'vault', category: route.vault }];
+  if ('workingsToVault' in route) return kind === 'working' ? [{ to: 'vault', category: route.workingsToVault }] : [];
+  return REGISTER_SHEET.test(name.trim()) ? [{ to: 'registers', month }] : [{ to: 'vault', category: route.otherToVault }];
+}
+
+/** True when the rules let a file with no date in its folders or name be listed (insurance). */
+export function evidenceUndatedAllowed(path: string): boolean {
+  const route = familyRuleFor(path)?.route;
+  return Boolean(route && 'vault' in route && route.undated);
+}
+
 /** Classifies one file; see the module comment for the rules. */
 export function classifyEvidence(input: ClassifyEvidenceInput, options: ClassifyEvidenceOptions): EvidenceClassification {
   const catalogue = options.catalogue ?? COMPLIANCE_OBLIGATIONS;
@@ -302,6 +324,8 @@ export function classifyEvidence(input: ClassifyEvidenceInput, options: Classify
   const hints = periodHints(path);
   const rule = familyRuleFor(path);
   const notes: string[] = [];
+  const fileName = path.split('/').pop() ?? '';
+  const routes = evidenceRoutesOf(rule, kind, fileName, hints.month);
   const base: EvidenceClassification = {
     family: rule?.id ?? null,
     obligationId: null,
@@ -312,8 +336,9 @@ export function classifyEvidence(input: ClassifyEvidenceInput, options: Classify
     copy: kind !== 'working',
     beforeTrackFrom: false,
     notes,
+    ...(routes.length ? { routes } : {}),
   };
-  if (kind === 'working') notes.push('A working: it is listed for the review and not copied into the app.');
+  if (kind === 'working' && !routes.length) notes.push('A working: it is listed for the review and not copied into the app.');
   if (!rule) {
     notes.push('No rule says which filing this file is for. Add a rule to the evidence folder map.');
     return base;
@@ -335,7 +360,7 @@ export function classifyEvidence(input: ClassifyEvidenceInput, options: Classify
     obligationId = rule.target.obligationId;
     const shape = periodShapeFor(obligationId, catalogue);
     if (!shape) {
-      notes.push(`The obligation ${obligationId} is not in the catalogue yet.`);
+      notes.push(`The compliance ${obligationId} is not in the catalogue yet.`);
       return { ...base, obligationId };
     }
     period = periodFor(obligationId, shape, hints, catalogue);

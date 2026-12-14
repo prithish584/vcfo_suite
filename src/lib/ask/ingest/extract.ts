@@ -160,11 +160,17 @@ async function pdfToText(bytes: Buffer, provider: LlmProvider | null, model: str
   let pages: string[];
   let scanned: number[];
   try {
-    // pdf.js takes over the buffer it is given, so it gets its own copy.
-    const pdf = await getDocumentProxy(new Uint8Array(bytes));
-    const inspected = await inspectPages(pdf);
+    // pdf.js takes over the buffer it is given, so each reader gets its own copy. The inspection
+    // opens its own document so unpdf lets each page's decoded images go before the next page, and
+    // the text document is destroyed when done (pdf.js otherwise keeps every page it touched).
+    const inspected = await inspectPages(new Uint8Array(bytes));
     scanned = inspected.pages.flatMap((p, i) => (p.textLength < SCAN_MAX_CHARS && p.imageCount > 0 ? [i + 1] : []));
-    pages = (await extractText(pdf, { mergePages: false })).text;
+    const pdf = await getDocumentProxy(new Uint8Array(bytes));
+    try {
+      pages = (await extractText(pdf, { mergePages: false })).text;
+    } finally {
+      await pdf.loadingTask.destroy().catch(() => undefined);
+    }
   } catch (error) {
     console.warn('[ask-vcfo] PDF could not be read', error);
     throw new ExtractError('This file is not a readable PDF.');

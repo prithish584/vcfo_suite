@@ -1,12 +1,14 @@
 'use client';
 
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { BellRing, Lock, Send, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Chip, type ChipTone } from '@/components/ui/spectrum-chip';
 import { DocumentsBlock } from '@/components/documents/DocumentsBlock';
 import { meetingPaperItems } from '@/components/documents/record-documents';
 import { toastSaved } from '@/components/ui/toast-saved';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { errorMessage, toastError } from '@/lib/toast-errors';
 import { cn } from '@/lib/utils';
 import { useMeetingActions, type MeetingDto } from '@/hooks/use-board-meetings';
@@ -52,6 +54,10 @@ export function SigningPanel({ meeting, doc, canAct }: { meeting: MeetingDto; do
   const actions = useMeetingActions(meeting.id);
   const signedRef = useRef<HTMLInputElement>(null);
   const locked = doc.status === 'locked';
+  const whyId = useId();
+  // Why the document cannot go out for signing. The signers come from the notice's invited
+  // directors (minutes) or the resolution's own form, so there is no one field to move to.
+  const sendBlocker = firstBlocker([{ when: !doc.signers.length, reason: 'No directors to sign yet' }]);
 
   const send = (reminder: boolean) =>
     actions.sendForSignature.mutate(
@@ -64,7 +70,7 @@ export function SigningPanel({ meeting, doc, canAct }: { meeting: MeetingDto; do
   const uploadSigned = (file: File | undefined) => {
     if (!file) return;
     actions.uploadSigned.mutate(
-      { docId: doc.id, file },
+      { docId: doc.id, file, email: meeting.minutesEmails },
       {
         onSuccess: (r) => toastSaved('Signed copy saved and locked', { sub: r.emailed ? 'The final copy went to the directors, admin and lead' : 'The final copy is not sent yet. Use "Send the signed copy".' }),
         onError: (e) => toastError('Could not upload', errorMessage(e)),
@@ -112,7 +118,8 @@ export function SigningPanel({ meeting, doc, canAct }: { meeting: MeetingDto; do
         <p className="m-0 flex items-center gap-2 text-[13px] text-ink-muted">
           <Lock className="h-4 w-4" aria-hidden /> Locked {stamp(doc.lockedAt)}. No edits.
           {doc.finalSentAt ? ` Final copy emailed ${stamp(doc.finalSentAt)}.` : ''}
-          {!doc.finalSentAt && canAct ? (
+          {!meeting.minutesEmails ? ' The notice did not go out from VCFO, so no copy is emailed to the directors.' : ''}
+          {!doc.finalSentAt && canAct && meeting.minutesEmails ? (
             <Button
               size="sm"
               variant="outline"
@@ -130,11 +137,26 @@ export function SigningPanel({ meeting, doc, canAct }: { meeting: MeetingDto; do
           ) : null}
         </p>
       ) : canAct ? (
-        <div className="flex flex-wrap gap-2">
-          {doc.status === 'draft' ? (
-            <Button size="sm" onClick={() => send(false)} disabled={actions.sendForSignature.isPending || !doc.signers.length}>
-              <Send className="h-4 w-4" aria-hidden /> Send to directors to sign
-            </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {!meeting.minutesEmails ? (
+            <>
+              <Button size="sm" onClick={() => signedRef.current?.click()} disabled={actions.uploadSigned.isPending}>
+                <Upload className="h-4 w-4" aria-hidden /> {actions.uploadSigned.isPending ? 'Uploading…' : 'Upload signed copy'}
+              </Button>
+              <span className="text-[12.5px] text-ink-muted">The notice did not go out from VCFO, so nothing is emailed to the directors. Upload the copy they signed.</span>
+            </>
+          ) : doc.status === 'draft' ? (
+            <>
+              <Button
+                size="sm"
+                onClick={() => send(false)}
+                disabled={Boolean(sendBlocker) || actions.sendForSignature.isPending}
+                aria-describedby={sendBlocker ? whyId : undefined}
+              >
+                <Send className="h-4 w-4" aria-hidden /> Send to directors to sign
+              </Button>
+              <SubmitBlockNote id={whyId} blocker={sendBlocker} />
+            </>
           ) : (
             <>
               <Button size="sm" onClick={() => signedRef.current?.click()} disabled={actions.uploadSigned.isPending}>

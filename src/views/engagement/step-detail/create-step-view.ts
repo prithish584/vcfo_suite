@@ -7,16 +7,17 @@ import { isStepReleasedToClient, isStepReleasedToFirm } from '@/lib/checklist/ch
 import { internRegistrationHeadingGroups } from '@/lib/intern/intern-overview-progress';
 import { stepApprovalLabel } from '@/lib/checklist/checklist-step-approval';
 import { docPackPagePath } from '@/lib/doc-pack/paths';
-import { gateDisplayStatus } from '@/lib/checklist/checklist-step-gate';
+import { gateDisplayStatus, leadAheadNotice } from '@/lib/checklist/checklist-step-gate';
 import { stepMarkForStatus } from '@/components/incorporation/step-mark-for-gate';
 import {
   isDirectFlowStep,
   isDirectFlowStepComplete,
   isWaitingOnLead,
 } from '@/lib/incorporation/pre-inc-direct-flow';
-import { journeyRailItems, lastEditedLine } from '@/views/engagement/step-detail/helpers';
+import { journeyRailItems, lastEditedLine, railCompletenessEngagement } from '@/views/engagement/step-detail/helpers';
 import type { useEngagementStepDetail } from '@/views/engagement/step-detail/use-engagement-step-detail';
 import { getSentBackNotice } from '@/lib/checklist/checklist-item-review';
+import { isRailRowTicked } from '@/lib/incorporation/step-completeness';
 
 type StepDetailState = ReturnType<typeof useEngagementStepDetail>;
 
@@ -93,9 +94,7 @@ export function createStepView(state: StepDetailState, eng: Engagement, item: Ch
     ? 'Your project lead is still preparing this step. Their answers appear here once they ask for your approval.'
     : undefined;
 
-  // Completeness marks read the lead's own drafts; a manager's copy of the state hides them, so only
-  // the lead's rail shows the marks.
-  const completenessFor = isIntern && !isClientRoute ? eng : null;
+  const completenessFor = railCompletenessEngagement(isClientRoute, eng);
   const railItems = journeyRailItems(
     bucketSteps,
     gates,
@@ -161,7 +160,9 @@ export function createStepView(state: StepDetailState, eng: Engagement, item: Ch
   const gateNotice =
     directFlow && stepGate?.message && (stepGate.kind === 'waiting' || stepGate.kind === 'locked')
       ? stepGate.message
-      : null;
+      : isIntern
+        ? leadAheadNotice(item.id, checklistState)
+        : null;
   const leadWaitingNotice =
     directFlow && isIntern && isWaitingOnLead(item.id, stepSlice)
       ? `${stepSlice?.waitingOnLeadByName?.trim() || 'The client'} submitted their part. Fill the NIC codes, then submit to complete this step.`
@@ -184,7 +185,7 @@ export function createStepView(state: StepDetailState, eng: Engagement, item: Ch
    * locked for VIEWING: the sequential gate now governs actions only, and the
    * rail's node icons carry progress (tick done / blue current / dim upcoming).
    */
-  const railDone = internPhaseRailItems.filter((row) => row.gate.kind === 'done').length;
+  const railDone = internPhaseRailItems.filter(isRailRowTicked).length;
 
   return {
     checklistLoading,

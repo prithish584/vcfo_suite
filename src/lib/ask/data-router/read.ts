@@ -95,7 +95,7 @@ const VALUE_SCHEMA = {
     label: { type: 'string', description: 'What the document calls this value, such as "Date of birth".' },
     value: { type: 'string', description: 'The value exactly as printed. Copy placeholders such as IDTOKEN1X unchanged.' },
     page: { type: ['integer', 'null'] },
-    person: { type: ['string', 'null'], description: 'The full name of the person this value belongs to; null for a fact about a company.' },
+    person: { type: ['string', 'null'], description: 'The full name of the person this value belongs to, without a title such as Mr or Mrs, spelled the same way for every value of that person; null for a fact about a company.' },
     confidence: { type: 'number', description: 'From 0 to 1: how clearly the value can be read.' },
   },
 } as const;
@@ -152,7 +152,7 @@ Rules:
 - List only values printed in the document, exactly as printed, with the page they are on. Never infer, correct or complete a value.
 - Skip anything you cannot read clearly rather than guessing.
 ${DATA_RULE}
-- Name the person each value belongs to, in full, when the document shows one.
+- Name the person each value belongs to, in full, when the document shows one. Write each person's whole name the same way every time (first, middle and last name, never a title such as Mr, Mrs or Dr, never the first name alone), so one person is never read as two.
 ${DOC_TYPE_RULE}
 ${PARTS_RULE}
 - When the text is one piece of a longer file, list only what this piece shows.`;
@@ -163,7 +163,7 @@ Rules:
 - Copy each value word for word, exactly as it is written in the text. Never infer, correct, complete or reformat a value; skip a fact the text only hints at.
 - The text has no labels, so give each value a short label for what it is, such as "PAN", "Date of birth" or "Email".
 ${DATA_RULE}
-- Name the person each value belongs to, in full, when the text says whose it is; use null for a fact about a company.
+- Name the person each value belongs to, in full, when the text says whose it is; use null for a fact about a company. Write each person's whole name the same way every time (first, middle and last name, never a title such as Mr, Mrs or Dr, never the first name alone), so one person is never read as two.
 - Use null for the page.
 ${PARTS_RULE}`;
 
@@ -200,21 +200,39 @@ function splitRow(line: string, separator: string): string[] {
 }
 
 /** A table with a header row: each row is one record, and its name column says whose it is. */
-function parseTable(lines: string[], page: number | null): ReadValue[] | null {
+function parseTable(allLines: string[], page: number | null): ReadValue[] | null {
+  // A sheet's title row above the header ("Directors KYC") is one filled cell; it is not data.
+  const filled = (line: string) => line.split(/\t|,/).filter((cell) => cell.trim()).length;
+  let skip = 0;
+  while (allLines.length - skip > 2 && filled(allLines[skip]!) <= 1) skip += 1;
+  const lines = allLines.slice(skip);
   if (lines.length < 2) return null;
   const separator = lines[0]!.includes('\t') ? '\t' : ',';
   const header = splitRow(lines[0]!, separator);
   if (header.length < 2 || header.some((cell) => !cell || cell.length > 60 || /\d/.test(cell))) return null;
   // Two columns are usually label and value; they are a table only under a known column name.
   if (header.length === 2 && !catalogSynonyms().has(normal(header[1]!))) return null;
-  const rows = lines.slice(1).map((line) => splitRow(line, separator));
+  // A sheet leaves out a row's empty cells at its end, so a short row is padded; a row with more
+  // filled cells than the header has is not this kind of table.
+  const rows = lines.slice(1).map((line) => {
+    const row = splitRow(line, separator);
+    while (row.length > header.length && !row.at(-1)) row.pop();
+    return row.length < header.length ? [...row, ...Array<string>(header.length - row.length).fill('')] : row;
+  });
   if (rows.some((row) => row.length !== header.length)) return null;
   const nameColumn = header.findIndex((cell) => NAME_LABEL.test(normal(cell)));
-  return rows.flatMap((row) =>
-    row.flatMap((value, column) =>
-      value ? [{ label: header[column]!, value, page, person: nameColumn >= 0 ? row[nameColumn] || null : null, confidence: 1 }] : [],
-    ),
-  );
+  // A KYC sheet with "First Name", "Middle Name" and "Last Name" columns and no "Name" column: the
+  // person is the three joined, so every value in the row belongs to that one person.
+  const partColumns = ['first name', 'middle name', 'last name'].map((label) => header.findIndex((cell) => normal(cell) === label));
+  const personOf = (row: string[]): string | null => {
+    if (nameColumn >= 0) return row[nameColumn] || null;
+    const joined = partColumns.filter((column) => column >= 0).map((column) => row[column]).filter(Boolean).join(' ');
+    return joined || null;
+  };
+  return rows.flatMap((row) => {
+    const person = personOf(row);
+    return row.flatMap((value, column) => (value ? [{ label: header[column]!, value, page, person, confidence: 1 }] : []));
+  });
 }
 
 /** A column headed "Director 1", "Subscriber 2" or "Director 3 details". */

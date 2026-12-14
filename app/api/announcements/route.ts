@@ -8,8 +8,8 @@ import {
   getAnnouncementBoardHead,
   listAnnouncements,
 } from '@/db/repositories/announcements';
-import { canWriteAnnouncements } from '@/lib/notifications/announcements';
 import { publicErrorMessage } from '@/lib/api-error';
+import { holdsBox } from '@/lib/access/effective';
 
 const createSchema = z.object({
   title: z.string().trim().max(200).optional().default(''),
@@ -52,7 +52,7 @@ export async function GET(request: Request) {
     const announcements = await listAnnouncements(guard.ctx, limit);
     return NextResponse.json({
       announcements,
-      canWrite: canWriteAnnouncements(guard.ctx.role),
+      canWrite: holdsBox(guard.ctx, 'announcements.edit'),
     });
   } catch (err) {
     const message = publicErrorMessage(err, 'list_failed');

@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, asc, desc, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
+import { serviceNotOff } from '@/db/repositories/scope-services';
 import {
   boardMeetingDocuments,
   boardMeetingEvents,
@@ -13,6 +14,7 @@ import {
 import type { AuthContext } from '@/auth/guards';
 import { isFirmWideAdmin } from '@/lib/auth';
 import { listScopedEngagementIds } from '@/db/repositories/engagements';
+import { updateChecklistState } from '@/db/repositories/engagements/write';
 import type { EngagementDbRow } from '@/db/repositories/engagements';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
 import { appEngagementId } from '@/lib/projects/legacy-engagement-ids';
@@ -45,8 +47,12 @@ import {
 } from '@/lib/board-meetings/dates';
 import { agendaPlaceholders, companyPrefix, fyLabel, meetingNumber, normaliseAgenda, quorumForecast, withCarriedResolutions } from '@/lib/board-meetings/rules';
 import { buildNotice, type NoticeDoc } from '@/lib/board-meetings/notice';
+import { directorEmailBlocked, minutesEmailBlocked, isPastResolutionId, pastResolutionLabels, presentQuorum, recordedAfterEvent } from '@/lib/board-meetings/past-meeting';
+import type { LetterheadFile } from '@/lib/board-meetings/notice-docx';
 import { directorsOfEngagement, systemSeedDirectors, toDirectorDto, type DirectorDto, type DirectorRow } from './directors';
 import { systemLibraryMap } from './library';
+import { deleteTaskRowsTx, removeTaskFiles } from '@/db/repositories/compliance-tasks/delete';
+import { queueIndexRefresh } from '@/lib/ask/index-cards/queue';
 import {
   assertMeetingAfterIncorporation,
   canApprove,
@@ -58,6 +64,8 @@ import {
   invalid,
   isStaff,
   leadProfileId,
+  letterheadOf,
+  letterheadPathOf,
   managerProfileId,
   notFound,
   clientMaySee,
@@ -73,7 +81,7 @@ import {
 
 /**
  * BOARD MEETINGS — create, edit the notice, submit, approve (the route then sends), send back,
- * reschedule, cancel, director replies, and the meeting view every screen reads. Access rules:
+ * reschedule, cancel, delete an unsent meeting, director replies, and the meeting view every screen reads. Access rules:
  * `shared.ts`. The linked compliance task keeps the meeting in Obligations, Today and the
  * calendar; its stage follows the meeting (`syncTask`).
  */
@@ -102,6 +110,8 @@ export interface MeetingListRow {
   nextBy: string | null;
   leadName: string | null;
   postInc: boolean;
+  /** Recorded with "This meeting already happened": no notice went out from VCFO Suite. */
+  recordedAfterEvent: boolean;
 }
 
 export interface ReplyDto {
@@ -182,6 +192,12 @@ export interface MeetingDto {
     shortNoticeIfSentToday: boolean;
   };
   notice: NoticeDoc;
+  /**
+   * Whether the notice prints on the client's letterhead: 'uploaded' when the Company
+   * letterhead step holds a Word file or picture, 'none' when it holds nothing (the plain name
+   * line is used). The storage path itself stays on the server.
+   */
+  letterhead: 'uploaded' | 'none';
   placeholders: string[];
   directors: DirectorDto[];
   replies: ReplyDto[];
@@ -192,6 +208,16 @@ export interface MeetingDto {
   versions: Array<{ version: number; at: string; who: string | null }>;
   lead: { id: string; name: string } | null;
   manager: { id: string; name: string } | null;
+  /** Recorded with "This meeting already happened": no notice went out from VCFO Suite. */
+  recordedAfterEvent: boolean;
+  /**
+   * False when the owner's rule stops every email to the directors (`past-meeting.ts`): the
+   * meeting is dated before today or was recorded after the event. Staff then upload the copy
+   * the directors signed, and no notice, reminder, signing request or final copy goes out.
+   */
+  directorEmails: boolean;
+  /** The minutes may be emailed to the directors to sign, and the signed copy after: the notice went out from VCFO Suite. */
+  minutesEmails: boolean;
   can: {
     editNotice: boolean;
     submit: boolean;
@@ -203,6 +229,8 @@ export interface MeetingDto {
     remind: boolean;
     /** GL-07: the notice is approved and not sent yet; staff send it through the "Send email" pop-up. */
     sendNotice: boolean;
+    /** Audit T3: a meeting made by mistake is deleted while nothing went out (`deleteMeeting`). */
+    delete: boolean;
   };
 }
 
@@ -328,8 +356,9 @@ function permissions(ctx: AuthContext, meeting: MeetingRow, today: string): Meet
     cancel: staff && s !== 'cancelled' && s !== 'held',
     uploadMom: staff && after && s !== 'cancelled' && s !== 'draft' && s !== 'pending_approval',
     addResolution: staff && after && (s === 'sent' || s === 'held') && !meeting.lockedAt,
-    remind: staff && s === 'sent',
+    remind: staff && s === 'sent' && !directorEmailBlocked(meeting, today),
     sendNotice: staff && s === 'approved',
+    delete: mayDeleteMeeting(ctx.role, meeting),
   };
 }
 
@@ -415,6 +444,7 @@ async function buildDto(ctx: AuthContext, meetingIn: MeetingRow, engagement: Eng
       shortNoticeIfSentToday: isShortNotice(today, meeting.meetingDate),
     },
     notice,
+    letterhead: letterheadPathOf(engagement) ? 'uploaded' : 'none',
     placeholders: agendaPlaceholders(agenda),
     directors: directors.map((d) => toDirectorDto(d, meeting.meetingDate)).map((d) => (clientView ? { ...d, email: null, phone: null } : d)),
     replies,
@@ -425,6 +455,9 @@ async function buildDto(ctx: AuthContext, meetingIn: MeetingRow, engagement: Eng
     versions: versionRows.map((v) => ({ version: v.version, at: v.createdAt.toISOString(), who: name(v.actorId) })),
     lead: leadId ? { id: leadId, name: name(leadId) ?? 'Lead' } : null,
     manager: managerId ? { id: managerId, name: name(managerId) ?? 'Manager' } : null,
+    recordedAfterEvent: recordedAfterEvent(meeting),
+    directorEmails: !directorEmailBlocked(meeting, today),
+    minutesEmails: !minutesEmailBlocked(meeting),
     can: permissions(ctx, meeting, today),
   };
 }
@@ -432,6 +465,13 @@ async function buildDto(ctx: AuthContext, meetingIn: MeetingRow, engagement: Eng
 export async function getMeeting(ctx: AuthContext, meetingId: string): Promise<MeetingDto> {
   const { meeting, engagement } = await scopedMeeting(ctx, meetingId);
   return buildDto(ctx, meeting, engagement);
+}
+
+/** The meeting with the client's letterhead file, for the notice download. */
+export async function getMeetingWithLetterhead(ctx: AuthContext, meetingId: string): Promise<{ meeting: MeetingDto; letterhead: LetterheadFile | null }> {
+  const { meeting, engagement } = await scopedMeeting(ctx, meetingId);
+  const [dto, letterhead] = await Promise.all([buildDto(ctx, meeting, engagement), letterheadOf(engagement)]);
+  return { meeting: dto, letterhead };
 }
 
 /** Rows for Obligations, the admin overview and the client list. */
@@ -448,7 +488,9 @@ export async function listMeetings(ctx: AuthContext, opts: { engagementId?: stri
     .select({ m: boardMeetings, companyName: engagements.companyName, internId: engagements.internId })
     .from(boardMeetings)
     .innerJoin(engagements, eq(engagements.id, boardMeetings.engagementId));
-  const where = ids.length ? and(inArray(boardMeetings.engagementId, ids), isNull(engagements.deletedAt)) : isNull(engagements.deletedAt);
+  // A client whose Scope tab turns board meetings off leaves the list.
+  const inScope = serviceNotOff(boardMeetings.engagementId, 'svc-board-meetings');
+  const where = ids.length ? and(inArray(boardMeetings.engagementId, ids), isNull(engagements.deletedAt), inScope) : and(isNull(engagements.deletedAt), inScope);
   const rows = await base.where(where).orderBy(desc(boardMeetings.meetingDate)).limit(500);
   const today = todayIst();
   const visible = ctx.role === 'client' ? rows.filter((r) => clientMaySee(r.m)) : rows;
@@ -494,7 +536,9 @@ export async function listMeetings(ctx: AuthContext, opts: { engagementId?: stri
         stage = res.some((d) => d.status !== 'locked') ? 'MoM signed · resolution waiting' : 'MoM signed';
         word = 'Done';
       } else {
-        stage = momState === 'none' ? 'MoM: not uploaded' : momState === 'draft' ? 'MoM: uploaded, not sent' : 'MoM: with the directors';
+        const past = recordedAfterEvent(m);
+        stage =
+          momState === 'none' ? (past ? 'Recorded after the event · signed MoM not uploaded' : 'MoM: not uploaded') : momState === 'draft' ? 'MoM: uploaded, not signed' : 'MoM: with the directors';
         word = today > momDue ? 'Overdue' : 'In progress';
       }
     } else if (status === 'cancelled') {
@@ -523,6 +567,7 @@ export async function listMeetings(ctx: AuthContext, opts: { engagementId?: stri
       nextBy: last ? nextMeetingLimit(last) : null,
       leadName: null,
       postInc: m.postInc,
+      recordedAfterEvent: recordedAfterEvent(m),
     };
   });
 }
@@ -545,6 +590,10 @@ export interface CreateMeetingInput {
    * the MoM and add resolutions at once. The date must be today or earlier.
    */
   alreadyHeld?: boolean;
+  /** With `alreadyHeld`: the directors who were present (company_directors ids). Checked for quorum. */
+  presentDirectorIds?: string[];
+  /** With `alreadyHeld`: the decisions taken, from `PAST_RESOLUTIONS` (auditor, bank, share-allotment). */
+  resolutionsPassed?: string[];
 }
 
 function cleanZone(z: { label: string; time: string } | null | undefined): { label: string; time: string } | null {
@@ -589,9 +638,19 @@ export async function createMeeting(ctx: AuthContext, input: CreateMeetingInput)
   await systemSeedDirectors(engagement);
   const directors = await directorsOfEngagement(engagement.id);
   const company = companyInfoOf(engagement);
+  // Record past meeting: who was present must make the Sec 174 quorum of the directors then in office.
+  const inOffice = directors.filter((d) => (!d.appointedOn || d.appointedOn <= input.meetingDate) && (!d.ceasedOn || d.ceasedOn > input.meetingDate));
+  const present = alreadyHeld && input.presentDirectorIds ? [...new Set(input.presentDirectorIds)] : null;
+  if (present) {
+    if (present.some((id) => !inOffice.some((d) => d.id === id))) throw invalid('bad_director');
+    if (!presentQuorum(present.length, inOffice.length).ok) throw invalid('no_quorum');
+  }
+  const passed = alreadyHeld ? [...new Set((input.resolutionsPassed ?? []).filter(isPastResolutionId))] : [];
   const fy = fyLabel(input.meetingDate);
+  // The highest number so far, not the count: after a draft is deleted the count drops, and the
+  // next number must not repeat one still in use (the engagement and number are unique).
   const [{ n } = { n: 0 }] = await db
-    .select({ n: sql<number>`count(*)::int` })
+    .select({ n: sql<number>`coalesce(max(${boardMeetings.seq}), 0)::int` })
     .from(boardMeetings)
     .where(and(eq(boardMeetings.engagementId, engagement.id), eq(boardMeetings.kind, kind), sql`${boardMeetings.meetingNo} like ${`%/${fy}`}`));
   const seq = Number(n) + 1;
@@ -676,6 +735,33 @@ export async function createMeeting(ctx: AuthContext, input: CreateMeetingInput)
     alreadyHeld ? 'Recorded a meeting already held (notice sent outside VCFO)' : copy ? `Created the meeting · copied from ${copy.meetingNo}` : 'Created the meeting',
   );
   await recordAuditEvent(ctx, { engagementId: engagement.id, action: 'board_meeting.created', summary: `Created ${meetingNo} on ${input.meetingDate}`, metadata: { meetingId: row.id } });
+  if (present) {
+    // Attendance as the directors' replies, so the meeting page shows who was there and the quorum.
+    const invited = recipients.filter((r) => r.kind === 'to' && r.directorId).map((r) => r.directorId!);
+    if (invited.length) {
+      await db
+        .insert(boardMeetingReplies)
+        .values(invited.map((directorId) => ({ meetingId: row.id, directorId, reply: present.includes(directorId) ? 'yes' : 'no', note: 'Recorded after the event' })))
+        .onConflictDoNothing();
+    }
+    const names = inOffice.filter((d) => present.includes(d.id)).map((d) => d.name);
+    await recordMeetingEvent(ctx.userId, row.id, `Present: ${names.join(', ') || 'none ticked'}`);
+  }
+  if (passed.length) await recordMeetingEvent(ctx.userId, row.id, `Resolutions passed: ${pastResolutionLabels(passed).join('; ')}`);
+  if (passed.length && (input.postInc || meetingType === 'first')) {
+    // The first board meeting step keeps what was decided, so later steps (ADT-1, bank, allotment) can read it.
+    try {
+      await updateChecklistState(ctx, engagement.id, (current) => {
+        const state = { ...(current ?? {}) } as Record<string, { responses?: Record<string, string> } & Record<string, unknown>>;
+        const step = { ...(state['post-1'] ?? {}) };
+        step.responses = { ...(step.responses ?? {}), firstMeetingResolutions: pastResolutionLabels(passed).join('; ') };
+        state['post-1'] = step;
+        return state;
+      });
+    } catch (e) {
+      console.error('[board-meetings] could not save the resolutions on the first meeting step', e instanceof Error ? e.message : e);
+    }
+  }
   if (leadId && leadId !== ctx.userId && !alreadyHeld) {
     await notifyMeeting(
       { userId: ctx.userId, name: ctx.name },
@@ -922,6 +1008,56 @@ export async function cancelMeeting(ctx: AuthContext, meetingId: string, reason:
   return { before: meeting, after: next! };
 }
 
+/**
+ * Who may delete a meeting (audit T3): only while nothing went out to the directors, so there is
+ * no notice, reply or calendar event to take back. A lead deletes a draft; admin, super admin and
+ * manager also delete a notice that waits for approval (the same rule as editing it). A meeting
+ * whose notice was sent once (a reschedule waits for approval with `sentAt` set) is cancelled
+ * instead, so the directors get a cancellation.
+ */
+function mayDeleteMeeting(role: string, meeting: Pick<MeetingRow, 'status' | 'sentAt'>): boolean {
+  if (!isStaff(role) || meeting.sentAt) return false;
+  return meeting.status === 'draft' || (meeting.status === 'pending_approval' && canApprove(role));
+}
+
+/**
+ * Delete a meeting made by mistake, with its events, versions and replies (ON DELETE CASCADE) and
+ * its linked compliance task (no foreign key, so it is deleted here, in the same transaction).
+ * Refused once the notice was sent or a document exists; the stored files of the task are removed
+ * after the commit. Writes the `board_meeting.deleted` audit event.
+ */
+export async function deleteMeeting(ctx: AuthContext, meetingId: string): Promise<{ id: string; meetingNo: string; engagementId: string }> {
+  const { meeting, engagement } = await scopedMeetingForWrite(ctx, meetingId);
+  const status = meeting.status as MeetingStatus;
+  if (meeting.sentAt || (status !== 'draft' && status !== 'pending_approval')) throw conflict('cannot_delete');
+  if (!mayDeleteMeeting(ctx.role, meeting)) throw forbidden();
+  const [doc] = await db.select({ id: boardMeetingDocuments.id }).from(boardMeetingDocuments).where(eq(boardMeetingDocuments.meetingId, meeting.id)).limit(1);
+  if (doc) throw conflict('has_documents');
+
+  const { taskIds, paths } = await db.transaction(async (tx) => {
+    // The status check runs again inside the delete, so a notice sent a moment ago is never lost.
+    const [gone] = await tx
+      .delete(boardMeetings)
+      .where(and(eq(boardMeetings.id, meeting.id), inArray(boardMeetings.status, ['draft', 'pending_approval']), isNull(boardMeetings.sentAt)))
+      .returning({ id: boardMeetings.id });
+    if (!gone) throw conflict('cannot_delete');
+    const linked = await tx.select({ id: complianceTasks.id }).from(complianceTasks).where(eq(complianceTasks.boardMeetingId, meeting.id));
+    const ids = [...new Set([...(meeting.taskId ? [meeting.taskId] : []), ...linked.map((t) => t.id)])];
+    const files: string[] = [];
+    for (const id of ids) files.push(...(await deleteTaskRowsTx(tx, id)));
+    return { taskIds: ids, paths: files };
+  });
+  await removeTaskFiles(paths);
+  for (const id of taskIds) queueIndexRefresh('compliance_task', id);
+  await recordAuditEvent(ctx, {
+    engagementId: engagement.id,
+    action: 'board_meeting.deleted',
+    summary: `Deleted the ${status === 'draft' ? 'draft' : 'unsent'} meeting ${meeting.meetingNo} of ${meeting.meetingDate}`,
+    metadata: { meetingId: meeting.id, meetingNo: meeting.meetingNo, meetingDate: meeting.meetingDate, status, taskIds },
+  });
+  return { id: meeting.id, meetingNo: meeting.meetingNo, engagementId: appEngagementId(engagement.id) };
+}
+
 /** The send step marks the meeting sent and locks the previous meeting's resolutions list. */
 export async function systemMarkSent(meetingId: string, input: { noticeOn: string; shortNotice: boolean; teamsLink?: string | null; teamsEventId?: string | null; agenda: AgendaItem[]; bumpSequence: boolean }): Promise<MeetingRow | null> {
   const [m] = await db.select().from(boardMeetings).where(eq(boardMeetings.id, meetingId)).limit(1);
@@ -1013,7 +1149,10 @@ export async function systemDraftsToPrepare(today: string): Promise<MeetingRow[]
 async function onlyIncorporated(rows: MeetingRow[]): Promise<MeetingRow[]> {
   if (rows.length === 0) return [];
   const ids = [...new Set(rows.map((m) => m.engagementId))];
-  const engs = await db.select().from(engagements).where(inArray(engagements.id, ids));
+  const engs = await db
+    .select()
+    .from(engagements)
+    .where(and(inArray(engagements.id, ids), serviceNotOff(engagements.id, 'svc-board-meetings')));
   const ok = new Set(engs.filter((e) => !e.deletedAt && incorporationOf(e).incorporated).map((e) => e.id));
   return rows.filter((m) => ok.has(m.engagementId));
 }

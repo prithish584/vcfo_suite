@@ -5,6 +5,7 @@ import {
   defaultKeysFor,
   isAccessLevel,
   levelAllows,
+  levelCapFor,
   parseAccessKey,
   type AccessAction,
   type AccessLevel,
@@ -16,7 +17,8 @@ import {
  *
  *   keys = (access role keys, or the level's defaults) + added - removed
  *
- * then every key the level cannot hold is dropped, and every edit, approve, delete or export key
+ * then every key the level cannot hold is dropped (only Profiles and roles and People keep a level
+ * since Z4, `levelCapFor`), and every edit, approve, delete or export key
  * brings its module's view key with it. Pure, so the guard, the API and the admin screens agree.
  */
 
@@ -40,10 +42,10 @@ export function normaliseKeys(keys: Iterable<string>, level: AccessLevel): strin
   for (const key of keys) {
     const parsed = parseAccessKey(key);
     if (!parsed) continue;
-    const min = parsed.module.actions[parsed.action];
+    const min = levelCapFor(parsed.module, parsed.action);
     if (!min || !levelAllows(level, min)) continue;
     set.add(key);
-    const view = parsed.module.actions.view;
+    const view = levelCapFor(parsed.module, 'view');
     if (parsed.action !== 'view' && view && levelAllows(level, view)) set.add(accessKey(parsed.module.id, 'view'));
   }
   return ALL_ACCESS_KEYS.filter((k) => set.has(k));
@@ -126,4 +128,19 @@ export function toggleAccessKey(keys: readonly string[], key: string, on: boolea
     set.delete(key);
   }
   return ALL_ACCESS_KEYS.filter((k) => set.has(k));
+}
+
+/**
+ * Zoho profiles (Z4): true when the holder's profile has the box. The super admin always; a role
+ * outside the catalog (client, partner, developer) never. When a staff person's keys are not loaded
+ * (a script, an old test context), the default profile of their level decides. Repositories
+ * call it before their first query, so the box decides and the role then scopes the data.
+ */
+export function holdsBox(holder: AccessHolder | null | undefined, key: string): boolean {
+  if (!holder) return false;
+  if (holder.role === 'super_admin') return true;
+  const level = accessLevelOf(holder.role);
+  if (!level) return false;
+  if (Array.isArray(holder.access)) return holder.access.includes(key);
+  return defaultKeysFor(level).includes(key);
 }

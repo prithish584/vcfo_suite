@@ -15,7 +15,7 @@ import {
 } from "@/lib/projects/project-step-path";
 import { useStaffBasePath } from "@/hooks/use-staff-base-path";
 import { useAskOptional } from "@/components/ask/ask-context";
-import { roleAskPath } from "@/lib/auth-routes";
+import { roleAskPath, staffSharedBasePath, type StaffBasePath } from "@/lib/auth-routes";
 import { internVisibleDocuments } from "@/lib/documents/document-access";
 import {
   formatKnowledgeBankCommandHit,
@@ -31,7 +31,7 @@ import {
   vaultFileNameMatches,
   type IndexedDocumentRow,
 } from "@/lib/documents/vault-documents";
-import type { Role } from "@/lib/auth";
+import { isStaffRole, type Role } from "@/lib/auth";
 import { getActiveCatalogItems, coerceStatusCode, type StatusCode } from "@/data/checklist";
 import { incorporatedEngagements } from "@/lib/compliance/incorporation-state";
 import { registrationRows } from "@/views/compliances/registration-rows";
@@ -178,11 +178,12 @@ function documentRegulator(doc: { section: string; milestoneTitle: string; bucke
   return regLabelOf(doc.section, doc.milestoneTitle) ?? (doc.bucket.toLowerCase().includes("fema") ? REG_LABEL.fema : undefined);
 }
 
-function staffLibraryPaths(role: Role | undefined, staffBase: string) {
+function staffLibraryPaths(role: Role | undefined, staffBase: StaffBasePath) {
   if (role === "intern") {
     return { vault: "/app/lead/vault", kb: "/app/lead/knowledge-bank" };
   }
-  return { vault: `${staffBase}/vault`, kb: `${staffBase}/knowledge-bank` };
+  // The super admin has a vault page but uses the firm admin's Knowledge Bank.
+  return { vault: `${staffBase}/vault`, kb: `${staffSharedBasePath(staffBase)}/knowledge-bank` };
 }
 
 const opts = (xs: readonly string[]): FilterOption[] => xs.map((x) => ({ value: x, label: x }));
@@ -212,7 +213,7 @@ export function CommandPalette() {
   const [mounted, setMounted] = useState(false);
   const role = user?.role;
   const isClient = role === "client";
-  const canSearchLibraries = role === "intern" || role === "manager" || role === "admin";
+  const canSearchLibraries = isStaffRole(role);
   const libraryPaths = staffLibraryPaths(role, staffBase);
   const q = query.trim();
 

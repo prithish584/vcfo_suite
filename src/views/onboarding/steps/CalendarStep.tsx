@@ -49,7 +49,7 @@ export function CalendarStep({ engagementId, onboarding, canEdit }: OnboardingSt
           </caption>
           <thead>
             <tr className="text-left text-[12px] text-ink-muted">
-              <th className="pb-2 font-medium">Obligation</th>
+              <th className="pb-2 font-medium">Compliance</th>
               <th className="pb-2 text-right font-medium">Periods</th>
               <th className="pb-2 text-right font-medium">Filed</th>
               <th className="pb-2 pl-4 font-medium">First period</th>

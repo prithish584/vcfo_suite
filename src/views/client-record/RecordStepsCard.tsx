@@ -3,10 +3,8 @@
 import { Fragment, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ChevronRight } from 'lucide-react';
 import type { ChecklistItem } from '@/data/checklist';
 import type { Engagement } from '@/data/engagements';
-import { Button } from '@/components/ui/button';
 import { ChecklistPhaseStepRow } from '@/components/incorporation/ChecklistPhaseStepRow';
 import { InternPhaseSections } from '@/components/incorporation/InternOverviewProgress';
 import type { ChecklistItemStateSlice } from '@/lib/checklist/checklist-state-key';
@@ -26,24 +24,29 @@ import { IncorporationDocumentsJourneyRow } from '@/components/doc-pack/Incorpor
 /** The step the Incorporation Documents row follows: KYC Review & DSC. */
 const INCORPORATION_DOCUMENTS_AFTER_STEP = 'pre-7';
 
-/** The record's names for the four phases (prototype `PHASE_LABEL`); the timeline card uses the same words. */
+/** The registrations phase: the record's Registrations tab lists it, so this card does not. */
+const REGISTRATION_PHASE = 'registration-phase-4';
+
+/** The record's names for the three phases (prototype `PHASE_LABEL`); the timeline card uses the same words. */
 const PHASE_LABEL: Record<string, string> = {
   'pre-inc-phase-1': 'Name application',
   'pre-inc-phase-2': 'Incorporation',
   'post-inc-phase-3': 'Post-incorporation',
-  'registration-phase-4': 'Registrations',
 };
 
 /**
  * STEPS CARD of a staff client record (prototype `ClientRecordScreen` "Steps" card with
  * `PhaseTrack` and `StepList`). One card for the lead, the manager and the admin: the ST5 phase
- * track shows each phase's progress, and the four phases sit below it as collapsible sections that
+ * track shows each phase's progress, and the phases sit below it as collapsible sections that
  * list their steps with dates, holder, lead and status. "What's this?" opens the step's Ask VCFO
  * panel.
  *
+ * The card holds the incorporation phases only: name application, incorporation and
+ * post-incorporation. The registrations have their own tab on the record (owner, 12 Dec 2026),
+ * as the client's Incorporation page leaves them to the Registrations page (D1).
+ *
  * `gates` decide the marks and are the viewer's own (a lead's are the intern gates; a manager or
  * admin reads with the client gates, so nothing here edits). `hrefFor` is the role's step route.
- * The registrations phase adds a line with the count and "Open registrations" over its list.
  */
 export function RecordStepsCard({
   engagement,
@@ -52,7 +55,6 @@ export function RecordStepsCard({
   hrefFor,
   onOpen,
   leadName,
-  onOpenRegistrations,
 }: {
   engagement: Engagement;
   state: Record<string, ChecklistItemStateSlice | undefined>;
@@ -61,22 +63,26 @@ export function RecordStepsCard({
   /** Opens a step (the row click). */
   onOpen: (item: ChecklistItem) => void;
   leadName?: string | null;
-  onOpenRegistrations?: () => void;
 }) {
   const today = new Date().toISOString().slice(0, 10);
-  const phases = useMemo(() => internOverviewPhases(), []);
+  const phases = useMemo(() => internOverviewPhases().filter((phase) => phase.id !== REGISTRATION_PHASE), []);
   // GL-07: each step card shows who last emailed from it, when, to whom and the subject.
   const lastEmails = useLatestSentEmailByStep(engagement.id);
   const model = useMemo(() => buildIncorporationModel(state, engagement.schedule ?? null, today), [state, engagement.schedule, today]);
-  const now = useMemo(() => internOverviewNow(gates), [gates]);
+  // The catalog runs the registrations last, so a registration is "now" only when every step here
+  // is done or not open yet; the card then has no current step.
+  const now = useMemo(() => {
+    const current = internOverviewNow(gates);
+    return current && current.phaseId !== REGISTRATION_PHASE ? current : null;
+  }, [gates]);
   const [about, setAbout] = useState<{ id: string; label: string } | null>(null);
 
   const openPhase = useSearchParams().get('phase');
-  // Steps are numbered across the phases; a registration is "Reg-n" (prototype `PHASE_RANGE`).
+  // Steps are numbered across the phases (prototype `PHASE_RANGE`).
   let counted = 0;
   const tabs = phases.map((phase) => {
     const { done, total } = internPhaseStepCounts(phase.items, gates);
-    const range = phase.id === 'registration-phase-4' ? `Reg-1–${total}` : `Steps ${counted + 1}–${counted + total}`;
+    const range = `Steps ${counted + 1}–${counted + total}`;
     counted += total;
     return { id: phase.id, title: phase.title, label: PHASE_LABEL[phase.id], done, total, range: total ? range : undefined };
   });
@@ -109,7 +115,7 @@ export function RecordStepsCard({
         currentPhaseId={now?.phaseId ?? null}
         phases={tabs}
         openPhaseId={openPhase ? tabs[Number(openPhase) - 1]?.id : null}
-        headMeta={`${totalDone} of ${total} tasks${nowPlace && !nowPlace.registration ? ` · ${nowPlace.code} of ${nowPlace.of}` : ''}`}
+        headMeta={`${totalDone} of ${total} tasks${nowPlace ? ` · ${nowPlace.code} of ${nowPlace.of}` : ''}`}
         headAction={
           now ? (
             <Link href={hrefFor(now.item)} className="shrink-0 text-[13px] font-medium text-brand-text hover:underline">
@@ -121,38 +127,6 @@ export function RecordStepsCard({
         {(phaseId) => {
           const phase = phases.find((group) => group.id === phaseId);
           if (!phase) return null;
-          if (phase.id === 'registration-phase-4') {
-            const counts = tabs.find((t) => t.id === phase.id);
-            const live = phase.items.find((it) => {
-              const kind = getStepGate(gates, it.id).kind;
-              return kind === 'active' || kind === 'waiting';
-            });
-            return (
-              <>
-                <div className="flex flex-wrap items-center gap-3 pb-2 text-[14px]">
-                  <span className="min-w-0 flex-1">
-                    <b className="font-medium tabular-nums">{counts?.done ?? 0}</b>
-                    <span className="text-ink-muted"> of {counts?.total ?? phase.items.length} registrations</span>
-                    {live ? (
-                      <>
-                        <span className="text-ink-muted"> · now </span>
-                        <span className="font-mono text-[13px]">{recordStepPlace(live.id)?.code}</span> {live.title}
-                      </>
-                    ) : null}
-                  </span>
-                  {onOpenRegistrations ? (
-                    <Button size="sm" variant="outline" onClick={onOpenRegistrations}>
-                      Open registrations
-                      <ChevronRight size={14} strokeWidth={1.6} aria-hidden />
-                    </Button>
-                  ) : null}
-                </div>
-                <div className="flex flex-col">
-                  {phase.items.map((it, i) => row(it, i, phase.items.length, phase.items[i - 1]))}
-                </div>
-              </>
-            );
-          }
           // SB-01: Part B is listed in MCA form order; the gates still follow the checklist order.
           const shown = orderByMcaSection(phase.items, (it) => it.id);
           // INCORPORATION DOCUMENTS sits right after KYC Review & DSC (owner, 12 November 2026).

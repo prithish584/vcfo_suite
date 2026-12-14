@@ -8,6 +8,7 @@ import {
   cellLabel,
   scopeLabel,
   scopesCovering,
+  UNLOCK_ALL_SCOPE,
   type CredMode,
   type CredSheet,
   type CredentialsPayload,
@@ -17,6 +18,10 @@ import {
 } from '@/lib/client-portal/credentials';
 
 const QK = ['client-portal', 'credentials'] as const;
+
+/** Staff whose profile lacks a "Client credentials" action (the admin ticks it on the Access page). */
+export const NO_VIEW_BOX = 'Your profile does not include Client credentials: View. An admin can tick it on the Access page.';
+export const NO_EDIT_BOX = 'Your profile does not include Client credentials: Edit. An admin can tick it on the Access page.';
 
 export type Focus = { act?: string; key?: string; alt?: string; td?: string; id?: string } | null;
 
@@ -80,8 +85,18 @@ export function useCredentialsState() {
     [grants],
   );
   const modeOf = useCallback((scope: string): '' | 'Edit' | 'Preview' => (until(scope, ['edit']) ? 'Edit' : until(scope) ? 'Preview' : ''), [until]);
-  const previewed = useCallback((key: string) => staff || scopesCovering(key).some((s) => until(s) > 0), [staff, until]);
-  const hasEdit = useCallback((scope: string) => staff || until(scope, ['edit']) > 0, [staff, until]);
+  /** Staff: the "Client credentials" box of their profile (older payloads without it: both on). */
+  const staffView = staff && (data?.staffBox?.view ?? true);
+  const staffEdit = staff && (data?.staffBox?.edit ?? true);
+  const previewed = useCallback((key: string) => staffView || (!staff && scopesCovering(key).some((s) => until(s) > 0)), [staff, staffView, until]);
+  const hasEdit = useCallback((scope: string) => staffEdit || (!staff && until(scope, ['edit']) > 0), [staff, staffEdit, until]);
+  /** End time of a live "Unlock all" grant (0 when none). */
+  const allOpenUntil = until(UNLOCK_ALL_SCOPE);
+  /** One code for all: every masked value asks for the same whole-page unlock. */
+  const unlockAll = useCallback(
+    (ret: Focus) => setOtp((o) => ({ mode: 'preview', scope: UNLOCK_ALL_SCOPE, ret, n: (o?.n ?? 0) + 1 })),
+    [],
+  );
 
   /* a grant ran out: re-mask from the server and close an open edit */
   const expiredSeen = useRef(0);
@@ -200,7 +215,13 @@ export function useCredentialsState() {
   );
 
   const failToast = (error?: string) =>
-    toast(error === 'edit_grant_required' ? 'Read-only. Choose Edit and enter the OTP to change values.' : 'Could not save. Try again.');
+    toast(
+      error === 'edit_grant_required'
+        ? 'Read-only. Choose Edit and enter the OTP to change values.'
+        : error === 'credentials_box_required'
+          ? NO_EDIT_BOX
+          : 'Could not save. Try again.',
+    );
 
   /* ---------- OTP ---------- */
   const openOtp = (mode: CredMode, scope: string, ret: Focus, then?: () => void) => setOtp((o) => ({ mode, scope, ret, then, n: (o?.n ?? 0) + 1 }));
@@ -216,7 +237,11 @@ export function useCredentialsState() {
     if (sc.startsWith('cell:')) refocus({ act: 'hide', key: sc.slice(5), alt: 'copy' });
     else if (sc.startsWith('row:')) refocus({ act: g.mode === 'edit' ? 'row-edit' : 'row-preview', key: sc.slice(4) });
     else refocus({ act: 'lock', key: sc });
-    toast(`${g.mode === 'edit' ? 'Edit' : g.mode === 'preview' ? 'Preview' : 'Visible'} for 10 minutes`);
+    toast(
+      sc === UNLOCK_ALL_SCOPE && g.mode === 'preview'
+        ? 'All saved credentials are visible for 10 minutes'
+        : `${g.mode === 'edit' ? 'Edit' : g.mode === 'preview' ? 'Preview' : 'Visible'} for 10 minutes`,
+    );
     o?.then?.();
   };
   const endScope = async (scope: string, spec: Focus) => {
@@ -228,6 +253,10 @@ export function useCredentialsState() {
   const needEdit = (scope: string, then: () => void) => {
     if (hasEdit('page') || hasEdit(scope)) {
       then();
+      return;
+    }
+    if (staff) {
+      toast(NO_EDIT_BOX);
       return;
     }
     openOtp('edit', scope, { act: 'editmode', key: scope }, then);
@@ -265,7 +294,7 @@ export function useCredentialsState() {
   };
   const startEdit = (key: string) => {
     if (!editable(key)) {
-      toast('Read-only. Choose Edit and enter the OTP to change values.');
+      toast(staff ? NO_EDIT_BOX : 'Read-only. Choose Edit and enter the OTP to change values.');
       return;
     }
     if (edit && edit !== key) commitEdit(editRef.current?.value ?? null);
@@ -414,6 +443,10 @@ export function useCredentialsState() {
     modeOf,
     previewed,
     hasEdit,
+    allOpenUntil,
+    unlockAll,
+    staffView,
+    staffEdit,
     expiredSeen,
     sheets,
     T,

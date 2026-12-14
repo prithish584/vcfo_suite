@@ -13,7 +13,7 @@ export async function GET() {
     return NextResponse.json({ error: guard.error }, { status: guard.status });
   }
   try {
-    const byEngagement = await listChecklistIndex(guard.ctx);
+    const byEngagement = await listChecklistIndex(guard.ctx, { raw: true });
     return NextResponse.json({ byEngagement });
   } catch (err) {
     const message = publicErrorMessage(err, 'list_failed');

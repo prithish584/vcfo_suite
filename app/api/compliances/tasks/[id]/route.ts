@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAnyRole } from '@/auth/guards';
 import { parseJsonBody } from '@/lib/api/parse-body';
-import { changeTaskStage, editTask, getTask } from '@/db/repositories/compliance-tasks';
+import { changeTaskStage, deleteTask, editTask, getTask } from '@/db/repositories/compliance-tasks';
 import { complianceError, isoDate, profileId, repeats, stage, urgency, visibility } from '../../_respond';
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -47,6 +47,22 @@ export async function PATCH(request: Request, context: RouteContext) {
     const { action: _action, ...edit } = body.data;
     void _action;
     return NextResponse.json({ task: await editTask(guard.ctx, id, edit) });
+  } catch (e) {
+    return complianceError(e);
+  }
+}
+
+/**
+ * DELETE /api/compliances/tasks/:id — a non-statutory task made by mistake (admin, super admin,
+ * manager). A board meeting task, a statutory activity and a repeating series with other
+ * occurrences answer 409; the repository says why.
+ */
+export async function DELETE(_request: Request, context: RouteContext) {
+  const guard = await requireAnyRole('super_admin', 'admin', 'manager');
+  if (guard.ok === false) return NextResponse.json({ error: guard.error }, { status: guard.status });
+  const { id } = await context.params;
+  try {
+    return NextResponse.json({ ok: true, deleted: await deleteTask(guard.ctx, id) });
   } catch (e) {
     return complianceError(e);
   }

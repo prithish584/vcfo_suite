@@ -1,4 +1,6 @@
 import type { LlmProvider, LlmSystemBlock, LlmTool } from '@/lib/ask/provider';
+import { SCREEN_BATCH_MAX, type ScreenBatchStep } from '@/lib/navigator/types';
+import { type AgentCrew, type CrewCall, crewAfterTurn } from './crew';
 import { parsePlan, PLAN_AUTO_RUN, PLAN_FILL_RUN, PLAN_WAITING, planHasWrites, SHOW_PLAN_TOOL, showPlanDefinition } from './plan-tool';
 import type { AgentAnswerTool, AgentLoopState, AgentOutcome, AgentPlan, AgentTool, AgentToolResultBlock } from './types';
 
@@ -17,6 +19,10 @@ import type { AgentAnswerTool, AgentLoopState, AgentOutcome, AgentPlan, AgentToo
  *   - With `plan` on, the model may call `show_plan`. A read-only plan runs at once; a plan with a
  *     write stops the loop with the `plan` outcome before any change, and `resumeWithPlan` adds the
  *     person's Run (or edited plan) as the tool's result.
+ *   - A screen tool (the in-app navigator) returns a step for the person's browser. The turn's steps
+ *     are saved as one batch and the loop stops with `screen`; `resumeWithScreen` adds what the
+ *     browser did as the results of those calls. Screen steps never share a turn with a card or a
+ *     plan with writes: those calls go back with an error so the model asks again in its own turn.
  */
 
 /** A tool result longer than this is cut, so the state row and the next prompt stay small. */
@@ -30,8 +36,8 @@ export interface AgentLoopInput {
   model: string;
   system: LlmSystemBlock[];
   maxTurns: number;
-  /** Called after each model turn, for the progress line. */
-  onTurn?: (turns: number, label: string) => void | Promise<void>;
+  /** Called after each model turn, for the progress line and the crew panel (who holds the work now). */
+  onTurn?: (turns: number, label: string, crew: AgentCrew) => void | Promise<void>;
   /** The closing tool (render_answer). Without it the loop closes on the model's plain text. */
   answer?: AgentAnswerTool;
   /** Offer `show_plan` and stop on a plan with writes (the chat's runs do; older callers do not). */
@@ -66,6 +72,7 @@ function turnLabel(tools: readonly AgentTool[], names: readonly string[]): strin
   if (names.includes(SHOW_PLAN_TOOL)) return 'Planning the work…';
   const kinds = new Set(names.map((n) => tools.find((t) => t.definition.name === n)?.kind));
   if (kinds.has('action')) return 'Preparing a change…';
+  if (kinds.has('screen')) return 'Working on your screen…';
   if (kinds.has('memory')) return 'Checking what the firm taught me…';
   return 'Looking things up…';
 }
@@ -91,6 +98,7 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
   const state: AgentLoopState = { ...input.state, messages: [...input.state.messages] };
   if (state.pending) return { state, outcome: { kind: 'approval', changesetId: state.pending.changesetId, line: state.pending.line ?? '' } };
   if (state.plan) return { state, outcome: { kind: 'plan', plan: state.plan.plan } };
+  if (state.screen) return { state, outcome: { kind: 'screen', batchId: state.screen.batchId } };
   const byName = new Map(input.tools.map((t) => [t.definition.name, t]));
   const tools = toolDefinitions(input.tools, input.answer?.definition, input.plan === true);
   const answerName = input.answer?.definition.name;
@@ -130,7 +138,9 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
 
       state.messages.push({ role: 'assistant', content: response.content });
       uses = (response.content as { type: string }[]).filter(isToolUse);
-      await input.onTurn?.(state.turns, turnLabel(input.tools, uses.map((u) => u.name).filter((n) => n !== answerName)));
+      // The crew: each tool this turn calls hands the work to its agent; the answer brings it back to VCFO.
+      state.crew = crewAfterTurn(state.crew, crewCalls(uses, byName, answerName), state.turns, new Date(now()));
+      await input.onTurn?.(state.turns, turnLabel(input.tools, uses.map((u) => u.name).filter((n) => n !== answerName)), state.crew);
       if (uses.length === 0) {
         const text = response.content
           .map((b) => (b.type === 'text' ? b.text : ''))
@@ -148,6 +158,8 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
     const results: AgentToolResultBlock[] = [];
     // The cards this turn prepared, in order; calls that added rows to the same card share it.
     const cards: PendingCard[] = [];
+    // The steps this turn asked the person's browser to carry out, in order.
+    const screenSteps: ScreenBatchStep[] = [];
     for (const use of uses) {
       if (input.plan && use.name === SHOW_PLAN_TOOL) {
         if (waiting && waiting.use.id === use.id) continue;
@@ -177,8 +189,12 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
         results.push({ type: 'tool_result', tool_use_id: use.id, is_error: true, content: 'Unknown tool.' });
         continue;
       }
-      if (waiting && tool.kind === 'action') {
+      if (waiting && (tool.kind === 'action' || tool.kind === 'screen')) {
         results.push({ type: 'tool_result', tool_use_id: use.id, is_error: true, content: PLAN_WAITING });
+        continue;
+      }
+      if (tool.kind === 'screen' && screenSteps.length >= SCREEN_BATCH_MAX) {
+        results.push({ type: 'tool_result', tool_use_id: use.id, is_error: true, content: `Not done: at most ${SCREEN_BATCH_MAX} screen steps a turn. Read the screen, then ask for the next steps.` });
         continue;
       }
       let output;
@@ -195,6 +211,10 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
         else cards.push({ changesetId, toolUseIds: [use.id], line });
         continue;
       }
+      if (output.screen && !output.isError) {
+        screenSteps.push({ toolUseId: use.id, step: output.screen });
+        continue;
+      }
       results.push({ type: 'tool_result', tool_use_id: use.id, content: clip(output.content), ...(output.isError ? { is_error: true } : {}) });
     }
     if (waiting) {
@@ -202,14 +222,39 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
       return { state, outcome: { kind: 'plan', plan: waiting.plan } };
     }
     if (cards.length > 0) {
+      // A card and screen steps never wait together: the steps go back to the model to ask again after the card.
+      for (const { toolUseId } of screenSteps) results.push({ type: 'tool_result', tool_use_id: toolUseId, is_error: true, content: SCREEN_WITH_CARD });
       state.pending = waitOn(cards[0]!, cards.slice(1), results);
       return { state, outcome: { kind: 'approval', changesetId: cards[0]!.changesetId, line: cards[0]!.line } };
+    }
+    if (screenSteps.length > 0) {
+      const batchId = `${state.turns}-${screenSteps[0]!.toolUseId}`;
+      state.screen = { batchId, steps: screenSteps, results };
+      return { state, outcome: { kind: 'screen', batchId } };
     }
     // All tool results of one turn go back in a single user message.
     state.messages.push({ role: 'user', content: results });
     if (input.handOver?.deadline !== undefined && now() >= input.handOver.deadline) return { state, outcome: { kind: 'handover' } };
   }
 }
+
+/** A turn's calls as the crew reads them; a turn with no calls is the closing answer. */
+function crewCalls(uses: readonly ToolUse[], byName: ReadonlyMap<string, AgentTool>, answerName: string | undefined): CrewCall[] {
+  if (uses.length === 0) return [{ kind: 'answer' }];
+  const calls: CrewCall[] = [];
+  for (const use of uses) {
+    if (use.name === answerName) calls.push({ kind: 'answer' });
+    else if (use.name === SHOW_PLAN_TOOL) calls.push({ kind: 'plan' });
+    else {
+      const tool = byName.get(use.name);
+      // Screen steps are VCFO's own work on the person's screen, so they hand the work to no one.
+      if (tool && tool.kind !== 'screen') calls.push({ kind: tool.kind, source: tool.source, name: use.name });
+    }
+  }
+  return calls;
+}
+
+const SCREEN_WITH_CARD = 'Not done: a change card is waiting in this turn. Ask for screen steps in a turn of their own, after the card is decided.';
 
 /** One card a turn prepared and the tool calls that put rows on it. */
 interface PendingCard {
@@ -251,6 +296,22 @@ export function resumeWithPlan(state: AgentLoopState, decision: string): AgentLo
     plan: null,
     messages: [...state.messages, { role: 'user', content: [...results, { type: 'tool_result', tool_use_id: toolUseId, content: decision }] }],
   };
+}
+
+/**
+ * Adds what the person's browser did as the results of the turn's screen calls, so the next turn
+ * reads the screen as it now stands. `results` must answer the batch the run waits on; a step the
+ * browser did not report counts as not done.
+ */
+export function resumeWithScreen(state: AgentLoopState, batchId: string, results: readonly { toolUseId: string; content: string; isError?: boolean }[]): AgentLoopState {
+  if (!state.screen || state.screen.batchId !== batchId) return state;
+  const byId = new Map(results.map((r) => [r.toolUseId, r]));
+  const blocks = state.screen.steps.map(({ toolUseId }): AgentToolResultBlock => {
+    const r = byId.get(toolUseId);
+    if (!r) return { type: 'tool_result', tool_use_id: toolUseId, is_error: true, content: 'Not done: the browser did not report this step.' };
+    return { type: 'tool_result', tool_use_id: toolUseId, content: clip(r.content), ...(r.isError ? { is_error: true } : {}) };
+  });
+  return { ...state, screen: null, messages: [...state.messages, { role: 'user', content: [...state.screen.results, ...blocks] }] };
 }
 
 /** One earlier chat turn, already masked, that a fresh loop is seeded with. */

@@ -1,8 +1,11 @@
 'use client';
 
+import { useId } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { toastError, toastSuccess, errorMessage } from '@/lib/toast-errors';
 import {
   clientApproveBlockedReason,
@@ -38,6 +41,11 @@ export function ClientStepApproveButton({
   const queryClient = useQueryClient();
   const enabled = isAwaitingClientApproval(itemState);
   const blockedReason = clientApproveBlockedReason(itemState);
+  const whyId = useId();
+  // The reason is whose turn it is (`clientApproveBlockedReason`); there is no field to fill.
+  const blocker = firstBlocker([
+    { when: !enabled, reason: (blockedReason ?? 'Waiting for your team').replace(/\.$/, '') },
+  ]);
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -73,16 +81,19 @@ export function ClientStepApproveButton({
   if (isDirectFlowStep(stepId) || stepId === MANAGER_APPROVAL_STEP_ID) return null;
 
   return (
-    <Button
-      type="button"
-      size="sm"
-      className={className}
-      disabled={!enabled || mutation.isPending}
-      title={blockedReason ?? undefined}
-      onClick={() => mutation.mutate()}
-    >
-      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
-      {mutation.isPending ? 'Approving…' : 'Approve'}
-    </Button>
+    <span className="inline-flex flex-col items-end gap-1">
+      <Button
+        type="button"
+        size="sm"
+        className={className}
+        disabled={Boolean(blocker) || mutation.isPending}
+        aria-describedby={blocker ? whyId : undefined}
+        onClick={() => mutation.mutate()}
+      >
+        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+        {mutation.isPending ? 'Approving…' : 'Approve'}
+      </Button>
+      <SubmitBlockNote id={whyId} blocker={blocker} />
+    </span>
   );
 }

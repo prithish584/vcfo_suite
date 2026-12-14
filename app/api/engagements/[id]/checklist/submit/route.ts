@@ -3,6 +3,7 @@ import { after, NextResponse } from 'next/server';
 import { announceOpenedSteps } from '@/lib/checklist/step-opened-notify';
 import { z } from 'zod';
 import { requireAuth } from '@/auth/guards';
+import { fillsCompanySetup } from '@/lib/access/company-setup';
 import { parseJsonBody } from '@/lib/api/parse-body';
 import {
   checklistStateForViewer,
@@ -37,7 +38,7 @@ const FRIENDLY: Record<string, string> = {
 
 function errorStatus(message: string): number {
   if (message === 'client_only_fields' || message === 'name_expiry_staff_only') return 403;
-  if (message.includes('Only clients') || message.includes('Only the client or the project lead')) return 403;
+  if (message.includes('Only clients') || message.includes('Only the client or the project lead') || message.includes('Your profile does not let you')) return 403;
   if (message.includes('not found') || message.includes('not permitted')) return 404;
   if (message in FRIENDLY) return 409;
   return 400;
@@ -64,7 +65,11 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const { itemId, responses } = body.data;
-  const direct = isDirectFlowStep(itemId) && (guard.ctx.role === 'client' || guard.ctx.role === 'intern');
+  // Zoho profiles (Z2): staff whose profile ticks "Company setup forms" Edit submit like the lead;
+  // a manager named lead on this client does too. The repository makes the final check.
+  const direct =
+    isDirectFlowStep(itemId) &&
+    (guard.ctx.role === 'client' || guard.ctx.role === 'intern' || guard.ctx.role === 'manager' || fillsCompanySetup(guard.ctx));
 
   try {
     // "Send for manager approval" on the board resolution (lead only).

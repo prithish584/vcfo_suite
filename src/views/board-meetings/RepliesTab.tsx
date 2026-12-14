@@ -2,12 +2,14 @@
 
 import { useState } from 'react';
 import { SendNoticeBanner } from './NoticeTab';
-import { BellRing, CalendarPlus, CalendarX2, Clock } from 'lucide-react';
+import { BellRing, CalendarPlus, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { toastSaved } from '@/components/ui/toast-saved';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { errorMessage, toastError } from '@/lib/toast-errors';
 import { googleCalendarLink, outlookCalendarLink } from '@/lib/board-meetings/calendar';
 import { shortDate } from '@/lib/board-meetings/dates';
@@ -17,12 +19,13 @@ import { meetingEventOf, stamp } from './view-model';
 
 /**
  * REPLIES TAB — who said they will attend, the quorum forecast, a reminder to the directors who
- * have not answered, "Add to calendar", and the Reschedule and Cancel panels. Reschedule sends
- * the notice back for approval with the new date; the same calendar event moves.
+ * have not answered, "Add to calendar", and the Reschedule panel. Reschedule sends the notice
+ * back for approval with the new date; the same calendar event moves. Cancel sits in the meeting
+ * header (`MeetingHeaderActions`), so it is reachable from every tab.
  */
 export function RepliesTab({ meeting }: { meeting: MeetingDto }) {
   const actions = useMeetingActions(meeting.id);
-  const [panel, setPanel] = useState<'none' | 'reschedule' | 'cancel'>('none');
+  const [panel, setPanel] = useState<'none' | 'reschedule'>('none');
   const [date, setDate] = useState(meeting.meetingDate);
   const [time, setTime] = useState(meeting.meetingTime);
   const [reason, setReason] = useState('');
@@ -48,15 +51,13 @@ export function RepliesTab({ meeting }: { meeting: MeetingDto }) {
         onError: (e) => toastError('Could not reschedule', errorMessage(e)),
       },
     );
-  const cancel = () =>
-    actions.cancel.mutate(reason.trim(), {
-      onSuccess: (m) => {
-        if (!m) return; // the cancellation email was not sent, so the meeting stays as it was
-        setPanel('none');
-        toastSaved('Meeting cancelled', { sub: meeting.sentAt ? 'The directors got a cancellation' : undefined });
-      },
-      onError: (e) => toastError('Could not cancel', errorMessage(e)),
-    });
+
+  // Why the reschedule cannot be sent yet, in form order; each reason moves to its field.
+  const rescheduleBlocker = firstBlocker([
+    { when: !date, reason: 'Pick the new date', to: 'reschedule-date' },
+    { when: !time, reason: 'Pick the new time', to: 'reschedule-time' },
+    { when: !reason.trim(), reason: 'Write the reason', to: 'reschedule-reason' },
+  ]);
 
   return (
     <div className="grid grid-cols-1 gap-5">
@@ -180,57 +181,42 @@ export function RepliesTab({ meeting }: { meeting: MeetingDto }) {
           </div>
         </Card>
 
-        {meeting.can.reschedule || meeting.can.cancel ? (
+        {meeting.can.reschedule ? (
           <Card title="Change the meeting">
             <div className="flex flex-col gap-3 px-5 py-4">
               {panel === 'none' ? (
                 <div className="flex flex-wrap gap-2">
-                  {meeting.can.reschedule ? (
-                    <Button size="sm" variant="secondary" onClick={() => setPanel('reschedule')}>
-                      <Clock className="h-4 w-4" aria-hidden /> Reschedule
-                    </Button>
-                  ) : null}
-                  {meeting.can.cancel ? (
-                    <Button size="sm" variant="secondary" onClick={() => setPanel('cancel')}>
-                      <CalendarX2 className="h-4 w-4" aria-hidden /> Cancel meeting
-                    </Button>
-                  ) : null}
+                  <Button size="sm" variant="secondary" onClick={() => setPanel('reschedule')}>
+                    <Clock className="h-4 w-4" aria-hidden /> Reschedule
+                  </Button>
                 </div>
               ) : (
                 <>
-                  {panel === 'reschedule' ? (
-                    <div className="grid grid-cols-2 gap-3">
-                      <Field label="New date">
-                        <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-                      </Field>
-                      <Field label="New time (IST)">
-                        <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-                      </Field>
-                    </div>
-                  ) : null}
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="New date">
+                      <Input id="reschedule-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+                    </Field>
+                    <Field label="New time (IST)">
+                      <Input id="reschedule-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+                    </Field>
+                  </div>
                   <Field label="Reason (goes to the directors)">
-                    <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+                    <Textarea id="reschedule-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
                   </Field>
-                  <p className="m-0 text-[12.5px] text-ink-muted">
-                    {panel === 'reschedule'
-                      ? 'The notice goes back to the manager. Replies reset. The same calendar event moves.'
-                      : meeting.sentAt
-                        ? 'The directors get a cancellation and the event leaves their calendars.'
-                        : 'The notice was not sent, so nobody is emailed.'}
-                  </p>
-                  <div className="flex gap-2">
-                    {panel === 'reschedule' ? (
-                      <Button size="sm" onClick={reschedule} disabled={!reason.trim() || !date || !time || actions.reschedule.isPending}>
-                        Send for approval
-                      </Button>
-                    ) : (
-                      <Button size="sm" variant="destructive" onClick={cancel} disabled={!reason.trim() || actions.cancel.isPending}>
-                        Cancel meeting
-                      </Button>
-                    )}
+                  <p className="m-0 text-[12.5px] text-ink-muted">The notice goes back to the manager. Replies reset. The same calendar event moves.</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      onClick={reschedule}
+                      disabled={Boolean(rescheduleBlocker) || actions.reschedule.isPending}
+                      aria-describedby={rescheduleBlocker ? 'reschedule-why' : undefined}
+                    >
+                      Send for approval
+                    </Button>
                     <Button size="sm" variant="ghost" onClick={() => setPanel('none')}>
                       Back
                     </Button>
+                    <SubmitBlockNote id="reschedule-why" blocker={rescheduleBlocker} />
                   </div>
                 </>
               )}

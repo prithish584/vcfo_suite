@@ -11,6 +11,38 @@ describe('Graph scopes', () => {
     expect(hasFileScope(null)).toBe(false);
     expect(hasFileScope('Mail.Send User.Read Calendars.ReadWrite')).toBe(false);
     expect(hasFileScope('https://graph.microsoft.com/Files.Read.All Mail.Send')).toBe(true);
+    expect(hasFileScope('https://graph.microsoft.com/Files.ReadWrite.All')).toBe(true);
+  });
+});
+
+describe('SharePoint write scope', () => {
+  it('counts only a ReadWrite file scope as able to save files', async () => {
+    const { hasFileWriteScope } = await import('./oauth');
+    expect(hasFileWriteScope(null)).toBe(false);
+    expect(hasFileWriteScope('https://graph.microsoft.com/Files.Read.All Sites.Read.All')).toBe(false);
+    expect(hasFileWriteScope('https://graph.microsoft.com/Files.ReadWrite.All Mail.Send')).toBe(true);
+  });
+
+  it('asks for Files.ReadWrite.All on connect only when SHAREPOINT_WRITE_ENABLED is true and a site is set', async () => {
+    const { authorizeUrl } = await import('./oauth');
+    const scopeOf = () => new URL(authorizeUrl('s')).searchParams.get('scope') ?? '';
+    const site = process.env.SHAREPOINT_SITE_URL;
+    const write = process.env.SHAREPOINT_WRITE_ENABLED;
+    try {
+      process.env.SHAREPOINT_SITE_URL = 'https://example.sharepoint.com/sites/Work';
+      delete process.env.SHAREPOINT_WRITE_ENABLED;
+      expect(scopeOf()).not.toContain('Files.ReadWrite.All');
+      process.env.SHAREPOINT_WRITE_ENABLED = 'true';
+      expect(scopeOf()).toContain('Files.ReadWrite.All');
+      expect(scopeOf()).toContain('Files.Read.All');
+      delete process.env.SHAREPOINT_SITE_URL;
+      expect(scopeOf()).not.toContain('Files.ReadWrite.All');
+    } finally {
+      if (site === undefined) delete process.env.SHAREPOINT_SITE_URL;
+      else process.env.SHAREPOINT_SITE_URL = site;
+      if (write === undefined) delete process.env.SHAREPOINT_WRITE_ENABLED;
+      else process.env.SHAREPOINT_WRITE_ENABLED = write;
+    }
   });
 });
 

@@ -2,7 +2,7 @@ import 'server-only';
 
 import { and, asc, eq, inArray, isNull, lte, notInArray, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { companyDirectors, engagementCredentials, engagements, profiles } from '@/db/schema';
+import { companyDirectors, engagementCredentials, engagementObligations, engagements, profiles } from '@/db/schema';
 import { expiryAlerts, expiryItems, type ExpiryItemRow } from '@/db/schema';
 import { requestListItems, requestLists } from '@/db/schema';
 import type { AppRole, AuthContext } from '@/auth/guards';
@@ -147,10 +147,16 @@ export interface ListExpiryOptions {
 }
 
 /** Expiry items in the caller's scope, soonest first. */
+/**
+ * An item seeded from a registration the client's Scope tab turned off (`reg:<stepId>` with an
+ * exclude row of kind registration) is hidden from lists and never alerts.
+ */
+const notScopedOff = sql`not exists (select 1 from ${engagementObligations} where ${engagementObligations.engagementId} = ${expiryItems.engagementId} and ${engagementObligations.kind} = 'registration' and ${engagementObligations.mode} = 'exclude' and 'reg:' || ${engagementObligations.obligationId} = ${expiryItems.sourceKey})`;
+
 export async function listExpiryItems(ctx: AuthContext, opts: ListExpiryOptions = {}, today: string = istToday()): Promise<ExpiryItemDto[]> {
   const ids = await readableIds(ctx, opts.engagementId);
   if (ids.length === 0) return [];
-  const conds = [inArray(expiryItems.engagementId, ids)];
+  const conds = [inArray(expiryItems.engagementId, ids), notScopedOff];
   if (opts.withinDays !== undefined) conds.push(lte(expiryItems.expiresOn, addDays(today, Math.max(0, Math.floor(opts.withinDays)))));
   const includeRenewed = opts.includeRenewed ?? opts.withinDays === undefined;
   if (!includeRenewed) conds.push(isNull(expiryItems.renewedAt));
@@ -551,6 +557,7 @@ export async function systemListDueExpiryAlerts(today: string): Promise<DueExpir
         isNull(engagements.deletedAt),
         lte(expiryItems.expiresOn, addDays(today, 60)),
         notInArray(expiryItems.kind, [...CALENDAR_ONLY_KINDS]),
+        notScopedOff,
       ),
     );
   const out: DueExpiryAlert[] = [];

@@ -3,7 +3,7 @@ import { Chip, type ChipTone } from '@/components/ui/spectrum-chip';
 import { CRED_SRC_TIP, CRED_STATUS, type WireCell } from '@/lib/client-portal/credentials';
 import { Ic } from './Ic';
 import { fmtS } from './format';
-import type { CredentialsState } from './use-credentials-state';
+import { NO_VIEW_BOX, type CredentialsState } from './use-credentials-state';
 
 /** The board's status classes mapped to the shared Spectrum chip tones (R-13). */
 const TONE: Record<string, ChipTone> = { ok: 'ok', due: 'warn', over: 'bad', up: 'idle' };
@@ -52,6 +52,10 @@ export function createCellControls(ctx: CredentialsState) {
     openOtp,
     endScope,
     copyText,
+    allOpenUntil,
+    unlockAll,
+    staff,
+    toast,
   } = ctx;
 
   const sessChip = (scope: string) => {
@@ -60,11 +64,13 @@ export function createCellControls(ctx: CredentialsState) {
     return crChip(m === 'Edit' ? 'warn' : 'ok', `${m} · ${fmtS(until(scope) - now)}`);
   };
   const modeBtns = (scope: string, sm: string, ids: boolean) => {
+    // Staff never use an OTP: their profile's "Client credentials" box decides.
+    if (staff) return null;
     const m = modeOf(scope);
     return (
       <>
         {m ? sessChip(scope) : null}
-        {m !== 'Preview' && m !== 'Edit' ? (
+        {m !== 'Preview' && m !== 'Edit' && !allOpenUntil ? (
           <button type="button" className={`cr-btn${sm}`} data-act="preview" data-key={scope} onClick={() => openOtp('preview', scope, { act: 'preview', key: scope })}>
             <Ic n="eye" s={14} />
             {ids ? 'Preview all' : 'Preview'}
@@ -106,8 +112,9 @@ export function createCellControls(ctx: CredentialsState) {
       className="cr-ib cr-s"
       data-act="reveal-cell"
       data-key={key}
-      aria-label={`Reveal ${label(key)}`}
-      onClick={() => openOtp('reveal', `cell:${key}`, { act: 'reveal-cell', key })}
+      aria-label={`Unlock all saved credentials to see ${label(key)}`}
+      title="Unlock all saved credentials with one code"
+      onClick={() => (staff ? toast(NO_VIEW_BOX) : unlockAll({ act: 'lock', key: 'page', alt: 'unlock-all' }))}
     >
       <Ic n={icon} s={13} />
     </button>

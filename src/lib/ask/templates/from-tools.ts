@@ -10,7 +10,7 @@ import { CONNECTOR_FINANCE_TEMPLATES, connectorFinanceBlock } from './from-conne
 import { blocksFromOpsToolResult, OPS_TOOL_TEMPLATES } from './from-connectors-ops';
 import { outlookBlocksFromToolResult, OUTLOOK_TOOL_TEMPLATES } from './from-connectors-outlook';
 import { blockTypesForShell } from './hydrate';
-import { approvalsBlock, budgetsTable, checklistBlock, deadlinesBlock, projectBrief, pulseKpis, recordsBlock, rowsOfTool, sourcesBlock } from './rows';
+import { approvalsBlock, budgetsTable, checklistBlock, deadlinesBlock, projectBrief, projectOverdueDeadlines, pulseKpis, recordsBlock, rowsOfTool, sourcesBlock } from './rows';
 
 /** The firm, area and My Day read tools, drawn from the rows in `rows.ts`. */
 const CORE_TOOL_TEMPLATES: Readonly<Record<string, AnswerBlockType>> = {
@@ -106,7 +106,13 @@ export function blocksFromToolResult(
   }
   const block = build(type, toolName, input, result, shell, linkBase);
   const checked = block ? answerBlockSchema.safeParse(block) : null;
-  return checked?.success ? [checked.data] : null;
+  if (!checked?.success) return null;
+  // A project's brief has room for a few open items; its overdue filings get their own card, by name.
+  if (toolName === 'getProjectSummary') {
+    const overdue = answerBlockSchema.safeParse(projectOverdueDeadlines(result, { shell, linkBase }));
+    if (overdue.success) return [checked.data, overdue.data];
+  }
+  return [checked.data];
 }
 
 /** Rows a card can show. The model is handed five; a card has room for twelve. */

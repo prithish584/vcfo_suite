@@ -135,6 +135,17 @@ describe('planRows', () => {
     expect(draft.rows[1]!.displayNew).not.toContain('2345');
   });
 
+  it('releases a row whose condition the same card answers, and puts the answer first', () => {
+    const assigned = { 'pre-15': { fillAssignedTo: 'lead' } as ChecklistItemStateSlice };
+    const { draft } = planRows(input([place('director.aadhaar', '2345 6789 0123'), place('director.india_resident', 'yes')], openAt('pre-15', assigned)));
+    const resident = draft.rows.findIndex((r) => target(r).fieldId === 'indiaResident');
+    const aadhaar = draft.rows.findIndex((r) => target(r).fieldId === 'aadhaarNumber');
+    expect(resident).toBeGreaterThanOrEqual(0);
+    expect(resident).toBeLessThan(aadhaar);
+    expect(draft.rows[aadhaar]!.heldReason).toBeUndefined();
+    expect(draft.rows.filter((r) => target(r).fieldId === 'indiaResident')).toHaveLength(1);
+  });
+
   it("does not hold a lead's row on Proposed directors while the client fills it", () => {
     const { draft } = planRows(input([place('director.din', '01234567')], openAt('pre-15')));
     expect(draft.rows[0]!.checks).toContainEqual(expect.objectContaining({ rule: 'owner', ok: true }));
@@ -254,6 +265,84 @@ describe('planRows', () => {
       expect(byDin.filter((r) => target(r).stepId === 'pre-15').every((r) => target(r).entryId === 'e2')).toBe(true);
       const byPassport = planRows(input([place('director.passport', 'z1234567', 'Park Lena Jane'), place('director.dob', '01/02/1980', 'Park Lena Jane')], state)).draft.rows;
       expect(byPassport.filter((r) => target(r).stepId === 'pre-15').every((r) => target(r).entryId === 'e2')).toBe(true);
+    });
+
+    describe('the John Warden case: four directors stay four', () => {
+      const entriesOf = (rows: Array<{ target: Record<string, unknown> }>) => new Set(rows.filter((r) => target(r).stepId === 'pre-15').map((r) => target(r).entryId));
+      const fieldOf = (rows: Array<{ target: Record<string, unknown>; newValue?: unknown }>, field: string) => rows.filter((r) => target(r).stepId === 'pre-15' && target(r).fieldId === field).map((r) => r.newValue);
+
+      it('reads "Mr. John" and "John Warden" as one new director, and never fills "Mr" as a first name', () => {
+        const { draft } = planRows(
+          input(
+            [
+              place('director.name', 'John Warden', 'John Warden'),
+              place('director.pan', 'ABCDE1234F', 'John Warden'),
+              place('director.name', 'Mr. John', 'Mr. John'),
+              place('director.dob', '01/02/1980', 'Mr. John'),
+            ],
+            openAt('pre-15'),
+          ),
+        );
+        expect(entriesOf(draft.rows).size).toBe(1);
+        expect(fieldOf(draft.rows, 'firstName')).toEqual(['John']);
+        expect(fieldOf(draft.rows, 'lastName')).toEqual(['Warden']);
+        expect(draft.rows.some((r) => r.newValue === 'Mr' || r.newValue === 'Mr.')).toBe(false);
+      });
+
+      it('makes four entries from a KYC sheet of four directors, whatever the titles and name order', () => {
+        const people = [
+          ['John Warden', 'Mr. John', 'MR JOHN WARDEN', 'ABCDE1234F'],
+          ['Asha Rao', 'Ms. Asha', 'Rao Asha', 'PQRSX6789K'],
+          ['Ravi Menon', 'Dr. Ravi Menon', 'R. Menon', 'LMNOP4321Q'],
+          ['Lena Park', 'Mrs. Lena Park', 'Park Lena', 'FGHIJ5678K'],
+        ] as const;
+        const placed = people.flatMap(([full, short, other, pan]) => [
+          place('director.name', full, full),
+          place('director.pan', pan, full),
+          place('director.dob', '01/02/1980', short),
+          place('director.email', `${pan.toLowerCase()}@example.com`, other),
+        ]);
+        const { draft } = planRows(input(placed, openAt('pre-15')));
+        expect(entriesOf(draft.rows).size).toBe(4);
+      });
+
+      it('fills an existing "John Warden" from "Mr. John" and says which director it took', () => {
+        const state = openAt('pre-15', pre15({ 'directors.e2.firstName': 'John', 'directors.e2.lastName': 'Warden' }));
+        const { draft, questions } = planRows(input([place('director.dob', '01/02/1980', 'Mr. John')], state));
+        const row = draft.rows.find((r) => target(r).stepId === 'pre-15')!;
+        expect(target(row)).toMatchObject({ entryId: 'e2' });
+        expect(target(row).newEntry).toBeUndefined();
+        expect(questions.some((q) => q.includes('Mr. John') && q.includes('John Warden'))).toBe(true);
+      });
+
+      it('never makes a new director when a short name could be two people, and asks instead', () => {
+        const state = openAt('pre-15', pre15({ 'directors.e2.firstName': 'John', 'directors.e2.lastName': 'Warden', 'directors.e3.firstName': 'John', 'directors.e3.lastName': 'Smith', directors: 'e1,e2,e3' }));
+        const { draft, questions } = planRows(input([place('director.dob', '01/02/1980', 'Mr. John')], state));
+        expect(draft.rows.filter((r) => target(r).stepId === 'pre-15')).toHaveLength(0);
+        expect(questions.some((q) => q.includes('more than one director'))).toBe(true);
+      });
+
+      it('keeps the same name on its director when the PAN differs, and flags the PAN as a conflict', () => {
+        const state = openAt('pre-15', pre15({ 'directors.e2.firstName': 'John', 'directors.e2.lastName': 'Warden', 'directors.e2.panNumber': 'ABCDE1234F' }));
+        const rows = planRows(input([place('director.pan', 'ZZZZZ9999Z', 'Mr. John Warden'), place('director.dob', '01/02/1980', 'John Warden')], state)).draft.rows.filter((r) => target(r).stepId === 'pre-15');
+        expect(rows.every((r) => target(r).entryId === 'e2' && !target(r).newEntry)).toBe(true);
+        const pan = rows.find((r) => target(r).fieldId === 'panNumber')!;
+        expect(pan.checks).toContainEqual(expect.objectContaining({ rule: 'conflict', ok: false }));
+      });
+
+      it('does not take a likely name whose PAN differs', () => {
+        const state = openAt('pre-15', pre15({ 'directors.e2.firstName': 'John', 'directors.e2.lastName': 'Warden', 'directors.e2.panNumber': 'ABCDE1234F' }));
+        const rows = planRows(input([place('director.pan', 'ZZZZZ9999Z', 'Mr. John'), place('director.dob', '01/02/1980', 'Mr. John')], state)).draft.rows;
+        expect(rows.filter((r) => target(r).stepId === 'pre-15').every((r) => target(r).entryId !== 'e2')).toBe(true);
+      });
+
+      it('finds an existing director by personal e-mail or mobile number', () => {
+        const state = openAt('pre-15', pre15({ 'directors.e2.firstName': 'John', 'directors.e2.lastName': 'Warden', 'directors.e2.personalMailId': 'John.Warden@Example.com', 'directors.e2.mobileNumber': '+91 98765 43210' }));
+        const byMail = planRows(input([place('director.email', 'john.warden@example.com', 'J W'), place('director.dob', '01/02/1980', 'J W')], state)).draft.rows;
+        expect(byMail.filter((r) => target(r).stepId === 'pre-15').every((r) => target(r).entryId === 'e2')).toBe(true);
+        const byMobile = planRows(input([place('director.mobile', '9876543210', 'Someone'), place('director.dob', '01/02/1980', 'Someone')], state)).draft.rows;
+        expect(byMobile.filter((r) => target(r).stepId === 'pre-15').every((r) => target(r).entryId === 'e2')).toBe(true);
+      });
     });
 
     it('keeps two spellings of one new person on one new entry', () => {

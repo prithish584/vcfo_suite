@@ -59,6 +59,7 @@ import {
   type HomeTrends,
   type TrendPeriod,
 } from '@/lib/metrics/home-trends';
+import { notMarkedNotApplicable } from '@/db/repositories/compliance-na';
 
 /**
  * HOME TRENDS REPOSITORY — the past values behind the home card trend lines (R-18, C-0122).
@@ -239,6 +240,7 @@ async function superTrends(now: Date): Promise<HomeTrends> {
           gte(complianceInstances.dueDate, new Date(first.end.getTime() - 90 * DAY_MS).toISOString().slice(0, 10)),
           lte(complianceInstances.dueDate, new Date(last.end.getTime() + 31 * DAY_MS).toISOString().slice(0, 10)),
           lt(complianceInstances.createdAt, last.end),
+          notMarkedNotApplicable,
         ),
       ),
     db
@@ -367,6 +369,7 @@ async function leadTrends(ctx: AuthContext, now: Date): Promise<DailyRebuild> {
               inArray(complianceInstances.engagementId, ids),
               gte(complianceInstances.dueDate, first.ymd),
               lte(complianceInstances.dueDate, last.ymd),
+              notMarkedNotApplicable,
             ),
           )
       : Promise.resolve([]),
@@ -469,6 +472,7 @@ async function clientTrends(ctx: AuthContext, engagementId: string | undefined, 
           gte(complianceInstances.dueDate, `${fyStartOfYmd(first.ymd)}-04-01`),
           lte(complianceInstances.dueDate, addDaysYmd(last.ymd, 15)),
           lt(complianceInstances.createdAt, last.end),
+          notMarkedNotApplicable,
         ),
       ),
     db

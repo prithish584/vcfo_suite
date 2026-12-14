@@ -1,5 +1,38 @@
-import { describe, expect, it } from 'vitest';
-import { inlineQueueSize, runInlineInTurn } from './inline-queue';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { inlineQueueSize, runInlineInTurn, startHeartbeat } from './inline-queue';
+
+afterEach(() => vi.useRealTimers());
+
+describe('startHeartbeat', () => {
+  it('beats at once, then on every interval, until stopped', async () => {
+    vi.useFakeTimers();
+    const beat = vi.fn(async () => true);
+    const heart = startHeartbeat(beat, 1_000);
+    await heart.ready;
+    expect(beat).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(beat).toHaveBeenCalledTimes(4);
+    heart.stop();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(beat).toHaveBeenCalledTimes(4);
+  });
+
+  it('stops by itself once the run no longer works, and survives a failed beat', async () => {
+    vi.useFakeTimers();
+    const answers: Array<boolean | Error> = [new Error('db down'), true, false];
+    const beat = vi.fn(async () => {
+      const next = answers.shift() ?? true;
+      if (next instanceof Error) throw next;
+      return next;
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await startHeartbeat(beat, 1_000).ready;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(beat).toHaveBeenCalledTimes(3);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+});
 
 describe('runInlineInTurn', () => {
   it('runs work for the same person one at a time, in order', async () => {

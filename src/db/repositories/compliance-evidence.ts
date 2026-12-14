@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import type { AuthContext } from '@/auth/guards';
 import { db } from '@/db/client';
 import {
@@ -33,6 +33,7 @@ import {
   megabytes,
   mimeOfName,
   proofKindOf,
+  routePlanText,
   showIsoDay,
   webUrlWithoutIdentity,
   type EvidenceDateFile,
@@ -43,7 +44,7 @@ import { classifyEvidence } from '@/lib/onboarding/evidence/classify';
 import { crawlEvidence } from '@/lib/onboarding/evidence/crawl';
 import { extractFromPdf } from '@/lib/onboarding/evidence/extract';
 import type { EvidenceSource } from '@/lib/onboarding/evidence/sharepoint';
-import type { EvidenceFacts, EvidenceKind, EvidenceOutcome, EvidenceSkip } from '@/lib/onboarding/evidence/types';
+import type { EvidenceFacts, EvidenceKind, EvidenceOutcome, EvidenceRoute, EvidenceSkip } from '@/lib/onboarding/evidence/types';
 import { defaultTrackFrom } from '@/lib/projects/start-point';
 import { appEngagementId, engagementDbId } from '@/lib/projects/legacy-engagement-ids';
 import { todayIsoInIndia } from '@/lib/statutory-calendar/fy';
@@ -133,6 +134,8 @@ export interface EvidenceExtracted {
   proposedFiledOn?: string | null;
   /** Left out at the review by a manager. */
   review?: { excluded: boolean; by: string; at: string } | null;
+  /** Copies outside the filing calendar (the payroll import): the vault or the labour registers. */
+  routes?: EvidenceRoute[];
 }
 
 export interface EvidenceFileView {
@@ -449,7 +452,19 @@ async function outcomeCounts(runId: string): Promise<Partial<Record<EvidenceOutc
 }
 
 /** The order files are listed in: what needs a person first. */
-const OUTCOME_ORDER: EvidenceOutcome[] = ['conflict', 'error', 'proposed', 'unmapped', 'too_large', 'filed_date_set', 'attached', 'skipped'];
+const OUTCOME_ORDER: EvidenceOutcome[] = [
+  'conflict',
+  'error',
+  'held',
+  'proposed',
+  'unmapped',
+  'too_large',
+  'filed_date_set',
+  'attached',
+  'to_registers',
+  'to_vault',
+  'skipped',
+];
 
 async function viewOf(ctx: AuthContext, run: ComplianceImportRecord): Promise<EvidenceRunView> {
   const [rows, names] = await Promise.all([
@@ -987,7 +1002,7 @@ export async function systemFailEvidenceRun(runId: string, error: unknown): Prom
 type EvidenceFileInsert = typeof complianceEvidenceFiles.$inferInsert;
 
 /** Outcomes a new crawl keeps when the file has not changed: the work is done. */
-const KEPT_OUTCOMES: readonly EvidenceOutcome[] = ['attached', 'filed_date_set', 'conflict'];
+const KEPT_OUTCOMES: readonly EvidenceOutcome[] = ['attached', 'filed_date_set', 'conflict', 'to_vault', 'to_registers'];
 
 async function runListing(run: ComplianceImportRecord, summary: EvidenceRunSummary, source: EvidenceSource): Promise<void> {
   const crawl = await crawlEvidence({ list: source.list, root: { driveId: summary.root.driveId, itemId: summary.root.itemId }, trackFrom: summary.trackFrom });
@@ -1024,6 +1039,7 @@ async function runListing(run: ComplianceImportRecord, summary: EvidenceRunSumma
         periodStart: c.periodStart,
         periodEnd: c.periodEnd,
         notes: c.notes,
+        ...(c.routes?.length ? { routes: c.routes } : {}),
         // An unchanged file read before keeps its numbers, so it is not downloaded again.
         ...(previous?.readAt ? { facts: previous.facts, readAt: previous.readAt, readCTag: previous.readCTag, pages: previous.pages, textLength: previous.textLength } : {}),
       };
@@ -1039,7 +1055,8 @@ async function runListing(run: ComplianceImportRecord, summary: EvidenceRunSumma
         cTag: file.cTag,
         family: c.family,
         obligationId: c.obligationId,
-        periodKey: c.periodKey,
+        // A file that goes only to the vault or the registers is applied on its own, not with a filing.
+        periodKey: outcome.routeOnly ? null : c.periodKey,
         kind: c.kind,
         extracted: extracted as unknown as Record<string, unknown>,
         instanceId: null,
@@ -1096,6 +1113,8 @@ const readingWhere = (runId: string) =>
   and(
     eq(complianceEvidenceFiles.importId, runId),
     eq(complianceEvidenceFiles.outcome, 'proposed'),
+    // Only proofs of a filing are read; payroll files that go only to the vault or registers are not.
+    isNotNull(complianceEvidenceFiles.periodKey),
     ilike(complianceEvidenceFiles.name, '%.pdf'),
     or(isNull(complianceEvidenceFiles.extracted), sql`(${complianceEvidenceFiles.extracted} ->> 'readAt') is null`),
   );
@@ -1177,7 +1196,10 @@ async function runMatching(run: ComplianceImportRecord, summary: EvidenceRunSumm
       const notes = (x.notes ?? []).join(' ');
       let plan: string;
       let proposedFiledOn: string | null = null;
-      if (!instance) {
+      const routes = x.routes ?? [];
+      if (!key && routes.length) {
+        plan = routePlanText(routes);
+      } else if (!instance) {
         plan = 'No filing on the calendar for this period yet. Applying builds the calendar first; if it is still missing, switch the filing on in the compliance profile.';
       } else if (choice && choice.fileId === row.id) {
         proposedFiledOn = choice.date;
@@ -1190,6 +1212,7 @@ async function runMatching(run: ComplianceImportRecord, summary: EvidenceRunSumm
       } else {
         plan = choice ? 'Attach.' : 'Attach. No filed date was found in the files, so the filing stays open.';
       }
+      if (key && routes.length) plan += ` Also: ${routePlanText(routes)}`;
       const next: EvidenceExtracted = { ...x, proposedFiledOn };
       await db
         .update(complianceEvidenceFiles)
@@ -1216,8 +1239,51 @@ async function detailsOf(instanceIds: readonly string[]): Promise<Map<string, Ev
   return new Map(rows.map((r) => [r.instanceId, { acknowledgementNo: r.acknowledgementNo, amountPaid: r.amountPaid }] as const));
 }
 
+/** Payroll files that go only to the vault or the labour registers, handled per step. */
+const ROUTED_PER_STEP = 10;
+
+/** A routed file's result, worded for one row. */
+type RoutedResult = { outcome: EvidenceOutcome; message: string };
+
+/**
+ * Applies up to `ROUTED_PER_STEP` files that go only to the vault or the labour registers (they
+ * have no period key). Returns how many were handled; 0 when none is left.
+ */
+async function runRoutedChunk(actor: AuthContext, run: ComplianceImportRecord, summary: EvidenceRunSummary, source: EvidenceSource): Promise<number> {
+  const rows = await db
+    .select()
+    .from(complianceEvidenceFiles)
+    .where(and(eq(complianceEvidenceFiles.importId, run.id), eq(complianceEvidenceFiles.outcome, 'proposed'), isNull(complianceEvidenceFiles.periodKey)))
+    .orderBy(asc(complianceEvidenceFiles.path))
+    .limit(ROUTED_PER_STEP);
+  if (!rows.length) return 0;
+  const { applyEvidenceRoutes } = await import('@/lib/onboarding/evidence/routes');
+  for (const row of rows) {
+    const x = extractedOf(row);
+    const routes = x.routes ?? [];
+    let result: RoutedResult;
+    if (x.review?.excluded) result = { outcome: 'skipped', message: 'Left out at the review.' };
+    else if (!routes.length) result = { outcome: 'unmapped', message: 'No rule says which filing and period this file is for.' };
+    else {
+      result = await applyEvidenceRoutes(
+        actor,
+        { name: row.name ?? 'file', path: row.path ?? '', itemId: row.itemId, size: Number(row.size ?? 0), routes },
+        { engagementDbId: run.engagementId, download: source.download },
+      );
+    }
+    await db
+      .update(complianceEvidenceFiles)
+      .set({ outcome: result.outcome, message: result.message, updatedAt: new Date() })
+      .where(eq(complianceEvidenceFiles.id, row.id));
+  }
+  if (summary.apply) summary.apply.processed += rows.length;
+  return rows.length;
+}
+
 /** Applies up to `maxGroups` filings. Returns how many files were handled. */
 async function runApplyChunk(actor: AuthContext, run: ComplianceImportRecord, summary: EvidenceRunSummary, source: EvidenceSource, maxGroups: number): Promise<number> {
+  const routed = await runRoutedChunk(actor, run, summary, source);
+  if (routed) return routed;
   const keys = await db
     .selectDistinct({ periodKey: complianceEvidenceFiles.periodKey })
     .from(complianceEvidenceFiles)
@@ -1250,7 +1316,19 @@ async function runApplyChunk(actor: AuthContext, run: ComplianceImportRecord, su
       { download: source.download, existing: instance ? details.get(instance.id) ?? null : null, today },
     );
     for (const row of members) {
-      const result = results.get(row.id) ?? { outcome: 'error' as const, message: 'The file was not handled.', instanceId: instance?.id ?? null };
+      let result = results.get(row.id) ?? { outcome: 'error' as const, message: 'The file was not handled.', instanceId: instance?.id ?? null };
+      // NPS: the proof attached to the filing is also filed in the vault.
+      const routes = extractedOf(row).routes ?? [];
+      if (routes.length && (result.outcome === 'attached' || result.outcome === 'filed_date_set' || result.outcome === 'conflict')) {
+        const { applyEvidenceRoutes } = await import('@/lib/onboarding/evidence/routes');
+        const copy = await applyEvidenceRoutes(
+          actor,
+          { name: row.name ?? 'file', path: row.path ?? '', itemId: row.itemId, size: Number(row.size ?? 0), routes },
+          { engagementDbId: run.engagementId, download: source.download },
+        );
+        const extra = copy.outcome === 'to_vault' ? `Also ${copy.message.charAt(0).toLowerCase()}${copy.message.slice(1)}` : `Not filed in the vault: ${copy.message}`;
+        result = { ...result, message: `${result.message} ${extra}` };
+      }
       await db
         .update(complianceEvidenceFiles)
         .set({ outcome: result.outcome, message: result.message, instanceId: result.instanceId ?? row.instanceId, updatedAt: new Date() })
@@ -1272,7 +1350,12 @@ async function finishApply(actor: AuthContext, run: ComplianceImportRecord, summ
     .returning({ id: complianceImports.id });
   if (!done) return;
   const attached = (counts.attached ?? 0) + (counts.filed_date_set ?? 0) + (counts.conflict ?? 0);
-  const line = `${attached} proof${attached === 1 ? '' : 's'} attached from SharePoint; ${counts.filed_date_set ?? 0} filed dates set, ${counts.conflict ?? 0} conflicts.`;
+  const payroll = [
+    counts.to_vault ? `${counts.to_vault} filed in the vault` : '',
+    counts.to_registers ? `${counts.to_registers} paysheet${counts.to_registers === 1 ? '' : 's'} filed in the labour registers` : '',
+    counts.held ? `${counts.held} held` : '',
+  ].filter(Boolean);
+  const line = `${attached} proof${attached === 1 ? '' : 's'} attached from SharePoint; ${counts.filed_date_set ?? 0} filed dates set, ${counts.conflict ?? 0} conflicts.${payroll.length ? ` Payroll files: ${payroll.join(', ')}.` : ''}`;
   try {
     await markOnboardingStep(actor, appEngagementId(run.engagementId), 'evidence', 'done', line);
   } catch (error) {

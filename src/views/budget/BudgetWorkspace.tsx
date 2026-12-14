@@ -9,6 +9,8 @@ import { Modal } from '@/components/ui/modal';
 import { FilterSelect } from '@/components/ui/native-select';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { fyName, type BudgetSection } from '@/lib/budget/model';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import { RowPanel } from './RowPanel';
@@ -195,6 +197,10 @@ function ActionDialog({ ready, action, onClose }: { ready: Ready; action: Action
   const a = ACTION[action];
   const blockers = action === 'publish' ? [...result.issues.filter((i) => i.severity === 'error').map((i) => i.message), ...result.unmapped.map((u) => `${u.name}: choose a Master Budget line.`)] : [];
   const notDone = action === 'publish' ? view.sections.filter((s) => s.status !== 'done').map((s) => sectionLabel(s.section)) : [];
+  // Why the action is off. A missing reason note needs no line: the note box is the only field.
+  const blocker = firstBlocker([
+    { when: blockers.length > 0, reason: blockers.length === 1 ? 'Fix the issue listed above' : `Fix the ${blockers.length} issues listed above`, to: 'budget-action-issues' },
+  ]);
 
   const run = async () => {
     setBusy(true);
@@ -218,10 +224,15 @@ function ActionDialog({ ready, action, onClose }: { ready: Ready; action: Action
       sub={a.sub}
       footer={
         <>
+          <SubmitBlockNote id="budget-action-why" blocker={blocker} className="mr-auto" />
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={busy || blockers.length > 0 || (a.noteRequired && !note.trim())} onClick={() => void run()}>
+          <Button
+            disabled={Boolean(blocker) || busy || (a.noteRequired && !note.trim())}
+            onClick={() => void run()}
+            aria-describedby={blocker ? 'budget-action-why' : undefined}
+          >
             {a.button}
           </Button>
         </>
@@ -229,7 +240,7 @@ function ActionDialog({ ready, action, onClose }: { ready: Ready; action: Action
     >
       <div className="flex flex-col gap-2">
         {blockers.length ? (
-          <ul className="text-[13px] text-danger">
+          <ul id="budget-action-issues" className="text-[13px] text-danger">
             {blockers.slice(0, 8).map((m) => (
               <li key={m}>{m}</li>
             ))}
@@ -277,6 +288,12 @@ function ImportDialog({ ready, onClose }: { ready: Ready; onClose: () => void })
     }
   };
 
+  // Why Import is off. While the file is being read, the button only waits, so no line shows.
+  const importBlocker = firstBlocker([
+    { when: !file, reason: 'Choose the Excel file', to: 'budget-import-file' },
+    { when: !preview && !busy, reason: 'File not read, choose another', to: 'budget-import-file' },
+  ]);
+
   return (
     <Modal
       open
@@ -285,10 +302,15 @@ function ImportDialog({ ready, onClose }: { ready: Ready; onClose: () => void })
       sub="Template, export or linked workbook; rows replace each tab."
       footer={
         <>
+          <SubmitBlockNote id="budget-import-why" blocker={importBlocker} className="mr-auto" />
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={!file || !preview || busy} onClick={() => file && void send(file)}>
+          <Button
+            disabled={Boolean(importBlocker) || busy || !preview}
+            onClick={() => file && void send(file)}
+            aria-describedby={importBlocker ? 'budget-import-why' : undefined}
+          >
             Import {preview ? `${preview.rows} rows` : ''}
           </Button>
         </>
@@ -297,6 +319,7 @@ function ImportDialog({ ready, onClose }: { ready: Ready; onClose: () => void })
       <div className="flex flex-col gap-3">
         <input
           ref={input}
+          id="budget-import-file"
           type="file"
           accept=".xlsx"
           aria-label="Workbook"

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, ChevronRight, Eye, EyeOff, Globe2, KeyRound, Landmark, Lightbulb, Receipt, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { Building2, ChevronRight, Eye, EyeOff, Globe2, KeyRound, Lightbulb, Receipt, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 
 import { LevelBadge } from '@/components/card-agent/LevelBadge';
 import { Robot } from '@/components/card-agent/Robot';
@@ -26,15 +26,15 @@ import type { RegCategory, RegistrationRow } from '@/views/compliances/registrat
 
 /**
  * REGISTRATION BOXES (owner's sketch, 12 November 2026): one rounded box per registration,
- * GST first, then PF, Income tax (PAN and TAN), the FEMA filings, Labour Registers and the rest
- * in checklist order. Each box shows how many clients have it granted.
+ * GST first, then PF, Income tax (PAN and TAN), the FEMA filings and the rest in checklist order.
+ * Each box shows how many clients have it granted. Labour Registers has its own page in the side
+ * menu, so it is not a box here (owner, 14 Dec 2026).
  *
  * Opening a box:
  * - GST Registration and LUT Filing keep their own process: each client opens the tracker
  *   built for them (`GstRegistrationTracker`, `LutRegistrationTracker`) on the record page.
  * - Every other registration shows the portal username and password, saved encrypted in the
  *   client credentials workbook.
- * - Labour Registers opens the labour registers page, where the role has one.
  *
  * Staff see each box's live agent and what it can do today (MASTER-PLAN screen 2), from
  * `GET /api/card-agents?stepIds=`. An agent that is not built yet (level `coming`) is not shown,
@@ -45,7 +45,7 @@ import type { RegCategory, RegistrationRow } from '@/views/compliances/registrat
 const OWN_PROCESS_STEPS: ReadonlySet<string> = new Set(['reg-4', 'reg-5']);
 
 /** The box order of the sketch: GST, PF, Income tax, then the FEMA filings; the rest follow. */
-const FIRST_STEPS = ['reg-4', 'reg-5', 'reg-1', 'reg-2', 'reg-20', 'reg-21', 'reg-22', 'reg-23', 'reg-24'];
+const FIRST_STEPS = ['reg-4', 'reg-5', 'reg-1', 'reg-2', 'reg-21', 'reg-22', 'reg-24'];
 
 /** Short, plain names for the boxes whose checklist titles say less than the client knows them by. */
 const BOX_NAME: Record<string, string> = {
@@ -100,7 +100,6 @@ function boxesOf(rows: RegistrationRow[]): RegBox[] {
 export function RegistrationBoxes({
   rows,
   hrefOf,
-  labourRegistersHref,
   hoverClients = false,
   lockedClientId,
 }: {
@@ -111,8 +110,6 @@ export function RegistrationBoxes({
   hoverClients?: boolean;
   /** The registration record page (where the GST and LUT trackers live). */
   hrefOf: (row: RegistrationRow) => string;
-  /** The role's labour registers page; null when the role has none. */
-  labourRegistersHref?: string | null;
 }) {
   const router = useRouter();
   const boxes = useMemo(() => boxesOf(lockedClientId ? rows.filter((r) => r.engagement.id === lockedClientId) : rows), [rows, lockedClientId]);
@@ -123,8 +120,6 @@ export function RegistrationBoxes({
   ).data;
   const [openId, setOpenId] = useState<string | null>(null);
   const open = boxes.find((box) => box.id === openId) ?? null;
-  // Labour Registers sits after the FEMA filings, as on the sketch.
-  const labourAt = Math.min(boxes.length, FIRST_STEPS.length);
 
   const tiles = boxes.map((box) => {
     // Locked to one client: GST and LUT go straight to that client's own tracker, no client list.
@@ -144,7 +139,6 @@ export function RegistrationBoxes({
       </HoverClients>
     );
   });
-  if (labourRegistersHref) tiles.splice(labourAt, 0, <LabourRegistersTile key="labour-registers" href={labourRegistersHref} />);
 
   return (
     <>
@@ -235,32 +229,6 @@ function BoxTile({ box, robot, onOpen }: { box: RegBox; robot?: CardAgentInfo; o
   );
 }
 
-function LabourRegistersTile({ href }: { href: string }) {
-  const look = CATEGORY_LOOK.Labour;
-  return (
-    <Link
-      href={href}
-      className={cn(
-        'group relative flex min-h-[148px] flex-col gap-3 overflow-hidden rounded-2xl border-1.5 border-line bg-surface-raised p-5',
-        'transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-brand-line hover:shadow-float',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-      )}
-    >
-      <span className="flex items-start gap-3">
-        <span className={cn('grid h-10 w-10 flex-none place-items-center rounded-xl', look.soft)}>
-          <Landmark className="h-5 w-5" strokeWidth={1.7} aria-hidden />
-        </span>
-        <span className="min-w-0 flex-1">
-          <b className="block text-[16px] font-semibold leading-snug text-ink">Labour Registers</b>
-          <span className="block truncate text-[12.5px] text-ink-muted">Statutory registers under the labour codes</span>
-        </span>
-        <ChevronRight className="mt-1 h-4 w-4 flex-none text-ink-faint transition-transform group-hover:translate-x-0.5 group-hover:text-brand-text" aria-hidden />
-      </span>
-      <span className="mt-auto text-[12.5px] text-ink-muted">Open the registers for each client</span>
-    </Link>
-  );
-}
-
 /** GST and LUT: the clients, each opening its own tracker. */
 function OwnProcessList({ box, hrefOf }: { box: RegBox; hrefOf: (row: RegistrationRow) => string }) {
   return (
@@ -327,6 +295,7 @@ const LOGIN_ERROR: Record<string, string> = {
   forbidden: 'You do not have access to this client.',
   not_found: 'This client could not be found.',
   empty_value: 'Enter a username or a password.',
+  credentials_box_required: 'Your profile does not include Client credentials: Edit. An admin can tick it on the Access page.',
 };
 
 function loginErrorText(error: unknown): string {
@@ -334,7 +303,7 @@ function loginErrorText(error: unknown): string {
   return (code && LOGIN_ERROR[code]) || (error instanceof Error ? error.message : 'The login could not be saved.');
 }
 
-type SavedLogin = { username: string; password: string };
+type SavedLogin = { username: string; password: string; passwordHidden?: boolean };
 
 function LoginForm({
   box,
@@ -416,7 +385,7 @@ function LoginForm({
               autoComplete="new-password"
               value={value.password}
               onChange={(event) => set({ password: event.target.value })}
-              placeholder="Portal password"
+              placeholder={saved.data?.passwordHidden ? 'Saved · hidden by your profile' : 'Portal password'}
               className="pr-10"
               disabled={saved.isLoading}
             />

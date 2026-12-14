@@ -43,7 +43,22 @@ export interface EvidenceFamilyRule {
   target: EvidenceRuleTarget;
   /** A plain sentence for the review screen when the rule leaves something to check. */
   note?: string;
+  /** Where the file also goes outside the filing calendar (the payroll import, owner answer 14 Dec 2026). */
+  route?: EvidenceRouteRule;
 }
+
+/**
+ * Copies a rule makes outside the filing calendar. Every copy is kept for staff only.
+ *   vault            every file of the rule is also filed in the client's documents vault under
+ *                    this folder; with `undated`, a file in no dated folder is still listed.
+ *   workingsToVault  the rule's workings (which the calendar never takes) go to the vault.
+ *   paysheet         an Excel or CSV sheet goes to that month's labour registers as the
+ *                    paysheet; any other file (a PDF) goes to the vault under `otherToVault`.
+ */
+export type EvidenceRouteRule =
+  | { vault: string; undated?: boolean }
+  | { workingsToVault: string }
+  | { paysheet: true; otherToVault: string };
 
 export interface EvidenceKindRule {
   kind: EvidenceKind;
@@ -134,6 +149,7 @@ export const EVIDENCE_FAMILY_RULES: readonly EvidenceFamilyRule[] = [
     pattern: /\be?pf\b|\bprovident fund\b|\bepfo\b|\becr\b|\btrrn\b/,
     where: 'any',
     target: obligation('labour-pf-payment'),
+    route: { workingsToVault: 'Payroll workings' },
   },
   {
     id: 'labour-esi-return',
@@ -156,8 +172,34 @@ export const EVIDENCE_FAMILY_RULES: readonly EvidenceFamilyRule[] = [
     pattern: /\bprofessional tax\b|\bp ?tax\b|\bpt\b/,
     where: 'any',
     target: obligation('pt-monthly'),
+    route: { workingsToVault: 'Payroll workings' },
   },
-  { id: 'payroll-nps', label: 'NPS', pattern: /\bnps\b|\bnational pension\b/, where: 'any', target: obligation('payroll-nps') },
+  {
+    id: 'payroll-nps',
+    label: 'NPS',
+    pattern: /\bnps\b|\bnational pension\b/,
+    where: 'any',
+    target: obligation('payroll-nps'),
+    route: { vault: 'NPS' },
+  },
+  {
+    id: 'payroll-paysheet',
+    label: 'Paysheets and salary registers',
+    pattern: /\bpay ?sheets?\b|\bsalary (sheets?|registers?|statements?)\b|\bwages? (sheets?|registers?)\b|\bpayroll (sheets?|registers?)\b/,
+    where: 'any',
+    target: null,
+    route: { paysheet: true, otherToVault: 'Paysheets' },
+    note: 'A paysheet is not a filing. An Excel or CSV sheet goes to the labour registers of its month; any other file goes to the documents vault.',
+  },
+  {
+    id: 'payroll-insurance',
+    label: 'Staff insurance (GMC, GPA, term)',
+    pattern: /\bgmc\b|\bgpa\b|\bgtl\b|\bmediclaim\b|\bgroup (health|medical|term|life|personal accident)\b|\b(health|medical|term|life|accident) insurance\b|\binsurance\b/,
+    where: 'any',
+    target: null,
+    route: { vault: 'Insurance', undated: true },
+    note: 'Insurance is not a filing. The file goes to the documents vault.',
+  },
   {
     id: 'labour-registers',
     label: 'Labour registers',

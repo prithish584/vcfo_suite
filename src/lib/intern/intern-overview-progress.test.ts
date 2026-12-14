@@ -184,10 +184,8 @@ describe('intern overview progress', () => {
       'ICDR Registration',
     ]);
     expect(titles('FEMA')).toEqual([
-      'FCGPR Filing',
       'FDI Reporting',
       'ODI Reporting',
-      'FLA Return',
       'FCTRS Filing',
     ]);
     expect(registration).toHaveLength(getRegistrationPhases()[0]!.items.length);

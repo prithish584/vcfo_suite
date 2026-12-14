@@ -40,7 +40,7 @@ const FILING_COLUMNS: DocColumn[] = [
   { key: 'dueDate', label: 'Due', kind: 'date' },
   { key: 'group', label: 'Group' },
   { key: 'frequency', label: 'Frequency' },
-  { key: 'area', label: 'Area' },
+  { key: 'area', label: 'Act' },
   { key: 'client', label: 'Client' },
   { key: 'filing', label: 'Filing' },
   { key: 'period', label: 'Period' },
@@ -227,7 +227,7 @@ export async function filingStatusWorkbook({ rows, report, model: m, today, prep
   const yearlyColumns: DocColumn[] = [
     ...(m.oneClient ? [] : [{ key: 'client', label: 'Client' }]),
     { key: 'filing', label: 'Filing' },
-    { key: 'area', label: 'Area' },
+    { key: 'area', label: 'Act' },
     { key: 'period', label: 'Period' },
     { key: 'dueDate', label: 'Due', kind: 'date' },
     { key: 'filedOn', label: 'Filed on', kind: 'date' },

@@ -189,10 +189,13 @@ export function createSubmitActions(ctx: MilestoneFormCtx) {
         computeMcaNameApprovalExpiryDate(submitDraft.nameApprovalDate);
     }
     const role = user?.role ?? (isClient ? 'client' : 'intern');
+    // Zoho profiles (Z2): staff reach this submit only when the gate let them fill the step
+    // ("Company setup forms" Edit), and they fill it as the lead does. The server checks again.
+    const fillRole = role === 'client' ? 'client' : 'intern';
     const validation = validateStep(submitDraft);
     const blocking: Record<string, string> = {};
     for (const [key, message] of Object.entries(validation.errors)) {
-      if (canRoleEditField(role, item.id, key, itemState)) blocking[key] = message;
+      if (canRoleEditField(fillRole, item.id, key, itemState)) blocking[key] = message;
     }
     setFieldWarnings(validation.warnings);
 

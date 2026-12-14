@@ -23,6 +23,7 @@ const STEP_LABEL: Record<OnboardingStepKey, string> = {
   profile: 'Compliance profile',
   calendar: 'Build calendar',
   import: 'Import tracker',
+  history: 'Past filings (before go-live)',
   evidence: 'Evidence',
   live: 'Mark live',
 };
@@ -55,17 +56,23 @@ async function oneProject(auth: AuthContext, engagementId: string): Promise<Acti
   if (!state) return { ok: false, error: 'This project is not available.' };
   const href = projectOnboardingHref(auth.role, state);
   const start = `${START_POINT_LABEL[state.startPoint]} start`;
-  const from = state.startPoint !== 'incorporation' && state.complianceStartOn ? `, tracking compliances from ${day(state.complianceStartOn)}` : '';
+  const from = state.startPoint !== 'incorporation' && state.complianceStartOn ? `, live from ${day(state.complianceStartOn)}` : '';
   const row = state.onboarding;
   if (!row) return { ok: true, summary: `${state.companyName}: ${start}${from}. Onboarding has not started for this project.`, href };
   if (row.status === 'live') {
     return { ok: true, summary: `${state.companyName}: ${start}${from}. Live${row.liveAt ? ` since ${day(row.liveAt)}` : ''}.`, href };
   }
-  const steps = STEP_ORDER.filter((k) => k !== 'live').map((k) => {
-    const s = row.steps[k]?.status;
-    return `${STEP_LABEL[k]} ${s === 'done' ? 'done' : s === 'skipped' ? 'skipped' : 'to do'}`;
-  });
-  return { ok: true, summary: `${state.companyName}: ${start}${from}. In progress: ${steps.join(', ')}.`, href };
+  // The open steps come first and by name, so an answer never says "4 steps open" without naming them.
+  const status = (k: OnboardingStepKey) => row.steps[k]?.status;
+  const open = STEP_ORDER.filter((k) => status(k) !== 'done' && status(k) !== 'skipped').map((k) => STEP_LABEL[k]);
+  const done = STEP_ORDER.filter((k) => k !== 'live' && status(k) === 'done').map((k) => STEP_LABEL[k]);
+  const skipped = STEP_ORDER.filter((k) => k !== 'live' && status(k) === 'skipped').map((k) => STEP_LABEL[k]);
+  const parts = [
+    `${open.length} onboarding step${open.length === 1 ? '' : 's'} open: ${open.join(', ')}.`,
+    done.length ? `Done: ${done.join(', ')}.` : '',
+    skipped.length ? `Skipped: ${skipped.join(', ')}.` : '',
+  ].filter(Boolean);
+  return { ok: true, summary: `${state.companyName}: ${start}${from}. In progress. ${parts.join(' ')}`, href };
 }
 
 async function register(auth: AuthContext): Promise<ActionResult> {
@@ -92,7 +99,7 @@ async function register(auth: AuthContext): Promise<ActionResult> {
 export const onboardingStatus = defineAction({
   name: 'onboarding.status',
   description:
-    "Where client onboarding stands. With a client: its start phase, track-from month and each onboarding step (start point, registrations held, compliance profile, calendar, tracker import, evidence, live). Without one: how many projects are live, in onboarding or not started. Use when the user asks how a client's onboarding is going, or which clients are onboarded.",
+    "Where client onboarding stands. With a client: its start phase, track-from month and each onboarding step (start point, registrations held, compliance profile, calendar, tracker import, past filings before go-live, evidence, live). Without one: how many projects are live, in onboarding or not started. Use when the user asks how a client's onboarding is going, or which clients are onboarded.",
   capability: "Say where a client's onboarding stands, or how many clients are live",
   input: z.object({ engagementId: z.string().trim().min(1).optional() }),
   tier: 'T0',

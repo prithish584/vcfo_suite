@@ -10,6 +10,8 @@ import { useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { cn } from '@/lib/utils';
 import { api } from '../common';
 import { MIN_NEW_PASSWORD_LENGTH, NEW_PASSWORD_PROBLEM_TEXT, type NewPasswordProblem } from '@/lib/password/policy';
@@ -30,7 +32,14 @@ export function PasswordForm({ onCancel, onSaved }: { onCancel: () => void; onSa
   const [busy, setBusy] = useState(false);
   const passed = CHECKS.filter((c) => c.test(next)).length;
   const match = conf.length > 0 && conf === next;
-  const ok = cur.length > 0 && next.length >= MIN_NEW_PASSWORD_LENGTH && passed >= 3 && match;
+  // Why Save password is off, in form order; each reason moves to its field. Together they are
+  // the same rule as `ok` below.
+  const blocker = firstBlocker([
+    { when: cur.length === 0, reason: 'Enter your current password', to: 'pw-cur' },
+    { when: next.length < MIN_NEW_PASSWORD_LENGTH || passed < 3, reason: 'Make the new password stronger', to: 'pw-new' },
+    { when: !match, reason: 'Confirm the new password', to: 'pw-conf' },
+  ]);
+  const ok = !blocker;
   const bar = passed >= 4 ? 'bg-positive' : passed === 3 ? 'bg-positive-mid' : passed === 2 ? 'bg-warning-mid' : 'bg-danger-mid';
 
   const save = async () => {
@@ -102,11 +111,12 @@ export function PasswordForm({ onCancel, onSaved }: { onCancel: () => void; onSa
           {err}
         </span>
       ) : null}
-      <div className="flex justify-end gap-2">
+      <div className="flex items-center justify-end gap-2">
+        <SubmitBlockNote id="pw-save-why" blocker={blocker} className="mr-auto" />
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" size="sm" disabled={!ok || busy}>
+        <Button type="submit" size="sm" disabled={!ok || busy} aria-describedby={blocker ? 'pw-save-why' : undefined}>
           Save password
         </Button>
       </div>

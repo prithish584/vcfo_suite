@@ -142,6 +142,11 @@ export const profiles = pgTable('profiles', {
   accessRoleId: uuid('access_role_id'),
   accessAdded: text('access_added').array().notNull().default([]),
   accessRemoved: text('access_removed').array().notNull().default([]),
+  /**
+   * Client limit (roles plus, owner Q4): the engagements this manager or project lead may reach,
+   * on top of their level's own scope. Null means every client the level reaches.
+   */
+  accessClientIds: uuid('access_client_ids').array(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -926,6 +931,8 @@ export const notifications = pgTable(
   (t) => ({
     userIdx: index('notifications_user_idx').on(t.userId),
     userDismissedIdx: index('notifications_user_dismissed_idx').on(t.userId, t.dismissedAt),
+    /** The one-year retention job deletes by age (Q13, `systemDeleteNotificationsOlderThan`). */
+    createdIdx: index('notifications_created_idx').on(t.createdAt),
   }),
 );
 
@@ -970,6 +977,37 @@ export const notificationDeliveries = pgTable(
     recipientIdx: index('notification_deliveries_recipient_idx').on(t.recipientProfileId),
     // Status webhooks arrive keyed only by the provider id.
     providerIdx: index('notification_deliveries_provider_idx').on(t.providerMessageId),
+  }),
+);
+
+/**
+ * QUIET-HOURS HOLDS (owner answer Q10, 12 Dec 2026): an automatic email or WhatsApp nudge that
+ * fell inside the firm's quiet hours (20:00 to 08:00 India time) and was not urgent. The 9 AM
+ * morning digest (`src/jobs/morning-digest.ts`) lists them in one email per address, then stamps
+ * `released_at`. `digest_day` is the India date of the digest that claimed the row. Rules:
+ * `src/lib/notifications/quiet-hours.ts`. Written and read only by system* repository functions.
+ */
+export const notificationHolds = pgTable(
+  'notification_holds',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    recipientProfileId: uuid('recipient_profile_id').references(() => profiles.id, { onDelete: 'set null' }),
+    /** The email address the digest goes to (lower case). */
+    toAddress: text('to_address').notNull(),
+    /** email | whatsapp: the channel that was held. */
+    channel: text('channel').notNull(),
+    /** The email purpose or the WhatsApp event that was held. */
+    purpose: text('purpose').notNull(),
+    /** The digest line: the mail's subject, or the nudge in words. */
+    title: text('title').notNull(),
+    /** A short plain-text summary, at most 240 characters. */
+    summary: text('summary'),
+    heldAt: timestamp('held_at', { withTimezone: true }).notNull().defaultNow(),
+    digestDay: text('digest_day'),
+    releasedAt: timestamp('released_at', { withTimezone: true }),
+  },
+  (t) => ({
+    pendingIdx: index('notification_holds_pending_idx').on(t.releasedAt, t.toAddress),
   }),
 );
 
@@ -1346,10 +1384,21 @@ export const askAnswerFeedback = pgTable(
     vote: text('vote').notNull(), // up | down
     /** What the person said was wrong, on a down vote. */
     reason: text('reason'),
+    /** The project the answered conversation was about, when it had one (migration 0090). */
+    engagementId: uuid('engagement_id').references(() => engagements.id, { onDelete: 'cascade' }),
+    /** Who voted: `staff` or `client`. Only staff up votes guide later answers. */
+    audience: text('audience').notNull().default('staff'),
+    /** The admin review: `open`, `ruled` (a rule was made from it) or `dismissed` (an up vote stops guiding answers). */
+    reviewStatus: text('review_status').notNull().default('open'),
+    /** The ask_memories row made or proposed from this vote. No foreign key: that table sits in schema-ask.ts. */
+    memoryId: uuid('memory_id'),
+    reviewedById: uuid('reviewed_by_id').references(() => profiles.id, { onDelete: 'set null' }),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => ({
     profileIdx: index('ask_answer_feedback_profile_idx').on(t.profileId, t.createdAt),
+    reviewIdx: index('ask_answer_feedback_review_idx').on(t.vote, t.reviewStatus, t.createdAt),
   }),
 );
 
@@ -1407,3 +1456,5 @@ export * from './schema-agents';
 export * from './schema-mis';
 export * from './schema-onboarding';
 export * from './schema-access';
+export * from './schema-approvals';
+export * from './schema-tds-certificates';

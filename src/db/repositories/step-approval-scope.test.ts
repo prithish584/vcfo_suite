@@ -213,6 +213,23 @@ describe('pre-incorporation direct flow', () => {
     expect(updateCalls).toHaveLength(0);
   });
 
+  it('a manager whose profile ticks Company setup forms Edit submits like the lead (Zoho profiles Z2)', async () => {
+    selectRows = [directRow({})];
+    const filler = { ...ctx('manager'), access: ['company_setup.view', 'company_setup.edit'] } as AuthContext;
+    const err = await submitDirectFlowStep(filler, OWN, 'pre-1', { proposedName1: 'Demo India Private Limited', nicCode: '62011' }).then(
+      () => null,
+      (e: Error) => e,
+    );
+    expect(err?.message ?? '').not.toMatch(/only the client or the project lead|your profile/i);
+    expect(JSON.stringify(setCalls)).toContain('62011');
+  });
+
+  it('a lead whose profile has no Company setup forms Edit box cannot submit', async () => {
+    const lead = { ...ctx('intern'), access: ['company_setup.view'] } as AuthContext;
+    await expect(submitDirectFlowStep(lead, OWN, 'pre-1', {})).rejects.toThrow(/your profile does not let you fill/i);
+    expect(updateCalls).toHaveLength(0);
+  });
+
   it('a client submit never writes a lead-only NIC field', async () => {
     selectRows = [directRow({})];
     await submitDirectFlowStep(ctx('client'), OWN, 'pre-1', {

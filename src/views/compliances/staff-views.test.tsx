@@ -79,9 +79,12 @@ vi.mock('@/views/compliances/use-register', () => ({
 
 vi.mock('@/hooks/use-filings', () => ({
   useFilings: () => ({ data: { rows: register.rows, companies: [] }, isPending: false, isError: false }),
+  filingsQueryOptions: (o: { fyStartYear?: number }) => ({ queryKey: ['filings', 'scope', o.fyStartYear] }),
 }));
 vi.mock('@/components/client-portal/pages/compliances/api', () => ({
   useCompFilings: () => ({ data: { rows: [] } }),
+  compFilingsQueryOptions: (fy: number) => ({ queryKey: ['client-compliances', fy] }),
+  useEngagementParam: () => '',
   useReminder: () => ({ set: { mutate: vi.fn(), isPending: false }, clear: { mutate: vi.fn(), isPending: false } }),
 }));
 // The slim registration facts read (G-05, G-06): a number typed on the workbook and an
@@ -184,6 +187,8 @@ vi.mock('@/hooks/use-card-agent', async () => {
 vi.mock('@tanstack/react-query', async (orig) => ({
   ...(await orig<typeof import('@tanstack/react-query')>()),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  // Other years load only for a range across years (the dashboard's From / To, a list range): none here.
+  useQueries: (o: { combine?: (r: unknown[]) => unknown }) => (o.combine ? o.combine([]) : []),
 }));
 
 function engagement(id: string, name: string): Engagement {
@@ -272,6 +277,27 @@ describe('ObligationsView', () => {
     appState.user = { id: 'u-manager', role: 'manager' };
   });
 
+  it('offers New meeting only on the ROC / MCA line (owner, Dec 2026)', () => {
+    appState.user = { id: 'lead-1', role: 'intern' };
+    for (const q of ['', 'line=gst', 'line=roc&cat=ns']) {
+      search = new URLSearchParams(q);
+      const { unmount } = render(<ObligationsView basePath="/app/lead/compliances" scope={scope} />);
+      expect(screen.queryByRole('button', { name: /New meeting/ })).toBeNull();
+      unmount();
+    }
+    search = new URLSearchParams('line=roc');
+    render(<ObligationsView basePath="/app/lead/compliances" scope={scope} />);
+    expect(screen.getByRole('button', { name: /New meeting/ })).toBeInTheDocument();
+    appState.user = { id: 'u-manager', role: 'manager' };
+  });
+
+  it('gives a manager a plain New task button off the ROC / MCA line, with no Meeting choice', () => {
+    search = new URLSearchParams('line=gst');
+    render(<ObligationsView basePath="/app/manager/compliances" scope={scope} />);
+    const button = screen.getByRole('button', { name: /New task/ });
+    expect(button).not.toHaveAttribute('aria-haspopup');
+  });
+
   it('drops the Lead column for a lead: every row is theirs', () => {
     search = new URLSearchParams();
     const { unmount } = render(<ObligationsView basePath="/app/manager/compliances" scope={scope} />);
@@ -311,12 +337,42 @@ describe('RegistrationsView', () => {
     const grid = screen.getByRole('region', { name: 'Registrations' });
     openBands(grid);
     expect(within(grid).getByText('29ABCDE1234F1Z5')).toBeInTheDocument();
-    const renewals = screen.getByRole('heading', { name: 'Renewals and expiry' }).closest('section')!;
-    expect(within(renewals).getByText('GST Registration')).toBeInTheDocument();
   });
 
-  it('opens in boxes: GST keeps its tracker, other registrations ask for the portal login', () => {
+  it('opens firm-wide on the list, with who-acts tabs in place of the strip and side cards', () => {
     search = new URLSearchParams('company=acme');
+    render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
+    expect(screen.getByRole('tab', { name: 'List' })).toHaveAttribute('aria-selected', 'true');
+    const who = screen.getByRole('tablist', { name: 'Who acts next' });
+    expect(within(who).getAllByRole('tab').map((t) => t.textContent?.replace(/\d+$/, ''))).toEqual([
+      'All',
+      'Waiting on client',
+      'With SBC',
+      'With authority',
+      'Done',
+      'Renewals',
+    ]);
+    expect(screen.queryByRole('heading', { name: 'Renewals and expiry' })).toBeNull();
+    expect(screen.getByText('Sorted by what needs action first')).toBeInTheDocument();
+  });
+
+  it('shows a renewal from the slim facts read on the Renewals tab', () => {
+    search = new URLSearchParams('company=acme&state=renewals');
+    render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
+    const grid = screen.getByRole('region', { name: 'Registrations' });
+    openBands(grid);
+    expect(within(grid).getAllByRole('link').some((a) => a.textContent?.includes('GST Registration'))).toBe(true);
+    expect(within(grid).queryAllByRole('link').some((a) => a.textContent?.includes('PF Registration'))).toBe(false);
+  });
+
+  it('opens an old Waiting link on the Waiting on client tab', () => {
+    search = new URLSearchParams('company=acme&state=waiting');
+    render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
+    expect(screen.getByRole('tab', { name: /^Waiting on client/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('keeps the boxes: GST keeps its tracker, other registrations ask for the portal login', () => {
+    search = new URLSearchParams('company=acme&view=boxes');
     render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
     expect(screen.getByRole('tab', { name: 'Boxes' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('button', { name: /GST Registration/ })).toHaveTextContent('GST AgentPrepares data');
@@ -347,10 +403,10 @@ describe('RegistrationsView by role', () => {
     window.localStorage.clear();
   });
 
-  it('gives a manager the Labour Registers link in their own shell', () => {
-    search = new URLSearchParams('company=acme');
+  it('has no Labour Registers box: the page has its own place in the side menu (owner, 14 Dec 2026)', () => {
+    search = new URLSearchParams('company=acme&view=boxes');
     render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
-    expect(screen.getByRole('link', { name: /Labour Registers/ }).getAttribute('href')).toBe('/app/manager/labour-registers');
+    expect(screen.queryByRole('link', { name: /Labour Registers/ })).toBeNull();
   });
 
   it('shows the one status sign in the grid, not word chips (P26)', () => {
@@ -462,8 +518,6 @@ describe('views locked to one client (inside the client record)', () => {
     expect(screen.queryByText('Acme Pvt Ltd')).toBeNull();
     const gst = screen.getAllByRole('link').find((a) => a.textContent?.includes('GST Registration'));
     expect(gst?.getAttribute('href')).toBe(`${RECORD}?tab=registrations&item=${encodeURIComponent('acme~reg-4')}`);
-    const rail = screen.getByRole('heading', { name: 'Renewals and expiry' }).closest('section')!;
-    expect(within(rail).queryByText(/Acme/)).toBeNull();
     for (const a of screen.getAllByRole('link')) expect(a.getAttribute('href') ?? '').not.toMatch(/\/registrations\//);
     // The Documents buttons do not name the client either (no aria-label or title with it).
     const docButtons = screen.getAllByRole('button', { name: /^Documents of / });
@@ -517,10 +571,10 @@ describe('views locked to one client (inside the client record)', () => {
     }
   });
 
-  it('Registrations: the Labour Registers tile stays and opens the page with this client chosen', () => {
+  it('Registrations: no Labour Registers tile inside a client record either', () => {
     lock();
     render(<RegistrationsView shellBase="/app/admin" scope={locked} embedded />);
-    expect(screen.getByRole('link', { name: /Labour Registers/ }).getAttribute('href')).toBe('/app/admin/labour-registers?client=acme');
+    expect(screen.queryByRole('link', { name: /Labour Registers/ })).toBeNull();
     unlock();
   });
 
@@ -536,7 +590,7 @@ describe('views locked to one client (inside the client record)', () => {
     unlock();
   });
 
-  it('Calendar: no client names, and filing, task and Filings links stay inside the record', () => {
+  it('Calendar: no client names, filing and task links stay inside the record, and no Filings button beside the Filings tab', () => {
     lock();
     search = new URLSearchParams('date=2099-10-20');
     const meeting = taskRow({ id: 't9', title: 'Board meeting BM-1', boardMeetingId: 'm1', dueDate: '2099-10-25' });
@@ -549,7 +603,9 @@ describe('views locked to one client (inside the client record)', () => {
       expect(hrefs).toContain(`${RECORD}?tab=compliances&item=gst-3b~a`);
       expect(hrefs).toContain(`${RECORD}?tab=compliances&task=t1`);
       expect(hrefs).toContain(`${RECORD}?tab=compliances&meeting=m1`);
-      expect(hrefs).toContain(`${RECORD}?tab=filings`);
+      // The record's own Filings tab is the way to the filings; the calendar adds no second one.
+      expect(hrefs).not.toContain(`${RECORD}?tab=filings`);
+      expect(screen.queryByRole('link', { name: 'Filings' })).toBeNull();
       for (const href of hrefs.filter((h) => h.startsWith('/'))) expect(href).toMatch(/^\/app\/admin\/projects\/acme\?tab=/);
     } finally {
       tasksData.tasks.pop();
@@ -563,6 +619,7 @@ describe('views locked to one client (inside the client record)', () => {
     expect(clientPickers()).toHaveLength(1);
     unmount();
 
+    search = new URLSearchParams('view=boxes');
     const regs = render(<RegistrationsView shellBase="/app/manager" scope={scope} />);
     expect(clientPickers()).toHaveLength(1);
     act(() => screen.getByRole('button', { name: /GST Registration/ }).click());
@@ -599,8 +656,24 @@ describe('FilingsView and ComplianceCalendarView', () => {
     expect(screen.getByRole('button', { name: /Export/ })).toBeEnabled();
   });
 
+  it('shows the Date Range menu in place of the cadence tabs, and its arrows step the range', () => {
+    replace.mockClear();
+    search = new URLSearchParams('period=2099-10&fy=2099&tab=all');
+    render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
+    // An older ?period= link opens that month as a custom range.
+    expect(screen.getByRole('button', { name: /^Date range: Custom, 1 Oct – 31 Oct 2099/ })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /^Quarterly/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Full year' })).toBeNull();
+    act(() => screen.getByRole('button', { name: 'Previous range' }).click());
+    const url = String(replace.mock.calls.at(-1)?.[0]);
+    expect(url).toContain('range=custom');
+    expect(url).toContain('from=2099-09-01');
+    expect(url).toContain('to=2099-09-30');
+    expect(url).not.toMatch(/period=|fy=/);
+  });
+
   it('opens the Export menu with the Excel report, the PDF report and the raw CSV', async () => {
-    search = new URLSearchParams('period=2099-10&fy=2099&cat=statutory');
+    search = new URLSearchParams('period=2099-10&fy=2099&tab=filing&cat=statutory');
     render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
     await openExportMenu();
     expect(await screen.findByRole('menuitem', { name: /Excel report/ })).toBeInTheDocument();
@@ -609,7 +682,7 @@ describe('FilingsView and ComplianceCalendarView', () => {
   });
 
   it('asks the export route for the chosen format with the rows on screen', async () => {
-    search = new URLSearchParams('period=2099-10&fy=2099&cat=statutory');
+    search = new URLSearchParams('period=2099-10&fy=2099&tab=filing&cat=statutory');
     const fetchMock = vi.fn().mockResolvedValue(new Response('x', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     URL.createObjectURL = vi.fn(() => 'blob:x');
@@ -617,6 +690,8 @@ describe('FilingsView and ComplianceCalendarView', () => {
     render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
     await openExportMenu();
     fireEvent.click(await screen.findByRole('menuitem', { name: /PDF report/ }));
+    // The PDF opens in a preview first; the preview asks the route for the file.
+    expect(await screen.findByRole('dialog', { name: /Filing Status Report/ })).toBeInTheDocument();
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const call = fetchMock.mock.calls.find((c) => String(c[0]).startsWith('/api/compliances/filings/export'));
     expect(String(call?.[0])).toContain('format=pdf');
@@ -627,7 +702,7 @@ describe('FilingsView and ComplianceCalendarView', () => {
   });
 
   it('groups the month by filing with the client rows, the KPI tiles and the six regulators', () => {
-    search = new URLSearchParams('period=2099-10&fy=2099&cat=statutory');
+    search = new URLSearchParams('period=2099-10&fy=2099&tab=filing&cat=statutory');
     render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
     expect(screen.getByRole('tab', { name: /By filing/ })).toHaveAttribute('aria-selected', 'true');
     const grid = screen.getByRole('region', { name: 'Filings' });
@@ -643,13 +718,13 @@ describe('FilingsView and ComplianceCalendarView', () => {
     expect(push).toHaveBeenLastCalledWith('/app/manager/compliances/obligations/gst-3b/a');
     // The period is far ahead, so every number is 0 and the KPI strip is not drawn (P19).
     expect(screen.queryByRole('group', { name: 'Filter by state' })).toBeNull();
-    const regulators = screen.getByRole('heading', { name: 'By area' }).closest('section')!;
+    const regulators = screen.getByRole('heading', { name: 'By act' }).closest('section')!;
     expect(within(regulators).getByRole('button', { name: /^GST: 1 of 2 filed/ })).toBeInTheDocument();
     expect(within(regulators).getByRole('button', { name: /^Labour: 0 of 0 filed/ })).toBeInTheDocument();
   });
 
   it('shows one row per filing, with no band and no filed bar, when one client is in view (P21)', () => {
-    search = new URLSearchParams('period=2099-10&fy=2099&cat=statutory&company=acme');
+    search = new URLSearchParams('period=2099-10&fy=2099&tab=filing&cat=statutory&company=acme');
     render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
     const grid = screen.getByRole('region', { name: 'Filings' });
     expect(within(grid).queryByText(/\d of \d filed/)).toBeNull();
@@ -670,7 +745,7 @@ describe('FilingsView and ComplianceCalendarView', () => {
     const link = within(grid).getByRole('link', { name: 'Board pack' });
     expect(link.getAttribute('href')).toBe('/app/manager/compliances/obligations/tasks/t2');
     expect(within(grid).getByRole('button', { name: 'Open board-pack.pdf' })).toBeInTheDocument();
-    const regulators = screen.getByRole('heading', { name: 'By area' }).closest('section')!;
+    const regulators = screen.getByRole('heading', { name: 'By act' }).closest('section')!;
     expect(within(regulators).getByText('Internal')).toBeInTheDocument();
 
     act(() => screen.getByRole('tab', { name: /^Non-statutory/ }).click());
@@ -682,7 +757,7 @@ describe('FilingsView and ComplianceCalendarView', () => {
     render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
     const grid = screen.getByRole('region', { name: 'Filings' });
     expect(within(grid).queryByText('GSTR-3B')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Remove Regulator filter' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Act filter' })).toBeInTheDocument();
   });
 
   it('plots the month with day tags and the coming-up rail', () => {
@@ -699,17 +774,90 @@ describe('FilingsView and ComplianceCalendarView', () => {
   });
 });
 
+describe('FilingsView Dashboard tab', () => {
+  it('opens on the Dashboard: five KPI tiles, the three compliance panels and Needs attention', () => {
+    search = new URLSearchParams('fy=2099');
+    render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
+    expect(screen.getByRole('tab', { name: /Dashboard/ })).toHaveAttribute('aria-selected', 'true');
+    for (const label of ['Due this month', 'Filed', 'Due in 7 days', 'Overdue', 'On time']) expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+    for (const title of ['Monthly Compliances', 'Quarterly Compliances', 'Annual Compliances']) expect(screen.getByRole('region', { name: title })).toBeInTheDocument();
+    expect(screen.getByText('Needs attention')).toBeInTheDocument();
+    // The list and its rail belong to the other tabs.
+    expect(screen.queryByRole('region', { name: 'Filings' })).toBeNull();
+  });
+
+  it('opens the By filing list from its tab', () => {
+    search = new URLSearchParams('fy=2099');
+    render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
+    act(() => screen.getByRole('tab', { name: /By filing/ }).click());
+    expect(replace).toHaveBeenLastCalledWith(expect.stringContaining('tab=filing'), { scroll: false });
+  });
+});
+
+describe('FilingsView Matrix tab (clients × compliances)', () => {
+  it('shows the matrix for staff without the period controls, and a cell opens its forms', () => {
+    // Rows in the current IST month, so "This month" holds them whatever day the test runs.
+    const ist = new Date(Date.now() + 330 * 60_000);
+    const ym = ist.toISOString().slice(0, 7);
+    const saved = register.rows;
+    register.rows = [
+      row({ id: 'm1', dueDate: `${ym}-01`, filedOn: `${ym}-01` }),
+      row({ id: 'm2', obligationId: 'tds', particular: 'TDS Payment', compliance: 'Income Tax', authority: 'IT', dueDate: `${ym}-01` }),
+      row({ id: 'm3', engagementId: 'birch', companyName: 'Birch LLP', dueDate: `${ym}-01`, filedOn: `${ym}-01` }),
+    ];
+    try {
+      search = new URLSearchParams('tab=matrix');
+      render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
+      expect(screen.getByRole('tab', { name: 'Matrix' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByText(/^Clients × compliances · /)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Previous range' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Remove Status filter' })).toBeNull();
+      expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Client', 'GST', 'TDS']);
+      fireEvent.click(screen.getByRole('button', { name: 'Acme · TDS · overdue' }));
+      const pop = screen.getByRole('dialog', { name: 'Acme · TDS' });
+      expect(within(pop).getByRole('link').getAttribute('href')).toBe('/app/manager/compliances/obligations/tds/m2');
+    } finally {
+      register.rows = saved;
+    }
+  });
+
+  it('opens the matrix on the current year, clearing the period, the tile and the status', () => {
+    replace.mockClear();
+    search = new URLSearchParams('period=2099-10&fy=2099&kpi=late&status=overdue');
+    render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
+    act(() => screen.getByRole('tab', { name: 'Matrix' }).click());
+    const url = String(replace.mock.calls.at(-1)?.[0]);
+    expect(url).toContain('tab=matrix');
+    expect(url).not.toMatch(/fy=|period=|kpi=|status=/);
+  });
+
+  it('has no Matrix tab for a client audience', () => {
+    search = new URLSearchParams('tab=matrix&period=2099-10&fy=2099');
+    render(<FilingsView basePath="/app/client/compliances" scope={{ ...scope, audience: 'client' as const }} />);
+    expect(screen.queryByRole('tab', { name: 'Matrix' })).toBeNull();
+    expect(screen.getByRole('tab', { name: /By filing/ })).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
 describe('FilingsView remembers the period and filters (P27)', () => {
-  it('restores the saved cadence and regulator when the page opens with no params, and lets URL params win', () => {
+  it('restores the saved Date Range and regulator when the page opens with no params, and lets URL params win', () => {
     window.localStorage.setItem(
       'vcfo:remember:filings:params',
-      JSON.stringify({ cadence: 'quarterly', area: 'gst', status: '', lead: '' }),
+      JSON.stringify({ range: 'this_quarter', from: '', to: '', area: 'gst', status: '', lead: '' }),
     );
     replace.mockClear();
     search = new URLSearchParams('');
     render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
-    expect(replace).toHaveBeenCalledWith(expect.stringContaining('cadence=quarterly'), expect.anything());
+    expect(replace).toHaveBeenCalledWith(expect.stringContaining('range=this_quarter'), expect.anything());
     expect(replace).toHaveBeenCalledWith(expect.stringContaining('area=gst'), expect.anything());
+  });
+
+  it('opens the matching range for a cadence saved before the Date Range', () => {
+    window.localStorage.setItem('vcfo:remember:filings:params', JSON.stringify({ cadence: 'quarterly', area: '', status: '', lead: '' }));
+    replace.mockClear();
+    search = new URLSearchParams('');
+    render(<FilingsView basePath="/app/manager/compliances" scope={scope} />);
+    expect(replace).toHaveBeenCalledWith(expect.stringContaining('range=this_quarter'), expect.anything());
   });
 
   it('does not restore when the URL has its own params', () => {

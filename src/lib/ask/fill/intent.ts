@@ -72,6 +72,21 @@ export function modeFromText(text: string): FillMode | null {
 }
 
 /**
+ * Whether a fill request asks to see the values before anything is filled: "show me the values card
+ * first", "show me the values before filling", "let me review the card before you fill". Such a
+ * request shows the card in the chat and starts no fill; the person presses Fill now on the card.
+ */
+const SEE_VERB = /\b(show|see|preview|review|check|look\s+at|view)\b/;
+const SEE_WHAT = /\b(values?|card|details|data|what\s+you\s+(found|read|have))\b/;
+const FIRST = /\b(first|before\s+(you\s+)?(fill|filling|saving|save|anything|it\s+is\s+filled))\b/;
+
+export function asksToSeeValuesFirst(text: string): boolean {
+  const t = normal(text);
+  if (!t) return false;
+  return SEE_VERB.test(t) && SEE_WHAT.test(t) && FIRST.test(t);
+}
+
+/**
  * Whether a message also asks to fetch a client's files: "fetch bonterra data", "pull the folder",
  * "take Kestrel's documents from SharePoint". Used only when a fill request finds no open card, so
  * the folder is read first and the fill follows on the card it makes.

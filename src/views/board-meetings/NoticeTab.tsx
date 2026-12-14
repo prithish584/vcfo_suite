@@ -7,8 +7,11 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Tag } from '@/components/ui/spectrum-chip';
 import { toastSaved } from '@/components/ui/toast-saved';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker, focusFill } from '@/lib/submit-block';
 import { errorMessage, toastError } from '@/lib/toast-errors';
 import { cn } from '@/lib/utils';
+import { downloadFile } from '@/lib/open-file';
 import { MODE_LABEL, TYPE_LABEL, type AgendaItem, type MeetingRecipient, type MeetingType } from '@/lib/board-meetings/model';
 import { agendaPlaceholders, splitPlaceholders } from '@/lib/board-meetings/rules';
 import { shortDate } from '@/lib/board-meetings/dates';
@@ -77,24 +80,24 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
     setDirty(true);
   };
 
-  const patchBody = () => ({
-    meetingDate: d.meetingDate,
-    meetingTime: d.meetingTime,
-    secondZone: d.zoneLabel.trim() && d.zoneTime ? { label: d.zoneLabel.trim(), time: d.zoneTime } : null,
-    mode: d.mode,
-    meetingType: d.meetingType,
-    venue: d.venue,
-    teamsLink: d.teamsLink.trim() || null,
-    agenda: d.agenda,
-    recipients: d.recipients,
-    signatoryDirectorId: d.signatoryDirectorId,
-    bodyOverride: d.body,
+  const patchBody = (draft: Draft = d) => ({
+    meetingDate: draft.meetingDate,
+    meetingTime: draft.meetingTime,
+    secondZone: draft.zoneLabel.trim() && draft.zoneTime ? { label: draft.zoneLabel.trim(), time: draft.zoneTime } : null,
+    mode: draft.mode,
+    meetingType: draft.meetingType,
+    venue: draft.venue,
+    teamsLink: draft.teamsLink.trim() || null,
+    agenda: draft.agenda,
+    recipients: draft.recipients,
+    signatoryDirectorId: draft.signatoryDirectorId,
+    bodyOverride: draft.body,
   });
 
-  const save = async (quiet = false): Promise<boolean> => {
-    if (!dirty) return true;
+  const save = async (quiet = false, draft?: Draft): Promise<boolean> => {
+    if (!dirty && !draft) return true;
     try {
-      await actions.patch.mutateAsync(patchBody());
+      await actions.patch.mutateAsync(patchBody(draft ?? d));
       setDirty(false);
       if (!quiet) toastSaved(managerView ? 'Edit saved · new version' : 'Draft saved', { kind: 'saved' });
       return true;
@@ -102,6 +105,27 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
       toastError(errorMessage(e, 'Could not save the notice'));
       return false;
     }
+  };
+
+  /**
+   * Agenda items picked from the library are saved at once (owner, 14 Dec 2026), so the preview
+   * and the Word notice and agenda carry them with no extra Save.
+   */
+  const applyAgenda = (agenda: AgendaItem[]) => {
+    const next = { ...d, agenda };
+    setD(next);
+    setDirty(true);
+    void save(true, next).then((ok) => {
+      if (ok) toastSaved('Agenda updated', { kind: 'saved', sub: 'The preview and the Word file have the new items' });
+    });
+  };
+
+  /** "Download Word" saves unsaved edits first, so the file matches the screen. */
+  const downloadWord = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!dirty) return;
+    e.preventDefault();
+    const href = e.currentTarget.href;
+    if (await save(true)) void downloadFile(href);
   };
 
   const blanks = useMemo(() => agendaPlaceholders(d.agenda), [d.agenda]);
@@ -126,6 +150,20 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
   ];
 
   const busy = actions.patch.isPending || actions.submit.isPending || actions.approve.isPending || actions.sendBack.isPending;
+
+  // The agenda line that still holds a blank; the reason link moves to it, or to the agenda card when it is read-only.
+  const firstBlank = d.agenda.find((a) => splitPlaceholders(a.text).some((p) => p.blank));
+  const agendaFieldId = (key: string) => `notice-agenda-${key}`;
+  // Why Approve and Send for approval are off.
+  const sendBlocker = firstBlocker([
+    {
+      when: blanks.length > 0,
+      reason: blanks.length === 1 ? 'Fill the blank in the agenda' : `Fill ${blanks.length} blanks in the agenda`,
+      to: () => {
+        if (!firstBlank || !focusFill(agendaFieldId(firstBlank.key))) focusFill('h-bm-agenda');
+      },
+    },
+  ]);
 
   return (
     <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,520px)]">
@@ -323,6 +361,7 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
                 <div className="flex min-w-0 flex-col gap-1.5">
                   {editable && splitPlaceholders(a.text).some((p) => p.blank) ? (
                     <Input
+                      id={agendaFieldId(a.key)}
                       aria-label={`Agenda item ${i + 1}`}
                       value={a.text}
                       onChange={(e) => set({ agenda: d.agenda.map((x) => (x.key === a.key ? { ...x, text: e.target.value } : x)) })}
@@ -477,11 +516,11 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
           <NoticePreview meeting={meeting} editBody={editable && editText} body={d.body ?? undefined} onBody={(b) => set({ body: b })} />
           <div className="flex flex-wrap gap-2 border-t border-line-soft px-5 py-3">
             <Button size="sm" variant="secondary" asChild>
-              <a download href={`/api/board-meetings/${meeting.id}/notice`}>
+              <a download href={`/api/board-meetings/${meeting.id}/notice`} onClick={(e) => void downloadWord(e)}>
                 <Download aria-hidden /> Download Word
               </a>
             </Button>
-            {dirty ? <span className="self-center text-[12px] text-warning">Unsaved changes · the preview updates after saving</span> : null}
+            {dirty ? <span className="self-center text-[12px] text-warning">Unsaved changes · Download Word saves them first</span> : null}
           </div>
         </Card>
 
@@ -501,7 +540,8 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
                 />
               </Field>
               {noteErr ? <span className="text-[13px] text-danger">Write a note so the lead knows what to change.</span> : null}
-              <div className="flex flex-wrap justify-end gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <SubmitBlockNote id="notice-approve-why" blocker={sendBlocker} className="mr-auto" />
                 <Button
                   variant="secondary"
                   disabled={busy}
@@ -520,7 +560,8 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
                 </Button>
                 <Button
                   variant="strong"
-                  disabled={busy || blanks.length > 0}
+                  disabled={Boolean(sendBlocker) || busy}
+                  aria-describedby={sendBlocker ? 'notice-approve-why' : undefined}
                   onClick={async () => {
                     if (!(await save(true))) return;
                     try {
@@ -540,17 +581,19 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
 
         {editable || meeting.can.submit ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface px-5 py-3.5">
-            <span className={cn('text-[13px]', blanks.length ? 'font-medium text-warning' : 'text-ink-2')}>
-              {blanks.length ? `${blanks.length === 1 ? '1 field' : `${blanks.length} fields`} to fill before sending.` : meeting.can.submit ? 'The manager approves. Then the notice email opens to check and send.' : 'Save your edits, then decide.'}
-            </span>
+            {sendBlocker ? (
+              <SubmitBlockNote id="notice-submit-why" blocker={sendBlocker} />
+            ) : (
+              <span className="text-[13px] text-ink-2">{meeting.can.submit ? 'The manager approves. Then the notice email opens to check and send.' : 'Save your edits, then decide.'}</span>
+            )}
             <div className="flex gap-2">
               <Button variant="secondary" disabled={!dirty || busy} onClick={() => void save()}>
                 {managerView ? 'Save edit' : 'Save draft'}
               </Button>
               {meeting.can.submit ? (
                 <Button
-                  disabled={busy || blanks.length > 0}
-                  title={blanks.length ? 'Fill the highlighted fields first' : undefined}
+                  disabled={Boolean(sendBlocker) || busy}
+                  aria-describedby={sendBlocker ? 'notice-submit-why' : undefined}
                   onClick={async () => {
                     if (!(await save(true))) return;
                     try {
@@ -569,7 +612,7 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
         ) : null}
       </div>
 
-      <AgendaPickerDialog open={picker} onOpenChange={setPicker} meetingType={d.meetingType} agenda={d.agenda} engagementId={meeting.engagementId} onApply={(agenda) => set({ agenda })} />
+      <AgendaPickerDialog open={picker} onOpenChange={setPicker} meetingType={d.meetingType} agenda={d.agenda} engagementId={meeting.engagementId} onApply={applyAgenda} />
     </div>
   );
 }
@@ -581,6 +624,10 @@ export function NoticeTab({ meeting }: { meeting: MeetingDto }) {
 export function SendNoticeBanner({ meeting }: { meeting: MeetingDto }) {
   const actions = useMeetingActions(meeting.id);
   if (!meeting.can.sendNotice) return null;
+  // Owner's rule (14 Dec 2026): a meeting dated in the past emails no director.
+  if (!meeting.directorEmails) {
+    return <Banner tone="info">This meeting is in the past, so the notice is not emailed to the directors.</Banner>;
+  }
   return (
     <Banner tone="info">
       <span className="flex flex-wrap items-center gap-3">

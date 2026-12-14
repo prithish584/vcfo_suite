@@ -12,6 +12,9 @@ export const EVIDENCE_OUTCOME_LABEL: Record<EvidenceOutcome, string> = {
   skipped: 'Skipped',
   unmapped: 'Not mapped',
   too_large: 'Too large',
+  to_vault: 'In the vault',
+  to_registers: 'In labour registers',
+  held: 'Held',
   error: 'Error',
 };
 
@@ -23,11 +26,26 @@ export const EVIDENCE_OUTCOME_TONE: Record<EvidenceOutcome, ChipTone> = {
   skipped: 'idle',
   unmapped: 'warn',
   too_large: 'warn',
+  to_vault: 'ok',
+  to_registers: 'ok',
+  held: 'warn',
   error: 'bad',
 };
 
 /** The order outcomes are listed in: what needs a person first. */
-export const EVIDENCE_OUTCOME_ORDER: EvidenceOutcome[] = ['conflict', 'error', 'unmapped', 'too_large', 'proposed', 'filed_date_set', 'attached', 'skipped'];
+export const EVIDENCE_OUTCOME_ORDER: EvidenceOutcome[] = [
+  'conflict',
+  'error',
+  'held',
+  'unmapped',
+  'too_large',
+  'proposed',
+  'filed_date_set',
+  'attached',
+  'to_registers',
+  'to_vault',
+  'skipped',
+];
 
 /** A word for where a run stands. */
 export function runStatusWord(run: Pick<EvidenceRunView, 'status' | 'phase'>): { word: string; tone: ChipTone } {

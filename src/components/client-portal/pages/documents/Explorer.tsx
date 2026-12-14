@@ -21,6 +21,7 @@ import { LinkButton } from '@/components/client-portal/LinkButton';
 import { onActivate } from '@/components/client-portal/a11y';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { FileBadge } from '@/components/ui/file-badge';
+import { focusFill } from '@/lib/submit-block';
 import { fileTag, longDate, previewMode } from './file-types';
 import {
   buildEntries,
@@ -52,6 +53,8 @@ const LINK = 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0
 const OUT = 'M14 4.5h5.5V10 M19.5 4.5 11 13 M17 14v5.5H4.5V7H10';
 const EYE_OFF = 'M3 3l18 18 M10.6 6.1A9.6 9.6 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-2.6 3.3 M6.6 6.6C3.9 8.4 2.5 12 2.5 12s3.5 6 9.5 6a9 9 0 0 0 4.4-1.1 M9.9 9.9a3 3 0 0 0 4.2 4.2';
 const CHEV = 'M9 6l6 6-6 6';
+/** The drop zone of a missing file in the preview pane; its Missing chip moves focus here. */
+const UPLOAD_ID = 'vdoc-upload';
 
 /** The tree folds into a drop-down at this width and below (the phone board starts under 700 px). */
 const NARROW = '(max-width: 999px)';
@@ -424,7 +427,17 @@ export function DocsExplorer({ data, model, view, setView, zip, glowId, selectId
                 onDragLeave={missing ? () => setDropId('') : undefined}
                 onDrop={missing ? onRowDrop(f!) : undefined}
               >
-                <button type="button" className="main" tabIndex={tabbable ? 0 : -1} onFocus={() => setFocusId(e.id)} onClick={() => activate(e)}>
+                <button
+                  type="button"
+                  className="main"
+                  tabIndex={tabbable ? 0 : -1}
+                  onFocus={() => setFocusId(e.id)}
+                  onClick={(ev) => {
+                    activate(e);
+                    // A click on the Missing chip of a file also opens the upload for that file.
+                    if (missing && (ev.target as HTMLElement).closest('[data-miss-chip]')) onUpload(f!.requestId);
+                  }}
+                >
                   {Array.from({ length: r.depth }, (_, k) => (
                     <span key={k} className="gd" />
                   ))}
@@ -445,7 +458,7 @@ export function DocsExplorer({ data, model, view, setView, zip, glowId, selectId
                   <span className={`lb${f ? ' fl' : ''}${missing ? ' miss' : ''}`}>{f ? f.label : folder!.label}</span>
                   {f ? <span className="vdoc-sub">{sub}</span> : null}
                   {f ? (
-                    <span className="vdoc-st">
+                    <span className="vdoc-st" data-miss-chip={missing ? '' : undefined}>
                       {missing ? (
                         <Chip fixed raw tone={f.overdue ? 'bad' : 'warn'}>
                           {missingLabel(f)}
@@ -698,9 +711,16 @@ function Pane({
         <span className="vdoc-pt">{n.label}</span>
         <span className="cp-tw">
           {missing ? (
-            <Chip fixed raw tone={n.overdue ? 'bad' : 'warn'}>
-              {missingLabel(n)}
-            </Chip>
+            <button
+              type="button"
+              aria-label={`Upload ${n.label}`}
+              className="rounded-full hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/40"
+              onClick={() => focusFill(UPLOAD_ID)}
+            >
+              <Chip fixed raw tone={n.overdue ? 'bad' : 'warn'}>
+                {missingLabel(n)}
+              </Chip>
+            </button>
           ) : (
             <Chip fixed raw tone={STATUS_TONE[n.status]}>
               {n.status}
@@ -741,6 +761,7 @@ function Pane({
           )
         ) : (
           <LinkButton
+            id={UPLOAD_ID}
             className={`vdoc-drop${over ? ' over' : ''}`}
             onClick={() => onUpload()}
             onDragOver={(e) => {

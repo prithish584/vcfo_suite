@@ -138,8 +138,8 @@ describe('buildClientProgressPhases', () => {
     expect(phases).toHaveLength(4);
     expect(phases[0]!.steps).toHaveLength(5);
     expect(phases[1]!.steps).toHaveLength(getPreIncPhases()[1]!.items.length);
-    expect(phases[2]!.steps).toHaveLength(11);
-    expect(phases[3]!.steps).toHaveLength(23);
+    expect(phases[2]!.steps).toHaveLength(12);
+    expect(phases[3]!.steps).toHaveLength(21);
     expect(phases.reduce((n, p) => n + p.totalCount, 0)).toBe(getActiveCatalogItems().length);
   });
 
@@ -157,17 +157,18 @@ describe('buildClientProgressPhases', () => {
       'pre-5',
     ]);
     expect(phases[2]!.steps.map((s) => s.itemId)).toEqual([
-      'post-1',
       'post-9',
+      'post-1',
       'post-3',
       'post-4',
       'post-5',
       'post-6',
       'post-2',
-      'post-7',
       'post-8',
+      'post-7',
       'post-11',
       'post-10',
+      'post-12',
     ]);
     expect(phases[3]!.steps.map((s) => s.itemId)).toEqual([
       'reg-4',
@@ -188,14 +189,12 @@ describe('buildClientProgressPhases', () => {
       'reg-17',
       'reg-18',
       'reg-19',
-      'reg-20',
       'reg-21',
       'reg-22',
-      'reg-23',
       'reg-24',
     ]);
     expect(phases[0]!.steps[0]!.title).toBe('Client Details');
-    expect(phases[2]!.steps[0]!.title).toBe('First Board Meeting');
+    expect(phases[2]!.steps[0]!.title).toBe('Company Letterhead');
     expect(phases[3]!.steps[0]!.title).toBe('GST Registration');
     expect(phases[3]!.steps.find((s) => s.itemId === 'reg-5')!.title).toBe('LUT Filing');
   });

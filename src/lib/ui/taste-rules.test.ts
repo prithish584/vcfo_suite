@@ -27,12 +27,15 @@ const filesMatching = (re: RegExp) => FILES.filter((f) => re.test(readFileSync(f
 /** The top bar names the page, so app pages carry only an sr-only h1. */
 const VISIBLE_H1_ALLOWED = [
   // Public pages outside the app shell (no top bar).
+  'app/approval-link/page.tsx',
   'app/contact/page.tsx',
   'app/meeting-reply/page.tsx',
+  'app/oauth/authorize/page.tsx',
   'app/mis/s/[token]/page.tsx',
   'app/portals/page.tsx',
   'app/roles/page.tsx',
   'src/components/marketing/landing/LandingScreen.tsx',
+  'src/components/marketing/seo/MarketingArticle.tsx',
   'src/components/common/LoadingScreen.tsx',
   'src/views/auth/ChangePasswordPage.tsx',
   'src/views/auth/ResetPassword.tsx',
@@ -63,7 +66,6 @@ const VISIBLE_H1_ALLOWED = [
 /** Yellow warning boxes become a triangle beside the thing; these keep a box for a reason. */
 const WARNING_BOX_ALLOWED = [
   // A highlighted field or row tint, not a message box.
-  'src/views/compliances/RegistrationView.tsx',
   'src/views/board-meetings/NoticeTab.tsx',
   'src/views/onboarding/import/AliasMapper.tsx',
   // A list of items or a prompt with buttons that cannot fit in a tooltip.

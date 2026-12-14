@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * The sessions contract in `currentContext` (G-25): a revoked `sid` gets no
@@ -26,15 +26,21 @@ vi.mock('@/db/repositories/user-sessions', () => ({
 }));
 
 let requestHeaders: Record<string, string> = {};
-vi.mock('next/headers', () => ({ headers: async () => new Headers(requestHeaders) }));
+let cookieJar: Record<string, string> = {};
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers(requestHeaders),
+  cookies: async () => ({ get: (name: string) => (cookieJar[name] ? { name, value: cookieJar[name] } : undefined) }),
+}));
 
-const { requireAuth, requireOwnAccount, requireAdmin, requirePasswordChangeAccess, clearGuardLookups } = await import('./guards');
+const { requireAuth, requireOwnAccount, requireAdmin, requirePasswordChangeAccess, requireRealAdmin, clearGuardLookups, systemTokenContext } = await import('./guards');
+const { signViewAs } = await import('@/lib/access/view-as');
 
 const ME = '11111111-1111-4111-8111-111111111111';
 const SID = '33333333-3333-4333-8333-333333333333';
 
 beforeEach(() => {
   requestHeaders = {};
+  cookieJar = {};
   clearGuardLookups();
   systemIsSessionActive.mockReset();
   systemTouchLastSeen.mockReset();
@@ -138,6 +144,25 @@ describe('module gate (docs/specs/access-control/PLAN.md)', () => {
     profileRow = { id: ME, email: 'me@sbc.in', name: 'Me', role: 'intern', internId: 'L1', clientId: null, status: 'active', keys };
   };
 
+  it('lets a box open a role guard for its module, and marks the context (Zoho profiles, Z4 and Z5)', async () => {
+    systemIsSessionActive.mockResolvedValue(true);
+    asLead(['growth.view']);
+    requestHeaders = { 'x-vcfo-path': '/api/super/growth/prospects', 'x-vcfo-method': 'GET' };
+    const g = await requireAdmin();
+    expect(g.ok).toBe(true);
+    if (g.ok) {
+      expect(g.ctx.gate).toEqual({ box: 'growth.view', byBox: true });
+      expect(g.ctx.profile).toEqual({ id: ME, name: 'Me' });
+    }
+    clearGuardLookups();
+    asLead(['announcements.view']);
+    expect(await requireAdmin()).toMatchObject({ ok: false, status: 403 });
+    clearGuardLookups();
+    asLead(['onboarding.edit']);
+    requestHeaders = { 'x-vcfo-path': '/api/onboarding/bulk', 'x-vcfo-method': 'POST' };
+    expect(await requireAdmin()).toEqual({ ok: false, status: 403, error: 'Requires admin role' });
+  });
+
   it('refuses an API path whose module the person was not given', async () => {
     asLead(['mis.view']);
     requestHeaders = { 'x-vcfo-path': '/api/receivables/sheets', 'x-vcfo-method': 'GET' };
@@ -169,5 +194,116 @@ describe('module gate (docs/specs/access-control/PLAN.md)', () => {
     clearGuardLookups();
     requestHeaders = {};
     expect((await requireAuth()).ok).toBe(true);
+  });
+});
+
+describe('view as a user (roles plus)', () => {
+  const LEAD = '22222222-2222-4222-8222-222222222222';
+  const leadRow = { id: LEAD, email: 'lead@sbc.in', name: 'Lead', role: 'intern', internId: 'i-lead', clientId: null, status: 'active', accessClientIds: ['eng-a'] };
+
+  beforeEach(() => {
+    vi.stubEnv('AUTH_SECRET', 'guard-test-secret');
+    systemIsSessionActive.mockResolvedValue(true);
+    // The real admin's profile and access role, then the viewed person's profile and access role.
+    const queue = [[profileRow], [], [leadRow], []];
+    vi.spyOn(chain, 'limit').mockImplementation(() => Promise.resolve((queue.shift() ?? []) as never));
+    cookieJar = { vcfo_view_as: signViewAs({ by: ME, target: LEAD, role: 'intern' }).value };
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("reads as the viewed person, with their client limit, and names the admin", async () => {
+    requestHeaders = { 'x-vcfo-path': '/api/engagements', 'x-vcfo-method': 'GET' };
+    const g = await requireAuth();
+    expect(g.ok).toBe(true);
+    if (g.ok) {
+      expect(g.ctx).toMatchObject({ userId: LEAD, role: 'intern', internId: 'i-lead', clientScope: ['eng-a'] });
+      expect(g.ctx.viewAs).toMatchObject({ userId: ME, role: 'admin' });
+    }
+    // Last seen stays the admin's own.
+    expect(systemTouchLastSeen).toHaveBeenCalledWith(ME, SID);
+  });
+
+  it('refuses every write while viewing', async () => {
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      clearGuardLookups();
+      const queue = [[profileRow], [], [leadRow], []];
+      vi.spyOn(chain, 'limit').mockImplementation(() => Promise.resolve((queue.shift() ?? []) as never));
+      requestHeaders = { 'x-vcfo-path': '/api/tasks', 'x-vcfo-method': method };
+      expect(await requireAuth()).toEqual({ ok: false, status: 403, error: 'view_as_read_only' });
+    }
+  });
+
+  it('gives the view-as routes the admin themselves', async () => {
+    requestHeaders = { 'x-vcfo-path': '/api/access/view-as', 'x-vcfo-method': 'DELETE' };
+    const g = await requireRealAdmin();
+    expect(g.ok).toBe(true);
+    if (g.ok) {
+      expect(g.ctx.userId).toBe(ME);
+      expect(g.ctx.viewAs).toBeUndefined();
+    }
+  });
+
+  it('ignores a cookie made for another admin or changed by hand', async () => {
+    cookieJar = { vcfo_view_as: signViewAs({ by: 'someone-else', target: LEAD, role: 'intern' }).value };
+    const g = await requireAuth();
+    expect(g.ok && g.ctx.userId).toBe(ME);
+    clearGuardLookups();
+    const queue = [[profileRow], []];
+    vi.spyOn(chain, 'limit').mockImplementation(() => Promise.resolve((queue.shift() ?? []) as never));
+    cookieJar = { vcfo_view_as: `${cookieJar.vcfo_view_as.split('.')[0]}.bad` };
+    const g2 = await requireAuth();
+    expect(g2.ok && g2.ctx.userId).toBe(ME);
+  });
+
+  it('never swaps for a person who is not a firm admin', async () => {
+    profileRow = { ...profileRow, role: 'manager' };
+    sessionUser = { ...sessionUser, role: 'manager' };
+    const queue = [[profileRow], [], [leadRow], []];
+    vi.spyOn(chain, 'limit').mockImplementation(() => Promise.resolve((queue.shift() ?? []) as never));
+    const g = await requireAuth();
+    expect(g.ok && g.ctx.userId).toBe(ME);
+  });
+
+  it('ends the view when the viewed person is no longer active', async () => {
+    const queue = [[profileRow], [], [{ ...leadRow, status: 'disabled' }], []];
+    vi.spyOn(chain, 'limit').mockImplementation(() => Promise.resolve((queue.shift() ?? []) as never));
+    const g = await requireAuth();
+    expect(g.ok && g.ctx.userId).toBe(ME);
+  });
+});
+
+describe('systemTokenContext (the MCP sign-in)', () => {
+  beforeEach(() => {
+    systemIsSessionActive.mockResolvedValue(true);
+  });
+
+  it('reads the person with their keys, scope and device row', async () => {
+    profileRow = { id: ME, email: 'me@sbc.in', name: 'Me', role: 'manager', internId: null, clientId: null, status: 'active', keys: ['ask.view'], accessClientIds: ['e-1'] };
+    const ctx = await systemTokenContext(ME, SID);
+    expect(ctx).toMatchObject({ userId: ME, role: 'manager', sessionId: SID, access: ['ask.view'], clientScope: ['e-1'] });
+    expect(systemIsSessionActive).toHaveBeenCalledWith(SID, ME);
+  });
+
+  it('refuses a revoked device row, a bad id, and a person who must change the password', async () => {
+    systemIsSessionActive.mockResolvedValue(false);
+    expect(await systemTokenContext(ME, SID)).toBeNull();
+    clearGuardLookups();
+    systemIsSessionActive.mockResolvedValue(true);
+    expect(await systemTokenContext('not-a-uuid')).toBeNull();
+    expect(await systemTokenContext(ME, 'not-a-uuid')).toBeNull();
+    profileRow = { ...profileRow, mustChangePassword: true };
+    expect(await systemTokenContext(ME)).toBeNull();
+  });
+
+  it('refuses partners, developers, demo logins and inactive people (mayUseLink refuses clients)', async () => {
+    for (const over of [{ role: 'partner' }, { role: 'developer' }, { isDemo: true }, { status: 'disabled' }, { role: 'intern', internId: null }]) {
+      clearGuardLookups();
+      profileRow = { id: ME, email: 'me@sbc.in', name: 'Me', role: 'admin', internId: null, clientId: null, status: 'active', ...over };
+      expect(await systemTokenContext(ME)).toBeNull();
+    }
   });
 });

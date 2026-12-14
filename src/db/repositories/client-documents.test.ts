@@ -111,8 +111,15 @@ beforeEach(() => {
 });
 
 describe('uploadRequestFiles — tenant scope', () => {
-  it.each(['admin', 'manager', 'intern'] as const)('%s is refused', async (role) => {
+  it.each(['developer', 'partner'] as const)('%s is refused', async (role) => {
     await expect(uploadRequestFiles(ctx(role), OTHER_REQUEST, [pdf])).rejects.toBeTruthy();
+    expect(putObject).not.toHaveBeenCalled();
+  });
+
+  it.each(['admin', 'manager', 'intern'] as const)('%s without access to the request engagement gets nothing', async (role) => {
+    results = [[{ id: OTHER_REQUEST, engagementId: '99999999-9999-9999-9999-999999999909', status: 'pending', title: 'PAN' }]];
+    assertEngagementAccess.mockResolvedValue({ ok: false });
+    await expect(uploadRequestFiles(ctx(role), OTHER_REQUEST, [pdf])).resolves.toBeNull();
     expect(putObject).not.toHaveBeenCalled();
   });
 

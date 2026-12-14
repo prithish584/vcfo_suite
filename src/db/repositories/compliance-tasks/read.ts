@@ -26,6 +26,7 @@ import {
   isStage,
   reminderBlockers,
   repeatsOfFrequency,
+  stageForViewer,
   statusWord,
   taskSteps,
   weekGroup,
@@ -111,7 +112,7 @@ export interface TaskDetailDto extends TaskRowDto {
   history: Array<{ at: string; who: string | null; what: string }>;
   steps: StepOut[];
   reviewNote: string | null;
-  can: { edit: boolean; changeStage: boolean; submit: boolean; review: boolean; tick: boolean; comment: boolean; upload: boolean };
+  can: { edit: boolean; changeStage: boolean; submit: boolean; review: boolean; tick: boolean; comment: boolean; upload: boolean; delete: boolean };
 }
 
 const iso = (d: Date | string | null | undefined): string | null => (d ? (d instanceof Date ? d.toISOString() : String(d)) : null);
@@ -141,7 +142,8 @@ interface RowExtras {
 }
 
 function toTaskRowDto(t: TaskRow, x: RowExtras): TaskRowDto {
-  const stage = asStage(t.stage);
+  // Q11: a client never sees that the task was sent back inside the firm.
+  const stage = stageForViewer(asStage(t.stage), x.forClient);
   const urgency = asUrgency(t.urgency);
   const word = statusWord(stage, t.dueDate, t.remindBefore, x.day);
   return {
@@ -398,6 +400,8 @@ export async function buildTaskDetail(ctx: AuthContext, task: TaskRow, companyNa
       tick: staff,
       comment: READERS.has(ctx.role),
       upload: READERS.has(ctx.role),
+      // A board meeting's task goes with its meeting (`deleteTask` refuses it too).
+      delete: canManage(ctx.role) && !task.boardMeetingId,
     },
   };
 }

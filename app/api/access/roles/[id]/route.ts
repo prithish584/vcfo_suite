@@ -33,15 +33,24 @@ export async function PATCH(request: Request, ctx: Ctx) {
   }
 }
 
-/** DELETE /api/access/roles/[id] — delete a custom role nobody uses. */
-export async function DELETE(_request: Request, ctx: Ctx) {
+const moveSchema = z.union([z.literal('default'), z.string().uuid()]);
+
+/**
+ * DELETE /api/access/roles/[id] — delete a custom profile. `?moveTo=<profile id>` or
+ * `?moveTo=default` moves its people first (super admin only); without it the profile must be unused.
+ */
+export async function DELETE(request: Request, ctx: Ctx) {
   const g = noDemo(await requireAdmin());
   if (g.ok === false) return guardResponse(g);
   const id = idSchema.safeParse((await ctx.params).id);
   if (!id.success) return NextResponse.json({ ok: false, error: 'bad_id' }, { status: 400 });
+  const rawMove = new URL(request.url).searchParams.get('moveTo');
+  const move = rawMove === null ? null : moveSchema.safeParse(rawMove);
+  if (move && !move.success) return NextResponse.json({ ok: false, error: 'bad_move_to' }, { status: 400 });
   try {
-    await deleteAccessRole(g.ctx, id.data);
-    return NextResponse.json({ ok: true });
+    const { moved } = await deleteAccessRole(g.ctx, id.data, { moveTo: move ? move.data : null });
+    clearGuardLookups();
+    return NextResponse.json({ ok: true, moved });
   } catch (err) {
     return accessErrorResponse(err, 'access_role_delete_failed');
   }

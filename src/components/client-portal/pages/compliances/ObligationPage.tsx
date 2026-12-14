@@ -21,6 +21,8 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Download, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SkeletonRows } from '@/components/ui/empty-state';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { EFilingGrid, type EFilingColumn } from '@/components/dash/EFilingGrid';
 import { usePortal, usePortalCrumbs } from '../../PortalProvider';
 import { portalHref } from '../../routes';
@@ -84,11 +86,11 @@ function ObligationBody({ id, today }: { id: string; today: string }) {
   const { after } = usePortal();
   const q = useAllFilings(after);
   const o = useMemo(() => groupCompanyObligations(after ? (q.data?.rows ?? []) : [], today).find((x) => x.id === id) ?? null, [after, q.data, today, id]);
-  usePortalCrumbs(['Compliances', 'Obligations', o?.name ?? 'Obligation']);
+  usePortalCrumbs(['Compliances', 'All compliances', o?.name ?? 'Compliance']);
 
   const back = (
     <GoLink href={OBLIGATIONS_BASE} className="text-[13px] font-medium text-brand-text hover:underline">
-      All obligations
+      All compliances
     </GoLink>
   );
 
@@ -96,7 +98,7 @@ function ObligationBody({ id, today }: { id: string; today: string }) {
   if (!after) return <BeforeObligation id={id} back={back} />;
   else if (q.isError)
     body = (
-      <SCard title="Obligation">
+      <SCard title="Compliance">
         <Empty
           action={
             <Button size="sm" variant="secondary" onClick={() => void q.refetch()}>
@@ -110,13 +112,13 @@ function ObligationBody({ id, today }: { id: string; today: string }) {
     );
   else if (q.isLoading)
     body = (
-      <div aria-busy="true" aria-label="Loading the obligation">
+      <div aria-busy="true" aria-label="Loading the compliance">
         <SkeletonRows rows={6} />
       </div>
     );
   else if (!o)
     body = (
-      <SCard title="Obligation">
+      <SCard title="Compliance">
         <Empty action={back}>Not on your register</Empty>
       </SCard>
     );
@@ -164,11 +166,16 @@ function ObligationRecord({ o, today }: { o: Obligation; today: string }) {
       .catch(() => toast('Could not download the proof'));
   };
 
+  // The server stops uploads once the filing is completed (`can.upload` in compliance-statutory).
+  const uploadBlocker = firstBlocker([{ when: x?.canUpload === false, reason: 'This filing is complete' }]);
   // The one main action (prototype DetailHeader): upload while a period is open, else the acknowledgement.
   const action = o.next ? (
-    <Button disabled={x?.canUpload === false} onClick={toInputs}>
-      <Upload size={16} strokeWidth={1.6} aria-hidden /> Upload
-    </Button>
+    <span className="flex flex-col items-end gap-1.5">
+      <Button disabled={Boolean(uploadBlocker)} aria-describedby={uploadBlocker ? 'obligation-upload-why' : undefined} onClick={toInputs}>
+        <Upload size={16} strokeWidth={1.6} aria-hidden /> Upload
+      </Button>
+      <SubmitBlockNote id="obligation-upload-why" blocker={uploadBlocker} />
+    </span>
   ) : o.last && o.last.proofCount > 0 ? (
     <Button onClick={() => downloadPrimary(o.last!)}>
       <Download size={16} strokeWidth={1.6} aria-hidden /> Download acknowledgement
@@ -319,7 +326,7 @@ function ObligationRecord({ o, today }: { o: Obligation; today: string }) {
           </div>
         </div>
       </Island>
-      {panel ? <SidePanel f={panel} onClose={() => setFiling(null)} hideObligation /> : null}
+      {panel ? <SidePanel f={panel} onClose={() => setFiling(null)} /> : null}
     </>
   );
 }
@@ -376,12 +383,12 @@ function BeforeObligation({ id, back }: { id: string; back: React.ReactNode }) {
   const starts = useComplianceStarts();
   const people = useRecordPeople();
   const o: StartedObligation | null = starts.data?.upcoming.find((x) => slugOf(x.particular) === id || x.id === id) ?? null;
-  usePortalCrumbs(['Compliances', 'Obligations', o?.name ?? 'Obligation']);
+  usePortalCrumbs(['Compliances', 'All compliances', o?.name ?? 'Compliance']);
   if (starts.isLoading)
     return (
       <div className="cp-comp-root page">
         <Island className="grid gap-5">
-          <div aria-busy="true" aria-label="Loading the obligation">
+          <div aria-busy="true" aria-label="Loading the compliance">
             <SkeletonRows rows={6} />
           </div>
         </Island>
@@ -391,8 +398,8 @@ function BeforeObligation({ id, back }: { id: string; back: React.ReactNode }) {
     return (
       <div className="cp-comp-root page">
         <Island className="grid gap-5">
-          <SCard title="Obligation">
-            <Empty action={back}>{starts.isError ? 'Could not load the obligation' : 'Starts after incorporation'}</Empty>
+          <SCard title="Compliance">
+            <Empty action={back}>{starts.isError ? 'Could not load the compliance' : 'Starts after incorporation'}</Empty>
           </SCard>
         </Island>
       </div>

@@ -4,9 +4,11 @@
  * Credentials page — board `s/home/v7p_credentials.dc.html` (route
  * `credentials`). Six tinted identifier tiles + a five-sheet workbook
  * (Address · Login credentials · Registrations · Directors KYC · Other
- * credentials). Secret values stay masked; every Preview / Edit / Reveal asks
- * for a 6-digit OTP that goes to the client's Project Manager and opens a
- * 10-minute grant (server-enforced, `src/db/repositories/credentials/`).
+ * credentials). Secret values stay masked. "Unlock all" (or the lock icon on
+ * any masked value) asks for ONE 6-digit OTP that goes to the client's Project
+ * Manager and shows every saved secret for 10 minutes; "Lock all" ends it
+ * early. Edit still asks for its own OTP. Grants are server-enforced
+ * (`src/db/repositories/credentials/`).
  * Every access lands in the Access log drawer and on the Audit page.
  */
 import type { CSSProperties } from 'react';
@@ -14,7 +16,9 @@ import { createPortal } from 'react-dom';
 import { usePortalOptional } from '@/components/client-portal/PortalProvider';
 import { DocViewer } from '@/components/client-portal/pages/documents/DocViewer';
 import { CRED_TABS, type CredSheet } from '@/lib/client-portal/credentials';
+import { Chip } from '@/components/ui/spectrum-chip';
 import { Ic } from './Ic';
+import { fmtS } from './format';
 import { OtpDialog } from './OtpDialog';
 import { AccessLog } from './AccessLog';
 import { useCredentialsState } from './use-credentials-state';
@@ -65,6 +69,11 @@ function CredentialsInner() {
     needEdit,
     addRow,
     selectTab,
+    staff,
+    now,
+    allOpenUntil,
+    unlockAll,
+    endScope,
   } = state;
   const {
     modeBtns,
@@ -90,6 +99,35 @@ function CredentialsInner() {
             <div className="cr-bar" role="toolbar" aria-label="Credentials">
               <h1 className="sr">Credentials</h1>
               <span className="cr-sp" />
+              {data && !staff ? (
+                allOpenUntil ? (
+                  <>
+                    <span className="cp-tw cr-chipw">
+                      <Chip tone="ok">{`All unlocked · ${fmtS(allOpenUntil - now)}`}</Chip>
+                    </span>
+                    <button
+                      type="button"
+                      className="cr-btn cr-btn-sm"
+                      data-act="lock"
+                      data-key="page"
+                      onClick={() => void endScope('page', { act: 'unlock-all' })}
+                    >
+                      <Ic n="lock" s={14} />
+                      Lock all
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="cr-btn cr-btn-p cr-btn-sm"
+                    data-act="unlock-all"
+                    onClick={() => unlockAll({ act: 'lock', key: 'page', alt: 'unlock-all' })}
+                  >
+                    <Ic n="eye" s={14} />
+                    Unlock all
+                  </button>
+                )
+              ) : null}
               <button type="button" className="cr-btn cr-btn-sm" data-act="log" onClick={() => setLogOpen(true)}>
                 <Ic n="history" s={14} />
                 Access log

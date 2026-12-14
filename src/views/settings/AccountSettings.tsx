@@ -11,6 +11,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { normalizeToE164 } from '@/lib/notify/phone';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/spectrum-chip';
@@ -23,6 +25,7 @@ import { TwoStepRows } from './account/TwoStepRows';
 import { MicrosoftSignInRow } from './account/MicrosoftSignInRow';
 import { DevicesRows } from './account/DevicesRows';
 import { NotificationsCard } from './account/NotificationsCard';
+import { LeaveEditor } from './account/LeaveEditor';
 import { PasswordStrength } from './account/PasswordStrength';
 import { useAccountSettings } from './account/use-account-settings';
 import { sectionFromLocation } from './account/sections';
@@ -43,12 +46,13 @@ type Props = {
  * Connections (loop/DECISIONS.md C7): their own Outlook mailbox and the firm's connectors, so the
  * Outlook card no longer sits in Email or Settings; `?outlook=` and `#email` now open Connections.
  */
-type SectionKey = 'profile' | 'security' | 'notify' | 'connections' | 'appearance' | 'settings';
+type SectionKey = 'profile' | 'security' | 'notify' | 'leave' | 'connections' | 'appearance' | 'settings';
 
 const SECTION_LABEL: Record<SectionKey, string> = {
   profile: 'About you',
   security: 'Sign-in and security',
   notify: 'Notifications',
+  leave: 'Leave',
   connections: 'Connections',
   appearance: 'Appearance',
   settings: 'Settings',
@@ -112,6 +116,7 @@ export default function AccountSettings({ path }: Props) {
         'profile',
         'security',
         'notify',
+        'leave',
         'connections',
         'appearance',
         ...(STAFF_SETTINGS_ROLES.has(display.role) ? (['settings'] as const) : []),
@@ -380,6 +385,14 @@ export default function AccountSettings({ path }: Props) {
    * with the strength meter; the fields start empty every time and carry the browser's
    * current-password / new-password hints, so a password manager fills nothing by surprise.
    */
+  // Why Update password is off, in form order; each reason moves to its box.
+  const passwordBlocker = firstBlocker([
+    { when: !currentPassword, reason: 'Enter your current password', to: 'current-password' },
+    { when: !newPassword, reason: 'Enter a new password', to: 'new-password' },
+    { when: newPassword.length < MIN_NEW_PASSWORD_LENGTH, reason: `Use at least ${MIN_NEW_PASSWORD_LENGTH} characters`, to: 'new-password' },
+    { when: !confirmPassword, reason: 'Retype the new password', to: 'confirm-password' },
+    { when: passwordsDiffer, reason: 'The two passwords differ', to: 'confirm-password' },
+  ]);
   const passwordDialog = (
     <Dialog open={editingSecurity} onOpenChange={(open) => (open ? setEditingSecurity(true) : closePassword())}>
       <DialogContent className="sm:max-w-md">
@@ -429,15 +442,11 @@ export default function AccountSettings({ path }: Props) {
             {passwordsDiffer ? <p className="text-[12px] text-danger">Passwords do not match</p> : null}
           </div>
           <DialogFooter className="gap-2 sm:gap-0">
+            <SubmitBlockNote id="password-why" blocker={passwordBlocker} className="sm:mr-auto" />
             <Button type="button" variant="ghost" onClick={closePassword} disabled={submittingPassword}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={
-                submittingPassword || !currentPassword || newPassword.length < MIN_NEW_PASSWORD_LENGTH || !confirmPassword || passwordsDiffer
-              }
-            >
+            <Button type="submit" disabled={Boolean(passwordBlocker) || submittingPassword} aria-describedby={passwordBlocker ? 'password-why' : undefined}>
               {submittingPassword ? (
                 <>
                   <Loader2 className="animate-spin" aria-hidden />
@@ -518,6 +527,12 @@ export default function AccountSettings({ path }: Props) {
         whatsappNumber={display.phoneE164}
         userRole={display.role}
       />
+    );
+  } else if (active === 'leave') {
+    body = (
+      <ProfileCard id="leave" title={SECTION_LABEL.leave} meta="Your work goes to a delegate while you are away">
+        <LeaveEditor />
+      </ProfileCard>
     );
   } else if (active === 'connections') {
     body = <Connections onMailboxChange={setOutlookConnected} />;

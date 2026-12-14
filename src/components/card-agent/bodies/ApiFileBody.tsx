@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { AlertTriangle, CircleAlert, Info, Loader2, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -8,6 +8,11 @@ import { Input } from '@/components/ui/input';
 import { StepMark } from '@/components/ui/step-track';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { SkeletonRows } from '@/components/ui/empty-state';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker, type SubmitBlocker } from '@/lib/submit-block';
+import { useApp } from '@/context/AppContext';
+import { isFirmWideAdmin } from '@/lib/auth';
+import { roleAppSegment } from '@/lib/auth-routes';
 import { OtpBox } from '@/components/gstzen/OtpBox';
 import { GstNoticesSection } from '@/components/gstzen/GstNoticesSection';
 import {
@@ -57,12 +62,22 @@ export function ApiFileBody({ engagementId, instanceId, task }: CardAgentBodyPro
   const start = useStartGstReturn();
   const open = status.data?.open ?? false;
   const gstin = status.data?.gstin ?? null;
+  const { user } = useApp();
+  const periodId = useId();
+  const startWhyId = useId();
+  // Why the portal actions are off: the GSTZen route is closed. `open` is also false while the
+  // status loads, so the buttons keep `!open`; the reason shows only once the status is known.
+  const offBlocker = status.data && !open ? gstzenOffBlocker(status.data.message, user?.role) : null;
+  const startBlocker = firstBlocker([
+    ...(offBlocker ? [offBlocker] : []),
+    { when: !isRetPeriod(period), reason: 'Pick the return period', to: periodId },
+  ]);
 
   return (
     <div className="grid gap-4 text-[13.5px] text-ink">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="font-semibold">{GST_FORM_LABEL[form]}</span>
-        <PeriodPicker form={form} value={period} onChange={setChosen} locked={Boolean(instanceId && !chosen && latest.data?.period)} />
+        <PeriodPicker id={periodId} form={form} value={period} onChange={setChosen} locked={Boolean(instanceId && !chosen && latest.data?.period)} />
         {gstin ? <span className="font-mono text-[12.5px] text-ink-muted">GSTIN {gstin}</span> : null}
         <span className="ml-auto">
           <Chip raw tone={open ? 'ok' : 'idle'}>{open ? 'GSTZen on' : 'GSTZen off'}</Chip>
@@ -80,15 +95,21 @@ export function ApiFileBody({ engagementId, instanceId, task }: CardAgentBodyPro
         </Notice>
       ) : null}
       {bundleQ.data ? (
-        <RunPanel bundle={bundleQ.data} open={open} />
+        <RunPanel bundle={bundleQ.data} open={open} offBlocker={offBlocker} />
       ) : !latest.isLoading && status.data && gstin && period ? (
         <YourTurn title="Start" tone="next">
           <p className="text-ink-2">The agent reads the portal’s own figures for {periodLabelOf(form, period)} and saves the return there. You check them before anything is filed.</p>
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" disabled={!open || start.isPending || !isRetPeriod(period)} onClick={() => start.mutate({ engagementId, form, period })}>
+            <Button
+              size="sm"
+              disabled={Boolean(startBlocker) || !open || start.isPending}
+              aria-describedby={startBlocker ? startWhyId : undefined}
+              onClick={() => start.mutate({ engagementId, form, period })}
+            >
               {start.isPending ? <Loader2 className="animate-spin" aria-hidden /> : null}
               Start {GST_FORM_LABEL[form]}
             </Button>
+            <SubmitBlockNote id={startWhyId} blocker={startBlocker} />
             {start.isError ? <ErrorLine>{errText(start.error)}</ErrorLine> : null}
           </div>
         </YourTurn>
@@ -103,7 +124,7 @@ export function ApiFileBody({ engagementId, instanceId, task }: CardAgentBodyPro
 /* the run                                                             */
 /* ------------------------------------------------------------------ */
 
-function RunPanel({ bundle, open }: { bundle: GstRunBundle; open: boolean }) {
+function RunPanel({ bundle, open, offBlocker }: { bundle: GstRunBundle; open: boolean; offBlocker: SubmitBlocker | null }) {
   const { run, session, otp } = bundle;
   const act = useGstReturnAction(run.id);
   const facts: RunFacts = {
@@ -124,7 +145,7 @@ function RunPanel({ bundle, open }: { bundle: GstRunBundle; open: boolean }) {
     <div className="grid gap-4">
       <StepsStrip steps={steps} />
 
-      <NextStepCard bundle={bundle} next={next} open={open} onAct={doAct} acting={act.isPending} />
+      <NextStepCard bundle={bundle} next={next} open={open} offBlocker={offBlocker} onAct={doAct} acting={act.isPending} />
       {act.isError ? <ErrorLine>{errText(act.error)}</ErrorLine> : null}
       {run.error && run.status !== 'failed' ? <Notice tone="warning">{run.error}</Notice> : null}
 
@@ -194,7 +215,21 @@ function StepsStrip({ steps }: { steps: ReturnType<typeof runSteps> }) {
   );
 }
 
-function NextStepCard({ bundle, next, open, onAct, acting }: { bundle: GstRunBundle; next: ReturnType<typeof nextStep>; open: boolean; onAct: (b: GstRunActionBody) => void; acting: boolean }) {
+function NextStepCard({
+  bundle,
+  next,
+  open,
+  offBlocker,
+  onAct,
+  acting,
+}: {
+  bundle: GstRunBundle;
+  next: ReturnType<typeof nextStep>;
+  open: boolean;
+  offBlocker: SubmitBlocker | null;
+  onAct: (b: GstRunActionBody) => void;
+  acting: boolean;
+}) {
   const { run, otp } = bundle;
   const yours = ['consent', 'consent_wait', 'pay', 'evc', 'evc_wait'].includes(next.kind);
   const title = yours ? 'Your turn' : next.kind === 'working' ? 'Working' : next.kind === 'retry' ? 'Failed' : next.kind === 'done' ? 'Done' : 'Next';
@@ -213,7 +248,7 @@ function NextStepCard({ bundle, next, open, onAct, acting }: { bundle: GstRunBun
       );
       break;
     case 'consent':
-      body = <ConsentAsk engagementId={run.engagementId} runId={run.id} text={next.text} disabled={!open} />;
+      body = <ConsentAsk engagementId={run.engagementId} runId={run.id} text={next.text} disabled={!open} offBlocker={offBlocker} />;
       break;
     case 'consent_wait':
       body = consentReq ? (
@@ -263,7 +298,7 @@ function NextStepCard({ bundle, next, open, onAct, acting }: { bundle: GstRunBun
       );
       break;
     case 'evc':
-      body = <EvcAsk run={run} text={next.text} disabled={!open || acting} onAct={onAct} />;
+      body = <EvcAsk run={run} text={next.text} disabled={!open || acting} offBlocker={offBlocker} onAct={onAct} />;
       break;
     case 'evc_wait':
       body = evcReq ? (
@@ -312,18 +347,41 @@ function NextStepCard({ bundle, next, open, onAct, acting }: { bundle: GstRunBun
     default:
       body = <p className="text-ink-2">{next.text}</p>;
   }
+  // The plain action buttons above are off only while the route is closed; the consent and EVC
+  // forms show their own reasons.
+  const plainAction = ['pay', 'offset', 'proceed', 'retry', 'start', 'not_ready'].includes(next.kind);
   return (
     <YourTurn title={title} tone={tone}>
       {body}
+      {plainAction ? <SubmitBlockNote blocker={offBlocker} /> : null}
     </YourTurn>
   );
 }
 
-function ConsentAsk({ engagementId, runId, text, disabled }: { engagementId: string; runId: string; text: string; disabled: boolean }) {
+function ConsentAsk({
+  engagementId,
+  runId,
+  text,
+  disabled,
+  offBlocker,
+}: {
+  engagementId: string;
+  runId: string;
+  text: string;
+  disabled: boolean;
+  offBlocker: SubmitBlocker | null;
+}) {
   const consent = useConsentOtp();
   const [audience, setAudience] = useState<'client' | 'staff'>('client');
   const [needsUsername, setNeedsUsername] = useState<string | null>(null);
   const [username, setUsername] = useState('');
+  const usernameId = useId();
+  const whyId = useId();
+  // Why the OTP ask is off, in screen order.
+  const blocker = firstBlocker([
+    ...(offBlocker ? [offBlocker] : []),
+    { when: Boolean(needsUsername) && !username.trim(), reason: 'Type the GST portal username', to: usernameId },
+  ]);
   const ask = () =>
     consent.mutate(
       { engagementId, audience, runId, username: needsUsername ? username.trim() || null : null },
@@ -354,25 +412,45 @@ function ConsentAsk({ engagementId, runId, text, disabled }: { engagementId: str
       {needsUsername ? (
         <label className="grid gap-1 text-[12.5px]">
           <span className="text-ink-2">{needsUsername}</span>
-          <Input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" className="h-control-sm max-w-[16rem]" aria-label="GST portal username" />
+          <Input id={usernameId} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" className="h-control-sm max-w-[16rem]" aria-label="GST portal username" />
         </label>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" disabled={disabled || consent.isPending || (Boolean(needsUsername) && !username.trim())} onClick={ask}>
+        <Button size="sm" disabled={Boolean(blocker) || disabled || consent.isPending} aria-describedby={blocker ? whyId : undefined} onClick={ask}>
           {consent.isPending ? <Loader2 className="animate-spin" aria-hidden /> : null}
           Ask for the consent OTP
         </Button>
+        <SubmitBlockNote id={whyId} blocker={blocker} />
         {consent.isError ? <ErrorLine>{errText(consent.error)}</ErrorLine> : null}
       </div>
     </div>
   );
 }
 
-function EvcAsk({ run, text, disabled, onAct }: { run: GstRunBundle['run']; text: string; disabled: boolean; onAct: (b: GstRunActionBody) => void }) {
+function EvcAsk({
+  run,
+  text,
+  disabled,
+  offBlocker,
+  onAct,
+}: {
+  run: GstRunBundle['run'];
+  text: string;
+  disabled: boolean;
+  offBlocker: SubmitBlocker | null;
+  onAct: (b: GstRunActionBody) => void;
+}) {
   const [audience, setAudience] = useState<'client' | 'staff'>('client');
   const [pan, setPan] = useState('');
+  const panId = useId();
+  const whyId = useId();
   const known = run.flow.signatoryPanMasked;
   const panOk = !pan || PAN_RE.test(pan);
+  // Why the EVC ask is off, in screen order.
+  const blocker = firstBlocker([
+    ...(offBlocker ? [offBlocker] : []),
+    { when: !panOk, reason: 'Fix the signatory PAN', to: panId },
+  ]);
   return (
     <div className="grid gap-2.5">
       <p className="text-ink-2">{text}</p>
@@ -389,15 +467,21 @@ function EvcAsk({ run, text, disabled, onAct }: { run: GstRunBundle['run']; text
       </fieldset>
       <label className="grid gap-1 text-[12.5px]">
         <span className="text-ink-2">Authorised signatory’s PAN {known ? <span className="font-mono text-ink-muted">(on file: {known})</span> : '(taken from the GST registration when left empty)'}</span>
-        <Input value={pan} onChange={(e) => setPan(e.target.value.toUpperCase().slice(0, 10))} autoComplete="off" className="h-control-sm max-w-[12rem] font-mono" aria-invalid={!panOk} />
+        <Input id={panId} value={pan} onChange={(e) => setPan(e.target.value.toUpperCase().slice(0, 10))} autoComplete="off" className="h-control-sm max-w-[12rem] font-mono" aria-invalid={!panOk} />
       </label>
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" disabled={disabled || !panOk} onClick={() => onAct({ action: 'evc', audience, signatoryPan: pan || null })}>
+        <Button
+          size="sm"
+          disabled={Boolean(blocker) || disabled}
+          aria-describedby={blocker ? whyId : undefined}
+          onClick={() => onAct({ action: 'evc', audience, signatoryPan: pan || null })}
+        >
           Ask for the EVC OTP
         </Button>
         <Button size="sm" variant="secondary" disabled title="Signing through the API needs the signer’s own DSC token. Not built yet.">
           Sign with DSC (coming)
         </Button>
+        <SubmitBlockNote id={whyId} blocker={blocker} />
       </div>
     </div>
   );
@@ -468,11 +552,12 @@ function TwoBLine({ twoB }: { twoB: NonNullable<GstReturnSummary['twoB']> }) {
 /* small parts                                                         */
 /* ------------------------------------------------------------------ */
 
-function PeriodPicker({ form, value, onChange, locked }: { form: GstForm; value: string | null; onChange: (v: string) => void; locked: boolean }) {
+function PeriodPicker({ id, form, value, onChange, locked }: { id?: string; form: GstForm; value: string | null; onChange: (v: string) => void; locked: boolean }) {
   const options = periodOptions(form, todayIst());
   if (locked && value) return <span className="text-ink-2">{periodLabelOf(form, value)}</span>;
   return (
     <select
+      id={id}
       aria-label="Return period"
       className="h-control-sm rounded-md border-1.5 border-line-strong bg-surface-raised px-2 text-[13px]"
       value={value ?? ''}
@@ -486,6 +571,19 @@ function PeriodPicker({ form, value, onChange, locked }: { form: GstForm; value:
       ))}
     </select>
   );
+}
+
+/**
+ * The reason the GSTZen actions are off, from the gate's own message (`src/lib/gstzen/gate.ts`).
+ * A firm admin can fix the kill switch or the route in Settings > Agents, so only they get the link;
+ * a deployment without GSTZen set up has no place to fix it in the app.
+ */
+function gstzenOffBlocker(message: string | null | undefined, role: string | undefined): SubmitBlocker {
+  const text = message ?? '';
+  const settings = isFirmWideAdmin(role) ? `/app/${roleAppSegment(role)}/agent-settings` : undefined;
+  if (/not set up/i.test(text)) return { when: true, reason: 'GSTZen is not set up yet' };
+  if (/kill switch/i.test(text)) return { when: true, reason: 'Agents are stopped', to: settings ? `${settings}?tab=switch` : undefined };
+  return { when: true, reason: 'GSTZen route is off', to: settings ? `${settings}?tab=routes` : undefined };
 }
 
 /** The last twelve months, or the last four financial years. */

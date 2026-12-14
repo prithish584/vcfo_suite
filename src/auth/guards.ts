@@ -8,10 +8,14 @@ import { isFirmWideAdmin, isValidDbRole } from '@/lib/auth';
 import { systemIsSessionActive, systemTouchLastSeen } from '@/db/repositories/user-sessions';
 import { demoEnabled, isDemoScope } from '@/db/demo-scope';
 import { PASSWORD_CHANGE_REQUIRED, effectiveMustChangePassword } from '@/lib/password/policy';
-import { systemAccessRoleKeys } from '@/db/repositories/access';
+import { systemAccessRole } from '@/db/repositories/access';
 import { accessLevelOf, can, effectiveAccess } from '@/lib/access/effective';
 import { keyForApiRequest } from '@/lib/access/paths';
+import { boxPasses } from '@/lib/access/box-pass';
 import { ACCESS_PATH_HEADER, ACCESS_METHOD_HEADER } from '@/lib/access/headers';
+import { VIEW_AS_COOKIE, mayViewAs } from '@/lib/access/view-as-cookie';
+import { verifyViewAs } from '@/lib/access/view-as';
+import { isUuid } from '@/lib/slug';
 
 /**
  * Role guards for API routes and server actions.
@@ -79,6 +83,29 @@ export interface AuthContext {
    * does not cover. Check it with `can(ctx, key)` from src/lib/access/effective.ts.
    */
   access?: readonly string[];
+  /**
+   * Roles plus (owner Q4): the engagements (database ids) this manager or project lead is limited
+   * to, on top of their level's scope. Absent means no limit. The engagement scope (`scopeFor`,
+   * `assertEngagementAccess`) applies it, so every repository that reads through it does too.
+   */
+  clientScope?: readonly string[];
+  /**
+   * Roles plus (owner Q4): set while a firm admin views the app as this person. The context is the
+   * viewed person's (their scope and keys), `viewAs` names the admin who is looking. The guard
+   * refuses every write, and audit rows name the admin (src/db/repositories/audit-events.ts).
+   */
+  viewAs?: { userId: string; name: string; email: string; role: AppRole };
+  /**
+   * Zoho profiles (Z5): the profile this staff person works under (`access_roles`), for the audit
+   * log. Absent for the super admin, clients, partners and developers.
+   */
+  profile?: { id: string; name: string };
+  /**
+   * Zoho profiles (Z5): the box that let this API request through, set by the guard. `byBox` is
+   * true when the box opened a role guard that the role alone would not pass (box-pass.ts). Every
+   * audit row written for the request carries it (src/db/repositories/audit-events.ts).
+   */
+  gate?: { box: string; byBox: boolean };
 }
 
 type Ok = { ok: true; ctx: AuthContext };
@@ -106,11 +133,14 @@ type PersonLookup = {
         status: string;
         isDemo: boolean | null;
         mustChangePassword: boolean | null;
+        accessClientIds?: string[] | null;
       }
     | undefined;
   sessionActive: boolean;
   /** The person's module keys; null outside the catalog (clients, partners, developers). */
   access: string[] | null;
+  /** The profile they work under (Z5); null for the super admin and outside the catalog. */
+  profile: { id: string; name: string } | null;
 };
 const lookups = new Map<string, { at: number; value: Promise<PersonLookup> }>();
 
@@ -137,43 +167,78 @@ function lookupPerson(userId: string, sid: string | undefined, demo: boolean): P
         accessRoleId: profiles.accessRoleId,
         accessAdded: profiles.accessAdded,
         accessRemoved: profiles.accessRemoved,
+        accessClientIds: profiles.accessClientIds,
       })
       .from(profiles)
       .where(eq(profiles.id, userId))
       .limit(1),
     sid ? systemIsSessionActive(sid, userId) : Promise.resolve(true),
-  ]).then(async ([[row], sessionActive]) => ({ row, sessionActive, access: row ? await loadAccess(row) : null }));
+  ]).then(async ([[row], sessionActive]) => ({ row, sessionActive, ...(row ? await loadAccess(row) : { access: null, profile: null }) }));
   lookups.set(key, { at: now, value });
   // A failed lookup is not kept, so the next call tries again.
   value.catch(() => lookups.delete(key));
   return value;
 }
 
-/** The person's module keys from their level, access role and own boxes (null outside the catalog). */
+/** The person's module keys from their level, access role and own boxes, and the profile (Z5). */
 async function loadAccess(row: {
   role: string;
   accessRoleId?: string | null;
   accessAdded?: string[] | null;
   accessRemoved?: string[] | null;
-}): Promise<string[] | null> {
-  if (row.role === 'super_admin') return effectiveAccess({ role: row.role, roleKeys: [] });
+}): Promise<Pick<PersonLookup, 'access' | 'profile'>> {
+  if (row.role === 'super_admin') return { access: effectiveAccess({ role: row.role, roleKeys: [] }), profile: null };
   const level = accessLevelOf(row.role);
-  if (!level) return null;
-  const roleKeys = await systemAccessRoleKeys(row.accessRoleId ?? null, level);
-  return effectiveAccess({ role: row.role, roleKeys, added: row.accessAdded, removed: row.accessRemoved });
+  if (!level) return { access: null, profile: null };
+  const role = await systemAccessRole(row.accessRoleId ?? null, level);
+  return {
+    access: effectiveAccess({ role: row.role, roleKeys: role?.keys ?? null, added: row.accessAdded, removed: row.accessRemoved }),
+    profile: role ? { id: role.id, name: role.name } : null,
+  };
 }
 
 /**
- * The module key the current API request needs, from the path and method the proxy stamped on it
- * (proxy.ts). Null outside a request, for a page, or for a core API path.
+ * The API path and the module key the current request needs, from the path and method the proxy
+ * stamped on it (proxy.ts). Both null outside a request or for a page; the key is null for a core
+ * API path.
  */
-async function requestAccessKey(): Promise<string | null> {
+async function requestAccessTarget(): Promise<{ path: string | null; key: string | null }> {
   try {
     const { headers } = await import('next/headers');
     const h = await headers();
     const path = h.get(ACCESS_PATH_HEADER);
-    if (!path || !path.startsWith('/api/')) return null;
-    return keyForApiRequest(path, h.get(ACCESS_METHOD_HEADER) ?? 'GET');
+    if (!path || !path.startsWith('/api/')) return { path: null, key: null };
+    return { path, key: keyForApiRequest(path, h.get(ACCESS_METHOD_HEADER) ?? 'GET') };
+  } catch {
+    return { path: null, key: null };
+  }
+}
+
+/** The module key the current API request needs; null outside a request, for a page, or a core path. */
+async function requestAccessKey(): Promise<string | null> {
+  return (await requestAccessTarget()).key;
+}
+
+/**
+ * Zoho profiles (Z4): true when the person's profile holds this request's box and the box opens the
+ * role guard that refused them (src/lib/access/box-pass.ts). Only for an API request.
+ */
+async function passesByBox(ctx: AuthContext): Promise<boolean> {
+  const { path, key } = await requestAccessTarget();
+  return boxPasses(ctx, key, path);
+}
+
+/** The context marked as let through by its box (Z5), so the audit row says so. */
+function openedByBox(ctx: AuthContext): AuthContext {
+  return ctx.gate ? { ...ctx, gate: { ...ctx.gate, byBox: true } } : ctx;
+}
+
+/** The request's method as the proxy stamped it on an API call, upper case; null outside an API call. */
+async function requestMethod(): Promise<string | null> {
+  try {
+    const { headers } = await import('next/headers');
+    const h = await headers();
+    return h.get(ACCESS_METHOD_HEADER)?.toUpperCase() ?? null;
   } catch {
     return null;
   }
@@ -195,7 +260,16 @@ export function clearGuardLookups(): void {
  * account), because the repositories were written for the five firm and client roles and some
  * treat an unknown role as firm-wide.
  */
-type ContextOptions = { allowDeveloper?: boolean; allowPartner?: boolean; allowPasswordChange?: boolean };
+type ContextOptions = {
+  allowDeveloper?: boolean;
+  allowPartner?: boolean;
+  allowPasswordChange?: boolean;
+  /** The signed-in admin's own context, never the person they view as (the view-as routes). */
+  real?: boolean;
+};
+
+/** The 403 for a write while an admin views the app as someone (roles plus). */
+export const VIEW_AS_READ_ONLY = 'view_as_read_only';
 
 /** The 403 every guard sends while the person must still change the password (audit I-058). */
 const PASSWORD_CHANGE_REFUSAL: Err = { ok: false, status: 403, error: PASSWORD_CHANGE_REQUIRED };
@@ -209,9 +283,17 @@ async function signedIn(opts: ContextOptions = {}): Promise<GuardResult> {
   const found = await currentContext(opts);
   if (!found) return NOT_AUTHENTICATED;
   if (found.mustChangePassword && !opts.allowPasswordChange) return PASSWORD_CHANGE_REFUSAL;
+  // View as (roles plus): read only. Any write method is refused before the route runs. A page
+  // render carries no method header and only reads; there are no server actions in this app.
+  if (found.ctx.viewAs) {
+    const method = await requestMethod();
+    if (method && method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') return { ok: false, status: 403, error: VIEW_AS_READ_ONLY };
+  }
   // The module gate: one check for every API route, from the catalog's path rules.
   const key = await requestAccessKey();
   if (key && !can(found.ctx, key)) return noModuleAccess(key);
+  // Zoho profiles (Z5): the box that let the request through goes on every audit row it writes.
+  if (key && accessLevelOf(found.ctx.role)) return { ok: true, ctx: { ...found.ctx, gate: { box: key, byBox: false } } };
   return { ok: true, ctx: found.ctx };
 }
 
@@ -243,7 +325,7 @@ async function currentContext(opts: ContextOptions = {}): Promise<{ ctx: AuthCon
   if (demo && !demoEnabled()) return null;
 
   // Prefer live profile row over JWT custom claims (source of truth).
-  const { row, sessionActive, access } = await lookupPerson(u.id, sid, demo);
+  const { row, sessionActive, access, profile } = await lookupPerson(u.id, sid, demo);
 
   if (!sessionActive) return null;
   if (!row || row.status !== 'active') return null;
@@ -269,6 +351,8 @@ async function currentContext(opts: ContextOptions = {}): Promise<{ ctx: AuthCon
     ...(row.isDemo ? { demo: true } : {}),
     ...((await showDemoRequested(row.role)) ? { showDemo: true } : {}),
     ...(access ? { access } : {}),
+    ...(profile ? { profile } : {}),
+    ...clientScopeOf(row),
   };
   // Never for a demo login (one shared password) or a Microsoft sign-in (H1: no password used).
   const mustChangePassword = effectiveMustChangePassword({
@@ -276,7 +360,84 @@ async function currentContext(opts: ContextOptions = {}): Promise<{ ctx: AuthCon
     isDemo: row.isDemo,
     authMethod: u.authMethod,
   });
+  if (!opts.real && isFirmWideAdmin(row.role)) {
+    const viewed = await viewAsContext(ctx, demo);
+    if (viewed) return { ctx: viewed, mustChangePassword };
+  }
   return { ctx, mustChangePassword };
+}
+
+/**
+ * SYSTEM READER — the context of a person signed in through the MCP link (Dec 2026,
+ * `src/lib/mcp-oauth/`), where a bearer token names the person and their `user_sessions` row
+ * instead of an Auth.js cookie. Built exactly as `currentContext` builds it: an active profile,
+ * a known role, a project lead with an intern id, no developer or partner, the main database only
+ * (never a demo login), the device row not revoked, the person's module keys and their client limit.
+ * Null while the person must change the password. Never a view-as context.
+ *
+ * `sid` is optional only for the shared-key path, which names a person by email and has no device row.
+ */
+export async function systemTokenContext(userId: string, sid?: string): Promise<AuthContext | null> {
+  if (!isUuid(userId) || (sid !== undefined && !isUuid(sid))) return null;
+  const { row, sessionActive, access, profile } = await lookupPerson(userId, sid, false);
+  if (!sessionActive) return null;
+  if (!row || row.status !== 'active') return null;
+  if (!isValidDbRole(row.role)) return null;
+  if (row.role === 'intern' && !row.internId?.trim()) return null;
+  if (row.role === 'developer' || row.role === 'partner') return null;
+  if (row.isDemo) return null;
+  if (effectiveMustChangePassword({ flag: row.mustChangePassword, isDemo: row.isDemo })) return null;
+  return {
+    userId: row.id,
+    email: row.email ?? '',
+    name: row.name?.trim() || row.email.split('@')[0] || 'User',
+    role: row.role,
+    internId: row.internId ?? undefined,
+    clientId: row.clientId ?? undefined,
+    ...(sid ? { sessionId: sid } : {}),
+    ...(access ? { access } : {}),
+    ...(profile ? { profile } : {}),
+    ...clientScopeOf(row),
+  };
+}
+
+/** The client limit of a manager or project lead, as a context field (roles plus). */
+function clientScopeOf(row: { role: string; accessClientIds?: string[] | null }): Pick<AuthContext, 'clientScope'> {
+  if (row.role !== 'manager' && row.role !== 'intern') return {};
+  return Array.isArray(row.accessClientIds) ? { clientScope: row.accessClientIds } : {};
+}
+
+/**
+ * View as (roles plus): when the signed-in firm admin holds a valid view-as cookie, the viewed
+ * person's context with `viewAs` naming the admin. Null when there is no cookie, it does not check
+ * out, or the viewed person is no longer an active person the admin may view.
+ */
+async function viewAsContext(real: AuthContext, demo: boolean): Promise<AuthContext | null> {
+  let raw: string | undefined;
+  try {
+    raw = (await cookies()).get(VIEW_AS_COOKIE)?.value;
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  const p = verifyViewAs(raw, { id: real.userId, role: real.role });
+  if (!p) return null;
+  const { row, access } = await lookupPerson(p.t, undefined, demo);
+  if (!row || row.status !== 'active' || row.role !== p.r || !mayViewAs(real.role, row.role)) return null;
+  if (Boolean(row.isDemo) !== demo) return null;
+  if (row.role === 'intern' && !row.internId?.trim()) return null;
+  return {
+    userId: row.id,
+    email: row.email,
+    name: row.name?.trim() || row.email.split('@')[0] || 'User',
+    role: row.role as AppRole,
+    internId: row.internId ?? undefined,
+    clientId: row.clientId ?? undefined,
+    ...(row.isDemo ? { demo: true } : {}),
+    ...(access ? { access } : {}),
+    ...clientScopeOf(row),
+    viewAs: { userId: real.userId, name: real.name, email: real.email, role: real.role },
+  };
 }
 
 /** The firm-wide admin switch for leftover demo records: the `vcfo_show_demo=1` cookie. */
@@ -311,10 +472,20 @@ export async function requireAdmin(): Promise<GuardResult> {
   const g = await signedIn();
   if (g.ok === false) return g;
   const { ctx } = g;
-  if (!isFirmWideAdmin(ctx.role)) {
-    return { ok: false, status: 403, error: 'Requires admin role' };
-  }
-  return { ok: true, ctx };
+  if (isFirmWideAdmin(ctx.role)) return { ok: true, ctx };
+  if (await passesByBox(ctx)) return { ok: true, ctx: openedByBox(ctx) };
+  return { ok: false, status: 403, error: 'Requires admin role' };
+}
+
+/**
+ * The view-as routes only (roles plus): the signed-in firm admin's own context, never the person
+ * they view as, so they can always see and stop a view.
+ */
+export async function requireRealAdmin(): Promise<GuardResult> {
+  const g = await signedIn({ real: true });
+  if (g.ok === false) return g;
+  if (!isFirmWideAdmin(g.ctx.role)) return { ok: false, status: 403, error: 'Requires admin role' };
+  return g;
 }
 
 /** Firm Admin, Super Admin, or Project Manager. */
@@ -339,6 +510,8 @@ export async function requireAnyRole(...roles: AppRole[]): Promise<GuardResult> 
   const { ctx } = g;
   if (roles.includes(ctx.role)) return { ok: true, ctx };
   if (ctx.role === 'super_admin' && roles.includes('admin')) return { ok: true, ctx };
+  // Zoho profiles (Z4): a box the profile holds opens a staff role guard for its own module.
+  if (roles.some((r) => r === 'admin' || r === 'manager') && (await passesByBox(ctx))) return { ok: true, ctx: openedByBox(ctx) };
   return { ok: false, status: 403, error: `Requires one of: ${roles.join(', ')}` };
 }
 

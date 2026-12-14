@@ -1,4 +1,4 @@
-import { EVIDENCE_MAX_COPY_BYTES, type EvidenceClassification, type EvidenceFacts, type EvidenceKind, type EvidenceOutcome } from './types';
+import { EVIDENCE_MAX_COPY_BYTES, type EvidenceClassification, type EvidenceFacts, type EvidenceKind, type EvidenceOutcome, type EvidenceRoute } from './types';
 
 /**
  * EVIDENCE APPLY RULES — the pure decisions of the evidence step (plan M4, "Apply"). The
@@ -20,11 +20,42 @@ import { EVIDENCE_MAX_COPY_BYTES, type EvidenceClassification, type EvidenceFact
 export const EVIDENCE_COPY_LIMIT_BYTES = EVIDENCE_MAX_COPY_BYTES;
 
 export interface CrawlOutcome {
-  outcome: Extract<EvidenceOutcome, 'proposed' | 'unmapped' | 'skipped' | 'too_large'>;
+  outcome: Extract<EvidenceOutcome, 'proposed' | 'unmapped' | 'skipped' | 'too_large' | 'held'>;
   message: string;
+  /**
+   * True when the file goes only outside the calendar (the vault or the labour registers), so it
+   * is applied on its own and not with a filing. The listing stores no period key for it.
+   */
+  routeOnly?: boolean;
 }
 
 const MB = 1024 * 1024;
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "April 2026" from "2026-04". */
+export function monthLabel(month: string): string {
+  const [y, m] = month.split('-');
+  return `${MONTHS[Number(m) - 1] ?? m} ${y}`;
+}
+
+/** One sentence per copy outside the calendar, for the review and the result. */
+export function routePlanText(routes: readonly EvidenceRoute[]): string {
+  return routes
+    .map((r) =>
+      r.to === 'vault'
+        ? `File in the documents vault under ${r.category}, for staff only.`
+        : r.month
+          ? `File as the paysheet of ${monthLabel(r.month)} in the labour registers.`
+          : 'No month was found in the folder or file name, so it cannot go to the labour registers.',
+    )
+    .join(' ');
+}
+
+/** True when the file would be attached to a calendar filing. */
+function takesFiling(c: Pick<EvidenceClassification, 'kind' | 'copy' | 'obligationId' | 'periodKey' | 'beforeTrackFrom'>): boolean {
+  return c.copy && c.kind !== 'working' && Boolean(c.obligationId && c.periodKey) && !c.beforeTrackFrom;
+}
 
 /** "15.2 MB", for the messages. */
 export function megabytes(bytes: number): string {
@@ -36,8 +67,19 @@ export function megabytes(bytes: number): string {
  * file the rules cannot place is unmapped; a monthly filing before the track-from month has no
  * calendar row; a file over 15 MB is listed with its size and never copied.
  */
-export function crawlOutcomeOf(c: Pick<EvidenceClassification, 'kind' | 'copy' | 'obligationId' | 'periodKey' | 'beforeTrackFrom' | 'notes'>, size: number): CrawlOutcome {
+export function crawlOutcomeOf(c: Pick<EvidenceClassification, 'kind' | 'copy' | 'obligationId' | 'periodKey' | 'beforeTrackFrom' | 'notes' | 'routes'>, size: number): CrawlOutcome {
   const notes = c.notes.filter(Boolean);
+  const routes = c.routes ?? [];
+  if (routes.length) {
+    // The payroll import: a copy in the vault or the labour registers, with or without a filing.
+    const routeOnly = !takesFiling(c);
+    if (size > EVIDENCE_COPY_LIMIT_BYTES) {
+      return { outcome: 'too_large', message: `The file is ${megabytes(size)}, over the 15 MB limit, so it is not copied.`, routeOnly };
+    }
+    if (routes.some((r) => r.to === 'registers' && !r.month)) return { outcome: 'held', message: routePlanText(routes), routeOnly };
+    if (routeOnly) return { outcome: 'proposed', message: [routePlanText(routes), ...notes].join(' '), routeOnly };
+    return { outcome: 'proposed', message: [...notes, `Also: ${routePlanText(routes)}`].join(' ') };
+  }
   if (!c.copy || c.kind === 'working') return { outcome: 'skipped', message: 'A working: it is listed for the review and not copied into the app.' };
   if (!c.obligationId || !c.periodKey) {
     return { outcome: 'unmapped', message: notes.join(' ') || 'No rule says which filing and period this file is for.' };

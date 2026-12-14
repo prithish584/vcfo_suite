@@ -2,6 +2,7 @@ import 'server-only';
 import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { misBookEditors, misBooks, misServiceLines, misUploads } from '@/db/schema';
+import { serviceNotOff } from '@/db/repositories/scope-services';
 import { deleteObject } from '@/storage/s3';
 import type { AuthContext } from '@/auth/guards';
 import { isAdminOrManager, isFirmWideAdmin } from '@/lib/auth';
@@ -25,12 +26,14 @@ const SUMMARY = {
 /** The books the caller may edit: all for firm-wide admins and the MIS team; otherwise the ones they manage or edit. */
 export async function listMyBooks(ctx: AuthContext): Promise<BookSummary[]> {
   assertMisRole(ctx);
-  if (await managesAll(ctx)) return db.select(SUMMARY).from(misBooks).orderBy(asc(misBooks.orgName));
+  // A client whose Scope tab turns MIS off leaves this list (a book with no client stays).
+  const inScope = serviceNotOff(misBooks.engagementId, 'svc-mis');
+  if (await managesAll(ctx)) return db.select(SUMMARY).from(misBooks).where(inScope).orderBy(asc(misBooks.orgName));
   const editorOf = db.select({ id: misBookEditors.bookId }).from(misBookEditors).where(eq(misBookEditors.userId, ctx.userId));
   return db
     .select(SUMMARY)
     .from(misBooks)
-    .where(or(eq(misBooks.managerUserId, ctx.userId), inArray(misBooks.id, editorOf)))
+    .where(and(or(eq(misBooks.managerUserId, ctx.userId), inArray(misBooks.id, editorOf)), inScope))
     .orderBy(asc(misBooks.orgName));
 }
 

@@ -18,6 +18,7 @@ import { appEngagementId } from '@/lib/projects/legacy-engagement-ids';
 import { isStaff, scopeEngagement, subjectInEngagement } from '@/db/repositories/compliance-subject-scope';
 import { assertEngagementAccess, patchChecklistItem } from '@/db/repositories/engagements';
 import { canRecordRegistrationTracker, isRegistrationTracker, trackerChecklistMirror } from '@/lib/registrations/tracker-access';
+import { uploadRequestFiles } from '@/db/repositories/client-documents';
 
 /**
  * COMPLIANCE INPUTS (migration 0029; C-415, C-416, C-417, C-491, C-492, C-493, S-774, S-811)
@@ -299,7 +300,7 @@ export async function confirmSubjectFields(ctx: AuthContext, input: { engagement
 /** Staff ask the client for a document on the subject. Returns the new request id. */
 export async function askSubjectDocument(
   ctx: AuthContext,
-  input: { engagementId: string; kind: InputsKind; key: string; label: string; dueOn?: string | null },
+  input: { engagementId: string; kind: InputsKind; key: string; label: string; dueOn?: string | null; message?: string | null },
 ): Promise<string | null> {
   if (!isStaff(ctx)) throw new InputsForbiddenError('Only firm staff ask for documents');
   const scope = await scopeEngagement(ctx, input.engagementId);
@@ -312,7 +313,7 @@ export async function askSubjectDocument(
   return db.transaction(async (tx) => {
     const [req] = await tx
       .insert(documentRequests)
-      .values({ engagementId: scope.dbId, requestedBy: ctx.userId, title: label, status: 'pending' })
+      .values({ engagementId: scope.dbId, requestedBy: ctx.userId, title: label, detail: input.message?.trim().slice(0, 2000) || null, status: 'pending' })
       .returning({ id: documentRequests.id });
     await tx.insert(documentRequestDetails).values({
       requestId: req!.id,
@@ -324,6 +325,27 @@ export async function askSubjectDocument(
     });
     return req!.id;
   });
+}
+
+/**
+ * The one "Ask client" pop-up (Dec 2026 redesign): one request per ticked item, each with the
+ * same message (the request's `detail`) and due date. Returns the new request ids, or null when
+ * the subject is out of scope. Nothing is asked when no item is given.
+ */
+export async function askSubjectDocuments(
+  ctx: AuthContext,
+  input: { engagementId: string; kind: InputsKind; key: string; items: readonly string[]; dueOn?: string | null; message?: string | null },
+): Promise<string[] | null> {
+  if (!isStaff(ctx)) throw new InputsForbiddenError('Only firm staff ask for documents');
+  const labels = [...new Set(input.items.map((l) => l.trim().slice(0, 200)).filter(Boolean))].slice(0, 30);
+  if (!labels.length) return null;
+  const ids: string[] = [];
+  for (const label of labels) {
+    const id = await askSubjectDocument(ctx, { engagementId: input.engagementId, kind: input.kind, key: input.key, label, dueOn: input.dueOn, message: input.message });
+    if (!id) return ids.length ? ids : null;
+    ids.push(id);
+  }
+  return ids;
 }
 
 /** Staff accept an upload, or send it back with a reason. False when out of scope or not reviewable. */
@@ -359,4 +381,52 @@ export async function reviewSubjectDocument(
       .onConflictDoUpdate({ target: documentRequestDetails.requestId, set: { reviewNote: reason, reviewNoteBy: ctx.userId, updatedAt: now } });
   });
   return true;
+}
+
+/**
+ * Staff upload a needed document on the subject themselves (owner, Dec 2026: "put an upload
+ * button so that I can upload the thing from here itself"). The upload answers the subject's
+ * open request with the same label, or a new request made for it; nothing is sent to the
+ * client. The request is accepted at once, so the file shows as Have on this card, as a file in
+ * the Documents tab and the client portal, and on every other card that needs the same document
+ * (`src/lib/documents/doc-kinds.ts`). Returns null when out of scope.
+ */
+export async function uploadSubjectDocument(
+  ctx: AuthContext,
+  input: {
+    engagementId: string;
+    kind: InputsKind;
+    key: string;
+    label: string;
+    files: Array<{ name: string; type: string; size: number; bytes: Buffer }>;
+  },
+): Promise<Awaited<ReturnType<typeof uploadRequestFiles>> | null> {
+  if (!isStaff(ctx)) throw new InputsForbiddenError('Only firm staff upload here');
+  const scope = await scopeEngagement(ctx, input.engagementId);
+  if (!scope) return null;
+  if (!(await subjectInEngagement(scope.dbId, input.kind, input.key))) return null;
+  const label = input.label.trim().slice(0, 200);
+  if (!label) return null;
+  const open = await db
+    .select({ id: documentRequests.id, title: documentRequests.title })
+    .from(documentRequests)
+    .innerJoin(documentRequestDetails, eq(documentRequestDetails.requestId, documentRequests.id))
+    .where(and(subjectMatch(scope.dbId, input.kind, input.key), eq(documentRequests.status, 'pending')))
+    .orderBy(desc(documentRequests.createdAt));
+  const same = open.find((r) => r.title.trim().toLowerCase() === label.toLowerCase());
+  const requestId = same?.id ?? (await askSubjectDocument(ctx, { engagementId: input.engagementId, kind: input.kind, key: input.key, label }));
+  if (!requestId) return null;
+  // A request made only for this upload must not stay open as an ask when no file landed.
+  const dropNew = async () => {
+    if (same) return;
+    await db.update(documentRequests).set({ status: 'cancelled' }).where(and(eq(documentRequests.id, requestId), eq(documentRequests.engagementId, scope.dbId)));
+  };
+  try {
+    const out = await uploadRequestFiles(ctx, requestId, input.files);
+    if (!out || out.fileIds.length === 0) await dropNew();
+    return out;
+  } catch (e) {
+    await dropNew().catch(() => undefined);
+    throw e;
+  }
 }

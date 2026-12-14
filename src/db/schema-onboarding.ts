@@ -14,13 +14,15 @@
  * Tables:
  *  - engagement_onboarding       — one row per project being onboarded: start phase, step status, the
  *                                  SharePoint evidence root, and when it went live.
- *  - engagement_obligations      — the project's compliance profile: obligations switched on or off by
- *                                  hand, from registrations or from the tracker.
+ *  - engagement_obligations      — the project's scope: obligations, registrations and services switched
+ *                                  on or off by hand, from registrations or from the tracker (`kind`).
  *  - compliance_imports          — one uploaded tracker workbook or one evidence crawl, preview to publish.
  *  - compliance_import_rows      — each tracker row of an import and what publishing does with it.
  *  - compliance_import_aliases   — firm-wide: a tracker's act and form text mapped to an obligation,
  *                                  an activity, or ignored. Remembered across clients.
  *  - compliance_evidence_files   — each SharePoint file the evidence crawl saw, and its outcome.
+ *  - compliance_history          — filings done before the go-live month (migration 0089), kept as a
+ *                                  record only. They never become calendar rows, tasks or reminders.
  */
 import { bigint, boolean, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import * as base from './schema';
@@ -31,13 +33,19 @@ const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull(
 /** The phase an existing client joins at. */
 export type OnboardingStartPhase = 'incorporation' | 'registrations' | 'compliances';
 export type OnboardingStatus = 'in_progress' | 'live';
-export type OnboardingStepKeyDb = 'start' | 'registrations' | 'profile' | 'calendar' | 'import' | 'evidence' | 'live';
+export type OnboardingStepKeyDb = 'start' | 'registrations' | 'profile' | 'calendar' | 'import' | 'history' | 'evidence' | 'live';
 export type OnboardingStepStatus = 'todo' | 'done' | 'skipped';
 export type OnboardingStepEntry = { status: OnboardingStepStatus; at?: string; by?: string; note?: string };
 export type OnboardingSteps = { [K in OnboardingStepKeyDb]?: OnboardingStepEntry };
 
 export type EngagementObligationMode = 'include' | 'exclude';
 export type EngagementObligationSource = 'profile' | 'registrations' | 'tracker';
+/**
+ * What a row switches (Scope tab, migration 0095): a catalogue obligation (`compliance`), one of the
+ * registration steps (`registration`, the step id such as `reg-15`) or a service the firm does for the
+ * client (`service`, such as `mis`). The id sits in `obligation_id` for every kind.
+ */
+export type EngagementScopeKind = 'compliance' | 'registration' | 'service';
 
 export type ComplianceImportKind = 'tracker' | 'evidence';
 export type ComplianceImportStatus = 'preview' | 'publishing' | 'published' | 'failed';
@@ -49,6 +57,7 @@ export type ComplianceImportRowOutcome =
   | 'unmapped'
   | 'ignored'
   | 'before_start'
+  | 'history'
   | 'invalid_date'
   | 'duplicate'
   | 'error';
@@ -63,6 +72,9 @@ export type EvidenceFileOutcome =
   | 'skipped'
   | 'unmapped'
   | 'too_large'
+  | 'to_vault'
+  | 'to_registers'
+  | 'held'
   | 'error';
 
 export const engagementOnboarding = pgTable('engagement_onboarding', {
@@ -89,8 +101,12 @@ export const engagementObligations = pgTable(
     engagementId: uuid('engagement_id')
       .notNull()
       .references(() => base.engagements.id, { onDelete: 'cascade' }),
-    /** A `compliance_obligations.id` slug. No foreign key; see the file header. */
+    /**
+     * A `compliance_obligations.id` slug for `kind` compliance, a registration step id for
+     * `registration`, a service key for `service`. No foreign key; see the file header.
+     */
     obligationId: text('obligation_id').notNull(),
+    kind: text('kind').$type<EngagementScopeKind>().notNull().default('compliance'),
     mode: text('mode').$type<EngagementObligationMode>().notNull(),
     /** Per-project settings for the obligation, such as a PT state or a quarterly choice. */
     params: jsonb('params').$type<Record<string, unknown>>().notNull().default({}),
@@ -238,3 +254,44 @@ export type ComplianceImportRecord = typeof complianceImports.$inferSelect;
 export type ComplianceImportRowRecord = typeof complianceImportRows.$inferSelect;
 export type ComplianceImportAliasRow = typeof complianceImportAliases.$inferSelect;
 export type ComplianceEvidenceFileRow = typeof complianceEvidenceFiles.$inferSelect;
+
+/** Where a "filed before go-live" row came from. */
+export type ComplianceHistorySource = 'manual' | 'tracker';
+
+/**
+ * Filings done before the project's go-live month (`engagements.compliance_start_on`), migration
+ * 0089. The live calendar starts at the go-live month, so older work has no `compliance_instances`
+ * row. It is kept here as history: no workflow, no reminder, no agent run reads this table.
+ * One row per filing and period (`period_key`, the key of `src/lib/compliance/period-key.ts`).
+ */
+export const complianceHistory = pgTable(
+  'compliance_history',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    engagementId: uuid('engagement_id')
+      .notNull()
+      .references(() => base.engagements.id, { onDelete: 'cascade' }),
+    /** A `compliance_obligations.id` slug. No foreign key; see the file header. */
+    obligationId: text('obligation_id').notNull(),
+    /** `obligation|m|YYYY-MM`, `obligation|p|YYYY-MM-DD` or `obligation|fy|YYYY-YY`. */
+    periodKey: text('period_key').notNull(),
+    /** "Mar 2026", "Q4 2025-26" or "FY 2025-26". */
+    periodLabel: text('period_label').notNull(),
+    periodStart: date('period_start', { mode: 'string' }),
+    periodEnd: date('period_end', { mode: 'string' }),
+    filedOn: date('filed_on', { mode: 'string' }),
+    /** The ARN, SRN, acknowledgement or challan number. */
+    reference: text('reference'),
+    /** A link to the proof, such as the SharePoint file. */
+    proofUrl: text('proof_url'),
+    note: text('note'),
+    source: text('source').$type<ComplianceHistorySource>().notNull(),
+    importId: uuid('import_id').references(() => complianceImports.id, { onDelete: 'set null' }),
+    createdBy: uuid('created_by').references(() => base.profiles.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => ({
+    periodIdx: uniqueIndex('compliance_history_engagement_period_idx').on(t.engagementId, t.periodKey),
+  }),
+);
+export type ComplianceHistoryRow = typeof complianceHistory.$inferSelect;

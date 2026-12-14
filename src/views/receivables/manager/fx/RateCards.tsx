@@ -7,6 +7,8 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Chip } from '@/components/ui/spectrum-chip';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { currencyInfo } from '@/lib/receivables/currencies';
 import { addDaysIso, sheetDate } from '@/lib/receivables/dates';
 import type { FxCurrencyDto } from '@/lib/receivables/fx-desk-wire';
@@ -73,6 +75,12 @@ export function RateOverrideDialog({ sheetId, currency, today, current, onClose 
   const [note, setNote] = useState('');
   const n = Number(value.replace(/[,\s]/g, ''));
   const ok = Number.isFinite(n) && n > 0 && Boolean(day) && day <= today;
+  // Why Save rate is off, in form order; each reason moves to its field.
+  const blocker = firstBlocker([
+    { when: !day, reason: 'Pick the day', to: 'fx-ovr-day' },
+    { when: day > today, reason: 'Pick today or an earlier day', to: 'fx-ovr-day' },
+    { when: !(Number.isFinite(n) && n > 0), reason: 'Enter a rate above zero', to: 'fx-ovr-rate' },
+  ]);
   const save = () =>
     act.setRate.mutate(
       { currency, rateDate: day, rate: n, note: note.trim() || null },
@@ -93,10 +101,11 @@ export function RateOverrideDialog({ sheetId, currency, today, current, onClose 
       size="sm"
       footer={
         <>
+          <SubmitBlockNote id="fx-ovr-why" blocker={blocker} className="mr-auto" />
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={!ok || act.setRate.isPending} onClick={save}>
+          <Button disabled={Boolean(blocker) || act.setRate.isPending} aria-describedby={blocker ? 'fx-ovr-why' : undefined} onClick={save}>
             {act.setRate.isPending ? 'Saving…' : 'Save rate'}
           </Button>
         </>

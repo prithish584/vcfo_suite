@@ -24,6 +24,7 @@ import {
   type StepProgress,
 } from '@/components/admin/step-detail-progress';
 import { UNDERLINE_TAB_TRIGGER } from '@/components/admin/step-tab-classes';
+import { useFillsCompanySetup } from '@/hooks/use-fills-company-setup';
 
 export interface StepDetailContentProps {
   item: ChecklistItem;
@@ -139,6 +140,7 @@ function StepDetailContentInner({
   nothingYetIntro,
 }: StepDetailContentProps) {
   const { updateTask, getStateForEngagement, engagements, user } = useApp();
+  const fillsSetup = useFillsCompanySetup();
   const [ui, dispatchUi] = useReducer(
     stepDetailUiReducer,
     { progress: { forms: [], docs: [] }, tab: 'docs' as const, justCompleted: false },
@@ -227,6 +229,7 @@ function StepDetailContentInner({
     gateActiveCatalog(
       checklistState,
       checklistGateViewerFrom(isClientViewer ? 'client' : 'admin', user?.role),
+      { fillsSetup },
     ),
     item.id,
   );

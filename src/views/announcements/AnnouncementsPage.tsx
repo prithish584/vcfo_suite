@@ -7,12 +7,15 @@ import { Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { SEO } from '@/components/SEO';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { EmptyState } from '@/components/ui/empty-state';
 import { DashSection } from '@/components/dash/DashSection';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { useApp } from '@/context/AppContext';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 import {
@@ -187,6 +190,11 @@ function FeedsSection({
   onPull: (id: string) => void;
   onRemove: (id: string) => void;
 }) {
+  // Why Add feed is off, in form order; each reason moves to its field.
+  const blocker = firstBlocker([
+    { when: !sourceName.trim(), reason: 'Name the feed', to: 'feed-name' },
+    { when: !feedUrl.trim(), reason: 'Paste the feed URL', to: 'feed-url' },
+  ]);
   return (
     <DashSection title="Official RSS feeds" meta={sources.length || undefined} bodyClassName="p-0">
       <form
@@ -215,8 +223,9 @@ function FeedsSection({
             placeholder="https://pib.gov.in/RssMain.aspx?…"
           />
         </div>
-        <div className="flex justify-end">
-          <Button type="submit" variant="outline" disabled={addingFeed || !sourceName.trim() || !feedUrl.trim()}>
+        <div className="flex items-center justify-end gap-3">
+          <SubmitBlockNote id="feed-why" blocker={blocker} />
+          <Button type="submit" variant="outline" disabled={Boolean(blocker) || addingFeed} aria-describedby={blocker ? 'feed-why' : undefined}>
             {addingFeed ? 'Adding…' : 'Add feed'}
           </Button>
         </div>
@@ -292,6 +301,8 @@ export default function AnnouncementsPage() {
   const [feedUrl, setFeedUrl] = useState('');
   const [addingFeed, setAddingFeed] = useState(false);
   const [fetchingId, setFetchingId] = useState<string | null>(null);
+  /** The announcement or feed waiting on the Remove confirm. Removing cannot be undone. */
+  const [pendingRemove, setPendingRemove] = useState<{ kind: 'announcement' | 'feed'; id: string; name: string } | null>(null);
 
   const openCompose = useCallback(() => setComposing(true), []);
 
@@ -438,7 +449,9 @@ export default function AnnouncementsPage() {
             canWrite={canWrite}
             readIds={readIds}
             onCompose={openCompose}
-            onRemove={(id) => void remove(id)}
+            onRemove={(id) =>
+              setPendingRemove({ kind: 'announcement', id, name: items.find((i) => i.id === id)?.title ?? 'this announcement' })
+            }
             onView={(item) => {
               markOne(item.id);
               requestAnnouncementPopup(item);
@@ -458,11 +471,32 @@ export default function AnnouncementsPage() {
               fetchingId={fetchingId}
               onAdd={() => void addFeed()}
               onPull={(id) => void pullFeed(id)}
-              onRemove={(id) => void removeFeed(id)}
+              onRemove={(id) =>
+                setPendingRemove({ kind: 'feed', id, name: sources.data?.sources.find((s) => s.id === id)?.name ?? 'this feed' })
+              }
             />
           ) : null}
         </div>
       </div>
+      <ConfirmDialog
+        open={pendingRemove !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingRemove(null);
+        }}
+        title={pendingRemove?.kind === 'feed' ? `Remove the feed ${pendingRemove.name}?` : `Remove ${pendingRemove?.name ?? 'this announcement'}?`}
+        body={
+          pendingRemove?.kind === 'feed'
+            ? 'The app stops checking this feed. You cannot undo this.'
+            : 'Everybody stops seeing this announcement. You cannot undo this.'
+        }
+        confirm="Remove"
+        onConfirm={() => {
+          if (!pendingRemove) return;
+          const { kind, id } = pendingRemove;
+          setPendingRemove(null);
+          void (kind === 'feed' ? removeFeed(id) : remove(id));
+        }}
+      />
     </PageTransition>
   );
 }

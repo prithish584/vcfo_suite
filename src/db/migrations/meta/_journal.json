@@ -603,6 +603,97 @@
       "when": 1796971028315,
       "tag": "0085_access_control",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1797101016211,
+      "tag": "0086_notification_holds",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1797107787104,
+      "tag": "0087_approvals_flow",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1797107952298,
+      "tag": "0088_roles_plus",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1797115818705,
+      "tag": "0089_compliance_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1797126489581,
+      "tag": "0090_ask_feedback_review",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1797233767540,
+      "tag": "0091_access_create_box",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1797235117176,
+      "tag": "0092_access_company_setup_box",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1797236411617,
+      "tag": "0093_access_freeze_opened_boxes",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1797243473800,
+      "tag": "0094_access_credentials_box",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797244841903,
+      "tag": "0095_client_scope_kind",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1797254324159,
+      "tag": "0096_sidebar_prefs",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1797254384159,
+      "tag": "0097_fla_drop_particulars_ask",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797257517858,
+      "tag": "0098_tds_certificates",
+      "breakpoints": true
     }
   ]
 }

@@ -12,18 +12,18 @@ import {
 } from '@/db/repositories/ask-attachments';
 import { listAskRunChangesets } from '@/db/repositories/ask-changesets';
 import { appendAskMessage } from '@/db/repositories/ask-messages';
-import { appendAskRunStep, askRunActor, updateAskRun, type AskRunRow } from '@/db/repositories/ask-runs';
+import { appendAskRunStep, askRunActor, claimStaleAskRun, touchInlineAskRun, updateAskRun, type AskRunRow } from '@/db/repositories/ask-runs';
 import type { JsonValue } from '@/lib/ask/changeset/types';
 import { inPool, readFile, readPaste, ReadRefused } from '@/lib/ask/data-router/read';
 import { docTypeWords } from '@/lib/ask/data-router/targeted';
 import type { ReadResult } from '@/lib/ask/data-router/types';
 import { createRunContext, RUN_OVER_BUDGET_COPY, RunOverBudget } from '@/lib/ask/do/run-context';
 import { maskIdentityNumbers, namesFromLabelledText, type KnownPerson } from '@/lib/ask/mask';
-import { runInlineInTurn } from '@/lib/ask/inline-queue';
+import { runInlineInTurn, startHeartbeat } from '@/lib/ask/inline-queue';
 import { DROP_MAX_BYTES, DROP_MAX_FILES, FETCH_MAX_BYTES, FETCH_MAX_FILES, INLINE_FETCH_MAX_FILES } from '@/lib/upload-limits';
 import { getObjectBuffer, putObject } from '@/storage/s3';
 import { assembleDrop, type DropRead } from './assemble';
-import { dropSummaryLine, NOT_READ_BUDGET } from './summary';
+import { dropSummaryLine, NOT_READ_BUDGET, NOT_READ_STOPPED, STOPPED_WHILE_READING, stoppedFailLine } from './summary';
 import { dropContentType, dropFileRefusal, isZipName, safeFileName } from './extensions';
 import { ASK_DROP_EVENT, DROP_WORKFLOW, emptyDropState, type DropFile, type DropGroup, type DropState } from './types';
 import { DEFAULT_UNZIP_LIMITS, unzipDrop, UnzipRefused } from './unzip';
@@ -326,15 +326,21 @@ export async function dropReadBatch(runId: string, attachmentIds: readonly strin
 
   // Writes go one after another, each with the state as it is now.
   let writes: Promise<void> = Promise.resolve();
+  const write = () => {
+    const snapshot = asJson({ ...state, files: state.files.map((f) => ({ ...f })) });
+    writes = writes.then(() => updateAskRun(ctx, runId, { state: snapshot }).then(() => undefined));
+    return writes;
+  };
+  // A drop picked up again after a restart says so beside its progress.
+  const resumed = state.interrupted && !state.interrupted.finishing ? ' (carried on after a restart)' : '';
   const record = (file: DropFile, patch: Partial<DropFile>, flags: Partial<DropState> = {}, last?: { values: number; docType?: string }) => {
+    delete file.reading;
     Object.assign(file, patch);
     Object.assign(state, flags);
     const total = state.progress.total;
     const done = Math.min(state.progress.done + 1, total);
-    state.progress = { ...state.progress, done, label: readProgressLabel(done, total, last) };
-    const snapshot = asJson({ ...state, files: state.files.map((f) => ({ ...f })) });
-    writes = writes.then(() => updateAskRun(ctx, runId, { state: snapshot }).then(() => undefined));
-    return writes;
+    state.progress = { ...state.progress, done, label: `${readProgressLabel(done, total, last)}${resumed}` };
+    return write();
   };
 
   const readOne = async (index: number): Promise<DropFile['status'] | null> => {
@@ -352,6 +358,9 @@ export async function dropReadBatch(runId: string, attachmentIds: readonly strin
       return 'skipped';
     }
     const attachment = rows.find((r) => r.id === attachmentId);
+    // The checkpoint before the read: if the server stops now, the recovery knows which file it was on.
+    file.reading = true;
+    await write();
     try {
       if (!attachment) throw new ReadRefused('That file is no longer available. Please drop it again.');
       const cached = project && attachment.kind === 'file' ? await cachedSharepointRead(ctx, project, attachmentId) : null;
@@ -523,47 +532,108 @@ export async function dropFinishStep(runId: string): Promise<{ status: string } 
   return { status };
 }
 
-/** After the job gave up: the run is failed, and the person is told in the chat. */
-export async function failAskDrop(runId: string, error: unknown, chatLine?: string): Promise<void> {
+/** The job steps of a drop, by the names the Inngest job gives them. */
+export type DropStepName = 'sharepoint' | 'unpack' | 'read' | 'assemble' | 'finish';
+
+/**
+ * An error as one short masked line, "TypeError: x is not a function", for the run's `error` field
+ * and the log. Identity numbers are masked, because an error message can quote a value.
+ */
+export function dropErrorLine(error: unknown): string {
+  const name = error instanceof Error ? error.name || 'Error' : typeof error;
+  const message = error instanceof Error ? error.message : String(error);
+  return maskIdentityNumbers(`${name}: ${message}`).replace(/\s+/g, ' ').trim().slice(0, 500);
+}
+
+/**
+ * Runs one step of the drop job; when it throws, the step's name is written into the run's state
+ * before the error goes on, so `failAskDrop` (called later by the job's onFailure) can say where it
+ * failed. A failure to write the name never hides the step's own error.
+ */
+export async function atDropStep<T>(runId: string, step: DropStepName, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    try {
+      const found = await askRunActor(runId);
+      if (found && found.run.workflow === DROP_WORKFLOW && (found.run.status === 'queued' || found.run.status === 'running')) {
+        await updateAskRun(found.ctx, runId, { state: asJson({ ...dropStateOf(found.run), failedStep: step }) });
+      }
+    } catch (inner) {
+      console.error('[ask-vcfo] drop step name not recorded', runId, step, dropErrorLine(inner));
+    }
+    throw error;
+  }
+}
+
+const DROP_FAILED_LINE = 'Something went wrong while I was working through these files, so I stopped. Nothing was saved. Please try the drop again.';
+const DROP_FAILED_WITH_CARD =
+  'Something went wrong while I was working through these files, so I stopped. The card below holds what I had sorted before that. Nothing is saved until you accept it. Please try the drop again for the rest.';
+
+/**
+ * After the job gave up: the run is failed, and the person is told in the chat. The log line, the
+ * run's `error` and its state carry the step that failed and the error's name and message (masked),
+ * so the next failure can be diagnosed without the server's memory. A card the drop already made is
+ * shown with the message, so the values it holds are not hidden.
+ */
+export async function failAskDrop(runId: string, error: unknown, chatLine?: string, step?: DropStepName): Promise<void> {
   const found = await askRunActor(runId);
   if (!found || found.run.workflow !== DROP_WORKFLOW) return;
   const { ctx, run } = found;
   if (run.status !== 'queued' && run.status !== 'running') return;
-  console.error('[ask-vcfo] drop failed', runId, maskIdentityNumbers(error instanceof Error ? (error.stack ?? error.message) : String(error)));
   const state = dropStateOf(run);
-  const text = chatLine ?? 'Something went wrong while I was working through these files, so I stopped. Nothing was saved. Please try the drop again.';
+  const where = step ?? state.failedStep ?? 'unknown';
+  const what = dropErrorLine(error);
+  console.error('[ask-vcfo] drop failed', runId, `step=${where}`, what, maskIdentityNumbers(error instanceof Error ? (error.stack ?? '') : ''));
+  state.failedStep = where;
+  // Only the default failure shows a card; a stale run's own line stands alone.
+  const card = chatLine ? null : ((await listAskRunChangesets(ctx, runId).catch(() => []))[0] ?? null);
+  const text = chatLine ?? (card ? DROP_FAILED_WITH_CARD : DROP_FAILED_LINE);
   if (!state.answerMessageId && run.conversationId) {
     const message = await appendAskMessage(ctx, run.conversationId, {
       sender: 'assistant',
       text,
-      answer: { line: text, citations: [], actions: [], origin: 'work', depth: 'normal', runId },
+      answer: { line: text, citations: [], actions: [], origin: 'work', depth: 'normal', runId, ...(card ? { changesetId: card.id } : {}) },
       origin: 'work',
       path: 'fixed_workflow',
     });
     if (message) state.answerMessageId = message.id;
   }
-  await updateAskRun(ctx, runId, { status: 'failed', error: 'drop job failed', state: asJson(state), finishedAt: new Date() });
+  await updateAskRun(ctx, runId, { status: 'failed', error: `drop job failed in ${where}: ${what}`, state: asJson(state), finishedAt: new Date() });
 }
 
-/** The files to read, in batches of `DROP_READ_PARALLEL`; each batch is one job step. */
-export function readBatches(ids: readonly string[]): string[][] {
+/**
+ * Inside the web server a drop reads one file at a time. Three at once held three files' bytes,
+ * text and page pictures together in a 2 GB server that also answers every request, and a large
+ * folder read restarted it in production (Dec 2026). One file at a time also checks the token
+ * budget before every file.
+ */
+export const INLINE_READ_PARALLEL = 1;
+
+/** The files to read, in batches of `size` (`DROP_READ_PARALLEL` for the job); each batch is one job step. */
+export function readBatches(ids: readonly string[], size = DROP_READ_PARALLEL): string[][] {
   const out: string[][] = [];
-  for (let i = 0; i < ids.length; i += DROP_READ_PARALLEL) out.push(ids.slice(i, i + DROP_READ_PARALLEL));
+  for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size));
   return out;
 }
 
 /** The whole drop in this process, step after step, for when no Inngest is reachable. */
 export async function runAskDrop(runId: string): Promise<{ status: string } | null> {
   const mode: DropRunMode = { inline: true };
+  let step: DropStepName = 'sharepoint';
   try {
     await dropPullStep(runId, mode);
+    step = 'unpack';
     const toRead = await dropUnpackStep(runId, mode);
     if (toRead === null) return null;
-    for (const batch of readBatches(toRead)) await dropReadBatch(runId, batch);
+    step = 'read';
+    for (const batch of readBatches(toRead, INLINE_READ_PARALLEL)) await dropReadBatch(runId, batch);
+    step = 'assemble';
     await dropAssembleStep(runId);
+    step = 'finish';
     return await dropFinishStep(runId);
   } catch (error) {
-    await failAskDrop(runId, error).catch((inner) => console.error('[ask-vcfo] drop failure not recorded', inner));
+    await failAskDrop(runId, error, undefined, step).catch((inner) => console.error('[ask-vcfo] drop failure not recorded', inner));
     return { status: 'failed' };
   }
 }
@@ -581,7 +651,109 @@ export async function queueAskDrop(runId: string, opts: { profileId?: string } =
   } catch (error) {
     console.warn('[ask-vcfo] inngest unavailable; running the drop inline', error);
     // One folder read per person at a time, as the Inngest job's concurrency key does.
-    void runInlineInTurn(`drop:${opts.profileId ?? runId}`, () => runAskDrop(runId));
+    runInline(runId, opts.profileId, () => runAskDrop(runId));
     return 'inline';
+  }
+}
+
+/**
+ * Runs drop work in this process with a heartbeat, from the moment it is queued until it settles.
+ * The first beat marks the run as inline before any step reads the state, so no step writes the
+ * state back without the flag.
+ */
+function runInline(runId: string, profileId: string | undefined, work: () => Promise<unknown>): void {
+  const heart = dropHeartbeat(runId);
+  void runInlineInTurn(`drop:${profileId ?? runId}`, async () => {
+    await heart.ready;
+    return work();
+  })
+    .finally(heart.stop)
+    // The work records its own failures; an unhandled rejection here would stop the whole server.
+    .catch((error) => console.error('[ask-vcfo] inline drop work failed', error instanceof Error ? error.message.slice(0, 200) : error));
+}
+
+function dropHeartbeat(runId: string) {
+  let ctx: AuthContext | null = null;
+  return startHeartbeat(async () => {
+    if (!ctx) {
+      const found = await askRunActor(runId);
+      if (!found) return false;
+      ctx = found.ctx;
+    }
+    return touchInlineAskRun(ctx, runId);
+  });
+}
+
+/** How often a drop inside the web server is picked up again after a restart before it is wrapped up. */
+export const MAX_INLINE_RESUMES = 2;
+
+/**
+ * A drop that stopped part-way: the web server restarted under an inline read, or the run went
+ * silent. Every file read so far is already checkpointed (its read in storage, its status in the
+ * run's state), so nothing found is lost:
+ *
+ * - An inline drop is picked up again from the next unread file, at most `MAX_INLINE_RESUMES` times.
+ *   Every step skips the work it finds done, so this is the same drop carrying on, not a new one.
+ * - Otherwise (an Inngest run, or resumed too often), the files not reached are marked not read and
+ *   what was read is put on a review card: "I read 17 of 63 files before the work stopped".
+ *
+ * The file being read when the server stopped is left out either way, because it may be what
+ * stopped it. Only the request that claims the run (`claimStaleAskRun`) does this, so two polls
+ * never recover it twice. Returns true when this call took the run.
+ */
+export async function recoverStaleDrop(runId: string, staleBefore: Date): Promise<boolean> {
+  const found = await askRunActor(runId);
+  if (!found || found.run.workflow !== DROP_WORKFLOW) return false;
+  const { ctx, run } = found;
+  if (run.status !== 'queued' && run.status !== 'running') return false;
+  if (!(await claimStaleAskRun(ctx, runId, staleBefore))) return false;
+  const state = dropStateOf(run);
+  const { done, total } = state.progress;
+  const before = state.interrupted;
+  console.warn('[ask-vcfo] stopped drop recovered', runId, { done, total, inline: Boolean(state.inline), resumes: before?.resumes ?? 0 });
+  // The wrap-up itself stopped: say so plainly rather than trying again.
+  if (before?.finishing) {
+    await failAskDrop(runId, new Error('stopped while wrapping up'), stoppedFailLine(before.done, before.total));
+    return true;
+  }
+  const files = state.files.map((f): DropFile => {
+    if (f.status !== 'queued' || !f.reading) return f;
+    const { reading: _reading, ...rest } = f;
+    return { ...rest, status: 'skipped', reason: STOPPED_WHILE_READING };
+  });
+  const resumes = before?.resumes ?? 0;
+  const at = total > 0 ? `file ${done} of ${total}` : 'the start';
+  if (state.inline && resumes < MAX_INLINE_RESUMES) {
+    // The next beat marks it inline again; without the flag a run Inngest picks up is not judged by the inline clock.
+    const next: DropState = {
+      ...state,
+      files,
+      inline: false,
+      interrupted: { done, total, resumes: resumes + 1 },
+      progress: { ...state.progress, label: `This stopped at ${at} (the server restarted). Carrying on from the next file…` },
+    };
+    await updateAskRun(ctx, runId, { state: asJson(next) });
+    await queueAskDrop(runId, { profileId: ctx.userId });
+    return true;
+  }
+  const next: DropState = {
+    ...state,
+    files: files.map((f) => (f.status === 'queued' ? { ...f, status: 'skipped', reason: NOT_READ_STOPPED } : f)),
+    interrupted: { done, total, resumes, finishing: true },
+    progress: { ...state.progress, label: `This stopped at ${at}. Putting what I found on a card…` },
+  };
+  await updateAskRun(ctx, runId, { state: asJson(next) });
+  // Sorting may ask the model, so it runs in the background like any drop step, not in the poll.
+  runInline(runId, ctx.userId, () => wrapUpStoppedDrop(runId, done, total));
+  return true;
+}
+
+/** Sorts what a stopped drop read into its cards and writes the closing message. */
+async function wrapUpStoppedDrop(runId: string, done: number, total: number): Promise<void> {
+  try {
+    await dropAssembleStep(runId);
+    await dropFinishStep(runId);
+  } catch (error) {
+    await failAskDrop(runId, error, stoppedFailLine(done, total)).catch((inner) => console.error('[ask-vcfo] drop failure not recorded', inner));
   }
 }

@@ -15,6 +15,7 @@ import type { ActionContext } from '@/lib/actions/types';
 import { applyRow, OPEN, OPEN_ROW, recheckRows } from '@/lib/ask/changeset/apply';
 import type { JsonValue, RowCheck } from '@/lib/ask/changeset/types';
 import { checklistGateViewerFrom, gateActiveCatalog, getStepGate } from '@/lib/checklist/checklist-step-gate';
+import { fillsCompanySetup } from '@/lib/access/company-setup';
 import { isDirectFlowStep, isDirectFlowStepComplete, MANAGER_APPROVAL_STEP_ID } from '@/lib/incorporation/pre-inc-direct-flow';
 import { stepCompleteness, type CompletenessEngagement } from '@/lib/incorporation/step-completeness';
 import { engagementDbId } from '@/lib/projects/legacy-engagement-ids';
@@ -116,11 +117,14 @@ function actionContext(ctx: AuthContext, found: ChangesetAccess, now: Date): Act
 
 type Checklist = NonNullable<Awaited<ReturnType<typeof loadChecklist>>>;
 
-const gateOf = (ctx: Pick<AuthContext, 'role'>, checklist: Checklist, stepId: string) =>
-  getStepGate(gateActiveCatalog(checklist, checklistGateViewerFrom('admin', ctx.role)), stepId);
+const gateOf = (ctx: Pick<AuthContext, 'role' | 'access'>, checklist: Checklist, stepId: string) =>
+  getStepGate(
+    gateActiveCatalog(checklist, checklistGateViewerFrom('admin', ctx.role), isDirectFlowStep(stepId) ? { fillsSetup: fillsCompanySetup(ctx) } : {}),
+    stepId,
+  );
 
 /** Why this person may not submit this step now, or null when the submit may go ahead. */
-export function stepBlocker(ctx: Pick<AuthContext, 'role'>, stepId: string, rows: readonly Pick<AskChangesetRowRow, 'target'>[], checklist: Checklist): string | null {
+export function stepBlocker(ctx: Pick<AuthContext, 'role' | 'access'>, stepId: string, rows: readonly Pick<AskChangesetRowRow, 'target'>[], checklist: Checklist): string | null {
   const title = titleOf(stepId);
   const gate = gateOf(ctx, checklist, stepId);
   if (gate.kind === 'locked') return gate.blockedByTitle ? `"${title}" opens after "${gate.blockedByTitle}", so I stopped there.` : `"${title}" is not open yet, so I stopped there.`;
@@ -130,22 +134,29 @@ export function stepBlocker(ctx: Pick<AuthContext, 'role'>, stepId: string, rows
       ? `"${title}" is the client's step, so I stopped there.`
       : `"${title}" is finished on its own page, not by a submit, so I stopped there.`;
   }
-  if (ctx.role !== 'intern') return `Only the project lead submits "${title}", so I stopped there.`;
+  // Zoho profiles (Z2): whoever's profile ticks "Company setup forms" Edit submits it.
+  if (!fillsCompanySetup(ctx)) return `Your profile does not let you submit "${title}" (Company setup forms > Edit), so I stopped there.`;
   return null;
 }
 
 /**
  * Why a fill leaves this step and goes on, or null when it fills it. A fill only saves drafts, so a
  * step not open yet is filled too; the manager's approval step and the client's own step are not.
- * A Manual run types into the page, so a page this person cannot edit is left as well.
+ * "Check each page" (`manual`) types into the page, so a page this person cannot edit is left as
+ * well; "Fill all" (`auto`, also a browser-driven run whose chip is Fill all) saves that page on
+ * the server as a draft instead (`moveOn`). The reason never points at a card, because the chat
+ * may not show one.
  */
 export function fillSkipReason(ctx: Pick<AuthContext, 'role'>, mode: FillMode, stepId: string, rows: readonly Pick<AskChangesetRowRow, 'target'>[], checklist: Checklist): string | null {
   const title = titleOf(stepId);
   if (stepId === MANAGER_APPROVAL_STEP_ID || rows.some(rowNeedsManager)) return `"${title}" needs the manager's approval, so I left it. The manager fills it from the card.`;
   if (!isDirectFlowStep(stepId) && getItem(stepId)?.responsibleRole === 'client') return `"${title}" is the client's step, so I left it.`;
-  if (mode === 'manual' && !gateOf(ctx, checklist, stepId).canEdit) return `"${title}" cannot be edited by you yet, so I left it on the card. Save it from the card or with Auto.`;
+  if (mode === 'manual' && !gateOf(ctx, checklist, stepId).canEdit) return `"${title}" cannot be typed on screen yet, so its values were not saved. Ask me to fill with Fill all to save them as a draft.`;
   return null;
 }
+
+/** "Fill all", whether the server runs it (Auto) or the browser does (a Manual run with the Fill all chip). */
+const fillsAll = (state: Pick<FillState, 'mode' | 'chip'>) => state.mode === 'auto' || state.chip === 'auto';
 
 /** The card's status after rows moved, the way the card's own Save settles it. */
 async function settleCard(ctx: AuthContext, found: ChangesetAccess, rows: readonly AskChangesetRowRow[], now: Date): Promise<void> {
@@ -171,25 +182,47 @@ async function moveOn(ctx: AuthContext, state: FillState, found: ChangesetAccess
   const steps: FillStepState[] = state.steps.map((s) => ({ ...s }));
   const next: FillState = { ...state, steps, current: null };
   const checklist = await loadChecklist(ctx, state.engagementId);
+  let savedHere = false;
+  const done = async () => {
+    if (savedHere) await settleCard(ctx, found, rows, now);
+    return { state: next, rows };
+  };
   for (const step of steps) {
     if (step.status !== 'pending' && step.status !== 'active') continue;
     if (!checklist) {
       step.status = 'stopped';
       next.stopReason = step.stopReason = 'This project is not available.';
-      return { state: next, rows };
+      return done();
     }
     if (isDirectFlowStepComplete(step.stepId, checklist[step.stepId])) {
       step.status = 'done';
       continue;
     }
     const own = stepRowsOf({ ...found, rows }, step.stepId);
-    const skip = fillSkipReason(ctx, state.mode, step.stepId, own, checklist);
+    const skip = fillSkipReason(ctx, fillsAll(state) ? 'auto' : state.mode, step.stepId, own, checklist);
     if (skip) {
       step.status = 'stopped';
       step.stopReason = skip;
       continue;
     }
-    if (gateOf(ctx, checklist, step.stepId).kind === 'locked') step.early = true;
+    const gate = gateOf(ctx, checklist, step.stepId);
+    if (gate.kind === 'locked') step.early = true;
+    // "Fill all" in the browser cannot type a page this person cannot edit yet (a step not open), so
+    // that step is saved here as a draft, the way Auto saves it, and the run goes on. Never submitted.
+    if (state.mode === 'manual' && !gate.canEdit) {
+      rows = await applyStepRows(ctx, { ...found, rows }, next, step.stepId, now);
+      savedHere = true;
+      const after = stepRowsOf({ ...found, rows }, step.stepId);
+      const saved = after.filter((row) => row.status === 'applied').length > own.filter((row) => row.status === 'applied').length;
+      const left = openRowsOf(after);
+      if (saved || left.length === 0) step.status = 'done';
+      else {
+        step.status = 'stopped';
+        const why = heldOf(left[0]!);
+        step.stopReason = `"${titleOf(step.stepId)}" could not be saved as a draft${why ? `: ${why.replace(/^Held:\s*/, '')}` : '.'}`;
+      }
+      continue;
+    }
     step.status = 'active';
     next.current = step.stepId;
     const updates = await recheckRows(actionContext(ctx, found, now), openRowsOf(own));
@@ -197,9 +230,9 @@ async function moveOn(ctx: AuthContext, state: FillState, found: ChangesetAccess
       await updateAskChangesetRows(ctx, found, updates);
       rows = patched(rows, updates);
     }
-    return { state: next, rows };
+    return done();
   }
-  return { state: next, rows };
+  return done();
 }
 
 function runStatusOf(state: FillState): FillRunView['status'] {
@@ -248,10 +281,17 @@ export function fillSummary(view: Pick<FillRunView, 'companyName' | 'steps' | 's
   const complete = marked.filter((s) => s.completeness!.complete);
   const incomplete = marked.filter((s) => !s.completeness!.complete);
   const more = incomplete.reduce((sum, s) => sum + s.completeness!.missing, 0);
+  // Steps the run left with values still unsaved (a page that could not be typed, the manager's or
+  // the client's step) are named in the line itself, so "Nothing new was filled" never hides them.
+  const unsaved = view.steps.filter((s) => s.status === 'stopped' && s.total > s.filled);
+  const unsavedLine =
+    unsaved.length > 0
+      ? ` ${unsaved.length === 1 ? 'One step' : `${unsaved.length} steps`} with values ${unsaved.length === 1 ? 'was' : 'were'} left unsaved: ${firstFew(unsaved.map((s) => s.title))}.`
+      : '';
   const line =
     values > 0
-      ? `Filled ${plural(values, 'value')} in ${plural(filled.length, 'step')}.${more > 0 ? ` ${more} still to answer.` : complete.length > 0 ? ' Ready to submit.' : ''}`
-      : `Nothing new was filled.${more > 0 ? ` ${more} still to answer.` : ''}`;
+      ? `Filled ${plural(values, 'value')} in ${plural(filled.length, 'step')}.${unsavedLine}${more > 0 ? ` ${more} still to answer.` : complete.length > 0 ? ' Ready to submit.' : ''}`
+      : `Nothing new was filled.${unsavedLine}${more > 0 ? ` ${more} still to answer.` : ''}`;
   const facts: { k: string; v: string }[] = [];
   if (complete.length > 0) facts.push({ k: 'Ready to submit', v: plural(complete.length, 'step') });
   const ladder = extra.ladder;
@@ -276,7 +316,7 @@ export function fillSummaryLine(view: Pick<FillRunView, 'companyName' | 'steps' 
   return fillSummary(view, extra).line;
 }
 
-function summaryAnswer(view: FillRunView, run: Pick<AskRunRow, 'id'>, mode: FillMode, extra: FillSummaryExtra = {}): AnswerEnvelope {
+function summaryAnswer(view: FillRunView, run: Pick<AskRunRow, 'id'>, mode: FillMode, extra: FillSummaryExtra = {}, chip?: FillMode): AnswerEnvelope {
   const summary = fillSummary(view, extra);
   const facts = [...summary.facts, ...summary.needs.map((n) => ({ k: n.title.slice(0, 60), v: n.text }))].slice(0, 6);
   const line = summary.line;
@@ -286,7 +326,7 @@ function summaryAnswer(view: FillRunView, run: Pick<AskRunRow, 'id'>, mode: Fill
     actions: [],
     origin: 'work',
     depth: 'normal',
-    fill: { runId: run.id, mode },
+    fill: { runId: run.id, mode, ...(chip && chip !== mode ? { chip } : {}) },
     ...(facts.length >= 2 ? { visual: { type: 'keyFacts' as const, facts } } : {}),
     ...(() => {
       const links = summaryLinks(view, summary, extra);
@@ -335,7 +375,7 @@ async function saveRun(ctx: AuthContext, run: AskRunRow, state: FillState, rows?
     const extra: FillSummaryExtra = next.ladder
       ? { ladder: next.ladder, boardResolutionLine: next.boardResolutionLine, conflicts: cardRows.filter((r) => isFillRow(r) && r.checks.some((c) => c.rule === 'documents_chosen')).length }
       : {};
-    const answer = summaryAnswer(view, run, next.mode, extra);
+    const answer = summaryAnswer(view, run, next.mode, extra, next.chip);
     const text = fillSummaryLine(view, extra);
     const message = await appendAskMessage(ctx, run.conversationId, { sender: 'assistant', text, answer, origin: 'work', path: 'fixed_workflow' });
     if (message) next.answerMessageId = message.id;
@@ -655,7 +695,12 @@ export async function startFill(
   // rather than refused, because after a reload nothing on screen could stop it any more.
   const open = await findOpenAskFillRun(ctx, found.changeset.id, new Date());
   if (open) {
-    const openState = fillStateOf(open);
+    let openState = fillStateOf(open);
+    // A new request for the other way of filling ("now with Fill all") changes how the open run goes on.
+    if (input.chip && openState.mode === 'manual' && (openState.chip ?? openState.mode) !== input.chip) {
+      openState = { ...openState, chip: input.chip };
+      await updateAskRun(ctx, open.id, { state: asJson(openState) });
+    }
     return { runId: open.id, mode: openState.mode, ...(openState.chip ? { chip: openState.chip } : {}), view: buildFillView(open, openState, found) };
   }
   const engagementId = found.changeset.engagementId!;

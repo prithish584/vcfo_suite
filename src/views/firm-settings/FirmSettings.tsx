@@ -20,7 +20,10 @@ import {
   WorkingCalendarSection,
 } from './sections';
 import { IntegrationsSection, PeopleRolesSection, ServiceTargetsSection } from './sections-extra';
+import { OwnerPowersSection } from './OwnerPowersSection';
 import { AccessRolesSection } from './AccessRolesSection';
+import { PendingAccessChanges } from './PendingAccessChanges';
+import { ClientRoleSection } from './ClientRoleSection';
 import { useMyAccess } from '@/hooks/use-my-access';
 
 /**
@@ -30,7 +33,7 @@ import { useMyAccess } from '@/hooks/use-my-access';
  * Shown to the super admin (under Firm settings) and to firm admins
  * (`/app/admin/firm-settings`). Every change saves through `/api/firm-settings`, which writes
  * an audit event per field, and the settings history reads those events back. People and
- * roles (with Add person), Access and roles (docs/specs/access-control/PLAN.md), Service targets and Integrations are the
+ * roles (with Add person), Profiles (docs/specs/access-control/PLAN.md), Service targets and Integrations are the
  * prototype's other cards (`sections-extra.tsx`). Firm admins with the Access box change
  * who sees which module there. Fees stay out of the page (R-37, no money).
  */
@@ -101,8 +104,11 @@ export function FirmSettingsBody() {
       ) : null}
       {tab === 'roles' && canEdit ? (
         <>
-          <PeopleRolesSection />
-          {access.can('access.view') ? <AccessRolesSection canEdit={access.can('access.edit')} /> : null}
+          <PeopleRolesSection viewerRole={user?.role} />
+          {isSuper ? <OwnerPowersSection /> : null}
+          {access.can('access.view') ? <PendingAccessChanges /> : null}
+          {access.can('access.view') ? <AccessRolesSection canEdit={access.can('access.edit')} isSuper={isSuper} /> : null}
+          {access.can('access.view') ? <ClientRoleSection canEdit={access.can('access.edit')} /> : null}
         </>
       ) : null}
       {tab === 'integrations' && canEdit ? (

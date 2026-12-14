@@ -11,6 +11,7 @@ import {
   quarterEndOf,
   trackFromMonthOf,
 } from './folder-periods';
+import { evidenceUndatedAllowed } from './classify';
 import {
   EVIDENCE_SKIP_LIST_MAX,
   type EvidenceCrawlResult,
@@ -173,14 +174,15 @@ export function decideFolder(name: string, ctx: FolderContext, trackFrom: string
 }
 
 /** Whether a file is listed: inside a dated folder, or named with a month on or after track-from. */
-function decideFile(item: EvidenceListItem, ctx: FolderContext, trackFrom: string): EvidenceSkipReason | null {
+function decideFile(item: EvidenceListItem, ctx: FolderContext, trackFrom: string, path: string): EvidenceSkipReason | null {
   if (!item.file || item.package || SYSTEM_FILE.test(item.name)) return 'not_a_file';
   if (ctx.dated) return null;
   const month = monthInFileName(item.name);
   if (month !== null) return month >= trackFromMonthOf(trackFrom) ? null : 'before_track_from';
   const fy = parseFyName(item.name);
   if (fy !== null) return `${fy + 1}-03-31` >= `${trackFromMonthOf(trackFrom)}-01` ? null : 'before_track_from';
-  return 'undated';
+  // Insurance is kept in the vault however it is dated (owner answer, 14 Dec 2026).
+  return evidenceUndatedAllowed(path) ? null : 'undated';
 }
 
 /** Lists the evidence root's files that the calendar can use; see the module comment for the rules. */
@@ -212,7 +214,7 @@ export async function crawlEvidence(input: CrawlEvidenceInput): Promise<Evidence
         else queue.push({ itemId: child.id, path, depth: folder.depth + 1, ctx: decision.ctx });
         continue;
       }
-      const reason = decideFile(child, folder.ctx, input.trackFrom);
+      const reason = decideFile(child, folder.ctx, input.trackFrom, path);
       if (reason) {
         skip({ path, type: 'file', reason });
         continue;

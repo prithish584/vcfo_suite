@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { AnthropicBedrock, AnthropicBedrockMantle } from '@anthropic-ai/bedrock-sdk';
-import { outputConfigFor, toLlmResult, type LlmProvider, type LlmRequest, type LlmResult } from './index';
+import { outputConfigFor, thinkingFor, toLlmResult, type LlmProvider, type LlmRequest, type LlmResult } from './index';
 import { assertIndiaModelId, assertIndiaRegion, AskResidencyError } from './residency';
 
 /** The request body both Bedrock endpoints accept (the Messages API shape). */
@@ -13,7 +13,7 @@ function body(req: LlmRequest, model: string, opts: { effort: boolean }) {
     messages: req.messages,
     ...(req.tools && req.tools.length > 0 ? { tools: req.tools, tool_choice: { type: 'auto' as const } } : {}),
     ...outputConfigFor(opts.effort ? req : { ...req, effort: undefined }),
-    ...(req.thinking === 'off' ? { thinking: { type: 'disabled' as const } } : {}),
+    ...thinkingFor(req),
   };
 }
 

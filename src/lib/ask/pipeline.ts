@@ -68,16 +68,19 @@ import {
 } from '@/lib/ask/topics';
 import { validateAnswer, withoutVisual } from '@/lib/ask/validate';
 import { isPickHandOver, pickAndPrepare } from '@/lib/ask/do/pick-action';
-import { cardIsFresh, isFillRequest, modeFromText, scopeFromText } from '@/lib/ask/fill/intent';
+import { asksToSeeValuesFirst, cardIsFresh, isFillRequest, modeFromText, scopeFromText } from '@/lib/ask/fill/intent';
 import { startFetchThenFill, type FetchThenFillStart } from '@/lib/ask/fill/after-fetch';
 import { gstIntent } from '@/lib/ask/gst/intent';
 import { gstWorkAnswer, type GstWorkAnswer } from '@/lib/ask/gst/answer';
+import { evidenceIntent } from '@/lib/ask/evidence/intent';
+import { evidenceWorkAnswer } from '@/lib/ask/evidence/answer';
 import { FillRefused, fillStartedLine, startFill } from '@/lib/ask/fill/run';
 import { findOpenFillCardDetails } from '@/db/repositories/ask-changesets';
 import { listEngagements } from '@/db/repositories/engagements';
 import { companiesNamed } from '@/lib/ask/data-router/lock';
 import { dropContextLine, dropProgressAnswer, isDropProgressQuestion } from '@/lib/ask/drop/progress';
-import { memoryCommandAnswer, recallMemories, rememberAnswer } from '@/lib/ask/memory/chat';
+import { memoryCommandAnswer, recallLikedExamples, recallMemories, rememberAnswer } from '@/lib/ask/memory/chat';
+import { withExamples } from '@/lib/ask/memory/examples';
 import { memoryCommandFrom, teachingFrom } from '@/lib/ask/memory/memory';
 import { queueConversationSummary, summaryDue } from '@/lib/ask/memory/summary';
 import { handleDoWork, isDataMessage, pageContext, pendingDoRun, STORED_USER_TEXT_MAX, type DoEvent } from '@/lib/ask/do/entry';
@@ -394,6 +397,24 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
     return;
   }
 
+  // "For WebPT India, fill the compliance filings from June to November 2026 from the Statutory
+  // Payments & Filings folder": the onboarding evidence crawl for that client and those months, then
+  // a review card of the filings it matched (src/lib/ask/evidence). Code only, staff only. Ahead of
+  // the fill shortcut and the data router, which read such a request as a paste and listed the
+  // request itself as a value it could not place (production, 13 Dec 2026).
+  const evidence =
+    shell !== 'client' && ctx.role !== 'client' && typed && !request.context && attachmentIds.length === 0 && !pending && !flags.killedPaths.has('fixed_workflow')
+      ? evidenceIntent(typed, now)
+      : null;
+  if (evidence) {
+    const answer = await evidenceWorkAnswer(ctx, { message: typed!, range: evidence, conversationId, pagePath: request.page?.path, now }).catch((error) => {
+      console.error('[ask-vcfo] evidence answer failed', error);
+      return { line: 'I could not read the evidence folder just now. Nothing was read or filed.', citations: [], actions: [], origin: 'work', depth: 'normal' } as AnswerEnvelope;
+    });
+    await finish(answer, { path: 'fixed_workflow' });
+    return;
+  }
+
   // "Fill it into the app": the newest open card in this conversation goes into the steps, page by
   // page (Manual) or in the background (Auto). Staff only; the card's own rules decide what is saved.
   // "Fill Bonterra into the app" with files attached reads those files in the same fetch as the
@@ -434,7 +455,7 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
     const chip = typedMode ?? request.fillChip ?? mode;
     // "name application", "phase 2", "step 3": only those steps run; the card keeps the rest.
     const scope = scopeFromText(typed);
-    const work = (line: string, fill?: { runId: string; mode: 'manual' | 'auto' }, dropRunId?: string): AnswerEnvelope => ({
+    const work = (line: string, fill?: { runId: string; mode: 'manual' | 'auto'; chip?: 'manual' | 'auto' }, dropRunId?: string): AnswerEnvelope => ({
       line,
       citations: [],
       actions: [],
@@ -469,9 +490,21 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
       }
     }
     const fillCardId = cardId ?? card!.id;
+    // "Show me the values card first": the card is shown here and nothing is filled until the person
+    // presses Fill now on it. The answer carries the card, so it is visible even when the read that
+    // made it never posted its own message.
+    if (asksToSeeValuesFirst(typed)) {
+      await finish(
+        { ...work('Here is the card with the values I found. Nothing is filled yet: check the values, then press Fill now on the card.'), changesetId: fillCardId },
+        { path: 'fixed_workflow' },
+      );
+      return;
+    }
     try {
       const started = await startFill(ctx, { changesetId: fillCardId, mode, chip, conversationId, scope, everything: true });
-      await finish(work(fillStartedLine(started, scope), { runId: started.runId, mode: started.mode }), { path: 'fixed_workflow' });
+      // The chip goes with the answer, so the browser runs "Fill all" when the message asked for Auto,
+      // whatever the composer's switch says.
+      await finish(work(fillStartedLine(started, scope), { runId: started.runId, mode: started.mode, ...(started.chip ? { chip: started.chip } : {}) }), { path: 'fixed_workflow' });
     } catch (error) {
       if (!(error instanceof FillRefused)) console.error('[ask-vcfo] fill from chat failed', error);
       await finish(work(error instanceof FillRefused ? error.message : 'I could not start the fill. Nothing was saved.'), { path: 'fixed_workflow' });
@@ -583,7 +616,8 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
   const audience = personaFor(shell);
 
   // What the chat was taught. Project notes are engagement data, so client data off leaves them out.
-  const memory = await recallMemories(ctx, clientData ? (engagementId ?? (await onScreen())?.engagementId ?? null) : null);
+  const memoryProject = clientData ? (engagementId ?? (await onScreen())?.engagementId ?? null) : null;
+  const memory = await recallMemories(ctx, memoryProject);
 
   // ---- 4. A standing question asked before, in the same words, on the same knowledge ----
   // An answer shaped by a person's own notes or a project's is not shared, so it skips this path.
@@ -875,7 +909,8 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
       decision,
       tools,
       capabilities: shell === 'client' ? undefined : await staffCapabilities(),
-      memory,
+      // Staff answers also see liked answers to similar questions. A liked answer can hold client data, so client data off leaves them out.
+      memory: shell !== 'client' && clientData ? withExamples(memory, await recallLikedExamples(ctx, memoryProject, message)) : memory,
       summary: clientData ? summary : null,
       validate: (raw, toolResultTexts, toolResults) => {
         const vctx = { shell, allowedCitationIds, toolResultTexts: [...toolResultTexts, ...datedSources] };

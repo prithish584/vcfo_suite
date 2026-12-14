@@ -11,7 +11,6 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Bell, CalendarPlus, Paperclip } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { usePortal } from '../../PortalProvider';
-import { portalHref } from '../../routes';
 import {
   AREA_LABEL,
   daysBetween,
@@ -22,7 +21,6 @@ import {
   MONTHS,
   plural,
   portalFor,
-  slugOf,
   statusOf,
   type PortalFiling,
 } from '@/lib/client-portal/compliances';
@@ -38,6 +36,7 @@ import { useComp } from './ctx';
 import { CpModal, CpSidePanel, KeyValue, PanelSection } from './overlay';
 import { AreaTag, PortalLink, StatusChip } from './spectrum';
 import { LateFeeAmount } from '@/components/compliances/LateFee';
+import { ReviewActions, ReviewChips, SentBackBanner, useFilingReview } from './review';
 import { computeLateFee } from '@/lib/compliance/late-fees';
 
 /** "Sep 2026" → "September 2026"; other period shapes unchanged. */
@@ -261,10 +260,14 @@ export function DetailModal({ f, onClose, onOpenFilings }: { f: PortalFiling; on
 
 /* ----------------------------------------------------- filings panel */
 
-export function SidePanel({ f, onClose, hideObligation }: { f: PortalFiling; onClose: () => void; hideObligation?: boolean }) {
+/**
+ * The filing side panel. Its footer's main button is Submit for review for staff (owner request,
+ * 14 Dec 2026, `review.tsx`); the old "Open obligation" button left the footer, because the
+ * title's open icon already opens the record and the button sat under the Ask VCFO launcher.
+ */
+export function SidePanel({ f, onClose }: { f: PortalFiling; onClose: () => void }) {
   const { today, remind, addToCalendar } = useComp();
-  const { go } = usePortal();
-  const obHref = `${portalHref('obligations')}/${encodeURIComponent(slugOf(f.particular))}?filing=${encodeURIComponent(f.id)}`;
+  const review = useFilingReview(f);
   return (
     <CpSidePanel
       width={520}
@@ -272,7 +275,12 @@ export function SidePanel({ f, onClose, hideObligation }: { f: PortalFiling; onC
       onClose={onClose}
       eyebrow={`${AREA_LABEL[f.area]} · ${f.freqLabel}`}
       title={<FilingTitle f={f} />}
-      sub={<FilingChips f={f} today={today} />}
+      sub={
+        <>
+          <FilingChips f={f} today={today} />
+          <ReviewChips r={review} />
+        </>
+      }
       footer={
         <>
           <AskLink f={f} onClose={onClose} />
@@ -286,20 +294,11 @@ export function SidePanel({ f, onClose, hideObligation }: { f: PortalFiling; onC
               </Button>
             </>
           ) : null}
-          {!hideObligation ? (
-            <Button
-              size="sm"
-              onClick={() => {
-                onClose();
-                go(obHref);
-              }}
-            >
-              Open obligation
-            </Button>
-          ) : null}
+          <ReviewActions r={review} />
         </>
       }
     >
+      <SentBackBanner r={review} />
       <FilingBody f={f} upload />
     </CpSidePanel>
   );

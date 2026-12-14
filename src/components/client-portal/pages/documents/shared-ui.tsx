@@ -7,31 +7,18 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { TOAST_ERROR_MS, TOAST_MS } from '@/components/ui/hot-toast';
 import { usePortalOptional } from '@/components/client-portal/PortalProvider';
 import { fileNameFrom } from '@/lib/document-downloads/client';
-import type { ClientDocumentsPayload, DocNode } from '@/lib/client-portal/documents';
+import type { DocNode } from '@/lib/client-portal/documents';
 import type { ViewerDoc } from './DocViewer';
 import { engagementParam, fileUrl } from './model';
 import { triggerDownload } from './file-types';
 
-export const DOCS_KEY = ['client-portal', 'documents'] as const;
-
-async function fetchClientDocuments(engagementId?: string): Promise<ClientDocumentsPayload> {
-  const qs = engagementId ? `?engagement=${encodeURIComponent(engagementId)}` : '';
-  const res = await fetch(`/api/client/documents${qs}`, { cache: 'no-store' });
-  if (!res.ok) throw new Error(res.status === 404 ? 'none' : `documents ${res.status}`);
-  return ((await res.json()) as { documents: ClientDocumentsPayload }).documents;
-}
-
-/** A client's own documents; staff pass the engagement they are viewing (and `enabled` false until they have one). */
-export function useClientDocuments(engagementId?: string, enabled = true) {
-  return useQuery({ queryKey: [...DOCS_KEY, engagementId ?? 'own'], queryFn: () => fetchClientDocuments(engagementId), enabled, staleTime: 15_000, retry: (n, e) => (e as Error).message !== 'none' && n < 2 });
-}
+export { DOCS_KEY, useClientDocuments } from '@/hooks/use-client-documents';
 
 /** DECISIONS "Loading L1": skeleton shown after 150 ms, held at least 300 ms. */
 export function useDelayedLoading(loading: boolean): boolean {

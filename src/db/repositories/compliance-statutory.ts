@@ -40,11 +40,14 @@ import {
   NOTIFY_DAYS_BY_FREQUENCY,
 } from '@/data/compliance-activities';
 import {
+  SENT_BACK_EVENT_LABEL,
   STAGE_LABEL,
   daysBetweenIso,
+  isInternalSendBackLabel,
   isStage,
   reminderBlockers,
   stageFromRegister,
+  stageForViewer,
   statusWord,
   statutoryStageLabel,
   statutorySteps,
@@ -67,7 +70,8 @@ import { titleWithPeriod } from '@/lib/compliance/period-title';
  *           engagement. A client never gets the reviewer, the review note, the `confirm` point,
  *           escalation reminders, the Before filing ticks or Assist runs (D-4).
  *   write — staff only. Stage and submit: any staff in scope. Approve and send back: admin,
- *           super admin and manager, or the named reviewer. Assign and Not applicable: admin,
+ *           super admin and manager, or the named reviewer, but never the person who submitted it.
+ *           Submit needs at least one proof file. Assign and Not applicable: admin,
  *           super admin and manager. Filing itself stays on PATCH /api/filings/:id/status.
  *   An instance of another tenant reads as not found.
  */
@@ -264,7 +268,9 @@ async function buildDetail(
   });
 
   const isReviewer = Boolean(reviewerId && reviewerId === ctx.userId);
-  const mayReview = staff && (canManage(ctx.role) || isReviewer);
+  // Decision B (owner, 14 Dec 2026): nobody approves or sends back their own submission.
+  const ownSubmission = stage === 'review' && Boolean(workflow?.submittedBy) && workflow?.submittedBy === ctx.userId;
+  const mayReview = staff && (canManage(ctx.role) || isReviewer) && !ownSubmission;
   let primaryAction: StatutoryDetailDto['primaryAction'] = null;
   if (forClient) primaryAction = stage === 'completed' ? null : 'upload';
   else if (stage === 'review' && mayReview) primaryAction = 'approve';
@@ -289,9 +295,11 @@ async function buildDetail(
     filedOn: inst.filedOn ?? null,
     window: inst.windowFrom && inst.windowTo ? { from: inst.windowFrom, to: inst.windowTo } : null,
     visibility: 'both',
-    stage,
-    stageLabel: statutoryStageLabel(stage, det?.approvedOn, Boolean(inst.filedOn) || stage === 'completed'),
-    word: statusWord(stage, inst.dueDate, notifyDays, day),
+    // Q11: a client never sees that the filing was sent back inside the firm.
+    stage: stageForViewer(stage, forClient),
+    // After approval and before filing, the label reads "Awaiting signatory" (PR #146).
+    stageLabel: statutoryStageLabel(stageForViewer(stage, forClient), det?.approvedOn, Boolean(inst.filedOn) || stage === 'completed'),
+    word: statusWord(stageForViewer(stage, forClient), inst.dueDate, notifyDays, day),
     daysToDue: daysBetweenIso(day, inst.dueDate),
     owner: personOf(people, inst.ownerId),
     reviewer: forClient ? null : personOf(people, reviewerId),
@@ -319,6 +327,7 @@ async function buildDetail(
       confirm: isFirmWideAdmin(ctx.role) && activityRow?.confirm && !activityRow.confirmedAt ? activityRow.confirm : null,
     },
     history: events
+      .filter((e) => !forClient || !isInternalSendBackLabel(e.label))
       .map((e) => ({ at: e.at, who: e.actorName, what: e.label, side: e.side }))
       .sort((a, b) => (a.at < b.at ? 1 : -1)),
     steps,
@@ -408,6 +417,15 @@ async function notifyStatutory(
   }
 }
 
+/**
+ * Decision C (owner, 14 Dec 2026): a filing goes for review only with at least one proof file
+ * (a challan, a return or an acknowledgement), so the reviewer has something to check.
+ */
+async function assertHasProof(ctx: AuthContext, instanceId: string): Promise<void> {
+  const proofs = await listFilingProofs(ctx, instanceId).catch(() => [] as FilingProof[]);
+  if (!proofs.length) throw new ComplianceTaskError(409, 'proof_required');
+}
+
 /** One workflow change on a statutory item. Staff only; see the access notes above. */
 export async function updateStatutory(ctx: AuthContext, instanceId: string, input: StatutoryAction): Promise<StatutoryDetailDto> {
   if (!STAFF.has(ctx.role)) throw ctx.role === 'client' ? forbidden() : notFound();
@@ -424,12 +442,15 @@ export async function updateStatutory(ctx: AuthContext, instanceId: string, inpu
       if (input.stage === 'completed') throw new ComplianceTaskError(400, 'invalid_stage');
       if (input.stage === 'not-applicable' && !canManage(ctx.role)) throw forbidden();
       if (input.stage === stage) break;
+      if (input.stage === 'review') await assertHasProof(ctx, inst.id);
       await upsertWorkflow(inst, ctx, { stage: input.stage, ...(input.stage === 'review' ? { submittedAt: new Date(), submittedBy: ctx.userId } : {}) });
       await recordFilingEvent(ctx, { instanceId: inst.id, side: 'sbc', label: `Moved to ${STAGE_LABEL[input.stage]}` });
       break;
     }
     case 'submit': {
       if (inst.filedOn || inst.status === 'filed') throw new ComplianceTaskError(409, 'filed');
+      if (stage === 'review') throw new ComplianceTaskError(409, 'already_in_review');
+      await assertHasProof(ctx, inst.id);
       await upsertWorkflow(inst, ctx, { stage: 'review', submittedAt: new Date(), submittedBy: ctx.userId });
       await recordFilingEvent(ctx, { instanceId: inst.id, side: 'sbc', label: 'Submitted for review' });
       await notifyStatutory(ctx, { inst, obligation, companyName: engagement.companyName, title: `Ready for review: ${title}`, body: engagement.companyName, recipientIds: [reviewerId] });
@@ -437,8 +458,10 @@ export async function updateStatutory(ctx: AuthContext, instanceId: string, inpu
     }
     case 'approve':
     case 'send-back': {
-      if (!mayReview) throw forbidden();
       if (stage !== 'review') throw new ComplianceTaskError(409, 'not_in_review');
+      // Decision B (owner, 14 Dec 2026): a second person reviews every submission.
+      if (workflow?.submittedBy && workflow.submittedBy === ctx.userId) throw new ComplianceTaskError(403, 'own_submission');
+      if (!mayReview) throw forbidden();
       if (input.action === 'approve') {
         await upsertWorkflow(inst, ctx, { stage: 'in-progress', reviewNote: null });
         await upsertFilingDetails(ctx, inst.id, { approvedOn: today() });
@@ -448,7 +471,7 @@ export async function updateStatutory(ctx: AuthContext, instanceId: string, inpu
         const note = input.note.trim().slice(0, 500);
         if (!note) throw new ComplianceTaskError(400, 'note_required');
         await upsertWorkflow(inst, ctx, { stage: 'rework', reviewNote: note });
-        await recordFilingEvent(ctx, { instanceId: inst.id, side: 'sbc', label: 'Sent back for rework' });
+        await recordFilingEvent(ctx, { instanceId: inst.id, side: 'sbc', label: SENT_BACK_EVENT_LABEL });
         await notifyStatutory(ctx, { inst, obligation, companyName: engagement.companyName, title: `Sent back: ${title}`, body: note, recipientIds: [inst.ownerId] });
       }
       break;

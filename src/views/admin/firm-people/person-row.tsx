@@ -1,6 +1,10 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { Briefcase, FolderPlus, KeyRound, UserCog, Loader2, Mail, MoreVertical, ShieldCheck, Trash2 } from 'lucide-react';
+import { Briefcase, CalendarOff, Eye, FolderPlus, KeyRound, UserCog, Loader2, Mail, MoreVertical, ShieldCheck, ShieldMinus, ShieldPlus, Trash2 } from 'lucide-react';
+import { mayViewAs } from '@/lib/access/view-as-cookie';
+import { mayDeleteAccountOfRole } from '@/lib/access/owner';
+import { startViewAs } from '@/hooks/use-access-admin';
+import { errorMessage, toastError } from '@/lib/toast-errors';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,6 +42,8 @@ export function createPersonRow(ctx: FirmPeopleState) {
     adminIdOfManager,
     setReportsToTarget,
     setAccessTarget,
+    setLeaveTarget,
+    setRoleTarget,
   } = ctx;
 
   function PersonRow({
@@ -55,13 +61,28 @@ export function createPersonRow(ctx: FirmPeopleState) {
   }) {
     const attachedProjects = canAssign ? projectsForPerson(person) : [];
     const showMenu = canManage && person.id !== user?.id;
+    // Only the owner deletes a firm admin's account; the repository checks the same rule.
+    const canDelete = showMenu && mayDeleteAccountOfRole(user?.role, person.role);
     const canPickAdmin = isAdmin && person.role === 'manager' && !reportingQuery.isPending;
     const adminId = person.role === 'manager' ? adminIdOfManager(person.id) : null;
     const adminFirst = adminId ? admins.find((a) => a.id === adminId)?.name.split(/\s+/)[0] : undefined;
     // Access boxes (docs/specs/access-control/PLAN.md): admins set them for staff, never their own.
+    // Only the super admin (the owner) changes a firm admin's access.
     const canEditAccess =
+      isAdmin &&
+      person.id !== user?.id &&
+      ((person.role === 'admin' && user?.role === 'super_admin') || person.role === 'manager' || person.role === 'intern');
+    // Delegate on leave (Q6): a firm admin sets leave for any staff person; their own is in Profile.
+    const canSetLeave =
       isAdmin && person.id !== user?.id && (person.role === 'admin' || person.role === 'manager' || person.role === 'intern');
-    const hasMenu = showMenu || canPickAdmin || Boolean(canAssign) || canEditAccess;
+    // View as (roles plus): see the app as this person, read only.
+    const canViewAs = Boolean(user) && person.id !== user?.id && (person.status ?? 'active') === 'active' && mayViewAs(user?.role ?? '', person.role);
+    // Make admin / Remove admin: firm admins and the super admin (src/lib/access/owner.ts,
+    // mayManageAdmins). The server checks the same rule and keeps at least one firm admin.
+    const isActive = (person.status ?? 'active') === 'active';
+    const canMakeAdmin = isAdmin && person.id !== user?.id && isActive && (person.role === 'manager' || person.role === 'intern');
+    const canRemoveAdmin = isAdmin && person.id !== user?.id && isActive && person.role === 'admin';
+    const hasMenu = showMenu || canPickAdmin || Boolean(canAssign) || canEditAccess || canViewAs || canSetLeave || canMakeAdmin || canRemoveAdmin;
     // Firm admins and the super admin reset a staff member's two-step sign-in, only when it is on.
     const canResetTwoStep = isAdmin && person.role !== 'client' && Boolean(person.twoStepOn);
     return (
@@ -138,6 +159,33 @@ export function createPersonRow(ctx: FirmPeopleState) {
                       Access
                     </DropdownMenuItem>
                   ) : null}
+                  {canMakeAdmin ? (
+                    <DropdownMenuItem className="gap-2" onSelect={() => setRoleTarget({ person, role: 'admin' })}>
+                      <ShieldPlus className="h-3.5 w-3.5" />
+                      Make admin
+                    </DropdownMenuItem>
+                  ) : null}
+                  {canRemoveAdmin ? (
+                    <DropdownMenuItem className="gap-2" onSelect={() => setRoleTarget({ person, role: 'manager' })}>
+                      <ShieldMinus className="h-3.5 w-3.5" />
+                      Remove admin
+                    </DropdownMenuItem>
+                  ) : null}
+                  {canViewAs ? (
+                    <DropdownMenuItem
+                      className="gap-2"
+                      onSelect={() => void startViewAs(person.id).catch((err) => toastError('Could not view as', errorMessage(err)))}
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      View as
+                    </DropdownMenuItem>
+                  ) : null}
+                  {canSetLeave ? (
+                    <DropdownMenuItem className="gap-2" onSelect={() => setLeaveTarget(person)}>
+                      <CalendarOff className="h-3.5 w-3.5" />
+                      Set leave
+                    </DropdownMenuItem>
+                  ) : null}
                   {showMenu ? (
                     <>
                       <DropdownMenuItem className="gap-2" onSelect={() => openChangeEmail(person)}>
@@ -150,11 +198,15 @@ export function createPersonRow(ctx: FirmPeopleState) {
                           Reset two-step sign-in
                         </DropdownMenuItem>
                       ) : null}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem className="gap-2 text-danger focus:text-danger" onSelect={() => onDelete(person)}>
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Delete person
-                      </DropdownMenuItem>
+                      {canDelete ? (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem className="gap-2 text-danger focus:text-danger" onSelect={() => onDelete(person)}>
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete person
+                          </DropdownMenuItem>
+                        </>
+                      ) : null}
                     </>
                   ) : null}
                 </DropdownMenuContent>

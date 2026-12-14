@@ -18,7 +18,19 @@ import { useShellNav } from '@/components/shell/shell-nav-context';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { useStaffBasePath } from '@/hooks/use-staff-base-path';
 import { SidebarComplianceMini } from '@/components/shell/SidebarComplianceMini';
-import { AGENTS_GROUP_PREFIX, filterNavByAccess, isNavGroup, isNavSectionBreak, sidebarItemsFor, withAssistRuns } from '@/components/shell/sidebar-items';
+import {
+  AGENTS_GROUP_PREFIX,
+  filterNavByAccess,
+  isNavGroup,
+  isNavSectionBreak,
+  navEntryKey,
+  sidebarItemsFor,
+  withAssistRuns,
+  type NavEntry,
+} from '@/components/shell/sidebar-items';
+import { SortableNavList, SortableNavRow } from '@/components/shell/SortableNav';
+import { useSidebarOrder } from '@/hooks/use-sidebar-order';
+import { mergeNavOrder, orderSectionedEntries } from '@/lib/shell/nav-order';
 import { SidebarAgentsGroup } from '@/components/shell/SidebarAgentsGroup';
 import { useMyAccess } from '@/hooks/use-my-access';
 import {
@@ -191,6 +203,12 @@ function SidebarNavBody({
     ink,
     staticHover,
   );
+  // Each person's own order of the rows, saved on the server (owner request, 14 Dec 2026).
+  const { order: savedOrder, save: saveOrder } = useSidebarOrder('staff', user?.id);
+  const onReorder = useCallback(
+    (next: string[]) => saveOrder(mergeNavOrder(savedOrder, next)),
+    [saveOrder, savedOrder],
+  );
 
   if (!user) return null;
 
@@ -198,7 +216,206 @@ function SidebarNavBody({
   const inDevConsole = user.role === 'super_admin' && pathname.startsWith('/app/dev');
   const baseItems = withAssistRuns(sidebarItemsFor(user.role, staffBase, inDevConsole), user.role, staffBase, inDevConsole);
   // Access control: only the modules this person was given (docs/specs/access-control/PLAN.md).
-  const items = inDevConsole ? baseItems : filterNavByAccess(baseItems, access.canOpen);
+  const allowedItems: NavEntry[] = inDevConsole ? baseItems : filterNavByAccess(baseItems, access.canOpen);
+  // The saved order only arranges the rows this person can see. The developer console keeps its own order.
+  const items = inDevConsole ? allowedItems : orderSectionedEntries(allowedItems, navEntryKey, savedOrder);
+  const rowKeys = items.flatMap((entry) => {
+    const key = navEntryKey(entry);
+    return key === null ? [] : [key];
+  });
+  // Rows move only in the open sidebar: not on the icon rail, not in the console, and not while
+  // an admin views the app as someone else (that view is read-only).
+  const sortable = expanded && !stacked && !inDevConsole && !user.viewAs;
+  // The grip sits in a narrow gutter at the RIGHT end of the row, after any count or chevron.
+  // It shows on hover or keyboard focus, so at rest the menu looks the same as before.
+  const gripClass = cn(
+    'absolute right-0 top-0 z-20 grid h-[34px] w-4 cursor-grab touch-none place-items-center rounded-sm',
+    'opacity-0 transition-opacity group-hover/navrow:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-60',
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring active:cursor-grabbing',
+    ink === 'light' ? 'text-side-muted hover:text-side-ink' : 'text-ink-muted hover:text-ink',
+  );
+
+  const renderEntry = (it: Exclude<NavEntry, { kind: 'break' }>) => {
+    if (isNavGroup(it) && it.id.startsWith(AGENTS_GROUP_PREFIX)) {
+      return (
+        <SidebarAgentsGroup
+          key={it.id}
+          group={it}
+          expanded={expanded}
+          pathname={pathname}
+          layoutIdPrefix={layoutIdPrefix}
+          onNavigate={onNavigate}
+          ink={ink}
+          hoverFollow={hoverFollow}
+          stacked={stacked}
+        />
+      );
+    }
+    if (isNavGroup(it)) {
+      const isCompliances = it.id.startsWith('compliances:');
+      const isUpdates = it.id.startsWith('updates:');
+      const isIncorporation = it.id.startsWith('incorporation:');
+      return (
+        <SidebarNavGroup
+          key={it.id}
+          id={it.id}
+          label={it.label}
+          icon={it.icon}
+          iconTone={it.iconTone}
+          items={it.items}
+          expanded={expanded}
+          pathname={pathname}
+          layoutIdPrefix={layoutIdPrefix}
+          onNavigate={onNavigate}
+          ink={ink}
+          hoverFollow={hoverFollow}
+          stacked={stacked}
+          activeAlso={it.activeAlso}
+          badge={
+            isUpdates
+              ? unreadNotificationCount
+              : isCompliances && !inDevConsole
+                ? complianceDueCount
+                : isIncorporation && showsIncorporationCount(user.role)
+                  ? incorporatingCount
+                  : undefined
+          }
+          tag={isCompliances && (user.role === 'intern' || user.role === 'manager') ? <NewTag ink={ink} /> : undefined}
+        />
+      );
+    }
+    const foldActive = pathname === it.to || pathname.startsWith(`${it.to}/`);
+    if (!stacked && it.to === clientsRowHref(user.role, staffBase)) {
+      return (
+        <SidebarFoldRow
+          key={it.to}
+          href={it.to}
+          label={it.label}
+          icon={it.icon}
+          active={foldActive}
+          expanded={expanded}
+          ink={ink}
+          onNavigate={onNavigate}
+          count={engagements.length}
+          foldKey={`${user.role}.clients`}
+          foldLabel="clients"
+        >
+          <ClientsFoldBody role={user.role} pathname={pathname} viewAllHref={it.to} ink={ink} onNavigate={onNavigate} />
+        </SidebarFoldRow>
+      );
+    }
+    const people = peopleRowHref(user.role, staffBase);
+    if (!stacked && people && it.to === people.href) {
+      return (
+        <SidebarFoldRow
+          key={it.to}
+          href={it.to}
+          label={it.label}
+          icon={it.icon}
+          active={foldActive}
+          expanded={expanded}
+          ink={ink}
+          onNavigate={onNavigate}
+          count={people.counted ? (folds.data?.people.length ?? 0) : 0}
+          foldKey={`${user.role}.${people.kind}`}
+          foldLabel={people.kind === 'leads' ? 'project leads' : 'managers'}
+        >
+          <PeopleFoldBody
+            kind={people.kind}
+            href={it.to}
+            hrefFor={people.hrefFor}
+            pathname={pathname}
+            ink={ink}
+            onNavigate={onNavigate}
+            role={user.role}
+          />
+        </SidebarFoldRow>
+      );
+    }
+    const active = pathname.startsWith(it.to);
+    const showInternBadge = user.role === 'intern' && it.to === '/app/lead/tasks';
+    const showApprovals = it.to === approvalsHref(user.role, staffBase);
+    const showDev = (user.role === 'developer' || inDevConsole) && DEV_COUNT_HREFS.has(it.to);
+    // P-129: the super admin's Risks row counts the open risks (not urgent, so not red).
+    const showRisks = user.role === 'super_admin' && !inDevConsole && it.to === SUPER_RISKS_NAV_HREF;
+    // R-51: Incorporation counts the clients still incorporating (a plain count, not urgent).
+    const navCount =
+      showsIncorporationCount(user.role) && it.to.endsWith('/incorporation') ? incorporatingCount
+        : (it.badge ?? 0);
+    return (
+      <Link
+        key={it.to}
+        href={it.to}
+        onClick={onNavigate}
+        title={!expanded ? it.label : undefined}
+        className={cn(
+          sidebarNavTriggerClass({
+            ink,
+            active,
+            expanded,
+            fillHover: false,
+            stacked,
+          }),
+          user.role === 'client' && expanded && 'text-[13.5px]',
+        )}
+        {...sidebarHoverAttrs(it.to)}
+      >
+        <SidebarHoverGlass itemId={it.to} follow={hoverFollow} />
+        {active && (
+          <MotionActivePill
+            layoutId={`${layoutIdPrefix}-active`}
+            reduced={reduceMotion}
+            className={sidebarPillClass(ink)}
+          />
+        )}
+        {active && expanded && (
+          <MotionActivePill
+            layoutId={`${layoutIdPrefix}-rail`}
+            reduced={reduceMotion}
+            className={sidebarRailClass(ink)}
+          />
+        )}
+        <it.icon
+          className={cn(
+            'relative z-10 shrink-0',
+            sidebarIconSize(expanded, stacked),
+            active ? (ink === 'light' ? 'text-side-active-ink' : 'text-brand-text') : cn(sidebarIdleIconClass(ink), it.iconTone),
+          )}
+          strokeWidth={1.6}
+        />
+        {stacked ? <SidebarRailLabel>{it.label}</SidebarRailLabel> : null}
+        {stacked && showInternBadge ? <StackedInternWorkBadge /> : null}
+        {stacked && showRisks ? <SuperRisksRailCount /> : null}
+        {stacked && !showInternBadge && !showRisks ? <SidebarRailBadge count={navCount} /> : null}
+        {!expanded && !stacked && showInternBadge ? <RailInternWorkBadge ink={ink} /> : null}
+        {!expanded && !stacked && showApprovals ? <RailApprovalsBadge role={user.role} ink={ink} /> : null}
+        {!expanded && !stacked && showDev ? <RailDevBadge href={it.to} ink={ink} /> : null}
+        {/* On the rail the name stays for screen readers only. It must not keep `relative` or
+           `flex-1` there: they beat sr-only and pushed the icon off centre. */}
+        <span className={expanded ? 'relative z-10 min-w-0 flex-1 truncate' : 'sr-only'}>
+          {it.label}
+        </span>
+        <span
+          className={cn(
+            'sidebar-nav-disclosure-meta relative z-10 ml-auto inline-flex shrink-0 items-center gap-1',
+            !expanded && 'hidden',
+          )}
+        >
+          {showInternBadge ? (
+            <InternMyWorkBadge />
+          ) : showApprovals ? (
+            <ApprovalsBadge role={user.role} />
+          ) : showDev ? (
+            <DevBadge href={it.to} />
+          ) : showRisks ? (
+            <SuperRisksNavCount ink={ink} />
+          ) : (
+            <SidebarNavCountBadge count={navCount} ink={ink} />
+          )}
+        </span>
+      </Link>
+    );
+  };
 
   return (
     <>
@@ -243,194 +460,32 @@ function SidebarNavBody({
       </div>
 
       <nav
-        className={cn('sidebar-scroll flex-1 space-y-0.5 py-3', stacked ? 'px-1' : 'px-2')}
+        className={cn('sidebar-scroll flex-1 space-y-0.5 py-3', stacked ? 'px-1' : sortable ? 'pl-2 pr-1' : 'px-2')}
         {...navHoverProps}
       >
         <LayoutGroup id={layoutIdPrefix}>
-        {items.map((it) => {
-          if (isNavSectionBreak(it)) {
-            return <SidebarNavSectionBreak key={it.id} expanded={expanded} ink={ink} />;
+        <SortableNavList id={`${layoutIdPrefix}-order`} keys={rowKeys} onReorder={onReorder}>
+        {items.map((entry) => {
+          if (isNavSectionBreak(entry)) {
+            return <SidebarNavSectionBreak key={entry.id} expanded={expanded} ink={ink} />;
           }
-          if (isNavGroup(it) && it.id.startsWith(AGENTS_GROUP_PREFIX)) {
-            return (
-              <SidebarAgentsGroup
-                key={it.id}
-                group={it}
-                expanded={expanded}
-                pathname={pathname}
-                layoutIdPrefix={layoutIdPrefix}
-                onNavigate={onNavigate}
-                ink={ink}
-                hoverFollow={hoverFollow}
-                stacked={stacked}
-              />
-            );
-          }
-          if (isNavGroup(it)) {
-            const isCompliances = it.id.startsWith('compliances:');
-            const isUpdates = it.id.startsWith('updates:');
-            const isIncorporation = it.id.startsWith('incorporation:');
-            return (
-              <SidebarNavGroup
-                key={it.id}
-                id={it.id}
-                label={it.label}
-                icon={it.icon}
-                iconTone={it.iconTone}
-                items={it.items}
-                expanded={expanded}
-                pathname={pathname}
-                layoutIdPrefix={layoutIdPrefix}
-                onNavigate={onNavigate}
-                ink={ink}
-                hoverFollow={hoverFollow}
-                stacked={stacked}
-                activeAlso={it.activeAlso}
-                badge={
-                  isUpdates
-                    ? unreadNotificationCount
-                    : isCompliances && !inDevConsole
-                      ? complianceDueCount
-                      : isIncorporation && showsIncorporationCount(user.role)
-                        ? incorporatingCount
-                        : undefined
-                }
-                tag={isCompliances && (user.role === 'intern' || user.role === 'manager') ? <NewTag ink={ink} /> : undefined}
-              />
-            );
-          }
-          const foldActive = pathname === it.to || pathname.startsWith(`${it.to}/`);
-          if (!stacked && it.to === clientsRowHref(user.role, staffBase)) {
-            return (
-              <SidebarFoldRow
-                key={it.to}
-                href={it.to}
-                label={it.label}
-                icon={it.icon}
-                active={foldActive}
-                expanded={expanded}
-                ink={ink}
-                onNavigate={onNavigate}
-                count={engagements.length}
-                foldKey={`${user.role}.clients`}
-                foldLabel="clients"
-              >
-                <ClientsFoldBody role={user.role} pathname={pathname} viewAllHref={it.to} ink={ink} onNavigate={onNavigate} />
-              </SidebarFoldRow>
-            );
-          }
-          const people = peopleRowHref(user.role, staffBase);
-          if (!stacked && people && it.to === people.href) {
-            return (
-              <SidebarFoldRow
-                key={it.to}
-                href={it.to}
-                label={it.label}
-                icon={it.icon}
-                active={foldActive}
-                expanded={expanded}
-                ink={ink}
-                onNavigate={onNavigate}
-                count={people.counted ? (folds.data?.people.length ?? 0) : 0}
-                foldKey={`${user.role}.${people.kind}`}
-                foldLabel={people.kind === 'leads' ? 'project leads' : 'managers'}
-              >
-                <PeopleFoldBody
-                  kind={people.kind}
-                  href={it.to}
-                  hrefFor={people.hrefFor}
-                  pathname={pathname}
-                  ink={ink}
-                  onNavigate={onNavigate}
-                  role={user.role}
-                />
-              </SidebarFoldRow>
-            );
-          }
-          const active = pathname.startsWith(it.to);
-          const showInternBadge = user.role === 'intern' && it.to === '/app/lead/tasks';
-          const showApprovals = it.to === approvalsHref(user.role, staffBase);
-          const showDev = (user.role === 'developer' || inDevConsole) && DEV_COUNT_HREFS.has(it.to);
-          // P-129: the super admin's Risks row counts the open risks (not urgent, so not red).
-          const showRisks = user.role === 'super_admin' && !inDevConsole && it.to === SUPER_RISKS_NAV_HREF;
-          // R-51: Incorporation counts the clients still incorporating (a plain count, not urgent).
-          const navCount =
-            showsIncorporationCount(user.role) && it.to.endsWith('/incorporation') ? incorporatingCount
-              : (it.badge ?? 0);
+          const rowKey = isNavGroup(entry) ? entry.id : entry.to;
           return (
-            <Link
-              key={it.to}
-              href={it.to}
-              onClick={onNavigate}
-              title={!expanded ? it.label : undefined}
-              className={cn(
-                sidebarNavTriggerClass({
-                  ink,
-                  active,
-                  expanded,
-                  fillHover: false,
-                  stacked,
-                }),
-                user.role === 'client' && expanded && 'text-[13.5px]',
-              )}
-              {...sidebarHoverAttrs(it.to)}
+            <SortableNavRow
+              key={rowKey}
+              id={rowKey}
+              label={entry.label}
+              enabled={sortable}
+              className={(on) => (on ? 'group/navrow relative pr-4' : undefined)}
+              draggingClassName="relative z-30 [&_[data-nav-grip]]:opacity-100"
+              gripClassName={gripClass}
+              gripIconClassName="h-3.5 w-3.5"
             >
-              <SidebarHoverGlass itemId={it.to} follow={hoverFollow} />
-              {active && (
-                <MotionActivePill
-                  layoutId={`${layoutIdPrefix}-active`}
-                  reduced={reduceMotion}
-                  className={sidebarPillClass(ink)}
-                />
-              )}
-              {active && expanded && (
-                <MotionActivePill
-                  layoutId={`${layoutIdPrefix}-rail`}
-                  reduced={reduceMotion}
-                  className={sidebarRailClass(ink)}
-                />
-              )}
-              <it.icon
-                className={cn(
-                  'relative z-10 shrink-0',
-                  sidebarIconSize(expanded, stacked),
-                  active ? (ink === 'light' ? 'text-side-active-ink' : 'text-brand-text') : cn(sidebarIdleIconClass(ink), it.iconTone),
-                )}
-                strokeWidth={1.6}
-              />
-              {stacked ? <SidebarRailLabel>{it.label}</SidebarRailLabel> : null}
-              {stacked && showInternBadge ? <StackedInternWorkBadge /> : null}
-              {stacked && showRisks ? <SuperRisksRailCount /> : null}
-              {stacked && !showInternBadge && !showRisks ? <SidebarRailBadge count={navCount} /> : null}
-              {!expanded && !stacked && showInternBadge ? <RailInternWorkBadge ink={ink} /> : null}
-              {!expanded && !stacked && showApprovals ? <RailApprovalsBadge role={user.role} ink={ink} /> : null}
-              {!expanded && !stacked && showDev ? <RailDevBadge href={it.to} ink={ink} /> : null}
-              {/* On the rail the name stays for screen readers only. It must not keep `relative` or
-                 `flex-1` there: they beat sr-only and pushed the icon off centre. */}
-              <span className={expanded ? 'relative z-10 min-w-0 flex-1 truncate' : 'sr-only'}>
-                {it.label}
-              </span>
-              <span
-                className={cn(
-                  'sidebar-nav-disclosure-meta relative z-10 ml-auto inline-flex shrink-0 items-center gap-1',
-                  !expanded && 'hidden',
-                )}
-              >
-                {showInternBadge ? (
-                  <InternMyWorkBadge />
-                ) : showApprovals ? (
-                  <ApprovalsBadge role={user.role} />
-                ) : showDev ? (
-                  <DevBadge href={it.to} />
-                ) : showRisks ? (
-                  <SuperRisksNavCount ink={ink} />
-                ) : (
-                  <SidebarNavCountBadge count={navCount} ink={ink} />
-                )}
-              </span>
-            </Link>
+              {renderEntry(entry)}
+            </SortableNavRow>
           );
         })}
+        </SortableNavList>
         <div onPointerEnter={onHoverLeave}>
           <SidebarComplianceMini expanded={expanded} staffBase={staffBase} ink={ink} />
           {expanded ? <div className="mt-3"><ReportsToBlock role={user.role} ink={ink} /></div> : null}

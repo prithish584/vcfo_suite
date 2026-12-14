@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { useTheme } from 'next-themes';
 import { Check, Upload } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
+import { Button } from '@/components/ui/button';
+import { useSidebarOrder } from '@/hooks/use-sidebar-order';
 import { useApp } from '@/context/AppContext';
 import { internFirstName } from '@/lib/intern/intern-work';
 import {
@@ -358,6 +360,8 @@ export function AppearanceSettings() {
         </div>
       </StudioBlock>
 
+      <SidebarOrderRow userId={user?.id} />
+
       <SettingsRow label="Density">
         <SpectrumTabs label="Density" items={DENSITIES} value={density} onChange={(v) => pickDensity(v as Density)} />
       </SettingsRow>
@@ -381,6 +385,28 @@ export function AppearanceSettings() {
         />
       </SettingsRow>
     </ProfileCard>
+  );
+}
+
+/**
+ * Menu order (owner request, 14 Dec 2026). Each person drags the sidebar rows into their own
+ * order with the grip at the right end of a row. This row puts the menu back in the usual order.
+ */
+function SidebarOrderRow({ userId }: { userId: string | undefined }) {
+  const { order, reset, saving } = useSidebarOrder('staff', userId);
+  const custom = Boolean(order && order.length > 0);
+  return (
+    <SettingsRow
+      label="Menu order"
+      hint="To move a menu item, point at it in the open sidebar and drag the grip at its right end."
+    >
+      <div className="flex items-center gap-3">
+        <span className="text-[13px] text-ink-2">{custom ? 'Your own order' : 'Usual order'}</span>
+        <Button type="button" variant="outline" size="sm" disabled={!custom || saving} onClick={reset}>
+          Reset order
+        </Button>
+      </div>
+    </SettingsRow>
   );
 }
 

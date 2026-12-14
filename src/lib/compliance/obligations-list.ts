@@ -86,7 +86,7 @@ export function shownObligationTasks<T extends TaskRow>(tasks: readonly T[], wor
     .filter((t) => taskRowMatches(t, filter));
 }
 
-export const OBLIGATIONS_EXPORT_HEAD = ['Obligation', 'Client', 'Law', 'Lead', 'Last filed', 'Status', 'Next due'];
+export const OBLIGATIONS_EXPORT_HEAD = ['Compliance', 'Client', 'Law', 'Lead', 'Last filed', 'Status', 'Next due'];
 
 /**
  * The export rows, in the order the grids show them: the statutory rows group by group, then (in

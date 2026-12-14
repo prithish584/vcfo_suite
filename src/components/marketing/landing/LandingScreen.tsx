@@ -4,7 +4,7 @@
 import "./landing.css";
 import * as React from "react";
 import Link from "next/link";
-import { SIGN_IN_HREF, SWAP_WORDS } from "./content";
+import { FAQ, SIGN_IN_HREF, SWAP_WORDS } from "./content";
 import { CompareSection, ComplianceRing, Ic, SwapWord } from "./LandingParts";
 import { st, useLandingMotion } from "./landing-motion";
 import { playIntro } from "./intro";
@@ -506,12 +506,9 @@ export function LandingScreen({ fontClass = "" }: { fontClass?: string }) {
             <h2 className="h2">Questions clients ask before the first step.</h2>
           </div>
           <div className="faq reveal">
-            <details><summary>Who is VCFO Suite for?<span className="icon"><Ic><path d="m6 9 6 6 6-6" /></Ic></span></summary><p className="a">Firms that incorporate and keep companies compliant in India, and their clients: Indian founders, and foreign parents setting up a subsidiary or a global capability centre. The firm, the Indian team and the parent entity all log in to the same record.</p></details>
-            <details><summary>Is it only for SBC?<span className="icon"><Ic><path d="m6 9 6 6 6-6" /></Ic></span></summary><p className="a">No. SBC built it and runs its engagements on it, which is why every screen on this page is a real one. Another firm gets its own workspace, with its own people, clients and calendar.</p></details>
-            <details><summary>What does the client actually do in the portal?<span className="icon"><Ic><path d="m6 9 6 6 6-6" /></Ic></span></summary><p className="a">Answer the questionnaire, upload the documents each step asks for, approve board resolutions, sign with a DSC, and watch the timeline. Questions go to Ask VCFO or to the people named on the engagement.</p></details>
-            <details><summary>Which filings does the calendar cover?<span className="icon"><Ic><path d="m6 9 6 6 6-6" /></Ic></span></summary><p className="a">MCA, GST, Income tax, Payroll, FEMA and Labour obligations for the financial year, generated from the certificate date and the registrations the company holds. Each one carries its statutory due date.</p></details>
-            <details><summary>How are we reminded?<span className="icon"><Ic><path d="m6 9 6 6 6-6" /></Ic></span></summary><p className="a">Every due date emails the owner of the step. With consent, a WhatsApp reminder goes out as well. The email is always the record; WhatsApp never replaces it.</p></details>
-            <details><summary>Where is our data hosted, and who can see it?<span className="icon"><Ic><path d="m6 9 6 6 6-6" /></Ic></span></summary><p className="a">On AWS in the Mumbai region, with encrypted storage. Access is scoped by role, so a client sees only their own companies and the firm&apos;s people assigned to them.</p></details>
+            {FAQ.map((item) => (
+              <details key={item.q}><summary>{item.q}<span className="icon"><Ic><path d="m6 9 6 6 6-6" /></Ic></span></summary><p className="a">{item.a}</p></details>
+            ))}
           </div>
         </div>
       </section>
@@ -542,9 +539,11 @@ export function LandingScreen({ fontClass = "" }: { fontClass?: string }) {
               <span className="mono">Product</span>
               <ul>
                 <li><a href="#journey">How it works</a></li>
-                <li><a href="#incorporate">Incorporation</a></li>
-                <li><a href="#comply">Compliance calendar</a></li>
-                <li><a href="#ask">Ask VCFO</a></li>
+                <li><Link href="/features/company-incorporation">Incorporation</Link></li>
+                <li><Link href="/features/compliance-calendar">Compliance calendar</Link></li>
+                <li><Link href="/features/ask-vcfo">Ask VCFO</Link></li>
+                <li><Link href="/features">All features</Link></li>
+                <li><Link href="/glossary">Glossary</Link></li>
               </ul>
             </div>
             <div>

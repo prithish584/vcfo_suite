@@ -61,6 +61,19 @@ describe('GET /api/client/compliances/export', () => {
     expect(filtersOf(1)).not.toContain('Status: bogus');
     expect(filtersOf(1)).toEqual([]);
   });
+  it('keeps the filings due in the Date Range, loading every financial year it touches', async () => {
+    getPortalFilings.mockReset().mockImplementation(async (_ctx: unknown, q: { fyStartYear?: number }) =>
+      q.fyStartYear === 2025
+        ? [filing({ id: 'old', name: 'GSTR-9', dueDate: '2026-03-31' })]
+        : [filing({}), filing({ id: 'late', name: 'TDS', dueDate: '2026-12-07' })],
+    );
+    const res = await get('?range=custom&from=2026-03-01&to=2026-11-30&format=xlsx');
+    expect(getPortalFilings.mock.calls.map((c) => (c[1] as { fyStartYear?: number }).fyStartYear)).toEqual([2025, 2026]);
+    const rows = buildSpy.mock.calls[0]![1] as unknown[];
+    expect(rows).toHaveLength(2);
+    expect((buildSpy.mock.calls[0]![2] as { filters: string[] }).filters).toContain('Date range: 1 Mar – 30 Nov 2026');
+    expect(res.headers.get('content-disposition')).toContain('2026-03-01');
+  });
   it('passes the caller context to the scoped repository', async () => {
     await get('?format=csv');
     expect(getPortalFilings.mock.calls[0]![0]).toMatchObject({ clientId: 'cl-1' });

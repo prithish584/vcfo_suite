@@ -20,6 +20,7 @@ import type {
 } from '@/db/schema-onboarding';
 import { systemActorContext } from '@/db/repositories/actor-context';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
+import { saveTrackerHistory } from '@/db/repositories/compliance-history';
 import { upsertFilingDetails, type FilingDetailsPatch } from '@/db/repositories/client-compliances';
 import { systemGenerateComplianceInstances } from '@/db/repositories/compliance';
 import { upsertEngagementObligations } from '@/db/repositories/engagement-obligations';
@@ -940,6 +941,15 @@ async function outcomeCounts(importId: string): Promise<Partial<Record<ImportRow
 }
 
 async function finishPublish(ctx: AuthContext, imp: ComplianceImportRecord, summary: TrackerImportSummary, publish: TrackerPublishProgress): Promise<void> {
+  // Rows before go-live that carry a filed date become history (never calendar rows or tasks).
+  // It runs before the counts so the summary shows them; running it twice saves nothing twice.
+  let history = 0;
+  try {
+    const saved = await saveTrackerHistory(ctx, { engagementDbId: imp.engagementId, importId: imp.id });
+    history = saved.saved + saved.already;
+  } catch (error) {
+    console.warn('[compliance-imports] history not saved', imp.id, error instanceof Error ? error.message : error);
+  }
   const counts = await outcomeCounts(imp.id);
   const rows = Object.values(counts).reduce((n, c) => n + (c ?? 0), 0);
   const finished: TrackerPublishProgress = { ...publish, at: new Date().toISOString(), finishedAt: new Date().toISOString() };
@@ -956,7 +966,8 @@ async function finishPublish(ctx: AuthContext, imp: ComplianceImportRecord, summ
     .returning({ id: complianceImports.id });
   if (!done) return;
   const filed = counts.filed ?? 0;
-  const line = `${filed} filing${filed === 1 ? '' : 's'} marked filed from ${imp.fileName ?? 'the tracker'}; ${counts.already_filed ?? 0} already filed, ${counts.conflict ?? 0} conflicts.`;
+  const historyLine = history ? ` ${history} filed before go-live kept as history.` : '';
+  const line = `${filed} filing${filed === 1 ? '' : 's'} marked filed from ${imp.fileName ?? 'the tracker'}; ${counts.already_filed ?? 0} already filed, ${counts.conflict ?? 0} conflicts.${historyLine}`;
   try {
     await markOnboardingStep(ctx, appEngagementId(imp.engagementId), 'import', 'done', line);
   } catch (error) {
@@ -969,7 +980,7 @@ async function finishPublish(ctx: AuthContext, imp: ComplianceImportRecord, summ
     engagementId: imp.engagementId,
     action: 'onboarding.import.published',
     summary: `Published the compliance tracker: ${line}`,
-    metadata: { importId: imp.id, counts },
+    metadata: { importId: imp.id, counts, history },
   });
 }
 

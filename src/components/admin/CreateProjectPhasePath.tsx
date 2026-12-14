@@ -332,7 +332,7 @@ export function CreateProjectStartPointFields({
         </div>
         <div>
           <Label htmlFor="create-track-from" className="text-[12px] text-ink-muted">
-            Track compliances from
+            Go-live month
           </Label>
           <Input
             id="create-track-from"
@@ -342,7 +342,7 @@ export function CreateProjectStartPointFields({
             className="mt-2 h-11 text-[14px]"
           />
           <p className="mt-1 text-[11px] text-ink-muted">
-            Monthly returns start in {monthWord(trackFrom || defaultMonth)}; nothing earlier is added to the calendar.
+            Live tasks start in {monthWord(trackFrom || defaultMonth)}. Earlier filings can be recorded as history; they make no tasks.
           </p>
         </div>
       </div>

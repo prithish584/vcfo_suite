@@ -65,15 +65,40 @@ admin role too.
 | Point | What starts it | Code | Scope of the proposal |
 |---|---|---|---|
 | Edited value | A person changes a value the chat proposed on a review card. Only the first edit of a row counts; the chat's own value is kept in `ask_changeset_rows.model_value`. | `captureEdit`, called from `src/lib/ask/changeset/apply.ts` | project when the card has one, else firm |
-| Thumbs down with a reason | A staff member votes down and types why. `PATCH /api/ask/feedback` saves the reason on the vote, once. | `captureVote` | project when the conversation has one, else firm |
+| Thumbs down with a reason | A staff member votes down and types why. `PATCH /api/ask/feedback` saves the reason on the vote, once, and links the vote to the proposal. | `captureVote` | project when the conversation has one, else firm |
 | Taught in chat | A message that starts with "remember that", "from now on", "note that", "always" or "never" and is not a question. | `teachingFrom`, `rememberAnswer` | "for the whole firm" gives firm, "for this project" gives project, anything else gives me |
 
 Capture never throws. A failure to save a proposal must not stop the edit or the vote.
 A client's edit or vote proposes nothing. A client's "remember that ..." is always a personal note.
 
+## Thumbs up and thumbs down (Dec 2026, migration `0090_ask_feedback_review`)
+
+The answer card shows two buttons only: thumbs up and thumbs down. There is no "Helpful?" label.
+A staff thumbs down opens one optional box, "What was wrong?". The vote now saves the whole answer
+as shown (tables too), the project of the conversation (`engagement_id`), and `audience` (staff or
+client). The Claude model is never retrained; the app learns in two ways.
+
+| Vote | What happens | Code |
+|---|---|---|
+| Thumbs up (staff) | The answer becomes an example. When staff ask a similar question, up to 3 liked answers go into the prompt after the cached block, with a heading that says to copy the shape only, never the figures. | `src/lib/ask/memory/examples.ts`, `recallLikedExamples` in `chat.ts`, `listLikedForPrompt` |
+| Thumbs down | It waits on Teach > Thumbs down. An admin writes the rule (approved at once, with an optional test question), or dismisses it. A typed reason still proposes a rule at once, and the vote links to it, so it is one item. | `app/api/ask/admin/feedback/route.ts` |
+| Client vote | Saved and shown to admins. It never guides an answer. | `audience = 'client'` |
+
+Scoping of examples:
+
+- A client never gets examples, and a client's vote is never one.
+- In a project's chat: that project's liked answers and the ones with no project. Elsewhere: the
+  ones with no project only. A project the person cannot reach counts as no project.
+- With client data off (`ASK_CLIENT_DATA_ENABLED=false`) no example is sent.
+- An answer that holds a PAN, Aadhaar, passport number or DIN is never used.
+- Matching is by shared words in code (two words and half the shorter question). No model call.
+- Teach > Thumbs up lists liked answers; "Stop using" sets `review_status = 'dismissed'`.
+- `ASK_LIKED_EXAMPLES=off` turns examples off everywhere.
+
 ## The Teach page
 
-`/app/admin/ask-vcfo/teach`, linked from Question gaps. Three tabs.
+`/app/admin/ask-vcfo/teach`, linked from Question gaps. Five tabs: To review, Thumbs down,
+Thumbs up (see above), Rules in use and Turned down.
 
 | Tab | What the admin can do |
 |---|---|

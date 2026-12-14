@@ -1,5 +1,5 @@
 import 'server-only';
-import { randomBytes } from 'node:crypto';
+import { clientTempPassword } from '@/lib/password/client-temp-password';
 import { desc, inArray, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 import {
@@ -11,7 +11,7 @@ import {
   profiles,
 } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
-import { isAdminOrManager, isFirmWideAdmin } from '@/lib/auth';
+import { isFirmWideAdmin } from '@/lib/auth';
 import { appEngagementId, engagementDbId } from '@/lib/projects/legacy-engagement-ids';
 import type { CreateProjectOrigin } from '@/lib/projects/create-project-scope';
 import { startPointOfStage } from '@/lib/projects/start-point';
@@ -24,6 +24,7 @@ import {
   type SharepointFolderLink,
 } from '@/db/repositories/engagements';
 import { listInternOptions, listManagerOptions } from '@/db/repositories/profiles';
+import { holdsBox } from '@/lib/access/effective';
 
 /**
  * THE ONBOARDING REGISTER AND BULK CREATE (client onboarding M5).
@@ -47,7 +48,8 @@ const BULK_ORIGIN: CreateProjectOrigin = 'form';
 
 /** Projects with their onboarding, team, tracker import and evidence, for the register. */
 export async function listRegisterProjects(ctx: AuthContext): Promise<RegisterProject[]> {
-  if (!isAdminOrManager(ctx.role)) throw new Error('not_permitted');
+  // Zoho profiles (Z4): the Onboarding box decides; the role still scopes the projects listed.
+  if (!holdsBox(ctx, 'onboarding.view')) throw new Error('not_permitted');
   const rows = await listEngagements(ctx);
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
@@ -185,10 +187,6 @@ export async function bulkCreateLookups(ctx: AuthContext): Promise<{
   };
 }
 
-/** A one-time password nobody is told: the client signs in only after a welcome or a reset. */
-function unsentPassword(): string {
-  return `Ob-${randomBytes(18).toString('base64url')}`;
-}
 
 export interface OnboardingProjectCreated {
   engagementId: string;
@@ -222,7 +220,8 @@ export async function createOnboardingProject(
       subsidiaryLegalName: subsidiary ? input.companyName : undefined,
       subsidiaryRegisteredAddress: input.registeredAddress ?? undefined,
       clientEmail: input.clientEmail,
-      clientPassword: unsentPassword(),
+      // The shared client temporary password (Secrets Manager); changed at first sign-in.
+      clientPassword: await clientTempPassword(),
       clientName: input.companyName,
       internIds: input.leadIds,
       managerIds: input.managerIds,

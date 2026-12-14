@@ -24,6 +24,7 @@ import {
   getEngagementById,
   softDeleteEngagement,
   toAppEngagement,
+  toAppEngagementsWithLeads,
   updateEngagement,
 } from '@/db/repositories/engagements';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
@@ -92,7 +93,17 @@ export async function GET(_request: Request, context: RouteContext) {
     return NextResponse.json({ engagement: null }, { status: 404 });
   }
 
-  return NextResponse.json({ engagement: toAppEngagement(row) });
+  const [engagement] = await toAppEngagementsWithLeads([row]);
+  return NextResponse.json({ engagement });
+}
+
+/** The questionnaire answers a save changed, as `{ id, from, to }` with Yes, No, a number, text or blank. */
+function questionnaireChanges(before: unknown, after: Record<string, unknown> | null | undefined): Array<{ id: string; from: string; to: string }> {
+  const word = (v: unknown) => (v === true ? 'Yes' : v === false ? 'No' : v === undefined || v === null || v === '' ? 'blank' : String(v).slice(0, 40));
+  const a = (before && typeof before === 'object' && !Array.isArray(before) ? before : {}) as Record<string, unknown>;
+  const b = (after ?? {}) as Record<string, unknown>;
+  const ids = [...new Set([...Object.keys(a), ...Object.keys(b)])].sort();
+  return ids.filter((id) => word(a[id]) !== word(b[id])).map((id) => ({ id, from: word(a[id]), to: word(b[id]) }));
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
@@ -171,7 +182,19 @@ export async function PATCH(request: Request, context: RouteContext) {
       (row.incorporationDate ?? null) !== (before.incorporationDate ?? null) ||
       (row.complianceStartOn ?? null) !== (before.complianceStartOn ?? null);
     if (calendarChanged) await requestComplianceRegenerate(row.id);
-    const engagement = toAppEngagement(row);
+    if (body.data.complianceQuestionnaire !== undefined) {
+      const changes = questionnaireChanges(before.complianceQuestionnaire, body.data.complianceQuestionnaire);
+      if (changes.length) {
+        await recordAuditEvent(guard.ctx, {
+          engagementId: row.id,
+          action: 'questionnaire.update',
+          summary: `Questionnaire: ${changes.map((c) => `${c.id} ${c.to}`).join(', ')}`.slice(0, 500),
+          metadata: { changes },
+        });
+      }
+    }
+    // With its compliance profile and Scope tab switches, so the page keeps them after a save.
+    const [engagement] = await toAppEngagementsWithLeads([row]);
     const email = emptyEmailDispatch();
 
     if (body.data.managerId !== undefined) {

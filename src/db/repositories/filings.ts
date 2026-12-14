@@ -14,6 +14,7 @@ import {
   financialYearMonths,
   type FilingRow,
 } from '@/lib/compliance/filings';
+import { notMarkedNotApplicable } from '@/db/repositories/compliance-na';
 
 /**
  * FILINGS REPOSITORY — one scoped read over the existing compliance register.
@@ -109,7 +110,7 @@ export async function getFilings(
       complianceObligations,
       eq(complianceObligations.id, complianceInstances.obligationId),
     )
-    .where(and(...conditions))
+    .where(and(...conditions, notMarkedNotApplicable))
     .orderBy(asc(complianceInstances.dueDate));
   const rows = await keepLeadOwned(ctx, all, (r) => ({ engagementDbId: r.engagementId, ownerProfileId: r.ownerId }));
 

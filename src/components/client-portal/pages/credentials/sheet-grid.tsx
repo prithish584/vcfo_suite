@@ -10,7 +10,7 @@ import {
 } from '@/lib/client-portal/credentials';
 import { Ic } from './Ic';
 import { fmtS } from './format';
-import type { CredentialsState } from './use-credentials-state';
+import { NO_VIEW_BOX, type CredentialsState } from './use-credentials-state';
 import type { CellControls } from './cell-controls';
 
 /** The spreadsheet grid for one sheet: sticky headers, the row gutter, editable and secret cells, and Add row. */
@@ -45,6 +45,7 @@ export function createSheetGrid(ctx: CredentialsState & CellControls) {
     openCert,
     companyName,
     mgrName,
+    staff,
     copyBtn,
     hideBtn,
     cellChip,
@@ -193,7 +194,13 @@ export function createSheetGrid(ctx: CredentialsState & CellControls) {
                 data-act="info"
                 data-key={key}
                 aria-label="About this field"
-                onClick={() => toast(`${label(key)}: masked. Preview or Reveal needs an OTP from ${mgrName}.`)}
+                onClick={() =>
+                  toast(
+                    staff
+                      ? `${label(key)}: masked. ${NO_VIEW_BOX}`
+                      : `${label(key)}: masked. Unlock all asks for one OTP from ${mgrName} and shows every saved password for 10 minutes.`,
+                  )
+                }
               >
                 <Ic n="info" s={13} />
               </button>
@@ -293,7 +300,8 @@ export function createSheetGrid(ctx: CredentialsState & CellControls) {
 
   const gutter = (S: WireSheet, ri: number) => {
     const row = S.rows[ri]!;
-    if (row.spacer) return <th scope="row" className="cr-g" />;
+    // Staff have no OTP row buttons: their profile's "Client credentials" box decides.
+    if (row.spacer || staff) return <th scope="row" className="cr-g" />;
     const scope = `row:${S.id}|${row.key}`;
     const m = modeOf(scope);
     const id = `${S.id}|${row.key}`;

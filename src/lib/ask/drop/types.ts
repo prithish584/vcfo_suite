@@ -1,4 +1,6 @@
+import type { AgentCrew } from '@/lib/ask/agent/crew';
 import type { Covered, FillTargets } from './fill-targets';
+import type { ScreenBatchView } from '@/lib/navigator/types';
 /**
  * The shapes of an Ask VCFO drop. A drop is an `ask_runs` row with `workflow: 'drop'`; everything the
  * job knows about it lives in that row's `state` column as a `DropState`. The files link to the run
@@ -43,6 +45,22 @@ export interface DropFile {
   ms?: number;
   /** How many values the read found. */
   values?: number;
+  /**
+   * Set while the file is being read. A run that stopped with this still set stopped during this
+   * file, so the recovery leaves the file out instead of reading it again (it may be what stopped it).
+   */
+  reading?: boolean;
+}
+
+/** How far a drop got when the work stopped (the server restarted or the run went silent). */
+export interface DropInterrupted {
+  /** Files handled when it stopped, and the files to handle, as the progress showed them. */
+  done: number;
+  total: number;
+  /** How many times the work was picked up again from the next file. */
+  resumes: number;
+  /** Set when the drop stopped for good and what it read is being put on a card. */
+  finishing?: boolean;
 }
 
 /** One review card, for one client. */
@@ -101,6 +119,15 @@ export interface DropState {
    */
   fillTargets?: FillTargets;
   covered?: Covered;
+  /**
+   * True while the drop runs inside the web server (no Inngest). Its heartbeat writes this flag
+   * (`touchInlineAskRun`), and the stale check then counts two silent minutes as a stop.
+   */
+  inline?: boolean;
+  /** Set once the work stopped part-way and was picked up again or wrapped up (`recoverStaleDrop`). */
+  interrupted?: DropInterrupted;
+  /** The job step that threw ("assemble", "finish"), once the drop failed; for diagnosis. */
+  failedStep?: string;
 }
 
 export interface DropFillAfter {
@@ -161,4 +188,8 @@ export interface DropRunView {
   groups: DropGroup[];
   unplaced: DropUnplaced[];
   answerMessageId: string | null;
+  /** An agent run's crew: who holds the work and each hand-off, for the live panel. Null for a drop or when ASK_AGENT_CREW_VIEW=off. */
+  crew?: AgentCrew | null;
+  /** An agent run's steps for the person's browser to carry out now (the in-app navigator). Null when it waits on none. */
+  screen?: ScreenBatchView | null;
 }

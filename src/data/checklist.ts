@@ -397,11 +397,14 @@ const preInc: ChecklistItem[] = [
     description:
       'Project lead reviews MCA portal remarks, requests client information or documents if needed, and resubmits with a clarification letter.',
     forms: ['Clarification Letter'],
+    // All optional: a form MCA approves the first time has no remarks (owner, 2026-12-14).
     infoRequired: [
-      'MCA remarks summary',
+      'ROC observation received on (if any)',
+      'MCA remarks summary (if any)',
       'Client information or documents requested (if any)',
-      'Clarification letter (attachment)',
-      'Resubmission notes',
+      'Clarification letter (attachment, if any)',
+      'Resubmitted to MCA on (if any)',
+      'Resubmission notes (if any)',
     ],
     deadline: { kind: 'estimated-weeks', weeks: [11, 12] },
     expectedTimeline: '5–7 working days',
@@ -447,21 +450,10 @@ const PRE_INC_PHASES: ChecklistPhaseGroup[] = [
 // ---------- POST-INCORPORATION — Phase 3 (11) — sheet order ----------
 const postInc: ChecklistItem[] = [
   {
-    id: 'post-1',
-    slug: 'first-board-meeting',
-    bucket: 'post-inc',
-    order: 1,
-    title: 'First Board Meeting',
-    responsibleRole: 'intern',
-    forms: [],
-    infoRequired: ['Agenda of the meeting', 'Minutes', 'Resolutions'],
-    deadline: { kind: 'days-from-incorporation', days: 30 },
-  },
-  {
     id: 'post-9',
     slug: 'letterhead-preparation',
     bucket: 'post-inc',
-    order: 2,
+    order: 1,
     title: 'Company Letterhead',
     responsibleRole: 'intern',
     forms: [],
@@ -470,7 +462,18 @@ const postInc: ChecklistItem[] = [
     ],
     deadline: { kind: 'days-from-incorporation', days: 30 },
     notes:
-      'Statutory letterhead must include company name, CIN, registered office address, email, and phone.',
+      'Statutory letterhead must include company name, CIN, registered office address, email, and phone. The intern uploads the final letterhead here; the first board meeting notice and agenda are printed on it, so this step comes first (owner, 14 Dec 2026).',
+  },
+  {
+    id: 'post-1',
+    slug: 'first-board-meeting',
+    bucket: 'post-inc',
+    order: 2,
+    title: 'First Board Meeting',
+    responsibleRole: 'intern',
+    forms: [],
+    infoRequired: ['Agenda of the meeting', 'Minutes', 'Resolutions'],
+    deadline: { kind: 'days-from-incorporation', days: 30 },
   },
   {
     id: 'post-3',
@@ -509,6 +512,7 @@ const postInc: ChecklistItem[] = [
     forms: ['SH-1'],
     infoRequired: ['Details of the allottees'],
     deadline: { kind: 'days-from-incorporation', days: 60 },
+    notes: 'VCFO Suite drafts the SH-1 share certificates from the subscriber list; directors sign them (owner, 14 Dec 2026).',
   },
   {
     id: 'post-6',
@@ -538,10 +542,27 @@ const postInc: ChecklistItem[] = [
     deadline: { kind: 'days-from-incorporation', days: 30 },
   },
   {
+    // Owner, 14 Dec 2026: the nominee shareholder filings come before FC-GPR, and FC-GPR is filed
+    // after them. MGT-4/5/6 never waits on FC-GPR.
+    id: 'post-8',
+    slug: 'nominee-shareholder-mgt-4-5-6',
+    bucket: 'post-inc',
+    order: 8,
+    title: 'Nominee Shareholder (MGT-4/5/6)',
+    responsibleRole: 'intern',
+    forms: ['MGT-4', 'MGT-5', 'MGT-6'],
+    infoRequired: [
+      'Nominee shareholder declaration',
+      'Beneficial owner details',
+      'ROC filing acknowledgements',
+    ],
+    deadline: { kind: 'days-from-incorporation', days: 30 },
+  },
+  {
     id: 'post-7',
     slug: 'fcgpr-filing-rbi',
     bucket: 'post-inc',
-    order: 8,
+    order: 9,
     title: 'FC-GPR Filing',
     responsibleRole: 'intern',
     forms: ['FCGPR'],
@@ -553,24 +574,13 @@ const postInc: ChecklistItem[] = [
       'Remittance: AD bank, mode of payment, date, amount, FIRC #',
       'Board Resolution for allotment + list of allottees',
       'Share certificates',
+      'KYC of the foreign investor from the remitting bank',
+      'Company secretary certificate and declaration of the authorised person',
     ],
     deadline: { kind: 'days-from-incorporation', days: 30 },
-    notes: 'File FC-GPR with RBI within 30 days of issue of shares (FDI cases).',
-  },
-  {
-    id: 'post-8',
-    slug: 'nominee-shareholder-mgt-4-5-6',
-    bucket: 'post-inc',
-    order: 9,
-    title: 'Nominee Shareholder (MGT-4/5/6)',
-    responsibleRole: 'intern',
-    forms: ['MGT-4', 'MGT-5', 'MGT-6'],
-    infoRequired: [
-      'Nominee shareholder declaration',
-      'Beneficial owner details',
-      'ROC filing acknowledgements',
-    ],
-    deadline: { kind: 'days-from-incorporation', days: 30 },
+    expectedTimeline: 'Within 30 days of allotment of shares',
+    notes:
+      'File FC-GPR with RBI within 30 days of issue of shares (FDI cases). The due date counts from the allotment date on this step; until it is filled in, it counts from incorporation (owner, 14 Dec 2026). VCFO Suite drafts the company secretary certificate and the declaration of the authorised person.',
   },
   {
     id: 'post-11',
@@ -604,30 +614,54 @@ const postInc: ChecklistItem[] = [
     ],
     deadline: { kind: 'days-from-incorporation', days: 30 },
   },
+  {
+    // Owner, 14 Dec 2026: the last Phase 3 step, so no finished step after it can show as locked.
+    id: 'post-12',
+    slug: 'share-transfer-sh-4',
+    bucket: 'post-inc',
+    order: 12,
+    title: 'Share Transfer (SH-4)',
+    responsibleRole: 'intern',
+    forms: ['SH-4', 'FC-TRS'],
+    infoRequired: [
+      'Transferor and transferee details, number of shares and distinctive numbers',
+      'Consideration and stamp duty paid',
+      'Board resolution approving the transfer',
+      'FC-TRS on the FIRMS portal when a resident transfers to a non-resident',
+    ],
+    deadline: { kind: 'wherever-applicable' },
+    notes:
+      'For the transfer of subscriber shares to the foreign parent and for the nominee share. VCFO Suite drafts an SH-4 for each transfer. File FC-TRS within 60 days of the transfer when a resident transfers to a non-resident. Mark the step not applicable when there is no transfer.',
+  },
 ];
 
 const POST_INC_PHASES: ChecklistPhaseGroup[] = [
   {
     id: 'post-inc-phase-3',
     title: 'Phase 3 — Post-Incorporation',
-    subtitle: 'Steps 1–11',
+    subtitle: 'Steps 1–12',
     itemIds: [
-      'post-1',
       'post-9',
+      'post-1',
       'post-3',
       'post-4',
       'post-5',
       'post-6',
       'post-2',
-      'post-7',
       'post-8',
+      'post-7',
       'post-11',
       'post-10',
+      'post-12',
     ],
   },
 ];
 
-// ---------- REGISTRATION — Phase 4 (23 active; reg-2 legacy-only) ----------
+// ---------- REGISTRATION — Phase 4 (21 active; reg-2, reg-20 and reg-23 legacy-only) ----------
+// Owner, 14 Dec 2026: FC-GPR is filed once, as the Post-Incorporation step `post-7`, so the
+// registration copy `reg-20` left the phase. The FLA return is a yearly compliance to the RBI
+// (obligation `fema-fla`), so `reg-23` left the phase too. Both rows stay in the catalogue so a
+// client's saved state, inputs and files under those ids are kept and still readable.
 const KYC_CORE = [
   'Self-attested COI',
   'PAN',
@@ -961,7 +995,7 @@ const registration: ChecklistItem[] = [
     title: 'FLA Return',
     responsibleRole: 'intern',
     forms: ['FLA'],
-    infoRequired: ['Audited / unaudited financials as applicable', 'Foreign liabilities and assets particulars'],
+    infoRequired: ['Audited / unaudited financials as applicable'],
     deadline: { kind: 'no-statutory-limit' },
     notes: 'Annual Foreign Liabilities and Assets (FLA) return to RBI.',
   },
@@ -983,7 +1017,7 @@ const REGISTRATION_PHASES: ChecklistPhaseGroup[] = [
   {
     id: 'registration-phase-4',
     title: 'Phase 4 — Registration',
-    subtitle: 'Steps 1–23',
+    subtitle: 'Steps 1–21',
     itemIds: [
       'reg-4',
       'reg-1',
@@ -1003,10 +1037,8 @@ const REGISTRATION_PHASES: ChecklistPhaseGroup[] = [
       'reg-17',
       'reg-18',
       'reg-19',
-      'reg-20',
       'reg-21',
       'reg-22',
-      'reg-23',
       'reg-24',
     ],
   },

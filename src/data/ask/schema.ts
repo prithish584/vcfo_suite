@@ -324,6 +324,27 @@ const answerCitationSchema = z.object({
   url: z.string().url().optional(),
 });
 
+/**
+ * The agents that worked on an answer and the hand-offs between them (`src/lib/ask/agent/crew.ts`),
+ * kept on the answer so the agents panel stays on the message after the work is done. Set by code only.
+ */
+const crewAgentSchema = z.enum(['vcfo', 'intake', 'applicability', 'calendar', 'drafter', 'reporter']);
+export const answerCrewSchema = z.object({
+  active: crewAgentSchema,
+  handoffs: z
+    .array(
+      z.object({
+        from: crewAgentSchema,
+        to: crewAgentSchema,
+        label: z.string().max(60),
+        turn: z.number().int(),
+        at: z.string().max(40),
+      }),
+    )
+    .max(40),
+  done: z.boolean().optional(),
+});
+
 export const answerEnvelopeSchema = z.object({
   line: z.string().trim().min(1).max(1200),
   why: z.string().trim().max(600).optional(),
@@ -354,7 +375,8 @@ export const answerEnvelopeSchema = z.object({
   changesetId: z.string().uuid().optional(),
   runId: z.string().uuid().optional(),
   /** A "Fill into app" run this answer started or closed; the browser's live player picks it up. */
-  fill: z.object({ runId: z.string().uuid(), mode: z.enum(['manual', 'auto']) }).optional(),
+  // `chip` is what the person asked for ("Fill all" is `auto`) when it differs from how the server runs it.
+  fill: z.object({ runId: z.string().uuid(), mode: z.enum(['manual', 'auto']), chip: z.enum(['manual', 'auto']).optional() }).optional(),
   /** GST registration readiness ("register Kestrel for GST"), staff only; see `src/lib/ask/gst/card.ts`. */
   gst: gstCardSchema.optional(),
   /** Lines of a paste or a file that fit no field, masked; the card lists them as "I could not place this". */
@@ -363,6 +385,8 @@ export const answerEnvelopeSchema = z.object({
   plan: agentPlanSchema.optional(),
   /** A connector tool this turn found off (fix_plan 4.4); the chat shows "<Name> is not connected" and Connect. Set by code only. */
   connect: z.object({ connector: z.enum(CONNECTOR_IDS) }).optional(),
+  /** The agents panel for this answer (who handed what to whom), shown on the message. Set by code only. */
+  crew: answerCrewSchema.optional(),
 });
 export type AnswerEnvelope = z.infer<typeof answerEnvelopeSchema>;
 

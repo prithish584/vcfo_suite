@@ -34,7 +34,6 @@ import {
   financialYearLabel,
   financialYearMonths,
   monthKeyForDate,
-  monthKeyOf,
   monthLabelOf,
   parseIsoDate,
   rowsInMonth,
@@ -122,8 +121,9 @@ function firstOfMonth(date: Date): Date {
  * genuine empty state under the notice; nothing is invented to fill it.
  *
  * `embedded` renders the calendar inside another page (the client record's Calendar tab): no page
- * title or heading of its own and no calendar-file import menu, which is a firm-wide action. The
- * record passes a scope of one engagement, so the company picker never shows there.
+ * title or heading of its own, no calendar-file import menu, which is a firm-wide action, and no
+ * Filings button, because the record's Filings tab sits beside this one. The record passes a scope
+ * of one engagement, so the company picker never shows there.
  */
 export function ComplianceCalendarView({
   basePath,
@@ -292,12 +292,7 @@ export function ComplianceCalendarView({
 
   const companyQuery = !sole && companyId !== ALL_COMPANIES ? `&company=${companyId}` : '';
   const showCompany = !locked && companyId === ALL_COMPANIES;
-  const filingsHref = (row?: FilingRow) =>
-    locked
-      ? `${pathname}?tab=filings`
-      : row
-      ? `${basePath}/filings?cadence=monthly&period=${monthKeyOf(row.dueDate)}${companyQuery}`
-      : `${basePath}/filings${companyQuery ? `?${companyQuery.slice(1)}` : ''}`;
+  const filingsHref = `${basePath}/filings${companyQuery ? `?${companyQuery.slice(1)}` : ''}`;
 
   // A filing opens its record: the statutory detail page of that client's period (S-2).
   const factOf = (row: FilingRow) => facts.data?.rows.find((f) => f.id === row.id);
@@ -366,9 +361,10 @@ export function ComplianceCalendarView({
       onChange={(v) => setView(v as CalendarView)}
     />
   );
-  const filingsButton = (
+  // Inside the client record the Filings tab sits beside the Calendar tab, so no second way there.
+  const filingsButton = embedded ? null : (
     <Button size="sm" variant="secondary" className="h-8" asChild>
-      <Link href={filingsHref()}>
+      <Link href={filingsHref}>
         <FileText aria-hidden />
         Filings
       </Link>
@@ -399,7 +395,7 @@ export function ComplianceCalendarView({
       {embedded ? null : (
         <SEO
           title="Compliance calendar — VCFO Suite"
-          description="Statutory filing obligations plotted by due date."
+          description="Statutory filing compliances plotted by due date."
           path={`${basePath}/calendar`}
         />
       )}

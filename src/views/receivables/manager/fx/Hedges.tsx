@@ -8,6 +8,8 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Chip } from '@/components/ui/spectrum-chip';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { FOREIGN_CURRENCIES, fcLabel } from '@/lib/receivables/currencies';
 import { addDaysIso, sheetDate } from '@/lib/receivables/dates';
 import type { FxDeskDto, FxForwardDto, FxForwardInput } from '@/lib/receivables/fx-desk-wire';
@@ -43,6 +45,16 @@ function ForwardDialog({ sheetId, forward, today, currencies, onClose }: { sheet
   const amount = Number(f.amountFc.replace(/[,\s]/g, ''));
   const rate = Number(f.forwardRate.replace(/[,\s]/g, ''));
   const ok = f.bank.trim() && amount > 0 && rate > 0 && f.bookedOn && f.maturityOn && f.maturityOn >= f.bookedOn;
+  // Why Save is off, in form order; each reason moves to its field. Together they hold exactly
+  // when ok is false.
+  const blocker = firstBlocker([
+    { when: !f.bank.trim(), reason: 'Enter the bank', to: 'fwd-bank' },
+    { when: !(amount > 0), reason: 'Enter the amount', to: 'fwd-amount' },
+    { when: !(rate > 0), reason: 'Enter the forward rate', to: 'fwd-rate' },
+    { when: !f.bookedOn, reason: 'Pick the booking date', to: 'fwd-booked' },
+    { when: !f.maturityOn, reason: 'Pick the maturity date', to: 'fwd-maturity' },
+    { when: f.maturityOn < f.bookedOn, reason: 'Maturity must be after booking', to: 'fwd-maturity' },
+  ]);
   const busy = act.createForward.isPending || act.updateForward.isPending;
   const input: FxForwardInput = { currency: f.currency, bank: f.bank.trim(), contractNo: f.contractNo.trim() || null, amountFc: amount, forwardRate: rate, bookedOn: f.bookedOn, maturityOn: f.maturityOn, note: f.note.trim() || null };
   const done = { onSuccess: () => (toastSuccess(forward ? 'Contract saved' : 'Forward contract added'), onClose()), onError: (e: unknown) => toastError('Not saved', errorText(e)) };
@@ -56,10 +68,11 @@ function ForwardDialog({ sheetId, forward, today, currencies, onClose }: { sheet
       size="sm"
       footer={
         <>
+          <SubmitBlockNote id="fwd-why" blocker={blocker} className="mr-auto" />
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={!ok || busy} onClick={save}>
+          <Button disabled={Boolean(blocker) || busy} aria-describedby={blocker ? 'fwd-why' : undefined} onClick={save}>
             {busy ? 'Saving…' : forward ? 'Save' : 'Add contract'}
           </Button>
         </>

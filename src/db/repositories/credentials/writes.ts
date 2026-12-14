@@ -4,6 +4,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { engagementCredentials } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
+import { editsCredentials } from '@/lib/access/credentials-box';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
 import { decryptSecrets, encryptSecrets } from '@/lib/credentials-crypto';
 import {
@@ -32,14 +33,19 @@ import { build } from './workbook';
 /* writes                                                              */
 /* ------------------------------------------------------------------ */
 
+/** Staff change the workbook only with the "Client credentials: Edit" box. */
+function requireStaffBox(ctx: AuthContext) {
+  if (!editsCredentials(ctx)) throw new CredentialsError('credentials_box_required', 403);
+}
+
 async function requireEdit(ctx: AuthContext, acc: Access, key: string) {
-  if (acc.staff) return;
+  if (acc.staff) return requireStaffBox(ctx);
   const grants = await liveGrants(ctx, acc.dbId);
   if (!canEdit(grants, key)) throw new CredentialsError('edit_grant_required', 403);
 }
 
 async function requireSheetEdit(ctx: AuthContext, acc: Access, sheet: CredSheet) {
-  if (acc.staff) return;
+  if (acc.staff) return requireStaffBox(ctx);
   const grants = await liveGrants(ctx, acc.dbId);
   if (!grants.some((g) => g.mode === 'edit' && (g.scope === 'page' || g.scope === `tab:${sheet}`))) {
     throw new CredentialsError('edit_grant_required', 403);

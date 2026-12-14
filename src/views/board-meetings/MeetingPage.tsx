@@ -16,6 +16,7 @@ import { MeetingApiError, useMeeting, type MeetingDto } from '@/hooks/use-board-
 import { MomTab, ResolutionsTab } from './DocumentsTabs';
 import { NoticeTab } from './NoticeTab';
 import { RepliesTab } from './RepliesTab';
+import { MeetingHeaderActions } from './MeetingHeaderActions';
 import { Card, MeetingStatusChip, StepStrip } from './parts';
 import { meetingSteps, stamp } from './view-model';
 
@@ -31,8 +32,9 @@ function defaultTab(m: MeetingDto): TabKey {
 
 /**
  * BOARD MEETING — one page per meeting under Compliances › Obligations (no new sidebar item).
- * Tabs: Notice (draft, approve), Replies (attendance, quorum, reschedule, cancel), MoM (upload
- * and signing loop) and Resolutions (added after the meeting). `?tab=` keeps the tab on refresh.
+ * Tabs: Notice (draft, approve), Replies (attendance, quorum, reschedule), MoM (upload and
+ * signing loop) and Resolutions (added after the meeting). `?tab=` keeps the tab on refresh.
+ * The header holds Cancel meeting and, for a meeting that never went out, Delete meeting.
  */
 export function MeetingPage({ basePath, meetingId, scope }: { basePath: string; meetingId: string; scope?: ComplianceScope }) {
   const locked = Boolean(scope?.lockedClient);
@@ -52,7 +54,7 @@ export function MeetingPage({ basePath, meetingId, scope }: { basePath: string; 
         action={
           locked ? undefined : (
             <Button size="sm" variant="secondary" asChild>
-              <Link href={`${basePath}/obligations?cat=ns&type=meeting`}>Open obligations</Link>
+              <Link href={`${basePath}/obligations?cat=ns&type=meeting`}>Open compliances</Link>
             </Button>
           )
         }
@@ -104,26 +106,30 @@ function MeetingBody({ basePath, meeting: m, locked }: { basePath: string; meeti
                 <MeetingStatusChip meeting={m} />
                 {m.postInc ? <Tag>Post-incorporation</Tag> : <Tag>Non-statutory</Tag>}
                 {m.shortNotice ? <Tag tone="warn">Short notice</Tag> : null}
+                {m.recordedAfterEvent ? <Tag>Recorded after the event</Tag> : null}
                 {m.version > 1 ? <Tag>v{m.version}</Tag> : null}
               </div>
             </div>
-            <dl className="m-0 flex flex-wrap gap-x-5 gap-y-1.5 text-[13.5px] text-ink-2">
-              <div className="flex items-center gap-1.5">
-                <CalendarDays className="h-4 w-4 text-ink-muted" aria-hidden />
-                <dt className="sr-only">Date</dt>
-                <dd className="m-0">{shortDate(m.meetingDate)}</dd>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <Clock className="h-4 w-4 text-ink-muted" aria-hidden />
-                <dt className="sr-only">Time</dt>
-                <dd className="m-0">{noticeTime(m.meetingTime)} IST</dd>
-              </div>
-              <div className="flex items-center gap-1.5">
-                {m.mode === 'in_person' ? <MapPin className="h-4 w-4 text-ink-muted" aria-hidden /> : <Video className="h-4 w-4 text-ink-muted" aria-hidden />}
-                <dt className="sr-only">Mode</dt>
-                <dd className="m-0">{MODE_LABEL[m.mode]}</dd>
-              </div>
-            </dl>
+            <div className="flex flex-col items-start gap-3 md:items-end">
+              <dl className="m-0 flex flex-wrap gap-x-5 gap-y-1.5 text-[13.5px] text-ink-2">
+                <div className="flex items-center gap-1.5">
+                  <CalendarDays className="h-4 w-4 text-ink-muted" aria-hidden />
+                  <dt className="sr-only">Date</dt>
+                  <dd className="m-0">{shortDate(m.meetingDate)}</dd>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Clock className="h-4 w-4 text-ink-muted" aria-hidden />
+                  <dt className="sr-only">Time</dt>
+                  <dd className="m-0">{noticeTime(m.meetingTime)} IST</dd>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {m.mode === 'in_person' ? <MapPin className="h-4 w-4 text-ink-muted" aria-hidden /> : <Video className="h-4 w-4 text-ink-muted" aria-hidden />}
+                  <dt className="sr-only">Mode</dt>
+                  <dd className="m-0">{MODE_LABEL[m.mode]}</dd>
+                </div>
+              </dl>
+              <MeetingHeaderActions meeting={m} basePath={basePath} locked={locked} />
+            </div>
           </div>
           <StepStrip steps={meetingSteps(m)} />
         </section>

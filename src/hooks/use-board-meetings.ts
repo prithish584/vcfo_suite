@@ -33,10 +33,15 @@ const ERROR_TEXT: Record<string, string> = {
   forbidden: 'You cannot do this.',
   not_found: 'This meeting is not in your clients.',
   cannot_cancel: 'This meeting cannot be cancelled.',
+  cannot_delete: 'The notice went out, so the meeting cannot be deleted. Cancel it instead.',
+  has_documents: 'This meeting has documents, so it cannot be deleted. Cancel it instead.',
   not_sent: 'The notice is not sent yet.',
   held_in_future: 'A meeting that already happened needs a date of today or earlier.',
   not_incorporated: 'Board meetings and directors start after the Certificate of Incorporation.',
   before_incorporation: 'The meeting date cannot be before the date of incorporation.',
+  past_meeting_no_director_email: 'This meeting is in the past, so no email goes to the directors. Upload the copy they signed instead.',
+  no_quorum: 'Too few directors were present for a quorum (Sec 174). Tick everyone who attended.',
+  bad_director: 'Tick only directors who were in office on the meeting date.',
 };
 
 export class MeetingApiError extends Error {
@@ -141,7 +146,9 @@ export function useMeetingActions(id: string) {
     /** Approve, then open the notice in the pop-up. `sent` is false when the approver cancels it. */
     approve: useMutation({
       mutationFn: async () => {
-        await call(`/${id}/approve`, json('POST'));
+        const approved = await call(`/${id}/approve`, json('POST'));
+        // A past meeting emails no director (owner's rule of 14 Dec 2026): approve without the pop-up.
+        if (!approved.directorEmails) return { sent: false };
         const sent = await viaEmail(`/${id}/send-notice`, 'Send the notice to the directors');
         return { sent: Boolean(sent) };
       },
@@ -176,13 +183,24 @@ export function useMeetingActions(id: string) {
     }),
     /** Upload the signed copy (it locks), then open the final-copy email in the pop-up. */
     uploadSigned: useMutation({
-      mutationFn: async ({ docId, file }: { docId: string; file: File }) => {
+      mutationFn: async ({ docId, file, email = true }: { docId: string; file: File; email?: boolean }) => {
         await upload(`/documents/${docId}/signed`, file);
+        // A past meeting emails no director, so the final-copy pop-up does not open.
+        if (!email) return { emailed: false };
         return { emailed: Boolean(await viaEmail(`/documents/${docId}/final-copy`, 'Send the signed copy')) };
       },
     }),
     /** A locked document whose signed copy was not emailed yet. */
     sendFinalCopy: useMutation({ mutationFn: (docId: string) => viaEmail(`/documents/${docId}/final-copy`, 'Send the signed copy') }),
+    /** Delete a meeting that never went out. The lists and the task lists refresh; the page leaves. */
+    remove: useMutation({
+      mutationFn: async () => {
+        await readJson<{ ok: true }>(await fetch(`/api/board-meetings/${id}`, { method: 'DELETE' }), 'the meeting');
+        void qc.invalidateQueries({ queryKey: [...MEETINGS_KEY, 'list'] });
+        void qc.invalidateQueries({ queryKey: [...MEETINGS_KEY, 'stats'] });
+        void qc.invalidateQueries({ queryKey: ['compliance-tasks'] });
+      },
+    }),
   };
 }
 
@@ -208,12 +226,42 @@ export interface CreateMeetingBody {
   copyFromLast?: boolean;
   /** The meeting already happened with a notice sent outside VCFO: it starts as held. */
   alreadyHeld?: boolean;
+  /** With `alreadyHeld`: the directors who were present (checked for quorum). */
+  presentDirectorIds?: string[];
+  /** With `alreadyHeld`: the decisions taken (auditor, bank, share-allotment). */
+  resolutionsPassed?: string[];
 }
 
+/**
+ * Files the minutes the directors already signed for a past meeting: upload the MoM, then lock it
+ * as the signed copy. No email goes out; a past meeting emails no director.
+ */
+async function fileSignedMinutes(meetingId: string, file: File): Promise<MeetingDto> {
+  const form = () => {
+    const fd = new FormData();
+    fd.set('file', file);
+    return { method: 'POST', body: fd } satisfies RequestInit;
+  };
+  const withMom = (await readJson<{ meeting: MeetingDto }>(await fetch(`/api/board-meetings/${meetingId}/mom`, form()), 'the minutes')).meeting;
+  const mom = withMom.documents.find((d) => d.kind === 'mom');
+  if (!mom) return withMom;
+  return (await readJson<{ meeting: MeetingDto }>(await fetch(`/api/board-meetings/documents/${mom.id}/signed`, form()), 'the signed minutes')).meeting;
+}
+
+/** Creates the meeting. With `signedMinutes` (a past meeting), the signed MoM is filed straight after. */
 export function useCreateMeeting() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (b: CreateMeetingBody) => (await readJson<{ meeting: MeetingDto }>(await fetch('/api/board-meetings', json('POST', b)), 'the meeting')).meeting,
+    mutationFn: async ({ signedMinutes, ...b }: CreateMeetingBody & { signedMinutes?: File | null }) => {
+      const created = (await readJson<{ meeting: MeetingDto }>(await fetch('/api/board-meetings', json('POST', b)), 'the meeting')).meeting;
+      if (!signedMinutes) return { ...created, minutesError: null as string | null };
+      try {
+        return { ...(await fileSignedMinutes(created.id, signedMinutes)), minutesError: null as string | null };
+      } catch (e) {
+        // The meeting is saved; only the file failed. The MoM tab still takes the upload.
+        return { ...created, minutesError: e instanceof Error ? e.message : 'The minutes did not upload.' };
+      }
+    },
     onSuccess: (m) => {
       qc.setQueryData([...MEETINGS_KEY, 'one', m.id], m);
       void qc.invalidateQueries({ queryKey: MEETINGS_KEY });

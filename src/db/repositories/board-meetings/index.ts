@@ -5,13 +5,14 @@ import 'server-only';
  * (docs/specs/board-meetings/PLAN.md). Split by concern; this file keeps one import path.
  * Access rules: `shared.ts`.
  */
-export { BoardMeetingError, meetingHref, notifyMeeting, recordMeetingEvent } from './shared';
+export { BoardMeetingError, letterheadOf, meetingHref, notifyMeeting, recordMeetingEvent } from './shared';
 export type { CompanyInfo } from './shared';
 export { listDirectors, addDirector, updateDirector, ceaseDirector } from './directors';
 export type { DirectorDto, DirectorInput } from './directors';
 export {
   listMeetings,
   getMeeting,
+  getMeetingWithLetterhead,
   createMeeting,
   updateMeeting,
   submitMeeting,
@@ -19,6 +20,7 @@ export {
   sendBackMeeting,
   rescheduleMeeting,
   cancelMeeting,
+  deleteMeeting,
   meetingStats,
   finalAgenda,
   noticeFor,

@@ -25,7 +25,7 @@ import { CheckCircle2, Circle, Clock, MoreVertical, User } from 'lucide-react';
 import { LayoutGroup, useReducedMotion } from 'framer-motion';
 import { MotionActivePill } from '@/components/shell/MotionActivePill';
 import { StepCompletenessMark } from '@/components/incorporation/StepCompletenessMark';
-import type { StepCompleteness } from '@/lib/incorporation/step-completeness';
+import { isRailRowTicked, type StepCompleteness } from '@/lib/incorporation/step-completeness';
 
 export function notifyChecklistStepLocked(message: string | null) {
   toastInfo(message ?? 'This opens after the previous step is complete.');
@@ -170,13 +170,14 @@ export function ChecklistJourneyRail({
           const selected = selectedId === item.id;
           const next = items[index + 1];
           const isLast = index === items.length - 1;
-          const connectorSolid = gate.kind === 'done' && next?.gate.kind !== 'locked';
+          const ticked = isRailRowTicked(row);
+          const connectorSolid = ticked && next?.gate.kind !== 'locked';
           const displayStatus = gateDisplayStatus(status, gate);
           const visuallyLocked = gate.kind === 'locked' && !allowLockedOpen;
           const canSelect = allowLockedOpen || gate.canOpen;
 
           const prev = items[index - 1];
-          const prevSolid = prev ? prev.gate.kind === 'done' && gate.kind !== 'locked' : false;
+          const prevSolid = prev ? isRailRowTicked(prev) && gate.kind !== 'locked' : false;
           /* R-58: half-lines join the 20px node centres (8px row padding + 10px). */
           const compactConnector = (
             <StepLink
@@ -189,7 +190,7 @@ export function ChecklistJourneyRail({
 
           const node = (
             <JourneyNode
-              kind={gate.kind}
+              kind={ticked ? 'done' : gate.kind}
               notApplicable={gate.notApplicable}
               stepNumber={stepNumber}
               selected={selected}

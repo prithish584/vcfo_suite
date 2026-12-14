@@ -79,6 +79,7 @@ import { RecordTimelineCard } from '@/components/timeline';
 import { SpiceAttachmentsCard } from '@/components/incorporation/SpiceAttachmentsCard';
 import { McaFilingCard } from '@/components/incorporation/McaFilingCard';
 import { orderByMcaSection, partBStepDisplayLabel } from '@/lib/checklist/part-b-sections';
+import { useFillsCompanySetup } from '@/hooks/use-fills-company-setup';
 
 const ALL_BUCKETS: Bucket[] = ['pre-inc', 'post-inc', 'fema', 'statutory'];
 const INTERN_BUCKETS: Bucket[] = ['pre-inc', 'post-inc', 'statutory'];
@@ -184,10 +185,11 @@ export default function EngagementDetail() {
   const gateViewer = isIntern
     ? 'intern'
     : checklistGateViewerFrom('admin', user?.role);
+  const fillsSetup = useFillsCompanySetup();
   const gates = useMemo(
     // The marks and counts follow each step's own Done, as the step page's head does.
-    () => shownStepGates(gateActiveCatalog(checklistState, gateViewer), checklistState),
-    [checklistState, gateViewer],
+    () => shownStepGates(gateActiveCatalog(checklistState, gateViewer, { fillsSetup }), checklistState),
+    [checklistState, gateViewer, fillsSetup],
   );
 
   const internNow = useMemo(
@@ -386,7 +388,6 @@ export default function EngagementDetail() {
                   hrefFor={(item) => internEngagementStepPath(eng, item)}
                   onOpen={(item) => router.push(internEngagementStepPath(eng, item))}
                   leadName={intern?.name ?? (user?.id === eng.internId ? user?.name : null)}
-                  onOpenRegistrations={() => setRecordTab('registrations')}
                 />
               ) : (
                 <InternPhaseEntryCards

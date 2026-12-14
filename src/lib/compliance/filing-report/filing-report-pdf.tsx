@@ -1,123 +1,138 @@
 import { Fragment } from 'react';
-import { Circle, Line, Path, Rect, StyleSheet, Svg, Text, View } from '@react-pdf/renderer';
-import { toTableRows } from '@/lib/doc-kit';
-import { DataTable, DocFrame, DocHeader, KpiRow, NotesBox, SectionBand } from '@/lib/doc-kit/pdf';
+import { Circle, Line, Path, Polygon, Rect, StyleSheet, Svg, Text, View } from '@react-pdf/renderer';
+import { DocFrame, DocHeader, KpiRow } from '@/lib/doc-kit/pdf';
 import { COLOR } from '@/lib/doc-kit/tokens';
-import type { DocCells, DocColumn } from '@/lib/doc-kit/types';
-import { buildFilingReport, type ReportOptions, type ReportRow } from './filing-report';
+import type { KpiData } from '@/lib/doc-kit/types';
+import { shortDate, type Cadence } from './cadence';
 import {
-  buildCadenceReport,
-  byClientDue,
-  CADENCE_TITLE,
-  CADENCES,
-  classifyOutcome,
-  countOutcomes,
-  daysText,
-  FY_MONTHS,
-  FY_QUARTERS,
-  nextDue,
-  onTimeShare,
-  OUTCOME_STATUS,
-  pctText,
-  plural,
-  quarterCellText,
-  shortDate as short,
-  type Cadence,
-  type Counts,
-  type GridCell,
-  type GridRow,
-  type CadenceReport,
-  type SlotOutcome,
-} from './cadence';
+  attentionLine,
+  buildFilingDashboard,
+  DASH_HEX,
+  DASH_STATUSES,
+  DASH_WORD,
+  filedOnText,
+  kpiTiles,
+  pct,
+  pieNote,
+  SBC_HEX,
+  SECTION_ORDER,
+  type DashStatus,
+  type DetailGroup,
+  type FilingDashboard,
+  type Section,
+} from './filing-dashboard';
+import { buildFilingReport, type ReportOptions, type ReportRow } from './filing-report';
 
 /**
- * The Filing Status Report PDF, frequency first (owner, 11 Dec 2026). Page 1 answers "how are we
- * doing": the five counts, one card per frequency (Monthly, Quarterly, Yearly) with a donut of
- * outcomes and the next due date, and the filings that need attention. Then one grid per
- * frequency: monthly filings as rows of twelve month cells, quarterly filings as rows of four
- * quarter cells, yearly filings as a list. It follows the MIS profitability report's look through
- * the shared document kit: navy bands, one orange, white cards on a pale blue page, Roboto.
+ * The Filing Status Report PDF (owner, 12 Dec 2026, design v3). Page 1 is the Filings Dashboard
+ * tab as it is on screen: the five KPI tiles, the Monthly, Quarterly and Annual Compliances panels
+ * (pie, legend and the latest period's table) and the Needs attention strip. Then one page per
+ * panel lists every filing by period with its due date, filed date, days early or late and status.
+ * It uses the Profitability look: navy banners with the slanted orange block, light orange table
+ * heads and total rows, and the app's four status colours. The numbers come from
+ * `buildFilingDashboard`, the same model the screen draws.
  */
 
-
-/** Each outcome's colour and word. Colour is information only: green on time, amber late, red overdue, grey pending. */
-const OUTCOME: Record<SlotOutcome, { colour: string; word: string }> = {
-  'on-time': { colour: COLOR.positive, word: 'On time' },
-  late: { colour: COLOR.warning, word: 'Filed late' },
-  overdue: { colour: COLOR.danger, word: 'Overdue' },
-  pending: { colour: COLOR.muted, word: 'Pending' },
-  none: { colour: COLOR.line, word: 'No filing' },
-};
-const LEGEND_ORDER: SlotOutcome[] = ['on-time', 'late', 'overdue', 'pending'];
+const NAVY = SBC_HEX.navy;
+const ORANGE = SBC_HEX.orange;
+const AMBER_TEXT = '#C26A00';
 
 const s = StyleSheet.create({
-  cards: { flexDirection: 'row', gap: 8, marginBottom: 8 },
-  card: { flex: 1, backgroundColor: COLOR.card, border: `0.8pt solid ${COLOR.line}`, borderRadius: 5, overflow: 'hidden' },
-  cardHead: { backgroundColor: COLOR.navy, borderBottom: `2pt solid ${COLOR.orange}`, paddingVertical: 4, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center' },
-  cardTitle: { fontSize: 9.5, fontWeight: 700, color: COLOR.white },
-  cardCount: { marginLeft: 'auto', fontSize: 7, color: COLOR.white },
-  cardBody: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingTop: 8, paddingBottom: 6 },
-  donutBox: { width: 70, height: 70, marginRight: 12 },
-  donutCentre: { position: 'absolute', top: 0, left: 0, width: 70, height: 70, alignItems: 'center', justifyContent: 'center' },
-  donutPct: { fontSize: 13, fontWeight: 700, color: COLOR.navy },
-  donutWord: { fontSize: 5.8, color: COLOR.muted, marginTop: 1 },
-  legend: { flex: 1 },
-  legendRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 1.6, borderBottom: `0.4pt solid ${COLOR.line}` },
-  legendWord: { fontSize: 7.4, color: COLOR.ink, marginLeft: 5, flex: 1 },
-  legendNum: { fontSize: 8.2, fontWeight: 700, color: COLOR.navy, width: 22, textAlign: 'right' },
-  legendPct: { fontSize: 6.4, color: COLOR.muted, width: 24, textAlign: 'right' },
-  cardFoot: { flexDirection: 'row', alignItems: 'center', borderTop: `0.4pt solid ${COLOR.line}`, backgroundColor: COLOR.rowAlt, paddingVertical: 4, paddingHorizontal: 10 },
-  footLabel: { fontSize: 6.4, color: COLOR.muted, marginRight: 5 },
-  footValue: { fontSize: 7.2, fontWeight: 700, color: COLOR.navy },
-  footRest: { fontSize: 7, color: COLOR.ink, marginLeft: 4, flexShrink: 1 },
-  more: { fontSize: 6.8, color: COLOR.muted, marginTop: -4, marginBottom: 8 },
-  grid: { backgroundColor: COLOR.card, border: `0.8pt solid ${COLOR.line}`, borderRadius: 4, overflow: 'hidden' },
-  gHead: { flexDirection: 'row', backgroundColor: COLOR.navy, minHeight: 20, alignItems: 'stretch' },
-  gHeadText: { fontSize: 7, fontWeight: 700, color: COLOR.white },
-  gHeadSub: { fontSize: 5.4, color: '#C9D4E6', marginTop: 0.5 },
-  gRow: { flexDirection: 'row', borderBottom: `0.4pt solid ${COLOR.line}`, minHeight: 15, alignItems: 'stretch' },
-  gClientEdge: { borderTop: `0.9pt solid ${COLOR.navy}` },
-  cell: { paddingHorizontal: 4, justifyContent: 'center' },
-  name: { fontSize: 7.2, color: COLOR.ink },
-  client: { fontSize: 7.2, fontWeight: 700, color: COLOR.navy },
-  slot: { paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', borderLeft: `0.4pt solid ${COLOR.line}` },
-  slotDays: { fontSize: 5.4, fontWeight: 700, marginLeft: 1.5 },
-  qText: { fontSize: 6.4, marginLeft: 4, flexShrink: 1 },
-  result: { flexDirection: 'row', alignItems: 'center', borderLeft: `0.4pt solid ${COLOR.line}`, paddingHorizontal: 4 },
-  bar: { height: 4, borderRadius: 2, backgroundColor: COLOR.mutedSoft, flex: 1, overflow: 'hidden', flexDirection: 'row' },
-  resultPct: { fontSize: 7, fontWeight: 700, color: COLOR.navy, width: 22, textAlign: 'right' },
-  keyRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginTop: -1, marginBottom: 6 },
-  keyItem: { flexDirection: 'row', alignItems: 'center', marginRight: 12 },
-  keyText: { fontSize: 6.6, color: COLOR.muted, marginLeft: 3 },
+  panels: { flexDirection: 'row', gap: 8, marginBottom: 8 },
+  panel: { flex: 1, backgroundColor: COLOR.card, border: `0.8pt solid ${COLOR.line}`, borderRadius: 6, overflow: 'hidden' },
+  band: { flexDirection: 'row', alignItems: 'center', backgroundColor: NAVY },
+  bandTitle: { fontSize: 9.5, fontWeight: 700, color: COLOR.white, marginLeft: 6 },
+  bandRight: { marginLeft: 'auto', marginRight: 8, fontSize: 7, color: '#D5DEEC' },
+  chartRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingTop: 8, paddingBottom: 4 },
+  legend: { flex: 1, marginLeft: 8 },
+  legendRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 2, borderBottom: `0.4pt solid ${COLOR.line}` },
+  swatch: { width: 6, height: 6, borderRadius: 1, marginRight: 4 },
+  legendWord: { flex: 1, fontSize: 7, color: COLOR.ink },
+  legendNum: { width: 18, textAlign: 'right', fontSize: 7, fontWeight: 700, color: COLOR.ink },
+  legendPct: { width: 22, textAlign: 'right', fontSize: 6.4, color: COLOR.muted },
+  tableTitle: { fontSize: 7.6, fontWeight: 700, color: NAVY, paddingHorizontal: 8, paddingTop: 3, paddingBottom: 3 },
+  tHead: { flexDirection: 'row', backgroundColor: SBC_HEX.total, paddingVertical: 3, paddingHorizontal: 8 },
+  tHeadText: { fontSize: 6.4, fontWeight: 700, color: NAVY },
+  tRow: { flexDirection: 'row', alignItems: 'center', minHeight: 19, paddingHorizontal: 8, borderBottom: `0.4pt solid ${COLOR.line}` },
+  tTotal: { flexDirection: 'row', alignItems: 'center', backgroundColor: SBC_HEX.total, paddingVertical: 3.5, paddingHorizontal: 8 },
+  tTotalText: { fontSize: 6.8, fontWeight: 700, color: NAVY },
+  cellMain: { fontSize: 6.8, color: COLOR.ink },
+  cellSub: { fontSize: 5.6, color: COLOR.muted, marginTop: 0.5 },
+  pill: { fontSize: 5.8, fontWeight: 700, paddingHorizontal: 4, paddingVertical: 1.2, borderRadius: 6 },
+  note: { fontSize: 5.8, color: COLOR.muted, paddingHorizontal: 8, paddingVertical: 4 },
+  attn: { flexDirection: 'row', backgroundColor: COLOR.card, border: `0.8pt solid ${COLOR.line}`, borderRadius: 6, overflow: 'hidden' },
+  attnHead: { width: 120, backgroundColor: NAVY, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10 },
+  attnIcon: { width: 18, height: 18, borderRadius: 4, backgroundColor: ORANGE, alignItems: 'center', justifyContent: 'center', marginRight: 7 },
+  attnTitle: { fontSize: 9, fontWeight: 700, color: COLOR.white },
+  attnCol: { flex: 1, paddingVertical: 6, paddingHorizontal: 9, borderLeft: `0.4pt solid ${COLOR.line}` },
+  attnColTitle: { fontSize: 7.6, fontWeight: 700 },
+  attnLine: { fontSize: 6.2, color: COLOR.ink, marginTop: 1 },
+  keyRow: { flexDirection: 'row', alignItems: 'center', marginTop: 5, marginBottom: 6 },
+  keyLabel: { fontSize: 6.8, color: COLOR.muted, marginRight: 6 },
+  twoCols: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
+  card: { backgroundColor: COLOR.card, border: `0.8pt solid ${COLOR.line}`, borderRadius: 5, overflow: 'hidden' },
+  dHead: { flexDirection: 'row', backgroundColor: SBC_HEX.total, paddingVertical: 4, paddingHorizontal: 6 },
+  dGroup: { flexDirection: 'row', backgroundColor: SBC_HEX.group, paddingVertical: 3, paddingHorizontal: 6, borderBottom: `0.4pt solid ${COLOR.line}` },
+  dGroupText: { fontSize: 7, fontWeight: 700, color: NAVY },
+  dGroupRight: { marginLeft: 'auto', fontSize: 6.4, color: COLOR.muted },
+  dRow: { flexDirection: 'row', alignItems: 'center', minHeight: 15, paddingHorizontal: 6, borderBottom: `0.4pt solid ${COLOR.line}` },
+  dText: { fontSize: 6.8, color: COLOR.ink },
+  read: { flexDirection: 'row', marginTop: 10, backgroundColor: COLOR.card, border: `0.8pt solid ${COLOR.line}`, borderRadius: 6, overflow: 'hidden' },
+  readCol: { flex: 1, paddingVertical: 6, paddingHorizontal: 9, borderLeft: `0.4pt solid ${COLOR.line}` },
+  readTitle: { fontSize: 7.4, fontWeight: 700, color: NAVY, marginBottom: 2 },
+  readText: { fontSize: 6.4, color: COLOR.ink, lineHeight: 1.35 },
+  empty: { fontSize: 7, color: COLOR.muted, padding: 10 },
 });
 
 /* ------------------------------------------------------------------------------------------ */
-/* Marks and the donut                                                                         */
+/* Parts                                                                                        */
 /* ------------------------------------------------------------------------------------------ */
 
-/** The status mark of a grid cell. Each outcome has its own shape as well as its own colour, so it reads in black and white. */
-export function Mark({ outcome, size = 8 }: { outcome: SlotOutcome; size?: number }) {
-  const c = OUTCOME[outcome].colour;
+/** The white section icons: a calendar, four squares, and a calendar with a tick. */
+function SectionIcon({ cadence, size = 10 }: { cadence: Cadence; size?: number }) {
+  const w = { stroke: COLOR.white, strokeWidth: 1.1, fill: 'none' } as const;
   return (
-    <Svg width={size} height={size} viewBox="0 0 8 8">
-      {outcome === 'on-time' ? <Circle cx={4} cy={4} r={3.6} fill={c} /> : null}
-      {outcome === 'late' ? (
+    <Svg width={size} height={size} viewBox="0 0 12 12">
+      {cadence === 'quarterly' ? (
         <>
-          <Circle cx={4} cy={4} r={3.2} fill="none" stroke={c} strokeWidth={0.9} />
-          <Path d="M4,0.8 A3.2,3.2 0 0 0 4,7.2 Z" fill={c} />
+          <Rect x={1} y={1} width={4} height={4} rx={0.8} {...w} />
+          <Rect x={7} y={1} width={4} height={4} rx={0.8} {...w} />
+          <Rect x={1} y={7} width={4} height={4} rx={0.8} {...w} />
+          <Rect x={7} y={7} width={4} height={4} rx={0.8} {...w} />
         </>
-      ) : null}
-      {outcome === 'overdue' ? (
+      ) : (
         <>
-          <Rect x={0.4} y={0.4} width={7.2} height={7.2} rx={1.6} fill={c} />
-          <Line x1={2.4} y1={2.4} x2={5.6} y2={5.6} stroke={COLOR.white} strokeWidth={1.1} />
-          <Line x1={5.6} y1={2.4} x2={2.4} y2={5.6} stroke={COLOR.white} strokeWidth={1.1} />
+          <Rect x={1} y={2} width={10} height={9} rx={1.4} {...w} />
+          <Line x1={1} x2={11} y1={4.8} y2={4.8} {...w} />
+          {cadence === 'yearly' ? <Path d="M4,8 L5.4,9.3 L8,6.8" {...w} /> : <Rect x={3.4} y={6.6} width={1.6} height={1.6} fill={COLOR.white} />}
         </>
-      ) : null}
-      {outcome === 'pending' ? <Circle cx={4} cy={4} r={3.1} fill="none" stroke={c} strokeWidth={0.9} /> : null}
-      {outcome === 'none' ? <Circle cx={4} cy={4} r={0.9} fill="#B8C3D3" /> : null}
+      )}
     </Svg>
   );
+}
+
+/** The Profitability banner: navy, a slanted orange block with a white icon, then the title. */
+function Banner({ cadence, title, right, height = 22 }: { cadence: Cadence; title: string; right?: string; height?: number }) {
+  const w = 30;
+  return (
+    <View style={[s.band, { height }]}>
+      <View style={{ width: w, height }}>
+        <Svg width={w} height={height} viewBox={`0 0 ${w} ${height}`} style={{ position: 'absolute', top: 0, left: 0 }}>
+          <Polygon points={`0,0 ${w},0 ${w * 0.8},${height} 0,${height}`} fill={ORANGE} />
+        </Svg>
+        <View style={{ position: 'absolute', top: 0, left: 0, width: w * 0.88, height, alignItems: 'center', justifyContent: 'center' }}>
+          <SectionIcon cadence={cadence} />
+        </View>
+      </View>
+      <Text style={s.bandTitle}>{title}</Text>
+      {right ? <Text style={s.bandRight}>{right}</Text> : null}
+    </View>
+  );
+}
+
+function Pill({ status }: { status: DashStatus }) {
+  const c = DASH_HEX[status];
+  return <Text style={[s.pill, { color: c.text, backgroundColor: c.soft }]}>{DASH_WORD[status]}</Text>;
 }
 
 function arc(cx: number, cy: number, R: number, r: number, a0: number, a1: number): string {
@@ -126,298 +141,348 @@ function arc(cx: number, cy: number, R: number, r: number, a0: number, a1: numbe
   return `M${p(R, a0)} A${R},${R} 0 ${big} 1 ${p(R, a1)} L${p(r, a1)} A${r},${r} 0 ${big} 0 ${p(r, a0)} Z`;
 }
 
-/** A ring of the four outcomes, with the on-time share in the middle. */
-function Donut({ counts }: { counts: Counts }) {
-  const parts = LEGEND_ORDER.map((o) => ({ o, n: counts[o as keyof Counts] as number })).filter((p) => p.n > 0);
-  const total = parts.reduce((a, p) => a + p.n, 0);
+/** The status pie of a panel: a ring of the four statuses, % on each part of 7% or more, the count in the middle. */
+function Pie({ section, size = 76 }: { section: Section; size?: number }) {
+  const total = section.total;
+  const R = size / 2 - 1;
+  const r = R * 0.56;
+  const c = size / 2;
+  const parts = DASH_STATUSES.map((st) => ({ st, n: section.counts[st] })).filter((p) => p.n > 0);
   let a = 0;
+  const marks: Array<{ key: string; x: number; y: number; text: string }> = [];
+  const paths = parts.map((p) => {
+    const a0 = a;
+    const a1 = a + (p.n / total) * Math.PI * 2;
+    a = a1;
+    const share = p.n / total;
+    if (share >= 0.07) {
+      const mid = (a0 + a1) / 2;
+      const rad = (R + r) / 2;
+      marks.push({ key: p.st, x: c + rad * Math.sin(mid), y: c - rad * Math.cos(mid), text: `${Math.round(share * 100)}%` });
+    }
+    return { st: p.st, d: parts.length === 1 ? null : arc(c, c, R, r, a0, a1 - 0.0001) };
+  });
   return (
-    <View style={s.donutBox}>
-      <Svg width={70} height={70} viewBox="0 0 70 70">
-        {total === 0 ? <Circle cx={35} cy={35} r={30} fill="none" stroke={COLOR.line} strokeWidth={9} /> : null}
-        {parts.length === 1 ? <Circle cx={35} cy={35} r={30.5} fill="none" stroke={OUTCOME[parts[0]!.o].colour} strokeWidth={9} /> : null}
-        {parts.length > 1
-          ? parts.map((p) => {
-              const a0 = a;
-              a += (p.n / total) * Math.PI * 2;
-              // A hairline of white between slices keeps them apart.
-              return <Path key={p.o} d={arc(35, 35, 35, 26, a0, a)} fill={OUTCOME[p.o].colour} stroke={COLOR.white} strokeWidth={0.8} />;
-            })
-          : null}
+    <View style={{ width: size, height: size }}>
+      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        {total === 0 ? <Circle cx={c} cy={c} r={(R + r) / 2} fill="none" stroke={COLOR.line} strokeWidth={R - r} /> : null}
+        {paths.map((p) =>
+          p.d ? (
+            <Path key={p.st} d={p.d} fill={DASH_HEX[p.st].mid} />
+          ) : (
+            <Circle key={p.st} cx={c} cy={c} r={(R + r) / 2} fill="none" stroke={DASH_HEX[p.st].mid} strokeWidth={R - r} />
+          ),
+        )}
       </Svg>
-      <View style={s.donutCentre}>
-        <Text style={s.donutPct}>{pctText(onTimeShare(counts))}</Text>
-        <Text style={s.donutWord}>on time</Text>
+      {marks.map((m) => (
+        <Text key={m.key} style={{ position: 'absolute', left: m.x - 9, top: m.y - 3.4, width: 18, textAlign: 'center', fontSize: 5.4, fontWeight: 700, color: COLOR.white }}>
+          {m.text}
+        </Text>
+      ))}
+      <View style={{ position: 'absolute', top: 0, left: 0, width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ fontSize: 13, fontWeight: 700, color: NAVY }}>{String(total)}</Text>
+        <Text style={{ fontSize: 5.6, color: COLOR.muted }}>filings</Text>
       </View>
     </View>
   );
 }
 
-/** The key under a grid: every mark with its word. */
-function MarkKey({ withNone = true, note }: { withNone?: boolean; note?: string }) {
+const LATEST_COLS = { filing: 3.1, due: 1.4, filed: 2, status: 1.6 };
+
+/** A panel of page 1: banner, pie and legend, the latest period's table with its total row, and the note. */
+function Panel({ section, fyLabel, rowsShown }: { section: Section; fyLabel: string; rowsShown: number }) {
+  const pad = section.latest.length ? Math.max(0, rowsShown - section.latest.length) : 0;
   return (
-    <View style={s.keyRow} wrap={false}>
-      {[...LEGEND_ORDER, ...(withNone ? (['none'] as const) : [])].map((o) => (
-        <View key={o} style={s.keyItem}>
-          <Mark outcome={o} size={7} />
-          <Text style={s.keyText}>{o === 'none' ? 'Not in this report' : OUTCOME[o].word}</Text>
+    <View style={s.panel} wrap={false}>
+      <Banner cadence={section.cadence} title={section.title} right={section.ranged ? section.rangeLabel : undefined} />
+      <View style={s.chartRow}>
+        <Pie section={section} />
+        <View style={s.legend}>
+          {DASH_STATUSES.map((st) => (
+            <View key={st} style={s.legendRow}>
+              <View style={[s.swatch, { backgroundColor: DASH_HEX[st].mid }]} />
+              <Text style={s.legendWord}>{DASH_WORD[st]}</Text>
+              <Text style={[s.legendNum, st === 'overdue' && section.counts[st] ? { color: DASH_HEX.overdue.text } : {}]}>{String(section.counts[st])}</Text>
+              <Text style={s.legendPct}>{`${pct(section.counts[st], section.total)}%`}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+      <Text style={s.tableTitle}>{section.latestLabel}</Text>
+      <View style={s.tHead}>
+        <Text style={[s.tHeadText, { flex: LATEST_COLS.filing }]}>Filing</Text>
+        <Text style={[s.tHeadText, { flex: LATEST_COLS.due }]}>Due</Text>
+        <Text style={[s.tHeadText, { flex: LATEST_COLS.filed }]}>Filed on</Text>
+        <Text style={[s.tHeadText, { flex: LATEST_COLS.status, textAlign: 'right' }]}>Status</Text>
+      </View>
+      {section.latest.length === 0 ? <Text style={s.empty}>{`No ${section.noun} filings in ${fyLabel}.`}</Text> : null}
+      {section.latest.map((line) => {
+        const f = filedOnText(line);
+        return (
+          <View key={line.key} style={s.tRow}>
+            <View style={{ flex: LATEST_COLS.filing, paddingRight: 3 }}>
+              <Text style={[s.cellMain, { fontWeight: 500 }]}>{line.filing}</Text>
+              <Text style={s.cellSub}>{[line.client, line.period].filter(Boolean).join(' · ')}</Text>
+            </View>
+            <Text style={[s.cellMain, { flex: LATEST_COLS.due }]}>{shortDate(line.dueDate)}</Text>
+            <Text style={[s.cellMain, { flex: LATEST_COLS.filed, color: f.tone === 'danger' ? DASH_HEX.overdue.text : f.tone === 'muted' ? COLOR.muted : COLOR.ink }]}>
+              {f.text}
+              {f.late ? <Text style={{ color: DASH_HEX.overdue.text }}>{` ${f.late}`}</Text> : null}
+            </Text>
+            <View style={{ flex: LATEST_COLS.status, alignItems: 'flex-end' }}>
+              <Pill status={line.status} />
+            </View>
+          </View>
+        );
+      })}
+      {Array.from({ length: pad }, (_, i) => (
+        <View key={`pad-${i}`} style={s.tRow} />
+      ))}
+      <View style={s.tTotal}>
+        <Text style={[s.tTotalText, { flex: LATEST_COLS.filing + LATEST_COLS.due }]}>{`Total · ${section.latestFiled + section.latestOpen}`}</Text>
+        <Text style={[s.tTotalText, { flex: LATEST_COLS.filed }]}>{`${section.latestFiled} filed`}</Text>
+        <Text style={[s.tTotalText, { flex: LATEST_COLS.status, textAlign: 'right' }]}>{`${section.latestOpen} open`}</Text>
+      </View>
+      <Text style={s.note}>{pieNote(section, fyLabel)}</Text>
+    </View>
+  );
+}
+
+function AttentionIcon({ kind }: { kind: 'overdue' | 'soon' | 'late' }) {
+  const colour = kind === 'overdue' ? DASH_HEX.overdue.mid : kind === 'soon' ? AMBER_TEXT : NAVY;
+  return (
+    <Svg width={9} height={9} viewBox="0 0 12 12" style={{ marginRight: 3 }}>
+      {kind === 'overdue' ? <Polygon points="6,1 11,10.5 1,10.5" fill="none" stroke={colour} strokeWidth={1.2} /> : null}
+      {kind === 'soon' ? <Circle cx={6} cy={6} r={4.8} fill="none" stroke={colour} strokeWidth={1.2} /> : null}
+      {kind === 'late' ? <Path d="M2.5,11 L2.5,1.5 L9.5,1.5 L8,4 L9.5,6.5 L2.5,6.5" fill="none" stroke={colour} strokeWidth={1.2} /> : null}
+    </Svg>
+  );
+}
+
+/** The Needs attention strip: overdue, due in 7 days, and filed late this FY, three lines each. */
+function Attention({ dash }: { dash: FilingDashboard }) {
+  const cols = [
+    { kind: 'overdue' as const, title: 'Overdue', colour: DASH_HEX.overdue.text, items: dash.attention.overdue },
+    { kind: 'soon' as const, title: 'Due in 7 days', colour: AMBER_TEXT, items: dash.attention.dueIn7 },
+    { kind: 'late' as const, title: 'Filed late this FY', colour: NAVY, items: dash.attention.filedLate },
+  ];
+  return (
+    <View style={s.attn} wrap={false}>
+      <View style={s.attnHead}>
+        <View style={s.attnIcon}>
+          <Svg width={10} height={10} viewBox="0 0 12 12">
+            <Polygon points="6,1 11,10.5 1,10.5" fill="none" stroke={COLOR.white} strokeWidth={1.3} />
+            <Line x1={6} x2={6} y1={4.5} y2={7.3} stroke={COLOR.white} strokeWidth={1.3} />
+          </Svg>
+        </View>
+        <Text style={s.attnTitle}>Needs attention</Text>
+      </View>
+      {cols.map((c) => (
+        <View key={c.kind} style={s.attnCol}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 2 }}>
+            <AttentionIcon kind={c.kind} />
+            <Text style={[s.attnColTitle, { color: c.colour }]}>{`${c.title} · ${c.items.length}`}</Text>
+          </View>
+          {c.items.length === 0 ? <Text style={[s.attnLine, { color: COLOR.muted }]}>None</Text> : null}
+          {c.items.slice(0, 3).map((it) => (
+            <Text key={it.key} style={s.attnLine}>
+              {attentionLine(it, c.kind, dash.oneClient)}
+            </Text>
+          ))}
+          {c.items.length > 3 ? <Text style={[s.attnLine, { color: COLOR.muted }]}>{`+${c.items.length - 3} more`}</Text> : null}
         </View>
       ))}
-      {note ? <Text style={[s.keyText, { marginLeft: 'auto' }]}>{note}</Text> : null}
     </View>
   );
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* Page 1                                                                                      */
-/* ------------------------------------------------------------------------------------------ */
-
-function CadenceCard({ cadence, rows, today }: { cadence: Cadence; rows: readonly ReportRow[]; today: string }) {
-  const counts = countOutcomes(rows, today);
-  const next = nextDue(rows, today);
+function StatusKey() {
   return (
-    <View style={s.card} wrap={false}>
-      <View style={s.cardHead}>
-        <Text style={s.cardTitle}>{CADENCE_TITLE[cadence]}</Text>
-        <Text style={s.cardCount}>{plural(counts.total, 'filing')}</Text>
+    <View style={s.keyRow}>
+      <Text style={s.keyLabel}>Status key</Text>
+      {DASH_STATUSES.map((st) => (
+        <View key={st} style={{ marginRight: 5 }}>
+          <Pill status={st} />
+        </View>
+      ))}
+      <Text style={[s.keyLabel, { marginLeft: 8 }]}>Days: green is early or on the due date, red is late.</Text>
+    </View>
+  );
+}
+
+type Col = { key: string; label: string; flex: number; right?: boolean };
+
+function detailCols(cadence: Cadence, oneClient: boolean): Col[] {
+  return [
+    ...(oneClient ? [] : [{ key: 'client', label: 'Client', flex: 2.6 }]),
+    { key: 'filing', label: 'Filing', flex: 2.4 },
+    ...(cadence === 'yearly'
+      ? [
+          { key: 'area', label: 'Act', flex: 1.1 },
+          { key: 'period', label: 'Period', flex: 1.4 },
+        ]
+      : []),
+    { key: 'due', label: 'Due date', flex: 1.2 },
+    { key: 'filed', label: 'Filed on', flex: 1.2 },
+    { key: 'days', label: 'Days', flex: 1.4 },
+    { key: 'status', label: 'Status', flex: 1.2, right: true },
+  ];
+}
+
+/** "11 Dec 26". */
+const dated = (iso: string) => `${shortDate(iso)} ${iso.slice(2, 4)}`;
+
+/** One table of a detail page: the light orange head, then each period as a group row with its filings. */
+function DetailTable({ groups, cols }: { groups: DetailGroup[]; cols: Col[] }) {
+  return (
+    <View style={s.card}>
+      <View style={s.dHead} fixed>
+        {cols.map((c) => (
+          <Text key={c.key} style={[s.tHeadText, { flex: c.flex, textAlign: c.right ? 'right' : 'left' }]}>
+            {c.label}
+          </Text>
+        ))}
       </View>
-      <View style={s.cardBody}>
-        <Donut counts={counts} />
-        <View style={s.legend}>
-          {LEGEND_ORDER.map((o) => {
-            const n = counts[o as keyof Counts] as number;
-            return (
-              <View key={o} style={s.legendRow}>
-                <Mark outcome={o} size={7} />
-                <Text style={s.legendWord}>{OUTCOME[o].word}</Text>
-                <Text style={[s.legendNum, o === 'overdue' && n > 0 ? { color: COLOR.danger } : {}]}>{n}</Text>
-                <Text style={s.legendPct}>{counts.total ? `${Math.round((n / counts.total) * 100)}%` : ''}</Text>
+      {groups.map((g) => {
+        const filed = g.rows.filter((r) => r.filedOn).length;
+        return (
+          <Fragment key={g.key}>
+            {g.label ? (
+              <View style={s.dGroup} wrap={false} minPresenceAhead={30}>
+                <Text style={s.dGroupText}>{g.label}</Text>
+                <Text style={s.dGroupRight}>{`${filed} filed · ${g.rows.length - filed} open`}</Text>
               </View>
-            );
-          })}
-        </View>
-      </View>
-      <View style={s.cardFoot}>
-        <Text style={s.footLabel}>Next due</Text>
-        {next ? (
-          <>
-            <Text style={s.footValue}>{short(next.date)}</Text>
-            <Text style={s.footRest}>{`· ${next.filing} · ${plural(next.clients, 'client')}`}</Text>
-          </>
-        ) : (
-          <Text style={s.footRest}>Nothing open</Text>
-        )}
-      </View>
-    </View>
-  );
-}
-
-const ATTENTION_MAX = 10;
-
-function Attention({ all, oneClient }: { all: CadenceReport['attention']; oneClient: boolean }) {
-  const overdue = all.filter((a) => a.kind === 'overdue').length;
-  const soon = all.length - overdue;
-  const shown = all.slice(0, ATTENTION_MAX);
-  const columns: DocColumn[] = [
-    { key: 'cadence', label: 'Frequency', width: 0.9 },
-    ...(oneClient ? [] : [{ key: 'client', label: 'Client', width: 2.2 }]),
-    { key: 'filing', label: 'Filing', width: 2 },
-    { key: 'period', label: 'Period', width: 1.2 },
-    { key: 'due', label: 'Due', width: 1, kind: 'date' as const },
-    { key: 'days', label: 'Days', width: 1, align: 'right' as const },
-    { key: 'status', label: 'Status', width: 1, kind: 'status' as const },
-  ];
-  const cells: DocCells[] = shown.map((a) => ({
-    cadence: CADENCE_TITLE[a.cadence],
-    client: a.row.client,
-    filing: a.row.filing,
-    period: a.row.period,
-    due: a.row.dueDate,
-    days: a.kind === 'overdue' ? `${plural(a.days, 'day')} late` : a.days === 0 ? 'Today' : `in ${plural(a.days, 'day')}`,
-    status: a.kind === 'overdue' ? 'Overdue' : 'Due soon',
-  }));
-  return (
-    <>
-      <SectionBand title="Needs attention" right={`${overdue} overdue · ${soon} due in the next 14 days`} />
-      <DataTable columns={columns} rows={toTableRows(columns, { rows: cells })} head="navy" density="dense" emptyText="Nothing is overdue or due in the next 14 days." />
-      {all.length > shown.length ? <Text style={s.more}>{`${all.length - shown.length} more are marked in the grids that follow.`}</Text> : null}
-    </>
-  );
-}
-
-/* ------------------------------------------------------------------------------------------ */
-/* The grids                                                                                   */
-/* ------------------------------------------------------------------------------------------ */
-
-const W = { client: 1.55, filing: 1.45, month: 0.47, quarter: 1.3, result: 1.05 };
-
-/** On time as a share of what is due in a row, as a short bar and a figure. */
-function Result({ counts }: { counts: Counts }) {
-  const share = onTimeShare(counts);
-  const due = counts['on-time'] + counts.late + counts.overdue;
-  const part = (n: number) => (due ? n / due : 0);
-  return (
-    <View style={[s.result, { flexGrow: W.result, flexBasis: 0 }]}>
-      <View style={s.bar}>
-        <View style={{ width: `${part(counts['on-time']) * 100}%`, backgroundColor: COLOR.positive }} />
-        <View style={{ width: `${part(counts.late) * 100}%`, backgroundColor: COLOR.warning }} />
-        <View style={{ width: `${part(counts.overdue) * 100}%`, backgroundColor: COLOR.danger }} />
-      </View>
-      <Text style={s.resultPct}>{pctText(share)}</Text>
-    </View>
-  );
-}
-
-function NameCells({ row, first, oneClient }: { row: GridRow; first: boolean; oneClient: boolean }) {
-  return (
-    <>
-      {oneClient ? null : (
-        <View style={[s.cell, { flexGrow: W.client, flexBasis: 0 }]}>
-          <Text style={s.client}>{first ? row.client : ''}</Text>
-        </View>
-      )}
-      <View style={[s.cell, { flexGrow: W.filing + (oneClient ? W.client : 0), flexBasis: 0 }]}>
-        <Text style={s.name}>{row.filing}</Text>
-      </View>
-    </>
-  );
-}
-
-function HeadNames({ oneClient }: { oneClient: boolean }) {
-  return (
-    <>
-      {oneClient ? null : (
-        <View style={[s.cell, { flexGrow: W.client, flexBasis: 0 }]}>
-          <Text style={s.gHeadText}>Client</Text>
-        </View>
-      )}
-      <View style={[s.cell, { flexGrow: W.filing + (oneClient ? W.client : 0), flexBasis: 0 }]}>
-        <Text style={s.gHeadText}>Filing</Text>
-      </View>
-    </>
-  );
-}
-
-function HeadResult() {
-  return (
-    <View style={[s.cell, { flexGrow: W.result, flexBasis: 0, alignItems: 'flex-end' }]}>
-      <Text style={s.gHeadText}>On time</Text>
-      <Text style={s.gHeadSub}>of filings due</Text>
-    </View>
-  );
-}
-
-const CURRENT = COLOR.orangeSoft;
-
-function MonthCell({ cell, current }: { cell: GridCell; current: boolean }) {
-  const late = cell.outcome === 'late' || cell.outcome === 'overdue';
-  return (
-    <View style={[s.slot, { flexGrow: W.month, flexBasis: 0 }, current ? { backgroundColor: CURRENT } : {}]}>
-      <Mark outcome={cell.outcome} />
-      {late ? <Text style={[s.slotDays, { color: OUTCOME[cell.outcome].colour }]}>{`${cell.daysLate}d`}</Text> : null}
-    </View>
-  );
-}
-
-function MonthlyGrid({ rows, fyStart, now, oneClient }: { rows: GridRow[]; fyStart: number; now: number; oneClient: boolean }) {
-  return (
-    <View style={s.grid}>
-      <View style={s.gHead} fixed>
-        <HeadNames oneClient={oneClient} />
-        {FY_MONTHS.map((m, i) => (
-          <View key={m} style={[s.cell, { flexGrow: W.month, flexBasis: 0, alignItems: 'center' }, i === now ? { backgroundColor: COLOR.orange } : {}]}>
-            <Text style={s.gHeadText}>{m}</Text>
-            <Text style={[s.gHeadSub, i === now ? { color: COLOR.white } : {}]}>{String((i < 9 ? fyStart : fyStart + 1) % 100).padStart(2, '0')}</Text>
-          </View>
-        ))}
-        <HeadResult />
-      </View>
-      {rows.map((r, n) => {
-        const first = n === 0 || rows[n - 1]!.client !== r.client;
-        return (
-          <View key={`${r.client}-${r.filing}`} style={[s.gRow, first && n > 0 && !oneClient ? s.gClientEdge : {}]} wrap={false}>
-            <NameCells row={r} first={first} oneClient={oneClient} />
-            {r.cells.map((c, i) => (
-              <MonthCell key={i} cell={c} current={i === now} />
+            ) : null}
+            {g.rows.map((r) => (
+              <View key={r.key} style={s.dRow} wrap={false}>
+                {cols.map((c) => {
+                  if (c.key === 'status')
+                    return (
+                      <View key={c.key} style={{ flex: c.flex, alignItems: 'flex-end' }}>
+                        <Pill status={r.status} />
+                      </View>
+                    );
+                  const text =
+                    c.key === 'client'
+                      ? r.client
+                      : c.key === 'filing'
+                        ? r.filing
+                        : c.key === 'area'
+                          ? r.area
+                          : c.key === 'period'
+                            ? r.period
+                            : c.key === 'due'
+                              ? dated(r.dueDate)
+                              : c.key === 'filed'
+                                ? r.filedOn
+                                  ? dated(r.filedOn)
+                                  : r.status === 'overdue'
+                                    ? 'Not filed'
+                                    : '—'
+                                : r.days.text;
+                  const colour =
+                    c.key === 'days'
+                      ? r.days.tone === 'positive'
+                        ? SBC_HEX.green
+                        : r.days.tone === 'danger'
+                          ? DASH_HEX.overdue.text
+                          : COLOR.muted
+                      : c.key === 'filed' && !r.filedOn
+                        ? r.status === 'overdue'
+                          ? DASH_HEX.overdue.text
+                          : COLOR.muted
+                        : COLOR.ink;
+                  return (
+                    <Text key={c.key} style={[s.dText, { flex: c.flex, color: colour, paddingRight: 3 }, c.key === 'filing' ? { fontWeight: 500 } : {}]}>
+                      {text}
+                    </Text>
+                  );
+                })}
+              </View>
             ))}
-            <Result counts={r.counts} />
-          </View>
+          </Fragment>
         );
       })}
     </View>
   );
 }
 
-const QUARTER_COLOUR: Record<SlotOutcome, string> = { 'on-time': COLOR.ink, late: COLOR.warning, overdue: COLOR.danger, pending: COLOR.muted, none: COLOR.muted };
+/** Lines a page holds in two side-by-side tables; a longer list is one full-width table that runs on. */
+const TWO_COLUMN_LINES = 46;
 
-function QuarterlyGrid({ rows, now, oneClient }: { rows: GridRow[]; now: number; oneClient: boolean }) {
+/** Split the groups into two halves of about the same number of lines. */
+export function halves(groups: readonly DetailGroup[]): [DetailGroup[], DetailGroup[]] {
+  const lines = (g: DetailGroup) => g.rows.length + 1;
+  const total = groups.reduce((n, g) => n + lines(g), 0);
+  let run = 0;
+  let cut = groups.length;
+  for (let i = 0; i < groups.length; i += 1) {
+    run += lines(groups[i]!);
+    if (run >= total / 2) {
+      cut = i + 1;
+      break;
+    }
+  }
+  return [groups.slice(0, cut), groups.slice(cut)];
+}
+
+const bandRight = (section: Section, fyLabel: string): string =>
+  [`${section.total} ${section.total === 1 ? 'filing' : 'filings'} in ${section.ranged ? section.scopeLabel : fyLabel}`, `${section.counts.filed} filed`, section.counts.overdue ? `${section.counts.overdue} overdue` : null]
+    .filter(Boolean)
+    .join(' · ');
+
+function DetailPage({ section, dash }: { section: Section; dash: FilingDashboard }) {
+  const cols = detailCols(section.cadence, dash.oneClient);
+  const lines = section.groups.reduce((n, g) => n + g.rows.length + (g.label ? 1 : 0), 0);
+  const two = section.cadence !== 'yearly' && dash.oneClient && section.groups.length > 1 && lines <= TWO_COLUMN_LINES;
+  const [left, right] = halves(section.groups);
   return (
-    <View style={s.grid}>
-      <View style={s.gHead} fixed>
-        <HeadNames oneClient={oneClient} />
-        {FY_QUARTERS.map((q, i) => (
-          <View key={q.label} style={[s.cell, { flexGrow: W.quarter, flexBasis: 0 }, i === now ? { backgroundColor: COLOR.orange } : {}]}>
-            <Text style={s.gHeadText}>{q.label}</Text>
-            <Text style={[s.gHeadSub, i === now ? { color: COLOR.white } : {}]}>{q.months}</Text>
-          </View>
-        ))}
-        <HeadResult />
+    <Fragment>
+      <View break />
+      <View style={{ borderRadius: 6, overflow: 'hidden' }}>
+        <Banner cadence={section.cadence} title={`${section.title} · ${section.rangeLabel}`} right={bandRight(section, dash.fyLabel)} height={24} />
       </View>
-      {rows.map((r, n) => {
-        const first = n === 0 || rows[n - 1]!.client !== r.client;
-        return (
-          <View key={`${r.client}-${r.filing}`} style={[s.gRow, { minHeight: 16 }, first && n > 0 && !oneClient ? s.gClientEdge : {}]} wrap={false}>
-            <NameCells row={r} first={first} oneClient={oneClient} />
-            {r.cells.map((c, i) => {
-              const t = { text: quarterCellText(c), colour: QUARTER_COLOUR[c.outcome] };
-              return (
-                <View key={i} style={[s.slot, { flexGrow: W.quarter, flexBasis: 0, justifyContent: 'flex-start' }, i === now ? { backgroundColor: CURRENT } : {}]}>
-                  <Mark outcome={c.outcome} />
-                  <Text style={[s.qText, { color: t.colour }]}>{t.text}</Text>
-                </View>
-              );
-            })}
-            <Result counts={r.counts} />
+      <StatusKey />
+      {two ? (
+        <View style={s.twoCols}>
+          <View style={{ flex: 1 }}>
+            <DetailTable groups={left} cols={cols} />
           </View>
-        );
-      })}
-    </View>
+          <View style={{ flex: 1 }}>{right.length ? <DetailTable groups={right} cols={cols} /> : null}</View>
+        </View>
+      ) : (
+        <DetailTable groups={section.groups} cols={cols} />
+      )}
+      {section.laterRows ? (
+        <Text style={[s.note, { paddingHorizontal: 0 }]}>
+          {`${section.laterRows} ${section.noun} ${section.laterRows === 1 ? 'filing is' : 'filings are'} for later periods. Nothing in them is due yet.`}
+        </Text>
+      ) : null}
+    </Fragment>
   );
 }
 
-function YearlyList({ rows, today, oneClient, title, right }: { rows: readonly ReportRow[]; today: string; oneClient: boolean; title: string; right: string }) {
-  const columns: DocColumn[] = [
-    { key: 'filing', label: 'Filing', width: 2.4 },
-    { key: 'area', label: 'Area', width: 1 },
-    { key: 'period', label: 'Period', width: 1.2 },
-    { key: 'due', label: 'Due', width: 1.05, kind: 'date' as const },
-    { key: 'filedOn', label: 'Filed on', width: 1.05, kind: 'date' as const },
-    { key: 'reference', label: 'Reference (ARN)', width: 1.8 },
-    { key: 'days', label: 'Days', width: 1, align: 'right' as const },
-    { key: 'status', label: 'Status', width: 1, kind: 'status' as const },
+function HowToRead({ today }: { today: string }) {
+  const cols = [
+    {
+      title: 'Status',
+      text: `Filed: a filed date is recorded. Overdue: not filed and the due date has passed. Due soon: due in 15 days or less. Upcoming: due later. As on ${shortDate(today)} ${today.slice(0, 4)}.`,
+    },
+    { title: 'On time %', text: 'Filings filed on or before the due date, divided by all filings that are due so far. Filings not due yet are not counted.' },
+    { title: 'Days', text: 'Filed filings: days before (green) or after (red) the due date. Open filings: days to the due date, or days late in red.' },
   ];
-  const sorted = [...rows].sort(byClientDue);
-  const cellsOf = (r: ReportRow): DocCells => {
-    const o = classifyOutcome(r, today);
-    return {
-      client: r.client,
-      filing: r.filing,
-      area: r.area,
-      period: r.period,
-      due: r.dueDate,
-      filedOn: r.filedOn,
-      reference: r.reference,
-      days: daysText(r, today),
-      status: OUTCOME_STATUS[o],
-    };
-  };
-  const clients = [...new Set(sorted.map((r) => r.client))];
-  const table = oneClient ? { rows: sorted.map(cellsOf) } : { groups: clients.map((c) => ({ label: c, rows: sorted.filter((r) => r.client === c).map(cellsOf) })) };
   return (
-    <>
-      <SectionBand title={title} right={right} />
-      <DataTable columns={columns} rows={toTableRows(columns, table)} head="navy" density="dense" emptyText="No yearly filings in this report." />
-    </>
+    <View style={s.read} wrap={false}>
+      <View style={[s.attnHead, { paddingVertical: 8 }]}>
+        <Text style={s.attnTitle}>How to read this report</Text>
+      </View>
+      {cols.map((c) => (
+        <View key={c.title} style={s.readCol}>
+          <Text style={s.readTitle}>{c.title}</Text>
+          <Text style={s.readText}>{c.text}</Text>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -425,58 +490,48 @@ function YearlyList({ rows, today, oneClient, title, right }: { rows: readonly R
 /* The document                                                                                */
 /* ------------------------------------------------------------------------------------------ */
 
-const bandRight = (c: Counts) => [plural(c.total, 'filing'), c.overdue ? `${c.overdue} overdue` : null, `${pctText(onTimeShare(c))} on time`].filter(Boolean).join(' · ');
+/** The KPI tiles as the document kit draws them. */
+export function dashKpiData(dash: FilingDashboard): KpiData[] {
+  const icons: Record<string, string> = { month: 'M', filed: 'F', week: '7', late: '!', ontime: '%' };
+  return kpiTiles(dash.kpis).map((t) => ({
+    label: t.label,
+    value: t.value,
+    change: t.sub,
+    trend: t.arrow === 'up' ? 'up' : t.arrow === 'down' ? 'down' : 'flat',
+    tone: t.tone ?? 'muted',
+    icon: icons[t.key],
+    negative: t.key === 'late' && t.value !== '0',
+  }));
+}
 
 export type FilingStatusDocProps = { rows: readonly ReportRow[]; options: ReportOptions; today: string };
 
 export function FilingStatusDoc({ rows, options, today }: FilingStatusDocProps) {
   const report = buildFilingReport(rows, options, today);
-  const m = buildCadenceReport(rows, options.fyLabel, today);
-  const { fyStart, fyLabel, oneClient, counts } = m;
+  const dash = buildFilingDashboard(rows, options.fyLabel, today, { ranges: options.ranges, otherYears: options.otherYears });
   const filters = options.filters?.filter(Boolean) ?? [];
-  const meta = { ...report.meta, period: { label: fyLabel, lines: [`As on ${short(today)} ${today.slice(0, 4)}`, filters.length ? `Filters: ${filters.length} applied` : 'All filings in view'] } };
-  const title = [meta.title, meta.client].filter(Boolean).join(' · ');
+  const meta = {
+    ...report.meta,
+    client: dash.clientLine,
+    period: { label: dash.fyLabel, lines: [`As on ${shortDate(today)} ${today.slice(0, 4)}`, filters.length ? `Filters: ${filters.join(' · ')}` : 'All filings in view'] },
+  };
+  const running = [meta.title, meta.client, dash.fyLabel].filter(Boolean).join(' · ');
+  // Every panel's table gets the same number of lines, so the three total rows line up.
+  const rowsShown = Math.max(1, ...SECTION_ORDER.map((c) => dash.sections[c].latest.length));
+  const detail = SECTION_ORDER.map((c) => dash.sections[c]).filter((sec) => sec.groups.length > 0);
   return (
-    <DocFrame title={meta.title} orientation="landscape" header={<DocHeader {...meta} />} runningTitle={title}>
-      <KpiRow tiles={report.kpis} />
-      <View style={s.cards}>
-        {CADENCES.map((c) => (
-          <CadenceCard key={c} cadence={c} rows={m.rows[c]} today={today} />
+    <DocFrame title={meta.title} orientation="landscape" header={<DocHeader {...meta} />} runningTitle={running}>
+      <KpiRow tiles={dashKpiData(dash)} />
+      <View style={s.panels}>
+        {SECTION_ORDER.map((c) => (
+          <Panel key={c} section={dash.sections[c]} fyLabel={dash.fyLabel} rowsShown={rowsShown} />
         ))}
       </View>
-      <Attention all={m.attention} oneClient={oneClient} />
-
-      {m.monthly.length ? (
-        <Fragment>
-          <View break />
-          <SectionBand title={`Monthly · ${fyLabel}`} right={bandRight(counts.monthly)} />
-          <MarkKey note="The figure beside a mark is days late. The orange column is this month." />
-          <MonthlyGrid rows={m.monthly} fyStart={fyStart} now={m.nowMonth} oneClient={oneClient} />
-          <View style={{ height: 10 }} />
-        </Fragment>
-      ) : null}
-
-      {m.quarterly.length ? (
-        <Fragment>
-          <SectionBand title={`Quarterly · ${fyLabel}`} right={bandRight(counts.quarterly)} />
-          <MarkKey note="Half-yearly filings show H1 in Q2 and H2 in Q4. The orange column is this quarter." />
-          <QuarterlyGrid rows={m.quarterly} now={m.nowQuarter} oneClient={oneClient} />
-          <View style={{ height: 10 }} />
-        </Fragment>
-      ) : null}
-
-      {m.rows.yearly.length ? <YearlyList rows={m.rows.yearly} today={today} oneClient={oneClient} title={`Yearly · ${fyLabel}`} right={bandRight(counts.yearly)} /> : null}
-      {m.outside.length ? <YearlyList rows={m.outside} today={today} oneClient={oneClient} title="Other periods" right={`${plural(m.outside.length, 'filing')} for a period outside ${fyLabel}`} /> : null}
-
-      <NotesBox
-        title="How to read this report"
-        notes={[
-          `On time: filed on or before the due date. Filed late: filed after it. Overdue: not filed and the due date has passed. Pending: not filed, and the due date has not passed (as on ${short(today)} ${today.slice(0, 4)}).`,
-          'On time % counts only filings that are already due: on time ÷ (on time + filed late + overdue). Pending filings are left out.',
-          'Monthly and quarterly filings sit in the month or quarter they report on, not the month they are due. Half-yearly filings are in the quarterly grid; one-time filings are in the yearly list.',
-          ...(filters.length ? [`Filters applied: ${filters.join(' · ')}.`] : []),
-        ]}
-      />
+      <Attention dash={dash} />
+      {detail.map((sec) => (
+        <DetailPage key={sec.cadence} section={sec} dash={dash} />
+      ))}
+      <HowToRead today={today} />
     </DocFrame>
   );
 }

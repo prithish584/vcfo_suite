@@ -3,8 +3,10 @@
 import Link from 'next/link';
 import type { ComplianceScope } from '@/views/compliances/compliance-scope';
 import { useMemo, useRef, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Lock, Pencil, Trash2, Upload } from 'lucide-react';
 import { InlineConfirm } from '@/components/ui/inline-confirm';
+import { DangerConfirm } from '@/components/ui/danger-confirm';
 import { EditTaskDialog } from '@/views/compliances/tasks/edit-task';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { SEO } from '@/components/SEO';
@@ -77,7 +79,7 @@ export function TaskDetailView({ basePath, taskId, scope }: { basePath: string; 
         action={
           scope?.lockedClient ? undefined : (
             <Button size="sm" variant="secondary" asChild>
-              <Link href={`${basePath}/obligations?cat=ns`}>Open obligations</Link>
+              <Link href={`${basePath}/obligations?cat=ns`}>Open compliances</Link>
             </Button>
           )
         }
@@ -88,10 +90,10 @@ export function TaskDetailView({ basePath, taskId, scope }: { basePath: string; 
   if (scope?.lockedClient && q.data.engagementId !== scope.lockedClient.id) {
     return <EmptyState title="This task is not in this client" />;
   }
-  return <TaskDetailBody basePath={basePath} task={q.data} now={now} />;
+  return <TaskDetailBody basePath={basePath} task={q.data} now={now} locked={Boolean(scope?.lockedClient)} />;
 }
 
-function TaskDetailBody({ basePath, task, now }: { basePath: string; task: TaskDetailDto; now: Date }) {
+function TaskDetailBody({ basePath, task, now, locked }: { basePath: string; task: TaskDetailDto; now: Date; locked: boolean }) {
   const { user } = useApp();
   const role = user?.role;
   const isManager = isAdminOrManager(role);
@@ -104,7 +106,23 @@ function TaskDetailBody({ basePath, task, now }: { basePath: string; task: TaskD
   const [newItem, setNewItem] = useState('');
   const [removing, setRemoving] = useState<{ kind: 'item' | 'file'; id: string; label: string } | null>(null);
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+
+  /** After a delete: back to the obligations list, or to the client's compliances inside a client record. */
+  const leave = () => {
+    if (locked) {
+      const next = new URLSearchParams(params.toString());
+      next.delete('task');
+      const query = next.toString();
+      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+      return;
+    }
+    router.push(`${basePath}/obligations?cat=ns`);
+  };
 
   const done = task.stage === 'completed';
   const inReview = task.stage === 'review';
@@ -150,6 +168,12 @@ function TaskDetailBody({ basePath, task, now }: { basePath: string; task: TaskD
         <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
           <Pencil aria-hidden />
           Edit
+        </Button>
+      ) : null}
+      {task.can.delete ? (
+        <Button size="sm" variant="secondary" onClick={() => setDeleting(true)}>
+          <Trash2 aria-hidden />
+          Delete
         </Button>
       ) : null}
     </>
@@ -447,6 +471,19 @@ function TaskDetailBody({ basePath, task, now }: { basePath: string; task: TaskD
           now={now}
           saving={acts.edit.isPending}
           onSave={(body) => run(acts.edit.mutateAsync(body), 'Task saved', task.title)}
+        />
+      ) : null}
+      {task.can.delete ? (
+        <DangerConfirm
+          open={deleting}
+          onOpenChange={setDeleting}
+          title={`Delete ${task.title}?`}
+          body={`The task leaves ${task.companyName} with its checklist, comments and files. Use this only for a task made by mistake.`}
+          word="DELETE"
+          confirm="Delete task"
+          onConfirm={async () => {
+            if (await run(acts.remove.mutateAsync(), 'Task deleted', task.title)) leave();
+          }}
         />
       ) : null}
     </PageTransition>

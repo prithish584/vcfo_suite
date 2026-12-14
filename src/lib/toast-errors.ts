@@ -53,6 +53,8 @@ const CODE_MESSAGES: Record<string, string> = {
   '23505': 'That record already exists.',
   '23503': 'This item is linked to other data and cannot be removed.',
   '42501': 'You do not have permission for this action.',
+  // Roles plus: an admin viewing as someone cannot change anything (src/auth/guards.ts).
+  view_as_read_only: 'You are viewing as someone. Stop the view to make changes.',
   invalid_credentials: 'Invalid email or password.',
   user_not_found: 'No account found for that email.',
   email_not_confirmed: 'Confirm your email before signing in.',
@@ -78,6 +80,9 @@ const CODE_MESSAGES: Record<string, string> = {
   bad_signer: 'Pick a director to sign.',
   blank_fields: 'Fill the blanks in the notice first.',
   held_in_future: 'A meeting dated in the future cannot be recorded as held.',
+  past_meeting_no_director_email: 'This meeting is in the past, so no email goes to the directors. Upload the copy they signed instead.',
+  no_quorum: 'Too few directors were present for a quorum (Sec 174). Tick everyone who attended.',
+  bad_director: 'Tick only directors who were in office on the meeting date.',
   not_incorporated: 'Board meetings and directors start after the Certificate of Incorporation.',
   before_incorporation: 'The meeting date cannot be before the date of incorporation.',
   no_director_email: 'Add at least one director with an email address to the notice.',

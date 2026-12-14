@@ -13,7 +13,8 @@ import { askBudgets, askConfig, askFlags } from '@/lib/ask/config';
 import { createRunContext, RUN_OVER_BUDGET_COPY } from '@/lib/ask/do/run-context';
 import { isFillRequest } from '@/lib/ask/fill/intent';
 import { maskIdentityNumbers } from '@/lib/ask/mask';
-import { recallMemories } from '@/lib/ask/memory/chat';
+import { recallLikedExamples, recallMemories } from '@/lib/ask/memory/chat';
+import { withExamples } from '@/lib/ask/memory/examples';
 import { isSpecialistId, pickSpecialist } from '@/lib/ask/memory/specialist';
 import type { LlmProvider } from '@/lib/ask/provider';
 import { chatScope } from '@/lib/auth';
@@ -28,6 +29,7 @@ import { newLoopState, pendingCards, resumeWithDecision, runAgentTurns, type Age
 import { agentSystem } from './prompt';
 import { planIsFill } from './plan-tool';
 import { buildAgentTools } from './tools';
+import { crewViewEnabled } from './crew';
 import { priorTurns } from './prior-turns';
 import { AGENT_WORKFLOW, ASK_AGENT_RUN_EVENT, type AgentRunState, type AgentSegmentResult } from './types';
 
@@ -55,6 +57,8 @@ const line = (text: string, extra: Partial<AnswerEnvelope> = {}): AnswerEnvelope
 });
 
 export const AGENT_STARTED_COPY = 'I am working on this. You can close the panel; any change comes to you as a card first, and nothing is saved until you accept.';
+/** What the chat says when the run starts working on the person's own screen (the in-app navigator). */
+export const SCREEN_STARTED_COPY = 'I am doing this on your screen now. Watch the cursor; press Stop at any time.';
 export const PLAN_SHOWN_COPY = 'Here is my plan. Nothing changes until you press Run, and each change still comes to you as a card.';
 
 function readState(run: Pick<AskRunRow, 'state' | 'goal'>): AgentRunState {
@@ -168,7 +172,8 @@ export async function agentSegment(runId: string): Promise<AgentSegmentResult> {
   const total = askBudgets().runMaxTurns;
   const { result } = await driveAgent(ctx, run, state, {
     // The panel polls the run row, so the label is written there. The loop's own state is written once, at the end.
-    onTurn: (turns, label) => updateAskRun(ctx, runId, { state: asJson({ ...state, progress: { done: turns, total, label } }) }),
+    // The crew rides along so the panel shows each hand-off as it happens.
+    onTurn: (turns, label, crew) => updateAskRun(ctx, runId, { state: asJson({ ...state, agent: { ...state.agent, crew }, progress: { done: turns, total, label } }) }),
     speak: true,
   });
   return result;
@@ -176,8 +181,8 @@ export async function agentSegment(runId: string): Promise<AgentSegmentResult> {
 
 /** How one stretch of the loop is driven: by the job (it says its answer in the chat itself) or inline in the chat request. */
 export interface DriveOptions {
-  /** Called after each model turn with the progress label. */
-  onTurn: (turns: number, label: string) => void | Promise<void>;
+  /** Called after each model turn with the progress label and the crew (who holds the work now). */
+  onTurn: NonNullable<AgentLoopInput['onTurn']>;
   /** True when the run appends its own answer to the chat (the job); false when the caller sends the answer (inline). */
   speak: boolean;
   /** Stop and queue the ask-run job before a write or at the deadline (the inline agent). */
@@ -212,8 +217,9 @@ export async function driveAgent(
   });
   const shell = defaultShellForRole(ctx.role) ?? 'admin';
   // Firm rules in the cached block; the specialist's playbook, the project's and the person's own notes after it.
-  const memory = await recallMemories(ctx, run.engagementId, state.specialist ?? null);
-  const system = agentSystem({ firmName: firmDisplayName(), today: now.toISOString().slice(0, 10), memory, templates: templatePrompt(shell) });
+  // Then answers staff gave a thumbs up for similar questions, as examples of shape and detail.
+  const memory = withExamples(await recallMemories(ctx, run.engagementId, state.specialist ?? null), await recallLikedExamples(ctx, run.engagementId, state.instruction ?? ''));
+  const system = agentSystem({ firmName: firmDisplayName(), today: now.toISOString().slice(0, 10), memory, templates: templatePrompt(shell), navigator: tools.some((t) => t.kind === 'screen') });
   // The closing answer is checked like any chat answer, against this run's own read tool results.
   const answerDeps: AgentAnswerDeps = { shell, readToolNames: tools.filter((t) => t.kind === 'read').map((t) => t.definition.name), linkBase: myDayBase(ctx.role) };
   // Built on the first call, so a refusal (client data off, budget, no model) reaches the loop as a refusal.
@@ -245,7 +251,11 @@ export async function driveAgent(
     return { result: { kind: 'skipped' }, answer: null };
   }
 
-  const settle = async (answer: AnswerEnvelope, status: string, label: string, error?: string) => {
+  // The agents panel stays on the message after the work (owner, 14 Dec 2026: "it should be there"):
+  // the answer carries the run's hand-offs, so the chat shows them under it, also after a reload.
+  const crew = crewViewEnabled(process.env) && loop.crew && loop.crew.handoffs.length > 0 ? loop.crew : null;
+  const settle = async (said: AnswerEnvelope, status: string, label: string, error?: string) => {
+    const answer: AnswerEnvelope = crew ? { ...said, crew } : said;
     if (options.speak) {
       const messageId = await say(ctx, run, answer);
       if (messageId) next.answerMessageId = messageId;
@@ -261,6 +271,14 @@ export async function driveAgent(
       next.progress = { ...next.progress, label: 'Carrying on in the background…' };
       await runCtx.close('running', { state: asJson(next) });
       return { result: { kind: 'handover' }, answer: await queueAgentRun(ctx, runId) };
+    }
+    case 'screen': {
+      // The run stays open (running) while the person's browser carries out the batch; the panel's
+      // poll hands the batch to the browser, and the screen route carries the run on with the results.
+      // Nothing is said in the chat for each batch, so the job stays quiet; the inline chat shows one line.
+      next.progress = { ...next.progress, label: 'Working on your screen…' };
+      await runCtx.close('running', { state: asJson(next) });
+      return { result: { kind: 'screen' }, answer: line(SCREEN_STARTED_COPY, { runId }) };
     }
     case 'plan': {
       // Nothing has changed yet. The plan card's Run, Edit and Cancel go to the plan route with the run id.

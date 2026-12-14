@@ -19,6 +19,10 @@ const ctxSeen: AuthContext[] = [];
 const messages: Array<{ text: string; answer: { changesetId?: string; runId?: string } }> = [];
 let modelUsage = 10;
 let nextId = 0;
+const beats: string[] = [];
+const stateWrites: Array<{ files?: Array<{ attachmentId: string; reading?: boolean }>; progress?: { label: string } }> = [];
+let claims = 0;
+let claimable = true;
 
 // No taught rule is in play in these tests; without this the code would try a real database read.
 vi.mock('@/db/repositories/ask-memories', () => ({ listMemoriesForPrompt: async () => [], proposeMemory: async () => null, listMyMemories: async () => [], deleteMyMemory: async () => false }));
@@ -26,9 +30,20 @@ vi.mock('@/db/repositories/ask-runs', () => ({
   askRunActor: async () => (actor ? { ctx: actor.ctx, run: { ...run } } : null),
   updateAskRun: async (ctx: AuthContext, _id: string, patch: Record<string, unknown>) => {
     ctxSeen.push(ctx);
+    if (patch.state) stateWrites.push(JSON.parse(JSON.stringify(patch.state)));
     Object.assign(run, patch);
   },
   appendAskRunStep: async () => undefined,
+  touchInlineAskRun: async () => {
+    beats.push(String(run.status));
+    if (run.status !== 'queued' && run.status !== 'running') return false;
+    run.state = { ...((run.state as object) ?? {}), inline: true };
+    return true;
+  },
+  claimStaleAskRun: async () => {
+    claims += 1;
+    return claimable;
+  },
 }));
 vi.mock('@/db/repositories/ask-attachments', () => ({
   listAskRunAttachments: async (ctx: AuthContext) => {
@@ -117,7 +132,8 @@ vi.mock('@/db/repositories/engagements', () => ({
 const fillAfterDrop = vi.fn(async (..._a: unknown[]) => ({ runId: 'fill-1' as string | null }));
 vi.mock('@/lib/ask/fill/after-fetch', () => ({ fillAfterDrop: (...a: unknown[]) => fillAfterDrop(...a) }));
 
-const { queueAskDrop, runAskDrop, dropUnpackStep, dropStatus, dropFinishStep, readProgressLabel } = await import('./run');
+const { queueAskDrop, runAskDrop, dropUnpackStep, dropStatus, dropFinishStep, readProgressLabel, recoverStaleDrop, atDropStep, failAskDrop } = await import('./run');
+const { NOT_READ_STOPPED, STOPPED_WHILE_READING } = await import('./summary');
 
 function file(id: string, fileName: string, data: Buffer | Uint8Array, extra: Partial<Row> = {}): Row {
   const key = `k/${id}/${fileName}`;
@@ -135,6 +151,10 @@ beforeEach(() => {
   modelSaw.length = 0;
   vi.unstubAllEnvs();
   earlierCards = [];
+  beats.length = 0;
+  stateWrites.length = 0;
+  claims = 0;
+  claimable = true;
   run = { id: 'run-1', workflow: 'drop', status: 'queued', conversationId: 'conv-1', budgetTokens: 400_000, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, state: { files: [], groups: [], unplaced: [], progress: { done: 0, total: 0, label: '' }, instruction: 'fill this in for Acme' } };
   rows = [file('a-1', 'notes.txt', Buffer.from('Name: Asha')), file('a-2', 'pan.pdf', Buffer.from('%PDF'), { relativePath: 'Acme/KYC/pan.pdf' })];
   actor = { ctx: owner, run };
@@ -156,6 +176,110 @@ describe('queueAskDrop', () => {
     expect(state.answerMessageId).toBe('msg-1');
     expect(messages[0]!.answer.changesetId).toBe('d0000000-0000-4000-8000-00000000000d');
     expect(messages[0]!.text).toMatch(/card for Acme/);
+  });
+});
+
+describe('a drop inside the web server, and a restart under it', () => {
+  it('marks the run inline before any step, and stops beating once it settles', async () => {
+    await queueAskDrop('run-1', { profileId: owner.userId });
+    await flush();
+    expect(beats[0]).toBe('queued');
+    expect((run.state as { inline?: boolean }).inline).toBe(true);
+    expect(run.status).toBe('waiting_approval');
+  });
+
+  it('checkpoints the file it is reading, and clears the mark once the file is read', async () => {
+    await runAskDrop('run-1');
+    const marked = stateWrites.find((w) => w.files?.some((f) => f.attachmentId === 'a-1' && f.reading));
+    expect(marked).toBeDefined();
+    const files = (run.state as { files: Array<{ reading?: boolean }> }).files;
+    expect(files.every((f) => !f.reading)).toBe(true);
+  });
+
+  /** Read 1 of 3; the server stopped while reading the second file. */
+  function stoppedPartWay(extra: Record<string, unknown> = {}) {
+    rows = [
+      file('a-1', 'one.txt', Buffer.from('x'), { relativePath: 'Acme/one.txt' }),
+      file('a-2', 'two.pdf', Buffer.from('%PDF'), { relativePath: 'Acme/two.pdf' }),
+      file('a-3', 'three.txt', Buffer.from('x'), { relativePath: 'Acme/three.txt' }),
+    ];
+    rows[0]!.status = 'read';
+    objects.set(`ask/attachments/${owner.userId}/drops/run-1/reads/a-1.json`, Buffer.from(JSON.stringify({ docType: 'other', company: 'Acme', values: [{ label: 'Name', value: 'Asha', page: 1, person: null, confidence: 1 }], sensitive: false, usedModel: true })));
+    run.status = 'running';
+    run.state = {
+      ...(run.state as object),
+      inline: true,
+      files: [
+        { attachmentId: 'a-1', path: 'Acme/one.txt', size: 1, status: 'read', values: 1 },
+        { attachmentId: 'a-2', path: 'Acme/two.pdf', size: 4, status: 'queued', reading: true },
+        { attachmentId: 'a-3', path: 'Acme/three.txt', size: 1, status: 'queued' },
+      ],
+      progress: { done: 1, total: 3, label: 'Read 1 of 3 · 1 value' },
+      ...extra,
+    };
+  }
+
+  it('carries on from the next file, leaving out the file it stopped on', async () => {
+    stoppedPartWay();
+    expect(await recoverStaleDrop('run-1', new Date())).toBe(true);
+    expect(stateWrites[0]!.progress!.label).toBe('This stopped at file 1 of 3 (the server restarted). Carrying on from the next file…');
+    await flush();
+    expect(claims).toBe(1);
+    // Only the file not yet reached costs a read; the one read before comes from its checkpoint.
+    expect(modelSaw).toHaveLength(1);
+    const call = assemble.mock.calls[0]![0] as unknown as { reads: Array<{ attachment: { id: string } }> };
+    expect(call.reads.map((r) => r.attachment.id).sort()).toEqual(['a-1', 'a-3']);
+    const state = run.state as { files: Array<{ attachmentId: string; status: string; reason?: string }>; interrupted?: { resumes: number }; inline?: boolean };
+    expect(state.files.find((f) => f.attachmentId === 'a-2')).toMatchObject({ status: 'skipped', reason: STOPPED_WHILE_READING });
+    expect(state.interrupted).toMatchObject({ done: 1, total: 3, resumes: 1 });
+    expect(state.inline).toBe(true);
+    expect(run.status).toBe('waiting_approval');
+    expect(messages[0]!.text).toMatch(/^The server restarted while I was reading, so I carried on/);
+    expect(messages[0]!.text).toMatch(/card for Acme/);
+  });
+
+  it('puts what it read on a card once it was picked up too often, and says how far it got', async () => {
+    stoppedPartWay({ interrupted: { done: 1, total: 3, resumes: 2 } });
+    expect(await recoverStaleDrop('run-1', new Date())).toBe(true);
+    expect(stateWrites[0]!.progress!.label).toBe('This stopped at file 1 of 3. Putting what I found on a card…');
+    await flush();
+    expect(modelSaw).toEqual([]);
+    const state = run.state as { files: Array<{ attachmentId: string; status: string; reason?: string }>; groups: unknown[] };
+    expect(state.files.find((f) => f.attachmentId === 'a-2')).toMatchObject({ status: 'skipped', reason: STOPPED_WHILE_READING });
+    expect(state.files.find((f) => f.attachmentId === 'a-3')).toMatchObject({ status: 'skipped', reason: NOT_READ_STOPPED });
+    expect(state.groups).toHaveLength(1);
+    expect(run.status).toBe('waiting_approval');
+    const text = messages[0]!.text;
+    expect(text).toMatch(/^I read 1 of 3 files before the work stopped \(the server restarted or took too long\)\. Here is what I found\./);
+    expect(text).toMatch(/I prepared a card for Acme/);
+    expect(text).toMatch(/Not read: Acme\/three\.txt\. Drop the files that were not read again/);
+    expect(text).toMatch(/Acme\/two\.pdf \(Left out: the server stopped while it was reading this file\.\)/);
+    expect(text).not.toMatch(/Nothing was saved\. Ask me again and I will start/);
+  });
+
+  it('wraps up an Inngest run that went silent, without picking it up again', async () => {
+    stoppedPartWay({ inline: false });
+    expect(await recoverStaleDrop('run-1', new Date())).toBe(true);
+    await flush();
+    expect(send).not.toHaveBeenCalled();
+    expect(run.status).toBe('waiting_approval');
+    expect(messages[0]!.text).toMatch(/^I read 1 of 3 files before the work stopped/);
+  });
+
+  it('does nothing when another request already took the stopped run', async () => {
+    stoppedPartWay();
+    claimable = false;
+    expect(await recoverStaleDrop('run-1', new Date())).toBe(false);
+    await flush();
+    expect(stateWrites).toEqual([]);
+    expect(run.status).toBe('running');
+  });
+
+  it('says so plainly when the wrap-up itself stopped', async () => {
+    stoppedPartWay({ interrupted: { done: 1, total: 3, resumes: 2, finishing: true } });
+    expect(await recoverStaleDrop('run-1', new Date())).toBe(true);
+    expect(run.status).toBe('failed');
+    expect(messages[0]!.text).toMatch(/^This stopped at file 1 of 3 .*could not put what I found on a card/);
   });
 });
 
@@ -357,8 +481,8 @@ describe('runAskDrop', () => {
 
   it('stops at the token budget, keeps what it prepared and lists what it did not read', async () => {
     run.budgetTokens = 30;
-    // Three files are read at once, so the first batch still starts in full (60 tokens); the fourth,
-    // in the next batch, is over the budget and is not read.
+    // Inside the web server one file is read at a time, so the budget is checked before every file:
+    // two reads spend 40 tokens, and the third and fourth files are not read.
     modelUsage = 10;
     rows.push(file('a-3', 'third.txt', Buffer.from('x')));
     rows.push(file('a-4', 'fourth.txt', Buffer.from('x')));
@@ -367,9 +491,17 @@ describe('runAskDrop', () => {
     const state = run.state as { files: Array<{ path: string; status: string; reason?: string }>; overBudget?: boolean; groups: unknown[] };
     expect(state.overBudget).toBe(true);
     expect(state.groups).toHaveLength(1);
-    expect(state.files.find((f) => f.path === 'third.txt')).toMatchObject({ status: 'placed' });
+    expect(state.files.find((f) => f.path === 'Acme/KYC/pan.pdf')).toMatchObject({ status: 'placed' });
+    expect(state.files.find((f) => f.path === 'third.txt')).toMatchObject({ status: 'skipped' });
     expect(state.files.find((f) => f.path === 'fourth.txt')).toMatchObject({ status: 'skipped' });
-    expect(messages[0]!.text).toMatch(/Not read: fourth\.txt/);
+    expect(messages[0]!.text).toMatch(/Not read: third\.txt, fourth\.txt/);
+  });
+
+  it('reads one file at a time inside the web server, three at a time in the job', async () => {
+    const { INLINE_READ_PARALLEL, readBatches } = await import('./run');
+    expect(INLINE_READ_PARALLEL).toBe(1);
+    expect(readBatches(['a', 'b', 'c', 'd'], INLINE_READ_PARALLEL)).toEqual([['a'], ['b'], ['c'], ['d']]);
+    expect(readBatches(['a', 'b', 'c', 'd'])).toEqual([['a', 'b', 'c'], ['d']]);
   });
 
   it('keeps the cards an earlier try made and sorts only the other files', async () => {
@@ -400,6 +532,47 @@ describe('runAskDrop', () => {
     // A retry of the step does not unpack again.
     await dropUnpackStep('run-1');
     expect(rows.filter((r) => r.parentId === 'z-1')).toHaveLength(1);
+  });
+});
+
+describe('a failed drop', () => {
+  it('records the failing step and the real error, masked, in the run and the log', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    assemble.mockRejectedValueOnce(new TypeError('value.trim is not a function near ABCDE1234F'));
+    const result = await runAskDrop('run-1');
+    expect(result).toEqual({ status: 'failed' });
+    expect(run.status).toBe('failed');
+    expect(run.error).toMatch(/^drop job failed in assemble: TypeError: value\.trim is not a function/);
+    expect(String(run.error)).not.toContain('ABCDE1234F');
+    expect((run.state as { failedStep?: string }).failedStep).toBe('assemble');
+    const line = log.mock.calls.find((call) => call[0] === '[ask-vcfo] drop failed');
+    expect(line).toBeDefined();
+    expect(line!.join(' ')).toMatch(/step=assemble TypeError: value\.trim is not a function/);
+    expect(line!.join(' ')).not.toContain('ABCDE1234F');
+    expect(messages.at(-1)!.text).toMatch(/Nothing was saved/);
+    log.mockRestore();
+  });
+
+  it('shows the card the drop already made with the failure message', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    earlierCards = [{ id: 'e0000000-0000-4000-8000-00000000000e', engagementId: 'eng-1', companyName: 'Acme', attachmentIds: [] }];
+    run.status = 'running';
+    await failAskDrop('run-1', new Error('boom'), undefined, 'finish');
+    expect(messages.at(-1)!.answer.changesetId).toBe('e0000000-0000-4000-8000-00000000000e');
+    expect(messages.at(-1)!.text).toMatch(/card below/);
+    expect(run.error).toBe('drop job failed in finish: Error: boom');
+    log.mockRestore();
+  });
+
+  it('an Inngest step writes its own name into the run before the error goes on', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    run.status = 'running';
+    await expect(atDropStep('run-1', 'finish', async () => Promise.reject(new RangeError('too big')))).rejects.toThrow('too big');
+    expect((run.state as { failedStep?: string }).failedStep).toBe('finish');
+    // The job's onFailure then reads the step from the run.
+    await failAskDrop('run-1', new RangeError('too big'));
+    expect(run.error).toBe('drop job failed in finish: RangeError: too big');
+    log.mockRestore();
   });
 });
 

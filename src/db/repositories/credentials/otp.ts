@@ -9,8 +9,11 @@ import { recordAuditEvent } from '@/db/repositories/audit-events';
 import { hashOtp, newOtpCode, otpMatches } from '@/lib/credentials-crypto';
 import { sendEmail } from '@/lib/email/send-email';
 import {
+  UNLOCK_ALL_SCOPE,
   isValidScope,
   maskEmail,
+  grantSummary,
+  otpAskPhrase,
   scopeLabel,
   type CredMode,
 } from '@/lib/client-portal/credentials';
@@ -31,10 +34,6 @@ import { build } from './workbook';
 /* OTP: request, resend, verify; grants                                 */
 /* ------------------------------------------------------------------ */
 
-function verbOf(mode: CredMode): string {
-  return mode === 'edit' ? 'Edit' : mode === 'preview' ? 'Preview' : 'Reveal';
-}
-
 async function approvers(dbId: string) {
   const r = await resolveEngagementRecipients(dbId);
   const managers = r?.managers?.length ? r.managers : r?.manager ? [r.manager] : [];
@@ -42,26 +41,30 @@ async function approvers(dbId: string) {
   return managers.length ? managers : (r?.leads ?? []);
 }
 
-async function deliverOtp(ctx: AuthContext, acc: Access, code: string, mode: CredMode, label: string) {
+async function deliverOtp(ctx: AuthContext, acc: Access, code: string, mode: CredMode, scope: string, label: string) {
   const to = await approvers(acc.dbId);
   if (!to.length) throw new CredentialsError('no_manager', 409);
   const who = ctx.name || ctx.email;
-  const verb = verbOf(mode);
+  const ask = otpAskPhrase(mode, scope, label);
+  const all = scope === UNLOCK_ALL_SCOPE && mode === 'preview';
+  const reach = all
+    ? 'This one code shows every saved password on every sheet, the PAN and TAN, and the directors’ KYC for 10 minutes.'
+    : 'The code works for 10 minutes.';
   const text = [
-    `${who} (${acc.row.companyName}) asked to ${verb.toLowerCase()} ${label} on the Credentials page of VCFO Suite.`,
+    `${who} (${acc.row.companyName}) asked to ${ask} on the Credentials page of VCFO Suite.`,
     '',
     `Code: ${code}`,
     '',
-    'The code works for 10 minutes. Share it with them by phone or WhatsApp only if you expect this request.',
+    `${reach} Share it with them by phone or WhatsApp only if you expect this request.`,
     'Every preview, edit and reveal is logged on the client’s Audit page.',
   ].join('\n');
-  const html = `<p>${escapeHtml(who)} (${escapeHtml(acc.row.companyName)}) asked to <b>${verb.toLowerCase()} ${escapeHtml(label)}</b> on the Credentials page of VCFO Suite.</p>
+  const html = `<p>${escapeHtml(who)} (${escapeHtml(acc.row.companyName)}) asked to <b>${escapeHtml(ask)}</b> on the Credentials page of VCFO Suite.</p>
 <p style="font:700 28px/1.2 'IBM Plex Mono',monospace;letter-spacing:.2em">${code}</p>
-<p>The code works for 10 minutes. Share it with them by phone or WhatsApp only if you expect this request.<br>Every preview, edit and reveal is logged on the client’s Audit page.</p>`;
+<p>${escapeHtml(reach)} Share it with them by phone or WhatsApp only if you expect this request.<br>Every preview, edit and reveal is logged on the client’s Audit page.</p>`;
   // WhatsApp is template-only (no free-text send) → email only; see QUESTIONS.md.
   await sendEmail({
     to: to.map((m) => m.email),
-    subject: `Credentials access code for ${acc.row.companyName}`,
+    subject: all ? `Code to unlock all credentials for ${acc.row.companyName}` : `Credentials access code for ${acc.row.companyName}`,
     text,
     html,
     purpose: 'credentials.otp',
@@ -142,7 +145,7 @@ export async function requestCredentialOtp(
   const id = randomUUID();
   const code = newOtpCode();
   const now = Date.now();
-  const sentTo = await deliverOtp(ctx, acc, code, input.mode, label);
+  const sentTo = await deliverOtp(ctx, acc, code, input.mode, input.scope, label);
   await db.insert(credentialOtps).values({
     id,
     engagementId: acc.dbId,
@@ -158,7 +161,7 @@ export async function requestCredentialOtp(
   void recordAuditEvent(ctx, {
     engagementId: acc.dbId,
     action: 'credentials.otp_requested',
-    summary: `asked for an OTP to ${verbOf(input.mode).toLowerCase()} ${label} · sent to ${sentTo.name}`,
+    summary: `asked for an OTP to ${otpAskPhrase(input.mode, input.scope, label)} · sent to ${sentTo.name}`,
     metadata: { mode: input.mode, scope: input.scope, otpId: id },
   });
   return {
@@ -196,7 +199,7 @@ export async function resendCredentialOtp(ctx: AuthContext, otpId: string): Prom
   const built = await build(ctx, acc);
   const label = scopeLabel(built.payload.sheets, built.payload.ids, otp.scope);
   const code = newOtpCode();
-  const sentTo = await deliverOtp(ctx, acc, code, otp.mode as CredMode, label);
+  const sentTo = await deliverOtp(ctx, acc, code, otp.mode as CredMode, otp.scope, label);
   await db
     .update(credentialOtps)
     .set({
@@ -304,11 +307,14 @@ export async function verifyCredentialOtp(ctx: AuthContext, input: { otpId: stri
   void recordAuditEvent(ctx, {
     engagementId: acc.dbId,
     action: mode === 'reveal' ? 'credentials.reveal' : mode === 'edit' ? 'credentials.edit' : 'credentials.preview',
-    summary:
-      mode === 'reveal'
-        ? `revealed ${label} · OTP approved by ${approver}`
-        : `started ${verbOf(mode)} · ${label} · OTP approved by ${approver}`,
-    metadata: { scope: otp.scope, mode, grantId: g!.id, approvedBy: otp.approverProfileId },
+    summary: grantSummary(mode, otp.scope, label, approver, built.secrets.size),
+    metadata: {
+      scope: otp.scope,
+      mode,
+      grantId: g!.id,
+      approvedBy: otp.approverProfileId,
+      ...(otp.scope === UNLOCK_ALL_SCOPE ? { secretsShown: built.secrets.size } : {}),
+    },
   });
   return { ok: true, grant: { id: g!.id, mode, scope: otp.scope, expiresAt: expiresAt.toISOString() } };
 }
@@ -335,7 +341,7 @@ export async function lockCredentialScope(ctx: AuthContext, input: { engagementI
     void recordAuditEvent(ctx, {
       engagementId: acc.dbId,
       action: 'credentials.lock',
-      summary: `${input.scope.startsWith('cell:') ? 'hid' : 'locked'} ${scopeLabel(built.payload.sheets, built.payload.ids, input.scope)}`,
+      summary: `${input.scope.startsWith('cell:') ? 'hid' : 'locked'} ${scopeLabel(built.payload.sheets, built.payload.ids, input.scope)}${input.scope === UNLOCK_ALL_SCOPE ? ' before the 10 minutes ended' : ''}`,
       metadata: { scope: input.scope },
     });
   }

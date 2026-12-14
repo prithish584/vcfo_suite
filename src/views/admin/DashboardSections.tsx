@@ -9,6 +9,7 @@ import { ymdFromIsoInIst, ymdInIst } from '@/lib/intern/intern-work';
 import { PageTransition } from '@/components/shell/PageTransition';
 import { DashHero, type DashHeroStat } from '@/components/dash/DashHero';
 import { MyDayCard } from '@/views/my-day/MyDayCard';
+import { ServiceLinesCard } from '@/components/dash/ServiceLinesCard';
 import { PhaseTimeline, type Phase } from '@/components/admin/PhaseTimeline';
 import { Button } from '@/components/ui/button';
 import { SEO } from '@/components/SEO';
@@ -18,6 +19,7 @@ import { primaryPhaseItems } from '@/lib/projects/project-stuck';
 import { isAwaitingManagerDecision } from '@/lib/incorporation/pre-inc-direct-flow';
 import { staffNewProjectPath, staffProjectBaseFromPathname, adminProjectPath } from '@/lib/projects/project-step-path';
 import { useStaffBasePath } from '@/hooks/use-staff-base-path';
+import { staffSharedBasePath } from '@/lib/auth-routes';
 import { trendWithLive, useHomeTrends } from '@/hooks/use-home-trends';
 import { useStampHomeTiles } from '@/hooks/use-stamp-home-tiles';
 import { internFirstName, internGreeting, internGreetingHour } from '@/lib/intern/intern-work';
@@ -262,6 +264,9 @@ export function AdminDashboardView({
         {/* IDEAS-PLAN F: the caller's ranked plan for today. */}
         <MyDayCard />
 
+        {/* CEO request (Dec 2026): compliance work by service line, each opening its compliances. */}
+        <ServiceLinesCard role={user?.role} base={staffBase} />
+
         {/*
           One grid with two independent columns, so a tall rail never leaves a gap under the main column.
           Below lg the column wrappers are display: contents and `order` keeps the phone reading order:
@@ -298,7 +303,7 @@ export function AdminDashboardView({
             </div>
             <div className="order-4 flex min-w-0 flex-col gap-5">
               {userId ? <LeadInboxCard userId={userId} items={teamItems} engagementIds={scopedIds} /> : null}
-              <LeadSideRail items={teamItems} mailHref={`${staffBase}/mail`} />
+              <LeadSideRail items={teamItems} mailHref={`${staffSharedBasePath(staffBase)}/mail`} />
               <BoardMeetingsCard />
               {userId ? <TeamTodosPanel userId={userId} /> : null}
             </div>

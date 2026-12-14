@@ -123,11 +123,18 @@ function isFirmRole(role: string): boolean {
  *   a field of any other step.
  * - Manager / admin: reads a direct-flow step (reopen is a separate action);
  *   other steps keep their current staff rules.
+ *
+ * `fillsSetup` is the staff person's "Company setup forms" Edit box (Zoho profiles, Z2). With it, a
+ * manager or admin fills a direct-flow step like the lead; without it, a lead only reads one.
+ * Undefined keeps the rules above.
  */
-export function canRoleEditField(role: string, itemId: string, fieldId: string, slice?: FillSlice): boolean {
-  if (role === 'intern') return !isClientOnlyField(itemId, fieldId, slice);
+export function canRoleEditField(role: string, itemId: string, fieldId: string, slice?: FillSlice, fillsSetup?: boolean): boolean {
+  if (role === 'intern') {
+    if (fillsSetup === false && isDirectFlowStep(itemId)) return false;
+    return !isClientOnlyField(itemId, fieldId, slice);
+  }
   if (role === 'client') return isDirectFlowStep(itemId) && !isLeadOnlyField(itemId, fieldId);
-  if (isFirmRole(role)) return !isDirectFlowStep(itemId);
+  if (isFirmRole(role)) return isDirectFlowStep(itemId) ? fillsSetup === true && !isClientOnlyField(itemId, fieldId, slice) : true;
   return false;
 }
 

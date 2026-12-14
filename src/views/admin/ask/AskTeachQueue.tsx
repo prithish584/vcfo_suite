@@ -13,8 +13,11 @@ import { Input } from '@/components/ui/input';
 import { Chip, Tag } from '@/components/ui/spectrum-chip';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { sep } from '@/lib/date-format';
 import type { MemoryStatus, SharedMemory } from '@/lib/ask/memory/memory';
+import { AskFeedbackReview } from './AskFeedbackReview';
 
 type Row = Omit<SharedMemory, 'createdAt'> & { createdAt: string };
 type Agent = { id: string; name: string };
@@ -29,11 +32,17 @@ const SOURCE_LABEL: Record<Row['source'], string> = {
   agent: 'Proposed by an agent',
 };
 
-const TABS: Array<{ key: MemoryStatus; label: string }> = [
+type TabKey = MemoryStatus | 'down' | 'up';
+
+const TABS: Array<{ key: TabKey; label: string }> = [
   { key: 'proposed', label: 'To review' },
+  { key: 'down', label: 'Thumbs down' },
+  { key: 'up', label: 'Thumbs up' },
   { key: 'approved', label: 'Rules in use' },
   { key: 'rejected', label: 'Turned down' },
 ];
+
+const isVoteTab = (key: TabKey): key is 'down' | 'up' => key === 'down' || key === 'up';
 
 const day = (iso: string): string => sep(new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }));
 
@@ -57,6 +66,7 @@ function ProposalRow({ row, busy, onDecide }: { row: Row; busy: boolean; onDecid
   const [question, setQuestion] = useState(row.source === 'vote' ? (row.value.about ?? '') : '');
   const [expect, setExpect] = useState('');
   const fieldId = useId();
+  const blocker = firstBlocker([{ when: text.trim().length < 4, reason: 'Write a rule of 4+ characters', to: `${fieldId}-rule` }]);
   return (
     <li className="grid gap-2.5 border-t border-line-soft px-4 py-3.5 first:border-t-0 md:px-5">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -116,7 +126,8 @@ function ProposalRow({ row, busy, onDecide }: { row: Row; busy: boolean; onDecid
         <Button
           type="button"
           size="sm"
-          disabled={busy || text.trim().length < 4}
+          disabled={Boolean(blocker) || busy}
+          aria-describedby={blocker ? `${fieldId}-why` : undefined}
           onClick={() =>
             onDecide({
               id: row.id,
@@ -132,6 +143,7 @@ function ProposalRow({ row, busy, onDecide }: { row: Row; busy: boolean; onDecid
           Approve
         </Button>
       </div>
+      <SubmitBlockNote id={`${fieldId}-why`} blocker={blocker} className="-mt-1 justify-end" />
     </li>
   );
 }
@@ -184,13 +196,15 @@ function AgentPlaybookBar({ agents, agentId, busy, onPick, onAdd }: { agents: Ag
  * also checked by `npm run eval:taught:live`.
  */
 export default function AskTeachQueue() {
-  const [status, setStatus] = useState<MemoryStatus>('proposed');
+  const [tab, setTab] = useState<TabKey>('proposed');
+  const status: MemoryStatus = isVoteTab(tab) ? 'proposed' : tab;
   // The agent filter belongs to the "Rules in use" tab; the other tabs list every row.
   const [agentPick, setAgentPick] = useState('');
   const agentId = status === 'approved' ? agentPick : '';
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ['ask', 'teach', status, agentId],
+    enabled: !isVoteTab(tab),
     queryFn: async (): Promise<Listing | null> => {
       const res = await fetch(`/api/ask/admin/memories?status=${status}${agentId ? `&agent=${encodeURIComponent(agentId)}` : ''}`);
       if (res.status === 404) return null;
@@ -223,39 +237,40 @@ export default function AskTeachQueue() {
               <Link href="/app/admin/ask-vcfo/templates" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
                 Templates
               </Link>
-              <SpectrumTabs label="Rules by state" items={TABS} value={status} onChange={(key) => setStatus(key as MemoryStatus)} />
+              <SpectrumTabs label="Rules and feedback" items={TABS} value={tab} onChange={(key) => setTab(key as TabKey)} />
             </div>
           </header>
 
-          {change.isError && (
+          {isVoteTab(tab) && <AskFeedbackReview vote={tab} />}
+          {!isVoteTab(tab) && change.isError && (
             <p role="alert" className="m-4 rounded-md bg-danger-soft px-3 py-2 text-[13px] text-danger">
               {(change.error as Error).message}
             </p>
           )}
-          {status === 'approved' && agents.length > 0 && (
+          {!isVoteTab(tab) && status === 'approved' && agents.length > 0 && (
             <AgentPlaybookBar agents={agents} agentId={agentId} busy={change.isPending} onPick={setAgentPick} onAdd={(rule) => change.mutate(rule)} />
           )}
-          {query.isLoading && <SkeletonRows rows={3} className="p-4" />}
-          {query.isError && (
+          {!isVoteTab(tab) && query.isLoading && <SkeletonRows rows={3} className="p-4" />}
+          {!isVoteTab(tab) && query.isError && (
             <p role="alert" className="m-4 rounded-md bg-danger-soft px-3 py-2 text-[13px] text-danger">
               Could not load. Refresh the page.
             </p>
           )}
-          {query.isSuccess && rows === null && <EmptyState title="Ask VCFO is turned off for this firm" className="m-4" />}
-          {rows && rows.length === 0 && (
+          {!isVoteTab(tab) && query.isSuccess && rows === null && <EmptyState title="Ask VCFO is turned off for this firm" className="m-4" />}
+          {!isVoteTab(tab) && rows && rows.length === 0 && (
             <EmptyState
               title={status === 'proposed' ? 'Nothing to review' : status === 'approved' ? (agentId ? 'No rules for this agent yet' : 'No rules yet') : 'Nothing turned down'}
               className="m-4"
             />
           )}
-          {rows && rows.length > 0 && status === 'proposed' && (
+          {!isVoteTab(tab) && rows && rows.length > 0 && status === 'proposed' && (
             <ul>
               {rows.map((row) => (
                 <ProposalRow key={row.id} row={row} busy={change.isPending} onDecide={(decision) => change.mutate(decision)} />
               ))}
             </ul>
           )}
-          {rows && rows.length > 0 && status !== 'proposed' && (
+          {!isVoteTab(tab) && rows && rows.length > 0 && status !== 'proposed' && (
             <ul>
               {rows.map((row) => (
                 <li key={row.id} className="flex flex-wrap items-center gap-3 border-t border-line-soft px-4 py-3 first:border-t-0 md:px-5">

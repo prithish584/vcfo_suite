@@ -1,5 +1,7 @@
 import type { AnswerEnvelope } from '@/data/ask/schema';
 import type { LlmMessage, LlmTool } from '@/lib/ask/provider';
+import type { ScreenBatchStep, ScreenStep } from '@/lib/navigator/types';
+import type { AgentCrew } from './crew';
 
 /**
  * The shapes of the Ask VCFO agent loop (MASTER-PLAN layers 3 and 4). A run is an `ask_runs` row with
@@ -26,6 +28,13 @@ export const ASK_AGENT_PLAN_DECIDED_EVENT = 'ask/agent.plan-decided';
 /** A person cancelled the run (Phase 4 controls). Its data is `{ runId }`; the job's `cancelOn` stops the Inngest run. */
 export const ASK_AGENT_CANCELLED_EVENT = 'ask/agent.cancelled';
 
+/**
+ * The person's browser finished a batch of screen steps (the in-app navigator,
+ * docs/context/notes/ask-navigator.md). Its data is `{ runId, profileId }`. The screen route has
+ * already written the results into the run row, so this event starts the ask-run job again.
+ */
+export const ASK_AGENT_SCREEN_DONE_EVENT = 'ask/agent.screen-done';
+
 /** One tool result block, as the Messages API takes it. */
 export interface AgentToolResultBlock {
   type: 'tool_result';
@@ -34,14 +43,19 @@ export interface AgentToolResultBlock {
   is_error?: boolean;
 }
 
-/** What a tool hands back to the loop. `approval` pauses the run until a person decides the card. */
+/**
+ * What a tool hands back to the loop. `approval` pauses the run until a person decides the card;
+ * `screen` is a step for the person's browser, which pauses the run until the browser reports back.
+ */
 export interface AgentToolOutput {
   content: string;
   isError?: boolean;
   approval?: { changesetId: string; line: string };
+  screen?: ScreenStep;
 }
 
-export type AgentToolKind = 'read' | 'action' | 'memory';
+/** `screen` tools work the app on the person's own screen (the in-app navigator). */
+export type AgentToolKind = 'read' | 'action' | 'memory' | 'screen';
 
 export interface AgentTool {
   kind: AgentToolKind;
@@ -88,6 +102,13 @@ export interface AgentLoopState {
    * `show_plan` call, the plan it showed and the other results of that turn. Absent on older rows.
    */
   plan?: { toolUseId: string; plan: AgentPlan; results: AgentToolResultBlock[] } | null;
+  /** Which agent of the crew holds the work and the hand-offs so far, for the live panel. Absent on older rows. */
+  crew?: AgentCrew;
+  /**
+   * Set while the run waits for the person's browser to carry out a turn's screen steps: the batch
+   * the browser reads from the run poll, and the other results of that turn. Absent on older rows.
+   */
+  screen?: { batchId: string; steps: ScreenBatchStep[]; results: AgentToolResultBlock[] } | null;
 }
 
 /** The run row's `state`. The progress, files, groups and unplaced keys are what the chat panel's poll reads. */
@@ -123,9 +144,11 @@ export type AgentOutcome =
   | { kind: 'over_budget' }
   | { kind: 'failed'; error: string }
   /** The inline agent stopped so the ask-run job carries the run on (a write is next, or the time is up). */
-  | { kind: 'handover' };
+  | { kind: 'handover' }
+  /** The turn asked for steps on the person's screen; the run waits for their browser to carry them out. */
+  | { kind: 'screen'; batchId: string };
 
 /** What one invocation of the run tells the job. */
 export type AgentSegmentResult =
   | { kind: 'approval'; changesetId: string }
-  | { kind: 'done' | 'max_turns' | 'over_budget' | 'failed' | 'skipped' | 'handover' | 'plan' };
+  | { kind: 'done' | 'max_turns' | 'over_budget' | 'failed' | 'skipped' | 'handover' | 'plan' | 'screen' };

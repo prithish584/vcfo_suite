@@ -24,7 +24,7 @@ export async function POST(_request: Request, context: RouteContext) {
     await recordAuditEvent(guard.ctx, {
       engagementId: result.onboarding.engagementId,
       action: 'onboarding.calendar',
-      summary: `Built the compliance calendar: ${periods} periods across ${result.counts.length} obligations`,
+      summary: `Built the compliance calendar: ${periods} periods across ${result.counts.length} compliances`,
       metadata: { periods, obligations: result.counts.length },
     });
     return NextResponse.json({ onboarding: result.onboarding, calendar: result.counts });

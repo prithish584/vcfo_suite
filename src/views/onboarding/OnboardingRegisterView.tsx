@@ -86,7 +86,7 @@ function RegisterTable({ rows, role }: { rows: RegisterRow[]; role: string | und
             <th scope="col" className={HEAD}>Client folder</th>
             <th scope="col" className={HEAD}>Project</th>
             <th scope="col" className={HEAD}>Start phase</th>
-            <th scope="col" className={HEAD}>Track from</th>
+            <th scope="col" className={HEAD}>Go-live</th>
             <th scope="col" className={HEAD}>Team</th>
             <th scope="col" className={HEAD}>Tracker</th>
             <th scope="col" className={HEAD}>Import</th>

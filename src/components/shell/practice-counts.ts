@@ -4,14 +4,14 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useApp } from '@/context/AppContext';
 import { isIncorporated } from '@/lib/compliance/incorporation-state';
-import type { Role } from '@/lib/auth';
+import { isStaffRole, type Role } from '@/lib/auth';
 
 /**
  * R-51 counts on the practice block, only where a real number is already cheap:
  *
  * - Incorporation: the clients still incorporating, counted in memory from the scoped
  *   engagements the shell already holds (`isIncorporated`, the one source of that flag).
- *   Lead, manager and admin, as in the prototype.
+ *   Every staff role: lead, manager, firm admin and super admin.
  * - Compliances: overdue plus due-soon items from `/api/compliances/counts` (the scoped count
  *   behind the category switch, statutory and non-statutory). Lead and manager only. The range
  *   opens far back so an overdue item from an earlier year still counts, and ends a year ahead
@@ -29,7 +29,7 @@ export function incorporatingCountFor<T extends Parameters<typeof isIncorporated
 }
 
 export function showsIncorporationCount(role: Role | undefined): boolean {
-  return role === 'intern' || role === 'manager' || role === 'admin';
+  return isStaffRole(role);
 }
 
 export function showsComplianceCount(role: Role | undefined): boolean {

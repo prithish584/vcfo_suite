@@ -8,6 +8,8 @@ import { NoirDatePicker } from '@/components/noir/NoirDatePicker';
 import { formatWindow, isValidWindowRange } from '@/lib/projects/schedule-windows';
 import { errorMessage, toastError } from '@/lib/toast-errors';
 import { toastSaved } from '@/components/ui/toast-saved';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { cn } from '@/lib/utils';
 
 type WindowValue = { from: string; to: string } | null | undefined;
@@ -46,6 +48,14 @@ export function ScheduleWindowControl({
     setTo(value?.to ?? '');
   };
   const valid = isValidWindowRange(from, to);
+  // Why Save is off, in the order the dates sit; the last line catches any other invalid range.
+  const blocker = firstBlocker([
+    { when: !from, reason: 'Pick the start date', to: `window-from-${slug}` },
+    { when: !to, reason: 'Pick the end date', to: `window-to-${slug}` },
+    { when: from > to, reason: 'End date is before the start', to: `window-to-${slug}` },
+    { when: !valid, reason: 'Check the dates', to: `window-from-${slug}` },
+  ]);
+  const whyId = `window-why-${slug}`;
 
   const commit = async (next: { from: string; to: string } | null) => {
     setBusy(true);
@@ -98,9 +108,6 @@ export function ScheduleWindowControl({
             <NoirDatePicker id={`window-to-${slug}`} value={to} onChange={setTo} className="mt-1" />
           </div>
         </div>
-        {from && to && !valid ? (
-          <p className="mt-1.5 text-[11px] text-danger">The end date must not be before the start.</p>
-        ) : null}
         <div className="mt-3 flex items-center justify-end gap-2">
           {value ? (
             <Button
@@ -121,13 +128,15 @@ export function ScheduleWindowControl({
           <Button
             type="button"
             size="sm"
-            disabled={busy || !valid}
+            disabled={Boolean(blocker) || busy}
+            aria-describedby={blocker ? whyId : undefined}
             onClick={() => void commit({ from, to })}
             className="cursor-pointer bg-blue-600 text-white hover:bg-blue-600/90"
           >
             {busy ? 'Saving…' : 'Save'}
           </Button>
         </div>
+        <SubmitBlockNote id={whyId} blocker={blocker} className="mt-1.5 justify-end" />
       </PopoverContent>
     </Popover>
   );

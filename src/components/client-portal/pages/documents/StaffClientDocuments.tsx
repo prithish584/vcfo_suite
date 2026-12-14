@@ -7,7 +7,7 @@ import { setViewingEngagement } from './model';
 
 /**
  * A client's Documents page, rendered for staff inside their own shell through
- * `StaffPortalProvider`. Uploads stay client-only.
+ * `StaffPortalProvider`. Staff may answer an open request too; their upload is accepted at once.
  */
 export function StaffClientDocuments({ engagementId, projectHref }: { engagementId: string; projectHref: string }) {
   // Set during render so the first file and zip links already carry the engagement, and again on

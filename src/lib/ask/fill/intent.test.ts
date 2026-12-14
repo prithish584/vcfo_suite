@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asksToFetch, cardIsFresh, isFillRequest, modeFromText, scopeFromText } from './intent';
+import { asksToFetch, asksToSeeValuesFirst, cardIsFresh, isFillRequest, modeFromText, scopeFromText } from './intent';
 
 describe('isFillRequest', () => {
   it.each([
@@ -77,7 +77,7 @@ describe('scopeFromText', () => {
   });
   it('reads phase names and numbers', () => {
     expect(scopeFromText('fill the incorporation steps into the app')?.stepIds[0]).toBe('pre-13');
-    expect(scopeFromText('fill post-incorporation into the app')?.stepIds[0]).toBe('post-1');
+    expect(scopeFromText('fill post-incorporation into the app')?.stepIds[0]).toBe('post-9');
     expect(scopeFromText('fill post incorporation into the app')?.label).toMatch(/Phase 3/);
     expect(scopeFromText('fill phase 2 into the app')?.label).toMatch(/Phase 2/);
     expect(scopeFromText('fill pre-incorporation into the app')?.stepIds).toHaveLength(14);
@@ -117,5 +117,21 @@ describe('isFillRequest across many clients (ask-general 1.7)', () => {
     expect(isFillRequest('fill it')).toBe(true);
     expect(isFillRequest('fill everything')).toBe(true);
     expect(isFillRequest('fill all the empty fields')).toBe(true);
+  });
+});
+
+describe('asksToSeeValuesFirst', () => {
+  it.each([
+    'Try again: fill Acme Private Limited from its SharePoint documents: directors and incorporation details. Show me the values card first.',
+    'Fill Acme from its documents. Show me the values before filling.',
+    'fill bonterra but let me review the card before you fill',
+    'fill it, check the details first',
+  ])('"%s" asks to see the card first', (text) => {
+    expect(isFillRequest(text)).toBe(true);
+    expect(asksToSeeValuesFirst(text)).toBe(true);
+  });
+
+  it.each(['fill it', 'Fill Acme with Auto instead, saving drafts only. Do not submit anything.', 'fill everything first', 'show me the progress'])('"%s" does not', (text) => {
+    expect(asksToSeeValuesFirst(text)).toBe(false);
   });
 });

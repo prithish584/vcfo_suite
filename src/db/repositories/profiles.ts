@@ -25,8 +25,10 @@ import { mayCreateProject, type CreateProjectOrigin } from '@/lib/projects/creat
 import { generateTotpSecret, otpauthUri } from '@/lib/totp/totp';
 import { encryptTotpSecret, reencryptTotpSecret } from '@/lib/totp/secret-box';
 import { checkTotpCode } from '@/lib/totp/check';
+import { mayDeleteAccountOfRole, mayManageAdmins } from '@/lib/access/owner';
 import { effectiveMustChangePassword, type NewPasswordProblem } from '@/lib/password/policy';
 import { newPasswordProblem } from '@/lib/password/temp-password';
+import { clientPasswordFor, clientTempPassword } from '@/lib/password/client-temp-password';
 
 /**
  * PROFILES REPOSITORY — intern provisioning + roster listing.
@@ -62,6 +64,8 @@ export interface InternOptionRow {
   email: string;
   initials: string;
   reportsToManagerId: string | null;
+  /** Roles plus (Q7): a manager who can also be picked as project lead. */
+  isManager?: boolean;
 }
 
 function generateInternId(): string {
@@ -78,17 +82,21 @@ export async function listInternOptions(ctx: AuthContext): Promise<InternOptionR
       id: profiles.id,
       name: profiles.name,
       email: profiles.email,
+      role: profiles.role,
+      status: profiles.status,
       internId: profiles.internId,
       reportsToManagerId: profiles.reportsToManagerId,
     })
     .from(profiles)
-    .where(eq(profiles.role, 'intern'))
+    .where(inArray(profiles.role, ['intern', 'manager']))
     .orderBy(asc(profiles.name));
 
-  const scoped =
-    ctx.role === 'manager'
-      ? rows.filter((r) => !r.reportsToManagerId || r.reportsToManagerId === ctx.userId)
-      : rows;
+  // Roles plus (Q7): a manager can also lead a client. Firm admins see every active manager; a
+  // manager sees only themselves. Leads are listed as before.
+  const scoped = rows.filter((r) => {
+    if (r.role === 'manager') return r.status === 'active' && (isFirmWideAdmin(ctx.role) || r.id === ctx.userId);
+    return ctx.role === 'manager' ? !r.reportsToManagerId || r.reportsToManagerId === ctx.userId : true;
+  });
 
   const mapped = scoped.map((row) => {
     const name = row.name?.trim() || 'Project lead';
@@ -99,6 +107,7 @@ export async function listInternOptions(ctx: AuthContext): Promise<InternOptionR
       email: row.email,
       initials: initialsFromName(name),
       reportsToManagerId: row.reportsToManagerId,
+      ...(row.role === 'manager' ? { isManager: true } : {}),
     };
   });
   // Duplicate intern_id keys break Radix Select (same value on two items) and
@@ -216,7 +225,8 @@ export async function createClientProfile(
     throw new Error('email_already_registered');
   }
 
-  const passwordHash = await bcrypt.hash(input.password, 10);
+  // The shared default (or a blank) becomes the client temporary password from Secrets Manager.
+  const passwordHash = await bcrypt.hash(await clientPasswordFor(input.password), 10);
 
   const phoneE164 = input.phoneE164?.trim() || null;
 
@@ -259,7 +269,7 @@ export async function updateOwnPassword(
   newPassword: string,
 ): Promise<'ok' | 'invalid_credentials' | 'account_not_found' | NewPasswordProblem> {
   assertNotDemo(ctx, 'updateOwnPassword');
-  const problem = newPasswordProblem(currentPassword, newPassword);
+  const problem = newPasswordProblem(currentPassword, newPassword, [await clientTempPassword()]);
   if (problem) return problem;
   const [row] = await db
     .select({ passwordHash: profiles.passwordHash })
@@ -286,10 +296,12 @@ export async function resolveInternScopingId(internKey: string): Promise<string 
   const key = internKey.trim();
   if (!key) return null;
 
+  // A project lead, or (roles plus, Q7) a manager picked as lead.
+  const leadRoles = inArray(profiles.role, ['intern', 'manager']);
   const [byInternId] = await db
     .select({ id: profiles.id, internId: profiles.internId })
     .from(profiles)
-    .where(and(eq(profiles.role, 'intern'), eq(profiles.internId, key)))
+    .where(and(leadRoles, eq(profiles.internId, key)))
     .limit(1);
 
   if (byInternId) return byInternId.internId?.trim() || byInternId.id;
@@ -298,13 +310,25 @@ export async function resolveInternScopingId(internKey: string): Promise<string 
   if (!isUuid(key)) return null;
 
   const [byId] = await db
-    .select({ id: profiles.id, internId: profiles.internId })
+    .select({ id: profiles.id, internId: profiles.internId, role: profiles.role })
     .from(profiles)
-    .where(and(eq(profiles.role, 'intern'), eq(profiles.id, key)))
+    .where(and(leadRoles, eq(profiles.id, key)))
     .limit(1);
 
   if (!byId) return null;
-  return byId.internId?.trim() || byId.id;
+  if (byId.internId?.trim()) return byId.internId.trim();
+  if (byId.role !== 'manager') return byId.id;
+  // A manager picked as lead for the first time gets a lead key, the same shape a lead gets.
+  const internId = generateInternId();
+  const [row] = await db
+    .update(profiles)
+    .set({ internId, updatedAt: new Date() })
+    .where(and(eq(profiles.id, byId.id), isNull(profiles.internId)))
+    .returning({ internId: profiles.internId });
+  if (row?.internId) return row.internId;
+  // Another request gave them one first: read it back.
+  const [again] = await db.select({ internId: profiles.internId }).from(profiles).where(eq(profiles.id, byId.id)).limit(1);
+  return again?.internId?.trim() || null;
 }
 
 export type StaffPersonRow = {
@@ -386,8 +410,9 @@ export async function createAdminProfile(
   input: { email: string; password: string; fullName?: string },
 ): Promise<{ userId: string; name: string; email: string }> {
   assertNotDemo(ctx, 'createAdminProfile');
-  if (!isFirmWideAdmin(ctx.role)) {
-    throw new Error('Only firm admins may create admins');
+  // Firm admins and the super admin create a firm admin (src/lib/access/owner.ts, mayManageAdmins).
+  if (!mayManageAdmins(ctx.role)) {
+    throw new Error('only_admins_create_admins');
   }
   const email = input.email.trim().toLowerCase();
   const name = input.fullName?.trim() || email.split('@')[0] || 'Admin';
@@ -438,6 +463,106 @@ export async function createManagerProfile(
   return { userId: row.id, name: row.name ?? name, email: row.email };
 }
 
+/** The roles that People's "Make admin" and "Remove admin" move a staff person between. */
+export type StaffRoleChange = 'admin' | 'manager';
+
+/**
+ * Make a project manager or project lead a firm admin, or move a firm admin back to project
+ * manager, from the People page.
+ *
+ * Firm admins and the super admin may do this (src/lib/access/owner.ts, `mayManageAdmins`). Nobody
+ * changes their own role, clients and owner or developer accounts are never moved here, and the
+ * firm always keeps at least one active firm admin. The person's access becomes the system role of the new level, because access roles and
+ * boxes belong to one level. The caller writes the audit entry.
+ */
+export async function changeStaffRole(
+  ctx: AuthContext,
+  profileId: string,
+  newRole: StaffRoleChange,
+): Promise<{ id: string; name: string; email: string; previousRole: string; role: StaffRoleChange }> {
+  assertNotDemo(ctx, 'changeStaffRole');
+  if (!mayManageAdmins(ctx.role)) {
+    throw new Error('only_admins_manage_admins');
+  }
+  if (newRole !== 'admin' && newRole !== 'manager') {
+    throw new Error('role_not_allowed');
+  }
+  if (profileId === ctx.userId) {
+    throw new Error('cannot_change_own_role');
+  }
+
+  const [target] = await db
+    .select({
+      id: profiles.id,
+      email: profiles.email,
+      name: profiles.name,
+      role: profiles.role,
+      status: profiles.status,
+    })
+    .from(profiles)
+    .where(eq(profiles.id, profileId))
+    .limit(1);
+  if (!target) throw new Error('not_found');
+  if (target.status !== 'active') throw new Error('person_not_active');
+
+  // Make admin: only a project manager or project lead. Remove admin: only a firm admin.
+  if (newRole === 'admin' && target.role !== 'manager' && target.role !== 'intern') {
+    throw new Error(target.role === 'admin' ? 'already_admin' : 'role_not_changeable');
+  }
+  if (newRole === 'manager' && target.role !== 'admin') {
+    throw new Error('role_not_changeable');
+  }
+
+  if (newRole === 'manager') {
+    const admins = await db
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(and(eq(profiles.role, 'admin'), eq(profiles.status, 'active')));
+    if (admins.length <= 1) {
+      throw new Error('cannot_remove_last_admin');
+    }
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(profiles)
+      .set({
+        role: newRole,
+        // Access belongs to one level, so the person starts on the new level's system role.
+        accessRoleId: null,
+        accessAdded: [],
+        accessRemoved: [],
+        accessClientIds: null,
+        // A firm admin reports to nobody; a new project manager picks an admin in People (G-20).
+        reportsToManagerId: null,
+        reportsToAdminId: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(profiles.id, profileId));
+    // The old level's reporting lines no longer fit, so they are cleared as on delete: leads that
+    // reported to a new admin, or managers that reported to a former admin.
+    if (newRole === 'admin') {
+      await tx
+        .update(profiles)
+        .set({ reportsToManagerId: null, updatedAt: new Date() })
+        .where(eq(profiles.reportsToManagerId, profileId));
+    } else {
+      await tx
+        .update(profiles)
+        .set({ reportsToAdminId: null, updatedAt: new Date() })
+        .where(eq(profiles.reportsToAdminId, profileId));
+    }
+  });
+
+  return {
+    id: target.id,
+    name: target.name?.trim() || target.email,
+    email: target.email,
+    previousRole: target.role,
+    role: newRole,
+  };
+}
+
 /**
  * Delete an account.
  * - Admin: anyone except self; cannot delete the last admin.
@@ -481,10 +606,20 @@ export async function deleteProfileAccount(
     }
   }
 
-  // Only the super admin removes a super admin or a developer account (developers are
-  // created by the super admin only).
-  if ((target.role === 'super_admin' || target.role === 'developer') && ctx.role !== 'super_admin') {
-    throw new Error('cannot_edit_super_admin');
+  // Owner power (src/lib/access/owner.ts, mayDeleteAccountOfRole): only the super admin removes a
+  // super admin, a developer or a firm admin account. The People page hides Delete by the same rule.
+  if (!mayDeleteAccountOfRole(ctx.role, target.role)) {
+    throw new Error(target.role === 'admin' ? 'only_super_admin_removes_admins' : 'cannot_edit_super_admin');
+  }
+
+  if (target.role === 'super_admin') {
+    const owners = await db
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(eq(profiles.role, 'super_admin'));
+    if (owners.length <= 1) {
+      throw new Error('cannot_delete_last_super_admin');
+    }
   }
 
   if (target.role === 'admin') {

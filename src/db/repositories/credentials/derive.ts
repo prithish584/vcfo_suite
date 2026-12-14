@@ -8,6 +8,7 @@ import {
 import { getActiveCatalogItems } from '@/data/checklist';
 import { CLIENT_RESPONSE_FIELDS, extractItemResponses } from '@/lib/checklist/checklist-responses';
 import { isRepeatField, repeatEntries } from '@/lib/checklist/checklist-repeat';
+import { filedInc22Address } from '@/lib/checklist/registered-office-responses';
 import { identifiersFromState } from '@/lib/client/client-overview';
 import { LOGIN_ROWS, type CredSheet, type CredSource } from '@/lib/client-portal/credentials';
 
@@ -75,7 +76,8 @@ export function derive(ctx: AuthContext, row: EngagementDbRow): Derived {
   const mail = pick(pre1, 'companyMailId');
   const mobNum = pick(pre1, 'companyMobileNumber');
   const mobile = mobNum ? [pick(pre1, 'companyMobileCountryCode'), mobNum].filter(Boolean).join(' ') : undefined;
-  const regAddr = pick(pre14, 'registeredOfficeCompleteAddress') ?? (row.subsidiaryRegisteredAddress?.trim() || undefined);
+  // A registered office changed on INC-22 (filed, with its acknowledgement) wins over the incorporation one.
+  const regAddr = filedInc22Address(resp('post-11')) ?? pick(pre14, 'registeredOfficeCompleteAddress') ?? (row.subsidiaryRegisteredAddress?.trim() || undefined);
 
   /* Login Credentials */
   const companySrc = (k: string, v: string | undefined) => set('login', k, 'id', v, idf[k === 'cin' ? 'cin' : k === 'pan' ? 'pan' : 'tan'] ? 'company record' : 'registration steps');

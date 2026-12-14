@@ -23,6 +23,8 @@ vi.mock('@/lib/api/assist-profile', () => ({ assistProfileFor: (...a: unknown[])
 
 const controls = { start: vi.fn(), status: vi.fn(), pause: vi.fn(), resume: vi.fn(), cancel: vi.fn() };
 vi.mock('@/lib/agent-runs/controls', () => ({ agentRunControls: controls }));
+// The console-first try (GST_AGENTS_SOURCE) is off by default (null), so the built-in path runs.
+vi.mock('@/lib/firm-agents/prefer', () => ({ tryConsoleAgent: async () => null }));
 const getAgentRunView = vi.fn();
 const listAgentRunViews = vi.fn();
 vi.mock('@/lib/agent-runs/runs', () => ({ getAgentRunView: (...a: unknown[]) => getAgentRunView(...a), listAgentRunViews: (...a: unknown[]) => listAgentRunViews(...a) }));

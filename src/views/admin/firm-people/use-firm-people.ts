@@ -5,6 +5,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApp } from '@/context/AppContext';
 import { toastError, toastSuccess, errorMessage } from '@/lib/toast-errors';
 import { useStaffBasePath } from '@/hooks/use-staff-base-path';
+import { staffSharedBasePath } from '@/lib/auth-routes';
+import { creatableStaffRoles } from '@/lib/access/owner';
 import { deriveStuckReason } from '@/lib/projects/project-stuck';
 import { isFirmWideAdmin } from '@/lib/auth';
 import {
@@ -25,7 +27,8 @@ import {
  */
 export function useFirmPeople() {
   const { engagements, user, teamMembers, getStateForEngagement, updateEngagement } = useApp();
-  const staffBase = useStaffBasePath();
+  // People has no /app/super copy; the super admin uses /app/admin/people (staffSharedBasePath).
+  const staffBase = staffSharedBasePath(useStaffBasePath());
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
@@ -36,8 +39,12 @@ export function useFirmPeople() {
   const [deleteTarget, setDeleteTarget] = useState<StaffRow | null>(null);
   /** The person waiting on the typed RESET confirm for two-step sign-in. */
   const [resetTarget, setResetTarget] = useState<StaffRow | null>(null);
+  /** The person waiting on the typed confirm for Make admin or Remove admin (owner power). */
+  const [roleTarget, setRoleTarget] = useState<{ person: StaffRow; role: 'admin' | 'manager' } | null>(null);
   /** The person whose Access dialog is open (docs/specs/access-control/PLAN.md). */
   const [accessTarget, setAccessTarget] = useState<StaffRow | null>(null);
+  /** The person whose Set leave dialog is open (delegate on leave, Q6). */
+  const [leaveTarget, setLeaveTarget] = useState<StaffRow | null>(null);
   const [emailTarget, setEmailTarget] = useState<StaffRow | null>(null);
   const [emailDraft, setEmailDraft] = useState('');
   const [emailSaving, setEmailSaving] = useState(false);
@@ -51,12 +58,9 @@ export function useFirmPeople() {
   const isSuperAdmin = user?.role === 'super_admin';
   const isManager = user?.role === 'manager';
   const canCreate = isAdmin || isManager;
-  // Developer accounts reach only the developer console; only the super admin may create one.
-  const createRoles: PersonRole[] = isSuperAdmin
-    ? ['admin', 'manager', 'intern', 'developer']
-    : isAdmin
-      ? ['admin', 'manager', 'intern']
-      : ['intern'];
+  // Developer accounts reach only the developer console; only the owner creates one. Firm admins
+  // also create a firm admin (owner decision, 13 Dec 2026). The rule is in src/lib/access/owner.ts.
+  const createRoles: PersonRole[] = creatableStaffRoles(user?.role);
   const selectedManagerId = searchParams.get('managerId');
 
   const peopleQuery = useQuery({
@@ -256,6 +260,23 @@ export function useFirmPeople() {
       await queryClient.invalidateQueries({ queryKey: ['admin-people'] });
     } catch (err) {
       toastError('Could not reset two-step sign-in', errorMessage(err));
+    }
+  }
+
+  /** Make admin or Remove admin (`POST /api/admin/people/[id]/role`); firm admins and the super admin. */
+  async function confirmRoleChange(person: StaffRow, role: 'admin' | 'manager') {
+    try {
+      await fetchJson(`/api/admin/people/${person.id}/role`, {
+        method: 'POST',
+        body: JSON.stringify({ role }),
+      });
+      toastSuccess(role === 'admin' ? 'Now a firm admin' : 'Now a project manager', person.email);
+      await queryClient.invalidateQueries({ queryKey: ['admin-people'] });
+      await queryClient.invalidateQueries({ queryKey: ['admin-managers'] });
+      await queryClient.invalidateQueries({ queryKey: ['admin-interns'] });
+      await queryClient.invalidateQueries({ queryKey: ['admin-reporting-lines'] });
+    } catch (err) {
+      toastError('Could not change the role', errorMessage(err));
     }
   }
 
@@ -479,6 +500,9 @@ export function useFirmPeople() {
     resetTarget,
     setResetTarget,
     confirmResetTwoStep,
+    roleTarget,
+    setRoleTarget,
+    confirmRoleChange,
     emailTarget,
     setEmailTarget,
     emailDraft,
@@ -513,6 +537,8 @@ export function useFirmPeople() {
     newAccess,
     accessTarget,
     setAccessTarget,
+    leaveTarget,
+    setLeaveTarget,
     onDelete,
     openChangeEmail,
     closeChangeEmail,

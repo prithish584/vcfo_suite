@@ -36,11 +36,12 @@ const op = (name: string) => () => {
   calls.push(call);
   return chain(call);
 };
-const db = { select: op('select'), insert: op('insert'), update: op('update'), delete: op('delete') };
+const db = { select: op('select'), insert: op('insert'), update: op('update'), delete: op('delete'), transaction: async (fn: (tx: unknown) => unknown) => fn(db) };
 vi.mock('@/db/client', () => ({ db }));
 vi.mock('server-only', () => ({}));
 const putObject = vi.fn();
-vi.mock('@/storage/s3', () => ({ bucketKey: (b: string, p: string) => `${b}/${p}`, putObject: (...a: unknown[]) => putObject(...a), signedDownloadUrl: vi.fn(async () => 'https://signed') }));
+const deleteObject = vi.fn();
+vi.mock('@/storage/s3', () => ({ bucketKey: (b: string, p: string) => `${b}/${p}`, putObject: (...a: unknown[]) => putObject(...a), deleteObject: (...a: unknown[]) => deleteObject(...a), signedDownloadUrl: vi.fn(async () => 'https://signed') }));
 
 const assertEngagementAccess = vi.fn();
 const listScopedEngagementIds = vi.fn();
@@ -50,7 +51,8 @@ vi.mock('@/db/repositories/engagements', () => ({
   checklistStateFromRow: () => ({}),
 }));
 vi.mock('@/db/repositories/notifications', () => ({ createNotificationsForUsers: vi.fn(async () => []) }));
-vi.mock('@/db/repositories/audit-events', () => ({ recordAuditEvent: vi.fn(async () => undefined) }));
+const recordAuditEvent = vi.fn(async (..._a: unknown[]) => undefined);
+vi.mock('@/db/repositories/audit-events', () => ({ recordAuditEvent: (...a: unknown[]) => recordAuditEvent(...a) }));
 // The proposed directors of Part B (`pre-15`), set per test.
 let proposed: Array<{ id: string; index: number; values: Record<string, string> }> = [];
 vi.mock('@/lib/incorporation/proposed-directors', () => ({
@@ -283,5 +285,77 @@ describe('board meetings · writes', () => {
     }
     await expect(repo.listLibrary(ctx('client'))).rejects.toMatchObject({ status: 404 });
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('board meetings · delete (audit T3)', () => {
+  const TASK = '55555555-5555-5555-5555-555555555505';
+  const own = { ok: true, dbId: OWN, row: { id: OWN } };
+
+  it('a lead deletes a draft, its linked task and that task\'s files, and the audit event is written', async () => {
+    results = [
+      [meetingRow({ engagementId: OWN, taskId: TASK })], // the meeting
+      [], // no documents
+      [{ id: MEETING }], // the meeting row deleted
+      [{ id: TASK }], // tasks linked by board_meeting_id
+      [{ storagePath: `${OWN}/compliance-tasks/${TASK}/a.pdf` }], // the task's files
+    ];
+    assertEngagementAccess.mockResolvedValueOnce(own);
+    expect(await repo.deleteMeeting(ctx('intern'), MEETING)).toMatchObject({ id: MEETING, meetingNo: 'NIPL/BM/02/2026-27' });
+    const deletes = calls.filter((c) => c.op === 'delete');
+    // The meeting (events, versions and replies cascade), then the task's reminder rows and the task.
+    expect(deletes).toHaveLength(4);
+    expect(paramsOf(deletes[0]!)).toEqual(expect.arrayContaining([MEETING, 'draft', 'pending_approval']));
+    for (const d of deletes.slice(1)) expect(paramsOf(d)).toContain(TASK);
+    expect(deleteObject).toHaveBeenCalledWith(`engagement-documents/${OWN}/compliance-tasks/${TASK}/a.pdf`);
+    expect(recordAuditEvent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ action: 'board_meeting.deleted', engagementId: OWN }));
+  });
+
+  it.each(['manager', 'admin', 'super_admin'] as const)('%s deletes a notice that waits for approval and was never sent', async (role) => {
+    results = [[meetingRow({ engagementId: OWN, status: 'pending_approval' })], [], [{ id: MEETING }], []];
+    assertEngagementAccess.mockResolvedValueOnce(own);
+    await expect(repo.deleteMeeting(ctx(role), MEETING)).resolves.toMatchObject({ id: MEETING });
+  });
+
+  it('a lead cannot delete a notice that waits for approval; nothing is deleted', async () => {
+    results = [[meetingRow({ engagementId: OWN, status: 'pending_approval' })]];
+    assertEngagementAccess.mockResolvedValueOnce(own);
+    await expect(repo.deleteMeeting(ctx('intern'), MEETING)).rejects.toMatchObject({ status: 403 });
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('a meeting whose notice went out is cancelled, not deleted (409), also during a reschedule', async () => {
+    for (const row of [
+      meetingRow({ engagementId: OWN, status: 'sent', sentAt: new Date() }),
+      meetingRow({ engagementId: OWN, status: 'approved' }),
+      meetingRow({ engagementId: OWN, status: 'held' }),
+      meetingRow({ engagementId: OWN, status: 'cancelled' }),
+      meetingRow({ engagementId: OWN, status: 'pending_approval', sentAt: new Date() }),
+    ]) {
+      results = [[row]];
+      assertEngagementAccess.mockResolvedValueOnce(own);
+      await expect(repo.deleteMeeting(ctx('manager'), MEETING)).rejects.toMatchObject({ status: 409, code: 'cannot_delete' });
+    }
+    expect(writes()).toHaveLength(0);
+    expect(recordAuditEvent).not.toHaveBeenCalled();
+  });
+
+  it('a meeting of a foreign engagement reads as not found; a client is refused before any query', async () => {
+    results = [[meetingRow()]];
+    assertEngagementAccess.mockResolvedValueOnce({ ok: false, dbId: OTHER, forbidden: true });
+    await expect(repo.deleteMeeting(ctx('manager'), MEETING)).rejects.toMatchObject({ status: 404 });
+    expect(writes()).toHaveLength(0);
+
+    calls.length = 0;
+    await expect(repo.deleteMeeting(ctx('client'), MEETING)).rejects.toMatchObject({ status: 404 });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('a draft whose status changed under the delete is refused and nothing else is deleted', async () => {
+    results = [[meetingRow({ engagementId: OWN })], [], []]; // the guarded delete matched no row
+    assertEngagementAccess.mockResolvedValueOnce(own);
+    await expect(repo.deleteMeeting(ctx('manager'), MEETING)).rejects.toMatchObject({ status: 409, code: 'cannot_delete' });
+    expect(calls.filter((c) => c.op === 'delete')).toHaveLength(1);
+    expect(recordAuditEvent).not.toHaveBeenCalled();
   });
 });

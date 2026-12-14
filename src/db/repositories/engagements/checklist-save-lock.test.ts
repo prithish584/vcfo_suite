@@ -57,6 +57,7 @@ vi.mock('@/db/repositories/engagements/read', () => ({
   checklistStateFromRow: (row: { checklistState?: Record<string, never> }) => row.checklistState ?? {},
   toAppEngagement: vi.fn(),
   assertEngagementAccess: vi.fn(async () => ({ ok: true })),
+  leadContextFor: vi.fn(async (ctx: unknown) => ctx),
 }));
 vi.mock('@/db/repositories/step-events', () => ({ writeStepEvents: vi.fn() }));
 vi.mock('@/db/repositories/step-field-answers', () => ({ markAskedFieldsAnswered: vi.fn() }));

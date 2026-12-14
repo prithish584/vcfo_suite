@@ -1,29 +1,33 @@
 'use client';
 
 /**
- * Compliances · Filings (VCFO Spectrum FilingsScreen): "Filings by month" and "Progress by area"
- * for the whole financial year (every column and bar drills down), then the T1 grid with every
- * filter in its head bar (R-08): the two-month window with Full year, the frequency switch with
- * counts, the Area and Status filter chips, the FY stepper, Export (Excel, PDF or CSV) and the calendar link.
+ * Compliances · Filings (VCFO Spectrum FilingsScreen): "Filings by month" and "Progress by act"
+ * for the financial year the Date Range ends in (every column and bar drills down), then the T1
+ * grid with every filter in its head bar (R-08): the Date Range menu with its arrows (owner,
+ * 14 Dec 2026, Zoho's report filter: This Month by default, financial quarters and years), the
+ * frequency switch with counts, the Act and Status filter chips, Export (Excel, PDF or CSV, of the
+ * same range) and the calendar link.
  * A row opens the side panel at the right edge (F-10); that row keeps a soft blurple fill.
+ * The row has no portal ↗ arrow: a client opens the filing here, not on the government portal.
  *
- * URL state: ?fy= · ?cadence=all|monthly|quarterly|annual · ?area= · ?status=
- * all|over|due|up|ok · ?period=YYYY-MM (window end month) · ?view=year · ?filing=<id>
- * · ?cat=statutory|non-statutory (All when absent).
+ * URL state: ?range=<preset> or ?range=custom&from=&to= · ?cadence=all|monthly|quarterly|annual
+ * · ?area= · ?status= all|over|due|up|ok · ?filing=<id> · ?cat=statutory|non-statutory (All when
+ * absent). Older links with ?fy=, ?period=YYYY-MM or ?view=year open the closest range.
  *
  * F-1 to F-3 (COMPLIANCE-MODEL.md 4.5): the All · Statutory · Non-statutory switch in the head
  * bar. Non-statutory rows are the completed tasks SBC shared with the client
  * (GET /api/compliances/tasks), with their deliverable file; a row opens the task page. The
- * counts, "Filings by month" and "Progress by area" (a "Tasks" bar) follow the switch. An area
+ * counts, "Filings by month" and "Progress by act" (a "Tasks" bar) follow the switch. An act
  * pick hides the tasks, which have no regulator; Export stays the statutory register.
  */
-import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { CalendarDays, ChevronLeft, ChevronRight, Download } from 'lucide-react';
+import { CalendarDays, Download } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { FilingsExportMenu } from '@/components/compliances/FilingsExportMenu';
+import { PdfPreviewModal, type PreviewFile } from '@/components/compliances/PdfPreviewModal';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { Term } from '@/components/ui/term';
 import { SkeletonRows } from '@/components/ui/empty-state';
@@ -37,21 +41,35 @@ import {
   AREAS,
   AREA_LABEL,
   AREA_ORDER,
-  MON,
   filterArea,
   fyLabelOf,
-  fyMonths,
   fyStartOfMonth,
   sortByDue,
   statusOf,
-  stepMonth,
   todayIso,
   type AreaCode,
   type AreaFilter,
   type CompStatus,
   type PortalFiling,
 } from '@/lib/client-portal/compliances';
-import { fetchProofs, proofHref, useCompFilings, useDownload, useEngagementParam } from './api';
+import { compFilingsQueryOptions, fetchProofs, proofHref, useCompFilings, useDownload, useEngagementParam } from './api';
+import { DateRangeMenu } from '@/components/compliances/DateRangeMenu';
+import {
+  DEFAULT_DATE_RANGE_KEY,
+  dateRangeParams,
+  fyBounds,
+  fyStartOfIso,
+  fyStartsInRange,
+  inDateRange,
+  legacyDateRange,
+  parseDateRange,
+  presetRange,
+  rangeFileKey,
+  rangeFromDates,
+  rangeTitle,
+  shiftDateRange,
+  type DateRange,
+} from '@/lib/compliance/date-range';
 import { usePageTips } from './bits';
 import { CompProvider, useComp } from './ctx';
 import { MonthChart } from './MonthChart';
@@ -60,9 +78,9 @@ import { ComplianceTabs } from './ComplianceTabs';
 import { DateTile, Empty, FILL, FilterMenu, Island, SCard, STATUS_ORDER, StatusChip, WORD } from './spectrum';
 import { CardHeadTile } from '@/components/common/CardHeadTile';
 import { FiledCell, ProofCell } from './cells';
-import { CategoryTabs, RowArea, RowPortalLink } from './task-marks';
+import { CategoryTabs, RowArea } from './task-marks';
 import { taskHref, useClientTasks } from './task-api';
-import { doneTaskRows, fyOfIso, isTaskRow, showStat, showTasks, type Category } from './tasks';
+import { doneTaskRows, isTaskRow, showStat, showTasks, type Category } from './tasks';
 import { filingsEmptyMessage } from './empty-copy';
 import '../../css/compliances-board.css';
 
@@ -73,6 +91,9 @@ const CAD_FREQ: Record<Exclude<Cadence, 'all'>, string[]> = { monthly: ['monthly
 const inCadence = (r: PortalFiling, c: Cadence) => c === 'all' || (!isTaskRow(r) && CAD_FREQ[c].includes(r.frequency.toLowerCase()));
 const STATUS_KEYS: ('all' | CompStatus)[] = ['all', 'over', 'due', 'up', 'ok'];
 
+/** Staff: submitted for review and waiting on this viewer (`awaitingMyReview`, set by the server). */
+const awaitsMe = (r: object) => Boolean((r as { awaitingMyReview?: boolean }).awaitingMyReview);
+
 function useFilingsState() {
   const params = useSearchParams();
   const router = useRouter();
@@ -81,21 +102,33 @@ function useFilingsState() {
   const nowKey = today.slice(0, 7);
   const curFy = fyStartOfMonth(nowKey);
   const fyP = Number.parseInt(params.get('fy') ?? '', 10);
-  const fy = Number.isInteger(fyP) && fyP >= 2000 && fyP <= curFy + 2 ? fyP : curFy;
+  const fyParam = Number.isInteger(fyP) && fyP >= 2000 && fyP <= curFy + 2 ? fyP : null;
   const cadP = params.get('cadence');
   const cadence: Cadence = (CADENCES as readonly string[]).includes(cadP ?? '') ? (cadP as Cadence) : 'all';
   const areaP = (params.get('area') ?? 'all').toUpperCase();
   const area: AreaFilter = areaP === 'ALL' ? 'all' : AREAS.some((a) => a.id === areaP) ? (areaP as AreaFilter) : 'all';
   const stP = params.get('status');
   const status = (STATUS_KEYS.includes(stP as 'all' | CompStatus) ? stP : 'all') as 'all' | CompStatus;
-  const months = fyMonths(fy);
+  // The Date Range: a preset or custom dates; older ?fy= / ?period= / ?view=year links open the closest range.
+  const rangeP = params.get('range');
+  const fromP = params.get('from');
+  const toP = params.get('to');
   const perP = params.get('period');
-  // window end month: ?period, else today's month (inside the FY), else the FY's first month + 1
-  const end = perP && months.includes(perP) && months.indexOf(perP) > 0 ? perP : months.includes(nowKey) && months.indexOf(nowKey) > 0 ? nowKey : months[1]!;
-  const fullYear = params.get('view') === 'year';
+  const viewP = params.get('view');
+  const range: DateRange = useMemo(
+    () =>
+      parseDateRange({ range: rangeP, from: fromP, to: toP }, today) ??
+      legacyDateRange({ period: perP, fy: fyParam, view: viewP }, today) ??
+      presetRange(DEFAULT_DATE_RANGE_KEY, today),
+    [rangeP, fromP, toP, perP, fyParam, viewP, today],
+  );
+  // The charts cover the financial year the range ends in.
+  const fy = fyStartOfIso(range.to);
   const filing = params.get('filing') ?? params.get('open');
   const catP = params.get('cat');
   const cat: Category = catP === 'statutory' || catP === 'non-statutory' ? catP : 'all';
+  // Staff: only the filings submitted for review that wait on me (owner request, 14 Dec 2026).
+  const mine = params.get('mine') === 'review';
   const set = useCallback(
     (patch: Record<string, string | null>) => {
       const next = new URLSearchParams(params.toString());
@@ -109,7 +142,7 @@ function useFilingsState() {
     },
     [params, router, pathname],
   );
-  return { today, nowKey, curFy, fy, cadence, area, status, end, months, fullYear, filing, cat, set };
+  return { today, nowKey, curFy, fy, cadence, area, status, range, filing, cat, mine, set };
 }
 
 export function CompliancesFilings() {
@@ -133,39 +166,54 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
   const eng = useEngagementParam();
   const { today, openProof, openDrill } = useComp();
   const download = useDownload();
+  // The PDF report opens in a preview first; Download PDF there saves it (owner, 12 Dec 2026).
+  const [previewing, setPreviewing] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   usePageTips(root);
-  const { fy, area, status, end, months, fullYear, cat, set } = st;
+  const { fy, area, status, range, cat, mine, set } = st;
   const q = useCompFilings(fy, after);
   const tq = useClientTasks(after);
   const statAll = useMemo(() => (after ? q.data?.rows ?? [] : []), [after, q.data]);
-  // F-2: the completed tasks of this financial year, by their end date.
-  const taskAll = useMemo(() => doneTaskRows(tq.data ?? []).filter((r) => fyOfIso(r.dueDate) === fy), [tq.data, fy]);
+  // A range that reaches into other financial years loads those years too (owner, 14 Dec 2026).
+  const otherFys = useMemo(() => (after ? fyStartsInRange(range).filter((y) => y !== fy) : []), [after, range, fy]);
+  const other = useQueries({
+    queries: otherFys.map((y) => compFilingsQueryOptions(y, eng)),
+    combine: (rs) => ({ rows: rs.flatMap((r) => r.data?.rows ?? []), pending: rs.some((r) => r.isPending) }),
+  });
+  // The filings whose due date falls in the Date Range, across every year it touches.
+  const statRange = useMemo(() => {
+    const seen = new Set<string>();
+    return [...statAll, ...other.rows].filter((r) => {
+      if (seen.has(r.id) || !inDateRange(r.dueDate, range)) return false;
+      seen.add(r.id);
+      return true;
+    });
+  }, [statAll, other.rows, range]);
+  // F-2: the completed tasks, by their end date: the whole year for the charts, the range for the list.
+  const doneTasks = useMemo(() => doneTaskRows(tq.data ?? []), [tq.data]);
+  const taskAll = useMemo(() => doneTasks.filter((r) => fyStartOfIso(r.dueDate) === fy), [doneTasks, fy]);
+  const taskRange = useMemo(() => doneTasks.filter((r) => inDateRange(r.dueDate, range)), [doneTasks, range]);
   const all = useMemo(
     () => [...(showStat(cat) ? statAll : []), ...(showTasks(cat) && area === 'all' ? taskAll : [])],
     [cat, area, statAll, taskAll],
   );
-  const start = stepMonth(end, -1);
   // no ?cadence opens on All, so the page never opens on an empty frequency (CP-05)
   const cadence = st.cadence;
-  const winLabel = fullYear
-    ? fyLabelOf(fy)
-    : start.slice(0, 4) === end.slice(0, 4)
-      ? `${MON[Number(start.slice(5)) - 1]} to ${MON[Number(end.slice(5)) - 1]} ${end.slice(0, 4)}`
-      : `${MON[Number(start.slice(5)) - 1]} ${start.slice(0, 4)} to ${MON[Number(end.slice(5)) - 1]} ${end.slice(0, 4)}`;
+  const winLabel = rangeTitle(range);
 
   const inWindow = useMemo(
-    () => (fullYear ? all : all.filter((r) => r.dueDate >= `${start}-01` && r.dueDate <= `${end}-31`)),
-    [all, fullYear, start, end],
+    () => [...(showStat(cat) ? statRange : []), ...(showTasks(cat) && area === 'all' ? taskRange : [])],
+    [cat, area, statRange, taskRange],
   );
   const inView = useMemo(() => inWindow.filter((r) => inCadence(r, cadence)), [inWindow, cadence]);
   const table = useMemo(
-    () => sortByDue(filterArea(inView, area).filter((r) => status === 'all' || statusOf(r, today) === status)),
-    [inView, area, status, today],
+    () => sortByDue(filterArea(inView, area).filter((r) => (status === 'all' || statusOf(r, today) === status) && (!mine || awaitsMe(r)))),
+    [inView, area, status, mine, today],
   );
-  const detail = st.filing ? statAll.find((r) => r.id === st.filing) ?? null : null;
-  // deep link to a filing outside the FY in view (?filing= / ?open=): look it up and jump to its FY
-  const missing = Boolean(st.filing) && after && q.isSuccess && !detail;
+  const waitingCount = useMemo(() => inWindow.filter(awaitsMe).length, [inWindow]);
+  const detail = st.filing ? statAll.find((r) => r.id === st.filing) ?? other.rows.find((r) => r.id === st.filing) ?? null : null;
+  // deep link to a filing outside the years in view (?filing= / ?open=): look it up and show its whole FY
+  const missing = Boolean(st.filing) && after && q.isSuccess && !other.pending && !detail;
   const lookup = useQuery({
     queryKey: ['client-compliances', 'one', st.filing],
     enabled: missing,
@@ -179,19 +227,26 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
     if (!missing || lookup.isLoading) return;
     const f = lookup.data;
     if (f) {
-      const ffy = fyStartOfMonth(f.dueDate.slice(0, 7));
-      if (ffy !== fy) set({ fy: String(ffy), period: null, filing: f.id });
+      const ffy = fyStartOfIso(f.dueDate);
+      if (ffy !== fy) {
+        const year = fyBounds(ffy);
+        set({ ...dateRangeParams(rangeFromDates(year.from, year.to, today)), fy: null, period: null, view: null, filing: f.id });
+      }
     } else if (lookup.isFetched) {
       set({ filing: null });
       toast('That filing is not in your register');
     }
-  }, [missing, lookup.isLoading, lookup.data, lookup.isFetched, fy, set, toast]);
+  }, [missing, lookup.isLoading, lookup.data, lookup.isFetched, fy, set, toast, today]);
   const onDrill = (title: string, list: PortalFiling[]) => openDrill({ kind: 'status', k: 'all', title, rows: list });
 
-  const exportHref = `/api/client/compliances/export?fy=${fy}&cadence=${cadence}&area=${area}&status=${status}${eng}`;
-  const canPrev = !fullYear && months.indexOf(start) > 0;
-  const canNext = !fullYear && months.indexOf(end) < 11;
-  const calHref = `${portalHref('compliances')}${fullYear ? '' : `?date=${end}`}`;
+  const rangeQuery = new URLSearchParams(
+    Object.entries(dateRangeParams(range)).filter((e): e is [string, string] => e[1] != null),
+  ).toString();
+  const exportHref = `/api/client/compliances/export?${rangeQuery}&cadence=${cadence}&area=${area}&status=${status}${eng}`;
+  const pickRange = (next: DateRange) => set({ ...dateRangeParams(next), fy: null, period: null, view: null });
+  const nextRange = shiftDateRange(range, 1, today);
+  const canNext = nextRange.to <= fyBounds(st.curFy + 2).to;
+  const calHref = `${portalHref('compliances')}?date=${range.to.slice(0, 7)}`;
 
   const downloadPrimary = (f: PortalFiling) => {
     if (isTaskRow(f)) return openProof(f);
@@ -204,7 +259,6 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
       .catch(() => toast('Could not download the proof'));
   };
   const open = (f: PortalFiling) => (isTaskRow(f) ? go(taskHref(f.task.id, f.task.boardMeetingId)) : set({ filing: f.id }));
-  const inWin = (r: PortalFiling) => fullYear || (r.dueDate >= `${start}-01` && r.dueDate <= `${end}-31`);
   const statusWord = status === 'all' ? '' : WORD[status].toLowerCase();
 
   // C-363: the VCFO Assist state per filing, from the stored runs of the client's engagement.
@@ -214,7 +268,7 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
 
   const columns: EFilingColumn<PortalFiling>[] = [
     { key: 'due', header: 'Due', width: '56px', render: (r) => <DateTile iso={r.dueDate} s={statusOf(r, today)} size="sm" /> },
-    { key: 'area', header: 'Area', width: '124px', render: (r) => <RowArea r={r} /> },
+    { key: 'area', header: 'Act', width: '124px', render: (r) => <RowArea r={r} /> },
     {
       key: 'name',
       header: 'Filing',
@@ -234,7 +288,6 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
             </span>
             <span className="block truncate text-[12.5px] leading-tight text-ink-muted">{isTaskRow(r) ? r.task.deliverable?.fileName ?? r.period : r.period}</span>
           </button>
-          <RowPortalLink r={r} />
         </span>
       ),
     },
@@ -265,28 +318,17 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
         allFirst
         value={cat}
         onChange={(c) => set({ cat: c, area: c === 'non-statutory' ? 'all' : area })}
-        stat={statAll.filter(inWin).length}
-        ns={taskAll.filter(inWin).length}
+        stat={statRange.length}
+        ns={taskRange.length}
       />
-      <span className="inline-flex h-[30px] items-center overflow-hidden rounded-md border-1.5 border-line-strong bg-surface-raised">
-        <button type="button" className="grid h-7 w-7 place-items-center text-ink-muted hover:bg-surface-sunken hover:text-ink disabled:opacity-40" aria-label="Earlier months" disabled={!canPrev} onClick={() => set({ period: stepMonth(end, -1) })}>
-          <ChevronLeft size={15} strokeWidth={1.6} aria-hidden />
-        </button>
-        <b className="whitespace-nowrap px-1 text-center text-[13px] font-medium text-ink" aria-live="polite">
-          {winLabel}
-        </b>
-        <button type="button" className="grid h-7 w-7 place-items-center text-ink-muted hover:bg-surface-sunken hover:text-ink disabled:opacity-40" aria-label="Later months" disabled={!canNext} onClick={() => set({ period: stepMonth(end, 1) })}>
-          <ChevronRight size={15} strokeWidth={1.6} aria-hidden />
-        </button>
-        <button
-          type="button"
-          aria-pressed={fullYear}
-          onClick={() => set({ view: fullYear ? null : 'year' })}
-          className={cn('h-full whitespace-nowrap border-l-1.5 border-line-strong px-2.5 text-[13px] font-medium', fullYear ? 'bg-brand-soft text-brand-text' : 'text-ink-2 hover:bg-surface-sunken')}
-        >
-          Full year
-        </button>
-      </span>
+      <DateRangeMenu
+        size="sm"
+        value={range}
+        today={today}
+        onChange={pickRange}
+        onStep={(dir) => pickRange(shiftDateRange(range, dir, today))}
+        canNext={canNext}
+      />
       <SpectrumTabs
         label="Frequency"
         value={cadence}
@@ -295,7 +337,7 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
       />
       {cat === 'non-statutory' ? null : (
         <FilterMenu
-          label="Area"
+          label="Act"
           value={area === 'all' ? null : area}
           onChange={(v) => set({ area: v ?? 'all' })}
           options={AREAS.filter((a) => a.id !== 'all').map((a) => ({ value: a.id as AreaCode, label: a.label, count: inView.filter((r) => !isTaskRow(r) && r.area === a.id).length }))}
@@ -307,33 +349,36 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
         onChange={(v) => set({ status: v ?? 'all' })}
         options={STATUS_ORDER.map((s) => ({ value: s, label: WORD[s], count: filterArea(inView, area).filter((r) => statusOf(r, today) === s).length }))}
       />
-      {area !== 'all' || status !== 'all' ? (
-        <button type="button" className="text-[13px] font-medium text-brand-text hover:underline" onClick={() => set({ area: 'all', status: 'all' })}>
+      {engagementId && (waitingCount > 0 || mine) ? (
+        <button
+          type="button"
+          aria-pressed={mine}
+          onClick={() => set({ mine: mine ? null : 'review' })}
+          className={cn(
+            'inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[13px] font-medium',
+            mine ? 'border-brand bg-brand-soft text-brand-text' : 'border-line text-ink hover:bg-ink/[.04]',
+          )}
+        >
+          Waiting for my review <span className="tabular-nums text-ink-muted">{waitingCount}</span>
+        </button>
+      ) : null}
+      {area !== 'all' || status !== 'all' || mine ? (
+        <button type="button" className="text-[13px] font-medium text-brand-text hover:underline" onClick={() => set({ area: 'all', status: 'all', mine: null })}>
           Clear filters
         </button>
       ) : null}
       <span className="flex items-center gap-2">
-        <select
-          aria-label="Financial year"
-          value={fy}
-          onChange={(e) => set({ fy: e.target.value, period: null, filing: null })}
-          className="h-[30px] rounded-md border-1.5 border-line-strong bg-surface-raised px-2 text-[13px] font-medium text-ink hover:bg-surface-sunken"
-        >
-          {Array.from(new Set([fy, st.curFy + 2, st.curFy + 1, st.curFy, st.curFy - 1, st.curFy - 2, st.curFy - 3]))
-            .sort((a, b) => b - a)
-            .map((y) => (
-              <option key={y} value={y}>
-                {fyLabelOf(y)}
-              </option>
-            ))}
-        </select>
         <FilingsExportMenu
           onPick={(format) => {
+            if (format === 'pdf') {
+              setPreviewing(true);
+              return;
+            }
             download(`${exportHref}&format=${format}`);
-            toast(`Download started · ${fyLabelOf(fy)} filings (${format === 'xlsx' ? 'Excel' : format === 'pdf' ? 'PDF' : 'CSV'})`);
+            toast(`Download started · ${winLabel} filings (${format === 'xlsx' ? 'Excel' : 'CSV'})`);
           }}
         >
-          <Button type="button" size="sm" variant="secondary" className="w-[30px] min-w-0 px-0" disabled={!after} aria-label={`Export ${fyLabelOf(fy)} filings`} title="Export">
+          <Button type="button" size="sm" variant="secondary" className="w-[30px] min-w-0 px-0" disabled={!after} aria-label={`Export ${winLabel} filings`} title="Export">
             <Download size={16} strokeWidth={1.6} aria-hidden />
           </Button>
         </FilingsExportMenu>
@@ -351,7 +396,7 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
     <Empty>{emptyMessage}</Empty>
   ) : q.isError ? (
     <Empty action={<Button size="sm" variant="secondary" onClick={() => void q.refetch()}>Try again</Button>}>Could not load the register</Empty>
-  ) : q.isLoading ? (
+  ) : q.isLoading || other.pending ? (
     <div className="px-4 py-4 md:px-5" aria-busy="true" aria-label="Loading filings">
       <SkeletonRows rows={5} />
     </div>
@@ -404,12 +449,27 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
         </section>
       </Island>
       {detail ? <SidePanel f={detail} onClose={() => set({ filing: null })} /> : null}
+      <PdfPreviewModal
+        open={previewing}
+        onOpenChange={setPreviewing}
+        title="Filing Status Report"
+        chips={[winLabel]}
+        load={() => fetchPdf(`${exportHref}&format=pdf`, `filings-${rangeFileKey(range)}.pdf`)}
+      />
     </div>
   );
 }
 
+/** The portal's PDF report for the preview, named as the route names it. */
+async function fetchPdf(href: string, fallback: string): Promise<PreviewFile> {
+  const res = await fetch(href);
+  if (!res.ok) throw new Error('The PDF could not be made');
+  const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1];
+  return { blob: await res.blob(), fileName: name ?? fallback };
+}
+
 /**
- * Progress by area (prototype AreaCard, R-25): one 6px stacked bar per area for the whole financial
+ * Progress by act (prototype AreaCard, R-25): one 6px stacked bar per area for the whole financial
  * year, "GST · 3 of 5 filed" over it and a legend row per status with its count. A bar opens the
  * drill-down with that area's filings on the status tabs.
  */
@@ -419,7 +479,7 @@ function AreaCard({ rows, onDrill }: { rows: PortalFiling[]; onDrill: (title: st
   const tasks = rows.filter(isTaskRow);
   const areas: Array<AreaCode | 'TASK'> = [...AREA_ORDER.filter((a) => stat.some((r) => r.area === a)), ...(tasks.length ? (['TASK'] as const) : [])];
   return (
-    <SCard title="Progress by area">
+    <SCard title="Progress by act">
       <ul className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
         {areas.map((a) => {
           const rs = a === 'TASK' ? tasks : stat.filter((r) => r.area === a);

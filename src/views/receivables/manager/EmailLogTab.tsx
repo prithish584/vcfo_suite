@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Check, RotateCw, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { FilterSelect } from '@/components/ui/native-select';
 import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { useAwaitingEmails, useEmailLog, useEmailLogEntry } from '@/hooks/use-receivables-v2';
 import { useOutlookStatus } from '@/hooks/use-receivables';
 import { toastError, toastSuccess } from '@/lib/toast-errors';
@@ -213,15 +215,19 @@ function AwaitingPanel({ sheetId, busy, onView, onDecide }: { sheetId: string; b
   const rows = awaiting.data?.rows ?? [];
   const [picked, setPicked] = useState<string[]>([]);
   const live = picked.filter((id) => rows.some((r) => r.id === id));
+  const uid = useId();
   if (!rows.length) return null;
   const toggle = (id: string) => setPicked(live.includes(id) ? live.filter((x) => x !== id) : [...live, id]);
+  // Why Approve selected is off: nothing is ticked yet. The reason moves to the first row's tick box.
+  const pickBlocker = firstBlocker([{ when: !live.length, reason: 'Tick the emails to approve', to: `${uid}-pick-0` }]);
   return (
     <section aria-label="Awaiting approval" className="overflow-hidden rounded-md border border-warning/40 bg-warning-soft/40">
       <div className="flex flex-wrap items-center gap-2 border-b border-warning/30 px-3 py-2">
         <h2 className="text-[13px] font-semibold text-ink">{`⏳ Awaiting approval (${rows.length})`}</h2>
         <span className="text-[12px] text-ink-muted">Nothing is sent until someone approves it. Approved emails go from your Outlook.</span>
-        <span className="ml-auto flex gap-2">
-          <Button size="sm" variant="secondary" disabled={!live.length || busy} onClick={() => onDecide('approve', live, undefined, () => setPicked([]))}>
+        <span className="ml-auto flex flex-wrap items-center gap-2">
+          <SubmitBlockNote id={`${uid}-why`} blocker={pickBlocker} />
+          <Button size="sm" variant="secondary" disabled={Boolean(pickBlocker) || busy} aria-describedby={pickBlocker ? `${uid}-why` : undefined} onClick={() => onDecide('approve', live, undefined, () => setPicked([]))}>
             <Check aria-hidden className="size-3.5" />
             {`Approve selected${live.length ? ` (${live.length})` : ''}`}
           </Button>
@@ -232,9 +238,9 @@ function AwaitingPanel({ sheetId, busy, onView, onDecide }: { sheetId: string; b
         </span>
       </div>
       <ul>
-        {rows.map((l) => (
+        {rows.map((l, i) => (
           <li key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-warning/20 bg-surface-raised px-3 py-1.5 text-[13px] first:border-t-0">
-            <input type="checkbox" aria-label={`Pick the ${KIND_LABEL[l.kind]} email to ${l.recipientName}`} checked={live.includes(l.id)} onChange={() => toggle(l.id)} className="size-4" />
+            <input id={`${uid}-pick-${i}`} type="checkbox" aria-label={`Pick the ${KIND_LABEL[l.kind]} email to ${l.recipientName}`} checked={live.includes(l.id)} onChange={() => toggle(l.id)} className="size-4" />
             <span className="w-[120px] shrink-0 font-medium text-ink">{KIND_LABEL[l.kind] ?? l.kind}</span>
             <span className="w-[180px] shrink-0 truncate text-ink" title={l.to.join(', ')}>{`→ ${l.recipientName || l.to.join(', ')}`}</span>
             <span className="min-w-0 flex-1 truncate text-ink-2" title={l.subject}>

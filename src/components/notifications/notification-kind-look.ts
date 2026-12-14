@@ -44,6 +44,8 @@ export const NOTIFICATION_KIND_LOOK: Record<
   'mis.late_entries': { Icon: CircleCheck, tone: 'prog', group: 'Steps' },
   'watch.update': { Icon: Megaphone, tone: 'prog', group: 'Updates' },
   'watch.alert': { Icon: TriangleAlert, tone: 'warn', group: 'Updates' },
+  'access.change': { Icon: Users, tone: 'warn', group: 'Team' },
+  'scope.request': { Icon: CircleCheck, tone: 'warn', group: 'Steps' },
   'team.assigned': { Icon: Users, tone: 'prog', group: 'Team' },
   'team.removed': { Icon: Users, tone: 'idle', group: 'Team' },
   'email.sent': { Icon: Mail, tone: 'ok', group: 'Email' },

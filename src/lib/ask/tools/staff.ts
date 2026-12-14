@@ -3,7 +3,8 @@ import type { Engagement } from '@/data/engagements';
 import { gateActiveCatalog, getStepGate } from '@/lib/checklist/checklist-step-gate';
 import type { ChecklistItemStateSlice } from '@/lib/checklist/checklist-state-key';
 import type { FilingRow } from '@/lib/compliance/filings';
-import { buildProgress } from '@/lib/client/client-overview';
+import { buildProgress, openStepTitles } from '@/lib/client/client-overview';
+import { displayDay } from '@/lib/ask/templates/define';
 import { internOverviewPhaseTitle } from '@/lib/intern/intern-overview-progress';
 import { buildPhaseProgress } from '@/lib/ask/phase-progress';
 import { listPendingApprovals } from '@/lib/projects/pending-approvals';
@@ -131,6 +132,38 @@ function currentStepFor(e: StaffEngagement) {
   return { stepId: item.id, title: item.title, phase: phase ? internOverviewPhaseTitle(phase.id, phase.title) : null };
 }
 
+/** How many open steps and overdue filings a project summary names; the rest are counted as "and N more". */
+export const SUMMARY_LIST_MAX = 10;
+
+/** One overdue filing as people say it: the form, its period and its due date. */
+export interface OverdueFilingItem {
+  form: string;
+  period: string | null;
+  dueDate: string;
+}
+
+/** "GSTR-3B for Jun 2026, due 20 Jul 2026". */
+export function overdueFilingText(f: OverdueFilingItem): string {
+  return `${f.form}${f.period ? ` for ${f.period}` : ''}, due ${displayDay(f.dueDate) ?? f.dueDate}`;
+}
+
+const andMore = (shown: number, total: number) => (total > shown ? `; and ${total - shown} more` : '');
+
+/**
+ * What is still missing, in one sentence that names everything: each open step, then each overdue
+ * filing as form, period and due date. At most `SUMMARY_LIST_MAX` of each; the rest are "and N more".
+ */
+export function missingSentence(input: { openSteps: readonly string[]; openStepCount: number; overdue: readonly OverdueFilingItem[]; overdueCount: number }): string {
+  const parts: string[] = [];
+  if (input.openStepCount > 0) {
+    parts.push(`${input.openStepCount} step${input.openStepCount === 1 ? '' : 's'} open: ${input.openSteps.join('; ')}${andMore(input.openSteps.length, input.openStepCount)}.`);
+  }
+  if (input.overdueCount > 0) {
+    parts.push(`${input.overdueCount} filing${input.overdueCount === 1 ? '' : 's'} overdue: ${input.overdue.map(overdueFilingText).join('; ')}${andMore(input.overdue.length, input.overdueCount)}.`);
+  }
+  return parts.length > 0 ? parts.join(' ') : 'No step is open and no filing is overdue.';
+}
+
 function projectSummary(data: StaffData, query: string) {
   const q = query.trim().toLowerCase();
   if (!q) return { error: 'no_match' as const };
@@ -142,6 +175,12 @@ function projectSummary(data: StaffData, query: string) {
   const stuck = deriveStuckReason(match.engagement, match.state as Record<string, ChecklistItemStateSlice>);
   const today = isoDay(data.now);
   const filings = data.filings.filter((f) => f.engagementId === match.dbId || f.engagementId === match.engagement.id);
+  const overdue = filings
+    .filter((f) => !f.filedOn && f.dueDate < today)
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.particular.localeCompare(b.particular));
+  const open = openStepTitles(match.state);
+  const openSteps = open.slice(0, SUMMARY_LIST_MAX);
+  const overdueList: OverdueFilingItem[] = overdue.slice(0, SUMMARY_LIST_MAX).map((f) => ({ form: f.particular, period: f.periodLabel, dueDate: f.dueDate }));
   return {
     engagementId: routeKey(match),
     company: match.engagement.companyName,
@@ -151,7 +190,13 @@ function projectSummary(data: StaffData, query: string) {
     blocker: STUCK_LABEL[stuck],
     completedSteps: progress.done,
     totalSteps: progress.total,
-    overdueFilings: filings.filter((f) => !f.filedOn && f.dueDate < today).length,
+    overdueFilings: overdue.length,
+    /** The open steps by title, at most ten; `completedSteps` and `totalSteps` count them all. */
+    openSteps,
+    /** The oldest overdue filings, at most ten; `overdueFilings` counts them all. */
+    overdueList,
+    /** Everything above in one sentence. Say it as it is when the person asks what is missing or open. */
+    missing: missingSentence({ openSteps, openStepCount: open.length, overdue: overdueList, overdueCount: overdue.length }),
   };
 }
 
@@ -251,7 +296,8 @@ export const STAFF_TOOLS: Record<string, AskTool<StaffData>> = {
   getProjectSummary: {
     definition: {
       name: 'getProjectSummary',
-      description: 'One project by id, slug or company name: phase, current step, blocker and counts.',
+      description:
+        'One project by id, slug or company name: phase, current step, blocker, counts, the open steps by name and the overdue filings (form, period, due date). Use it for "what is missing / still open / pending for <client>", and name every item it lists.',
       strict: true,
       input_schema: {
         type: 'object',

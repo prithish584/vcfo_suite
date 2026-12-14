@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import type { FilingRow } from '@/lib/compliance/filings';
 
 export interface FilingsResponse {
@@ -13,8 +13,13 @@ export interface FilingsResponse {
  * `/api/filings`, which runs the repository under the caller's `AuthContext`.
  */
 export function useFilings(options: { engagementId?: string; fyStartYear?: number } = {}) {
+  return useQuery(filingsQueryOptions(options));
+}
+
+/** The register read as query options, for `useQueries` over several financial years. */
+export function filingsQueryOptions(options: { engagementId?: string; fyStartYear?: number } = {}) {
   const { engagementId, fyStartYear } = options;
-  return useQuery({
+  return queryOptions({
     queryKey: ['filings', engagementId ?? 'scope', fyStartYear ?? 'all'],
     queryFn: async (): Promise<FilingsResponse> => {
       const params = new URLSearchParams();

@@ -72,7 +72,7 @@ function usedBy(u: TopicUsage): string {
     ...u.suggestions.map((s) => `suggestion ${s}`),
     ...u.steps.map((s) => `step ${s}`),
     ...u.documents.map((d) => `document ${d}`),
-    ...(u.obligation ? [`obligation ${u.obligation}`] : []),
+    ...(u.obligation ? [`compliance ${u.obligation}`] : []),
     ...u.glossary.map((g) => `glossary ${g}`),
   ];
   return parts.join(', ') || '—';
@@ -139,7 +139,7 @@ export function buildTopicReview(input: TopicReviewInput): string {
   };
   gapList('Client-owned steps with no topic', gaps.steps);
   gapList('Document types with no topic', gaps.documents);
-  gapList('Compliance obligations with no topic', gaps.obligations);
+  gapList('Compliances with no topic', gaps.obligations);
 
   out.push('## Draft topics to review', '');
   if (drafts.length === 0) out.push('No drafts. Every topic is published.', '');
