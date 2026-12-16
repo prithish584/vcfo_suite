@@ -114,7 +114,7 @@
         </div>
       </section>
       <sc-if value="{{hasAssist}}" hint-placeholder-val="{{false}}"><section class="it-card" data-card="assist">
-        <div class="it-ch"><h2>File with VCFO Assist</h2><span class="sub">{{assistSub}}</span></div>
+        <div class="it-ch"><h2>File on the portal</h2><span class="sub">{{assistSub}}</span></div>
         <sc-for list="{{asSteps}}" as="a" hint-placeholder-count="5"><div class="as-r"><span class="{{a.ic}}" aria-hidden="true"></span><span style="flex:1;min-width:0"><b>{{a.t}}</b><small>{{a.s}}</small></span><sc-if value="{{a.shot}}" hint-placeholder-val="{{false}}"><span class="as-shot" title="Screenshot of this page">{{a.p}}</span></sc-if></div></sc-for>
         <div class="ft"><small>{{assistNote}}</small><button type="button" class="it-btn" onClick="{{assistGo}}">{{assistBtn}}</button></div>
       </section></sc-if>
@@ -214,14 +214,14 @@ class Component extends DCLogic {
       : (st === 'na' ? 'Not needed for ' + cname + ': ' + ((R.CLIENT[item.id] || [])[4] || 'set by the manager') + '.' : 'Applies to ' + cname + ' because: ' + ((R.CLIENT[item.id] || [])[4] || item.rule) + '. Rule: ' + item.rule + '.');
     const REV = isOb ? ['Figures match the books', 'Prior period carried forward', 'Client approved the summary', 'Challan details checked'] : ['Entity type and state checked', 'Every document accepted', 'Details match the documents', 'Manager approval if needed'];
     const FORMS = { 'GST REG-01': 'GST registration application, filed in two parts (A and B) on the GST portal.', 'GST RFD-11': 'Letter of undertaking to export without paying IGST.', 'Form A': 'Shops and Establishment registration form (Karnataka).', 'TM-A': 'Trademark application form.', 'FC-GPR': 'Foreign currency gross provisional return, filed on RBI FIRMS.' };
-    // VCFO Assist: the extension fills the government portal; each page is kept as a screenshot.
+    // Portal filing: the live portal browser fills the government portal; each page is kept as a screenshot.
     const AS = ['Sign in to the ' + (isOb ? item.law : item.auth) + ' portal', 'Open ' + (isOb ? item.name + ' for October' : item.form), 'Fill the details from VCFO', 'Attach the accepted documents', 'Submit and read back the reference'];
     const ak = s.ak == null ? -1 : s.ak, running = ak >= 0 && ak < AS.length, ran = ak >= AS.length;
     const asSteps = AS.map((t, i) => ({ t, s: i < ak ? 'Done · ' + (10 + i) + ':0' + (2 + i) + ' am' : i === ak ? 'Working on it' : 'Waiting', ic: 'as-i' + (i < ak ? ' ok' : i === ak ? ' run' : ''), shot: i < ak, p: (isOb ? item.law : item.auth).split(' ')[0] + ' · p' + (i + 1) }));
     const assistGo = () => { if (running) return; if (ran) { toast('Opens the replay: 5 screenshots, in Audit'); return; } let n = 0; this.setState({ ak: 0 });
-      const iv = setInterval(() => { n++; this.setState({ ak: n }); if (n >= AS.length) { clearInterval(iv); toast('Filed by VCFO Assist · replay kept in Audit'); } }, 900);
+      const iv = setInterval(() => { n++; this.setState({ ak: n }); if (n >= AS.length) { clearInterval(iv); toast('Filed on the portal · replay kept in Audit'); } }, 900);
       if (window.vcfoStatus) window.vcfoStatus(AS.map((t, i) => t + ' · ' + (i + 1) + ' of ' + AS.length), 'Filed · reference read back'); };
-    return { hasAssist: staff && st !== 'done' && st !== 'na', asSteps, assistGo, assistBtn: ran ? 'View replay' : running ? 'Filing' : 'Start filing', assistSub: 'Runs in your browser on the portal',
+    return { hasAssist: staff && st !== 'done' && st !== 'na', asSteps, assistGo, assistBtn: ran ? 'View replay' : running ? 'Filing' : 'Start filing', assistSub: 'Runs in the live portal browser',
       assistNote: ran ? 'Replay kept in Audit · 5 screenshots' : 'You see each step; nothing is submitted without the last step',
       backGo: staff ? (isOb ? 'lead-obligations' : 'lead-registrations') : (isOb ? 'obligations' : 'registrations'), backT: isOb ? 'Obligations' : 'Registrations',
       name: item.name + (staff ? ' · ' + cname : ''), form: isOb ? item.law : item.form, formTip: isOb ? 'The law this filing comes from.' : (FORMS[item.form] || 'The form SBC files for this registration.'),

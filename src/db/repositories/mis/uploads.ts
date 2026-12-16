@@ -22,6 +22,7 @@ import { columnsOf, masterOf } from './master';
 import { ledgerMapOf } from './setup';
 import { ensureMonth, invalid, MisError, MONTH, notFound, scopedBook, UUID, type BookRow } from './shared';
 import { looksLikeZohoTrialBalance } from '@/lib/mis/tb/detect-zoho-tb';
+import { mirrorMisFilesToSharepoint } from '@/lib/sharepoint/mirror-upload';
 
 /**
  * MIS — uploaded files. Every upload is kept (the file in S3, its rows in the database) and starts
@@ -58,9 +59,13 @@ function checkFile(bytes: Uint8Array) {
   if (bytes.length > MAX_UPLOAD_BYTES) throw invalid('too_large');
 }
 
-async function insertUpload(values: typeof misUploads.$inferInsert, bytes: Uint8Array, contentType = XLSX_TYPE): Promise<UploadRow> {
+async function insertUpload(ctx: AuthContext, values: typeof misUploads.$inferInsert, bytes: Uint8Array, contentType = XLSX_TYPE): Promise<UploadRow> {
   const [upload] = await db.insert(misUploads).values(values).returning();
   await putObject(upload.storageKey, bytes, contentType);
+  // A file pulled from Zoho is not a client upload, so only uploaded files go to SharePoint.
+  if (values.stats?.source !== 'zoho') {
+    await mirrorMisFilesToSharepoint(ctx, upload.bookId, values.storageKey.split('/')[2] ?? '', [{ key: upload.storageKey, fileName: upload.fileName, contentType, size: bytes.byteLength }]);
+  }
   return upload;
 }
 
@@ -89,6 +94,7 @@ export async function stageTbUpload(ctx: AuthContext, bookId: string, file: { fi
   const stats: MisUploadStats = { rows: tb.lines.length, periodText: tb.periodText, sheetName: tb.sheetName, debit: tb.totals.debit, credit: tb.totals.credit, source };
   if (warnings.length) stats.warnings = warnings;
   const upload = await insertUpload(
+    ctx,
     { id, bookId: book.id, monthId: m.id, kind: 'tb', fileName: file.fileName.slice(0, 200), storageKey: storageKey(book.id, month, id), sheetName: tb.sheetName, stats, uploadedBy: ctx.userId },
     file.bytes,
   );
@@ -194,10 +200,19 @@ export async function stageTimesheetUpload(
   if (eor?.length) stats.eor = eor;
   // The upload row names the first file and its key; the others sit beside it as `<uploadId>-2.xlsx`, `-3` and so on.
   const upload = await insertUpload(
+    ctx,
     { id, bookId: book.id, monthId: m.id, kind: 'timesheet', fileName: names[0], storageKey: storageKey(book.id, month, id), sheetName: t.sheetName, stats, uploadedBy: ctx.userId },
     files[0].bytes,
   );
   for (let i = 1; i < files.length; i++) await putObject(storageKey(book.id, month, `${id}-${i + 1}`), files[i].bytes, XLSX_TYPE);
+  if (files.length > 1 && stats.source !== 'zoho') {
+    await mirrorMisFilesToSharepoint(
+      ctx,
+      book.id,
+      month,
+      files.slice(1).map((f, j) => ({ key: storageKey(book.id, month, `${id}-${j + 2}`), fileName: f.fileName.slice(0, 200), contentType: XLSX_TYPE, size: f.bytes.byteLength })),
+    );
+  }
   if (t.rows.length) {
     const rows = await db
       .insert(misTimesheetRows)
@@ -280,6 +295,7 @@ export async function stageSalesParties(
   const m = await ensureMonth(book.id, input.month);
   const id = crypto.randomUUID();
   const upload = await insertUpload(
+    ctx,
     {
       id,
       bookId: book.id,

@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SubjectInputsDto } from '@/components/compliances/use-compliance-records';
 import type { FilingProof } from '@/db/repositories/client-compliances';
 import type { SixWord } from '@/lib/compliance/spectrum-status';
+import { CHAIN_ERROR_TEXT } from '@/lib/compliance-tasks/approval-chain';
 import type {
   TaskRepeats,
   TaskUrgency,
@@ -153,7 +154,8 @@ export interface StatutoryDetailDto {
   daysToDue: number;
   owner: Person;
   reviewer: Person;
-  primaryAction: 'submit' | 'approve' | 'upload' | null;
+  primaryAction: 'submit' | 'approve' | 'upload' | 'client-approve' | 'send-filing' | null;
+  chain: StatutoryChainDto;
   activity: ActivityDto | null;
   clientInputs: SubjectInputsDto | null;
   filledBySbc: {
@@ -173,10 +175,31 @@ export interface StatutoryDetailDto {
   history: HistoryDto[];
   steps: StepDto[];
   checklist: Array<{ itemKey: string; checkedBy: string | null; checkedAt: string }>;
-  assistRuns: Array<{ id: string; form: string | null; state: string; reference: string | null; startedAt: string; finishedAt: string | null }>;
   previous: Array<{ id: string; periodLabel: string | null; dueDate: string; filedOn: string | null; late: boolean | null }>;
   reviewNote: string | null;
-  can: { submit: boolean; approve: boolean; sendBack: boolean; assign: boolean; editReminders: boolean; upload: boolean };
+  can: {
+    submit: boolean;
+    approve: boolean;
+    sendBack: boolean;
+    assign: boolean;
+    editReminders: boolean;
+    upload: boolean;
+    chooseRoute: boolean;
+    clientApprove: boolean;
+    sendFiling: boolean;
+  };
+}
+
+/** Where a filing stands in the approval chain (Lead → Manager → Admin → Client → filing check). */
+export interface StatutoryChainDto {
+  step: 'prepare' | 'manager' | 'admin' | 'client' | 'to-file' | 'filing' | 'filed';
+  label: string | null;
+  nextActor: string | null;
+  adminRoute: 'direct' | 'client' | null;
+  defaultRoute: 'direct' | 'client';
+  filingOn: string | null;
+  filingSentBy: string | null;
+  clientNote: string | null;
 }
 
 export interface TaskDefaultsDto {
@@ -233,6 +256,8 @@ const ERROR_TEXT: Record<string, string> = {
   meeting_task: 'This task belongs to a board meeting. Delete or cancel the meeting instead',
   statutory_task: 'A statutory task cannot be deleted. Mark it not applicable instead',
   series_task: 'This task repeats and has other occurrences. Mark it not applicable to stop the series',
+  // The approval chain (Lead, Manager, Admin, Client, filing check).
+  ...CHAIN_ERROR_TEXT,
 };
 
 export class ApiError extends Error {
@@ -474,7 +499,8 @@ export function useStatutory(instanceId: string, enabled = true) {
 
 export type StatutoryAction =
   | { action: 'submit' }
-  | { action: 'approve' }
+  | { action: 'approve'; route?: 'direct' | 'client'; remember?: boolean }
+  | { action: 'send-filing'; filedOn?: string }
   | { action: 'send-back'; note: string }
   | { action: 'stage'; stage: WorkflowStage }
   | { action: 'assign'; ownerId?: string | null; reviewerId?: string | null };
@@ -486,6 +512,26 @@ export function useStatutoryAction(instanceId: string) {
       (
         await readJson<{ detail: StatutoryDetailDto }>(
           await fetch(`/api/compliances/statutory/${encodeURIComponent(instanceId)}`, json('PATCH', body)),
+          'the filing',
+        )
+      ).detail,
+    onSuccess: (d) => qc.setQueryData([...STAT_KEY, instanceId], d),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: STAT_KEY });
+      void qc.invalidateQueries({ queryKey: ['filings'] });
+      void qc.invalidateQueries({ queryKey: ['filing-events'] });
+    },
+  });
+}
+
+/** The client approves a filing the admin sent to them, or raises a query (goes back to the lead). */
+export function useClientReview(instanceId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { action: 'approve' } | { action: 'query'; note: string }) =>
+      (
+        await readJson<{ detail: StatutoryDetailDto }>(
+          await fetch(`/api/compliances/statutory/${encodeURIComponent(instanceId)}/client-review`, json('POST', body)),
           'the filing',
         )
       ).detail,

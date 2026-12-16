@@ -1,15 +1,15 @@
 import { z } from 'zod';
 
 /**
- * PORTAL PACKS — what VCFO Assist knows about one government website, shared by every task on it
- * (docs/specs/vcfo-assist-agents/PLAN.md, "portal packs"; SAFETY.md, "Portal packs and tax tasks").
+ * PORTAL PACKS — what the portal agents know about one government website, shared by every task on it
+ *.
  * Pure: no db, no fetch.
  *
  * A pack holds the site's hosts, its pages (URL glob and a "page is ready" selector), shared
  * selectors, waits, information pop-ups the agent may close, and the human gates the site has. A
  * task recipe names its pack (`recipe.pack`) and its pages by id (`pages[].packPage`); Suite fills
  * the page's URL pattern, ready check, human step and pop-ups from the pack before it signs the
- * recipe, so the extension gets one self-contained, signed recipe.
+ * recipe, so the portal engine gets one self-contained, signed recipe.
  *
  * `legalStatus` starts as `mock-only`. A pack runs on its live hosts only when its status is
  * `cs-cleared` and the server names it in `ASSIST_LIVE_PACKS` (see `packLive`). Approval for one

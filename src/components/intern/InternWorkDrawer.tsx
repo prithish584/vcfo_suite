@@ -28,6 +28,7 @@ import { toastSaved } from '@/components/ui/toast-saved';
 import { toastUndo } from '@/components/ui/undo-toast';
 import { cn } from '@/lib/utils';
 import { isAdminOrManager } from '@/lib/auth';
+import { FILING_CHECK_STATUS } from '@/lib/compliance-tasks/approval-chain';
 
 const SOURCE_WORD: Record<string, string> = { step: 'Step', filing: 'Filing', request: 'Client request', task: 'Task' };
 const OPEN_WORD: Record<string, string> = {
@@ -47,7 +48,7 @@ function filingInstanceId(item: InternWorkItem, workKey: string | null | undefin
 const MAY_REOPEN = new Set(['super_admin', 'admin', 'manager']);
 
 /** Marks a filing filed on `filedOn` (the route defaults to today without it), or reopens it. */
-async function setFilingStatus(id: string, action: 'file' | 'reopen', filedOn?: string): Promise<void> {
+async function setFilingStatus(id: string, action: 'file' | 'reopen', filedOn?: string): Promise<string | null> {
   const res = await fetch(`/api/filings/${encodeURIComponent(id)}/status`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
@@ -57,6 +58,7 @@ async function setFilingStatus(id: string, action: 'file' | 'reopen', filedOn?: 
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(body.error ?? 'status_failed');
   }
+  return (((await res.json().catch(() => ({}))) as { row?: { status?: string } }).row?.status ?? null);
 }
 
 /** "Mark done" is offered only where the item's own completion path allows it (G-16). */
@@ -179,9 +181,12 @@ export function InternWorkDrawer({
           toastError('Pick a filed-on date', 'The date cannot be later than today.');
           return;
         }
-        await setFilingStatus(instanceId, 'file', filedOn);
+        const status = await setFilingStatus(instanceId, 'file', filedOn);
         void queryClient.invalidateQueries();
-        if (MAY_REOPEN.has(user?.role ?? '')) {
+        if (status === FILING_CHECK_STATUS) {
+          // Approval chain: the filing details go to the manager's check before it reads as filed.
+          toastSaved('Sent for the filing check', { kind: 'saved', sub: item.title });
+        } else if (MAY_REOPEN.has(user?.role ?? '')) {
           toastUndo(`Marked filed · ${item.title}`, () => {
             void setFilingStatus(instanceId, 'reopen').then(() => queryClient.invalidateQueries());
           });

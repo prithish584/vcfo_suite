@@ -68,14 +68,14 @@ export async function listChecklistIndex(
     out[appId] = checklistStateForViewer(ctx, slimChecklistIndexState(raw));
   }
   if (opts.raw || !rows.length) return out;
-  // Registrations switched off on the Scope tab read as "not needed" for every server count,
-  // dashboard, digest, export and Ask VCFO answer built from this index.
+  // Registrations and post-incorporation steps switched off on the Scope tab read as "not needed"
+  // for every server count, dashboard, digest, export and Ask VCFO answer built from this index.
   const { systemScopeOff } = await import('../client-scope');
-  const { withScopeOff } = await import('@/lib/scope/client-scope');
+  const { scopeOffStepIds, withScopeOff } = await import('@/lib/scope/client-scope');
   const off = await systemScopeOff(rows.map((r) => r.id));
   for (const [dbId, entry] of off) {
     const appId = LEGACY_ENGAGEMENT_IDS[dbId] ?? dbId;
-    if (out[appId]) out[appId] = withScopeOff(out[appId], entry.registrations);
+    if (out[appId]) out[appId] = withScopeOff(out[appId], scopeOffStepIds(entry));
   }
   return out;
 }

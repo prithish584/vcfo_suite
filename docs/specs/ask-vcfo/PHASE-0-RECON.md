@@ -1,9 +1,8 @@
 # Ask VCFO (in-app assistant) — Phase 0 recon and owner decisions
 
 Spec: `ASK-VCFO-CONTEXT.md` v2.0 (this folder). Built first from v1.0 under the
-working name "Assist", then renamed. Not to be confused with **VCFO Assist**, the
-MCA portal Chrome extension (`src/lib/assist-profile/`, spec in
-`docs/specs/assist-profile/`).
+working name "Assist", then renamed. Not to be confused with the portal agents'
+`assist` code (`src/lib/assist-profile/`, spec in `docs/specs/assist-profile/`).
 
 ## Deviations from the spec and how the build follows the repo
 

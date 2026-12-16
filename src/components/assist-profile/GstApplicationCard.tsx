@@ -13,7 +13,6 @@ import type { GstSource } from '@/lib/registrations/gst-profile';
 import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
 import { cn } from '@/lib/utils';
 import { ConfirmClientValues } from './ConfirmClientValues';
-import { StartOnGstPortal } from './StartOnGstPortal';
 
 const SOURCE_LABEL: Record<GstSource, string> = {
   tool: 'In the tool',
@@ -80,7 +79,7 @@ export function GstApplicationCard({ engagementId, className }: { engagementId: 
         <>
           <p className="text-ink-2">
             {data.view.ready
-              ? 'Every value REG-01 needs is in the tool. VCFO Assist fills the portal from it; you sign in, type the OTPs, authenticate Aadhaar and submit.'
+              ? 'Every value REG-01 needs is in the tool. File it on the GST portal from these values; you sign in, type the OTPs, authenticate Aadhaar and submit.'
               : 'Values go into the tool first, then onto the portal. Read the papers from SharePoint, or ask the client for the rest.'}
           </p>
           {open && data.missing.some((m) => m.required) ? (
@@ -111,7 +110,6 @@ export function GstApplicationCard({ engagementId, className }: { engagementId: 
                 Ask the client
               </Button>
             ) : null}
-            <StartOnGstPortal engagementId={data.engagementId} ready={data.view.ready} />
           </div>
           {sourcing.data?.href ? (
             <Link href={sourcing.data.href} className="text-[12.5px] font-medium text-brand-text hover:underline">

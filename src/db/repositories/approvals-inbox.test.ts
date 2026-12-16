@@ -106,8 +106,8 @@ describe('owner (project lead)', () => {
     const items = await repo.listApprovalsInbox(ctx('intern'), NOW);
     expect(listScopedEngagementIds).toHaveBeenCalledOnce();
     expect(loadStaffEngagements).not.toHaveBeenCalled();
-    // own cards, then OTP and attestations; no manager-card query for a lead
-    expect(calls.map((c) => c.op)).toEqual(['select', 'select', 'select']);
+    // own cards, then OTP, attestations and filings; no manager-card query for a lead
+    expect(calls.map((c) => c.op)).toEqual(['select', 'select', 'select', 'select']);
     expect(params(calls[0])).toContain('user-intern');
     expect(params(calls[0])).toContain(OWN);
     for (const call of calls.slice(1)) expect(params(call)).toContain(OWN);
@@ -129,7 +129,7 @@ describe('firm admin', () => {
     const items = await repo.listApprovalsInbox(ctx('admin'), NOW);
     expect(listScopedEngagementIds).not.toHaveBeenCalled();
     expect(loadStaffEngagements).toHaveBeenCalledOnce();
-    expect(calls.map((c) => c.op)).toEqual(['select', 'selectDistinct', 'select', 'select']);
+    expect(calls.map((c) => c.op)).toEqual(['select', 'selectDistinct', 'select', 'select', 'select']);
     expect(sqlOf(calls[1])).toContain("->> 'needsManager' = 'true'");
     expect(params(calls[1])).not.toContain(OWN);
     const byId = new Map(items.map((i) => [i.id, i]));
@@ -146,9 +146,9 @@ describe('firm admin', () => {
 describe('other firm denied', () => {
   it('a manager never queries an engagement outside their scope', async () => {
     listScopedEngagementIds.mockResolvedValue([OWN]);
-    results = [[], [], [], []];
+    results = [[], [], [], [], []];
     await repo.listApprovalsInbox(ctx('manager'), NOW);
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(5);
     for (const call of calls) {
       expect(params(call)).not.toContain(OTHER_FIRM);
       expect(params(call)).toContain(OWN);
@@ -175,11 +175,58 @@ describe('client', () => {
     expect(listMyPendingOtpRequests).toHaveBeenCalledOnce();
     expect(loadStaffEngagements).not.toHaveBeenCalled();
     expect(mustDiffer).not.toHaveBeenCalled();
-    expect(calls.map((c) => c.op)).toEqual(['select', 'select']);
+    expect(calls.map((c) => c.op)).toEqual(['select', 'select', 'select']);
     expect(params(calls[0])).toContain('user-client');
     expect(items.map((i) => [i.id, i.href, i.client])).toEqual([
       ['otp:otp-9', '/app/client/overview', 'Own Co'],
       ['changeset:cs-4', '/app/client/ask?changeset=cs-4', 'Acme Pvt Ltd'],
     ]);
+  });
+});
+
+describe('filing approvals (approval chain)', () => {
+  const filing = (over: Record<string, unknown> = {}) => ({
+    id: 'inst-1',
+    obligationId: 'gstr-3b',
+    periodLabel: 'Nov 2026',
+    status: 'pending',
+    filedOn: null,
+    particular: 'GSTR-3B',
+    companyName: 'Acme Pvt Ltd',
+    managerId: 'user-manager',
+    adminId: null,
+    stage: 'review',
+    reviewStep: 'manager',
+    reviewerId: 'user-manager',
+    submittedBy: 'user-intern',
+    submittedAt: new Date('2026-11-29T08:00:00.000Z'),
+    managerApprovedBy: null,
+    adminApprovedBy: null,
+    filingSentBy: null,
+    updatedAt: new Date('2026-11-29T08:00:00.000Z'),
+    approvedOn: null,
+    filingSentByRole: null,
+    ...over,
+  });
+
+  it('lists a lead\'s submitted filing for the manager, and not for the lead who sent it', async () => {
+    results = [[], [], [], [], [filing()]];
+    const forManager = await repo.listApprovalsInbox(ctx('manager'), NOW);
+    expect(forManager.map((i) => i.id)).toContain('filing:inst-1');
+    calls.length = 0;
+    results = [[], [], [], [filing()]];
+    const forLead = await repo.listApprovalsInbox(ctx('intern'), NOW);
+    expect(forLead.map((i) => i.id)).not.toContain('filing:inst-1');
+  });
+
+  it('lists a manager-approved filing for an admin, not for the manager who approved it', async () => {
+    const row = filing({ reviewStep: 'admin', managerApprovedBy: 'user-manager' });
+    results = [[], [], [], [], [row]];
+    const forManager = await repo.listApprovalsInbox(ctx('manager'), NOW);
+    expect(forManager.map((i) => i.id)).not.toContain('filing:inst-1');
+    calls.length = 0;
+    results = [[], [], [], [], [row]];
+    const forAdmin = await repo.listApprovalsInbox(ctx('admin'), NOW);
+    expect(forAdmin.map((i) => i.id)).toContain('filing:inst-1');
   });
 });

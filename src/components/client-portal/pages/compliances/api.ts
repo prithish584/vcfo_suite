@@ -9,6 +9,7 @@ import { downloadFile } from '@/lib/open-file';
 import { useCallback } from 'react';
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { todayIso, type PortalFiling } from '@/lib/client-portal/compliances';
+import { guessProofKind } from '@/lib/compliance-tasks/approval-chain';
 import type { ViewerDoc } from '../documents/DocViewer';
 import { usePortalOptional } from '../../PortalProvider';
 
@@ -110,7 +111,7 @@ export function useAddProof() {
       for (const f of files) {
         const body = new FormData();
         body.append('file', f);
-        body.append('kind', /challan/i.test(f.name) ? 'challan' : 'other');
+        body.append('kind', guessProofKind(f.name));
         const res = await fetch(`/api/client/compliances/${filingId}/proofs`, { method: 'POST', body }).catch(() => null);
         const data = (await res?.json().catch(() => ({}))) as { proof?: ProofMeta; error?: string } | undefined;
         if (res?.ok && data?.proof) done.push(data.proof);

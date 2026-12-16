@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 /**
  * The staff detail pages of the statutory and non-statutory split (COMPLIANCE-MODEL.md 4.2
  * and 4.3), rendered against mocked fetches of the routes in docs/ui-port/COMPLIANCE-API.md.
- * The existing record cards (What is needed, Filled by SBC, thread, Assist, Before filing,
+ * The existing record cards (What is needed, Filled by SBC, thread, Before filing,
  * window and proof) have their own tests and are stubbed here.
  */
 
@@ -30,7 +30,6 @@ vi.mock('@/views/compliances/record-cards', () => ({
 }));
 vi.mock('@/views/compliances/record-work', () => ({ RecordNeedsCard: () => <section aria-label="What is needed" /> }));
 vi.mock('@/views/compliances/RunOnPortalCard', () => ({ RunOnPortalCard: () => null }));
-vi.mock('@/components/compliances/AssistParts', () => ({ AssistCard: () => <section aria-label="VCFO Assist" /> }));
 vi.mock('@/views/compliances/filing-actions', () => ({ FilingWindowCell: () => null, FilingProofCell: () => null }));
 vi.mock('@/views/compliances/use-register', () => ({
   useRegister: () => ({ rows: [], details: new Map(), fyStartYear: 2026, isPending: false, isError: false }),
@@ -340,7 +339,6 @@ function stat(patch: Record<string, unknown> = {}) {
       { key: 'ack', label: 'Acknowledged', state: 'next', who: null, when: null, evidence: null },
     ],
     checklist: [],
-    assistRuns: [],
     previous: [
       { id: 'i0', periodLabel: 'Aug 2099', dueDate: '2099-09-20', filedOn: '2099-09-22', late: true },
       { id: 'i-1', periodLabel: 'Jul 2099', dueDate: '2099-08-20', filedOn: '2099-08-18', late: false },

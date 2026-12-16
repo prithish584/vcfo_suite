@@ -12,8 +12,8 @@ const NO_STORE = { 'Cache-Control': 'private, no-store, max-age=0, must-revalida
 
 /**
  * GET /api/engagements/[id]/gst-registration — the GST REG-01 readiness for the reg-4 page: what
- * the tool holds, what is missing and where it comes from. Staff only (the Assist profile's
- * access rule). No document URLs here; the extension reads those from the assist-profile route.
+ * the tool holds, what is missing and where it comes from. Staff only (the portal profile's
+ * access rule). No document URLs here.
  */
 export async function GET(_request: Request, context: RouteContext) {
   const auth = await requireAnyRole('admin', 'manager', 'intern');
@@ -29,7 +29,7 @@ export async function GET(_request: Request, context: RouteContext) {
       projectKey: loaded.slug || loaded.engagementId,
       view,
       missing: loaded.result.missing,
-      // The values the tool holds, for the card agent's "Before I fill" Ready list (staff only, as the Assist profile).
+      // The values the tool holds, for the card agent's "Before I fill" Ready list (staff only, as the portal profile).
       fields: loaded.result.fields,
       notes: loaded.result.notes,
       documents: loaded.result.documents.map(({ storageKey: _key, ...d }) => d),

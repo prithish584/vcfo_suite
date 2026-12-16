@@ -12,11 +12,9 @@ import { EmptyState, SkeletonRows } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { AreaPill, Tag } from '@/components/ui/spectrum-chip';
 import { toastSaved } from '@/components/ui/toast-saved';
-import { AssistCard } from '@/components/compliances/AssistParts';
 import { useApp } from '@/context/AppContext';
 import { obligationChecklist } from '@/data/before-filing';
 import { isFirmWideAdmin } from '@/lib/auth';
-import { areaOf, portalFor } from '@/lib/client-portal/compliances';
 import { errorMessage, toastError } from '@/lib/toast-errors';
 import { cn } from '@/lib/utils';
 import {
@@ -67,7 +65,7 @@ const focusOnMount = (el: HTMLInputElement | null) => el?.focus();
  * the status chip, days to due and the role's one action (lead "Submit for review", manager
  * and admin "Approve"). Underline tabs split the page (owner redesign, Dec 2026):
  *  - Work: "What is needed" (documents and details, have and missing, with the one Ask client
- *    button at its end), Filled by SBC, the window and the proof, and VCFO Assist.
+ *    button at its end), Filled by SBC, the window and the proof.
  *  - Messages (the filing thread), Past periods, Rule and reminders, History (activity).
  * The right column holds Progress (the steps, owner, reviewer, stage) and Before filing. Data: `GET /api/compliances/statutory/:instanceId`, scoped in its
  * repository; the window and proof cells read the same register row Filings uses.
@@ -121,9 +119,10 @@ function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: Sta
   );
 
   const filed = Boolean(d.filedOn) || d.stage === 'completed';
-  const inReview = d.stage === 'review';
-  // After the checker approves, recording the filing is the next step; say so where the steps are.
-  const readyToFile = !filed && Boolean(d.filledBySbc.approvedOn) && !inReview && mayWrite;
+  const step = d.chain?.step;
+  const inReview = step === 'manager' || step === 'admin' || step === 'filing' || (!step && d.stage === 'review');
+  // After approval, the lead files it and sends the filing details for the check (approval chain).
+  const readyToFile = !filed && step === 'to-file' && mayWrite;
   const run = async (p: Promise<unknown>, ok: string, sub?: string) => {
     try {
       await p;
@@ -135,8 +134,12 @@ function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: Sta
     }
   };
 
-  // D-1: the role's main action as the route names it.
-  const action =
+  // D-1: the role's main action as the route names it. Once the checker approved, the next step is
+  // to record the filing, so the header's main button becomes Mark filed (owner report, 16 Dec
+  // 2026: the step that closes a filing has to be in view, not only in the right column).
+  const action = readyToFile ? (
+    <Button onClick={() => setMarkingFiled(true)}>Mark filed</Button>
+  ) :
     d.primaryAction === 'submit' ? (
       <Button
         disabled={!d.can.submit || inReview || filed || act.isPending}
@@ -144,12 +147,40 @@ function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: Sta
       >
         {inReview ? 'Submitted' : 'Submit for review'}
       </Button>
+    ) : d.primaryAction === 'approve' && step === 'admin' && d.can.chooseRoute ? (
+      // The admin's choice (owner, 15 Dec 2026): file direct, or send to the client first.
+      <div className="flex items-center gap-2">
+        <Button
+          variant={d.chain.defaultRoute === 'client' ? 'default' : 'secondary'}
+          disabled={act.isPending}
+          onClick={() => void run(act.mutateAsync({ action: 'approve', route: 'client' }), 'Sent to the client', 'The client approves it next.')}
+        >
+          Send to the client
+        </Button>
+        <Button
+          variant={d.chain.defaultRoute === 'direct' ? 'default' : 'secondary'}
+          disabled={act.isPending}
+          onClick={() => void run(act.mutateAsync({ action: 'approve', route: 'direct' }), 'Approved', d.owner ? `${d.owner.name} files ${d.name} next.` : undefined)}
+        >
+          File direct
+        </Button>
+      </div>
     ) : d.primaryAction === 'approve' ? (
       <Button
         disabled={!d.can.approve || !inReview || filed || act.isPending}
-        onClick={() => void run(act.mutateAsync({ action: 'approve' }), 'Approved', d.owner ? `${d.owner.name} files ${d.name} next.` : undefined)}
+        onClick={() =>
+          void run(
+            act.mutateAsync({ action: 'approve' }),
+            step === 'filing' ? 'Filing details approved' : step === 'manager' ? 'Sent for admin approval' : 'Approved',
+            step === 'filing' ? 'Filed. The papers go to the client’s folders.' : step === 'manager' ? 'An admin approves it next.' : undefined,
+          )
+        }
       >
-        {d.filledBySbc.approvedOn && !inReview ? 'Approved' : 'Approve'}
+        {step === 'filing' ? 'Approve filing details' : 'Approve'}
+      </Button>
+    ) : d.primaryAction === 'send-filing' ? (
+      <Button disabled={act.isPending} onClick={() => setMarkingFiled(true)}>
+        Send filing details
       </Button>
     ) : null;
   const aside = (
@@ -305,16 +336,6 @@ function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: Sta
                     </KV>
                   </DashSection>
                 ) : null}
-                {!filed ? (
-                  <AssistCard
-                    engagementId={d.engagementId}
-                    kind="filing"
-                    subjectKey={d.id}
-                    portal={portalFor({ area: areaOf(d.authority, d.area), name: d.name })[0]}
-                    form={d.name}
-                    mayStart={!filed}
-                  />
-                ) : null}
               </>
             )
           }
@@ -325,7 +346,7 @@ function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: Sta
                 stage={d.stageLabel}
                 owner={d.owner?.name}
                 reviewer={d.reviewer?.name}
-                note={inReview || d.stage === 'rework' ? d.reviewNote : null}
+                note={inReview || d.stage === 'rework' || step === 'to-file' ? d.reviewNote : null}
                 now={now}
               >
                 {d.can.assign ? (
@@ -337,9 +358,9 @@ function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: Sta
                 ) : null}
                 {readyToFile ? (
                   <div className="flex items-center justify-between gap-3 text-[14px]">
-                    <span className="text-[13px] text-ink-muted">Approved. Filed it? Record the date.</span>
+                    <span className="text-[13px] text-ink-muted">Approved. Filed it on the portal? Send the date and the acknowledgement for the check.</span>
                     <Button size="sm" onClick={() => setMarkingFiled(true)}>
-                      Mark filed
+                      Send filing details
                     </Button>
                   </div>
                 ) : null}

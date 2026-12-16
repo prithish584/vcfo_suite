@@ -8,6 +8,7 @@ import { formatUploadFileSize, MAX_UPLOAD_BYTES } from '@/lib/upload-limits';
 import { bucketKey, deleteObject, putObject } from '@/storage/s3';
 import { copyAskAttachment, findAskAttachment, jsonTarget, loadEngagement, oneRow, recheckOf, STAFF_ROLES, unavailable } from '../shared';
 import { defineAction, type ActionContext, type ActionRecheck, type ActionResult } from '../types';
+import { mirrorUploadToSharepoint } from '@/lib/sharepoint/mirror-upload';
 
 /**
  * A file from the chat filed into a client's document vault, for anything that has no better home
@@ -65,6 +66,15 @@ async function execute(actx: ActionContext, i: Input): Promise<ActionResult> {
       category: i.category,
       contentType: file.contentType,
       sizeBytes: file.sizeBytes,
+    });
+    await mirrorUploadToSharepoint(actx.auth, {
+      engagementId: loaded.row.id,
+      area: 'vault',
+      s3Key: objectKey,
+      fileName: file.fileName,
+      contentType: file.contentType,
+      sizeBytes: file.sizeBytes,
+      label: i.category,
     });
     const undo: UndoData = { documentId: doc.id };
     return { ok: true, summary: `Filed ${file.fileName} in the vault under ${i.category}`, undo: undo as unknown as JsonValue };

@@ -14,6 +14,7 @@ import { useAskOptional, type ThreadItem } from './ask-context';
 import { AskAvatar, AskUserBubble } from './AskUserBubble';
 import { DropProgress } from './drop/DropProgress';
 import { AgentCrewPanel } from './crew/AgentCrew';
+import { FetchDiagram } from './fetch/FetchDiagram';
 import type { AgentCrew } from '@/lib/ask/agent/crew';
 import { DropRunCards } from './drop/DropRunCards';
 import { FillRail } from './fill/FillRail';
@@ -55,7 +56,7 @@ export function AskThread() {
   const count = ask?.thread.length ?? 0;
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
-  }, [count, ask?.status, ask?.handoffDraft, ask?.activeRunId, ask?.crew?.handoffs.length, ask?.run?.crew?.handoffs.length, fill?.runId, fill?.phase]);
+  }, [count, ask?.status, ask?.handoffDraft, ask?.activeRunId, ask?.crew?.handoffs.length, ask?.run?.crew?.handoffs.length, ask?.fetches?.steps.length, ask?.run?.fetches?.steps.length, fill?.runId, fill?.phase]);
   if (!ask) return null;
   const staff = ask.shell !== 'client';
   // The agents panel (owner, 14 Dec 2026: "it should be there"). While the work runs it shows live
@@ -68,6 +69,10 @@ export function AskThread() {
   // One run's panel shows once: a message's crew hides while that run works live, and an earlier
   // message's crew hides when a later message carries the same run's crew (a plan, then its result).
   const shownCrew = messageCrews(ask.thread, crew);
+  // The fetch diagram (owner, 16 Dec 2026): where Ask VCFO is reading from, live while it works,
+  // then kept on the answer. Staff only, like the crew.
+  const answeredFetches = lastItem?.kind === 'assistant' && Boolean(lastItem.answer.fetches);
+  const liveFetches = !staff ? null : ask.activeRunId ? (ask.run?.fetches ?? ask.fetches ?? null) : ask.busy && !answeredFetches ? (ask.fetches ?? null) : null;
 
   let lastQuestion = '';
   return (
@@ -102,11 +107,18 @@ export function AskThread() {
           );
         }
         const itemCrew = staff ? shownCrew.get(item.id) : undefined;
+        // A run's diagram shows once, on the same message as its crew (hidden with it while the run is live).
+        const itemFetches = staff && item.answer.fetches && item.answer.fetches.steps.length > 0 && !(item.answer.crew && !itemCrew) ? item.answer.fetches : undefined;
         return (
           <AnswerRow key={item.id}>
             {itemCrew ? (
               <div className="mb-2">
                 <AgentCrewPanel crew={itemCrew} settled />
+              </div>
+            ) : null}
+            {itemFetches ? (
+              <div className="mb-2">
+                <FetchDiagram trail={itemFetches} settled />
               </div>
             ) : null}
             <AskAnswerCard answer={item.answer} messageId={item.messageId} lastQuestion={lastQuestion} />
@@ -126,6 +138,11 @@ export function AskThread() {
       {crew && crew.handoffs.length > 0 ? (
         <AnswerRow>
           <AgentCrewPanel crew={crew} />
+        </AnswerRow>
+      ) : null}
+      {liveFetches && liveFetches.steps.length > 0 ? (
+        <AnswerRow>
+          <FetchDiagram trail={liveFetches} />
         </AnswerRow>
       ) : null}
       {ask.activeRunId && ask.run ? (

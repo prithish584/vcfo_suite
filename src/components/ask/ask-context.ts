@@ -5,6 +5,7 @@ import type { AnswerDepth, AnswerEnvelope, AskShell } from '@/data/ask/schema';
 import type { ChatBody, UploadProgress } from '@/hooks/ask/ask-api';
 import type { DropRunView } from '@/lib/ask/drop/types';
 import type { AgentCrew } from '@/lib/ask/agent/crew';
+import type { FetchTrail } from '@/lib/ask/fetch-trail';
 import type { DropPick, SkippedFile } from './drop/collect';
 
 export type ThreadItem =
@@ -77,6 +78,8 @@ export interface AskContextValue {
   run: DropRunView | null;
   /** The agent crew the chat stream reported for the run it is working on (the live hand-off panel). */
   crew?: AgentCrew | null;
+  /** The fetch diagram the chat stream reported for the run it is working on (live reads). */
+  fetches?: FetchTrail | null;
   /**
    * Picks the poll up again for an agent run whose card the person just decided, so the run's closing
    * answer appears in the thread without reopening the chat. The same poll as `activeRunId`.

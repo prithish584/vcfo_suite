@@ -694,6 +694,27 @@
       "when": 1797257517858,
       "tag": "0098_tds_certificates",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797413572664,
+      "tag": "0099_sharepoint_mirrors",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1797423364618,
+      "tag": "0100_branches",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1797423418479,
+      "tag": "0101_approval_chain",
+      "breakpoints": true
     }
   ]
 }

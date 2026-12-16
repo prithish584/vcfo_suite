@@ -3,8 +3,7 @@
 /**
  * Filing record (prototype comp-parts.tsx FilingBody): the Calendar opens it in a centred dialog
  * (EventDialog), Filings and the Obligation record in a side panel at the right edge (FilingPanel).
- * Both show the four workflow steps (ST5), the facts, SBC's draft date, the VCFO Assist state
- * with its steps and replay, and the proof files with Download and Open in new tab (the shared Documents block). The side panel also takes the client's own proof files (G-03), Remind me
+ * Both show the four workflow steps (ST5), the facts, SBC's draft date and the proof files with Download and Open in new tab (the shared Documents block). The side panel also takes the client's own proof files (G-03), Remind me
  * and "Open obligation". Phones: the dialog is a bottom sheet and the panel takes the full width.
  */
 import { useRef, useState, type ReactNode } from 'react';
@@ -20,11 +19,9 @@ import {
   MON,
   MONTHS,
   plural,
-  portalFor,
   statusOf,
   type PortalFiling,
 } from '@/lib/client-portal/compliances';
-import { AssistPanelBlock } from '@/components/compliances/AssistParts';
 import { Button } from '@/components/ui/button';
 import { Chip as SChip, type ChipTone } from '@/components/ui/spectrum-chip';
 import { DocumentsBlock } from '@/components/documents/DocumentsBlock';
@@ -36,7 +33,8 @@ import { useComp } from './ctx';
 import { CpModal, CpSidePanel, KeyValue, PanelSection } from './overlay';
 import { AreaTag, PortalLink, StatusChip } from './spectrum';
 import { LateFeeAmount } from '@/components/compliances/LateFee';
-import { ReviewActions, ReviewChips, SentBackBanner, useFilingReview } from './review';
+import { ClientApprovalActions, ReviewActions, ReviewChips, SentBackBanner, useFilingReview } from './review';
+import { addProofId } from './proof-ids';
 import { computeLateFee } from '@/lib/compliance/late-fees';
 
 /** "Sep 2026" → "September 2026"; other period shapes unchanged. */
@@ -156,17 +154,13 @@ function FilingBody({ f, upload }: { f: PortalFiling; upload?: boolean }) {
           </p>
         </PanelSection>
       ) : null}
-      {/* C-324, C-377: the VCFO Assist state of this filing (migration 0029). */}
-      <div className="border-b border-line-soft">
-        <AssistPanelBlock subjectKey={f.id} portal={portalFor(f)[0]} form={f.name} />
-      </div>
       <PanelSection
         title="Proof"
         flush
         right={
           upload ? (
             <>
-              <Button size="sm" variant="secondary" disabled={addProof.isPending} onClick={() => fileRef.current?.click()}>
+              <Button id={addProofId(f.id)} size="sm" variant="secondary" disabled={addProof.isPending} onClick={() => fileRef.current?.click()}>
                 <Paperclip size={14} strokeWidth={1.6} aria-hidden /> {addProof.isPending ? 'Uploading' : 'Add proof'}
               </Button>
               <input
@@ -294,7 +288,8 @@ export function SidePanel({ f, onClose }: { f: PortalFiling; onClose: () => void
               </Button>
             </>
           ) : null}
-          <ReviewActions r={review} />
+          <ReviewActions r={review} f={f} />
+          <ClientApprovalActions f={f} />
         </>
       }
     >

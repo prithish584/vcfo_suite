@@ -91,6 +91,12 @@ export const complianceTasks = pgTable(
     previousId: uuid('previous_id'),
     reviewNote: text('review_note'),
     submittedAt: timestamp('submitted_at', { withTimezone: true }),
+    /** Who sent it for review (nobody approves their own work). */
+    submittedBy: uuid('submitted_by').references(() => base.profiles.id, { onDelete: 'set null' }),
+    /** Approval chain: `manager` or `admin` while the stage is `review`; null elsewhere. */
+    reviewStep: text('review_step'),
+    managerApprovedBy: uuid('manager_approved_by').references(() => base.profiles.id, { onDelete: 'set null' }),
+    managerApprovedAt: timestamp('manager_approved_at', { withTimezone: true }),
     completedAt: timestamp('completed_at', { withTimezone: true }),
     approvedBy: uuid('approved_by').references(() => base.profiles.id, { onDelete: 'set null' }),
     createdBy: uuid('created_by').references(() => base.profiles.id, { onDelete: 'set null' }),
@@ -201,9 +207,49 @@ export const complianceInstanceWorkflow = pgTable('compliance_instance_workflow'
   submittedAt: timestamp('submitted_at', { withTimezone: true }),
   submittedBy: uuid('submitted_by').references(() => base.profiles.id, { onDelete: 'set null' }),
   reviewNote: text('review_note'),
+  /**
+   * Approval chain (owner, 15-16 Dec 2026; `src/lib/compliance-tasks/approval-chain.ts`): the step
+   * inside stage `review` (manager | admin | filing) or `waiting` (client). Null elsewhere.
+   */
+  reviewStep: text('review_step'),
+  /** The admin's choice at approval: `direct` (file it) or `client` (send for client approval). */
+  adminRoute: text('admin_route'),
+  managerApprovedBy: uuid('manager_approved_by').references(() => base.profiles.id, { onDelete: 'set null' }),
+  managerApprovedAt: timestamp('manager_approved_at', { withTimezone: true }),
+  adminApprovedBy: uuid('admin_approved_by').references(() => base.profiles.id, { onDelete: 'set null' }),
+  adminApprovedAt: timestamp('admin_approved_at', { withTimezone: true }),
+  clientApprovedBy: uuid('client_approved_by').references(() => base.profiles.id, { onDelete: 'set null' }),
+  clientApprovedAt: timestamp('client_approved_at', { withTimezone: true }),
+  /** The client's last query, kept for the firm (the review note carries it to the lead). */
+  clientNote: text('client_note'),
+  /** The filing details the lead sent for the check: the date it was filed on the portal. */
+  filingOn: date('filing_on'),
+  filingSentBy: uuid('filing_sent_by').references(() => base.profiles.id, { onDelete: 'set null' }),
+  filingSentAt: timestamp('filing_sent_at', { withTimezone: true }),
   updatedBy: uuid('updated_by').references(() => base.profiles.id, { onDelete: 'set null' }),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * The admin's default for one client and one compliance (Q3): file direct, or send for the client's
+ * approval. The admin can still change it on each filing. No row means `direct`.
+ */
+export const complianceClientApprovalRules = pgTable(
+  'compliance_client_approval_rules',
+  {
+    engagementId: uuid('engagement_id')
+      .notNull()
+      .references(() => base.engagements.id, { onDelete: 'cascade' }),
+    obligationId: text('obligation_id').notNull(),
+    /** direct | client. */
+    route: text('route').notNull().default('direct'),
+    updatedBy: uuid('updated_by').references(() => base.profiles.id, { onDelete: 'set null' }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    oneEach: uniqueIndex('compliance_client_approval_rules_uq').on(t.engagementId, t.obligationId),
+  }),
+);
 
 export const complianceReminderOverrides = pgTable(
   'compliance_reminder_overrides',

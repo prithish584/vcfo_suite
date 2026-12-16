@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { capturedDirectorSchema } from './capture';
 import { currentAssociations, normalizeDinResponse, pastAssociations } from './normalize';
 
 /**
@@ -22,7 +21,7 @@ const MCA_REPORT = {
 };
 
 describe('the MCA director report', () => {
-  const data = normalizeDinResponse(capturedDirectorSchema.parse(MCA_REPORT) as Record<string, unknown>, '06419899');
+  const data = normalizeDinResponse(MCA_REPORT as Record<string, unknown>, '06419899');
 
   it('keeps every row of the portal table', () => {
     expect(data.name).toBe('AMEERUDDIN SYED');

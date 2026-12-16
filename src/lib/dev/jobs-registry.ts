@@ -31,7 +31,6 @@ import { budgetAlerts } from '@/jobs/budget-alerts';
 import { requestListReminders } from '@/jobs/request-list-reminders';
 import { expiryAlerts } from '@/jobs/expiry-alerts';
 import { myDayEmail } from '@/jobs/my-day-email';
-import { assistFilingDeadlines } from '@/jobs/assist-filing-deadlines';
 import { gstRegistrationStart } from '@/jobs/gst-registration-start';
 import { fieldAskDelivery, fieldAskReminders } from '@/jobs/field-ask-emails';
 import { zohoDiscover, zohoReceivablesSync } from '@/jobs/integrations-zoho';
@@ -86,7 +85,6 @@ export function registeredJobs(): JobFunction[] {
     requestListReminders,
     expiryAlerts,
     myDayEmail,
-    assistFilingDeadlines,
     gstRegistrationStart,
     fieldAskDelivery,
     fieldAskReminders,

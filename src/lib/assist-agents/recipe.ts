@@ -3,10 +3,10 @@ import type { PortalPack } from './pack';
 
 /**
  * RECIPE FORMAT — the cached, versioned field map one sub-agent fills a portal form from
- * (docs/specs/vcfo-assist-agents/PLAN.md §1). Pure: no db, no fetch, so the extension builder can
+ * Pure: no db, no fetch, so the portal engine can
  * mirror the schema and the tests can parse every recipe file.
  *
- * A recipe never carries a value. `fields[].key` names a key in the Assist profile
+ * A recipe never carries a value. `fields[].key` names a key in the portal profile
  * (`src/lib/assist-profile/types.ts`, dotted, `[n]` for an array entry); the filler reads the value
  * from the profile inside the browser. `som` is the AEM Adaptive Forms SOM path the main-world
  * filler hands to `guideBridge.resolveNode`; `css` is the DOM fallback.
@@ -67,7 +67,7 @@ const pageSchema = z
     title: z.string().min(1).optional(),
     /**
      * A glob on the path after the host, for example `/content/mca/.../spice.html`: `*` is any
-     * run of characters, `?` one character, everything else literal. The extension refuses to fill
+     * run of characters, `?` one character, everything else literal. The portal engine refuses to fill
      * a page whose path does not match. Taken from the pack page when the recipe names one.
      */
     urlPattern: z.string().min(1).optional(),
@@ -77,7 +77,7 @@ const pageSchema = z
     ready: matchSchema.optional(),
     /**
      * A step only the person takes before this page can be filled (open a wizard section or an
-     * Add/Edit sub-panel). The extension shows it and waits for `ready`; it never clicks it.
+     * Add/Edit sub-panel). The portal engine shows it and waits for `ready`; it never clicks it.
      */
     step: z.string().min(1).optional(),
     /** Information pop-ups the agent may close before it fills (still guarded at the click). */
@@ -132,10 +132,10 @@ const fieldSchema = z
     /** The portal looks other fields up after this one (a PIN code): wait `waits.afterPincodeMs`. */
     lookup: z.boolean().optional(),
     /**
-     * The no-placeholder rule (SAFETY.md G16, after ICAI DC/1891/2024). When true, a missing,
+     * The no-placeholder rule. When true, a missing,
      * blank or placeholder-looking value (`9999999999`, `NA`, `test`, the firm's own phone or email)
      * leaves the field empty, highlighted "You fill this from the client's records", and recorded
-     * on the run. Defaults to `required` (see `fieldRejectsPlaceholder`). The extension never types
+     * on the run. Defaults to `required` (see `fieldRejectsPlaceholder`). The portal engine never types
      * a placeholder-looking value into any field whatever this says: a guard is not a setting.
      */
     noPlaceholder: z.boolean().optional(),
@@ -272,7 +272,7 @@ export function parseRecipe(raw: unknown): Recipe {
 
 /**
  * The canonical JSON of a value: object keys sorted at every depth, no whitespace. The signature
- * is over this string, so the extension can re-create it from the recipe it received.
+ * is over this string, so the portal engine can re-create it from the recipe it received.
  */
 export function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);

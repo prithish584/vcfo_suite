@@ -25,8 +25,8 @@ No migration was written or applied, no git command was run, no dependency was a
 | S-3, S-6, S-7 | ✓ | Task rows carry `week`, `urgencyBars`, `visibility`. |
 | S-4, K-2 | ✓ | Only admin, super admin and manager reach New task; tested. |
 | S-5 | ✓ | `POST /api/compliances/tasks` and `GET /api/compliances/tasks/defaults` (owner and reviewer defaults, pickers, the 11 activities with default repeats and remind-before). |
-| D-1 to D-3 | ✓ | `GET /api/compliances/statutory/:instanceId`: header, client inputs, filled by SBC, reminders, rule, history, six progress steps from real dates, stage, owner, reviewer, previous 6 periods, Before filing ticks, Assist runs, proofs. `PATCH` for stage, submit, approve, send back, assign. |
-| D-4 | ✓ | A client gets no reviewer, review note, confirm point, escalation reminders, ticks or Assist runs. |
+| D-1 to D-3 | ✓ | `GET /api/compliances/statutory/:instanceId`: header, client inputs, filled by SBC, reminders, rule, history, six progress steps from real dates, stage, owner, reviewer, previous 6 periods, Before filing ticks, proofs. `PATCH` for stage, submit, approve, send back, assign. |
+| D-4 | ✓ | A client gets no reviewer, review note, confirm point, escalation reminders or ticks. |
 | 4.3 | ✓ | `GET /api/compliances/tasks/:id` with checklist, attachments, comments, reminders, history, five steps, `can` flags; review route. |
 | C-3, F-2 | ✓ | Task list by date range (`from`, `to`) and `done=1` with `deliverable`. |
 | K-1 | ✓ | A client lists and reads only its own tasks with visibility client or both; a firm-only task is 404. Tested. |

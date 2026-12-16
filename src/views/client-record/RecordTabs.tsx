@@ -27,6 +27,7 @@ import { StaffClientFilings } from '@/components/client-portal/pages/compliances
 import { StatDetailView } from '@/views/compliances/StatDetailView';
 import { SharepointFolderControl } from '@/components/incorporation/SharepointFolderControl';
 import { ProgressEmailCcSection } from '@/components/incorporation/ProgressEmailCcSection';
+import { RecordBranches } from '@/views/client-record/RecordBranches';
 import { RecordScope } from '@/views/client-record/RecordScope';
 import { questionnaireProgress, type QuestionnaireAnswers } from '@/data/compliance-questionnaire';
 
@@ -47,6 +48,7 @@ export type RecordTabKey =
   | 'registrations'
   | 'compliances'
   | 'scope'
+  | 'branches'
   | 'filings'
   | 'calendar'
   | 'directors'
@@ -54,7 +56,7 @@ export type RecordTabKey =
   | 'team'
   | 'notes'
   | 'settings';
-const TABS: RecordTabKey[] = ['overview', 'registrations', 'compliances', 'scope', 'filings', 'calendar', 'directors', 'documents', 'team', 'notes', 'settings'];
+const TABS: RecordTabKey[] = ['overview', 'registrations', 'compliances', 'scope', 'branches', 'filings', 'calendar', 'directors', 'documents', 'team', 'notes', 'settings'];
 /** Older links: `?tab=obligations` opens Compliances and `?tab=questionnaire` opens Scope. */
 const TAB_ALIAS: Record<string, RecordTabKey> = { obligations: 'compliances', questionnaire: 'scope' };
 
@@ -148,7 +150,8 @@ export function RecordTabBar({
 
   const questionnaire = questionnaireProgress((engagement.complianceQuestionnaire ?? {}) as QuestionnaireAnswers);
   // Unanswered questions while the questionnaire is open; otherwise how many items are turned off.
-  const scopeOff = (engagement.scopeOff?.registrations.length ?? 0) + (engagement.scopeOff?.services.length ?? 0);
+  const scopeOff =
+    (engagement.scopeOff?.registrations.length ?? 0) + (engagement.scopeOff?.steps?.length ?? 0) + (engagement.scopeOff?.services.length ?? 0);
   const scopeCount = questionnaire.answered < questionnaire.total ? `${questionnaire.answered}/${questionnaire.total}` : scopeOff ? `${scopeOff} off` : undefined;
 
   return (
@@ -161,6 +164,7 @@ export function RecordTabBar({
         { key: 'registrations', label: 'Registrations', count: regCount || undefined },
         { key: 'compliances', label: 'Compliances', count: obligationCount || undefined },
         { key: 'scope', label: 'Scope', count: scopeCount },
+        { key: 'branches', label: 'Branches' },
         { key: 'filings', label: 'Filings' },
         { key: 'calendar', label: 'Calendar' },
         { key: 'directors', label: 'Directors' },
@@ -186,6 +190,7 @@ export function RecordTabPanel({ tab, engagement, shellBase }: { tab: Exclude<Re
   if (tab === 'registrations') return <RecordRegistrations engagement={engagement} shellBase={shellBase} scope={scope} />;
   if (tab === 'compliances') return <RecordCompliances engagement={engagement} shellBase={shellBase} scope={scope} />;
   if (tab === 'scope') return <RecordScope engagement={engagement} />;
+  if (tab === 'branches') return <RecordBranches engagement={engagement} />;
   if (tab === 'filings') return <StaffClientFilings engagementId={engagement.id} projectHref={pathname} />;
   if (tab === 'calendar') return <ComplianceCalendarView basePath={`${shellBase}/compliances`} scope={scope} embedded />;
   const planned = scope.preIncorporationIds.has(engagement.id);

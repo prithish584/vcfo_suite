@@ -65,7 +65,6 @@ Suggested dev ports if a task names none: answer 3101, watch 3102, do 3103, pack
 | `ASK_VCFO_ENABLED` | `askConfig().enabled` | off | on |
 | `WATCH_ENABLED` | `askFlags().watch` | off in production, on elsewhere | on |
 | `ASK_ID_DOC_READING` | `askFlags().idDocReading` | off | on, synthetic data only |
-| `ASK_ASSIST_HANDOFF_ENABLED` | `askFlags().assistHandoff` | off | on |
 | `ASK_PROACTIVE_ENABLED` | `askFlags().proactive` | off | on |
 | `ASK_KILL_PATHS`, `ASK_KILL_TIERS` | `askFlags().killedPaths`, `.killedTiers` | empty | empty |
 | `ASK_RUN_MAX_TURNS`, `ASK_RUN_MAX_TOKENS`, `ASK_DAILY_TOKEN_BUDGET` | `askBudgets()` | 12, 200,000, 2,000,000 | same |
@@ -266,10 +265,7 @@ never execute. Developer routes stay out.
 
 ## Phase 8: portal hand-off (final)
 
-`src/lib/actions/filing/prepare-run.ts`: "prepare filing run" creates a requested `assist_runs` row through the existing
-repository, behind `askFlags().assistHandoff`. No MCA login, OTP, DSC PIN or token reaches the model or any Ask table. The
-extension fills; a person logs in, signs, pays, submits and records the SRN. Remaining Part B bindings live in
-`src/lib/assist-profile/`, and the live portal stays untested until the CS opinion.
+Dropped: Ask VCFO has no portal hand-off.
 
 ## Phase 9: proactive (final)
 

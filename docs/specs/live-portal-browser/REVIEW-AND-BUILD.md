@@ -14,7 +14,7 @@ Written 25 Nov 2026 in ASD-STE100 style. Read `CARD-AGENTS.md` and `PLAN.md` fir
 | C6 | The OTP goes to the client's phone, not to staff | For GST and many portals, the OTP and the Aadhaar link go to the director's or the signatory's mobile. Forwarding the OTP is prohibited in the legal review. | Let the client join the "Your turn" step from their client portal and type their own OTP (see G1 in section 2). |
 | C7 | GST Aadhaar authentication is a separate step | After REG-01, the portal sends a link to each promoter and the signatory. They act on their own phones. | The status tracker sends each person a reminder and tracks who has finished. |
 | C8 | DSC cannot work in a cloud browser | The USB token is on the signer's computer. | Save the draft (TRN or PDF). The signer signs on their own PC. EVC works in the cloud browser. |
-| C9 | One SBC IP address for all clients | A portal can flag many logins from one IP as a bot. | Ask the CS (question 32). Keep the extension as a fallback that uses the user's own IP. |
+| C9 | One SBC IP address for all clients | A portal can flag many logins from one IP as a bot. | Ask the CS (question 32). |
 | C10 | "Copy and paste code from somewhere" | Pasted code has no updates, unclear licences and hidden bugs. The tools that file Indian portals for you (Skyvern, TaxPido and others) solve captchas or store passwords, which the legal review rates Prohibited. | Use maintained open-source projects as dependencies (images or packages), not pasted source. Reuse our own code (section 4). |
 
 ## 2. What the plan is missing
@@ -53,13 +53,13 @@ infrastructure part exists already.
 
 | Part | Where | Reuse level |
 |---|---|---|
-| Run engine, safety guards, heal ladder, signed recipes, 5 MCA recipes | `extensions/vcfo-assist/src/` | About 80% of the agent. Only the browser adapter changes. |
-| Browser adapter interface | `extensions/vcfo-assist/src/engine/ports.ts` (`PortalPort`) | Write one Playwright version of it. |
-| Field highlight on the portal | `extensions/vcfo-assist/src/portal/overlay.ts` | As is |
+| Run engine, safety guards, heal ladder, signed recipes, 5 MCA recipes | `services/live-browser/src/portal-engine/` | About 80% of the agent. Only the browser adapter changes. |
+| Browser adapter interface | `services/live-browser/src/portal-engine/engine/ports.ts` (`PortalPort`) | Write one Playwright version of it. |
+| Field highlight on the portal | `services/live-browser/src/portal-engine/portal/overlay.ts` | As is |
 | Fill animation (typing, cursor, progress) | `src/components/ask/fill/` | As is |
 | "Before I fill" data (missing items, sources, SharePoint, ask the client) | `GstApplicationCard.tsx`, `ConfirmClientValues.tsx`, `use-gst-registration.ts`, `use-assist-profile.ts` | As is |
 | Task list mapped to cards | `src/lib/assist-agents/catalog.ts`, `src/components/assist-profile/agent-hint.ts` | Extend |
-| Robot avatar with moods | `extensions/vcfo-assist/src/ui/Robot.tsx` | Move into Suite |
+| Robot avatar with moods | `src/components/card-agent/Robot.tsx` | As is |
 | Ask VCFO corner dock | `src/components/ask/AskShellMount.tsx`, `AskAvatarLauncher.tsx` | Extend |
 | ARN and SRN write-back, certifier checks, kill switch | `src/lib/assist-agents/`, `src/lib/registrations/gst-assist.ts` | As is |
 
@@ -100,7 +100,6 @@ New code is about five pieces: the Playwright adapter, the session API, the card
 | D3 | Cloud browser option | Spike AgentCore Browser first, neko second |
 | D4 | GST returns through a GSP API | Yes, ask the CS and get a GSP quote |
 | D5 | Clients type their own OTP from the client portal | Yes |
-| D6 | Keep the extension as a fallback | Yes |
 
 ## Sources
 

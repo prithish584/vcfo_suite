@@ -16,7 +16,7 @@ import { engagementIdAliases } from '@/lib/projects/legacy-engagement-ids';
  * hands it to the pure builder (`src/lib/registrations/gst-profile-build.ts`).
  *
  * >>> ACCESS CONTROL <<<
- *   The same rule as the VCFO Assist profile (`getDocPackInputs`): firm staff only, a lead or a
+ *   The same rule as the MCA portal profile (`getDocPackInputs`): firm staff only, a lead or a
  *   manager only on engagements they are on, the admins on every engagement, a client never. An
  *   engagement out of reach answers 404 or 403 before anything else is read. Every later read is
  *   scoped by the approved engagement id. Nothing is written here.
@@ -152,7 +152,7 @@ export async function getGstProfile(ctx: AuthContext, engagementParam: string): 
 }
 
 /**
- * Short-lived signed URLs for the profile's documents, for the extension to upload on the portal.
+ * Short-lived signed URLs for the profile's documents, for the GST agent to upload on the portal.
  * A file that cannot be signed is left out (and the caller lists it as missing); the storage
  * key itself never leaves the server.
  */
@@ -174,7 +174,7 @@ export async function signGstDocuments(refs: GstDocumentRef[], now = new Date())
 
 /**
  * The storage key of one GST document (`company.coi`, `promoter.2.photo`, `place.proof`, …) for
- * the VCFO Assist attachments route, under the same access rule as the profile. A checklist path
+ * the GST agent, under the same access rule as the profile. A checklist path
  * is typed text, so it must sit under this engagement's own id; request and vault files come from
  * rows already scoped to the engagement.
  */

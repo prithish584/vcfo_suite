@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, asc, count, eq, gte, inArray, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, isNull, lte, ne, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from '@/db/client';
 import {
@@ -13,8 +13,10 @@ import {
   engagements,
   notificationPrefs,
   profiles,
+  engagementBranches,
 } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
+import { placeLabel } from '@/lib/branches/labels';
 import { assertEngagementAccess, listScopedEngagementIds } from '@/db/repositories/engagements';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
 import { recordFilingEvent } from '@/db/repositories/filing-events';
@@ -42,6 +44,7 @@ import { titleWithPeriod } from '@/lib/compliance/period-title';
 import { keepLeadOwned } from '@/db/repositories/lead-ownership';
 import { notMarkedNotApplicable } from '@/db/repositories/compliance-na';
 import { isAdminOrManager } from '@/lib/auth';
+import { mirrorUploadToSharepoint } from '@/lib/sharepoint/mirror-upload';
 
 /**
  * CLIENT COMPLIANCES REPOSITORY — the client portal's calendar / filings read,
@@ -124,6 +127,7 @@ export async function getPortalFilings(ctx: AuthContext, query: PortalFilingsQue
       periodEnd: complianceInstances.periodEnd,
       periodLabel: complianceInstances.periodLabel,
       fyLabel: complianceInstances.fyLabel,
+      branchKey: complianceInstances.branchKey,
       status: complianceInstances.status,
       windowFrom: complianceInstances.windowFrom,
       windowTo: complianceInstances.windowTo,
@@ -175,6 +179,7 @@ export async function getPortalFilings(ctx: AuthContext, query: PortalFilingsQue
     for (const r of rm) reminders.set(r.instanceId, r.remindOn);
   }
   const awaiting = ctx.role === 'client' ? new Set<string>() : await awaitingReviewBy(ctx, rows);
+  const branchNames = await branchNamesFor(rows);
 
   return rows.map((r) => {
     const name = displayName(r.particular);
@@ -210,8 +215,20 @@ export async function getPortalFilings(ctx: AuthContext, query: PortalFilingsQue
       proofCount: (proofCounts.get(r.id) ?? 0) + (r.evidenceUrl?.trim() ? 1 : 0),
       reminderOn: reminders.get(r.id) ?? null,
       ...(awaiting.has(r.id) ? { awaitingMyReview: true } : {}),
+      ...(r.branchKey ? { branchKey: r.branchKey, place: placeLabel(r.branchKey, branchNames) } : {}),
     } satisfies PortalFiling;
   });
+}
+
+/** The names of the branches these rows' own copies belong to, by branch id. */
+async function branchNamesFor(rows: Array<{ engagementId: string; branchKey: string | null }>): Promise<Map<string, string>> {
+  const engagementIds = [...new Set(rows.filter((r) => r.branchKey?.startsWith('br:')).map((r) => r.engagementId))];
+  if (engagementIds.length === 0) return new Map();
+  const names = await db
+    .select({ id: engagementBranches.id, name: engagementBranches.name })
+    .from(engagementBranches)
+    .where(inArray(engagementBranches.engagementId, engagementIds));
+  return new Map(names.map((n) => [n.id, n.name]));
 }
 
 /**
@@ -282,6 +299,12 @@ export interface FilingProof {
 
 const LEGACY_PROOF_ID = 'evidence';
 
+/** The proofs of one filing a reader may see. A client never sees a working (approval chain, 16 Dec 2026). */
+function proofsVisibleTo(ctx: AuthContext, instanceId: string) {
+  const own = eq(complianceInstanceProofs.instanceId, instanceId);
+  return ctx.role === 'client' ? and(own, ne(complianceInstanceProofs.kind, 'working')) : own;
+}
+
 export async function listFilingProofs(ctx: AuthContext, instanceId: string): Promise<FilingProof[]> {
   const inst = await scopedInstance(ctx, instanceId);
   const rows = await db
@@ -299,7 +322,7 @@ export async function listFilingProofs(ctx: AuthContext, instanceId: string): Pr
     })
     .from(complianceInstanceProofs)
     .leftJoin(profiles, eq(profiles.id, complianceInstanceProofs.uploadedBy))
-    .where(eq(complianceInstanceProofs.instanceId, inst.id))
+    .where(proofsVisibleTo(ctx, inst.id))
     .orderBy(asc(complianceInstanceProofs.uploadedAt));
   const out: FilingProof[] = rows
     .map((r) => ({
@@ -347,6 +370,49 @@ export async function filingProofSharepointTarget(ctx: AuthContext, instanceId: 
 }
 
 /**
+ * Queues the SharePoint upload mirror for one proof (upload mirror, Dec 2026): a client's proof
+ * always, and a staff proof when the staff copy (`saveProofToSharepoint`) did not save it. A proof
+ * that already has a SharePoint item (it came from SharePoint, or the staff copy saved it) is never
+ * queued, so nothing is copied twice or copied back. It lands in the same `Compliance proofs/<filing>`
+ * folder the staff copy uses. Never throws.
+ */
+export async function mirrorFilingProof(ctx: AuthContext, instanceId: string, proofId: string): Promise<void> {
+  try {
+    const inst = await scopedInstance(ctx, instanceId);
+    const [proof] = await db
+      .select({
+        storagePath: complianceInstanceProofs.storagePath,
+        fileName: complianceInstanceProofs.fileName,
+        mime: complianceInstanceProofs.mime,
+        sizeBytes: complianceInstanceProofs.sizeBytes,
+        sharepointItemId: complianceInstanceProofs.sharepointItemId,
+      })
+      .from(complianceInstanceProofs)
+      .where(and(eq(complianceInstanceProofs.id, proofId), eq(complianceInstanceProofs.instanceId, inst.id)))
+      .limit(1);
+    if (!proof || proof.sharepointItemId) return;
+    const [about] = await db
+      .select({ particular: complianceObligations.particular, periodLabel: complianceInstances.periodLabel, dueDate: complianceInstances.dueDate })
+      .from(complianceInstances)
+      .innerJoin(complianceObligations, eq(complianceObligations.id, complianceInstances.obligationId))
+      .where(eq(complianceInstances.id, inst.id))
+      .limit(1);
+    await mirrorUploadToSharepoint(ctx, {
+      engagementId: inst.engagementId,
+      area: 'filing_proof',
+      s3Key: bucketKey('engagement-documents', proof.storagePath),
+      fileName: proof.fileName,
+      contentType: proof.mime,
+      sizeBytes: proof.sizeBytes,
+      label: about ? titleWithPeriod(displayName(about.particular), about.periodLabel) : 'Filing',
+      periodDate: about?.dueDate ?? null,
+    });
+  } catch (error) {
+    console.error('[sharepoint-mirror] proof not queued', error instanceof Error ? error.message.slice(0, 200) : error);
+  }
+}
+
+/**
  * Records where a staff upload was saved in SharePoint, on the proof row itself, so the proof shows
  * an "Open in SharePoint" link and the evidence crawl never copies the same file back as a second
  * proof. Only a proof of a filing in the caller's scope, and only one with no SharePoint item yet.
@@ -386,7 +452,7 @@ export async function getFilingProofUrl(
   const [p] = await db
     .select({ storagePath: complianceInstanceProofs.storagePath, fileName: complianceInstanceProofs.fileName })
     .from(complianceInstanceProofs)
-    .where(and(eq(complianceInstanceProofs.id, proofId), eq(complianceInstanceProofs.instanceId, inst.id)))
+    .where(and(eq(complianceInstanceProofs.id, proofId), proofsVisibleTo(ctx, inst.id)))
     .limit(1);
   if (!p) throw new ComplianceNotFoundError();
   return { url: await signedDownloadUrl(bucketKey('engagement-documents', p.storagePath), 300, as(p.fileName)), fileName: p.fileName };
@@ -418,7 +484,7 @@ export async function listFilingProofFiles(
       uploadedAt: complianceInstanceProofs.uploadedAt,
     })
     .from(complianceInstanceProofs)
-    .where(eq(complianceInstanceProofs.instanceId, inst.id))
+    .where(proofsVisibleTo(ctx, inst.id))
     .orderBy(asc(complianceInstanceProofs.uploadedAt));
   const [eng] = await db.select({ companyName: engagements.companyName }).from(engagements).where(eq(engagements.id, inst.engagementId)).limit(1);
   const files: FilingProofFile[] = rows.map((r) => ({
@@ -440,7 +506,8 @@ export async function listFilingProofFiles(
 }
 
 const MAX_PROOF_BYTES = 15 * 1024 * 1024;
-const PROOF_KINDS = new Set(['acknowledgement', 'challan', 'certificate', 'other']);
+// `return` and `working` came with the approval chain (16 Dec 2026). A client never sees a working.
+const PROOF_KINDS = new Set(['acknowledgement', 'challan', 'return', 'working', 'certificate', 'other']);
 
 /**
  * Where a copied proof came from, when a person did not upload it from their computer: the

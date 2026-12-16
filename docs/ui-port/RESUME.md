@@ -49,6 +49,6 @@ Check them with `git diff` and `npm run check` before keeping them.
   failed only because the dev server stopped while agents edited files.
 - Update the totals in `PROTOTYPE-DIFF.md` from `docs/ui-port/fixes/`.
 - Not built: staff upload of a signed board resolution (S-574), the Teams channel (S-654),
-  MCA notices, DSC or KYC expiry, VCFO Assist state.
+  MCA notices, DSC or KYC expiry.
 - Before any deploy: apply migrations 0027 and 0028 on RDS, and set `CREDENTIALS_ENCRYPTION_KEY`
   on App Runner.

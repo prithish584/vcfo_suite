@@ -1,5 +1,5 @@
 /**
- * VCFO Assist agents: shared shapes for the run log, the heal ladder and the patch queue. Pure
+ * Portal agents: shared shapes for the run log, the heal ladder and the patch queue. Pure
  * types and word lists, so the schema, the repositories, the routes and the page share them.
  * Nothing here carries a profile value: heals and evidence name fields and labels only.
  */
@@ -27,7 +27,7 @@ export interface AssistHeal {
   ok: boolean;
 }
 
-/** A guard refusal in the extension (a captcha, OTP or password input; a Submit or Pay button). */
+/** A guard refusal in the portal engine (a captcha, OTP or password input; a Submit or Pay button). */
 export interface AssistRefusal {
   kind: string;
   /** The field key or the button label; never a value. */
@@ -51,8 +51,8 @@ export interface AssistPatchEvidence {
 }
 
 /**
- * Why the extension left a field empty for the user to fill from the client's records (the
- * no-placeholder guard, SAFETY.md G16): the profile had no value, the value was blank, the value
+ * Why the portal engine left a field empty for the user to fill from the client's records (the
+ * no-placeholder guard): the profile had no value, the value was blank, the value
  * looked like a placeholder (`9999999999`, `NA`, `test`), or it was the firm's own contact detail.
  */
 export const ASSIST_BLANK_REASONS = ['missing', 'empty', 'placeholder', 'firm_contact'] as const;
@@ -68,7 +68,7 @@ export interface AssistBlank {
 export const ASSIST_SIGNER_KINDS = ['director', 'subscriber', 'professional'] as const;
 export type AssistSignerKind = (typeof ASSIST_SIGNER_KINDS)[number];
 
-/** A signer reference the extension sends: `director:<entry id>`, `subscriber:<n>` or `professional:self`. */
+/** A signer reference the portal engine sends: `director:<entry id>`, `subscriber:<n>` or `professional:self`. */
 export const ASSIST_SIGNER_REF = /^(director|subscriber|professional):[A-Za-z0-9_-]{1,40}$/;
 
 export interface AssistDscSigner {
@@ -78,11 +78,11 @@ export interface AssistDscSigner {
   name: string;
 }
 
-/** The browser install that ran the run: a random id the extension keeps in chrome.storage.local. */
+/** The browser install that ran the run: a random id the portal engine keeps. */
 export interface AssistDevice {
   installId: string;
   userAgent: string;
-  extensionVersion?: string;
+  engineVersion?: string;
 }
 
 /** One client IP Suite saw on the run's API calls (the address App Runner's front proxy reported). */
@@ -110,7 +110,7 @@ export interface AssistRunEvidence {
   clientIps: AssistClientIp[];
 }
 
-/** The certifier's due-diligence checks (SAFETY.md G17). Each is ticked by a person, never by code. */
+/** The certifier's due-diligence checks. Each is ticked by a person, never by code. */
 export const ASSIST_ATTESTATION_CHECKS = ['fieldsCheckedAgainstRecords', 'registeredOffice', 'subscriberSignatures'] as const;
 export type AssistAttestationCheck = (typeof ASSIST_ATTESTATION_CHECKS)[number];
 
@@ -159,10 +159,10 @@ export interface AssistAgentRunView {
   aiTokens: number;
   srn: string | null;
   error: string | null;
-  /** Fields the extension left empty for the user to fill from the client's records. */
+  /** Fields the portal engine left empty for the user to fill from the client's records. */
   blanks: AssistBlank[];
   evidence: AssistRunEvidence;
-  /** The certifier's checks, once recorded; the extension shows the Submit card only after this. */
+  /** The certifier's checks, once recorded; the portal engine shows the Submit card only after this. */
   attestation: AssistAttestationView | null;
   startedAt: string;
   finishedAt: string | null;

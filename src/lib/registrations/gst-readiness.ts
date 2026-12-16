@@ -7,7 +7,7 @@ import { gstGapsBySource } from './gst-profile-build';
  * shared by Ask VCFO (answered without a model call), the reg-4 page and the tests. Pure.
  */
 
-export type GstNextAction = 'fetch_sharepoint' | 'ask_client' | 'start_portal' | 'open_step' | 'confirm_client';
+export type GstNextAction = 'fetch_sharepoint' | 'ask_client' | 'open_step' | 'confirm_client';
 
 export interface GstReadinessView {
   companyName: string;
@@ -52,11 +52,11 @@ export function gstReadinessView(
     return {
       companyName: company,
       ready: true,
-      line: `${company} is ready for GST registration: every value REG-01 needs is in the tool.${confirmLine} Start on the GST portal; you sign in, type the OTPs, do the Aadhaar authentication and submit with DSC or EVC.`,
+      line: `${company} is ready for GST registration: every value REG-01 needs is in the tool.${confirmLine} File it on the GST portal; you sign in, type the OTPs, do the Aadhaar authentication and submit with DSC or EVC.`,
       gaps: [],
       gapCount: 0,
       confirm,
-      actions: [...confirmAction, 'start_portal', 'open_step'],
+      actions: [...confirmAction, 'open_step'],
     };
   }
   const parts = groups.map((g) => `${g.items.length} ${SOURCE_WORD[g.source]}`);

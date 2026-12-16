@@ -94,6 +94,7 @@ import { blocksFromToolResult, wideToolResult } from '@/lib/ask/templates/from-t
 import { hydrateBlocks } from '@/lib/ask/templates/hydrate';
 import { answerLocalTemplate, matchLocalTemplate } from '@/lib/ask/templates/local';
 import { connectHintFrom, withConnectHint } from '@/lib/connections/connect-hint';
+import { fetchDiagramEnabled, fetchTrailFrom } from '@/lib/ask/fetch-trail';
 
 /**
  * Ask VCFO request pipeline (§2, §6). Cheapest path first:
@@ -297,9 +298,14 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
       toolCalls?: Array<{ name: string; args: unknown }>;
       memoryIds?: string[];
       startedAt?: number;
+      /** This turn's read tool calls and what they returned, for the fetch diagram (staff only). */
+      fetchRecords?: ReadonlyArray<{ name: string; input?: unknown; result: unknown }>;
     },
   ) => {
     let final = relatedForShell(withoutUncertainCitations(actionsForShell(answer, shell, preview)), shell);
+    // The fetch diagram is drawn by code from the turn's own reads; a model never sets it.
+    const trail = shell !== 'client' && extra.fetchRecords && fetchDiagramEnabled(process.env) ? fetchTrailFrom(extra.fetchRecords) : null;
+    if (trail) final = { ...final, fetches: trail };
     // Every link, templated or model-written, is scope-checked here (§7.7).
     if (final.links && final.links.length > 0) {
       const links = sanitizeLinks(final.links, await linkScope(final.links));
@@ -596,9 +602,18 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
   const listQuestion = shell !== 'client' && ctx.role !== 'client' && typed && !request.context && attachmentIds.length === 0 ? matchLocalTemplate(typed) : null;
   if (listQuestion) {
     if (await stopIfKilled('template_local')) return;
-    const answer = await answerLocalTemplate(listQuestion, runStaffTool, { shell, linkBase: blockLinkBase });
+    const fetchRecords: Array<{ name: string; input: Record<string, unknown>; result: unknown }> = [];
+    const answer = await answerLocalTemplate(
+      listQuestion,
+      async (name, input) => {
+        const result = await runStaffTool(name, input);
+        fetchRecords.push({ name, input, result });
+        return result;
+      },
+      { shell, linkBase: blockLinkBase },
+    );
     if (answer) {
-      await finish(answer, { path: 'template_local', toolCalls: [{ name: listQuestion.tool, args: listQuestion.input }] });
+      await finish(answer, { path: 'template_local', toolCalls: [{ name: listQuestion.tool, args: listQuestion.input }], fetchRecords });
       return;
     }
   }
@@ -963,6 +978,7 @@ export async function runAskChat(ctx: AuthContext, request: ChatRequest, emit: E
     retrievedChunkIds: sources.filter((s) => s.kind === 'chunk').map((s) => s.id),
     toolCalls: output.toolCalls,
     memoryIds: memory.ids,
+    fetchRecords: output.toolResults,
   });
   // The user turn and this answer are stored now, so the count includes them.
   if (clientData && summaryDue(history.length + 2)) queueConversationSummary(conversationId);

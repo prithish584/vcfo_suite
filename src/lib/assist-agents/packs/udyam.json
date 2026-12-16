@@ -25,7 +25,7 @@
     "OTP",
     "SUBMIT"
   ],
-  "source": "Placeholder: no capture yet. Pages and selectors come from a recorder capture made under docs/specs/vcfo-assist-agents/PORTAL-CAPTURE.md.",
+  "source": "Placeholder: no capture yet. Pages and selectors come from a recorder capture of the live portal.",
   "notes": [
     "Udyam registration uses the applicant's Aadhaar OTP, which is always the person's. Each portal needs its own review (legal review, row 17)."
   ]

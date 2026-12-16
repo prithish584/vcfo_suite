@@ -27,7 +27,7 @@
     "PAY",
     "EVC"
   ],
-  "source": "Placeholder: no capture yet. Pages and selectors come from a recorder capture made under docs/specs/vcfo-assist-agents/PORTAL-CAPTURE.md.",
+  "source": "Placeholder: no capture yet. Pages and selectors come from a recorder capture of the live portal.",
   "notes": [
     "Challan 280 (advance tax) and Challan 281 (TDS) are prepared by the agent and PAID by the person: the agent stops before the payment mode and bank page (a PAY gate).",
     "E-verification (EVC, Aadhaar OTP, net banking) is always the person's.",

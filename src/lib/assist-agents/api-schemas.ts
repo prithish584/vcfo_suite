@@ -3,8 +3,8 @@ import { containsPersonalData } from './pii';
 import { ASSIST_AGENT_RUN_STATUSES, ASSIST_BLANK_REASONS, ASSIST_HEAL_TIERS, ASSIST_PATCH_TIERS, ASSIST_SIGNER_REF } from './types';
 
 /**
- * Request bodies of the VCFO Assist agent routes (docs/specs/vcfo-assist-agents/API.md). Pure, so
- * the extension builder and the tests read the same shapes. Every free-text part is labels only:
+ * Request bodies of the portal agent routes. Pure, so
+ * the portal engine and the tests read the same shapes. Every free-text part is labels only:
  * a body that looks like it carries personal data is refused with `personal_data`.
  */
 
@@ -27,7 +27,7 @@ export const createAgentRunSchema = z
     subAgent: z.string().trim().min(1).max(40),
     /** The host of the portal tab the run fills; live hosts are refused until enabled. */
     portalHost: z.string().trim().min(1).max(200),
-    /** The recipe version the extension holds; a stale one is refused with `recipe_outdated`. */
+    /** The recipe version the portal engine holds; a stale one is refused with `recipe_outdated`. */
     recipeVersion: z.string().trim().max(20).optional(),
     fieldsTotal: z.number().int().min(0).max(1000).optional(),
     state: z.string().regex(STATE).optional(),
@@ -42,8 +42,8 @@ export const createAgentRunSchema = z
       .object({ installId: z.string().regex(INSTALL_ID), userAgent: z.string().max(400) })
       .strict()
       .optional(),
-    /** The extension's own version, as its manifest says. */
-    extensionVersion: z.string().regex(VERSION).optional(),
+    /** The portal engine's own version. */
+    engineVersion: z.string().regex(VERSION).optional(),
   })
   .strict();
 

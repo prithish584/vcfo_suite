@@ -32,9 +32,6 @@ import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { Term } from '@/components/ui/term';
 import { SkeletonRows } from '@/components/ui/empty-state';
 import { EFilingGrid, type EFilingColumn } from '@/components/dash/EFilingGrid';
-import { AssistChip } from '@/components/compliances/AssistParts';
-import { useAssistRuns } from '@/components/compliances/use-compliance-records';
-import { latestBySubject } from '@/lib/assist-runs/runs';
 import { usePortal } from '../../PortalProvider';
 import { portalHref } from '../../routes';
 import {
@@ -129,6 +126,8 @@ function useFilingsState() {
   const cat: Category = catP === 'statutory' || catP === 'non-statutory' ? catP : 'all';
   // Staff: only the filings submitted for review that wait on me (owner request, 14 Dec 2026).
   const mine = params.get('mine') === 'review';
+  // Branches (Dec 2026): one place only. 'company' is the company's own filings; otherwise a branch key.
+  const place = params.get('place');
   const set = useCallback(
     (patch: Record<string, string | null>) => {
       const next = new URLSearchParams(params.toString());
@@ -142,8 +141,12 @@ function useFilingsState() {
     },
     [params, router, pathname],
   );
-  return { today, nowKey, curFy, fy, cadence, area, status, range, filing, cat, mine, set };
+  return { today, nowKey, curFy, fy, cadence, area, status, range, filing, cat, mine, place, set };
 }
+
+/** Whether a row belongs to the place picked in the Place filter. */
+const atPlace = (r: object, place: string | null) =>
+  !place || (place === 'company' ? !(r as { branchKey?: string }).branchKey : (r as { branchKey?: string }).branchKey === place);
 
 export function CompliancesFilings() {
   const st = useFilingsState();
@@ -207,10 +210,19 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
   );
   const inView = useMemo(() => inWindow.filter((r) => inCadence(r, cadence)), [inWindow, cadence]);
   const table = useMemo(
-    () => sortByDue(filterArea(inView, area).filter((r) => (status === 'all' || statusOf(r, today) === status) && (!mine || awaitsMe(r)))),
-    [inView, area, status, mine, today],
+    () => sortByDue(filterArea(inView, area).filter((r) => (status === 'all' || statusOf(r, today) === status) && (!mine || awaitsMe(r)) && atPlace(r, st.place))),
+    [inView, area, status, mine, today, st.place],
   );
   const waitingCount = useMemo(() => inWindow.filter(awaitsMe).length, [inWindow]);
+  // The places in view: the company first, then each state and branch with its own copies.
+  const places = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const r of inWindow) {
+      const f = r as { branchKey?: string; place?: string | null };
+      if (f.branchKey && !seen.has(f.branchKey)) seen.set(f.branchKey, f.place ?? f.branchKey);
+    }
+    return [{ key: 'company', label: 'Company' }, ...[...seen].map(([key, label]) => ({ key, label })).sort((a, b) => a.label.localeCompare(b.label))];
+  }, [inWindow]);
   const detail = st.filing ? statAll.find((r) => r.id === st.filing) ?? other.rows.find((r) => r.id === st.filing) ?? null : null;
   // deep link to a filing outside the years in view (?filing= / ?open=): look it up and show its whole FY
   const missing = Boolean(st.filing) && after && q.isSuccess && !other.pending && !detail;
@@ -261,11 +273,6 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
   const open = (f: PortalFiling) => (isTaskRow(f) ? go(taskHref(f.task.id, f.task.boardMeetingId)) : set({ filing: f.id }));
   const statusWord = status === 'all' ? '' : WORD[status].toLowerCase();
 
-  // C-363: the VCFO Assist state per filing, from the stored runs of the client's engagement.
-  const assist = useAssistRuns({ engagementId, kind: 'filing', enabled: after });
-  const assistBy = useMemo(() => latestBySubject(assist.data?.runs ?? []), [assist.data]);
-  const assistSetUp = assist.data?.setUp ?? true;
-
   const columns: EFilingColumn<PortalFiling>[] = [
     { key: 'due', header: 'Due', width: '56px', render: (r) => <DateTile iso={r.dueDate} s={statusOf(r, today)} size="sm" /> },
     { key: 'area', header: 'Act', width: '124px', render: (r) => <RowArea r={r} /> },
@@ -286,7 +293,10 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
             <span className="block truncate font-medium leading-tight text-ink" title={r.name}>
               {isTaskRow(r) ? r.name : <Term code={/^Form\s/i.test(r.name) ? r.name.replace(/^Form\s+/i, '') : undefined}>{r.name}</Term>}
             </span>
-            <span className="block truncate text-[12.5px] leading-tight text-ink-muted">{isTaskRow(r) ? r.task.deliverable?.fileName ?? r.period : r.period}</span>
+            <span className="block truncate text-[12.5px] leading-tight text-ink-muted">
+              {isTaskRow(r) ? r.task.deliverable?.fileName ?? r.period : r.period}
+              {!isTaskRow(r) && r.place ? <span className="ml-1.5 rounded bg-identity-soft px-1.5 py-px text-[11.5px] font-medium text-identity">{r.place}</span> : null}
+            </span>
           </button>
         </span>
       ),
@@ -294,7 +304,6 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
     { key: 'freq', header: 'Frequency', width: '97px', render: (r) => <span className="text-ink-muted">{r.freqLabel}</span> },
     { key: 'filed', header: 'Filed on', width: '104px', render: (r) => <FiledCell r={r} today={today} /> },
     { key: 'status', header: 'Status', width: '124px', render: (r) => <StatusChip s={statusOf(r, today)} /> },
-    { key: 'assist', header: 'VCFO Assist', width: '137px', render: (r) => (assist.isLoading || isTaskRow(r) ? <span className="text-ink-faint">-</span> : <AssistChip run={assistBy.get(r.id)} setUp={assistSetUp} />) },
     {
       key: 'ref',
       header: 'Reference',
@@ -349,6 +358,14 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
         onChange={(v) => set({ status: v ?? 'all' })}
         options={STATUS_ORDER.map((s) => ({ value: s, label: WORD[s], count: filterArea(inView, area).filter((r) => statusOf(r, today) === s).length }))}
       />
+      {places.length > 1 ? (
+        <FilterMenu
+          label="Place"
+          value={st.place}
+          onChange={(v) => st.set({ place: v })}
+          options={places.map((p) => ({ value: p.key, label: p.label, count: inView.filter((r) => atPlace(r, p.key)).length }))}
+        />
+      ) : null}
       {engagementId && (waitingCount > 0 || mine) ? (
         <button
           type="button"
@@ -362,8 +379,8 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
           Waiting for my review <span className="tabular-nums text-ink-muted">{waitingCount}</span>
         </button>
       ) : null}
-      {area !== 'all' || status !== 'all' || mine ? (
-        <button type="button" className="text-[13px] font-medium text-brand-text hover:underline" onClick={() => set({ area: 'all', status: 'all', mine: null })}>
+      {area !== 'all' || status !== 'all' || mine || st.place ? (
+        <button type="button" className="text-[13px] font-medium text-brand-text hover:underline" onClick={() => set({ area: 'all', status: 'all', mine: null, place: null })}>
           Clear filters
         </button>
       ) : null}
@@ -411,7 +428,7 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
         rowKey={(r) => r.id}
         onRowClick={open}
         pageSize={10}
-        minWidth={1100}
+        minWidth={963}
         stickyFirstColumn
         rowClassName={(r) =>
           cn(

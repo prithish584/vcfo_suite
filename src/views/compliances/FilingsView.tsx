@@ -57,6 +57,7 @@ import {
   type DateRange,
 } from '@/lib/compliance/date-range';
 import { errorMessage, toastError, toastInfo, toastSuccess } from '@/lib/toast-errors';
+import { FILING_CHECK_STATUS } from '@/lib/compliance-tasks/approval-chain';
 import type { PortalFiling } from '@/lib/client-portal/compliances';
 import {
   buildMatrix,
@@ -536,8 +537,12 @@ export function FilingsView({
   const [filedOnDraft, setFiledOnDraft] = useState('');
   // Why Mark filed is off; the reason moves to the date field.
   const markFiledBlocker = firstBlocker([{ when: !filedOnDraft, reason: 'Pick the filing date', to: 'filings-mark-filed-on' }]);
+  // Approval chain: a lead's or manager's Mark filed sends the filing details for the check, so
+  // the count of filings filed and the count sent for the check are kept apart.
+  const lastSentForCheck = useRef<string[]>([]);
   const setFiled = async (ids: string[], action: 'file' | 'reopen', filedOn?: string) => {
     let done = 0;
+    const checks: string[] = [];
     for (const id of ids) {
       try {
         const res = await fetch(`/api/filings/${encodeURIComponent(id)}/status`, {
@@ -545,13 +550,18 @@ export function FilingsView({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(action === 'file' && filedOn ? { action, filedOn } : { action }),
         });
-        if (res.ok) done += 1;
+        if (res.ok) {
+          const body = (await res.json().catch(() => ({}))) as { row?: { status?: string } };
+          if (body.row?.status === FILING_CHECK_STATUS) checks.push(id);
+          else done += 1;
+        }
       } catch {
         /* counted as not done */
       }
     }
+    lastSentForCheck.current = checks;
     await queryClient.invalidateQueries();
-    return done;
+    return done + checks.length;
   };
   const markFiledRows = (rows: FilingRow[]) => {
     const open = rows.filter((row) => !row.filedOn);
@@ -579,9 +589,17 @@ export function FilingsView({
       toastError('Could not mark the filings filed');
       return;
     }
-    const text = done === 1 && open.length === 1 ? `Marked filed · ${open[0]!.particular}` : `Marked filed · ${done} filings`;
-    if (MAY_REOPEN_ROLES.has(user?.role ?? '')) toastUndo(text, () => void setFiled(ids, 'reopen'));
-    else toastSuccess(text);
+    const sentIds = lastSentForCheck.current;
+    const checks = sentIds.length;
+    if (checks === done) {
+      toastSuccess(done === 1 ? 'Sent for the filing check' : `Sent for the filing check · ${done} filings`, 'The manager checks the filing details next.');
+      return;
+    }
+    const filedCount = done - checks;
+    const text = filedCount === 1 && open.length === 1 ? `Marked filed · ${open[0]!.particular}` : `Marked filed · ${filedCount} filings`;
+    const sub = checks ? `${checks} sent for the filing check.` : undefined;
+    if (MAY_REOPEN_ROLES.has(user?.role ?? '')) toastUndo(sub ? `${text} · ${sub}` : text, () => void setFiled(ids.filter((id) => !sentIds.includes(id)), 'reopen'));
+    else toastSuccess(text, sub);
   };
   const [exporting, setExporting] = useState(false);
   /** What is filtering the list on screen, in words, for the report's notes. */

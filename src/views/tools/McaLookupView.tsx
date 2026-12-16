@@ -12,7 +12,6 @@ import {
   Search,
   ShieldCheck,
   UserRound,
-  X,
 } from "lucide-react";
 import { PageTransition } from "@/components/shell/PageTransition";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -26,7 +25,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Chip } from "@/components/ui/spectrum-chip";
 import { companyStatusKind, dinStatusKind, kycKind } from "@/lib/din-lookup/status";
-import { useMcaDinRequest } from "@/hooks/use-mca-din-request";
 import { isValidDin } from "@/lib/din-lookup/validate";
 import type { DinSource, DirectorAssociation, NormalizedDinData } from "@/lib/din-lookup/types";
 
@@ -192,13 +190,6 @@ export default function McaLookupView() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const mca = useMcaDinRequest(
-    useCallback((r) => {
-      setResult({ data: r.data, cached: false, source: r.source, fetchedAt: r.fetchedAt });
-      setError(null);
-    }, []),
-  );
-
   /** The portal takes a name or a number; this tool takes the number, so say so plainly. */
   const checkQuery = useCallback((): string | null => {
     const value = query.trim();
@@ -217,12 +208,6 @@ export default function McaLookupView() {
     setError(null);
     return value;
   }, [query]);
-
-  /** Ask the person's own MCA tab, through the VCFO Assist extension. */
-  const askMca = useCallback(() => {
-    const din = checkQuery();
-    if (din) void mca.ask(din);
-  }, [checkQuery, mca]);
 
   const lookup = useCallback(
     async (refresh = false) => {
@@ -273,7 +258,7 @@ export default function McaLookupView() {
             maxLength={40}
             aria-label="DIN or DPIN"
           />
-          <Button className="h-11 px-5" onClick={() => lookup()} disabled={loading || mca.waiting}>
+          <Button className="h-11 px-5" onClick={() => lookup()} disabled={loading}>
             {loading ? <Loader2 className="animate-spin" /> : <Search />}
             Search
           </Button>
@@ -300,26 +285,6 @@ export default function McaLookupView() {
         </RadioGroup>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Off until the VCFO Assist extension is set up: a button that can only fail is worse
-              than one that says why it cannot be pressed. */}
-          <Button
-            variant="outline"
-            onClick={askMca}
-            disabled={loading || mca.waiting || mca.setUp === false}
-            title={
-              mca.setUp === false
-                ? 'Needs the VCFO Assist extension, which is not set up yet. Search reads the same DIN through the API instead.'
-                : 'Read the report in your own signed-in MCA tab'
-            }
-          >
-            {mca.waiting ? <Loader2 className="animate-spin" /> : <Landmark />}
-            Read from MCA
-          </Button>
-          {mca.setUp === false && (
-            <span className="text-[13px] text-ink-muted">
-              Needs the VCFO Assist extension — use <strong className="font-medium text-ink">Search</strong>, which needs no MCA login.
-            </span>
-          )}
           {d && (
             <Button variant="ghost" onClick={() => window.print()} title="Print or save the report as a PDF">
               <Printer />
@@ -329,43 +294,13 @@ export default function McaLookupView() {
         </div>
       </div>
 
-      {/* "Not set up" is not a failure, so it reads as a note; anything else is a real error. */}
-      {(error || mca.error) &&
-        (mca.notSetUp && !error ? (
-          <div className="mb-6 rounded-md border border-line bg-surface-sunken/40 px-4 py-3 text-[14px] text-ink-muted">
-            The MCA portal path needs the VCFO Assist extension, which is not set up yet. Use
-            <strong className="font-medium text-ink"> Search</strong> — it reads the same DIN
-            through the API and needs no MCA login.
-          </div>
-        ) : (
-          <div className="mb-6 rounded-md border border-danger/30 bg-danger-fill/10 px-4 py-3 text-[14px] text-danger">
-            {error ?? mca.error}
-          </div>
-        ))}
-
-      {mca.waiting && (
-        <DashSection
-          title="Waiting for your MCA tab"
-          meta={mca.request ? `DIN ${mca.request.din}` : undefined}
-          headIcon={{ icon: Landmark, tone: "violet" }}
-          right={
-            <Button variant="ghost" size="sm" onClick={() => void mca.cancel()}>
-              <X />
-              Cancel
-            </Button>
-          }
-        >
-          <ol className="ml-4 list-decimal space-y-1 text-[13px] text-ink-muted">
-            <li>Sign in to the MCA portal in another tab of this browser, with your own login.</li>
-            <li>VCFO Assist reads the director report there and brings it back here.</li>
-          </ol>
-          <p className="mt-3 text-[13px] text-ink-muted">
-            Your MCA sign-in stays on the MCA page.
-          </p>
-        </DashSection>
+      {error && (
+        <div className="mb-6 rounded-md border border-danger/30 bg-danger-fill/10 px-4 py-3 text-[14px] text-danger">
+          {error}
+        </div>
       )}
 
-      {!d && !error && !loading && !mca.waiting && (
+      {!d && !error && !loading && (
         <EmptyState title="Enter a DIN or DPIN above to see the MCA master data." />
       )}
 

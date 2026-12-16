@@ -1,7 +1,6 @@
 import 'server-only';
 
-import { NextResponse } from 'next/server';
-import { requireAnyRole, type AuthContext } from '@/auth/guards';
+import type { AuthContext } from '@/auth/guards';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
 import { InputsForbiddenError, saveSubjectFields } from '@/db/repositories/compliance-inputs';
 import { getGstProfile, signGstDocuments } from '@/db/repositories/gst-profile';
@@ -12,12 +11,9 @@ import { GST_STEP_ID } from './gst-tracker';
 import { changedOnly, gstinMatchesPan, gstResultSchema, gstTrackerPatch } from './gst-result';
 
 /**
- * The VCFO Assist side of GST registration (`form: 'gst-reg-01'`): the profile the extension
- * fills the portal from, and the result it posts back. Contract:
- * `src/lib/registrations/gst-profile.ts` and `vcfo_assist/docs/gst-profile-contract.md`.
+ * The GST registration payload the firm's GST agent fills the portal from (`form: 'gst-reg-01'`),
+ * and the result it records back. Contract: `src/lib/registrations/gst-profile.ts`.
  */
-
-const NO_STORE = { 'Cache-Control': 'private, no-store, max-age=0, must-revalidate' };
 
 export interface GstAssistPayload {
   ok: true;
@@ -45,8 +41,7 @@ export async function gstAssistPayload(
   const { result, inputs } = loaded;
   const signed = await signGstDocuments(result.documents, now);
   const unsigned = signed.unsigned;
-  const appId = appEngagementId(inputs.dbId);
-  const documents = signed.documents.map((d) => ({ ...d, attachmentPath: `/api/assist/engagements/${encodeURIComponent(appId)}/attachments/${encodeURIComponent(d.key)}` }));
+  const documents = signed.documents;
   const missing = [
     ...result.missing,
     ...unsigned.map(
@@ -85,15 +80,6 @@ export async function gstAssistPayload(
   };
 }
 
-/** GET `?form=gst-reg-01` on the assist-profile route: staff only, as for SPICe+. */
-export async function gstAssistProfileResponse(engagementParam: string): Promise<NextResponse> {
-  const auth = await requireAnyRole('admin', 'manager', 'intern');
-  if (auth.ok === false) return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
-  const built = await gstAssistPayload(auth.ctx, engagementParam);
-  if (built.ok === false) return NextResponse.json({ ok: false, error: built.error }, { status: built.status });
-  return NextResponse.json(built.payload, { headers: NO_STORE });
-}
-
 const todayIst = (now = new Date()) => new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
 
 export type GstResultOutcome =
@@ -102,7 +88,7 @@ export type GstResultOutcome =
 
 /**
  * Save a GST result into the reg-4 tracker. The project lead records the tracker (owner rule,
- * 12 Nov 2026), so a manager's or an admin's extension post is refused with `tracker_lead_only`.
+ * 12 Nov 2026), so a manager's or an admin's post is refused with `tracker_lead_only`.
  * A repeated post with the same values changes nothing and writes no audit row.
  */
 export async function saveGstResult(ctx: AuthContext, engagementParam: string, json: unknown, now = new Date()): Promise<GstResultOutcome> {
@@ -139,23 +125,9 @@ export async function saveGstResult(ctx: AuthContext, engagementParam: string, j
     await recordAuditEvent(ctx, {
       engagementId: loaded.inputs.dbId,
       action: 'registration.gst.assist_result',
-      summary: `VCFO Assist recorded the GST registration: ${what}`,
+      summary: `The GST agent recorded the GST registration: ${what}`,
       metadata: { form: GST_FORM_ID, keys, status: body.status ?? null, fieldsWritten: body.fieldsWritten ?? null, mismatches: body.mismatches?.length ?? 0, capturedAt: body.capturedAt ?? null },
     });
   }
   return { ok: true, status: 200, changed: keys, tracker: { ...Object.fromEntries(Object.entries(current).filter(([, v]) => v != null)) as Record<string, string>, ...changed } };
-}
-
-/** POST body with `form: 'gst-reg-01'` on the Assist result route. */
-export async function gstAssistResultResponse(json: unknown, engagementParam: string): Promise<NextResponse> {
-  const guard = await requireAnyRole('super_admin', 'admin', 'manager', 'intern');
-  if (guard.ok === false) return NextResponse.json({ ok: false, error: guard.error }, { status: guard.status });
-  try {
-    const out = await saveGstResult(guard.ctx, engagementParam, json);
-    if (out.ok === false) return NextResponse.json({ ok: false, error: out.error }, { status: out.status });
-    return NextResponse.json({ ok: true, form: GST_FORM_ID, changed: out.changed, tracker: out.tracker }, { headers: NO_STORE });
-  } catch (error) {
-    console.error('[gst-assist] result failed', error instanceof Error ? error.message : error);
-    return NextResponse.json({ ok: false, error: 'server_error' }, { status: 500 });
-  }
 }

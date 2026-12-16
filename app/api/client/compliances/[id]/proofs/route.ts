@@ -6,6 +6,7 @@ import { requireAuth } from '@/auth/guards';
 import {
   addClientFilingProof,
   addFilingProof,
+  mirrorFilingProof,
   complianceErrorStatus,
   listFilingProofs,
 } from '@/db/repositories/client-compliances';
@@ -58,9 +59,16 @@ export async function POST(request: Request, ctx: Ctx) {
   if (!kind.success) return NextResponse.json({ error: 'invalid_kind' }, { status: 400 });
   try {
     const input = { name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()) };
-    if (isClient) return NextResponse.json({ proof: await addClientFilingProof(guard.ctx, id, input, kind.data) }, { status: 201 });
+    if (isClient) {
+      const proof = await addClientFilingProof(guard.ctx, id, input, kind.data);
+      // The SharePoint upload mirror copies a client's proof after the response.
+      await mirrorFilingProof(guard.ctx, id, proof.id);
+      return NextResponse.json({ proof }, { status: 201 });
+    }
     const proof = await addFilingProof(guard.ctx, id, input, kind.data);
     const sharepoint = await saveProofToSharepoint(guard.ctx, id, proof.id, input);
+    // When the person's own copy did not save it (not connected, no folder, off), the app's mirror does.
+    if (sharepoint.status !== 'saved') await mirrorFilingProof(guard.ctx, id, proof.id);
     return NextResponse.json({ proof, sharepoint }, { status: 201 });
   } catch (e) {
     return fail(e);
