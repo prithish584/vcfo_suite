@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { FilingReview } from './review';
+import type { PortalFiling } from '@/lib/client-portal/compliances';
 
 vi.mock('../../PortalProvider', () => ({ usePortal: () => ({}) }));
 vi.mock('@/views/compliances/tasks/api', () => ({ useStatutory: vi.fn(), useStatutoryAction: vi.fn() }));
@@ -8,7 +9,12 @@ vi.mock('./api', () => ({ COMP_KEY: ['client-compliances'], useProofs: vi.fn() }
 vi.mock('@/components/ui/toast-saved', () => ({ toastSaved: vi.fn() }));
 vi.mock('@/lib/toast-errors', () => ({ toastError: vi.fn(), errorMessage: (_e: unknown, f: string) => f }));
 
-const { ReviewActions, ReviewChips, SentBackBanner } = await import('./review');
+const { ReviewActions: Actions, ReviewChips, SentBackBanner } = await import('./review');
+
+const filing = { id: 'f1', name: 'TDS return 26Q', period: 'Q2 2026' } as unknown as PortalFiling;
+function ReviewActions({ r }: { r: FilingReview }) {
+  return <Actions r={r} f={filing} />;
+}
 
 type Detail = NonNullable<FilingReview['detail']>;
 function review(over: Partial<FilingReview> = {}, d: Partial<Detail> = {}): FilingReview {
@@ -40,9 +46,13 @@ describe('filing panel review controls', () => {
     expect(r.submit).toHaveBeenCalled();
   });
 
-  it('keeps Submit disabled without a proof', () => {
+  it('keeps Submit disabled without a proof and says why beside it', () => {
     render(<ReviewActions r={review({ hasProof: false })} />);
-    expect(screen.getByRole('button', { name: /Submit for review/ })).toBeDisabled();
+    const submit = screen.getByRole('button', { name: /Submit for review/ });
+    expect(submit).toBeDisabled();
+    // The reason is on screen (not only in a hover title) and is described to a screen reader.
+    expect(screen.getByRole('button', { name: 'Add a proof file first' })).toBeInTheDocument();
+    expect(submit).toHaveAttribute('aria-describedby', 'submit-why-f1');
   });
 
   it('shows Waiting for review to the person who submitted it', () => {
@@ -77,10 +87,17 @@ describe('filing panel review controls', () => {
     expect(screen.getByRole('button', { name: /Resubmit/ })).toBeEnabled();
   });
 
-  it('shows Approved once the reviewer approved it', () => {
+  it('shows Approved to someone who does not send the filing details', () => {
     render(<ReviewActions r={review({ approved: true })} />);
     expect(screen.getByText(/Approved · ready to file/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Submit/ })).toBeNull();
+  });
+
+  it('offers Send filing details once approved, for the person who files', () => {
+    const can = { submit: false, approve: false, sendBack: false, assign: false, editReminders: false, upload: true, chooseRoute: false, clientApprove: false, sendFiling: true };
+    render(<ReviewActions r={review({ approved: true }, { can } as Partial<Detail>)} />);
+    fireEvent.click(screen.getByRole('button', { name: /Send filing details/ }));
+    expect(screen.getByRole('button', { name: 'Send for check' })).toBeInTheDocument();
   });
 
   it('lets the admin file direct or send to the client, and remember the choice', () => {

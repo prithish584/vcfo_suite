@@ -1,5 +1,5 @@
 {
-  "id": "f7ec6287-a164-4d42-a11c-ee6ad8585df0",
+  "id": "98b1d23a-a6d7-42ff-9f9e-babe1cf69597",
   "prevId": "dd60af41-96f9-4cd3-a289-817cacaba828",
   "version": "7",
   "dialect": "postgresql",
@@ -12599,100 +12599,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.compliance_client_approval_rules": {
-      "name": "compliance_client_approval_rules",
-      "schema": "",
-      "columns": {
-        "engagement_id": {
-          "name": "engagement_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "obligation_id": {
-          "name": "obligation_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "route": {
-          "name": "route",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'direct'"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "compliance_client_approval_rules_uq": {
-          "name": "compliance_client_approval_rules_uq",
-          "columns": [
-            {
-              "expression": "engagement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "obligation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "compliance_client_approval_rules_engagement_id_engagements_id_fk": {
-          "name": "compliance_client_approval_rules_engagement_id_engagements_id_fk",
-          "tableFrom": "compliance_client_approval_rules",
-          "tableTo": "engagements",
-          "columnsFrom": [
-            "engagement_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "compliance_client_approval_rules_updated_by_profiles_id_fk": {
-          "name": "compliance_client_approval_rules_updated_by_profiles_id_fk",
-          "tableFrom": "compliance_client_approval_rules",
-          "tableTo": "profiles",
-          "columnsFrom": [
-            "updated_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.compliance_instance_workflow": {
       "name": "compliance_instance_workflow",
       "schema": "",
@@ -12743,78 +12649,6 @@
         "review_note": {
           "name": "review_note",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "review_step": {
-          "name": "review_step",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "admin_route": {
-          "name": "admin_route",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "manager_approved_by": {
-          "name": "manager_approved_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "manager_approved_at": {
-          "name": "manager_approved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "admin_approved_by": {
-          "name": "admin_approved_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "admin_approved_at": {
-          "name": "admin_approved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "client_approved_by": {
-          "name": "client_approved_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "client_approved_at": {
-          "name": "client_approved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "client_note": {
-          "name": "client_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "filing_on": {
-          "name": "filing_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "filing_sent_by": {
-          "name": "filing_sent_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "filing_sent_at": {
-          "name": "filing_sent_at",
-          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -12879,58 +12713,6 @@
           "tableTo": "profiles",
           "columnsFrom": [
             "submitted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "compliance_instance_workflow_manager_approved_by_profiles_id_fk": {
-          "name": "compliance_instance_workflow_manager_approved_by_profiles_id_fk",
-          "tableFrom": "compliance_instance_workflow",
-          "tableTo": "profiles",
-          "columnsFrom": [
-            "manager_approved_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "compliance_instance_workflow_admin_approved_by_profiles_id_fk": {
-          "name": "compliance_instance_workflow_admin_approved_by_profiles_id_fk",
-          "tableFrom": "compliance_instance_workflow",
-          "tableTo": "profiles",
-          "columnsFrom": [
-            "admin_approved_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "compliance_instance_workflow_client_approved_by_profiles_id_fk": {
-          "name": "compliance_instance_workflow_client_approved_by_profiles_id_fk",
-          "tableFrom": "compliance_instance_workflow",
-          "tableTo": "profiles",
-          "columnsFrom": [
-            "client_approved_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "compliance_instance_workflow_filing_sent_by_profiles_id_fk": {
-          "name": "compliance_instance_workflow_filing_sent_by_profiles_id_fk",
-          "tableFrom": "compliance_instance_workflow",
-          "tableTo": "profiles",
-          "columnsFrom": [
-            "filing_sent_by"
           ],
           "columnsTo": [
             "id"
@@ -13818,30 +13600,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "submitted_by": {
-          "name": "submitted_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "review_step": {
-          "name": "review_step",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "manager_approved_by": {
-          "name": "manager_approved_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "manager_approved_at": {
-          "name": "manager_approved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "completed_at": {
           "name": "completed_at",
           "type": "timestamp with time zone",
@@ -13980,32 +13738,6 @@
           "tableTo": "profiles",
           "columnsFrom": [
             "reviewer_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "compliance_tasks_submitted_by_profiles_id_fk": {
-          "name": "compliance_tasks_submitted_by_profiles_id_fk",
-          "tableFrom": "compliance_tasks",
-          "tableTo": "profiles",
-          "columnsFrom": [
-            "submitted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "compliance_tasks_manager_approved_by_profiles_id_fk": {
-          "name": "compliance_tasks_manager_approved_by_profiles_id_fk",
-          "tableFrom": "compliance_tasks",
-          "tableTo": "profiles",
-          "columnsFrom": [
-            "manager_approved_by"
           ],
           "columnsTo": [
             "id"
@@ -32940,6 +32672,240 @@
             "id"
           ],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.sharepoint_mirrors": {
+      "name": "sharepoint_mirrors",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "engagement_id": {
+          "name": "engagement_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "area": {
+          "name": "area",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "s3_key": {
+          "name": "s3_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "file_name": {
+          "name": "file_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_type": {
+          "name": "content_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "size_bytes": {
+          "name": "size_bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "period_date": {
+          "name": "period_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "detail": {
+          "name": "detail",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'queued'"
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "next_attempt_at": {
+          "name": "next_attempt_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "target_path": {
+          "name": "target_path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "drive_id": {
+          "name": "drive_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "item_id": {
+          "name": "item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "web_url": {
+          "name": "web_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "queued_by": {
+          "name": "queued_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "done_at": {
+          "name": "done_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "sharepoint_mirrors_object": {
+          "name": "sharepoint_mirrors_object",
+          "columns": [
+            {
+              "expression": "engagement_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "s3_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sharepoint_mirrors_status": {
+          "name": "sharepoint_mirrors_status",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "next_attempt_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sharepoint_mirrors_sha": {
+          "name": "sharepoint_mirrors_sha",
+          "columns": [
+            {
+              "expression": "engagement_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sha256",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sharepoint_mirrors_engagement_id_engagements_id_fk": {
+          "name": "sharepoint_mirrors_engagement_id_engagements_id_fk",
+          "tableFrom": "sharepoint_mirrors",
+          "tableTo": "engagements",
+          "columnsFrom": [
+            "engagement_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },

@@ -33,7 +33,7 @@ Rules: the prototype's `docs/RULES.md` (R-01 to R-50). Also read `docs/ui-port/A
 4. Every repository takes an AuthContext, scopes by role, and has a cross-tenant test. A client sees
    only its own engagement and only tasks with visibility client or both.
 5. Keep every existing feature (the Statutory view, FY stepper, Overdue tile, filings register,
-   proof, VCFO Assist, Before filing lists, filing thread). The new Statutory detail page reuses
+   proof, Before filing lists, filing thread). The new Statutory detail page reuses
    the existing obligation record parts where they match.
 6. No sample numbers, no dependencies, no git, no sub-agents. Other agents work at the same time:
    edit only your files.

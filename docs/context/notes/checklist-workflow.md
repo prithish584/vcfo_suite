@@ -243,8 +243,8 @@ Spec `docs/specs/pre-inc-direct-flow/` (CONTEXT, AUDIT, REPORT).
 - **Firm policy SBC-STD-AI-02 governs this page** ("Agents prepare. Humans file."). The authorised
   signatory files on the GST portal in their own session with their own DSC or EVC. The tool
   only records what a person read on the portal. It asks for no portal password, OTP or EVC,
-  never signs in to or reads the portal, and the VCFO Assist card is hidden on GST because
-  statutory portals are on the policy's browser block-list. Machine access, if ever wanted,
+  and never signs in to or reads the portal, because statutory portals are on the policy's
+  browser block-list. Machine access, if ever wanted,
   goes only through a contracted GST Suvidha Provider with the taxpayer's API consent.
 - **Date (top right of the record head, `GstScheduleDates`).** One date: the day the registration
   is scheduled on the firm calendar (start of the step's schedule window). The application and

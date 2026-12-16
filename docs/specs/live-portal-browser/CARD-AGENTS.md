@@ -76,7 +76,7 @@ tool that fills stored client passwords as Prohibited (TaxPido row), and guard G
 | 1 Check data | Reads the card's data. Lists missing and dummy values. Links each to its field. | Yes (`gst-readiness.ts`, `/api/assist/step-link`) |
 | 2 Open live portal | Starts one live browser. Opens the portal tab. | No (needs PLAN.md phases 1 to 4) |
 | 3 Fill this page | Shows the preview table. Fills the page when you confirm. | Mock only |
-| 4 Save ARN/SRN | Reads the number from the portal. Writes it to the card. | Yes, typed by hand (`/api/assist/engagements/[id]/result`) |
+| 4 Save ARN/SRN | Reads the number from the portal. Writes it to the card. | Yes, typed by hand on the card |
 
 ## How it is built
 
@@ -95,11 +95,11 @@ tool that fills stored client passwords as Prohibited (TaxPido row), and guard G
 
 | Part | New or reuse | Where |
 |---|---|---|
-| Robot avatar with colour and moods | Reuse | Move `extensions/vcfo-assist/src/ui/Robot.tsx` to `src/components/card-agent/Robot.tsx` |
+| Robot avatar with colour and moods | Reuse | `src/components/card-agent/Robot.tsx` |
 | Task list, names, gates, card mapping | Reuse and extend | `src/lib/assist-agents/catalog.ts` (tasks already carry `stepId` / `activityId`); add `agentName`, `colour`, `level` |
 | Corner dock | Extend | `src/components/ask/AskShellMount.tsx` mounts `CardAgentLauncher` next to `AskAvatarLauncher`; reuse `use-avatar-yield.ts` |
 | Page tells the dock which card is open | New hook | `src/hooks/use-card-agent.ts`, called from `RegistrationView.tsx`, the compliance record view and the checklist step view |
-| Button panel | New | `src/components/card-agent/CardAgentPanel.tsx`; steps from `extensions/vcfo-assist/src/ui/steps.ts` |
+| Button panel | New | `src/components/card-agent/CardAgentPanel.tsx` |
 | Check data | Reuse | `src/lib/registrations/gst-readiness.ts`, `/api/engagements/[id]/assist-profile`, `step-link.ts` |
 | Live browser and engine | New (already planned) | `docs/specs/live-portal-browser/PLAN.md` phases 1 to 4 |
 | Live portal tab with the right-hand rail | New (already planned) | `src/views/live-portal/LivePortalView.tsx`, same `CardAgentPanel` |
@@ -146,9 +146,9 @@ before any portal work.
 | # | Page | Address | What appears |
 |---|---|---|---|
 | 1 | Registration record (for example GST) | `/app/lead/registrations/<client>~reg-4` (Registrations, GST box, client) | Card robot beside Ask VCFO, bottom right |
-| 2 | Checklist step (for example Name reservation) | `/app/lead/engagements/<client>/step/pre-4` | Card robot; the "VCFO Assist can fill ..." hint card becomes "Open live portal" |
+| 2 | Checklist step (for example Name reservation) | `/app/lead/engagements/<client>/step/pre-4` | Card robot; the agent hint card becomes "Open live portal" |
 | 3 | One client's filing (for example AOC-4) | `/app/lead/compliances/obligations/mca-aoc-4/<filing>` | Card robot |
-| 4 | Assist runs list | `/app/lead/assist-runs` (exists) | Every open and finished live session; "Open again" |
+| 4 | Agent runs list | `/app/lead/assist-runs` (exists) | Every open and finished live session; "Open again" |
 | 5 | Live portal tab (new) | `/app/lead/live-portal/<session>` | Portal on the left, the agent's buttons on the right |
 
 Clients never see the card robot or the live portal. Use a laptop or a desktop; a tablet works; a phone is too small to type the captcha.
@@ -164,14 +164,14 @@ The live portal opens inside the same Suite page, not only in a new tab.
 - A small live preview stays on the card when live mode is closed. Click it to open live mode again.
 - A "Pop out" button opens the same session in its own tab (for a second screen). One session
   is shared, so the two views never conflict.
-- Page 5 (`/app/lead/live-portal/<session>`) stays as the pop-out page and for Assist runs.
+- Page 5 (`/app/lead/live-portal/<session>`) stays as the pop-out page and for Agent runs.
 
 ## Owner change (25 Nov 2026): watch in the app, act in the portal tab
 
 - In the app (live mode on the card page) the user watches the agent fill. The view is
   watch-only while the agent works, so a stray click cannot disturb the fill. A "Pause" button stops it.
-- The fill is visible: the agent types each field at a readable speed, the extension's overlay
-  (`extensions/vcfo-assist/src/portal/overlay.ts`) draws a box round the field being written, and
+- The fill is visible: the agent types each field at a readable speed, the portal engine's overlay
+  (`services/live-browser/src/portal-engine/portal/overlay.ts`) draws a box round the field being written, and
   the rail ticks the fields off with a progress bar. Reuse the look of Ask VCFO "Watch it fill"
   (`src/components/ask/fill/GhostCursor.tsx`, `FillRail.tsx`).
 - At a human step (login, captcha, OTP, DSC or EVC, Submit, Pay) the agent stops. The app shows

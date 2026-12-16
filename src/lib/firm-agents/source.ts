@@ -3,7 +3,7 @@ import type { FirmAgentSubject } from './config';
 /**
  * WHICH GST AGENTS RUN (Dec 2026, owner on a call: "use them directly"). The GST agents that are
  * already built and instructed on the CEO's enterprise Claude console (Firm OS, Plan A) can take
- * over from the agents built into VCFO Suite (the VCFO Assist recipes and the GSTZen return runs).
+ * over from the agents built into VCFO Suite (the portal recipes and the GSTZen return runs).
  *
  *   GST_AGENTS_SOURCE=console   a GST task started from the chat (agents.start) goes to the console
  *                               agent first; when the console cannot take it, the built-in agent runs

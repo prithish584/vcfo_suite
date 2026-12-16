@@ -28,16 +28,13 @@ import { StepMark } from '@/components/ui/step-track';
 import { ChecklistStatusPill } from '@/components/incorporation/ChecklistStatusBadge';
 import { DocPackHeaderButton } from '@/components/doc-pack/DocPackHeaderButton';
 import { DocPackRailCard } from '@/components/doc-pack/DocPackRailCard';
-import { CopyForAssist } from '@/components/assist-profile/CopyForAssist';
 import { AssistAgentHint } from '@/components/assist-profile/AssistAgentHint';
 import { useCardAgent } from '@/hooks/use-card-agent';
 import { GstApplicationCard } from '@/components/assist-profile/GstApplicationCard';
 import { GST_STEP_ID } from '@/lib/registrations/gst-tracker';
 import { ReopenStepButton } from '@/components/incorporation/ReopenStepButton';
-import { ASSIST_PROFILE_STEP_IDS } from '@/lib/assist-profile/paths';
 import { useState } from 'react';
 import { shortDate } from '@/components/timeline/timeline-model';
-import { docPackStepPath } from '@/lib/doc-pack/paths';
 import { useEngagementStepDetail } from '@/views/engagement/step-detail/use-engagement-step-detail';
 import { SidePanelFrame, useSidePanelOpen } from '@/components/ui/side-panel-toggle';
 import { FillOwnerBanner } from '@/components/incorporation/FillOwnerBanner';
@@ -94,7 +91,6 @@ export default function EngagementStepDetail() {
     eActivity,
     internPhase,
     docPack,
-    docPackShell,
     checklistState,
     responses,
   } = state;
@@ -265,15 +261,6 @@ export default function EngagementStepDetail() {
       canEdit={canSetScheduleWindows(user?.role)}
       editSub={`${headCode ? `${headCode} · ` : ''}${eng.companyName}`}
       scopeLabel={stepWindowTarget.kind === 'incorporation' ? 'SPICe+ Part A and Part B' : undefined}
-      trailing={
-        ASSIST_PROFILE_STEP_IDS.has(item.id) ? (
-          <CopyForAssist
-            engagementId={eng.id}
-            className="mb-0 border-0 bg-transparent p-0"
-            hrefForMissing={(input) => docPackStepPath(eng, docPackShell, input.stepId, input.tabId)}
-          />
-        ) : undefined
-      }
       onSave={async (window) => {
         await setEngagementWindowInDb(eng.id, stepWindowTarget, window);
         await queryClient.invalidateQueries({ queryKey: ['engagements'] });

@@ -3,11 +3,11 @@
 Version 2.0 · 2026-09-30 · Owner: product owner (VCFO Suite)
 Changes from 1.0: renamed to **Ask VCFO**; added go-there links (§7.7); added proposed features C1–C5 and A1 behind an owner checkpoint (§9A, Phase 9).
 
-> **Naming.** The product name is **Ask VCFO**. Code identifiers use the `ask` namespace (`app/api/ask`, `src/lib/ask`, `src/components/ask`, tables `ask_*`, env `ASK_VCFO_*`). **Do not use "Assist" as a product, folder, table, env or component name**: *VCFO Assist* is a different, separate product (a Chrome extension that auto-fills the MCA portal). Never reuse its names, folders or tables.
+> **Naming.** The product name is **Ask VCFO**. Code identifiers use the `ask` namespace (`app/api/ask`, `src/lib/ask`, `src/components/ask`, tables `ask_*`, env `ASK_VCFO_*`). **Do not use "Assist" as a product, folder, table, env or component name**: the `assist` names belong to the portal agents. Never reuse their names, folders or tables.
 
 Companion to the repo's `CLAUDE.md` and `docs/context/` (the earlier `CLAUDE-CONTEXT.md` briefing was removed on 2026-09-30; it is in git history). Read those first. This file specifies one feature: **Ask VCFO**, the in-app assistant for the client, admin and super admin portals.
 
-Design reference: Claude Design canvas "VCFO Assist chatbot UI" (created under the old working name; it depicts Ask VCFO) (4 artboards: Client inbox with Ask VCFO, Client library, Admin home with Ask VCFO, Super admin overview with Ask VCFO). The canvas is a visual reference only. Where this file and the canvas differ, **this file wins** (it includes the post-review improvements D1–D5).
+Design reference: the Claude Design canvas for the chatbot UI (created under an old working name; it depicts Ask VCFO) (4 artboards: Client inbox with Ask VCFO, Client library, Admin home with Ask VCFO, Super admin overview with Ask VCFO). The canvas is a visual reference only. Where this file and the canvas differ, **this file wins** (it includes the post-review improvements D1–D5).
 
 ---
 
@@ -730,7 +730,7 @@ Confirm and report (paths, names, deviations from this file):
 12. Route helpers for every destination in §7.7 (`staffBase`, `adminProjectPath`, client route constants) and whether `.journey-node-pulse` can be triggered on demand.
 13. Anchors/ids available for focus targets: flowchart nodes, Inbox rows, compliance items, admin step rows.
 14. Document type metadata on client documents (for C2) and step form field keys (for C3).
-15. Confirm no existing folder, table or env var uses `ask` or `ask_vcfo` names, and that nothing from the separate VCFO Assist extension lives in this repo.
+15. Confirm no existing folder, table or env var uses `ask` or `ask_vcfo` names.
 
 Output a short deviation table. **Pause for owner confirmation.**
 Commit: none (read-only).

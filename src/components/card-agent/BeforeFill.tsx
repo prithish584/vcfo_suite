@@ -57,7 +57,7 @@ export function BeforeFill({
   engagementId: string;
   task: CardAgentInfo;
   companyName: string;
-  /** The Assist profile sections the task's recipe fills. */
+  /** The portal profile sections the task's recipe fills. */
   sections?: string[];
   /**
    * "Fill now", with the keys the person types on the portal and the G13 approval table read with

@@ -8,9 +8,9 @@ import { clientIp } from '@/lib/growth/demo-request';
 import { AssistResolveRefused } from './resolve';
 
 /**
- * The VCFO Assist agent routes' shared edges. Staff only: super admin (through `admin`), admin,
+ * The portal agent routes' shared edges. Staff only: super admin (through `admin`), admin,
  * manager and project lead; clients and developers get 403 from the guard. The routes are
- * same-origin (the extension fetches from inside a signed-in Suite tab,
+ * same-origin (the portal engine fetches from inside a signed-in Suite tab,
  * docs/specs/assist-profile/06-no-cors.md), so none of them sets a CORS header or answers OPTIONS.
  */
 
@@ -45,7 +45,7 @@ export function isRowId(value: string): boolean {
 }
 
 /**
- * What Suite saw of a run API call, for the run's evidence log (SAFETY.md G14). The IP is the
+ * What Suite saw of a run API call, for the run's evidence log. The IP is the
  * address App Runner's front proxy reported: the proxy appends it to X-Forwarded-For, so it is the
  * right-most entry, the first hop Suite itself trusts (`clientIp`); entries to its left were written
  * by the caller and can be spoofed, so the whole chain is kept beside it, marked as such.

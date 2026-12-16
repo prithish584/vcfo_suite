@@ -7,7 +7,7 @@ import { assistFullState } from '@/lib/assist-profile/__tests__/fixtures';
 import { ASSIST_PROFILE_SCHEMA_VERSION } from '@/lib/assist-profile/build';
 
 /**
- * Route-level proof of the Assist profile's access rules and response shape.
+ * Route-level proof of the portal profile's access rules and response shape.
  * Guards and the repository are stubbed with their production shape, as in
  * `doc-pack.test.ts`; tenant scoping itself is the repository's own test.
  */
@@ -113,7 +113,7 @@ describe('GET /api/engagements/[id]/assist-profile', () => {
     expect(Object.keys(route).sort()).toEqual(['GET']);
   });
 
-  it('sends no CORS headers: the extension calls it same-origin from a Suite tab (docs/06-no-cors.md)', async () => {
+  it('sends no CORS headers: it is called same-origin from a Suite tab', async () => {
     const res = await route.GET(req(), params());
     const cors = [...res.headers.keys()].filter((h) => h.toLowerCase().startsWith('access-control-'));
     expect(cors).toEqual([]);

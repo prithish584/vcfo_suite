@@ -90,7 +90,9 @@ export function proposalsFor(update: UpdateForImpact & { oldDueDate: string | nu
 }
 
 const changeKey = (obligationId: string, period: string): string => `${obligationId}|${period}`;
-export const periodKey = (engagementId: string, obligationId: string, period: string): string => `${engagementId}|${changeKey(obligationId, period)}`;
+/** One period of one client. A state's or a branch's own copy (`branchKey`) is a period of its own. */
+export const periodKey = (engagementId: string, obligationId: string, period: string, branchKey = ''): string =>
+  `${engagementId}|${changeKey(obligationId, period)}${branchKey ? `|${branchKey}` : ''}`;
 
 /**
  * The rule generator knows the statutory date, not an approved move. A period already on the calendar
@@ -98,7 +100,7 @@ export const periodKey = (engagementId: string, obligationId: string, period: st
  * approved date. Without this the daily generation would bring back the old date beside the moved row.
  * Later approvals win, so `changes` comes oldest first.
  */
-export function withCalendarChanges<T extends { engagementId: string; obligationId: string; periodLabel?: string; dueDate: string; status: string }>(
+export function withCalendarChanges<T extends { engagementId: string; obligationId: string; periodLabel?: string; dueDate: string; status: string; branchKey?: string }>(
   instances: readonly T[],
   changes: readonly CalendarChange[],
   existing: ReadonlySet<string> = new Set(),
@@ -109,7 +111,7 @@ export function withCalendarChanges<T extends { engagementId: string; obligation
     const period = instance.periodLabel ?? '';
     const change = byPeriod.get(changeKey(instance.obligationId, period));
     if (!change) return [instance];
-    if (existing.has(periodKey(instance.engagementId, instance.obligationId, period))) return [];
+    if (existing.has(periodKey(instance.engagementId, instance.obligationId, period, instance.branchKey ?? ''))) return [];
     if (periodRowsToMove([{ dueDate: instance.dueDate, filed: false }], change.oldDueDate, change.newDueDate).length === 0) return [instance];
     return [{ ...instance, dueDate: change.newDueDate, status: change.newDueDate < today ? 'overdue' : 'upcoming' }];
   });

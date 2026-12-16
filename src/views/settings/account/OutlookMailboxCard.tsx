@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/spectrum-chip';
 import { toastError, toastSuccess, errorMessage } from '@/lib/toast-errors';
@@ -117,6 +118,7 @@ export function OutlookMailboxCard({
         <>
           <SettingsRow label="Outlook" hint="Mail you send from VCFO goes from your mailbox">
             <div className="flex flex-wrap items-center gap-2">
+              <ConnectorLogo id="outlook" size={22} />
               <span className={connected && msEmail ? 'min-w-0 truncate text-ink' : 'text-ink-muted'}>
                 {connected && msEmail ? msEmail : 'Not connected'}
               </span>
@@ -153,6 +155,7 @@ export function OutlookMailboxCard({
           {connected && sharepoint.configured ? (
             <SettingsRow label="SharePoint" hint="Ask VCFO reads client folders as you, so it sees only what you can open">
               <div className="flex flex-wrap items-center gap-2">
+                <ConnectorLogo id="sharepoint" size={22} />
                 <Chip tone={sharepoint.enabled ? 'ok' : 'idle'}>{sharepoint.enabled ? 'Can read' : 'Needs reconnect'}</Chip>
                 {sharepoint.enabled ? null : (
                   <Button

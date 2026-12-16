@@ -35,8 +35,12 @@ import { RecordQuestionnaire } from '@/views/client-record/RecordQuestionnaire';
  * - The questionnaire suggests each registration (On, Off, or Check when it cannot tell); staff confirm.
  * - Admins and managers switch items. A project lead sees the tab and sends a change request.
  *
- * The tab splits into sub-tabs (Registrations, Compliances, Services, Questionnaire, History), each
- * item a small card with its switch, like the Registrations tab boxes (owner request 14 Dec 2026).
+ * The tab splits into sub-tabs (Registrations, Post-incorporation, Compliances, Services,
+ * Questionnaire, History), each item a small card with its switch, like the Registrations tab boxes
+ * (owner request 14 Dec 2026).
+ * - Post-incorporation (owner request 14 Dec 2026, decided 16 Dec 2026): one switch for each of the
+ *   12 post-incorporation steps. Every step starts on; a step that is off leaves the client's steps,
+ *   timeline and counts, and its saved work stays and comes back when it is turned on again.
  *
  * `?tab=questionnaire` links open this tab (`RecordTabs.tsx`).
  */
@@ -90,7 +94,8 @@ function whenLabel(iso: string): string {
 type OffTarget =
   | { kind: 'registration'; id: string; name: string; linked: LinkedFiling[] }
   | { kind: 'compliance'; id: string; name: string }
-  | { kind: 'service'; id: string; name: string };
+  | { kind: 'service'; id: string; name: string }
+  | { kind: 'step'; id: string; name: string; warning: string | null; saved: boolean };
 
 /** The popup that turns an item off: reason, the month it is off from, and the filings to stop. */
 function TurnOffModal({ target, saving, onClose, onConfirm }: {
@@ -106,18 +111,22 @@ function TurnOffModal({ target, saving, onClose, onConfirm }: {
   );
   if (!target) return null;
   const linked = target.kind === 'registration' ? target.linked : [];
+  // Services and post-incorporation steps switch off whole; only filings run by the month.
+  const needsMonth = target.kind === 'registration' || target.kind === 'compliance';
   return (
     <Modal
       open
       onOpenChange={(open) => (open ? undefined : onClose())}
-      eyebrow={target.kind === 'registration' ? 'Registration' : target.kind === 'service' ? 'Service' : 'Compliance'}
+      eyebrow={
+        target.kind === 'registration' ? 'Registration' : target.kind === 'service' ? 'Service' : target.kind === 'step' ? 'Post-incorporation step' : 'Compliance'
+      }
       title={`Turn off ${target.name}?`}
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
           <Button
             variant="strong"
-            disabled={saving || (target.kind !== 'service' && !/^\d{4}-\d{2}$/.test(month))}
+            disabled={saving || (needsMonth && !/^\d{4}-\d{2}$/.test(month))}
             onClick={() => onConfirm({ note: note.trim(), from: `${month}-01`, stopFilings: [...stop] })}
           >
             {saving ? 'Saving…' : 'Turn off'}
@@ -129,13 +138,19 @@ function TurnOffModal({ target, saving, onClose, onConfirm }: {
         <p className="text-ink-muted">
           {target.kind === 'service'
             ? 'This client leaves that module: its pickers, lists and reminders. Work already saved stays and comes back when you turn it on again.'
-            : 'It leaves this client\'s lists and counts from the month you pick. Earlier months stay as they are, and filed periods are kept.'}
+            : target.kind === 'step'
+              ? 'The step leaves this client\'s steps, timeline and counts, and the next step opens without it. Work already saved stays and comes back when you turn it on again.'
+              : 'It leaves this client\'s lists and counts from the month you pick. Earlier months stay as they are, and filed periods are kept.'}
         </p>
+        {target.kind === 'step' && target.saved ? (
+          <p className="text-[12.5px] text-warn">This step already has saved work.</p>
+        ) : null}
+        {target.kind === 'step' && target.warning ? <p className="text-[12.5px] text-warn">{target.warning}</p> : null}
         <div className="grid gap-1.5">
           <label htmlFor="scope-off-reason" className="font-medium text-ink">Reason</label>
           <Textarea id="scope-off-reason" value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={500} placeholder="For example: not an MSME" />
         </div>
-        {target.kind !== 'service' ? (
+        {needsMonth ? (
           <div className="grid gap-1.5">
             <label htmlFor="scope-off-from" className="font-medium text-ink">Off from</label>
             <Input id="scope-off-from" type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-48" />
@@ -281,7 +296,33 @@ function ServiceCard({ row, canEdit, busy, onToggle }: { row: ScopeItemRow; canE
   );
 }
 
-/** Copies another client's registration and service switches onto this one. */
+/** One post-incorporation step: its number and forms, the suggestion chip, and its switch. */
+function PostStepCard({ row, canEdit, busy, onToggle }: { row: ScopeItemRow; canEdit: boolean; busy: boolean; onToggle: (on: boolean) => void }) {
+  const look = row.suggestion ? SUGGESTION_LOOK[row.suggestion.suggest] : null;
+  const disagrees = row.suggestion && row.suggestion.suggest !== 'check' && (row.suggestion.suggest === 'on') !== row.on;
+  return (
+    <ScopeCard
+      name={row.name}
+      on={row.on}
+      lines={
+        <>
+          {row.detail ? <span className="line-clamp-2 text-[12px] text-ink-muted">{row.detail}</span> : null}
+          {!row.on ? <OffLine from={null} note={row.note} by={row.updatedByName} /> : null}
+        </>
+      }
+      chip={
+        look ? (
+          <Chip tone={disagrees ? 'warn' : look.tone} title={row.suggestion?.reason}>
+            {look.word}
+          </Chip>
+        ) : null
+      }
+      toggle={<Switch size="sm" checked={row.on} disabled={!canEdit || busy} onCheckedChange={onToggle} aria-label={`${row.name} applies`} />}
+    />
+  );
+}
+
+/** Copies another client's registration, post-incorporation step and service switches onto this one. */
 function CopyScope({ engagementId, busy, onCopy }: { engagementId: string; busy: boolean; onCopy: (fromId: string, name: string) => void }) {
   const { engagements } = useApp();
   const [from, setFrom] = useState('');
@@ -297,7 +338,7 @@ function CopyScope({ engagementId, busy, onCopy }: { engagementId: string; busy:
   const picked = options.find((o) => o.value === from);
   return (
     <div className="flex flex-wrap items-center gap-2 text-[13px]">
-      <span className="text-ink-muted">Copy registrations and services from</span>
+      <span className="text-ink-muted">Copy registrations, post-incorporation steps and services from</span>
       <FilterSelect
         aria-label="Client to copy from"
         value={from}
@@ -326,7 +367,10 @@ function RequestChange({ busy, onSend }: { busy: boolean; onSend: (text: string)
   );
 }
 
-type ScopeSubTab = 'registrations' | 'compliances' | 'services' | 'questionnaire' | 'history';
+type ScopeSubTab = 'registrations' | 'postSteps' | 'compliances' | 'services' | 'questionnaire' | 'history';
+
+/** A step has saved work once anyone has moved it off "not started". */
+const UNTOUCHED = new Set(['', 'not-started', 'not-applicable']);
 
 /** Compliance cards come in groups by area (GST, Income tax, Labour …) so a long list stays easy to scan. */
 function groupByArea(rows: ObligationProfileViewRow[]): { area: string; rows: ObligationProfileViewRow[] }[] {
@@ -342,6 +386,7 @@ function groupByArea(rows: ObligationProfileViewRow[]): { area: string; rows: Ob
 
 export function RecordScope({ engagement }: { engagement: Engagement }) {
   const { scope, isLoading, error, put } = useClientScope(engagement.id);
+  const { getStateForEngagement } = useApp();
   const [offTarget, setOffTarget] = useState<OffTarget | null>(null);
   const [filter, setFilter] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -376,6 +421,8 @@ export function RecordScope({ engagement }: { engagement: Engagement }) {
   const regOff = scope?.registrations.filter((r) => !r.on).length ?? 0;
   const compTotal = scope?.compliances.length ?? 0;
   const compOff = scope?.compliances.filter((r) => r.mode === 'exclude').length ?? 0;
+  const stepTotal = scope?.postSteps.length ?? 0;
+  const stepOff = scope?.postSteps.filter((r) => !r.on).length ?? 0;
   const svcTotal = scope?.services.length ?? 0;
   const svcOff = scope?.services.filter((r) => !r.on).length ?? 0;
   const canEdit = Boolean(scope?.canEdit);
@@ -408,7 +455,7 @@ export function RecordScope({ engagement }: { engagement: Engagement }) {
           engagementId={engagement.id}
           busy={busyId === 'copy'}
           onCopy={(fromId, name) =>
-            void save('copy', { action: 'copy', fromEngagementId: fromId }, `Copied the registrations and services of ${name}`)
+            void save('copy', { action: 'copy', fromEngagementId: fromId }, `Copied the registrations, post-incorporation steps and services of ${name}`)
           }
         />
       ) : null}
@@ -420,6 +467,7 @@ export function RecordScope({ engagement }: { engagement: Engagement }) {
           ...(scope
             ? [
                 { key: 'registrations', label: 'Registrations', count: onOf(regTotal, regOff) },
+                { key: 'postSteps', label: 'Post-incorporation', count: onOf(stepTotal, stepOff) },
                 { key: 'compliances', label: 'Compliances', count: onOf(compTotal, compOff) },
                 { key: 'services', label: 'Services', count: onOf(svcTotal, svcOff) },
               ]
@@ -448,6 +496,32 @@ export function RecordScope({ engagement }: { engagement: Engagement }) {
                     ? void save(row.id, { action: 'set', kind: 'registration', items: [{ id: row.id, on: true }] }, `${row.name} is on`)
                     : setOffTarget({ kind: 'registration', id: row.id, name: row.name, linked: row.linked })
                 }
+              />
+            ))}
+          </CardGrid>
+        </div>
+      ) : null}
+
+      {scope && sub === 'postSteps' ? (
+        <div className="grid gap-3">
+          <p className="text-[12.5px] text-ink-muted">
+            {stepOff ? `${stepOff} turned off. ` : 'All on. '}A step that is off leaves this client's steps and timeline. The chip shows what the client's details suggest.
+          </p>
+          <CardGrid empty={stepTotal ? null : 'No post-incorporation steps to switch.'}>
+            {scope.postSteps.map((row) => (
+              <PostStepCard
+                key={row.id}
+                row={row}
+                canEdit={canEdit}
+                busy={busyId === row.id}
+                onToggle={(on) => {
+                  if (on) {
+                    void save(row.id, { action: 'set', kind: 'step', items: [{ id: row.id, on: true }] }, `${row.name} is on`);
+                    return;
+                  }
+                  const status = String(getStateForEngagement(engagement)?.[row.id]?.status ?? '');
+                  setOffTarget({ kind: 'step', id: row.id, name: row.name, warning: row.warning ?? null, saved: !UNTOUCHED.has(status) });
+                }}
               />
             ))}
           </CardGrid>
@@ -536,8 +610,8 @@ export function RecordScope({ engagement }: { engagement: Engagement }) {
         onConfirm={async ({ note, from, stopFilings }) => {
           if (!offTarget) return;
           const ok =
-            offTarget.kind === 'service'
-              ? await save(offTarget.id, { action: 'set', kind: 'service', items: [{ id: offTarget.id, on: false, note: note || null }] }, `${offTarget.name} is off`)
+            offTarget.kind === 'service' || offTarget.kind === 'step'
+              ? await save(offTarget.id, { action: 'set', kind: offTarget.kind, items: [{ id: offTarget.id, on: false, note: note || null }] }, `${offTarget.name} is off`)
               : offTarget.kind === 'registration'
               ? await save(
                   offTarget.id,

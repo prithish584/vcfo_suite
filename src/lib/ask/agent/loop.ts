@@ -1,5 +1,6 @@
 import type { LlmProvider, LlmSystemBlock, LlmTool } from '@/lib/ask/provider';
 import { SCREEN_BATCH_MAX, type ScreenBatchStep } from '@/lib/navigator/types';
+import { fetchStepOf, startedStep, withSteps, type FetchStep, type FetchTrail } from '@/lib/ask/fetch-trail';
 import { type AgentCrew, type CrewCall, crewAfterTurn } from './crew';
 import { parsePlan, PLAN_AUTO_RUN, PLAN_FILL_RUN, PLAN_WAITING, planHasWrites, SHOW_PLAN_TOOL, showPlanDefinition } from './plan-tool';
 import type { AgentAnswerTool, AgentLoopState, AgentOutcome, AgentPlan, AgentTool, AgentToolResultBlock } from './types';
@@ -36,8 +37,11 @@ export interface AgentLoopInput {
   model: string;
   system: LlmSystemBlock[];
   maxTurns: number;
-  /** Called after each model turn, for the progress line and the crew panel (who holds the work now). */
-  onTurn?: (turns: number, label: string, crew: AgentCrew) => void | Promise<void>;
+  /**
+   * Called after each model turn, for the progress line, the crew panel (who holds the work now) and
+   * the fetch diagram (the reads so far; this turn's reads show as reading).
+   */
+  onTurn?: (turns: number, label: string, crew: AgentCrew, fetches?: FetchTrail) => void | Promise<void>;
   /** The closing tool (render_answer). Without it the loop closes on the model's plain text. */
   answer?: AgentAnswerTool;
   /** Offer `show_plan` and stop on a plan with writes (the chat's runs do; older callers do not). */
@@ -140,7 +144,9 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
       uses = (response.content as { type: string }[]).filter(isToolUse);
       // The crew: each tool this turn calls hands the work to its agent; the answer brings it back to VCFO.
       state.crew = crewAfterTurn(state.crew, crewCalls(uses, byName, answerName), state.turns, new Date(now()));
-      await input.onTurn?.(state.turns, turnLabel(input.tools, uses.map((u) => u.name).filter((n) => n !== answerName)), state.crew);
+      // The fetch diagram: this turn's reads join the trail as "reading" before they run.
+      state.fetches = fetchesOfTurn(fetchesBefore(state), uses, byName, new Map());
+      await input.onTurn?.(state.turns, turnLabel(input.tools, uses.map((u) => u.name).filter((n) => n !== answerName)), state.crew, state.fetches);
       if (uses.length === 0) {
         const text = response.content
           .map((b) => (b.type === 'text' ? b.text : ''))
@@ -155,6 +161,9 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
     // A plan with writes in this turn: no change of the same turn runs, and the loop stops at the plan.
     const waiting = parkedPlan(uses);
 
+    // The trail before this turn's reads, and each read's finished step, so the trail stays right on an early stop.
+    const trailBefore = fetchesBefore(state);
+    const finished = new Map<string, FetchStep>();
     const results: AgentToolResultBlock[] = [];
     // The cards this turn prepared, in order; calls that added rows to the same card share it.
     const cards: PendingCard[] = [];
@@ -204,6 +213,13 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
         console.warn('[ask-agent] tool failed', use.name, error instanceof Error ? error.message : error);
         output = { content: 'The tool failed.', isError: true };
       }
+      if (tool.kind === 'read') {
+        const step = fetchStepOf({ name: use.name, input: (use.input ?? {}) as Record<string, unknown>, result: output.content, isError: output.isError });
+        if (step) {
+          finished.set(use.id, step);
+          state.fetches = fetchesOfTurn(trailBefore, uses, byName, finished);
+        }
+      }
       if (output.approval) {
         const { changesetId, line } = output.approval;
         const same = cards.find((c) => c.changesetId === changesetId);
@@ -236,6 +252,24 @@ export async function runAgentTurns(input: AgentLoopInput): Promise<{ state: Age
     state.messages.push({ role: 'user', content: results });
     if (input.handOver?.deadline !== undefined && now() >= input.handOver.deadline) return { state, outcome: { kind: 'handover' } };
   }
+}
+
+/** The trail without the reads still marked reading (those are the current turn's, added again). */
+function fetchesBefore(state: AgentLoopState): FetchTrail | undefined {
+  if (!state.fetches) return undefined;
+  return { ...state.fetches, steps: state.fetches.steps.filter((s) => s.status !== 'reading') };
+}
+
+/** The trail with this turn's reads: finished ones as they came back, the rest as reading. */
+function fetchesOfTurn(before: FetchTrail | undefined, uses: readonly ToolUse[], byName: ReadonlyMap<string, AgentTool>, finished: ReadonlyMap<string, FetchStep>): FetchTrail | undefined {
+  const steps: FetchStep[] = [];
+  for (const use of uses) {
+    if (byName.get(use.name)?.kind !== 'read') continue;
+    const step = finished.get(use.id) ?? startedStep(use.name, (use.input ?? {}) as Record<string, unknown>);
+    if (step) steps.push(step);
+  }
+  if (!before && steps.length === 0) return undefined;
+  return withSteps(before, steps);
 }
 
 /** A turn's calls as the crew reads them; a turn with no calls is the closing answer. */

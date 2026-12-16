@@ -16,7 +16,7 @@ left ✗). The prototype is extracted read-only at
    `src/db/schema*.ts`, with a one-line comment per column. **Do not run `db:generate` or
    `db:migrate`, and do not write migration files.** The hub writes one migration (0029) for all
    agents at the end. List every schema change in your report under "Schema added".
-4. External services (AWS, Microsoft, VCFO Assist extension): use only packages already in
+4. External services (AWS, Microsoft): use only packages already in
    `package.json`, read settings from env vars, and add each new env var to `.env.example` with a
    comment. When the env var is not set, the part shows a clear "not set up" state, never fake data.
 5. No sample numbers. No dependencies. No git commands that change state. No sub-agents.

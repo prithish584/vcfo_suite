@@ -32,7 +32,7 @@ All hard rules in `ASK-VCFO-CONTEXT.md` §0.3 still apply. The critical ones:
 2. Ask VCFO stays **read-only**. No sends, submits, approvals or uploads.
 3. Never read board-resolution content in Ask VCFO tools.
 4. Do not edit `src/data/checklist.ts`, step validators, docx generators, `src/lib/checklist/checklist-step-gate.ts`, compliance math, the email dispatcher, or BR finalize.
-5. Never use "Assist" in new names. VCFO Assist is the separate Chrome extension (`src/lib/assist-profile/`).
+5. Never use "Assist" in new names. The `assist` names belong to the portal agents (`src/lib/assist-profile/`, `src/lib/assist-agents/`).
 6. **Never publish a topic automatically.** Only a named human reviewer publishes.
 7. Tokens, not hex. Light and dark mode both.
 

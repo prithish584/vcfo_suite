@@ -4,7 +4,7 @@ import type { SQL } from 'drizzle-orm';
 import type { AuthContext } from '@/auth/guards';
 
 /**
- * Cross-tenant scoping for the migration 0029 compliance record parts: VCFO Assist runs, the
+ * Cross-tenant scoping for the migration 0029 compliance record parts: the
  * "From the client" and "Filled by SBC" inputs, and the registration applicability read.
  * Staff go through `assertEngagementAccess`; a client reads its own engagement; a developer
  * gets nothing; a foreign engagement or a subject key of another engagement reads as not
@@ -53,7 +53,6 @@ vi.mock('@/db/repositories/engagements', () => ({
   patchChecklistItem: (...a: unknown[]) => patchChecklistItem(...a),
 }));
 
-const runs = await import('@/db/repositories/assist-runs');
 const inputs = await import('@/db/repositories/compliance-inputs');
 const applicability = await import('@/db/repositories/registration-applicability');
 const dialect = new PgDialect();
@@ -70,7 +69,7 @@ beforeEach(() => {
   results = [];
 });
 
-describe('assist runs', () => {
+describe('subject scope', () => {
   it('takes exactly the two SPICe+ run keys as registration subjects', async () => {
     const { subjectInEngagement } = await import('@/db/repositories/compliance-subject-scope');
     expect(await subjectInEngagement(OWN, 'registration', 'spice-part-a')).toBe(true);
@@ -82,61 +81,6 @@ describe('assist runs', () => {
     // A SPICe+ key is no filing key: it does not get past the instance check.
     expect(await subjectInEngagement(OWN, 'filing', 'spice-part-a')).toBe(false);
     expect(calls).toHaveLength(0);
-  });
-
-  it('gives a developer nothing before any query', async () => {
-    expect(await runs.listAssistRuns(ctx('developer'), { engagementId: OWN })).toBeNull();
-    expect(calls).toHaveLength(0);
-    expect(assertEngagementAccess).not.toHaveBeenCalled();
-  });
-
-  it('refuses client writes before any query', async () => {
-    await expect(runs.requestAssistRun(ctx('client'), { engagementId: OWN, subjectKind: 'registration', subjectKey: 'reg-4' })).rejects.toThrow(runs.AssistForbiddenError);
-    await expect(runs.ingestAssistRun(ctx('client'), OWN, { subjectKind: 'registration', subjectKey: 'reg-4' })).rejects.toThrow(runs.AssistForbiddenError);
-    expect(calls).toHaveLength(0);
-  });
-
-  it.each(['manager', 'intern'] as const)('reads and writes nothing on a foreign engagement (%s)', async (role) => {
-    assertEngagementAccess.mockResolvedValue({ ok: false, dbId: OTHER, forbidden: true });
-    expect(await runs.listAssistRuns(ctx(role), { engagementId: OTHER })).toBeNull();
-    expect(await runs.requestAssistRun(ctx(role), { engagementId: OTHER, subjectKind: 'registration', subjectKey: 'reg-4' })).toBeNull();
-    expect(await runs.ingestAssistRun(ctx(role), OTHER, { subjectKind: 'registration', subjectKey: 'reg-4', state: 'running' })).toBeNull();
-    expect(calls).toHaveLength(0);
-  });
-
-  it('lets a client read only its own engagement', async () => {
-    getMyEngagement.mockResolvedValue({ id: OWN });
-    assertEngagementAccess.mockResolvedValue({ ok: true, dbId: OWN, row: row() });
-    results = [[]];
-    expect(await runs.listAssistRuns(ctx('client'), {})).toEqual([]);
-    expect(assertEngagementAccess).toHaveBeenCalledWith(expect.anything(), OWN);
-    expect(paramsOf(calls[0]!)).toContain(OWN);
-  });
-
-  it('refuses a filing key that is not an instance of the engagement', async () => {
-    assertEngagementAccess.mockResolvedValue({ ok: true, dbId: OWN, row: row() });
-    results = [[]];
-    expect(await runs.requestAssistRun(ctx('manager'), { engagementId: OWN, subjectKind: 'filing', subjectKey: INSTANCE })).toBeNull();
-    expect(calls.map((c) => c.op)).toEqual(['select']);
-    expect(paramsOf(calls[0]!)).toEqual(expect.arrayContaining([INSTANCE, OWN]));
-  });
-
-  it('refuses a run id of another engagement', async () => {
-    assertEngagementAccess.mockResolvedValue({ ok: true, dbId: OWN, row: row() });
-    results = [[]];
-    expect(await runs.ingestAssistRun(ctx('intern'), OWN, { runId: INSTANCE, state: 'done' })).toBeNull();
-    expect(calls.every((c) => c.op === 'select')).toBe(true);
-    expect(paramsOf(calls[0]!)).toEqual(expect.arrayContaining([INSTANCE, OWN]));
-  });
-
-  it('stores a requested run against the approved engagement', async () => {
-    assertEngagementAccess.mockResolvedValue({ ok: true, dbId: OWN, row: row() });
-    const now = new Date('2026-10-30T05:00:00Z');
-    results = [[], [{ id: INSTANCE, engagementId: OWN, subjectKind: 'registration', subjectKey: 'reg-4', form: 'GST REG-01', state: 'requested', steps: [], mismatches: [], startedAt: now, updatedAt: now }]];
-    const run = await runs.requestAssistRun(ctx('admin'), { engagementId: 'acme', subjectKind: 'registration', subjectKey: 'reg-4', form: 'GST REG-01' });
-    expect(run?.state).toBe('requested');
-    const insert = calls.find((c) => c.op === 'insert')!;
-    expect(insert.values).toMatchObject({ engagementId: OWN, subjectKey: 'reg-4', state: 'requested' });
   });
 });
 

@@ -239,7 +239,7 @@ export async function systemGetReminderDays(): Promise<number[] | null> {
 }
 
 /**
- * VCFO Assist's certifier rule (SAFETY.md G17): true when the certifier must be a different user
+ * The agents' certifier rule: true when the certifier must be a different user
  * from the filer. No role check: it returns only this flag. False while nobody has saved settings.
  */
 export async function systemGetAssistCertifierMustDiffer(): Promise<boolean> {

@@ -15,8 +15,8 @@ Service: `services/live-browser/README.md`. Infra: `infra/live-browser.tf`.
 - Viewer → broker: a WebSocket to `LIVE_BROWSER_PUBLIC_URL/sessions/<id>/stream?token=…`. The token
   lives two minutes and only opens the socket; the page asks for a new one on each reconnect.
   `act` goes only to the session's owner or an admin or manager in scope.
-- The engine's run is the ordinary `assist_agent_runs` row (`src/lib/assist-agents/run-ops.ts` is
-  shared with the extension's routes), so the Assist runs page, the certifier gate (G17) and the
+- The engine's run is the ordinary `assist_agent_runs` row (`src/lib/assist-agents/run-ops.ts`),
+  so the Agent runs page, the certifier gate (G17) and the
   SRN write-back work unchanged. `live_browser_sessions.run_id` links the two.
 
 ## Gotchas

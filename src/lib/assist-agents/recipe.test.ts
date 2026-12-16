@@ -9,10 +9,9 @@ import { guideKeysOf } from './mock-fields';
 import { getPack, getRecipe, listPacks, listRecipes, rawRecipeFiles } from './registry';
 import { resolveRecipe } from './recipe';
 import { DEV_KEY_ID, devRecipeSigner, rawPublicKey, recipeSigner, signRecipe, verifyRecipeSignature } from './signing';
-import { createPublicKey } from 'node:crypto';
 
-/** The captured MCA schemas the recipes were rewritten from (abdulfarhath7/vcfo_assist@5e58bcf). */
-const SCHEMAS = path.resolve(__dirname, '../../../extensions/vcfo-assist/portal-data/mca-v3/schemas');
+/** The captured MCA schemas the recipes were rewritten from (capture of 2026-09-23). */
+const SCHEMAS = path.resolve(__dirname, '../../../services/live-browser/portal-data/mca-v3/schemas');
 const schemaKeys = (form: string): Set<string> => {
   const raw = JSON.parse(readFileSync(path.join(SCHEMAS, `${form}.json`), 'utf8')) as { fields: Array<{ semantic: string[] }> };
   return new Set(raw.fields.flatMap((f) => f.semantic));
@@ -24,7 +23,7 @@ describe('spice-a recipe (real MCA keys)', () => {
 
   it('parses as v2.0.0, checked against the capture, on the mca-v3 pack', () => {
     expect(recipe).toMatchObject({ id: 'spice-a', version: '2.0.0', verifiedAgainst: 'capture', pack: 'mca-v3' });
-    expect(recipe.capturedFrom).toMatch(/5e58bcf/);
+    expect(recipe.capturedFrom).toMatch(/2026-09-23/);
     // Part A is a web form with no DSC: the person logs in, submits and pays.
     expect(recipe.gates).toEqual(['LOGIN', 'CAPTCHA', 'OTP', 'SUBMIT', 'PAY']);
   });
@@ -92,7 +91,7 @@ describe('every MCA recipe binds real captured keys', () => {
     expect(guideKeysOf(recipe).length).toBeGreaterThan(0);
   });
 
-  it('binds only keys the Assist profile has (src/lib/assist-profile/types.ts)', () => {
+  it('binds only keys the portal profile has (src/lib/assist-profile/types.ts)', () => {
     const allowed = /^(company\.(proposedNames\[\d\]|type|class|category|subCategory|nicCode|nameSignificance|trademarkSimilar|aoaEntrenched|capital\.equity\.(classes|className|authorizedShares|subscribedShares|faceValue))|registeredOffice\.(line1|line2|pincode|area|city|district|state|countryCode|mobile|email|longitude|latitude|rocOffice)|agile\.numberOfDirectors|moa\.witness\.(name|address)|aoa\.witness\.(name|addressDescriptionOccupation|dinPanMembership)|(subscribers|directors)\[\{i\}\]\.(din|firstName|middleName|surName|father\.(firstName|middleName|surName)|gender|dob|nationality|placeOfBirth|pan|email|mobile|citizenOfIndia|residentInIndia|designation|place|shares\.equity\.number))$/;
     for (const recipe of listRecipes()) for (const f of recipe.fields) expect(f.key, `${recipe.id}`).toMatch(allowed);
   });
@@ -281,34 +280,5 @@ describe('Ed25519 recipe signatures', () => {
     expect(verifyRecipeSignature(tampered, sig, key)).toBe(false);
     expect(verifyRecipeSignature(recipe, 'not base64!', key)).toBe(false);
     expect(verifyRecipeSignature(recipe, Buffer.alloc(64).toString('base64'), key)).toBe(false);
-  });
-});
-
-/**
- * One recipe source: the extension ships `src/recipes/bundled.json`, which
- * `scripts/assist-recipes-bundle.ts` writes from this registry. This fails when they drift.
- */
-describe('the extension bundle matches the registry', () => {
-  const root = path.resolve(__dirname, '../../..');
-  const bundle = JSON.parse(readFileSync(path.join(root, 'extensions/vcfo-assist/src/recipes/bundled.json'), 'utf8')) as {
-    devPublicKey: string;
-    recipes: Record<string, { recipe: unknown; sig: string; alg: string; keyId: string }>;
-  };
-  const extensionKeys = readFileSync(path.join(root, 'extensions/vcfo-assist/src/engine/recipe.ts'), 'utf8');
-  const devKey = rawPublicKey(devRecipeSigner().publicKey);
-
-  it('holds every registry recipe, byte for byte, with the dev signature Suite makes', () => {
-    expect(Object.keys(bundle.recipes).sort()).toEqual(listRecipes().map((r) => r.id).sort());
-    for (const recipe of listRecipes()) {
-      const entry = bundle.recipes[recipe.id]!;
-      expect(canonicalJson(entry.recipe), `${recipe.id}: rerun scripts/assist-recipes-bundle.ts`).toBe(canonicalJson(recipe));
-      expect(entry).toMatchObject({ alg: 'ed25519', keyId: 'dev', sig: signRecipe(recipe, {}).sig });
-    }
-  });
-
-  it("names Suite's dev public key, and the extension's key map holds the same key", () => {
-    expect(bundle.devPublicKey).toBe(devKey);
-    expect(extensionKeys).toContain(`dev: '${devKey}'`);
-    expect(createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: devKey }, format: 'jwk' }).equals(devRecipeSigner().publicKey)).toBe(true);
   });
 });

@@ -27,7 +27,7 @@ import { LIVE_SESSION_OPEN, type LiveSessionStatus, type SessionEvent } from './
  *
  * The payload holds ids, the kind, the status, the end reason and who acted. Never a portal
  * login label, a value, a password, a captcha, an OTP, a cookie, an IP address or the progress
- * text (SAFETY.md G1 to G3, G8).
+ * text.
  *
  * A write never blocks the session. A failed write is not silent either: it is logged as an error
  * that starts with `LIVE_AUDIT_FAILED`, so a CloudWatch metric filter on that text can raise an

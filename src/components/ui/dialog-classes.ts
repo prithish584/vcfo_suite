@@ -22,9 +22,9 @@ export type DialogSize = keyof typeof DIALOG_WIDTHS;
 export const DIALOG_CONTENT = [
   'discrete-panel discrete-panel-dialog fixed z-50 grid w-full gap-4 overflow-y-auto overscroll-contain border border-line bg-surface-raised p-4 text-ink shadow-dialog outline-none duration-200 md:p-5',
   // Phone: bottom sheet.
-  'inset-x-0 bottom-0 top-auto max-h-[92vh] rounded-t-md max-sm:!max-w-none',
+  'inset-x-0 bottom-0 top-auto max-h-[92dvh] rounded-t-md max-sm:!max-w-none',
   // From 640px: centred box.
-  'sm:inset-x-auto sm:bottom-auto sm:left-[50%] sm:top-[50%] sm:max-h-[86vh] sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-md',
+  'sm:inset-x-auto sm:bottom-auto sm:left-[50%] sm:top-[50%] sm:max-h-[86dvh] sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-md',
   'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 max-sm:data-[state=open]:slide-in-from-bottom-4 sm:data-[state=open]:zoom-in-95',
 ].join(' ');
 
@@ -37,8 +37,12 @@ export function dialogIsFlush(className?: string): boolean {
 export const DIALOG_HEAD =
   'flex min-h-head flex-col justify-center gap-1 border-b border-line-soft py-3 pr-12 text-left [[data-dialog-pad]_&]:-mx-4 [[data-dialog-pad]_&]:-mt-4 [[data-dialog-pad]_&]:px-4 [[data-dialog-pad]_&]:pr-12 md:[[data-dialog-pad]_&]:-mx-5 md:[[data-dialog-pad]_&]:-mt-5 md:[[data-dialog-pad]_&]:px-5 md:[[data-dialog-pad]_&]:pr-14';
 
+/* The footer stays pinned to the bottom of the dialog while the body scrolls (sticky bottom-0 in
+   the dialog's own scroll box), so Save, Submit or Mark filed never scroll out of view on a short
+   laptop screen (1366x768, 1280x720) or a phone. It carries the panel colour so the body slides
+   under it. */
 export const DIALOG_FOOT =
-  'flex flex-wrap items-center justify-end gap-2 border-t border-line-soft py-3 [[data-dialog-pad]_&]:-mx-4 [[data-dialog-pad]_&]:-mb-4 [[data-dialog-pad]_&]:px-4 md:[[data-dialog-pad]_&]:-mx-5 md:[[data-dialog-pad]_&]:-mb-5 md:[[data-dialog-pad]_&]:px-5';
+  'sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t border-line-soft bg-surface-raised py-3 [[data-dialog-pad]_&]:-mx-4 [[data-dialog-pad]_&]:-mb-4 [[data-dialog-pad]_&]:px-4 md:[[data-dialog-pad]_&]:-mx-5 md:[[data-dialog-pad]_&]:-mb-5 md:[[data-dialog-pad]_&]:px-5';
 
 export const DIALOG_TITLE = 'text-[15px] font-medium leading-snug text-ink';
 export const DIALOG_DESCRIPTION = 'text-[12.5px] text-ink-muted';

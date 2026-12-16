@@ -27,7 +27,6 @@ import { useComplianceStarts } from '@/components/compliances/use-compliance-rec
 import { RecordNeedsCard } from '@/views/compliances/record-work';
 import { RunOnPortalCard } from '@/views/compliances/RunOnPortalCard';
 import { BeforeFilingCard } from '@/views/compliances/record-cards';
-import { AssistCard } from '@/components/compliances/AssistParts';
 import { AppliesLine, StaffSbcFieldsCard, StartsList } from '@/views/compliances/input-cards';
 import { registrationChecklist } from '@/data/before-filing';
 import { CertificateButton, RegistrationDatesDialog, renewalLine } from '@/views/compliances/registration-renewal';
@@ -117,7 +116,7 @@ function RegistrationSteps({ row, marks }: { row: RegistrationRow; marks: StepSt
  * "Next:" line (who moves next). Two tabs under it:
  *  - Work: "What is needed" (every document and detail, have and missing, with the one Ask client
  *    button at its end), the Steps (the GST and LUT trackers, or four numbered steps), the checks
- *    before filing, VCFO Assist and the values SBC records.
+ *    before filing and the values SBC records.
  *  - Files: every document of the registration, each file and version.
  * The rail is one About card: number, dates, renewal, why it applies, what it starts, the people
  * and the links (SOP, official portal). No number is ever made up.
@@ -314,21 +313,9 @@ export function RegistrationView({
                   <BeforeFilingCard engagementId={engagement.id} kind="registration" subjectKey={item.id} lines={registrationChecklist(row.category)} />
                 )}
 
-                {/* S-809: VCFO Assist on the registration's portal form. Not on GST: firm policy SBC-STD-AI-02
-                    keeps agents off statutory portals (browser block-list); a person files in their own session. */}
-                {notNeeded || isGst || isLut ? null : (
-                  <AssistCard
-                    engagementId={engagement.id}
-                    kind="registration"
-                    subjectKey={item.id}
-                    portal={`${row.authority}`}
-                    form={row.form || item.forms[0] || null}
-                    mayStart={row.word !== 'Done'}
-                  />
-                )}
 
-                {/* GST REG-01 through VCFO Assist (owner brief, 25 Nov 2026): the tool is filled first, then the
-                    extension fills the portal; the person signs in, types the OTPs and submits (SBC-STD-AI-02). */}
+                {/* GST REG-01: the tool is filled first, then a person files on the portal; they sign in,
+                    type the OTPs and submit (SBC-STD-AI-02). */}
                 {isGst ? <GstApplicationCard engagementId={engagement.id} /> : null}
 
                 {/* S-811: the values SBC records on the registration. */}

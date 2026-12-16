@@ -1,6 +1,7 @@
 import type { AnswerEnvelope } from '@/data/ask/schema';
 import type { LlmMessage, LlmTool } from '@/lib/ask/provider';
 import type { ScreenBatchStep, ScreenStep } from '@/lib/navigator/types';
+import type { FetchTrail } from '@/lib/ask/fetch-trail';
 import type { AgentCrew } from './crew';
 
 /**
@@ -104,6 +105,8 @@ export interface AgentLoopState {
   plan?: { toolUseId: string; plan: AgentPlan; results: AgentToolResultBlock[] } | null;
   /** Which agent of the crew holds the work and the hand-offs so far, for the live panel. Absent on older rows. */
   crew?: AgentCrew;
+  /** The fetch diagram: each source the run read, what came back and where. Absent on older rows. */
+  fetches?: FetchTrail;
   /**
    * Set while the run waits for the person's browser to carry out a turn's screen steps: the batch
    * the browser reads from the run poll, and the other results of that turn. Absent on older rows.

@@ -17,9 +17,11 @@ import {
 } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
 import { isAdminOrManager } from '@/lib/auth';
-import { generateComplianceInstances, generationWindow } from '@/lib/compliance/generate-instances';
+import { generateComplianceInstances, generationWindow, type GenerateInstancesInput } from '@/lib/compliance/generate-instances';
 import { engagementGeneratorInput } from '@/lib/compliance/engagement-generator-input';
 import { systemObligationProfiles } from './engagement-obligations';
+import { systemBranchData, type EngagementBranchData } from './branches';
+import { branchRunRows, branchRuns, branchScopeUnits, companyObligationsOn } from '@/lib/branches';
 import { extractTriggersFromChecklist } from '@/lib/compliance/extract-triggers';
 import type { ChecklistItemStateSlice } from '@/lib/checklist/checklist-state-key';
 import { COMPLIANCE_OBLIGATIONS } from '@/lib/compliance/obligations-seed';
@@ -98,6 +100,8 @@ interface UpsertComplianceInstanceInput {
   periodEnd?: string | null;
   periodLabel?: string | null;
   fyLabel?: string | null;
+  /** '' for the company, `st:XX` or `br:<id>` for a state's or a branch's own copy. */
+  branchKey?: string;
   status: string;
   ownerId?: string | null;
 }
@@ -122,6 +126,7 @@ async function upsertComplianceInstanceRows(
           periodEnd: row.periodEnd ?? null,
           periodLabel: row.periodLabel ?? '',
           fyLabel: row.fyLabel ?? null,
+          branchKey: row.branchKey ?? '',
           status: row.status,
           ownerId: row.ownerId ?? null,
         })),
@@ -132,6 +137,7 @@ async function upsertComplianceInstanceRows(
           complianceInstances.obligationId,
           complianceInstances.dueDate,
           complianceInstances.periodLabel,
+          complianceInstances.branchKey,
         ],
         set: {
           // Do not clobber filed/in-progress workflow state on regeneration.
@@ -198,6 +204,7 @@ function instanceToUpsert(
     periodEnd: instance.periodEnd ?? null,
     periodLabel: instance.periodLabel ?? '',
     fyLabel: instance.fyLabel ?? null,
+    branchKey: instance.branchKey ?? '',
     status: instance.status,
     ownerId: ownerUuid,
   };
@@ -269,6 +276,8 @@ export async function systemGenerateComplianceInstances(
 
   // Each project's compliance profile (opt-in filings switched on, others switched off).
   const obligationProfiles = await systemObligationProfiles(only ? [only.engagementDbId] : undefined);
+  // Each client's branches: an extra state or branch files its own copy of the state-wise filings.
+  const branchData = await systemBranchData(only ? [only.engagementDbId] : undefined);
   const changes = await systemApprovedCalendarChanges();
   const existing = await existingPeriodKeys(changes);
   const digest: SystemGenerateResult['digest'] = [];
@@ -302,11 +311,11 @@ export async function systemGenerateComplianceInstances(
     });
     if (!input) continue;
 
-    const generated = generateComplianceInstances(input);
+    const generated = [...generateComplianceInstances(input), ...generateBranchInstances(input, branchData.get(engagement.id))];
     const bounds = generationWindow(input);
     reconciled += await reconcileEngagementInstances(
       engagement.id,
-      new Set(generated.map((i) => `${i.obligationId}|${i.periodLabel ?? ''}`)),
+      new Set(generated.map((i) => reconcileKey(i.obligationId, i.periodLabel, i.branchKey))),
       { lowerBound: bounds.reconcileFrom, horizonEnd: bounds.horizonEnd },
     );
 
@@ -344,6 +353,22 @@ export async function systemGenerateComplianceInstances(
   };
 }
 
+/**
+ * The extra rows for a client's branches: one run of the same generator per extra state and per
+ * extra branch, keeping only that unit's own filings (`src/lib/branches/generate.ts`).
+ */
+function generateBranchInstances(input: GenerateInstancesInput, data: EngagementBranchData | undefined): ComplianceInstance[] {
+  if (!data?.branches.length) return [];
+  const companyOn = companyObligationsOn({ entityLegalForm: input.entityLegalForm, profile: input.profile, exclude: input.exclude });
+  const units = branchScopeUnits({ branches: data.branches, scope: data.scope, companyOn });
+  return branchRuns(input, units, data.registrations).flatMap((run) => branchRunRows(run, generateComplianceInstances(run.input)));
+}
+
+/** The key reconcile matches a period on: the filing, the period and, for a branch copy, its key. */
+export function reconcileKey(obligationId: string, periodLabel: string | null | undefined, branchKey?: string | null): string {
+  return `${obligationId}|${periodLabel ?? ''}${branchKey ? `|${branchKey}` : ''}`;
+}
+
 /** Obligations the generator owns; manual and event ones are added by people and never touched. */
 const GENERATED_OBLIGATIONS = COMPLIANCE_OBLIGATIONS.filter(
   (o) => o.triggerType !== 'manual' && o.triggerType !== 'event',
@@ -354,6 +379,8 @@ export interface ReconcileRow {
   id: string;
   obligationId: string;
   periodLabel: string | null;
+  /** Absent or '' for the company's own period. */
+  branchKey?: string | null;
   dueDate: string;
   windowFrom: string | null;
   stage: string | null;
@@ -390,7 +417,7 @@ export function planReconcile(
     if (row.dueDate < bounds.lowerBound) continue;
     if (bounds.horizonEnd && row.dueDate > bounds.horizonEnd) continue;
     const systemNa = row.stage === 'not-applicable' && row.stageBy === null;
-    if (keep.has(`${row.obligationId}|${row.periodLabel ?? ''}`)) {
+    if (keep.has(reconcileKey(row.obligationId, row.periodLabel, row.branchKey))) {
       if (systemNa) restore.push(row.id);
       continue;
     }
@@ -426,6 +453,7 @@ async function reconcileEngagementInstances(
       id: complianceInstances.id,
       obligationId: complianceInstances.obligationId,
       periodLabel: complianceInstances.periodLabel,
+      branchKey: complianceInstances.branchKey,
       dueDate: complianceInstances.dueDate,
       windowFrom: complianceInstances.windowFrom,
       stage: complianceInstanceWorkflow.stage,
@@ -479,6 +507,7 @@ function periodRows(reader: InstanceReader, where: SQL | undefined) {
       engagementId: complianceInstances.engagementId,
       obligationId: complianceInstances.obligationId,
       periodLabel: sql<string>`coalesce(${complianceInstances.periodLabel}, '')`,
+      branchKey: complianceInstances.branchKey,
       dueDate: complianceInstances.dueDate,
       ownerId: complianceInstances.ownerId,
       filed: closedRow,
@@ -512,10 +541,10 @@ export async function systemApprovedCalendarChanges(): Promise<CalendarChange[]>
 async function existingPeriodKeys(changes: readonly CalendarChange[]): Promise<Set<string>> {
   if (changes.length === 0) return new Set();
   const rows = await db
-    .select({ engagementId: complianceInstances.engagementId, obligationId: complianceInstances.obligationId, periodLabel: complianceInstances.periodLabel })
+    .select({ engagementId: complianceInstances.engagementId, obligationId: complianceInstances.obligationId, periodLabel: complianceInstances.periodLabel, branchKey: complianceInstances.branchKey })
     .from(complianceInstances)
     .where(inArray(complianceInstances.obligationId, [...new Set(changes.map((change) => change.obligationId))]));
-  return new Set(rows.map((row) => periodKey(row.engagementId, row.obligationId, row.periodLabel ?? '')));
+  return new Set(rows.map((row) => periodKey(row.engagementId, row.obligationId, row.periodLabel ?? '', row.branchKey ?? '')));
 }
 
 export interface MovedFiling {
@@ -537,8 +566,10 @@ export async function moveFilingPeriod(
   if (!isAdminOrManager(ctx.role)) throw new Error('not permitted');
   const { newDueDate } = change;
   const rows = await periodRows(tx, and(eq(complianceInstances.obligationId, change.obligationId), eq(complianceInstances.periodLabel, change.period)));
-  const alreadyThere = new Set(rows.filter((row) => row.dueDate === newDueDate).map((row) => row.engagementId));
-  const moving = periodRowsToMove(rows, change.oldDueDate, newDueDate).filter((row) => !alreadyThere.has(row.engagementId));
+  // A state's or a branch's copy moves on its own: the company's row on the new date does not hold it back.
+  const placeOf = (row: { engagementId: string; branchKey?: string | null }) => `${row.engagementId}|${row.branchKey ?? ''}`;
+  const alreadyThere = new Set(rows.filter((row) => row.dueDate === newDueDate).map(placeOf));
+  const moving = periodRowsToMove(rows, change.oldDueDate, newDueDate).filter((row) => !alreadyThere.has(placeOf(row)));
   if (moving.length === 0) return [];
   const ids = moving.map((row) => row.id);
   await tx

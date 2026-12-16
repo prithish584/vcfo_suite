@@ -6,7 +6,11 @@
  * challan, certificate) and set ARN, tax paid and the focus-track dates of
  * one filing. Shown in the staff Filings register next to the window control.
  * An open filing can also be marked filed here, on a date the person picks
- * (today by default, never later than today).
+ * (today by default, never later than today). While the filing is open, the
+ * dialog's main button is "Save and mark filed" in the pinned footer, so
+ * filling the details and recording the filing is one press that never
+ * scrolls out of view (owner report, 16 Dec 2026: the details were saved but
+ * the filing stayed open because Mark filed sat lower down the dialog).
  *
  * Data: /api/client/compliances?id=, /[id]/proofs, /[id]/proofs/[proofId],
  * /[id]/details (repository `client-compliances.ts`; writes are staff-only),
@@ -18,7 +22,7 @@ import toast from "react-hot-toast";
 import { toastSaved } from "@/components/ui/toast-saved";
 import { FILING_CHECK_STATUS } from "@/lib/compliance-tasks/approval-chain";
 import { Paperclip } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SubmitBlockNote } from "@/components/ui/submit-block";
@@ -134,20 +138,22 @@ export function FilingProofEditorDialog({ instanceId, label, onClose }: { instan
     onSuccess: refresh,
     onError: (e: Error) => toast.error(e.message),
   });
+  /** Saves ARN, tax paid and the focus-track dates. */
+  const saveDetails = async () => {
+    const patch: Record<string, string | null> = {};
+    for (const k of ["acknowledgementNo", "amountPaid", ...DATE_FIELDS.map(([f]) => f)] as Array<keyof Details>) {
+      const v = d[k];
+      patch[k] = v && String(v).trim() ? String(v).trim() : null;
+    }
+    const res = await fetch(`${base}/details`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    if (!res.ok) throw new Error("Could not save the details");
+  };
   const save = useMutation({
-    mutationFn: async () => {
-      const patch: Record<string, string | null> = {};
-      for (const k of ["acknowledgementNo", "amountPaid", ...DATE_FIELDS.map(([f]) => f)] as Array<keyof Details>) {
-        const v = d[k];
-        patch[k] = v && String(v).trim() ? String(v).trim() : null;
-      }
-      const res = await fetch(`${base}/details`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(patch),
-      });
-      if (!res.ok) throw new Error("Could not save the details");
-    },
+    mutationFn: saveDetails,
     onSuccess: () => {
       toastSaved("Filing details saved");
       refresh();
@@ -156,9 +162,11 @@ export function FilingProofEditorDialog({ instanceId, label, onClose }: { instan
     onError: (e: Error) => toast.error(e.message),
   });
 
+  /** Saves any changed details first, then records the filing on the picked date. */
   const markFiled = useMutation({
     mutationFn: async () => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(filedOn) || filedOn > todayIST()) throw new Error("The filed-on date cannot be later than today");
+      if (draft) await saveDetails();
       const res = await fetch(`/api/filings/${encodeURIComponent(instanceId)}/status`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
@@ -175,6 +183,7 @@ export function FilingProofEditorDialog({ instanceId, label, onClose }: { instan
       if (row?.status === FILING_CHECK_STATUS) toastSaved("Sent for the filing check", { kind: "saved", sub: label });
       else toastSaved("Marked filed", { kind: "filed", sub: label });
       void qc.invalidateQueries();
+      onClose();
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -249,16 +258,7 @@ export function FilingProofEditorDialog({ instanceId, label, onClose }: { instan
                 Filed on
                 <Input id={`${fid}-filed`} type="date" className="w-[170px]" value={filedOn} max={today} onChange={(e) => setFiledOn(e.target.value)} />
               </label>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => markFiled.mutate()}
-                disabled={Boolean(filedBlocker) || markFiled.isPending || details.isPending}
-                aria-describedby={filedBlocker ? `${fid}-filed-why` : undefined}
-              >
-                Mark filed
-              </Button>
-              <SubmitBlockNote id={`${fid}-filed-why`} blocker={filedBlocker} className="h-9" />
+              <p className="pb-2 text-xs text-ink-muted">Save and mark filed records this date.</p>
             </>
           )}
         </section>
@@ -278,14 +278,31 @@ export function FilingProofEditorDialog({ instanceId, label, onClose }: { instan
             </label>
           ))}
         </section>
-        <div className="mt-4 flex justify-end gap-2">
+        {/* Pinned footer: the main step is always in view, however long the proof list grows. */}
+        <DialogFooter>
+          {filedOnSaved ? null : <SubmitBlockNote id={`${fid}-filed-why`} blocker={filedBlocker} className="mr-auto" />}
           <Button variant="ghost" onClick={onClose}>
             Close
           </Button>
-          <Button onClick={() => save.mutate()} disabled={save.isPending || !draft}>
-            Save details
-          </Button>
-        </div>
+          {filedOnSaved || details.isPending ? (
+            <Button onClick={() => save.mutate()} disabled={save.isPending || !draft}>
+              Save details
+            </Button>
+          ) : (
+            <>
+              <Button variant="secondary" onClick={() => save.mutate()} disabled={save.isPending || markFiled.isPending || !draft}>
+                Save details only
+              </Button>
+              <Button
+                onClick={() => markFiled.mutate()}
+                disabled={Boolean(filedBlocker) || markFiled.isPending || save.isPending}
+                aria-describedby={filedBlocker ? `${fid}-filed-why` : undefined}
+              >
+                {markFiled.isPending ? "Marking filed" : "Save and mark filed"}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

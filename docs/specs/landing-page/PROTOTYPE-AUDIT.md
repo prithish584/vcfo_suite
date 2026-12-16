@@ -165,7 +165,7 @@ Farhath, Developer, manages SBC's own setup. Every change asks first (`proto-fix
 | # | Screen | What it shows |
 |---|---|---|
 | 98 | Overview | Services with uptime and response time; what needs attention, led by the missing `CREDENTIALS_ENCRYPTION_KEY` on App Runner |
-| 99 | Connections | 17 connections by group: email, WhatsApp, SMS (DLT), Outlook, Teams, Google Workspace, VCFO Assist, GST API (GSP), Income-tax ERI API, DigiLocker, e-Sign, payments, accounting sync, Ask VCFO, storage, error tracking, webhooks and keys; a panel with settings, a masked secret, Test, Edit and Disconnect |
+| 99 | Connections | 17 connections by group: email, WhatsApp, SMS (DLT), Outlook, Teams, Google Workspace, live portal browser, GST API (GSP), Income-tax ERI API, DigiLocker, e-Sign, payments, accounting sync, Ask VCFO, storage, error tracking, webhooks and keys; a panel with settings, a masked secret, Test, Edit and Disconnect |
 | 100 | Messages | Every message type with its channel, sending address or number, template and approval, recipients, volume and delivery; Test and Edit; email domain checks; failed messages with Retry |
 | 101 | Jobs | Scheduled jobs with last and next run, failures, Run now and Retry |
 | 102 | Logs | Errors, failed deliveries and webhooks with Level and Source filters and an opener for detail |
@@ -214,7 +214,7 @@ Farhath, Developer, manages SBC's own setup. Every change asks first (`proto-fix
 | 130 | Registrations page for the client and every staff portal: risk strip as filter, groups by category (Tax, Labour, Business, IP, FEMA) with authority, number, status and date; staff get a client dropdown and a List / Grid switch; right rail with progress flow, renewals, waiting on client, recently granted and next to start. Data from the SBC manual (`proto-fix/shared/regcat.js`, `Register.dc.html`) |
 | 131 | Registration page: deadline band (ring, dates, people on it, one action that shows working then done), the two-sided thread (authority left, SBC right, date tiles on the spine), From the client (Accept, Ask again with a reason popover, drop area), Filled by SBC, About with the SOP link, Applies because, What it starts, Renewal, and a staff-only Before filing list (`Item.dc.html`) |
 | 132 | Obligations page (Compliances › Calendar · Filings · Obligations): By frequency / By law switch, law chips, penalty on the page and in the tooltip of a red date, "Started by GST registration", past periods |
-| 133 | VCFO Assist on staff registration and obligation pages: a live step list with a screenshot per portal page, and a replay kept in Audit; a live status pill at the top of the screen while work runs |
+| 133 | Portal filing on staff registration and obligation pages: a live step list with a screenshot per portal page, and a replay kept in Audit; a live status pill at the top of the screen while work runs |
 | 134 | Profile on every portal, opened from the account row at the sidebar foot; Settings leaves the lead and manager sidebars; admin and super admin keep "Firm settings" (section 33) |
 | 135 | Staff Vault is the client Documents explorer (tree, preview, toolbar) with a client dropdown first (section 34) |
 | 136 | Inbox: a new item slides in at the top; Ask VCFO opens on "What can I do for you?" with four quick-start chips (sections 35, 36) |

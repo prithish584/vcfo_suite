@@ -81,7 +81,7 @@ export function fromLiveSession(s: LiveSessionView, href: string | null = null):
 }
 
 export function fromAssistRun(r: AssistAgentRunView, href: string | null = null): AgentRunView {
-  const b = base('extension', r.id, r.status);
+  const b = base('recipe', r.id, r.status);
   const gate = r.status === 'waiting_user' && r.state.startsWith('WAIT_') ? r.state.slice(5) : null;
   return {
     ...b,

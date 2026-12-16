@@ -6,7 +6,6 @@ import { FileSearch, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tag } from '@/components/ui/spectrum-chip';
 import { ConfirmClientValues } from '@/components/assist-profile/ConfirmClientValues';
-import { StartOnGstPortal } from '@/components/assist-profile/StartOnGstPortal';
 import { gstButtonMessage } from '@/lib/ask/gst/intent';
 import type { GstCardData } from '@/lib/ask/gst/card';
 import type { GstSource } from '@/lib/registrations/gst-profile';
@@ -24,8 +23,7 @@ const SOURCE_WORD: Record<GstSource, string> = {
  * The GST registration card under an Ask VCFO answer ("register Kestrel for GST"): ready, or what
  * is missing and where it comes from, with the next step of the chain. "Fetch from SharePoint" and
  * "Ask the client" send the chat message the GST intent reads, so the drop's review card and the
- * request list arrive in this chat; "Start on GST portal" opens the VCFO Assist flow exactly as on
- * the step page. Staff only (the thread shows it outside the client shell).
+ * request list arrive in this chat. Staff only (the thread shows it outside the client shell).
  */
 export function AskGstCard({ gst }: { gst: GstCardData }) {
   const ask = useAskOptional();
@@ -61,7 +59,6 @@ export function AskGstCard({ gst }: { gst: GstCardData }) {
             Ask the client
           </Button>
         ) : null}
-        {gst.actions.includes('start_portal') ? <StartOnGstPortal engagementId={gst.engagementId} ready={gst.ready} /> : null}
         {gst.requestHref ? (
           <Link href={gst.requestHref} className="self-center font-medium text-brand-text hover:underline">
             Open the request list

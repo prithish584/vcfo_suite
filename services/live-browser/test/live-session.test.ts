@@ -1,5 +1,5 @@
 /**
- * The live browser end to end at the service level: the extension's mock portal, a fake Suite that
+ * The live browser end to end at the service level: the mock portal, a fake Suite that
  * checks every callback's signature, the broker's HTTP and WebSocket edge, a real Chromium.
  *
  * It proves: frames reach a watch viewer and its input is dropped; the person types the login
@@ -27,7 +27,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const SECRET = 'test-secret-that-is-long-enough-0123456789';
 const SID = '0a6c3a52-1f7e-4d55-9a07-1b2c3d4e5f60';
 const MOCK_PORT = 4328;
-const signed = JSON.parse(readFileSync(path.join(here, '../../../extensions/vcfo-assist/src/recipes/bundled.json'), 'utf8')).recipes['spice-a'];
+const signed = JSON.parse(readFileSync(path.join(here, 'fixtures/signed-recipes.json'), 'utf8')).recipes['spice-a'];
 
 interface FakeSuite {
   server: Server;
@@ -115,7 +115,7 @@ describe('live browser session on the mock portal', () => {
 
   beforeAll(async () => {
     suite = await fakeSuite();
-    const serve = (await import(pathToFileURL(path.join(here, '../../../extensions/vcfo-assist/mock-portal/serve.mjs')).href)) as { startMockPortal(port: number): Promise<Server> };
+    const serve = (await import(pathToFileURL(path.join(here, '../mock-portal/serve.mjs')).href)) as { startMockPortal(port: number): Promise<Server> };
     mock = await serve.startMockPortal(MOCK_PORT);
     const cfg = { ...readConfig({ LIVE_BROWSER_SHARED_SECRET: SECRET, SUITE_URL: suite.url, LIVE_BROWSER_WARM: '0', LIVE_BROWSER_TYPE_MS: '5', LIVE_BROWSER_FIELD_MAX_MS: '200', LIVE_BROWSER_TEST_HOOKS: '1', LIVE_BROWSER_CHROMIUM_PATH: process.env.LIVE_BROWSER_CHROMIUM_PATH }) };
     broker = new Broker(cfg, await agentScript());
@@ -162,7 +162,7 @@ describe('live browser session on the mock portal', () => {
       recipeId: 'spice-a',
       startUrl: `http://127.0.0.1:${MOCK_PORT}/spice-a.html`,
       portalLoginLabel: 'lead.mca@firm.test',
-      catalog: { ok: true, agents: [], liveEnabled: false, liveHosts: [], extensionDisabled: false, minExtensionVersion: null, firmContacts: { emails: [], phones: [] } },
+      catalog: { ok: true, agents: [], liveEnabled: false, liveHosts: [], agentsDisabled: false, minEngineVersion: null, firmContacts: { emails: [], phones: [] } },
       signedRecipe: signed,
       profile: { ok: true, schemaVersion: 1, companyName: 'Orbit Labs', profile: PROFILE, missing: [], notes: [] },
       approved: approvedFieldsFor(signed.recipe, PROFILE),

@@ -23,8 +23,7 @@ import {
 } from '@/views/compliances/compliance-scope';
 import { areaLabel, daysUntil, filingWord, isIdentifier, plainDate } from '@/lib/compliance/spectrum-status';
 import { Fact, FlowCard, HeadRing, RailCard, StatusCell } from '@/views/compliances/spectrum-parts';
-import { areaOf, focusNodes, portalFor } from '@/lib/client-portal/compliances';
-import { AssistCard } from '@/components/compliances/AssistParts';
+import { focusNodes } from '@/lib/client-portal/compliances';
 import { StaffSbcFieldsCard } from '@/views/compliances/input-cards';
 import { RecordNeedsCard } from '@/views/compliances/record-work';
 import { RunOnPortalCard } from '@/views/compliances/RunOnPortalCard';
@@ -57,7 +56,7 @@ const RISK_WORD: Record<string, string> = { low: 'Low', medium: 'Medium', high: 
  * grid of every period on record. `?company=` narrows the page to one client.
  * The rail closes with About, Why it applies and If filed late from the scoped
  * obligation read (G-04). With one client's period in view the page adds From the client,
- * Filled by SBC and File with VCFO Assist (migration 0029). Everything comes from the scoped register; nothing is invented.
+ * Filled by SBC (migration 0029). Everything comes from the scoped register; nothing is invented.
  */
 export function ObligationView({
   basePath,
@@ -303,7 +302,7 @@ export function ObligationView({
             </DashSection>
             {oneRow ? (
               <>
-                {/* One client's period: what is needed (with the one Ask client button), SBC's values and VCFO Assist. */}
+                {/* One client's period: what is needed (with the one Ask client button), SBC's values and the portal run. */}
                 <RecordNeedsCard
                   engagementId={oneRow.row.engagementId}
                   subject={{ kind: 'obligation', instanceId: oneRow.row.id, obligationId: group.obligationId, authority: group.authority, area: group.area, name: group.name }}
@@ -312,14 +311,6 @@ export function ObligationView({
                 />
                 <StaffSbcFieldsCard engagementId={oneRow.row.engagementId} kind="obligation" subjectKey={oneRow.row.id} locked={Boolean(oneRow.row.filedOn)} />
                 <RunOnPortalCard engagementId={oneRow.row.engagementId} subject={{ kind: 'obligation', instanceId: oneRow.row.id, obligationId: group.obligationId }} />
-                <AssistCard
-                  engagementId={oneRow.row.engagementId}
-                  kind="filing"
-                  subjectKey={oneRow.row.id}
-                  portal={portalFor({ area: areaOf(group.authority, group.area), name: group.name })[0]}
-                  form={group.name}
-                  mayStart={!oneRow.row.filedOn}
-                />
               </>
             ) : null}
             <FilingThreadCard

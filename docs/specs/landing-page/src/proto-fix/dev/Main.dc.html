@@ -62,7 +62,7 @@ class Component extends DCLogic {
     const svc = D.SERVICES.map(x => ({ name: x[1], what: x[2], st: x[3], sl: ST[x[3]][0], cs: chip(x[3]), up: x[4] + '%', ms: x[5] ? x[5] + ' ms' : '-', note: x[6],
       ubTip: x[1] + ': ' + x[4] + '% uptime over 30 days',
       bars: Array.from({ length: 30 }, (_, i) => { const b = (BAD[x[0]] || {})[i]; return { st: 'background:' + (b === 'o' ? '#b5302a' : b === 'p' ? '#be4400' : '#0f6e51'), tip: dayName(i) + ' · ' + (b === 'o' ? 'outage' : b === 'p' ? 'slow or partly down' : 'working') }; }) }));
-    const inc = [['14 Oct', 'MCA portal timed out for VCFO Assist', 'Portal extension · 38 min', 'Resolved', '#0f6e51'], ['12 Oct', '3 WhatsApp templates waiting for Meta approval', 'WhatsApp · open 4 days', 'Open', '#be4400'],
+    const inc = [['14 Oct', 'MCA portal timed out for the live portal browser', 'Live portal browser · 38 min', 'Resolved', '#0f6e51'], ['12 Oct', '3 WhatsApp templates waiting for Meta approval', 'WhatsApp · open 4 days', 'Open', '#be4400'],
       ['9 Oct', 'Amazon SES throttled sending', 'Email · 12 min', 'Resolved', '#0f6e51'], ['2 Oct', 'Deploy 2026.10.02 rolled back', 'Web app · 4 min', 'Resolved', '#0f6e51']]
       .map(([d, t, w, sl, c]) => ({ d, t, w, sl, cs: '--c:' + c + ';background:' + c }));
     const failed = D.ROUTES.filter(r => r[5] === 'pending').length;

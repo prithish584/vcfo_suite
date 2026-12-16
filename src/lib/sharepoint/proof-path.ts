@@ -23,7 +23,7 @@ export const PROOF_SHAREPOINT_COPY: Record<ProofSharepointSkip, string> = {
 export const PROOFS_FOLDER = 'Compliance proofs';
 
 /** SharePoint refuses " * : < > ? / \ | in a name, and a name that starts or ends with a space or a dot. */
-function cleanName(name: string, fallback: string): string {
+export function cleanName(name: string, fallback: string): string {
   const cleaned = name
     .replace(/["*:<>?/\\|#%]+/g, '-')
     .replace(/\s+/g, ' ')

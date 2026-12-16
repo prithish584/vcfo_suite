@@ -21,6 +21,7 @@ import { RecordStepsCard } from '@/views/client-record/RecordStepsCard';
 import { RecordMetaLine, recordOverviewCount } from '@/views/client-record/RecordHeadParts';
 import { RecordTimelineCard } from '@/components/timeline';
 import { ProjectActionsMenu } from '@/components/admin/ProjectActionsMenu';
+import { scopeHiddenSteps } from '@/lib/scope/client-scope';
 
 /**
  * STAFF CLIENT RECORD (admin + manager; prototype `ClientRecordScreen`).
@@ -110,7 +111,7 @@ export default function ProjectDetail() {
         engagement={eng}
         value={recordTab}
         onChange={setRecordTab}
-        overviewCount={recordOverviewCount(gates)}
+        overviewCount={recordOverviewCount(gates, scopeHiddenSteps(eng.scopeOff))}
         className="mb-5"
       />
       {recordTab === 'overview' ? (

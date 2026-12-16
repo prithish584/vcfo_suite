@@ -4,7 +4,7 @@ import { parseAgentRunFilters } from '@/lib/card-agents/overview';
 
 /**
  * GET /api/agent-runs?state=&period=&agent=&search= — the control room (Agent runs): the live
- * browser sessions, the extension runs and the GST return runs in the caller's scope, as one
+ * browser sessions, the recipe runs and the GST return runs in the caller's scope, as one
  * list. Staff only; clients and developers get 403 from the guard. Defaults: every state, this week.
  */
 export async function GET(request: Request) {

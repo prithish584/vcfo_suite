@@ -26,9 +26,8 @@ function shortDate(iso: string): string {
 
 /**
  * The step's window bar (prototype `StepView`, S-489): a 1.5px bordered bar with the calendar
- * icon, "Window", "From 14 Oct → To 21 Oct" and, at the right, whatever the step adds (Copy for
- * Assist). The documents are opened from INCORPORATION DOCUMENTS in the steps card instead of a
- * link here (owner, 12 November 2026).
+ * icon, "Window", "From 14 Oct → To 21 Oct" and, at the right, whatever the step adds. The documents are opened from INCORPORATION
+ * DOCUMENTS in the steps card instead of a link here (owner, 12 November 2026).
  *
  * The dates are the manager-set window (`windowForStep`). Only a manager, admin or super admin
  * sees "Edit" (`canEdit`, from `canSetScheduleWindows`); the save goes through the existing

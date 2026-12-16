@@ -20,7 +20,7 @@
  * State of each company: incorporation fully done (all 14 steps, the certificate, PAN, TAN, board
  * resolutions and the post-incorporation steps); registrations half done (GST with a GSTIN, LUT
  * and MSME done; PF and PT in progress; ESI and Shops & Establishment not started), except
- * Narmada Cloudworks, whose GST registration is ready to start for the VCFO Assist demo; the
+ * Narmada Cloudworks, whose GST registration is ready to start for the GST agent demo; the
  * FY 2026-27 compliance calendar filed up to the end of last month, this month's past due dates
  * overdue and the rest upcoming. Plus tasks, documents, a receivables sheet and a budget.
  *
@@ -525,7 +525,7 @@ async function seed() {
       { title: 'Collect the PF establishment details', description: 'Employer code form, bank letter and the list of employees joining this month.', status: 'in-progress', due: 3 },
       { title: 'File the Professional Tax enrolment', description: 'The rent agreement and the director PAN are already in the vault.', status: 'open', due: 6 },
       { title: 'Prepare the Shops & Establishment application', description: 'Needs the employee count and the office photograph with the name board.', status: 'open', due: 10 },
-      ...(c.gstDone ? [] : [{ title: 'Start the GST registration on the portal', description: 'Everything is in the tool; ask Ask VCFO to do the GST registration and hand it to VCFO Assist.', status: 'open', due: 2 }]),
+      ...(c.gstDone ? [] : [{ title: 'Start the GST registration on the portal', description: 'Everything is in the tool; ask Ask VCFO to do the GST registration.', status: 'open', due: 2 }]),
     ];
     for (const t of taskSpecs) {
       await db.insert(tasks).values({ engagementId: id, assignedTo: leadId, assignedBy: managerId, title: t.title, description: t.description, status: t.status, deadline: new Date(`${addDays(today, t.due)}T12:30:00Z`) });

@@ -131,7 +131,7 @@ async function toRegisters(ctx: AuthContext, io: EvidenceRouteIo, file: Evidence
     return { outcome: 'held', message: `Held: ${monthLabel(month)} for ${stateName} already has a paysheet (${current.fileName}), so this file was not filed over it.` };
   }
   try {
-    await ingestRegisterUpload(ctx, { batch, slot: 'paysheet', bytes, fileName: file.name });
+    await ingestRegisterUpload(ctx, { batch, slot: 'paysheet', bytes, fileName: file.name, fromSharepoint: true });
   } catch (error) {
     if (error instanceof RegisterUploadRefused) return { outcome: 'held', message: `Held: ${error.message}` };
     throw error;

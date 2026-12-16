@@ -15,6 +15,20 @@ interface FolderView {
   error?: string;
 }
 
+/** What the upload mirror did for this project (copies of uploads into the client's folder). */
+interface MirrorView {
+  enabled: boolean;
+  counts: { queued: number; done: number; needs_folder: number; failed: number; skipped: number };
+}
+
+function mirrorLine(m: MirrorView): string {
+  const parts = [`${m.counts.done} saved`];
+  if (m.counts.queued) parts.push(`${m.counts.queued} waiting`);
+  if (m.counts.needs_folder) parts.push(`${m.counts.needs_folder} need a folder`);
+  if (m.counts.failed) parts.push(`${m.counts.failed} failed`);
+  return `Upload copies: ${parts.join(', ')}`;
+}
+
 /**
  * The project's SharePoint folder, beside the CC control: the linked folder's name, and a list of
  * the folders under Clients to pick or change it. Ask VCFO links the folder itself the first time
@@ -27,6 +41,8 @@ export function SharepointFolderControl({ engagementId, className }: { engagemen
   const [folders, setFolders] = useState<{ id: string; name: string }[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [mirror, setMirror] = useState<MirrorView | null>(null);
+  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,7 +78,39 @@ export function SharepointFolderControl({ engagementId, className }: { engagemen
     };
   }, [open, folders, engagementId]);
 
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    fetch(`/api/engagements/${encodeURIComponent(engagementId)}/sharepoint/mirror`)
+      .then((res) => (res.ok ? (res.json() as Promise<MirrorView>) : null))
+      .then((json) => {
+        if (!cancelled) setMirror(json);
+      })
+      .catch(() => {
+        if (!cancelled) setMirror(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, engagementId]);
+
   if (!view?.configured) return null;
+
+  /** Puts failed and needs-folder copies back in the queue and starts the ones that are due. */
+  async function retryCopies(quiet = false) {
+    setRetrying(true);
+    try {
+      const res = await fetch(`/api/engagements/${encodeURIComponent(engagementId)}/sharepoint/mirror`, { method: 'POST' });
+      const json = (await res.json().catch(() => ({}))) as { retried?: number; error?: string };
+      if (!res.ok) throw new Error(json.error || 'Could not retry the copies.');
+      setMirror((m) => (m ? { ...m, counts: { ...m.counts, queued: m.counts.queued + (json.retried ?? 0), failed: 0, needs_folder: 0 } } : m));
+      if (!quiet) toastSuccess(json.retried ? `Retrying ${json.retried} ${json.retried === 1 ? 'copy' : 'copies'}` : 'Started the waiting copies');
+    } catch (err) {
+      if (!quiet) toastError('SharePoint copies not retried', err instanceof Error ? err.message : undefined);
+    } finally {
+      setRetrying(false);
+    }
+  }
 
   async function pick(folderId: string | null) {
     setSaving(true);
@@ -76,6 +124,7 @@ export function SharepointFolderControl({ engagementId, className }: { engagemen
       if (!res.ok) throw new Error(json.error || 'Could not link the folder.');
       setView((v) => (v ? { ...v, link: json.link ?? null } : v));
       setOpen(false);
+      if (json.link && mirror?.enabled && (mirror.counts.needs_folder || mirror.counts.failed)) void retryCopies(true);
       toastSuccess(json.link ? `Linked ${json.link.folderName}` : 'SharePoint folder unlinked');
     } catch (err) {
       toastError('SharePoint folder not changed', err instanceof Error ? err.message : undefined);
@@ -127,6 +176,18 @@ export function SharepointFolderControl({ engagementId, className }: { engagemen
             <button type="button" disabled={saving} onClick={() => void pick(null)} className="mt-1.5 px-1.5 text-[11.5px] text-ink-muted hover:text-ink disabled:opacity-50">
               Unlink
             </button>
+          ) : null}
+          {mirror?.enabled ? (
+            <div className="mt-2 flex items-center justify-between gap-2 border-t border-line/70 px-1.5 pt-2 text-[11.5px] text-ink-muted">
+              <span className="min-w-0 truncate" title="Files uploaded in VCFO Suite are copied into this client's folder.">
+                {mirrorLine(mirror)}
+              </span>
+              {mirror.counts.failed || mirror.counts.needs_folder || mirror.counts.queued ? (
+                <button type="button" disabled={retrying} onClick={() => void retryCopies()} className="shrink-0 text-ink hover:underline disabled:opacity-50">
+                  Retry
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </PopoverContent>
       </Popover>

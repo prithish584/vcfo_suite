@@ -122,6 +122,10 @@ vi.mock('@/lib/incorporation/pre-inc-direct-flow', () => ({
   isDirectFlowStepComplete: (_id: string, slice: Slice | undefined) => slice?.complete === true,
 }));
 vi.mock('@/lib/projects/legacy-engagement-ids', () => ({ engagementDbId: (id: string) => id }));
+let stepsOff: string[] = [];
+vi.mock('@/db/repositories/client-scope', () => ({
+  systemScopeOff: async (ids: string[]) => new Map(stepsOff.length ? [[ids[0], { registrations: [], services: [], steps: stepsOff }]] : []),
+}));
 const send = vi.fn(async () => undefined);
 vi.mock('@/jobs/client', () => ({ inngest: { send: (...a: unknown[]) => send(...(a as [])) } }));
 
@@ -163,6 +167,7 @@ beforeEach(() => {
   openRun.mockResolvedValue(null);
   otherStep = null;
   lockedEditable = true;
+  stepsOff = [];
 });
 
 describe('planFill', () => {
@@ -254,6 +259,16 @@ describe('auto mode', () => {
     await expect(startFill(lead, { changesetId: 'cs-1', mode: 'auto', scope: { stepIds: ['pre-1'], label: 'Phase 1 — Name Application' } })).rejects.toThrow(
       /no values for Phase 1 — Name Application/,
     );
+  });
+
+  it('leaves out steps turned off on the Scope tab, and refuses when every step is off', async () => {
+    setCard([makeRow('name', 'pre-1'), makeRow('post', 'post-1')]);
+    stepsOff = ['post-1'];
+    const started = await startFill(lead, { changesetId: 'cs-1', mode: 'auto' });
+    expect(started.view.steps.map((s) => s.stepId)).toEqual(['pre-1']);
+    setCard([makeRow('post', 'post-1')]);
+    run = null;
+    await expect(startFill(lead, { changesetId: 'cs-1', mode: 'auto' })).rejects.toThrow(/turned off on the client's Scope tab/);
   });
 
   it('hands a numeric-looking answer to the apply as text', async () => {

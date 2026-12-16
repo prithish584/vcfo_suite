@@ -25,7 +25,7 @@
     "SUBMIT",
     "DSC"
   ],
-  "source": "Placeholder: no capture yet. Pages and selectors come from a recorder capture made under docs/specs/vcfo-assist-agents/PORTAL-CAPTURE.md.",
+  "source": "Placeholder: no capture yet. Pages and selectors come from a recorder capture of the live portal.",
   "notes": [
     "Quarterly TDS returns (24Q, 26Q) are FILES built from VCFO Suite data for Protean's Return Preparation and File Validation Utilities. They are not web forms; the person validates, uploads and signs.",
     "No recipe fills or uploads on this portal."

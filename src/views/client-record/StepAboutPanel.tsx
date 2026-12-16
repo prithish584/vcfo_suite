@@ -16,10 +16,10 @@ import { formLabel } from '@/lib/ui/form-label';
 /**
  * "WHAT'S THIS?" PANEL on staff screens (prototype `AboutStepPanel`, D-053): a 420px side panel
  * titled "Ask VCFO" that says what the step is, the rule behind it and, on the two SPICe+ steps
- * VCFO Assist fills, what the Assist profile still lacks.
+ * the agents fill, what the portal profile still lacks.
  *
  * Every line comes from real data: the step's own description, inputs, forms and admin notes in
- * `src/data/checklist.ts`, and the engagement's Assist profile (`/api/engagements/:id/assist-profile`).
+ * `src/data/checklist.ts`, and the engagement's portal profile (`/api/engagements/:id/assist-profile`).
  * The follow-up box shows only where the session may use Ask VCFO (admin and super admin, the
  * same rule as `canUseAsk`); it hands the question and the step to the Ask panel. Managers and
  * project leads have no Ask conversation, so they read the panel without the box.
@@ -113,7 +113,7 @@ function StepAboutBody({
 
         {assistStep || item.notes ? (
           <div className="grid gap-2">
-            <h3 className="text-[12px] font-medium text-ink-muted">VCFO Assist profile</h3>
+            <h3 className="text-[12px] font-medium text-ink-muted">Portal profile</h3>
             {assistStep && profile.isPending ? <p className="text-ink-muted">Loading the profile…</p> : null}
             {assistStep && profile.isError ? <p className="text-danger">Could not load the profile.</p> : null}
             {missingInSuite.map((m) => (
@@ -135,7 +135,7 @@ function StepAboutBody({
               </div>
             ))}
             {assistStep && profile.isSuccess && missing.length === 0 ? (
-              <p className="text-ink-muted">Suite holds every field Assist reads.</p>
+              <p className="text-ink-muted">Suite holds every field the agents read.</p>
             ) : null}
             {item.notes ? (
               <div className="flex items-start gap-2">

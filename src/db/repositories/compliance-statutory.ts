@@ -18,7 +18,6 @@ import { getSubjectInputs, type SubjectInputsDto } from '@/db/repositories/compl
 import { listFilingProofs, upsertFilingDetails, type FilingProof } from '@/db/repositories/client-compliances';
 import { listFilingEvents, recordFilingEvent } from '@/db/repositories/filing-events';
 import { listChecklistTicks, type ChecklistTick } from '@/db/repositories/compliance-checklist-checks';
-import { listAssistRuns } from '@/db/repositories/assist-runs';
 import { createNotificationsForUsers } from '@/db/repositories/notifications';
 import { remindersFor } from '@/db/repositories/compliance-tasks/reminder-state';
 import {
@@ -83,12 +82,12 @@ import { FilingStatusError, markFilingFiled, sendFilingForCheck } from '@/db/rep
  *
  * One statutory item is one `compliance_instances` row. Its stage and reviewer live in the side
  * table `compliance_instance_workflow`; everything else on the page is read from the parts that
- * already exist (inputs, details, proofs, filing events, Before filing ticks, Assist runs).
+ * already exist (inputs, details, proofs, filing events, Before filing ticks).
  *
  * >>> ACCESS CONTROL (Path A) <<<
  *   read  — staff on engagements `assertEngagementAccess` allows; the client on its own
  *           engagement. A client never gets the reviewer, the review note, the `confirm` point,
- *           escalation reminders, the Before filing ticks or Assist runs (D-4).
+ *           escalation reminders or the Before filing ticks (D-4).
  *   write — the approval chain (owner, 16 Dec 2026; `src/lib/compliance-tasks/approval-chain.ts`):
  *           Lead submits → Manager review → Admin approval (file direct, or send to the client)
  *           → Client approval → Lead files and sends the filing details → filing check → Filed.
@@ -160,7 +159,6 @@ export interface StatutoryDetailDto {
   history: Array<{ at: string; who: string | null; what: string; side: 'client' | 'sbc' }>;
   steps: StepOut[];
   checklist: ChecklistTick[];
-  assistRuns: Array<{ id: string; form: string | null; state: string; reference: string | null; startedAt: string; finishedAt: string | null }>;
   previous: Array<{ id: string; periodLabel: string | null; dueDate: string; filedOn: string | null; late: boolean | null }>;
   reviewNote: string | null;
   can: {
@@ -261,13 +259,12 @@ async function buildDetail(
   const notifyDays = statutoryNotifyDays(workflow, activityRow, obligation.frequency);
   const reviewerId = workflow?.reviewerId ?? engagementReviewerId(engagement);
 
-  const [details, inputs, proofs, events, ticks, runs, previousRows] = await Promise.all([
+  const [details, inputs, proofs, events, ticks, previousRows] = await Promise.all([
     db.select().from(complianceInstanceDetails).where(eq(complianceInstanceDetails.instanceId, inst.id)).limit(1),
     getSubjectInputs(ctx, { engagementId: inst.engagementId, kind: 'obligation', key: inst.id }).catch(() => null),
     listFilingProofs(ctx, inst.id).catch(() => [] as FilingProof[]),
     listFilingEvents(ctx, [inst.id]),
     staff ? listChecklistTicks(ctx, { engagementId: inst.engagementId, subjectKind: 'obligation', subjectKey: inst.id }).catch(() => []) : Promise.resolve([]),
-    staff ? listAssistRuns(ctx, { engagementId: inst.engagementId, subjectKind: 'filing', subjectKey: inst.id }).catch(() => null) : Promise.resolve(null),
     db
       .select({ id: complianceInstances.id, periodLabel: complianceInstances.periodLabel, dueDate: complianceInstances.dueDate, filedOn: complianceInstances.filedOn })
       .from(complianceInstances)
@@ -414,7 +411,6 @@ async function buildDetail(
       .sort((a, b) => (a.at < b.at ? 1 : -1)),
     steps,
     checklist: ticks,
-    assistRuns: (runs ?? []).slice(0, 5).map((r) => ({ id: r.id, form: r.form, state: r.state, reference: r.reference, startedAt: r.startedAt, finishedAt: r.finishedAt })),
     previous: previousRows.map((p) => ({
       id: p.id,
       periodLabel: p.periodLabel?.trim() || null,

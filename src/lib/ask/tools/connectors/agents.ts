@@ -20,7 +20,7 @@ export const LIST_AGENT_RUNS_TOOL: AskTool<StaffAreaContext> = {
   definition: {
     name: AGENT_RUNS_TOOL,
     description:
-      'The agent runs in the caller’s scope (live portal sessions, VCFO Assist runs, GST returns through the GSP, chat agent runs), open ones first, newest first, with status, what each waits for and the controls that make sense now. Use for "what is running", "which agents are working", "where is the GSTR-3B run".',
+      'The agent runs in the caller’s scope (live portal sessions, recipe runs, GST returns through the GSP, chat agent runs), open ones first, newest first, with status, what each waits for and the controls that make sense now. Use for "what is running", "which agents are working", "where is the GSTR-3B run".',
     strict: true,
     input_schema: {
       type: 'object',

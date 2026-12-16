@@ -20,7 +20,7 @@ import { parsePack, type PortalPack } from './pack';
  * A recipe is code, so a change ships with a deploy and its version must be bumped (an approved
  * patch is applied by a person editing the JSON and bumping the version; the patch row records what
  * to change). `getRecipe` returns the recipe with its pack applied (`resolveRecipe`): that is what
- * Suite signs and serves, and what the extension's bundle holds.
+ * Suite signs and serves, and what the portal engine runs.
  */
 const RECIPE_FILES: readonly unknown[] = [spiceA, spiceB, agilePro, emoa, eaoa];
 const PACK_FILES: readonly unknown[] = [mcaV3, incomeTax, traces, protean, gst, epfo, esic, udyam, dgft];

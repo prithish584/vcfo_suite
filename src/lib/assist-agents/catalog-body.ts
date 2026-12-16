@@ -5,11 +5,11 @@ import { getFirmSettings } from '@/db/repositories/firm-settings';
 import {
   ASSIST_AGENTS,
   ASSIST_CATALOG_TREE,
-  assistExtensionDisabled,
+  assistAgentsDisabled,
   assistFirmContactsFromEnv,
   assistLiveHosts,
   assistLivePortalsEnabled,
-  assistMinExtensionVersion,
+  assistMinEngineVersion,
   assistMockHosts,
   assistPackStatus,
   splitContacts,
@@ -19,7 +19,7 @@ import { getRecipe } from './registry';
 
 const withVersion = <T extends { recipeId: string | null }>(sub: T) => ({ ...sub, recipeVersion: sub.recipeId ? (getRecipe(sub.recipeId)?.version ?? null) : null });
 
-/** API-route tasks (GST returns through the GSP) are not browser work, so the extension never lists them. */
+/** API-route tasks (GST returns through the GSP) are not browser work, so the portal engine never lists them. */
 const forExtension = (node: AssistCatalogNode): boolean => node.type !== 'task' || node.kind !== 'api-file';
 
 function treeWithVersions(node: AssistCatalogNode): unknown {
@@ -54,8 +54,8 @@ export async function assistCatalogBody(ctx: AuthContext): Promise<Record<string
     liveEnabled: assistLivePortalsEnabled(),
     liveHosts: assistLiveHosts(),
     mockHosts: assistMockHosts(),
-    extensionDisabled: assistExtensionDisabled(),
-    minExtensionVersion: assistMinExtensionVersion(),
+    agentsDisabled: assistAgentsDisabled(),
+    minEngineVersion: assistMinEngineVersion(),
     firmContacts,
   };
 }

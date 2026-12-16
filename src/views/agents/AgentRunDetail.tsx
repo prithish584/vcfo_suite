@@ -13,7 +13,7 @@ import { AgentStateChip, ROUTE_LABEL } from './agent-run-parts';
 /**
  * One run in the control room (MASTER-PLAN.md screen 9): the log of who did what. Fields filled,
  * guard refusals, heals, every "your turn" with who answered it and when, the people who watched
- * the live session with the IP each one came from, and the IP the portal saw. A run the VCFO Assist
+ * the live session with the IP each one came from, and the IP the portal saw. A run the recipe
  * engine drove also has its evidence log and certifier checks (`AssistRunDetail`), one click away.
  * Nothing here holds a value the agent typed, a password, a captcha or an OTP.
  */
@@ -55,7 +55,7 @@ export function AgentRunDetail({
 }: {
   run: AgentRunItem | null;
   onOpenChange: (open: boolean) => void;
-  /** Opens the VCFO Assist run's evidence log, when the run has one loaded. */
+  /** Opens the recipe run's evidence log, when the run has one loaded. */
   onOpenEvidence?: (assistRunId: string) => void;
 }) {
   const pathname = usePathname();

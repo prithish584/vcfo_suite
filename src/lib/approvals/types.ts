@@ -11,7 +11,7 @@
  *   before_fill — a "Before I fill" list the person saved to come back to. It lives only in this
  *                 browser's storage, so only the page adds it (`./before-fill.ts`).
  *   otp         — a "Your turn: type the OTP" request (`agent_otp_requests`).
- *   attestation — an Assist run whose form is filled and still needs the certifier's checks (G17).
+ *   attestation — an agent run whose form is filled and still needs the certifier's checks (G17).
  *   filing      — a statutory filing at a step of the approval chain this person may pass: manager
  *                 review, admin approval, client approval or the filing check (16 Dec 2026).
  */

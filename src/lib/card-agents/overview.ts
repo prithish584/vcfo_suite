@@ -11,8 +11,8 @@ import { manualMinutesFor } from './minutes-saved';
  * and hands them here as plain objects; the views import the types and the CSV builder.
  *
  * One list holds every route:
- *   - browser: a live browser session (`live_browser_sessions`), joined to the VCFO Assist run it
- *     drives when there is one, and the extension runs that have no session (`assist_agent_runs`);
+ *   - browser: a live browser session (`live_browser_sessions`), joined to the recipe run it
+ *     drives when there is one, and the recipe runs that have no session (`assist_agent_runs`);
  *   - api: a GST return filed through the GSP (`gst_return_runs`);
  *   - chat: the viewer's own Ask VCFO agent runs (`ask_runs` with kind `agent`, Phase 4).
  * The "your turn" requests (`agent_otp_requests`) are attached to the run they belong to.
@@ -23,7 +23,7 @@ import { manualMinutesFor } from './minutes-saved';
  */
 
 export type AgentRunRoute = 'browser' | 'api' | 'chat';
-export type AgentRunSource = 'session' | 'extension' | 'gst' | 'ask';
+export type AgentRunSource = 'session' | 'recipe' | 'gst' | 'ask';
 export type AgentRunBucket = 'your_turn' | 'running' | 'waiting' | 'done' | 'failed' | 'cancelled';
 export type AgentRunAction = 'Open' | 'Watch' | 'Fix';
 
@@ -177,7 +177,7 @@ export interface AgentRunItem {
   route: AgentRunRoute;
   /** The row id in its own table. */
   rowId: string;
-  /** The VCFO Assist run the session drives, or the extension run itself. */
+  /** The recipe run the session drives, or the recipe run itself. */
   assistRunId: string | null;
   taskId: string;
   agentName: string;
@@ -459,8 +459,8 @@ export function buildAgentRunItems({ role, sessions, assistRuns, gstRuns, otps, 
     const { bucket, label, gate } = assistBucket(r.status, r.state);
     const ended = r.finishedAt ?? (isOpenBucket(bucket) ? null : r.updatedAt);
     items.push({
-      id: `extension:${r.id}`,
-      source: 'extension',
+      id: `recipe:${r.id}`,
+      source: 'recipe',
       route: 'browser',
       rowId: r.id,
       assistRunId: r.id,
@@ -483,7 +483,7 @@ export function buildAgentRunItems({ role, sessions, assistRuns, gstRuns, otps, 
       isFiling: Boolean(r.srn),
       startedBy: r.userName,
       href: agentCardHref({ role, engagement: r.engagement, taskId: r.subAgent }),
-      action: actionFor(bucket, 'extension'),
+      action: actionFor(bucket, 'recipe'),
       heals: r.heals.length,
       healsFailed: r.heals.filter((h) => !h.ok).length,
       refusals: r.refusals,

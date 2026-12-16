@@ -3,8 +3,8 @@ import { listPacks } from './registry';
 import { packHasHost, packLive } from './pack';
 
 /**
- * THE AGENT CATALOG — the VCFO Assist agents as a tree of any depth, as the side panel lists them
- * (docs/specs/vcfo-assist-agents/PLAN.md): lead → group → … → task, for example
+ * THE AGENT CATALOG — the portal agents as a tree of any depth, as the agent's panel lists them
+ *: lead → group → … → task, for example
  * Tax · TDS › TDS › Monthly TDS challan (`tax/tds/challan-281`).
  * Pure data and helpers.
  *
@@ -327,23 +327,23 @@ export function assistHostAllowed(host: string, env: Record<string, string | und
 }
 
 /**
- * The extension's remote kill switch (SAFETY.md G18, risk 6 in the legal review). The extension
- * reads the catalog at every run start and refuses to run while `ASSIST_EXTENSION_DISABLED=true`,
- * or while its own version is below `ASSIST_MIN_EXTENSION_VERSION`. Both are env settings so they
+ * The portal engine's remote kill switch. The portal engine
+ * reads the catalog at every run start and refuses to run while `ASSIST_AGENTS_DISABLED=true`,
+ * or while its own version is below `ASSIST_MIN_ENGINE_VERSION`. Both are env settings so they
  * can be flipped on App Runner without a deploy of new code.
  */
-export function assistExtensionDisabled(env: Record<string, string | undefined> = process.env): boolean {
-  return env.ASSIST_EXTENSION_DISABLED?.trim().toLowerCase() === 'true';
+export function assistAgentsDisabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.ASSIST_AGENTS_DISABLED?.trim().toLowerCase() === 'true';
 }
 
 /** The lowest extension version allowed to run, or null for no floor. Must look like `1.2.3`. */
-export function assistMinExtensionVersion(env: Record<string, string | undefined> = process.env): string | null {
-  const v = env.ASSIST_MIN_EXTENSION_VERSION?.trim();
+export function assistMinEngineVersion(env: Record<string, string | undefined> = process.env): string | null {
+  const v = env.ASSIST_MIN_ENGINE_VERSION?.trim();
   return v && /^\d{1,4}(\.\d{1,5}){0,3}$/.test(v) ? v : null;
 }
 
 /**
- * Extra firm contact details the extension must never type into a company, director or
+ * Extra firm contact details the portal engine must never type into a company, director or
  * subscriber field (`ASSIST_FIRM_CONTACTS`, comma separated emails and phone numbers). The
  * catalog route adds the firm settings' support email and phone and the signed-in user's email.
  */

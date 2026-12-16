@@ -152,8 +152,10 @@ export function MilestoneResponseFormViewFooters(p: MilestoneResponseFormViewMod
       {staffFooter && (
         <div
           className={cn(
+            // Both footers stay pinned to the bottom of the screen while a long section scrolls,
+            // so Next and Submit are always in view (owner report, 16 Dec 2026).
             internNavFooter
-              ? 'border-t border-line px-5 py-3'
+              ? 'sticky bottom-0 z-20 border-t border-line bg-surface-raised/95 px-5 py-3 supports-[backdrop-filter]:bg-surface-raised/80'
               : cn(
                   'sticky bottom-0 z-20 -mx-0.5 mt-4 border-t border-line/70 bg-surface-raised/95 supports-[backdrop-filter]:bg-surface-raised/80',
                   (isPre1 || isPhase2StructuredStep) && 'px-4 py-3 sm:px-5',

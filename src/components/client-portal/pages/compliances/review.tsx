@@ -16,6 +16,8 @@
  *  - Submit needs at least one proof file (decision C); the filing details need an
  *    acknowledgement or a challan (Q5). The server checks both.
  *  - Nobody approves their own work (decision B); `can.approve` is false for them.
+ *  - A disabled Submit says why next to it (no hover needed on a touch screen), and the reason is
+ *    a link that opens the Add proof file picker.
  *  - The client sees only its own step: Approve, or Raise a query (`ClientApprovalActions`).
  */
 import { useState } from 'react';
@@ -27,10 +29,13 @@ import { hasFilingProof } from '@/lib/compliance-tasks/approval-chain';
 import { useClientReview, useStatutory, useStatutoryAction, type StatutoryDetailDto } from '@/views/compliances/tasks/api';
 import { Button } from '@/components/ui/button';
 import { Chip as SChip, type ChipTone } from '@/components/ui/spectrum-chip';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { firstBlocker } from '@/lib/submit-block';
 import { toastSaved } from '@/components/ui/toast-saved';
 import { errorMessage, toastError } from '@/lib/toast-errors';
 import { usePortal } from '../../PortalProvider';
 import { COMP_KEY, useProofs } from './api';
+import { addProofId } from './proof-ids';
 
 export type AdminRouteChoice = 'direct' | 'client';
 
@@ -168,7 +173,7 @@ function waitingFor(d: StatutoryDetailDto): string {
  * Submit, Approve and Send back, File direct or Send to the client, Send filing details,
  * or a waiting button for the person who does not act at this step.
  */
-export function ReviewActions({ r }: { r: FilingReview }) {
+export function ReviewActions({ r, f }: { r: FilingReview; f: PortalFiling }) {
   const [sending, setSending] = useState(false);
   const [filing, setFiling] = useState(false);
   const [note, setNote] = useState('');
@@ -315,15 +320,23 @@ export function ReviewActions({ r }: { r: FilingReview }) {
 
   if (!d.can.submit) return null;
   const label = d.stage === 'rework' ? 'Resubmit' : 'Submit for review';
+  const noteId = `submit-why-${f.id}`;
+  const blocker = firstBlocker([
+    { when: !r.hasProof, reason: 'Add a proof file first', to: () => document.getElementById(addProofId(f.id))?.click() },
+  ]);
   return (
-    <Button
-      size="sm"
-      disabled={r.busy || !r.hasProof}
-      title={r.hasProof ? `Send to ${d.reviewer?.name ?? 'the reviewer'} for review` : 'Add at least one proof file first'}
-      onClick={r.submit}
-    >
-      <Send size={14} strokeWidth={1.6} aria-hidden /> {label}
-    </Button>
+    <>
+      <SubmitBlockNote id={noteId} blocker={blocker} />
+      <Button
+        size="sm"
+        disabled={r.busy || !r.hasProof}
+        title={r.hasProof ? `Send to ${d.reviewer?.name ?? 'the reviewer'} for review` : undefined}
+        aria-describedby={blocker ? noteId : undefined}
+        onClick={r.submit}
+      >
+        <Send size={14} strokeWidth={1.6} aria-hidden /> {label}
+      </Button>
+    </>
   );
 }
 
