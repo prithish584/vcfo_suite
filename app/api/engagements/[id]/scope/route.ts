@@ -22,7 +22,7 @@ function errorResponse(err: unknown, fallback: string) {
 }
 
 /**
- * GET /api/engagements/:id/scope: the client's Scope tab (registrations, compliances and services,
+ * GET /api/engagements/:id/scope: the client's Scope tab (registrations, post-incorporation steps, compliances and services,
  * with what is off, the questionnaire's suggestions and the history). Staff who reach the project.
  */
 export async function GET(_request: Request, context: RouteContext) {
@@ -34,14 +34,17 @@ export async function GET(_request: Request, context: RouteContext) {
   return NextResponse.json(state);
 }
 
+/** How the history names each kind of item. */
+const KIND_WORD = { registration: 'Registration', step: 'Post-incorporation step', service: 'Service' } as const;
+
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'invalid_date');
 const note = z.string().trim().max(500).nullable().optional();
 
 const putSchema = z.discriminatedUnion('action', [
-  /** Switch registrations or services. Turning a registration off may stop the filings it starts. */
+  /** Switch registrations, post-incorporation steps or services. Turning a registration off may stop the filings it starts. */
   z.object({
     action: z.literal('set'),
-    kind: z.enum(['registration', 'service']),
+    kind: z.enum(['registration', 'step', 'service']),
     items: z
       .array(z.object({ id: z.string().trim().min(1).max(80), on: z.boolean(), note, from: isoDate.nullable().optional() }))
       .min(1)
@@ -57,7 +60,7 @@ const putSchema = z.discriminatedUnion('action', [
     note,
     from: isoDate.nullable().optional(),
   }),
-  /** Copy another client's registration and service switches onto this one. */
+  /** Copy another client's registration, post-incorporation step and service switches onto this one. */
   z.object({ action: z.literal('copy'), fromEngagementId: z.string().trim().min(1).max(80) }),
   /** A project lead asks the managers for a change. */
   z.object({ action: z.literal('request'), text: z.string().trim().min(3).max(500) }),
@@ -101,7 +104,7 @@ export async function PUT(request: Request, context: RouteContext) {
             engagementId: id,
             action: 'scope.set',
             summary: [
-              `${data.kind === 'registration' ? 'Registration' : 'Service'}: ${data.items.map((i) => `${i.id} ${word(i.on)}`).join(', ')}`,
+              `${KIND_WORD[data.kind]}: ${data.items.map((i) => `${i.id} ${word(i.on)}`).join(', ')}`,
               off[0]?.note ? `Reason: ${off[0].note}` : '',
               stop.length ? `Filings stopped: ${stop.join(', ')}` : '',
             ]
@@ -153,12 +156,12 @@ export async function PUT(request: Request, context: RouteContext) {
       }
       case 'copy': {
         const copied = await copyScopeFrom(guard.ctx, id, data.fromEngagementId);
-        if (copied.registrations.length || copied.services.length) {
+        if (copied.registrations.length || copied.steps.length || copied.services.length) {
           await recordAuditEvent(guard.ctx, {
             engagementId: id,
             action: 'scope.set',
-            summary: `Copied the scope of ${copied.sourceName}: ${[...copied.registrations, ...copied.services].join(', ')}`.slice(0, 500),
-            metadata: { copiedFrom: data.fromEngagementId, registrations: copied.registrations, services: copied.services },
+            summary: `Copied the scope of ${copied.sourceName}: ${[...copied.registrations, ...copied.steps, ...copied.services].join(', ')}`.slice(0, 500),
+            metadata: { copiedFrom: data.fromEngagementId, registrations: copied.registrations, steps: copied.steps, services: copied.services },
           });
         }
         break;

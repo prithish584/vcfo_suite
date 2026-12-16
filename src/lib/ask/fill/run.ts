@@ -686,8 +686,16 @@ export async function startFill(
     ladder = prepared.ladder;
     if (prepared.addedRows) found = await loadCard(ctx, input.changesetId);
   }
-  const plan = planFill(found.rows, scope?.stepIds);
+  // Steps switched off on the client's Scope tab are never filled (16 Dec 2026).
+  const { systemScopeOff } = await import('@/db/repositories/client-scope');
+  const { scopeHiddenSteps } = await import('@/lib/scope/client-scope');
+  const dbId = engagementDbId(found.changeset.engagementId!);
+  const hidden = scopeHiddenSteps((await systemScopeOff([dbId])).get(dbId));
+  const plan = planFill(found.rows, scope?.stepIds).filter((step) => !hidden?.has(step.stepId));
   if (plan.length === 0) {
+    if (hidden && planFill(found.rows, scope?.stepIds).length > 0) {
+      throw new FillRefused("Every step this card would fill is turned off on the client's Scope tab, so nothing was filled.", 409);
+    }
     if (scope && planFill(found.rows).length > 0) throw new FillRefused(`This card has no values for ${scope.label}, so nothing was filled. The card keeps its other rows.`, 400);
     throw new FillRefused('This card has no checklist values to fill.', 400);
   }

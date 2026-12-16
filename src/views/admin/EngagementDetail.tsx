@@ -80,6 +80,7 @@ import { SpiceAttachmentsCard } from '@/components/incorporation/SpiceAttachment
 import { McaFilingCard } from '@/components/incorporation/McaFilingCard';
 import { orderByMcaSection, partBStepDisplayLabel } from '@/lib/checklist/part-b-sections';
 import { useFillsCompanySetup } from '@/hooks/use-fills-company-setup';
+import { stepsOff, withoutScopedOff } from '@/lib/scope/client-scope';
 
 const ALL_BUCKETS: Bucket[] = ['pre-inc', 'post-inc', 'fema', 'statutory'];
 const INTERN_BUCKETS: Bucket[] = ['pre-inc', 'post-inc', 'statutory'];
@@ -177,10 +178,19 @@ export default function EngagementDetail() {
 
   const checklistLoading = engagementsLoading || checklistRefreshing;
   const preIncPhases = useMemo(() => getPreIncPhases(), []);
-  const postIncPhases = useMemo(() => getPostIncPhases(), []);
+  // Post-incorporation steps switched off on the Scope tab are not listed or counted (16 Dec 2026).
+  const offStepsKey = stepsOff(eng?.scopeOff).join(',');
+  const offSteps = useMemo(() => (offStepsKey ? new Set(offStepsKey.split(',')) : null), [offStepsKey]);
+  const postIncPhases = useMemo(
+    () => getPostIncPhases().map((phase) => ({ ...phase, items: withoutScopedOff(phase.items, offSteps) })),
+    [offSteps],
+  );
   const registrationPhases = useMemo(() => getRegistrationPhases(), []);
 
-  const internPhases = useMemo(() => internOverviewPhases(), []);
+  const internPhases = useMemo(
+    () => internOverviewPhases().map((phase) => ({ ...phase, items: withoutScopedOff(phase.items, offSteps) })),
+    [offSteps],
+  );
 
   const gateViewer = isIntern
     ? 'intern'
@@ -356,7 +366,7 @@ export default function EngagementDetail() {
             engagement={eng}
             value={recordTab}
             onChange={setRecordTab}
-            overviewCount={recordOverviewCount(gates)}
+            overviewCount={recordOverviewCount(gates, offSteps)}
           />
 
           {recordTab !== 'overview' ? (
