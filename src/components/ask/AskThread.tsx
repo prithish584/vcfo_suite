@@ -19,6 +19,7 @@ import type { AgentCrew } from '@/lib/ask/agent/crew';
 import { DropRunCards } from './drop/DropRunCards';
 import { FillRail } from './fill/FillRail';
 import { useFillState } from './fill/fill-store';
+import { selectionThreadText } from './copy-text';
 
 /** An answer row: the VCFO mark, then the answer (owner item F2). */
 function AnswerRow({ children }: { children: ReactNode }) {
@@ -35,7 +36,23 @@ export function AskThread() {
   const ask = useAskOptional();
   const { user } = useApp();
   const endRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const fill = useFillState();
+  // A drag over several messages copies them in order with who said each, as Copy chat does.
+  // Copies inside the composer or any field keep the browser's own behaviour.
+  useEffect(() => {
+    const onCopy = (e: ClipboardEvent) => {
+      const root = rootRef.current;
+      const target = e.target as HTMLElement | null;
+      if (!root || !e.clipboardData || target?.closest?.('input, textarea, [contenteditable="true"]')) return;
+      const text = selectionThreadText(root, document.getSelection());
+      if (!text) return;
+      e.clipboardData.setData('text/plain', text);
+      e.preventDefault();
+    };
+    document.addEventListener('copy', onCopy);
+    return () => document.removeEventListener('copy', onCopy);
+  }, []);
   const count = ask?.thread.length ?? 0;
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
@@ -59,7 +76,7 @@ export function AskThread() {
 
   let lastQuestion = '';
   return (
-    <div data-ask-thread className="grid gap-3">
+    <div ref={rootRef} data-ask-thread className="grid gap-3">
       {ask.thread.map((item) => {
         if (item.kind === 'user') {
           lastQuestion = item.text;

@@ -67,6 +67,24 @@ export function threadText(root: ParentNode): string {
     .join('\n\n');
 }
 
+/**
+ * The chat text for a mouse selection (owner report, 13 Dec 2026: drag-selecting the whole chat
+ * and copying seemed to leave the person's own messages out). When the selection lies inside
+ * `root` and covers two or more messages, it returns them as "Role: text" in order, like Copy
+ * chat, but only the selected part. Anything smaller (a word or a line inside one message) returns
+ * null, so the browser's own copy is kept.
+ */
+export function selectionThreadText(root: Element, selection: Selection | null): string | null {
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
+  const range = selection.getRangeAt(0);
+  if (!root.contains(range.commonAncestorContainer)) return null;
+  const box = root.ownerDocument.createElement('div');
+  box.appendChild(range.cloneContents());
+  const messages = Array.from(box.querySelectorAll('[data-copy-role]')).filter((el) => !el.parentElement?.closest('[data-copy-role]'));
+  if (messages.length < 2) return null;
+  return threadText(box) || null;
+}
+
 /** Writes text to the clipboard; falls back to a hidden textarea where the Clipboard API is refused. */
 export async function copyToClipboard(text: string): Promise<boolean> {
   try {
