@@ -24,3 +24,5 @@ graphify-out
 tools
 # The live browser broker is its own image (services/live-browser/Dockerfile).
 services
+# The app imports the portal engine (src/lib/live-browser/approval-table.ts), so keep it in the build.
+!services/live-browser/src/portal-engine
