@@ -212,6 +212,31 @@ describe('non-statutory tasks', () => {
     expect(writes()).toHaveLength(0);
   });
 
+  it('runs the approval chain: manager review, then admin approval; only an admin completes', async () => {
+    const eng = () => assertEngagementAccess.mockResolvedValueOnce({ ok: true, dbId: OWN, row: engRow({ adminId: 'user-admin' }) });
+    // A manager no longer completes a task by moving its stage.
+    results = [[taskRow({ stage: 'review' })]];
+    eng();
+    await expect(tasks.changeTaskStage(ctx('manager'), TASK, 'completed')).rejects.toMatchObject({ status: 403 });
+    // The manager passes a lead's task on to the admin.
+    calls.length = 0;
+    results = [[taskRow({ stage: 'review', reviewStep: 'manager', submittedBy: 'user-intern' })]];
+    eng();
+    await tasks.reviewTask(ctx('manager'), TASK, { decision: 'approve' }).catch(() => undefined);
+    expect(calls.find((c) => c.op === 'update')?.set).toMatchObject({ reviewStep: 'admin', managerApprovedBy: 'user-manager' });
+    // The person who passed manager review cannot also pass admin approval.
+    calls.length = 0;
+    results = [[taskRow({ stage: 'review', reviewStep: 'admin', submittedBy: 'user-intern', managerApprovedBy: 'user-admin' })]];
+    eng();
+    await expect(tasks.reviewTask(ctx('admin'), TASK, { decision: 'approve' })).rejects.toMatchObject({ status: 403 });
+    expect(writes()).toHaveLength(0);
+    // Another admin approves, and the task is completed.
+    results = [[taskRow({ stage: 'review', reviewStep: 'admin', submittedBy: 'user-intern', managerApprovedBy: 'user-manager' })]];
+    eng();
+    await tasks.reviewTask(ctx('admin'), TASK, { decision: 'approve' }).catch(() => undefined);
+    expect(calls.find((c) => c.op === 'update')?.set).toMatchObject({ stage: 'completed', approvedBy: 'user-admin' });
+  });
+
   it('refuses client stage changes before any query', async () => {
     await expect(tasks.changeTaskStage(ctx('client'), TASK, 'review')).rejects.toMatchObject({ status: 403 });
     await expect(tasks.addChecklistItem(ctx('client'), TASK, 'x')).rejects.toMatchObject({ status: 403 });

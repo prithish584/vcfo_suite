@@ -16,6 +16,10 @@ import {
   type Urgency,
   type Visibility,
 } from '@/lib/compliance-tasks/model';
+import { chainStateOf, currentStep, mayDecide, submitStep } from '@/lib/compliance-tasks/approval-chain';
+import { isFirmWideAdmin } from '@/lib/auth';
+import { resolveEngagementRecipients } from '@/db/repositories/engagement-recipients';
+import type { EngagementDbRow } from '@/db/repositories/engagements';
 import { buildTaskDetail, type TaskDetailDto } from './read';
 import { systemCreateNextOccurrence } from './repeat';
 import {
@@ -34,9 +38,14 @@ import {
 
 /**
  * COMPLIANCE TASK WRITES — New task (S-5), stage changes (3.3), edits, review, checklist and
- * comments. Roles (3.5): admin, super admin and manager create, edit and review; a lead works
- * the task (stage, checklist, comments, files) and submits it for review; a client comments
- * and uploads on a task it can see. Every write records a `compliance_task_events` row.
+ * comments. Roles (3.5): admin, super admin and manager create and edit; a lead works the task
+ * (stage, checklist, comments, files) and submits it for review; a client comments and uploads
+ * on a task it can see. Every write records a `compliance_task_events` row.
+ *
+ * Review follows the approval chain (owner, 16 Dec 2026; `src/lib/compliance-tasks/approval-chain.ts`):
+ * a lead's submit goes to manager review, then to admin approval, then the task is completed.
+ * A manager's own work goes straight to admin approval. Nobody approves their own work, and the
+ * manager who passed it cannot also pass the admin step. Only an admin completes a task by hand.
  */
 
 async function recordEvent(ctx: AuthContext, taskId: string, label: string, internal = false): Promise<void> {
@@ -133,10 +142,20 @@ export async function changeTaskStage(ctx: AuthContext, taskId: string, stage: S
   if (!STAFF.has(ctx.role)) throw ctx.role === 'client' ? forbidden() : notFound();
   const { task, engagement } = await scopedTask(ctx, taskId);
   if (!canManage(ctx.role) && !LEAD_STAGES.has(stage)) throw forbidden();
+  // Approval chain: a manager no longer completes a task by hand; the admin approves it.
+  if (stage === 'completed' && !isFirmWideAdmin(ctx.role)) throw forbidden();
   if (task.stage === stage) return buildTaskDetail(ctx, task, engagement.companyName);
   const now = new Date();
   const set: Partial<typeof complianceTasks.$inferInsert> = { stage, updatedAt: now };
-  if (stage === 'review') set.submittedAt = now;
+  if (stage === 'review') {
+    set.submittedAt = now;
+    set.submittedBy = ctx.userId;
+    set.reviewStep = submitStep(ctx.role);
+    set.managerApprovedBy = null;
+    set.managerApprovedAt = null;
+  } else {
+    set.reviewStep = null;
+  }
   if (stage === 'completed') {
     set.completedAt = now;
     set.approvedBy = ctx.userId;
@@ -146,14 +165,15 @@ export async function changeTaskStage(ctx: AuthContext, taskId: string, stage: S
   }
   const [updated] = await db.update(complianceTasks).set(set).where(eq(complianceTasks.id, task.id)).returning();
   const row = updated ?? task;
-  await recordEvent(ctx, task.id, stage === 'review' ? 'Submitted for review' : `Moved to ${STAGE_LABEL[stage]}`);
+  const toAdmin = stage === 'review' && set.reviewStep === 'admin';
+  await recordEvent(ctx, task.id, stage === 'review' ? (toAdmin ? 'Sent for admin approval' : 'Submitted for review') : `Moved to ${STAGE_LABEL[stage]}`);
   if (stage === 'review') {
     await notifyTask(ctx, {
       task: row,
       companyName: engagement.companyName,
       event: 'submitted',
       from: task.stage,
-      recipientIds: [row.reviewerId ?? engagementReviewerId(engagement)],
+      recipientIds: toAdmin ? await adminIds(engagement) : [row.reviewerId ?? engagementReviewerId(engagement)],
     });
   }
   if (stage === 'completed') await afterCompleted(row);
@@ -244,7 +264,14 @@ export async function editTask(ctx: AuthContext, taskId: string, input: EditTask
   return buildTaskDetail(ctx, row, engagement.companyName);
 }
 
-/** The reviewer's decision on a submitted task. */
+/** The engagement's admin, else every active admin (Q2). */
+async function adminIds(engagement: Pick<EngagementDbRow, 'id' | 'adminId'>): Promise<string[]> {
+  if (engagement.adminId) return [engagement.adminId];
+  const r = await resolveEngagementRecipients(engagement.id).catch(() => null);
+  return (r?.admins ?? []).map((a) => a.userId);
+}
+
+/** The reviewer's decision on a submitted task, at its step of the approval chain. */
 export async function reviewTask(
   ctx: AuthContext,
   taskId: string,
@@ -252,16 +279,49 @@ export async function reviewTask(
 ): Promise<TaskDetailDto> {
   if (!STAFF.has(ctx.role)) throw ctx.role === 'client' ? forbidden() : notFound();
   const { task, engagement } = await scopedTask(ctx, taskId);
-  const isReviewer = task.reviewerId === ctx.userId;
-  if (!canManage(ctx.role) && !isReviewer) throw forbidden();
   if (task.stage !== 'review') throw new ComplianceTaskError(409, 'not_in_review');
+  const chain = chainStateOf({
+    stage: 'review',
+    workflow: task,
+    approvedOn: null,
+    filed: false,
+    reviewerId: task.reviewerId ?? engagementReviewerId(engagement),
+  });
+  const at = currentStep(chain);
+  // Decision B: nobody approves their own work; the manager who passed it cannot pass the admin step.
+  if (chain.sentBy === ctx.userId || (at === 'admin' && chain.managerApprovedBy === ctx.userId)) throw new ComplianceTaskError(403, 'own_submission');
+  if (!mayDecide(chain, { userId: ctx.userId, role: ctx.role })) throw forbidden();
   const note = input.note?.trim().slice(0, 500) || null;
   if (input.decision === 'send-back' && !note) throw new ComplianceTaskError(400, 'note_required');
   const now = new Date();
+
+  if (at === 'manager' && input.decision === 'approve') {
+    const [updated] = await db
+      .update(complianceTasks)
+      .set({ reviewStep: 'admin', managerApprovedBy: ctx.userId, managerApprovedAt: now, reviewNote: null, updatedAt: now })
+      .where(eq(complianceTasks.id, task.id))
+      .returning();
+    const row = updated ?? task;
+    await recordEvent(ctx, task.id, 'Manager approved; sent for admin approval');
+    await notifyTask(ctx, { task: row, companyName: engagement.companyName, event: 'submitted', from: 'review', recipientIds: await adminIds(engagement) });
+    return buildTaskDetail(ctx, row, engagement.companyName);
+  }
+  if (at === 'admin' && input.decision === 'send-back') {
+    const [updated] = await db
+      .update(complianceTasks)
+      .set({ reviewStep: 'manager', managerApprovedBy: null, managerApprovedAt: null, reviewNote: note, updatedAt: now })
+      .where(eq(complianceTasks.id, task.id))
+      .returning();
+    const row = updated ?? task;
+    await recordEvent(ctx, task.id, `Sent back to the manager: ${note}`, true);
+    await notifyTask(ctx, { task: row, companyName: engagement.companyName, event: 'sent_back', note, recipientIds: [task.managerApprovedBy ?? row.reviewerId, task.submittedBy] });
+    return buildTaskDetail(ctx, row, engagement.companyName);
+  }
+
   const set: Partial<typeof complianceTasks.$inferInsert> =
     input.decision === 'approve'
-      ? { stage: 'completed', completedAt: now, approvedBy: ctx.userId, updatedAt: now }
-      : { stage: 'rework', reviewNote: note, updatedAt: now };
+      ? { stage: 'completed', reviewStep: null, completedAt: now, approvedBy: ctx.userId, updatedAt: now }
+      : { stage: 'rework', reviewStep: null, reviewNote: note, updatedAt: now };
   const [updated] = await db.update(complianceTasks).set(set).where(eq(complianceTasks.id, task.id)).returning();
   const row = updated ?? task;
   if (input.decision === 'approve') {

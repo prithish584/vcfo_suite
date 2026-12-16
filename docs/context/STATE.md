@@ -341,6 +341,27 @@ Owner's request: a company has branches, each in a state, and the filings that c
 - The Branches tab on the client record (`src/views/client-record/RecordBranches.tsx`, `GET`/`PUT /api/engagements/:id/branches`) lists branches by state with their filing status, adds, changes, closes, reopens and removes branches, and switches each state's and branch's filings and registrations. A project lead sends a request. The client portal's Filings page shows each filing's place and filters by it.
 - `src/data/state-rules.ts` holds PT, LWF and S&E per state, last checked 16 Dec 2026 from memory of the statutes; a CA must check it before go-live (`checkBeforeGoLive`).
 - Not yet tried in a browser.
+## Approval chain: Lead, Manager, Admin, Client (16 Dec 2026, branch `farhath/approval-flow`, PR open, not merged or deployed)
+
+Owner's request (15 and 16 Dec 2026). A statutory filing and a compliance task now follow one approval chain. The rules are in `src/lib/compliance-tasks/approval-chain.ts`.
+
+```
+Lead prepares ──► Manager review ──► Admin approval ──┬─ File direct ──────────────┐
+  (manager's own work starts at Admin approval)       └─ Send to the client ─► Client approves
+                                                                                     │
+Filed ◄── Filing check (Manager; Admin when a manager or admin sent it) ◄── Lead or Manager files, sends details
+```
+
+- Nobody approves their own work. The manager who passed Manager review cannot also pass Admin approval.
+- Submit needs a proof. The filing details need an acknowledgement or a challan.
+- Send-backs: Manager to Lead (rework); Admin to Manager; a client query to the Lead; the filing check to the Lead (approval kept).
+- The admin picks File direct or Send to the client per filing. "Remember" saves a default per client and compliance (`compliance_client_approval_rules`, default direct).
+- `PATCH /api/filings/:id/status` follows the chain. A lead or manager at "ready to file" sends the details for the check (status `filing-check`). The checker files it, and the sender is recorded as the filer. An admin may still mark a filing filed at any step; the audit row carries `adminOverride`.
+- When a filing is filed, its proofs are copied to the documents vault (category `Area · Folder`). A "working" proof is staff only and never shown to the client.
+- Clients approve or raise a query from the filing panel (`POST /api/compliances/statutory/:id/client-review`). Filings at a person's step show in the approvals inbox.
+- Compliance tasks: a lead's submit goes to Manager review, then Admin approval. Only an admin completes a task by hand.
+- Migration `0101_approval_chain` (additive: new workflow columns and one new table). Apply it on RDS, in `vcfo` and `vcfo_demo`, before the build that holds it is deployed. Old rows still read correctly: stage review with no step reads as Manager review, an approved date reads as ready to file.
+- Not tried in a browser. SharePoint folder copy is not part of this change.
 
 ## FLA return no longer asks for the particulars upload (14 Dec 2026, branch `claude/fla-drop-particulars`)
 

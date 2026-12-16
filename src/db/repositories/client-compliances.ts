@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, asc, count, eq, gte, inArray, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, isNull, lte, ne, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from '@/db/client';
 import {
@@ -299,6 +299,12 @@ export interface FilingProof {
 
 const LEGACY_PROOF_ID = 'evidence';
 
+/** The proofs of one filing a reader may see. A client never sees a working (approval chain, 16 Dec 2026). */
+function proofsVisibleTo(ctx: AuthContext, instanceId: string) {
+  const own = eq(complianceInstanceProofs.instanceId, instanceId);
+  return ctx.role === 'client' ? and(own, ne(complianceInstanceProofs.kind, 'working')) : own;
+}
+
 export async function listFilingProofs(ctx: AuthContext, instanceId: string): Promise<FilingProof[]> {
   const inst = await scopedInstance(ctx, instanceId);
   const rows = await db
@@ -316,7 +322,7 @@ export async function listFilingProofs(ctx: AuthContext, instanceId: string): Pr
     })
     .from(complianceInstanceProofs)
     .leftJoin(profiles, eq(profiles.id, complianceInstanceProofs.uploadedBy))
-    .where(eq(complianceInstanceProofs.instanceId, inst.id))
+    .where(proofsVisibleTo(ctx, inst.id))
     .orderBy(asc(complianceInstanceProofs.uploadedAt));
   const out: FilingProof[] = rows
     .map((r) => ({
@@ -446,7 +452,7 @@ export async function getFilingProofUrl(
   const [p] = await db
     .select({ storagePath: complianceInstanceProofs.storagePath, fileName: complianceInstanceProofs.fileName })
     .from(complianceInstanceProofs)
-    .where(and(eq(complianceInstanceProofs.id, proofId), eq(complianceInstanceProofs.instanceId, inst.id)))
+    .where(and(eq(complianceInstanceProofs.id, proofId), proofsVisibleTo(ctx, inst.id)))
     .limit(1);
   if (!p) throw new ComplianceNotFoundError();
   return { url: await signedDownloadUrl(bucketKey('engagement-documents', p.storagePath), 300, as(p.fileName)), fileName: p.fileName };
@@ -478,7 +484,7 @@ export async function listFilingProofFiles(
       uploadedAt: complianceInstanceProofs.uploadedAt,
     })
     .from(complianceInstanceProofs)
-    .where(eq(complianceInstanceProofs.instanceId, inst.id))
+    .where(proofsVisibleTo(ctx, inst.id))
     .orderBy(asc(complianceInstanceProofs.uploadedAt));
   const [eng] = await db.select({ companyName: engagements.companyName }).from(engagements).where(eq(engagements.id, inst.engagementId)).limit(1);
   const files: FilingProofFile[] = rows.map((r) => ({
@@ -500,7 +506,8 @@ export async function listFilingProofFiles(
 }
 
 const MAX_PROOF_BYTES = 15 * 1024 * 1024;
-const PROOF_KINDS = new Set(['acknowledgement', 'challan', 'certificate', 'other']);
+// `return` and `working` came with the approval chain (16 Dec 2026). A client never sees a working.
+const PROOF_KINDS = new Set(['acknowledgement', 'challan', 'return', 'working', 'certificate', 'other']);
 
 /**
  * Where a copied proof came from, when a person did not upload it from their computer: the

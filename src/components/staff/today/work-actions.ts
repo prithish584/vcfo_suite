@@ -14,6 +14,7 @@ import { errorMessage, toastError } from '@/lib/toast-errors';
 import { todayIST } from '@/lib/compliance/filings';
 import { workItemKeyFor } from '@/lib/work/work-item-key';
 import type { WorkCompletionDto } from '@/components/work/use-work';
+import { FILING_CHECK_STATUS } from '@/lib/compliance-tasks/approval-chain';
 
 /*
  * Row and bulk actions shared by the staff tables (VCFO Spectrum E-01 to E-03): Team tasks, the
@@ -194,8 +195,11 @@ export interface MarkDoneOptions {
   filedOn?: string;
 }
 
-/** Marks filings filed (`file`) on `filedOn`, or reopens them (`reopen`); returns the ids that changed. */
-async function setFilingStatus(ids: string[], action: 'file' | 'reopen', filedOn?: string): Promise<string[]> {
+/**
+ * Marks filings filed (`file`) on `filedOn`, or reopens them (`reopen`); returns the ids that
+ * changed. Ids whose filing details went for the filing check instead go into `checks`.
+ */
+async function setFilingStatus(ids: string[], action: 'file' | 'reopen', filedOn?: string, checks: string[] = []): Promise<string[]> {
   const changed: string[] = [];
   for (const id of ids) {
     try {
@@ -204,7 +208,11 @@ async function setFilingStatus(ids: string[], action: 'file' | 'reopen', filedOn
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(action === 'file' && filedOn ? { action, filedOn } : { action }),
       });
-      if (res.ok) changed.push(id);
+      if (res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { row?: { status?: string } };
+        if (body.row?.status === FILING_CHECK_STATUS) checks.push(id);
+        else changed.push(id);
+      }
     } catch {
       /* counted as not changed */
     }
@@ -276,13 +284,14 @@ export function useMarkDoneMany() {
           skipped += 1;
         }
       }
-      const filed = filingIds.length ? await setFilingStatus(filingIds, 'file', filedOn) : [];
-      skipped += filingIds.length - filed.length;
-      done += filed.length;
+      const checks: string[] = [];
+      const filed = filingIds.length ? await setFilingStatus(filingIds, 'file', filedOn, checks) : [];
+      skipped += filingIds.length - filed.length - checks.length;
+      done += filed.length + checks.length;
       if (filed.length > 0) void queryClient.invalidateQueries();
       else void queryClient.invalidateQueries({ queryKey: ['work', 'detail'] });
       const text = `${plural(done, 'item', 'items')} marked done`;
-      const sub = skipped ? `${skipped} need their own form or review` : undefined;
+      const sub = [checks.length ? `${checks.length} sent for the filing check` : '', skipped ? `${skipped} need their own form or review` : ''].filter(Boolean).join(' · ') || undefined;
       if (done > 0 && other === 0 && filed.length > 0 && MAY_REOPEN.has(user?.role ?? '')) {
         // Only filings changed, and this person may reopen them: the A2 toast can undo.
         toastUndo(sub ? `${text} · ${sub}` : text, () => {

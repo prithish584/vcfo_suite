@@ -708,6 +708,13 @@
       "when": 1797423364618,
       "tag": "0100_branches",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1797423418479,
+      "tag": "0101_approval_chain",
+      "breakpoints": true
     }
   ]
 }
