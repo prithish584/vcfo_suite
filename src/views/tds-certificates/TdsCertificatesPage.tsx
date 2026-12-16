@@ -98,7 +98,7 @@ export function TdsCertificatesPage() {
           {form === '16A' ? (
             <FilterSelect aria-label="Quarter" value={quarter} onChange={(e) => go({ quarter: e.target.value })} options={QUARTERS.map((q) => ({ value: q, label: q }))} />
           ) : null}
-          <span className="ml-auto flex gap-2">
+          <span className="ml-auto flex flex-wrap justify-end gap-2">
             <Button size="sm" variant="secondary" onClick={() => setPulling(true)} disabled={!client}>
               <CloudDownload className="h-4 w-4" /> Pull from SharePoint
             </Button>

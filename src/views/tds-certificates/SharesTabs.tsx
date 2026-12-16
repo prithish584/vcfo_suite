@@ -41,7 +41,7 @@ export function ApprovalsTab({ client }: { client: string }) {
           {may ? 'Approved emails go from your Outlook, with the certificate attached.' : 'A manager or admin approves these. Each goes from their Outlook.'}
         </p>
         {may ? (
-          <span className="ml-auto flex gap-2">
+          <span className="ml-auto flex flex-wrap justify-end gap-2">
             {chosen.length ? (
               <>
                 <Button size="sm" variant="quiet" disabled={decide.isPending} onClick={() => run(chosen, 'reject')}>

@@ -135,8 +135,12 @@ function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: Sta
     }
   };
 
-  // D-1: the role's main action as the route names it.
-  const action =
+  // D-1: the role's main action as the route names it. Once the checker approved, the next step is
+  // to record the filing, so the header's main button becomes Mark filed (owner report, 16 Dec
+  // 2026: the step that closes a filing has to be in view, not only in the right column).
+  const action = readyToFile ? (
+    <Button onClick={() => setMarkingFiled(true)}>Mark filed</Button>
+  ) :
     d.primaryAction === 'submit' ? (
       <Button
         disabled={!d.can.submit || inReview || filed || act.isPending}

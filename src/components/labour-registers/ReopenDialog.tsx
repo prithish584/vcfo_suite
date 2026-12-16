@@ -43,14 +43,14 @@ export function ReopenDialog({
 
   return (
     <div
-      className={cn('fixed inset-0 z-50 flex items-center justify-center p-4', lr.page)}
+      className={cn('fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4', lr.page)}
       style={{ ...LR_TOKENS, background: 'rgba(31, 39, 51, 0.42)' } as CSSProperties}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={cn('w-full max-w-[480px]', lr.card)}
+        className={cn('max-h-[calc(100dvh-2rem)] w-full max-w-[480px] overflow-y-auto overscroll-contain', lr.card)}
         style={{ boxShadow: '0 32px 64px -16px rgba(31,39,51,0.32), 0 12px 24px -12px rgba(31,39,51,0.16)' }}
       >
         <div className="flex items-start gap-3 px-6 pb-3 pt-5">
@@ -92,7 +92,7 @@ export function ReopenDialog({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 border-t border-[var(--lr-raised)] px-6 py-4">
+        <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-[var(--lr-raised)] bg-inherit px-6 py-4">
           <div className="flex-grow" />
           <button type="button" onClick={onCancel} className={cn(lr.quiet, 'text-[14px]')}>
             Cancel
