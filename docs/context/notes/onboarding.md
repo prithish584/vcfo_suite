@@ -103,3 +103,11 @@ and the ones still to apply.
   directors' and subscribers' lists (`pre-15.directors.*`, `pre-16.subscribers.*`) belong to that
   person; options match "United States", "Indian", "Electricity bill" and "Driving License"; a foreign
   director's passport is not held to the Indian shape; applying a card loads only its action's area.
+
+## Long codes kept exact (16 Dec 2026)
+
+- A 17-digit ESIC code read as a number loses its last digits (Acumatica's ESI code was saved rounded on 13 Dec).
+  `src/lib/exact-number.ts`: `parseJsonExact` reads the loader's `--fill` file keeping long numbers as their digits;
+  `exactNumberText` refuses a number that is already inexact. A workbook cell holding such a number reads as blank in
+  Ask (`cellText`), and a stored number that lost digits is not turned back into text (`rowText`), so the field is
+  left for a person instead of being filled wrong. Write long codes in a fill file as strings.
