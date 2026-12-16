@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Download, FileCheck } from 'lucide-react';
+import { CircleCheck, Download, FileCheck } from 'lucide-react';
 import { ScheduleWindowControl, ScheduleWindowMeta } from '@/components/schedule/ScheduleWindowControl';
 import { FilingProofEditor, FilingProofEditorDialog } from '@/components/compliances/FilingProofEditor';
 import { FilingProofDialog, downloadAllProofs } from '@/components/compliances/FilingProofDialog';
@@ -42,6 +42,8 @@ export function FilingWindowCell({ row, mayWrite }: { row: FilingRow; mayWrite: 
  *  - a filing with proof: a soft "Proof" button that opens the read dialog and a download button;
  *  - a filed filing without proof: an amber "Proof pending" chip (a writer's chip opens the editor);
  *  - otherwise a writer keeps the proof and details editor, a reader sees a dash.
+ * While a filing is open, a writer also sees a Mark filed button right in the cell. Before, the
+ * only way to record the filing was Proof, then Edit, then a button lower down the editor.
  * The proof count is the side-table fact from `/api/client/compliances`, scoped by role.
  */
 export function FilingProofCell({
@@ -99,6 +101,7 @@ export function FilingProofCell({
               : undefined
           }
         />
+        {!row.filedOn && mayWrite ? <MarkFiledButton title={title} company={row.companyName} onClick={() => setEditing(true)} /> : null}
         {editing ? <FilingProofEditorDialog instanceId={row.id} label={row.particular} onClose={() => setEditing(false)} /> : null}
       </span>
     );
@@ -121,6 +124,23 @@ export function FilingProofCell({
     );
   }
 
-  if (mayWrite) return <FilingProofEditor instanceId={row.id} label={row.particular} />;
+  if (mayWrite)
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <FilingProofEditor instanceId={row.id} label={row.particular} />
+        <MarkFiledButton title={title} company={row.companyName} onClick={() => setEditing(true)} />
+        {editing ? <FilingProofEditorDialog instanceId={row.id} label={row.particular} onClose={() => setEditing(false)} /> : null}
+      </span>
+    );
   return <span className="text-ink-faint">—</span>;
+}
+
+/** Opens the proof and details editor, whose main button saves the details and marks the filing filed. */
+function MarkFiledButton({ title, company, onClick }: { title: string; company: string; onClick: () => void }) {
+  return (
+    <Button size="sm" variant="secondary" className="h-[30px]" onClick={onClick} aria-label={`Mark filed · ${title} · ${company}`}>
+      <CircleCheck aria-hidden />
+      Mark filed
+    </Button>
+  );
 }

@@ -114,7 +114,7 @@ export function NodePanel({
     <div className="cp-tw">
       <AnimatePresence>
         {node ? (
-          <div className="fixed inset-0 z-[2147482000]" key="journey-panel">
+          <div className="fixed inset-0 z-[2147482600]" key="journey-panel">
             <m.button
               type="button"
               aria-label="Close panel"
