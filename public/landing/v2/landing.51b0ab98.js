@@ -517,118 +517,126 @@
 
 ;
 
-/* The hero's record: one prism, three sides. The headline word types itself (incorporation, registrations, compliance), and the solid turns to the matching side. */
+window.MV = (() => {
+  // write a style only when it changes
+  const put = (el, k, v) => { const c = el._mv || (el._mv = {}); if (c[k] !== v) { c[k] = v; el.style[k] = v; } };
+  const clamp01 = v => Math.max(0, Math.min(1, v));
+  const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  const soft = t => t * t * (3 - 2 * t);
+  const norm = a => ((a + 180) % 360 + 360) % 360 - 180;
+  const pos = (i, b) => ((i - b) % 3 + 3) % 3;          // a sheet's place relative to the one on show: 0, 1 next, 2 the one before
+  return { put, clamp01, ease, soft, norm, pos };
+})();
+
+window.MV_ART = (() => {
+  // the sheet on show faces you; the next one waits on the right, the one before on the left. A change glides them one place
+  // round, and the sheet that has to cross over goes the long way, behind the others.
+  const P = [{ x: 0, z: 40, ry: 0, s: 0.8, d: 0 }, { x: 268, z: -190, ry: -60, s: 0.78, d: 0.45 }, { x: -268, z: -190, ry: 60, s: 0.78, d: 0.45 }];
+  let cs = [], dims = [];
+  function init(root, api) { cs = [...root.querySelectorAll('.hk-c')]; dims = cs.map(c => c.querySelector('.hk-dim')); cs.forEach((c, i) => c.addEventListener('click', () => api.pick(i))); }
+  function render(s) {
+    const p = s.turning ? MV.ease(MV.clamp01(s.t / 950)) : 0, base = s.turning ? s.from : s.idx;
+    cs.forEach((el, i) => {
+      const a = MV.pos(i, base), b = s.turning ? MV.pos(i, s.to) : a, A = P[a], B = P[b];
+      const pz = s.turning && (a === 0 || b === 0) ? MV.ease(MV.clamp01(s.t / 620)) : p;
+      let x = A.x + (B.x - A.x) * p, z = A.z + (B.z - A.z) * pz, ry = A.ry + (B.ry - A.ry) * p, k = A.s + (B.s - A.s) * p, d = A.d + (B.d - A.d) * p, o = 1;
+      if (s.turning && ((s.dir > 0 && a === 2) || (s.dir < 0 && a === 1))) { const w = Math.sin(Math.PI * p); z -= 300 * w; d = Math.min(0.85, d + 0.35 * w); o = 1 - 0.5 * w; }
+      MV.put(el, 'transform', 'translateX(' + x.toFixed(1) + 'px) translateZ(' + z.toFixed(1) + 'px) rotateY(' + ry.toFixed(2) + 'deg) scale(' + k.toFixed(3) + ')');
+      MV.put(el, 'opacity', o.toFixed(3)); MV.put(dims[i], 'opacity', d.toFixed(3)); MV.put(el, 'cursor', b === 0 ? 'default' : 'pointer');
+    });
+  }
+  return { D: 1000, init, render };
+})();
+
+/*====*/
+
+/* The headline word types itself as on the live site; each time it changes, the object beside it moves to the matching stage.
+   The names under the object pick a stage. The object itself is window.MV_ART: it draws any moment of a change from the state. */
 (() => {
-  const box = document.getElementById('p3'), swap = document.getElementById('swap');
-  if (!box || !swap) return;
-  const hero = box.closest('.hero'), view = box.querySelector('.p3-view'), rig = box.querySelector('.p3-rig'), solid = box.querySelector('.p3-solid');
-  const ring = box.querySelector('.p3-ring'), shadow = box.querySelector('.p3-shadow polygon'), capt = box.querySelector('.p3-capt');
-  const shades = [...box.querySelectorAll('.p3-sh')], tabs = [...box.querySelectorAll('.p3-tabs button')];
+  const box = document.getElementById('mv'), swap = document.getElementById('swap'), A = window.MV_ART, MV = window.MV;
+  if (!box || !swap || !A || !MV) return;
+  const hero = box.closest('.hero') || box, view = box.querySelector('.mv-view');
+  const tabs = [...box.querySelectorAll('.mv-tabs button')], bars = tabs.map(b => b.querySelector('i'));
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const WORDS = ['incorporation', 'registrations', 'compliance'];
-  const FW = 520, FH = 560, AP = FW / (2 * Math.tan(Math.PI / 3)), RAD = FW / Math.sqrt(3), FLOOR = 344, P = 2000;
-  const REST = -38, LIGHT = -32, TILT0 = 16, TILT1 = 23, D2R = Math.PI / 180;
-  const TYPE = 75, DEL = 45, GAP = 300, HOLD = 2400, HOLD_PICKED = 6000;
-  const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-  const norm = a => ((a + 180) % 360 + 360) % 360 - 180;
+  const TYPE = 75, DEL = 45, GAP = 300, HOLD = 2600, HOLD_PICKED = 6000, ARRIVE = reduce ? 0 : 900;
+  const START = Math.max(0, Math.min(2, +box.dataset.start || 0));
+  let idx = START, turning = false, tt = 0, dur = 1, from = idx, to = idx, dir = 1, turnId = 0;
+  let hold = -ARRIVE, holdFor = HOLD, queued = null, paused = false, frozen = false, lastText = null, lastOn = -1;
+  const artDur = d => typeof A.dur === 'function' ? A.dur(d) : A.D;
 
-  // size: the largest scale at which the turntable and the solid, at both camera heights, fit the box
-  let S = 0.62;
-  function proj(x, y, z, tilt, s) {
-    const t = -tilt * D2R, Y = (y * Math.cos(t) - z * Math.sin(t)) * s, Z = (y * Math.sin(t) + z * Math.cos(t)) * s, k = P / (P - Z);
-    return [x * s * k, Y * k];
-  }
-  function bounds(s) {
-    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-    for (const tilt of [TILT0, TILT1]) for (let i = 0; i < 48; i++) {
-      const a = i / 48 * Math.PI * 2, c = Math.cos(a), n = Math.sin(a);
-      for (const [r, y] of [[FLOOR, FH / 2 + 3], [RAD, -FH / 2]]) {
-        const q = proj(r * c, y, r * n, tilt, s);
-        x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]);
-      }
-    }
-    return [x0, y0, x1, y1];
-  }
-  function layout() {
-    const W = view.clientWidth, H = view.clientHeight;
-    if (!W || !H) return;
-    let lo = 0.2, hi = 1.1;
-    for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2, b = bounds(m); if (b[2] - b[0] <= W && b[3] - b[1] <= H) lo = m; else hi = m; }
-    S = lo;
-    const b = bounds(S), ox = W / 2 - (b[0] + b[2]) / 2, oy = H / 2 - (b[1] + b[3]) / 2;
-    view.style.perspectiveOrigin = ox.toFixed(1) + 'px ' + oy.toFixed(1) + 'px';
-    rig.style.left = ox.toFixed(1) + 'px'; rig.style.top = oy.toFixed(1) + 'px';
-  }
-
-  // state: which word is showing, and the turn that is under way (if any)
-  let idx = 2, ry = REST - 240, tilt = TILT0;
-  let turning = false, tt = 0, dur = 1, from = 2, to = 2, ryFrom = ry, ryTo = ry, hold = 0, holdFor = HOLD, queued = null, lastText = null, lastTab = -1;
+  function layout() { const W = view.clientWidth; if (W) box.style.setProperty('--k', Math.min(1.12, W / 730).toFixed(4)); }
   function setText(s) { if (s !== lastText) { lastText = s; swap.textContent = s; } }
-  function setTab(i) { if (i !== lastTab) { lastTab = i; tabs.forEach((b, j) => b.setAttribute('aria-pressed', String(j === i))); } }
-  function go(next, thenHold) {
-    const steps = ((next - idx) % 3 + 3) % 3 || 3;
-    from = idx; to = next; holdFor = thenHold;
-    ryFrom = ry; ryTo = ry - 120 * steps;
-    if (reduce) { idx = to; ry = ryTo; hold = 0; setText(WORDS[idx]); setTab(idx); return; }
-    dur = WORDS[from].length * DEL + GAP + WORDS[to].length * TYPE;
+  function setOn(i) { if (i !== lastOn) { lastOn = i; tabs.forEach((b, j) => b.setAttribute('aria-pressed', String(j === i))); } }
+  function go(next, thenHold, picked) {
+    const steps = ((next - idx) % 3 + 3) % 3;
+    if (!steps) return;
+    // by itself the object always moves on to the next stage; a picked stage one back is reached by moving back
+    dir = picked && steps === 2 ? -1 : 1;
+    from = idx; to = next; holdFor = thenHold; turnId++;
+    if (reduce) { idx = to; hold = 0; setText(WORDS[idx]); setOn(idx); return; }
+    dur = Math.max(artDur(dir), WORDS[from].length * DEL + GAP + WORDS[to].length * TYPE);
     turning = true; tt = 0;
   }
   function step(dt) {
     if (!turning) {
+      if (queued !== null) { const q = queued; queued = null; if (q !== idx) go(q, HOLD_PICKED, true); return; }
+      if (paused || reduce) return;
       hold += dt;
-      if (queued !== null) { const q = queued; queued = null; if (q !== idx) go(q, HOLD_PICKED); }
-      else if (!reduce && hold >= holdFor) go((idx + 1) % 3, HOLD);
+      if (hold >= holdFor) go((idx + 1) % 3, HOLD, false);
       return;
     }
     tt += dt;
-    const delEnd = WORDS[from].length * DEL, typeAt = delEnd + GAP, u = Math.min(1, tt / dur), k = ease(u);
+    const delEnd = WORDS[from].length * DEL, typeAt = delEnd + GAP;
     if (tt < delEnd) setText(WORDS[from].slice(0, Math.max(0, WORDS[from].length - Math.ceil(tt / DEL))));
     else if (tt < typeAt) setText('');
     else setText(WORDS[to].slice(0, Math.min(WORDS[to].length, 1 + Math.floor((tt - typeAt) / TYPE))));
-    ry = ryFrom + (ryTo - ryFrom) * k;
-    tilt = TILT0 + (TILT1 - TILT0) * Math.sin(Math.PI * k);
-    setTab(k < 0.5 ? from : to);
-    if (u >= 1) {
-      turning = false; idx = to; hold = 0; tilt = TILT0; setText(WORDS[idx]);
-      ry = ryTo; if (ry < -720) ry += 720;
-    }
+    setOn(tt / dur < 0.5 ? from : to);
+    if (tt >= dur) { turning = false; idx = to; hold = 0; tt = 0; setText(WORDS[idx]); setOn(idx); }
   }
-  function hullOf(pts) {
-    pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
-    for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
-    for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
-    lo.pop(); up.pop();
-    return lo.concat(up);
+  const S = {};
+  function render() {
+    S.idx = idx; S.from = from; S.to = to; S.dir = dir; S.turning = turning; S.t = tt; S.turnId = turnId; S.reduce = reduce;
+    A.render(S);
+    // the line over the name on show fills while it waits: when it is full, the object moves on
+    const auto = !reduce && !paused;
+    bars.forEach((b, i) => {
+      let f = 0;
+      if (!turning && i === idx) f = auto ? MV.clamp01(hold / holdFor) : 1;
+      MV.put(b, 'transform', 'scaleX(' + f.toFixed(3) + ')');
+    });
   }
-  let drawn = '';
-  function render(now) {
-    const a = ry + (reduce ? 0 : 2.2 * Math.sin(now / 1000 * 0.9));
-    const key = a.toFixed(2) + '|' + tilt.toFixed(2) + '|' + S.toFixed(4);
-    if (key === drawn) return;
-    drawn = key;
-    rig.style.transform = 'rotateX(' + (-tilt).toFixed(2) + 'deg) scale3d(' + S.toFixed(4) + ',' + S.toFixed(4) + ',' + S.toFixed(4) + ')';
-    solid.style.transform = 'rotateY(' + a.toFixed(2) + 'deg)';
-    ring.style.transform = 'rotate(' + (-a).toFixed(2) + 'deg)';
-    capt.style.transform = 'translate(-50%,-50%) rotate(' + a.toFixed(2) + 'deg) scaleY(2.6)';
-    shades.forEach((el, i) => { el.style.opacity = ((1 - Math.max(0, Math.cos((norm(a + 120 * i) - LIGHT) * D2R))) * 0.6).toFixed(3); });
-    const c = Math.cos(a * D2R), n = Math.sin(a * D2R);
-    const foot = [[-FW / 2, AP], [FW / 2, AP], [0, -RAD]].map(([x, y]) => [c * x + n * y, -n * x + c * y]);
-    shadow.setAttribute('points', hullOf(foot.concat(foot.map(([x, y]) => [x + 96, y - 58]))).map(([x, y]) => (FLOOR + x).toFixed(1) + ',' + (FLOOR + y).toFixed(1)).join(' '));
-  }
+  function pick(i) { if (reduce) { go(i, HOLD, true); render(); } else queued = i; }
+  tabs.forEach((b, i) => b.addEventListener('click', () => pick(i)));
 
-  tabs.forEach((b, i) => b.addEventListener('click', () => { if (reduce) { if (i !== idx) go(i, HOLD); render(0); } else queued = i; }));
   let last = 0;
-  function frame(now) {
-    const dt = last ? Math.max(0, Math.min(100, now - last)) : 0;
+  function frame() {
+    const now = performance.now(), dt = last ? Math.max(0, Math.min(100, now - last)) : 0;
     last = now;
     const r = hero.getBoundingClientRect();
-    if (r.bottom > 60 && r.top < innerHeight) { step(dt); render(now); }
+    if (!frozen && r.bottom > 60 && r.top < innerHeight) { step(dt); render(); }
     requestAnimationFrame(frame);
   }
-  addEventListener('resize', () => { layout(); drawn = ''; });
+  // for a page or a test that wants to drive it
+  window.VCFOHero = {
+    pause(v) { paused = !!v; },
+    replay() { turning = false; queued = null; idx = from = to = START; turnId++; tt = 0; hold = -ARRIVE; holdFor = HOLD; setText(WORDS[idx]); setOn(idx); render();
+               box.classList.remove('mv-in'); void box.offsetWidth; box.classList.add('mv-in'); },
+    pick,
+    state() { return { idx, turning, t: Math.round(tt), dur: Math.round(dur), hold: Math.round(hold), paused }; },
+    tick(ms) { for (let e = 0; e < ms; e += 16) step(Math.min(16, ms - e)); render(); }
+  };
+  A.init(box.querySelector('.mv-art'), { pick });
+  if (window.ResizeObserver) new ResizeObserver(layout).observe(view); else addEventListener('resize', layout);
   layout();
-  render(0);
+  setText(WORDS[idx]); setOn(idx);
+  // ?still=from,to,ms holds one moment of a change, for pictures of the page
+  const still = /[?&]still=(\d),(\d),(\d+)/.exec(location.search);
+  if (still) {
+    frozen = true; box.classList.remove('mv-in'); idx = from = to = +still[1]; hold = 0; setText(WORDS[idx]); setOn(idx);
+    if (+still[2] !== idx) { go(+still[2], HOLD, true); window.VCFOHero.tick(+still[3]); }
+  }
+  render();
   requestAnimationFrame(frame);
 })();
 
@@ -937,7 +945,7 @@
   const tPlay = tour.querySelector('.gt-play'), tBack = tour.querySelector('.gt-back'), tNext = tour.querySelector('.gt-next'), tEnd = tour.querySelector('.gt-end');
   const tNum = tour.querySelector('.gt-num'), tName = tour.querySelector('.gt-name'), segs = tour.querySelector('.gt-segs');
   // on a phone there is one line per section, so the robot is not in the way of the captions for long
-  const STOPS = [{"sel": "#top", "dock": "br", "perch": "#top .kicker", "align": "l", "lift": 6, "brief": true, "focus": "#p3", "name": "Welcome", "flat": true, "tour": "Here we go. I will stop at each part, show what it does, then move on. The bar at the top pauses, skips or ends the tour.", "text": "Hi, I'm the VCFO guide. This page shows how a company in India gets set up and stays compliant, in one portal. Scroll at your own pace, or press Play and I will walk you through it."}, {"sel": "#journey", "dock": "br", "focus": "#journey .jr", "name": "The map", "text": "Start with the map. Four stages happen once, then the filing calendar repeats every year. Each stop on this line jumps to its part of the page."}, {"sel": "#incorporate", "dock": "br", "to": 0.5, "perch": "#incorporate .caps", "host": "#incorporate .stage", "lift": 12, "name": "Stages 1 and 2", "text": "Stages 1 and 2: from the first papers to the certificate. As the page scrolls, one set of papers moves from the client, to the firm, to MCA."}, {"sel": "#incorporate", "dock": "br", "perch": "#incorporate .caps", "host": "#incorporate .stage", "lift": 12, "name": "Who holds it", "from": 0.5, "text": "Look at the column each step sits in. That is who holds it right now, so nobody has to ask where things stand."}, {"sel": "#after", "dock": "br", "to": 0.55, "perch": "#after .caps", "host": "#after .stage", "lift": 12, "name": "Stage 3", "text": "Stage 3. The certificate is the cover of a folded strip. As the page scrolls it opens, one card for each milestone day."}, {"sel": "#after", "dock": "br", "perch": "#after .caps", "host": "#after .stage", "lift": 12, "name": "Ahead of the law", "from": 0.55, "text": "Each card lists that day's work. Its bar shows the days used against the law's limit, and the pill turns to Done as it flattens."}, {"sel": "#register", "dock": "br", "to": 0.5, "focus": ".rg-side", "name": "Stage 4", "demo": "rg1", "text": "Stage 4: registrations. These eight questions describe a company. Answer yes or no, or pick one of the three examples."}, {"sel": "#register", "dock": "br", "focus": ".rg-list", "name": "Only what applies", "demo": "rg2", "from": 0.5, "text": "The map follows the answers. A ticked chip is a registration this company needs, a struck-out one it does not. The middle adds them up."}, {"sel": "#comply", "dock": "br", "to": 0.5, "perch": "#comply .caps", "host": "#comply .stage", "lift": 12, "name": "Every year", "text": "After set-up comes the yearly calendar. The half dial turns month by month. Each dot is a filing date, and its ring is the regulator."}, {"sel": "#comply", "dock": "br", "perch": "#comply .caps", "host": "#comply .stage", "lift": 12, "name": "This month", "from": 0.5, "text": "The lit wedge is the month in view, and the card beside it lists each of its dates, filed or still to come. A ringed dot is an extra filing."}, {"sel": "#portal", "dock": "br", "perch": "#portal", "focus": ".pv-stage", "pin": true, "name": "Inside the portal", "demo": "pv", "text": "These are real screens from the portal: the month the client opens, and the filings list behind it. The buttons on the left switch between them."}, {"sel": "#record", "dock": "br", "perch": ".lk-card", "align": "l", "focus": ".lk-body", "name": "One record", "demo": "lk", "roost": true, "text": "This is the real incorporation page from the portal. Put the glass on any row and the card shows that step's owner, due date, document and audit entry."}, {"sel": "#compare", "dock": "br", "focus": ".cp-card", "name": "The comparison", "text": "Six jobs, three ways of doing them. The blue column is VCFO Suite, with a tick on every line. A generic task tool manages three of them by hand. Spreadsheets and email manage none."}, {"sel": "#ask", "dock": "br", "focus": ".ak-panel", "name": "Ask VCFO", "text": "This picture is the real Ask VCFO panel from the portal, and that is me in it. I answer from the client's own project, and hand over to the firm's team when I cannot."}, {"sel": "#trust", "dock": "br", "to": 0.5, "focus": ".tr-hinge", "name": "Who built it", "text": "Who is behind it. SBC built this system for its own practice, and your firm gets the very same one: two leaves of one folder."}, {"sel": "#trust", "dock": "br", "focus": ".tr-four", "name": "Your data", "from": 0.5, "text": "Four promises about your data: hosted in India, logins kept sealed, an audit trail you can read, and email as the record."}, {"sel": "#faq", "dock": "bl", "focus": "#faq .faq", "name": "Questions", "demo": "faq", "text": "Six questions clients ask before the first step. Open any line to read its answer."}, {"sel": "#demo", "dock": "br", "focus": "#demo .cta-row", "name": "Book a demo", "flat": true, "text": "That is the whole tour. Book a demo to see all of this with your own company's steps and dates."}].map(s => ({ el: document.querySelector(s.sel), anchor: s.perch ? document.querySelector(s.perch) : null, host: s.host ? document.querySelector(s.host) : null, focus: s.focus ? document.querySelector(s.focus) : null, pin: !!s.pin, key: 'p:' + s.perch, align: s.align || 'r', lift: s.lift || 0, brief: !!(s.brief || s.host), from: s.from || 0, to: small ? 1 : (s.to || 1), dock: s.dock, name: s.name || 'Guide', demo: s.demo || '', flat: !!s.flat, roost: !!s.roost, tour: s.tour || '', text: s.text }))
+  const STOPS = [{"sel": "#top", "dock": "br", "perch": "#top .kicker", "align": "l", "lift": 6, "brief": true, "focus": "#mv", "name": "Welcome", "flat": true, "tour": "Here we go. I will stop at each part, show what it does, then move on. The bar at the top pauses, skips or ends the tour.", "text": "Hi, I'm the VCFO guide. This page shows how a company in India gets set up and stays compliant, in one portal. Scroll at your own pace, or press Play and I will walk you through it."}, {"sel": "#journey", "dock": "br", "focus": "#journey .jr", "name": "The map", "text": "Start with the map. Four stages happen once, then the filing calendar repeats every year. Each stop on this line jumps to its part of the page."}, {"sel": "#incorporate", "dock": "br", "to": 0.5, "perch": "#incorporate .caps", "host": "#incorporate .stage", "lift": 12, "name": "Stages 1 and 2", "text": "Stages 1 and 2: from the first papers to the certificate. As the page scrolls, one set of papers moves from the client, to the firm, to MCA."}, {"sel": "#incorporate", "dock": "br", "perch": "#incorporate .caps", "host": "#incorporate .stage", "lift": 12, "name": "Who holds it", "from": 0.5, "text": "Look at the column each step sits in. That is who holds it right now, so nobody has to ask where things stand."}, {"sel": "#after", "dock": "br", "to": 0.55, "perch": "#after .caps", "host": "#after .stage", "lift": 12, "name": "Stage 3", "text": "Stage 3. The certificate is the cover of a folded strip. As the page scrolls it opens, one card for each milestone day."}, {"sel": "#after", "dock": "br", "perch": "#after .caps", "host": "#after .stage", "lift": 12, "name": "Ahead of the law", "from": 0.55, "text": "Each card lists that day's work. Its bar shows the days used against the law's limit, and the pill turns to Done as it flattens."}, {"sel": "#register", "dock": "br", "to": 0.5, "focus": ".rg-side", "name": "Stage 4", "demo": "rg1", "text": "Stage 4: registrations. These eight questions describe a company. Answer yes or no, or pick one of the three examples."}, {"sel": "#register", "dock": "br", "focus": ".rg-list", "name": "Only what applies", "demo": "rg2", "from": 0.5, "text": "The map follows the answers. A ticked chip is a registration this company needs, a struck-out one it does not. The middle adds them up."}, {"sel": "#comply", "dock": "br", "to": 0.5, "perch": "#comply .caps", "host": "#comply .stage", "lift": 12, "name": "Every year", "text": "After set-up comes the yearly calendar. The half dial turns month by month. Each dot is a filing date, and its ring is the regulator."}, {"sel": "#comply", "dock": "br", "perch": "#comply .caps", "host": "#comply .stage", "lift": 12, "name": "This month", "from": 0.5, "text": "The lit wedge is the month in view, and the card beside it lists each of its dates, filed or still to come. A ringed dot is an extra filing."}, {"sel": "#portal", "dock": "br", "perch": "#portal", "focus": ".pv-stage", "pin": true, "name": "Inside the portal", "demo": "pv", "text": "These are real screens from the portal: the month the client opens, and the filings list behind it. The buttons on the left switch between them."}, {"sel": "#record", "dock": "br", "perch": ".lk-card", "align": "l", "focus": ".lk-body", "name": "One record", "demo": "lk", "roost": true, "text": "This is the real incorporation page from the portal. Put the glass on any row and the card shows that step's owner, due date, document and audit entry."}, {"sel": "#compare", "dock": "br", "focus": ".cp-card", "name": "The comparison", "text": "Six jobs, three ways of doing them. The blue column is VCFO Suite, with a tick on every line. A generic task tool manages three of them by hand. Spreadsheets and email manage none."}, {"sel": "#ask", "dock": "br", "focus": ".ak-panel", "name": "Ask VCFO", "text": "This picture is the real Ask VCFO panel from the portal, and that is me in it. I answer from the client's own project, and hand over to the firm's team when I cannot."}, {"sel": "#trust", "dock": "br", "to": 0.5, "focus": ".tr-hinge", "name": "Who built it", "text": "Who is behind it. SBC built this system for its own practice, and your firm gets the very same one: two leaves of one folder."}, {"sel": "#trust", "dock": "br", "focus": ".tr-four", "name": "Your data", "from": 0.5, "text": "Four promises about your data: hosted in India, logins kept sealed, an audit trail you can read, and email as the record."}, {"sel": "#faq", "dock": "bl", "focus": "#faq .faq", "name": "Questions", "demo": "faq", "text": "Six questions clients ask before the first step. Open any line to read its answer."}, {"sel": "#demo", "dock": "br", "focus": "#demo .cta-row", "name": "Book a demo", "flat": true, "text": "That is the whole tour. Book a demo to see all of this with your own company's steps and dates."}].map(s => ({ el: document.querySelector(s.sel), anchor: s.perch ? document.querySelector(s.perch) : null, host: s.host ? document.querySelector(s.host) : null, focus: s.focus ? document.querySelector(s.focus) : null, pin: !!s.pin, key: 'p:' + s.perch, align: s.align || 'r', lift: s.lift || 0, brief: !!(s.brief || s.host), from: s.from || 0, to: small ? 1 : (s.to || 1), dock: s.dock, name: s.name || 'Guide', demo: s.demo || '', flat: !!s.flat, roost: !!s.roost, tour: s.tour || '', text: s.text }))
     .filter(s => s.el && !(small && s.from > 0));
   if (!STOPS.length) return;
   STOPS.forEach(s => { s.scene = s.host ? s.host.closest('.scene') : null; segs.appendChild(document.createElement('i')); });

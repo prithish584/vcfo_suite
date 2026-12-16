@@ -43,9 +43,10 @@ export type EngagementObligationSource = 'profile' | 'registrations' | 'tracker'
 /**
  * What a row switches (Scope tab, migration 0095): a catalogue obligation (`compliance`), one of the
  * registration steps (`registration`, the step id such as `reg-15`) or a service the firm does for the
- * client (`service`, such as `mis`). The id sits in `obligation_id` for every kind.
+ * client (`service`, such as `mis`) or a post-incorporation step (`step`, such as `post-7`). The id sits in
+ * `obligation_id` for every kind.
  */
-export type EngagementScopeKind = 'compliance' | 'registration' | 'service';
+export type EngagementScopeKind = 'compliance' | 'registration' | 'service' | 'step';
 
 export type ComplianceImportKind = 'tracker' | 'evidence';
 export type ComplianceImportStatus = 'preview' | 'publishing' | 'published' | 'failed';
@@ -103,7 +104,7 @@ export const engagementObligations = pgTable(
       .references(() => base.engagements.id, { onDelete: 'cascade' }),
     /**
      * A `compliance_obligations.id` slug for `kind` compliance, a registration step id for
-     * `registration`, a service key for `service`. No foreign key; see the file header.
+     * `registration`, a service key for `service`, a post-incorporation step id for `step`. No foreign key; see the file header.
      */
     obligationId: text('obligation_id').notNull(),
     kind: text('kind').$type<EngagementScopeKind>().notNull().default('compliance'),

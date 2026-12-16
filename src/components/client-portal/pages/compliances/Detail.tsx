@@ -34,6 +34,7 @@ import { CpModal, CpSidePanel, KeyValue, PanelSection } from './overlay';
 import { AreaTag, PortalLink, StatusChip } from './spectrum';
 import { LateFeeAmount } from '@/components/compliances/LateFee';
 import { ReviewActions, ReviewChips, SentBackBanner, useFilingReview } from './review';
+import { addProofId } from './proof-ids';
 import { computeLateFee } from '@/lib/compliance/late-fees';
 
 /** "Sep 2026" → "September 2026"; other period shapes unchanged. */
@@ -159,7 +160,7 @@ function FilingBody({ f, upload }: { f: PortalFiling; upload?: boolean }) {
         right={
           upload ? (
             <>
-              <Button size="sm" variant="secondary" disabled={addProof.isPending} onClick={() => fileRef.current?.click()}>
+              <Button id={addProofId(f.id)} size="sm" variant="secondary" disabled={addProof.isPending} onClick={() => fileRef.current?.click()}>
                 <Paperclip size={14} strokeWidth={1.6} aria-hidden /> {addProof.isPending ? 'Uploading' : 'Add proof'}
               </Button>
               <input
@@ -287,7 +288,7 @@ export function SidePanel({ f, onClose }: { f: PortalFiling; onClose: () => void
               </Button>
             </>
           ) : null}
-          <ReviewActions r={review} />
+          <ReviewActions r={review} f={f} />
         </>
       }
     >

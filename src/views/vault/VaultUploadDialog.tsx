@@ -134,7 +134,8 @@ export function VaultUploadDialog({ open, onOpenChange, engagementId, companyNam
           />
 
           {files.length > 0 ? (
-            <ul className="grid gap-1.5">
+            // A long pick scrolls inside its own list, so Upload stays in view on a short screen.
+            <ul className="grid max-h-[40dvh] gap-1.5 overflow-y-auto overscroll-contain" aria-label="Files to upload">
               {files.map((f) => (
                 <li key={`${f.name}:${f.size}`} className="flex items-center gap-2 rounded-md border border-line px-2 py-1.5">
                   <FileBadge name={f.name} className="h-[18px] w-[30px] text-[9px]" />
