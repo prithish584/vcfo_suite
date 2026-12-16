@@ -5,6 +5,7 @@ import { complianceTaskAttachments, complianceTaskEvents } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
 import { bucketKey, deleteObject, putObject, signedDownloadUrl } from '@/storage/s3';
 import { ComplianceTaskError, STAFF, canManage, forbidden, notFound, notifyTask, scopedTask } from './shared';
+import { mirrorUploadToSharepoint } from '@/lib/sharepoint/mirror-upload';
 
 /**
  * TASK ATTACHMENTS — files on a non-statutory task (DR-13), in the `engagement-documents`
@@ -63,6 +64,17 @@ export async function addTaskAttachment(
   if (byClient) {
     await notifyTask(ctx, { task, companyName: engagement.companyName, event: 'client_uploaded', text: safe, recipientIds: [task.ownerId] });
   }
+  // The SharePoint copy runs after the response and never fails the upload.
+  await mirrorUploadToSharepoint(ctx, {
+    engagementId: task.engagementId,
+    area: 'compliance_task',
+    s3Key: bucketKey('engagement-documents', storagePath),
+    fileName: safe,
+    contentType: file.type || null,
+    sizeBytes: file.bytes.byteLength,
+    label: task.periodLabel ? `${task.name} ${task.periodLabel}` : task.name,
+    periodDate: task.dueDate,
+  });
   return {
     id: row!.id,
     fileName: row!.fileName,

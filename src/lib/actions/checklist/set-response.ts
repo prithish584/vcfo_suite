@@ -17,6 +17,7 @@ import type { JsonValue } from '@/lib/ask/changeset/types';
 import { copyAskAttachment, findAskAttachment, STAFF_ROLES } from '../shared';
 import { defineAction, type ActionContext, type ActionRecheck, type ActionResult } from '../types';
 import { checkResponseRow, displayValue, fieldOf, heldReasonOf, responseKey, rowCanApply, type ResponseTarget } from './rules';
+import { mirrorUploadToSharepoint } from '@/lib/sharepoint/mirror-upload';
 
 /**
  * Filling one checklist field from an approved card. The write goes through `applyChecklistPatch`,
@@ -203,6 +204,15 @@ export const attachFile = defineAction({
       contentType: attachment.contentType,
       sizeBytes: attachment.sizeBytes,
       stepId: input.stepId,
+    });
+    await mirrorUploadToSharepoint(actx.auth, {
+      engagementId: input.engagementId,
+      area: 'milestone',
+      s3Key: bucketKey(MILESTONE_DOCUMENTS_BUCKET, path),
+      fileName: attachment.fileName,
+      contentType: attachment.contentType,
+      sizeBytes: attachment.sizeBytes,
+      label: fieldOf(input)?.label ?? input.fieldId,
     });
     return save(actx, target, path);
   },

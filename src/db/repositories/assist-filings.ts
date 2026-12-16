@@ -33,6 +33,7 @@ import { dscDeadlinesToAlert, packetChanges, type DscDeadline, type PacketConten
 import type { SignerMatch } from '@/lib/mca-filing/signers';
 import type { FilingDocumentDto, FilingDto, SignatureRequestEntry } from '@/lib/mca-filing/types';
 import { bucketKey, getObjectBuffer, putObject, signedDownloadUrl } from '@/storage/s3';
+import { mirrorUploadToSharepoint } from '@/lib/sharepoint/mirror-upload';
 
 /**
  * ASSIST FILINGS (migrations 0048 and 0049) — the human filing record of SPICe+ Part A and Part B,
@@ -256,6 +257,18 @@ async function storeDocument(ctx: AuthContext, dbId: string, form: FilingForm, k
       uploadedBy: ctx.userId,
     })
     .returning();
+  // The SharePoint copy runs after the response; the form picks the service folder (GST, ROC, DT).
+  await mirrorUploadToSharepoint(ctx, {
+    engagementId: dbId,
+    area: 'assist_filing',
+    s3Key: storageKey,
+    fileName: input.fileName,
+    contentType: 'application/pdf',
+    sizeBytes: input.bytes.length,
+    sha256: input.sha256,
+    label: `${form}${kind === 'signed_pdf' ? ' signed' : ''}`,
+    detail: { form },
+  });
   return row!;
 }
 

@@ -40,6 +40,7 @@ const op = (name: string) => () => {
 const db = { select: op('select'), insert: op('insert'), update: op('update'), delete: op('delete') };
 vi.mock('@/db/client', () => ({ db }));
 vi.mock('server-only', () => ({}));
+vi.mock('@/lib/sharepoint/mirror-upload', () => ({ mirrorUploadToSharepoint: vi.fn(async () => undefined), mirrorMisFilesToSharepoint: vi.fn(async () => undefined) }));
 
 const putObject = vi.fn();
 const getObjectBuffer = vi.fn();

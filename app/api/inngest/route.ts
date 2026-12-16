@@ -49,10 +49,11 @@ import { complianceImportPublish } from '@/jobs/compliance-import';
 import { complianceEvidenceRun } from '@/jobs/compliance-evidence';
 import { morningDigest } from '@/jobs/morning-digest';
 import { notificationRetention } from '@/jobs/notification-retention';
+import { sharepointMirrorRun, sharepointMirrorSweep } from '@/jobs/sharepoint-mirror';
 
 const handlers = serve({
   client: inngest,
-  functions: [complianceGenerate, complianceRegenerate, announcementFeeds, whatsappSend, askIngest, askDrop, askFill, askSummarise, askRun, askIndexRefresh, askIndexSweep, complianceReminders, savedReportsSend, weeklyDigest, kpiSnapshots, staffAlerts, approvalReminders, staffLeaveNotice, dailyDigest, serviceChecks, devCleanup, complianceTaskReminders, complianceTaskRepeatOnComplete, complianceTaskRepeatSweep, boardMeetingReminders, receivablesFxRates, receivablesRollup, receivablesLeadershipDigest, receivablesApprovalEmails, receivablesEmailPing, watchCheck, watchProcess, watchDailySummary, budgetAlerts, requestListReminders, expiryAlerts, myDayEmail, assistFilingDeadlines, statutoryCalendarAskSync, gstRegistrationStart, fieldAskDelivery, fieldAskReminders, zohoDiscover, zohoReceivablesSync, liveBrowserReaper, gstReturnWork, gstnSessionRefresh, gstNoticesDaily, misNotes, complianceImportPublish, complianceEvidenceRun, morningDigest, notificationRetention],
+  functions: [complianceGenerate, complianceRegenerate, announcementFeeds, whatsappSend, askIngest, askDrop, askFill, askSummarise, askRun, askIndexRefresh, askIndexSweep, complianceReminders, savedReportsSend, weeklyDigest, kpiSnapshots, staffAlerts, approvalReminders, staffLeaveNotice, dailyDigest, serviceChecks, devCleanup, complianceTaskReminders, complianceTaskRepeatOnComplete, complianceTaskRepeatSweep, boardMeetingReminders, receivablesFxRates, receivablesRollup, receivablesLeadershipDigest, receivablesApprovalEmails, receivablesEmailPing, watchCheck, watchProcess, watchDailySummary, budgetAlerts, requestListReminders, expiryAlerts, myDayEmail, assistFilingDeadlines, statutoryCalendarAskSync, gstRegistrationStart, fieldAskDelivery, fieldAskReminders, zohoDiscover, zohoReceivablesSync, liveBrowserReaper, gstReturnWork, gstnSessionRefresh, gstNoticesDaily, misNotes, complianceImportPublish, complianceEvidenceRun, morningDigest, notificationRetention, sharepointMirrorRun, sharepointMirrorSweep],
 });
 
 /** PLAN H2: a demo event's step runs inside `runInDemo` (src/jobs/demo-route.ts). */
