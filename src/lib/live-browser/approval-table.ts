@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { valueFor } from '../../../extensions/vcfo-assist/src/engine/values';
-import { expandRecipe, hasTemplates } from '../../../extensions/vcfo-assist/src/engine/expand';
-import { normalizeRecipe } from '../../../extensions/vcfo-assist/src/recipes/normalize';
-import type { Recipe } from '../../../extensions/vcfo-assist/src/shared/types';
+import { valueFor } from '../../../services/live-browser/src/portal-engine/engine/values';
+import { expandRecipe, hasTemplates } from '../../../services/live-browser/src/portal-engine/engine/expand';
+import { normalizeRecipe } from '../../../services/live-browser/src/portal-engine/recipes/normalize';
+import type { Recipe } from '../../../services/live-browser/src/portal-engine/shared/types';
 import type { ApprovedField } from './contract';
 
 /**

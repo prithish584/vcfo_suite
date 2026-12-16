@@ -21,8 +21,8 @@ import {
 } from '@/lib/assist-agents/types';
 
 /**
- * ASSIST AGENT RUNS REPOSITORY — the VCFO Assist agents' run log (docs/specs/vcfo-assist-agents/PLAN.md),
- * table `assist_agent_runs`. Not `assist-runs.ts`, which serves the older "Start filing" table.
+ * ASSIST AGENT RUNS REPOSITORY — the portal agents' run log,
+ * table `assist_agent_runs`.
  *
  * Access (staff only; clients and developers get nothing, before any query):
  *   super admin and admin — every run;
@@ -31,9 +31,9 @@ import {
  * One run is reached through its engagement (`assertEngagementAccess`). Only the person who
  * started a run, or an admin or manager in scope, may change it. A closed run (done, failed,
  * cancelled) takes no more changes. The AI counters are metered on the server by the resolver
- * (`addAgentRunAiUsage`), never written from the extension's PATCH.
+ * (`addAgentRunAiUsage`), never written from the portal engine's PATCH.
  *
- * Evidence (SAFETY.md G14): the run keeps the Suite user's name and email as they were at the
+ * Evidence: the run keeps the Suite user's name and email as they were at the
  * start, the MCA login label, the DSC holders, the device and every client IP Suite saw on a write
  * call (`seen`). Retention: at least one year; nothing in the app deletes a run (see
  * `src/db/schema-assist.ts`).
@@ -135,7 +135,7 @@ export interface CreateAgentRunInput {
   state?: string;
   mcaLoginLabel?: string;
   device?: { installId: string; userAgent: string };
-  extensionVersion?: string;
+  engineVersion?: string;
 }
 
 /** What Suite saw of the request that touched a run (taken from the request headers by the route). */
@@ -167,7 +167,7 @@ export function noteClientIp(list: readonly AssistClientIp[] | null | undefined,
 
 function deviceOf(input: CreateAgentRunInput): AssistDevice | null {
   if (!input.device) return null;
-  return { installId: input.device.installId, userAgent: input.device.userAgent, ...(input.extensionVersion ? { extensionVersion: input.extensionVersion } : {}) };
+  return { installId: input.device.installId, userAgent: input.device.userAgent, ...(input.engineVersion ? { engineVersion: input.engineVersion } : {}) };
 }
 
 /** The attestation rows of these runs, by run id (one query). */

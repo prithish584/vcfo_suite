@@ -160,10 +160,9 @@ export const complianceSubjectFields = pgTable(
 );
 
 /**
- * ASSIST RUNS (0029, C-324, C-363, C-377, S-773, S-809): one VCFO Assist run on a government
- * portal for one filing period or one registration. Staff "Start filing" creates a requested
- * run; the VCFO Assist extension posts its progress and result to
- * `/api/assist/engagements/[id]/runs` from inside a signed-in Suite tab.
+ * ASSIST RUNS (0029, C-324, C-363, C-377, S-773, S-809): one browser run on a government
+ * portal for one filing period or one registration. Nothing writes it any more; it is kept only
+ * until a later release drops the table.
  */
 export const assistRuns = pgTable(
   'assist_runs',
@@ -181,19 +180,19 @@ export const assistRuns = pgTable(
     form: text('form'),
     /** requested | running | paused | done | failed | stopped */
     state: text('state').notNull().default('requested'),
-    /** The steps as the extension reports them: [{ title, state: done|run|wait, at?, shotKey? }]. */
+    /** The steps as the run reported them: [{ title, state: done|run|wait, at?, shotKey? }]. */
     steps: jsonb('steps').notNull().default([]),
     /** The reference the portal gave back (SRN, ARN), when the run reached it. */
     reference: text('reference'),
-    /** How many portal fields the extension wrote. */
+    /** How many portal fields the run wrote. */
     fieldsWritten: integer('fields_written'),
     /** Values the portal showed that differ from VCFO: [{ field, expected, actual }]. */
     mismatches: jsonb('mismatches').notNull().default([]),
-    /** The extension's error or halt reason when the run stopped. */
+    /** The error or halt reason when the run stopped. */
     error: text('error'),
-    /** The Idempotency-Key the extension sent, so a repeat post updates the same run. */
+    /** The Idempotency-Key sent, so a repeat post updates the same run. */
     idempotencyKey: text('idempotency_key'),
-    /** The recipe and field-map versions the extension ran with ("recipe 3 · map 5"). */
+    /** The recipe and field-map versions the run used ("recipe 3 · map 5"). */
     versions: text('versions'),
     /** Who pressed "Start filing", or whose Suite session posted the first update. */
     startedBy: uuid('started_by').references(() => profiles.id, { onDelete: 'set null' }),
@@ -211,8 +210,8 @@ export const assistRuns = pgTable(
 );
 
 /**
- * VCFO Assist filing record (migration 0041, docs/context/notes/assist-filing.md): one row per
- * engagement and SPICe+ form, the human filing state that runs do not hold. Suite never drives
+ * MCA filing record (migration 0041): one row per engagement and SPICe+ form. Nothing writes it
+ * any more; it is kept only until a later release drops the table. Suite never drives
  * the MCA portal, and no MCA login, password, OTP, DSC PIN or token is ever stored here.
  */
 export const assistFilings = pgTable(
@@ -224,7 +223,7 @@ export const assistFilings = pgTable(
       .references(() => engagements.id, { onDelete: 'cascade' }),
     /** 'spice-part-a' or 'spice-part-b'. */
     form: text('form').notNull(),
-    /** One of FILING_STATES in src/lib/mca-filing/filing-state.ts. */
+    /** The filing state (data_ready and later). */
     state: text('state').notNull().default('data_ready'),
     /** The Service Request Number the portal gave. */
     srn: text('srn'),

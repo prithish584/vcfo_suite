@@ -57,7 +57,7 @@ The HTML prototype the owner reviews lives outside the repository, as a publishe
 The owner also wants named agents (Incorporation, Registration, Compliance) with sub-agents
 (for example GST registration) that open a government portal and fill it after the user logs in.
 `docs/specs/mca-connect/reports/` already covers this. Its verdict: MCA has no filing API; any tool
-that fills the live V3 portal, including the firm's own Chrome extension VCFO Assist, needs a
+that fills the live V3 portal needs a
 written CS opinion first. Captcha or OTP bypass, stored client logins and signing for a signer
 are prohibited. The agents plan must start from that report, and the user must always log in
 and submit themselves.

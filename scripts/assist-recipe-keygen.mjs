@@ -1,11 +1,11 @@
-// Prints a new Ed25519 key pair for signing VCFO Assist recipes (docs/specs/vcfo-assist-agents/API.md).
+// Prints a new Ed25519 key pair for signing portal agent recipes.
 //
 //   node scripts/assist-recipe-keygen.mjs [keyId]
 //
 // The private key goes into ASSIST_RECIPE_PRIVATE_KEY (Secrets Manager in AWS, .env.local locally)
 // and the key id into ASSIST_RECIPE_KEY_ID (default "prod"). The public key goes into the
-// extension's key map, `RECIPE_PUBLIC_KEYS` in extensions/vcfo-assist/src/engine/recipe.ts, under the
-// same key id. Nothing is written to disk: copy the output, then clear the terminal.
+// portal engine's key map, `RECIPE_PUBLIC_KEYS` in services/live-browser/src/portal-engine/engine/recipe.ts,
+// under the same key id. Nothing is written to disk: copy the output, then clear the terminal.
 import { generateKeyPairSync } from 'node:crypto';
 
 const keyId = process.argv[2]?.trim() || 'prod';
@@ -24,5 +24,5 @@ console.log('# Suite (server only). The PEM may also be given on one line with l
 console.log(`ASSIST_RECIPE_KEY_ID=${keyId}`);
 console.log(`ASSIST_RECIPE_PRIVATE_KEY="${pem.trim().replace(/\n/g, '\\n')}"`);
 console.log('');
-console.log('# Extension: RECIPE_PUBLIC_KEYS in extensions/vcfo-assist/src/engine/recipe.ts');
+console.log('# Portal engine: RECIPE_PUBLIC_KEYS in services/live-browser/src/portal-engine/engine/recipe.ts');
 console.log(`'${keyId}': '${raw}',`);

@@ -5,6 +5,7 @@ import { requireAnyRole } from '@/auth/guards';
 import { rejectLargeBody } from '@/lib/api/body-limit';
 import {
   attestDocument,
+  getBatch,
   getDocument,
   supersedeDocument,
 } from '@/db/repositories/labour-registers';
@@ -16,6 +17,7 @@ import {
   validateUploadFileType,
 } from '@/lib/upload-limits';
 import { putObject } from '@/storage/s3';
+import { mirrorUploadToSharepoint } from '@/lib/sharepoint/mirror-upload';
 
 /**
  * Attest a register by uploading the signed printout.
@@ -126,6 +128,22 @@ export async function POST(request: Request) {
       );
     }
     await supersedeDocument(guard.ctx, older.id, doc.id);
+  }
+
+  // The signed printout is copied to SharePoint after the response; it never fails the attestation.
+  const batch = await getBatch(guard.ctx, doc.batchId);
+  if (batch) {
+    await mirrorUploadToSharepoint(guard.ctx, {
+      engagementId: batch.engagementId,
+      area: 'labour_register',
+      s3Key: signedObjectKey,
+      fileName: file.name,
+      contentType: file.type || null,
+      sizeBytes: bytes.byteLength,
+      sha256: signedSha256,
+      label: `Signed ${doc.formId}`,
+      periodDate: batch.periodFrom,
+    });
   }
 
   return NextResponse.json({

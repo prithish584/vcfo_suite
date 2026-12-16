@@ -9,12 +9,12 @@ import { looksLikePersonalData } from './pii';
 import { getRecipe } from './registry';
 
 /**
- * T3 RESOLVER — the one model call in the heal ladder (PLAN §3). The extension sends the label of
+ * T3 RESOLVER — the one model call in the heal ladder (PLAN §3). The portal engine sends the label of
  * the field it could not find and up to 40 candidate elements (labels, names, aria labels). The
  * model picks an index from that list or none; it never sees a value and never outputs a selector.
  *
  * Refused before any model call: a payload that looks like it carries personal data (PAN, Aadhaar,
- * passport, DIN, email, phone). The extension only ever sends labels, so such a payload is a bug.
+ * passport, DIN, email, phone). The portal engine only ever sends labels, so such a payload is a bug.
  *
  * Without a model (no key, the daily budget spent, or the path switched off with
  * ASK_KILL_PATHS=assist_resolve) the deterministic fuzzy label match answers, as tier T1.

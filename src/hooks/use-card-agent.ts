@@ -34,7 +34,7 @@ export function useCardAgent({ engagementId, stepId, obligationId, instanceId }:
 export interface CardAgentsRead {
   agents: CardAgentInfo[];
   companyName: string;
-  /** Per task, the Assist profile sections its recipe fills ("Before I fill" lists only those). */
+  /** Per task, the portal profile sections its recipe fills ("Before I fill" lists only those). */
   sections?: Record<string, string[]>;
 }
 

@@ -10,13 +10,13 @@ const ASSIST_PROFILE_QUERY_KEY = 'assist-profile';
 
 async function fetchAssistProfile(engagementId: string): Promise<AssistProfileResult> {
   const body = await apiFetch<{ ok: true } & AssistProfileResult>(assistProfileApiPath(engagementId), {
-    fallbackError: 'Could not load the Assist profile.',
+    fallbackError: 'Could not load the profile.',
   });
   const { schemaVersion, companyName, profile, missing, notes } = body;
   return { schemaVersion, companyName, profile, missing, notes };
 }
 
-/** The VCFO Assist profile for one engagement. Read-only; derived on every request. */
+/** The portal profile for one engagement. Read-only; derived on every request. */
 export function useAssistProfile(engagementId: string | null | undefined) {
   return useQuery({
     queryKey: [ASSIST_PROFILE_QUERY_KEY, engagementId ?? ''] as const,

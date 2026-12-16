@@ -9,7 +9,7 @@ import * as base from './schema';
  *   switches, pilot users, browser-hour cap). One row per key; the value is JSON.
  * - `live_browser_sessions`: one row per live portal session on SBC's server browser. It holds
  *   the state and the evidence (who, when, which IP). It never holds a cookie, a token, a
- *   password, a captcha or an OTP (SAFETY.md G8, proposed G19).
+ *   password, a captcha or an OTP.
  * - `gstn_sessions`: whether a GSTIN has an active GSTN API session at the GSP (GSTZen). Status and
  *   expiry only; the GSP holds the GSTN tokens.
  * - `gst_return_runs`: one GST return filed through the GSP API (GSTR-1, GSTR-3B, GSTR-9, GSTR-9C).

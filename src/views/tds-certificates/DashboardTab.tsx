@@ -74,7 +74,7 @@ export function DashboardTab({ client, period, onTab }: { client: string; period
             <WarnNote message={`${b.staged.length === 1 ? 'A zip is' : `${b.staged.length} zips are`} read but not applied yet.`} actionLabel="Open Uploads" onAction={() => onTab('uploads')} />
           ) : null}
           <p className="text-[13px] text-ink-2">Nothing is emailed until a manager approves it. Each email goes from the approver&apos;s Outlook with the certificate attached.</p>
-          <span className="ml-auto flex gap-2">
+          <span className="ml-auto flex flex-wrap justify-end gap-2">
             {readyPicked.length ? (
               <Button size="sm" variant="secondary" disabled={request.isPending} onClick={() => ask({ fileIds: readyPicked })}>
                 Ask approval for {readyPicked.length} picked

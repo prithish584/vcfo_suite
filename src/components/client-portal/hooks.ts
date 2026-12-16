@@ -15,6 +15,7 @@ import { usePortalOptional } from '@/components/client-portal/PortalProvider';
 import { findEngagementForClientUser } from '@/lib/checklist/checklist-state-key';
 import { todayIST } from '@/lib/compliance/filings';
 import { buildIncorporationModel, type PortalIncorporationModel } from '@/lib/client-portal/step-model';
+import { scopeOffStepIds } from '@/lib/scope/client-scope';
 import type { Engagement } from '@/data/engagements';
 import type { ChecklistItemState } from '@/context/AppContext';
 
@@ -43,8 +44,9 @@ export function usePortalIncorporation(): {
   loading: boolean;
 } {
   const { engagement, state, loading } = useMyEngagement();
-  // Registrations switched off on the client's Scope tab are not shown to the client at all.
-  const offKey = engagement?.scopeOff?.registrations.join(',') ?? '';
+  // Registrations and post-incorporation steps switched off on the client's Scope tab are not shown
+  // to the client at all.
+  const offKey = scopeOffStepIds(engagement?.scopeOff).join(',');
   const model = useMemo(
     () => buildIncorporationModel(state as never, engagement?.schedule ?? null, todayIST(), offKey ? new Set(offKey.split(',')) : null),
     [state, engagement?.schedule, offKey],

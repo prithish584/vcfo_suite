@@ -53,10 +53,11 @@ describe('client scope access', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('refuses an unknown registration or service before writing', async () => {
+  it('refuses an unknown registration, post-incorporation step or service before writing', async () => {
     getEngagementById.mockResolvedValue({ id: ENG });
     await expect(repo.setScopeItems(ctx('admin'), ENG, 'registration', [{ id: 'mca-msme-1-apr', on: false }])).rejects.toThrow('unknown_registration');
     await expect(repo.setScopeItems(ctx('admin'), ENG, 'service', [{ id: 'labour-registers', on: false }])).rejects.toThrow('unknown_service');
+    await expect(repo.setScopeItems(ctx('admin'), ENG, 'step', [{ id: 'pre-1', on: false }])).rejects.toThrow('unknown_step');
     expect(calls).toHaveLength(0);
   });
 

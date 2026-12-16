@@ -18,7 +18,7 @@ import { defaultRetPeriod, GST_FORM_LABEL, isRetPeriod, periodLabelOf, TASK_FORM
  * it on the chat's card before anything runs. Each task goes the way its card goes:
  *
  *   kind     task                                   the list
- *   session  a browser task with a recipe (MCA)     the VCFO Assist profile, cut to the recipe's sections
+ *   session  a browser task with a recipe (MCA)     the portal profile, cut to the recipe's sections
  *   gst      a GST return through the GSP API       the GSTIN, the period and the GSTN session
  *   ask      every other task (no recipe yet)       none: the chat agent prepares what it can on a card
  *

@@ -402,7 +402,7 @@ export function profileSection(key: string): string {
 }
 
 /**
- * The MCA forms' check from the VCFO Assist profile (`GET /api/engagements/[id]/assist-profile`).
+ * The MCA forms' check from the portal profile (`GET /api/engagements/[id]/assist-profile`).
  * The profile serves every MCA form; `sections` (from the task's recipe) keeps only what this
  * form fills, so SPICe+ Part A does not list the directors Part B needs.
  */

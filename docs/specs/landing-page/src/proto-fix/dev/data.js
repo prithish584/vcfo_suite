@@ -11,7 +11,7 @@
     ['wa', 'WhatsApp', 'AWS End User Messaging', 'warn', 99.4, 900, '3 templates waiting for Meta approval'],
     ['m365', 'Microsoft 365', 'Outlook and Teams', 'warn', 99.9, 420, 'Teams webhook token expires in 9 days'],
     ['ai', 'Ask VCFO', 'Claude API', 'ok', 99.9, 2100, '1,842 answers this month'],
-    ['ext', 'Portal extension', 'VCFO Assist (MCA and GST)', 'ok', 99.5, 0, '6 browsers active']
+    ['ext', 'Live portal browser', 'Card agents (MCA and GST)', 'ok', 99.5, 0, '6 sessions active']
   ];
   // Connections: [key, group, name, provider, status connected|attention|off, account, last check, detail lines]
   var CONN = [
@@ -21,11 +21,11 @@
     ['outlook', 'Microsoft 365', 'Outlook mailbox and calendar', 'Microsoft Graph', 'connected', 'updates@sbcllp.in · 18 staff calendars', 'Today 12:15', ['App registration VCFO Suite (tenant sbcllp.in)', 'Mail.Send and Calendars.ReadWrite granted', 'Client secret expires 14 Feb 2027']],
     ['teams', 'Microsoft 365', 'Teams channels and bot', 'Microsoft Teams', 'attention', '3 channels · VCFO bot', 'Today 12:15', ['Channels: Compliance alerts, Incorporations, Partners', 'Incoming webhook token expires 25 Oct', 'Bot installed for 18 staff']],
     ['google', 'Workspace', 'Google Workspace', 'Gmail, Calendar, Drive', 'off', 'Not connected', '-', ['Optional: for clients and staff on Google', 'Calendar sync and Drive import of documents']],
-    ['ext', 'Government portals', 'VCFO Assist extension', 'Chrome extension for MCA V3 and GST', 'connected', '6 browsers · version 1.4.2', 'Today 12:24', ['Reads MCA filing status and challans into the client page', 'Last sync 12:24 · 31 forms tracked', 'No passwords stored; staff sign in on the portal']],
+    ['ext', 'Government portals', 'Live portal browser', 'Firm-hosted browser for MCA V3 and GST', 'connected', '6 sessions this week', 'Today 12:24', ['Reads MCA filing status and challans into the client page', 'Last sync 12:24 · 31 forms tracked', 'No passwords stored; staff sign in on the portal']],
     ['gsp', 'Government portals', 'GST API', 'GST Suvidha Provider (GSP)', 'off', 'Not connected', '-', ['Would file GSTR-1 and 3B and pull 2B without the portal', 'Needs a GSP contract and each client\'s consent']],
     ['eri', 'Government portals', 'Income-tax ERI API', 'e-Return Intermediary', 'off', 'Application in progress', '-', ['SBC holds the ERI documentation', 'Would prefill and file ITRs for consenting clients']],
     ['digi', 'Government portals', 'DigiLocker', 'Issued documents', 'off', 'Not connected', '-', ['Pull PAN, Aadhaar and driving licence with consent', 'Cuts KYC uploads at onboarding']],
-    ['esign', 'Signing', 'e-Sign', 'Aadhaar eSign and DSC', 'connected', 'Leegality · 40 signatures left', 'Yesterday', ['Board resolutions and engagement letters', 'DSC signing through the extension for MCA forms']],
+    ['esign', 'Signing', 'e-Sign', 'Aadhaar eSign and DSC', 'connected', 'Leegality · 40 signatures left', 'Yesterday', ['Board resolutions and engagement letters']],
     ['pay', 'Money', 'Payments', 'Razorpay', 'connected', 'Fee links and UPI · live mode', 'Today 10:02', ['Fee links on invoices and reminders', 'Settlements to SBC LLP current account', 'Webhook last received 10:02']],
     ['acct', 'Money', 'Accounting sync', 'Tally Prime and Zoho Books', 'attention', 'Tally connector on office PC', '3 days ago', ['Pushes invoices and receipts nightly', 'Office PC was offline on 13 Oct; 6 invoices waiting']],
     ['ai', 'AI', 'Ask VCFO', 'Anthropic Claude API', 'connected', 'Model claude-sonnet-5-5 · key ending 9c1d', 'Today 12:30', ['Answers from each client\'s own data only', 'Monthly budget ₹40,000 · used ₹18,950', 'Logs keep questions for 30 days']],

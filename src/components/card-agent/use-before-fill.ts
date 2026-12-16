@@ -31,7 +31,7 @@ const storage = (): Storage | null => {
 
 /**
  * The data behind "Before I fill" for one task: the GST REG-01 readiness (`gst-profile`) or the
- * VCFO Assist profile for the MCA forms (`mca-profile`). Both queries are declared and only the
+ * portal profile for the MCA forms (`mca-profile`). Both queries are declared and only the
  * task's own source is enabled. The screen reads again every 20 seconds and on window focus, so
  * values that arrive (a SharePoint read, the client's answers, a field typed in another tab) move
  * to Ready by themselves. The person's choices are kept per engagement and task in localStorage.

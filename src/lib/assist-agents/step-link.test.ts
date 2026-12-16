@@ -27,7 +27,7 @@ describe('Fix in Suite step link', () => {
 describe('Open in Suite run link', () => {
   const run = '0A1B2C3D-0000-4000-8000-000000000001';
 
-  it('opens the Assist runs page in the shell each staff role has, the lead under /app/lead', () => {
+  it('opens the Agent runs page in the shell each staff role has, the lead under /app/lead', () => {
     expect(assistRunPath('intern', run)).toBe(`/app/lead/assist-runs?run=${run.toLowerCase()}`);
     expect(assistRunPath('manager', run)).toBe(`/app/manager/assist-runs?run=${run.toLowerCase()}`);
     expect(assistRunPath('admin', run)).toBe(`/app/admin/assist-runs?run=${run.toLowerCase()}`);

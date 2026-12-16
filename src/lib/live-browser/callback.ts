@@ -27,7 +27,7 @@ import { LIVE_SESSION_OPEN, type CallbackOp, type LiveSessionStatus, type Viewer
  * has created it, that session's run only. So the broker can do nothing the person could not do
  * from their own Suite tab, and nothing outside the one filing.
  *
- * The run ops reuse the extension's own operations (`run-ops.ts`, the resolver, the patch queue),
+ * The run ops reuse the portal engine's own operations (`run-ops.ts`, the resolver, the patch queue),
  * so the control room, the certifier gate (G17) and the SRN write-back see a live browser run
  * exactly as they see an extension run. The broker's request reaches Suite from the broker's
  * address, so the run's evidence log records the act viewer the broker saw (G14), marked as such.

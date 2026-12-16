@@ -26,7 +26,7 @@
     "SUBMIT",
     "DSC"
   ],
-  "source": "Placeholder: no capture yet. Pages and selectors come from a recorder capture made under docs/specs/vcfo-assist-agents/PORTAL-CAPTURE.md.",
+  "source": "Placeholder: no capture yet. Pages and selectors come from a recorder capture of the live portal.",
   "notes": [
     "Form 16 and 16A downloads are requested on TRACES; the KYC page asks for real deductee details and stays the person's.",
     "Live use needs the written CS opinion to name TRACES."

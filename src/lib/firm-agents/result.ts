@@ -1,7 +1,7 @@
 /**
  * THE RESULT: the agent ends its last turn with one JSON block (the packet asks for it). This reads
  * the last such block in a reply. Nothing is saved here: the person presses Save on the card, and
- * the save goes through the same checks as a result from VCFO Assist. Pure.
+ * the save goes through the same checks as a result from the built-in GST agent. Pure.
  */
 
 const FENCE = /```(?:json)?\s*\n?([\s\S]*?)```/gi;

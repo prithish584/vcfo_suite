@@ -15,7 +15,6 @@ PDFs the same way it reaches the app.
 
 ```bash
 node scripts/design-tokens-print.mjs --write
-node scripts/render-print.mjs docs/design/print-sources/legal-visual.html "docs/specs/mca-connect/reports/VCFO Assist legal review (visual).pdf"
 node scripts/render-print.mjs docs/OVERNIGHT-REPORT.md docs/OVERNIGHT-REPORT.pdf
 # add --shots <dir> to save a PNG of each sheet and look at it before you share the PDF
 ```

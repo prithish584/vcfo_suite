@@ -33,7 +33,7 @@ describe('the status set', () => {
   });
 
   it('names one table per kind', () => {
-    expect(KIND_TABLE).toEqual({ session: 'live_browser_sessions', extension: 'assist_agent_runs', gst: 'gst_return_runs', ask: 'ask_runs' });
+    expect(KIND_TABLE).toEqual({ session: 'live_browser_sessions', recipe: 'assist_agent_runs', gst: 'gst_return_runs', ask: 'ask_runs' });
     expect([...AGENT_RUN_KINDS].sort()).toEqual(Object.keys(STATUS_BY_KIND).sort());
   });
 });

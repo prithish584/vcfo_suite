@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContext } from '@/auth/guards';
 
 vi.mock('server-only', () => ({}));
+vi.mock('@/lib/sharepoint/mirror-upload', () => ({ mirrorUploadToSharepoint: vi.fn(async () => undefined), mirrorMisFilesToSharepoint: vi.fn(async () => undefined) }));
 vi.mock('@/db/client', async () => (await import('./test-db')).dbModule);
 const putObject = vi.fn(async () => undefined);
 vi.mock('@/storage/s3', () => ({ putObject: (...a: unknown[]) => putObject(...(a as [])) }));

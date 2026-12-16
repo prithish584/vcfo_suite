@@ -10,6 +10,7 @@ import { fyIndexOfPeriod, ROW_SECTION, type BudgetSection, type BudgetSettings, 
 import type { ActualRow, AttachmentEntry, ChangeEntry, CommentEntry } from '@/lib/budget/wire';
 import { BudgetError, loadBudget } from './shared';
 import { assertActualsUnlocked } from './variance';
+import { mirrorUploadToSharepoint } from '@/lib/sharepoint/mirror-upload';
 
 /** The change log. A client sees only the tabs they can see, and no CTC history without HR access. */
 export async function listChanges(ctx: AuthContext, budgetId: string, input: { rowId?: string | null } = {}): Promise<ChangeEntry[]> {
@@ -100,10 +101,10 @@ export async function saveLedgerMap(ctx: AuthContext, budgetId: string, map: Rec
 /* ------------------------------------------------------------------ supporting documents */
 
 async function assertRowVisible(ctx: AuthContext, budgetId: string, rowId: string) {
-  const { access } = await loadBudget(ctx, budgetId);
+  const { access, row } = await loadBudget(ctx, budgetId);
   const section = await assertRow(budgetId, rowId);
   if (!access.visibleSections.includes(section)) throw new BudgetError('forbidden', 403);
-  return { access, section };
+  return { access, section, row };
 }
 
 export async function listAttachments(ctx: AuthContext, budgetId: string, rowId: string): Promise<AttachmentEntry[]> {
@@ -113,12 +114,22 @@ export async function listAttachments(ctx: AuthContext, budgetId: string, rowId:
 }
 
 export async function addAttachment(ctx: AuthContext, budgetId: string, rowId: string, file: { name: string; type: string; bytes: Uint8Array }): Promise<void> {
-  const { access, section } = await assertRowVisible(ctx, budgetId, rowId);
+  const { access, section, row } = await assertRowVisible(ctx, budgetId, rowId);
   if (!access.editableSections.includes(section)) throw new BudgetError('forbidden', 403);
   const safe = file.name.replace(/[^\w.\- ]+/g, '_').slice(-120);
   const storageKey = bucketKey('engagement-documents', `budgets/${budgetId}/${rowId}/${randomUUID()}-${safe}`);
   await putObject(storageKey, Buffer.from(file.bytes), file.type || 'application/octet-stream');
   await db.insert(budgetAttachments).values({ budgetId, rowId, fileName: file.name.slice(-200), contentType: file.type || null, size: file.bytes.byteLength, storageKey, uploadedBy: ctx.userId });
+  // The SharePoint copy runs after the response and never fails the upload. The budget's year picks the folder.
+  await mirrorUploadToSharepoint(ctx, {
+    engagementId: row.engagementId,
+    area: 'budget',
+    s3Key: storageKey,
+    fileName: file.name.slice(-200),
+    contentType: file.type || null,
+    sizeBytes: file.bytes.byteLength,
+    periodDate: `${row.fyStartYear}-04-01`,
+  });
 }
 
 export async function attachmentDownloadUrl(ctx: AuthContext, budgetId: string, attachmentId: string): Promise<string> {

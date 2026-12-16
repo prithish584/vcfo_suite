@@ -38,7 +38,7 @@ import { GST_STEP_ID } from './gst-tracker';
 import { gstPromoterAddressKey, subjectInputs } from '@/data/compliance-inputs';
 
 /**
- * GST REG-01 PROFILE BUILDER — pure. The tool's records in, the profile VCFO Assist fills the GST
+ * GST REG-01 PROFILE BUILDER — pure. The tool's records in, the profile the GST agent fills the GST
  * portal from out, with the readiness list: every value or document REG-01 needs that the tool
  * does not hold yet, and where to get it (SharePoint for what a paper shows, the client for what
  * only they know, the portal for what is looked up there).

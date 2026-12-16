@@ -1,10 +1,10 @@
 // Builds the live browser service into dist/:
-//   dist/inpage.js   the VCFO Assist portal agent (guards, scanner, filler, overlay) as one IIFE
+//   dist/inpage.js   the portal agent (guards, scanner, filler, overlay) as one IIFE
 //                    the broker injects into every portal page;
 //   dist/server.mjs  the broker itself (Node, ESM), with playwright and ws left as packages.
-// The engine, guards and heal ladder come from extensions/vcfo-assist/src and the Suite contract
-// from src/lib/live-browser/contract.ts; both are bundled in, so the image needs neither folder at
-// run time (the Dockerfile still copies them, because the build runs inside the image).
+// The engine, guards and heal ladder live in src/portal-engine; the Suite contract comes from
+// src/lib/live-browser/contract.ts. Both are bundled in, so the image needs neither at run time
+// (the Dockerfile still copies the contract, because the build runs inside the image).
 import { build } from 'esbuild';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

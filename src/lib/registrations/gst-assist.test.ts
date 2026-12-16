@@ -5,12 +5,13 @@ import type { Engagement } from '@/data/engagements';
 import type { DocPackAccess } from '@/db/repositories/doc-pack';
 import { director, fullState } from '@/lib/doc-pack/__tests__/fixtures';
 import type { EngagementChecklistState } from '@/lib/projects/engagements-db';
+import type { GstAssistPayload } from './gst-assist';
 
 /**
- * Route-level proof of the GST REG-01 profile endpoint and the result post-back: who may read,
+ * Proof of the GST REG-01 payload and the result save: who may read,
  * who may record, what is written into the reg-4 tracker, and that a repeated post changes
  * nothing. Guards, the doc-pack access read and storage are stubbed with their production shape
- * (as in `src/lib/api/assist-profile.test.ts`); the database answers from a table-keyed stub.
+ * as in `src/lib/api/assist-profile.test.ts`; the database answers from a table-keyed stub.
  */
 
 vi.mock('server-only', () => ({}));
@@ -19,13 +20,6 @@ let role: AuthContext['role'] = 'intern';
 let internId = 'lead-1';
 let visible = true;
 
-vi.mock('@/auth/guards', () => ({
-  requireAnyRole: async (...roles: string[]) => {
-    const ctx: AuthContext = { userId: 'u-1', email: `${role}@vcfo.local`, name: role, role, internId };
-    if (roles.includes(role) || (role === 'super_admin' && roles.includes('admin'))) return { ok: true, ctx };
-    return { ok: false, status: 403, error: `Requires one of: ${roles.join(', ')}` };
-  },
-}));
 
 const ENGAGEMENT: Engagement = {
   id: 'eng-1',
@@ -81,18 +75,19 @@ class InputsForbiddenError extends Error {}
 vi.mock('@/db/repositories/compliance-inputs', () => ({ saveSubjectFields: (...a: unknown[]) => (saveSubjectFields as (...x: unknown[]) => unknown)(...a), InputsForbiddenError }));
 const recordAuditEvent = vi.fn(async () => undefined);
 vi.mock('@/db/repositories/audit-events', () => ({ recordAuditEvent: (...a: unknown[]) => (recordAuditEvent as (...x: unknown[]) => unknown)(...a) }));
-vi.mock('@/lib/assist-runs/runs', () => ({ assistSetUp: () => true }));
-const handleAssistIngest = vi.fn(async () => new Response(JSON.stringify({ ok: true, mca: true })));
-vi.mock('@/lib/assist-runs/ingest-route', () => ({ handleAssistIngest: (...a: unknown[]) => (handleAssistIngest as (...x: unknown[]) => unknown)(...a) }));
-vi.mock('@/lib/api/assist-profile', () => ({ loadAssistProfile: async () => ({ ok: true, load: { result: { schemaVersion: 1, companyName: 'x', profile: {}, missing: [], notes: [] } } }) }));
+const { gstAssistPayload, saveGstResult } = await import('./gst-assist');
 
-const profileRoute = await import('@/../app/api/engagements/[id]/assist-profile/route');
-const resultRoute = await import('@/../app/api/assist/engagements/[id]/result/route');
-
-const params = () => ({ params: Promise.resolve({ id: 'eng-1' }) });
-const get = (q = '?form=gst-reg-01') => profileRoute.GET(new Request(`http://localhost/api/engagements/eng-1/assist-profile${q}`), params());
-const post = (body: unknown) =>
-  resultRoute.POST(new Request('http://localhost/api/assist/engagements/eng-1/result', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }), params());
+const ctxNow = (): AuthContext => ({ userId: 'u-1', email: `${role}@vcfo.local`, name: role, role, internId });
+const get = async () => {
+  const built = await gstAssistPayload(ctxNow(), 'eng-1');
+  if (built.ok === false) return { status: built.status, json: async (): Promise<unknown> => ({ ok: false, error: built.error }) };
+  return { status: 200, json: async (): Promise<unknown> => built.payload };
+};
+const post = async (body: unknown) => {
+  const out = await saveGstResult(ctxNow(), 'eng-1', body);
+  if (out.ok === false) return { status: out.status, json: async (): Promise<unknown> => ({ ok: false, error: out.error }) };
+  return { status: out.status, json: async (): Promise<unknown> => ({ ok: true, changed: out.changed, tracker: out.tracker }) };
+};
 
 beforeEach(() => {
   role = 'intern';
@@ -102,12 +97,11 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe('GET assist-profile?form=gst-reg-01', () => {
+describe('the GST REG-01 payload', () => {
   it('answers the GST profile with signed document URLs and no storage keys', async () => {
     const res = await get();
     expect(res.status).toBe(200);
-    expect(res.headers.get('cache-control')).toMatch(/no-store/);
-    const body = await res.json();
+    const body = (await res.json()) as unknown as GstAssistPayload;
     expect(body).toMatchObject({ ok: true, form: 'gst-reg-01', schemaVersion: 1, engagement: { slug: 'test-company' } });
     expect(body.fields['partA.pan']).toBe('AAATC1234X');
     expect(body.documents.length).toBeGreaterThan(0);
@@ -116,11 +110,6 @@ describe('GET assist-profile?form=gst-reg-01', () => {
       expect(d).not.toHaveProperty('storageKey');
     }
     expect(body.readiness.ready).toBe(false);
-  });
-
-  it('keeps the MCA profile without the form parameter', async () => {
-    const body = await (await get('')).json();
-    expect(body).not.toHaveProperty('form');
   });
 
   it('refuses a client, a lead of another engagement and an unknown engagement', async () => {
@@ -142,7 +131,7 @@ describe('GET assist-profile?form=gst-reg-01', () => {
   });
 });
 
-describe('POST result with form gst-reg-01', () => {
+describe('saving a GST result', () => {
   it('records the ARN, its date and the filing day in the reg-4 tracker, with an audit row', async () => {
     const res = await post({ form: 'gst-reg-01', arn: 'aa291126012345a', arnDate: '29/11/2026', status: 'submitted', fieldsWritten: 61 });
     expect(res.status).toBe(200);
@@ -151,7 +140,6 @@ describe('POST result with form gst-reg-01', () => {
       { engagementId: 'eng-1', kind: 'registration', key: 'reg-4', side: 'sbc', values: { arn: 'AA291126012345A', 'arn-date': '2026-11-29', 'filed-on': '2026-11-29' } },
     );
     expect(recordAuditEvent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ action: 'registration.gst.assist_result' }));
-    expect(handleAssistIngest).not.toHaveBeenCalled();
   });
 
   it('changes nothing on a repeated post', async () => {
@@ -160,7 +148,7 @@ describe('POST result with form gst-reg-01', () => {
       { side: 'sbc', key: 'arn-date', value: '2026-11-29' },
       { side: 'sbc', key: 'filed-on', value: '2026-11-29' },
     ];
-    const body = await (await post({ form: 'gst-reg-01', arn: 'AA291126012345A' })).json();
+    const body = (await (await post({ form: 'gst-reg-01', arn: 'AA291126012345A' })).json()) as { changed: string[] };
     expect(body.changed).toEqual([]);
     expect(saveSubjectFields).not.toHaveBeenCalled();
     expect(recordAuditEvent).not.toHaveBeenCalled();
@@ -196,7 +184,7 @@ describe('POST result with form gst-reg-01', () => {
     expect(saveSubjectFields).not.toHaveBeenCalled();
   });
 
-  it('takes the extension post as sent: the ARN copied into srn and reference, the subject, 17 characters', async () => {
+  it('takes a result as sent: the ARN copied into srn and reference, the subject, 17 characters', async () => {
     await post({ form: 'gst-reg-01', arn: 'AA2911260123456', srn: 'AA2911260123456', reference: 'AA2911260123456', arnDate: '29/11/2026', subjectKind: 'registration', subjectKey: 'reg-4', mismatches: [{ field: 'partA.email' }] });
     expect(saveSubjectFields).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ values: { arn: 'AA2911260123456', 'arn-date': '2026-11-29', 'filed-on': '2026-11-29' } }));
     saveSubjectFields.mockClear();
@@ -205,8 +193,4 @@ describe('POST result with form gst-reg-01', () => {
     expect((await post({ form: 'gst-reg-01', arn: 'AA2911260123456', subjectKey: 'reg-5' })).status).toBe(400);
   });
 
-  it('passes an MCA result through to the Assist run ingest', async () => {
-    await post({ form: 'spice-part-a', srn: 'AB1234567' });
-    expect(handleAssistIngest).toHaveBeenCalledTimes(1);
-  });
 });

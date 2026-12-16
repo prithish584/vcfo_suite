@@ -1,10 +1,10 @@
 /**
- * Pure mapping from the VCFO Assist engine's run (state machine and wait) to what the live
+ * Pure mapping from the portal engine's run (state machine and wait) to what the live
  * browser reports: the session status, the human gate, one plain line for the rail and the
  * "Your turn" banner, and the field list the rail ticks off. No I/O.
  */
 import { GATE_LINE, type LiveFieldView, type LiveGate, type LiveSessionStatus } from '../../../src/lib/live-browser/contract';
-import type { Run, RecipeGate } from '../../../extensions/vcfo-assist/src/shared/types';
+import type { Run, RecipeGate } from './portal-engine/shared/types';
 
 export interface RunSummary {
   status: LiveSessionStatus;

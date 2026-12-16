@@ -27,7 +27,7 @@
     "SUBMIT",
     "PAY"
   ],
-  "source": "Placeholder: no capture yet. Pages and selectors come from a recorder capture made under docs/specs/vcfo-assist-agents/PORTAL-CAPTURE.md.",
+  "source": "Placeholder: no capture yet. Pages and selectors come from a recorder capture of the live portal.",
   "notes": [
     "Each portal needs its own review (legal review, row 17). Mock only until a CS opinion names this portal."
   ]

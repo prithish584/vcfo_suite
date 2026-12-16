@@ -108,6 +108,8 @@ export interface ComplianceInstance {
   periodEnd?: string;
   periodLabel?: string;
   fyLabel?: string;
+  /** The state or branch the period belongs to: unset or '' for the company (`src/lib/branches/keys.ts`). */
+  branchKey?: string;
   ownerId: string;
   status: ComplianceStatus;
   penaltyRisk: PenaltyRisk;

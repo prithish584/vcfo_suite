@@ -4,6 +4,7 @@ import { requireAuth } from '@/auth/guards';
 import { needUploadTarget, recordNeedUploads, undoNeedUpload } from '@/db/repositories/client-home';
 import { bucketKey, deleteObject, putObject } from '@/storage/s3';
 import { publicErrorMessage } from '@/lib/api-error';
+import { mirrorUploadToSharepoint } from '@/lib/sharepoint/mirror-upload';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -88,6 +89,11 @@ export async function POST(request: Request, context: RouteContext) {
       await cleanUp();
       return NextResponse.json({ error: 'not_found' }, { status: 404 });
     }
+    // The SharePoint copy runs after the response and never fails the upload.
+    await mirrorUploadToSharepoint(
+      guard.ctx,
+      stored.map((f) => ({ engagementId: target.dbId, area: 'client_need' as const, s3Key: f.objectKey, fileName: f.fileName, contentType: f.contentType, sizeBytes: f.sizeBytes, label: saved.title })),
+    );
     return NextResponse.json(
       { ok: true, documentId: saved.documents[0]!.documentId, title: saved.title, documents: saved.documents, rejected: refusals },
       { status: 201 },

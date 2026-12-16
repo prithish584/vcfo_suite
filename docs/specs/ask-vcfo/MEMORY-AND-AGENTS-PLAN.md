@@ -137,7 +137,6 @@ Each is a read tool over a scoped repository. No model writes SQL.
 MCA live filing and GST live registration wait for the CS opinion. Keep the recipe engine.
 Do not adopt Skyvern (AGPL) or a vision agent on live portals. Stagehand (MIT, TypeScript)
 may be tried later on the mock portals only, to repair a recipe when a portal page changes.
-Decide which GST REG-01 code is the source: the in-repo extension or the sibling `vcfo_assist` repo.
 
 ## Added 29 Nov: answer templates and the loop-engineer skill
 

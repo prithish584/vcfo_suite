@@ -173,7 +173,6 @@ export interface StatutoryDetailDto {
   history: HistoryDto[];
   steps: StepDto[];
   checklist: Array<{ itemKey: string; checkedBy: string | null; checkedAt: string }>;
-  assistRuns: Array<{ id: string; form: string | null; state: string; reference: string | null; startedAt: string; finishedAt: string | null }>;
   previous: Array<{ id: string; periodLabel: string | null; dueDate: string; filedOn: string | null; late: boolean | null }>;
   reviewNote: string | null;
   can: { submit: boolean; approve: boolean; sendBack: boolean; assign: boolean; editReminders: boolean; upload: boolean };

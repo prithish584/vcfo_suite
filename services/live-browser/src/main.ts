@@ -19,7 +19,7 @@ if (problems.length) {
 }
 
 if (cfg.mockPort) {
-  // The extension's own mock server; it binds 127.0.0.1, so only this node's Chromium reaches it.
+  // The mock portal's own server; it binds 127.0.0.1, so only this node's Chromium reaches it.
   const mod = (await import(pathToFileURL(path.join(cfg.mockDir, 'serve.mjs')).href)) as { startMockPortal(port: number): Promise<unknown> };
   await mod.startMockPortal(cfg.mockPort);
   console.log(`[live-browser] mock portal on http://127.0.0.1:${cfg.mockPort}`);
