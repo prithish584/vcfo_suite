@@ -35,16 +35,16 @@ import { AssistRunDetail } from './AssistRunDetail';
 
 /**
  * AGENT RUNS — the control room (docs/specs/live-portal-browser/MASTER-PLAN.md screen 9), one page
- * for every staff role (it grew out of the Assist runs page, docs/specs/vcfo-assist-agents/PLAN.md).
+ * for every staff role (it grew out of the Agent runs page).
  * It lists every card agent run in the viewer's scope across both routes: live browser sessions and
- * VCFO Assist extension runs (browser) and GST returns filed through the GSP (API), with filters for
+ * recipe runs (browser) and GST returns filed through the GSP (API), with filters for
  * state, period and agent and a search. The repository decides what each role sees: a project lead
  * sees only the engagements they lead.
  *
  * A row opens the run: an extension run opens its evidence log and the certifier's checks
- * (`AssistRunDetail`, SAFETY.md G14 and G17) as before; a live session or a GST return opens
+ * (`AssistRunDetail`) as before; a live session or a GST return opens
  * `AgentRunDetail` (fields, refusals, heals, who did each "your turn", viewers and IPs).
- * `?run=<assist run id>` (the side panel's "Open in Suite") opens that run straight away, and
+ * `?run=<assist run id>` (the agent's "Open in Suite") opens that run straight away, and
  * `?state=` and `?period=` set the first filters. The recipe patch review queue stays below; only
  * admins and managers get Approve and Reject.
  */
@@ -273,7 +273,7 @@ export default function AssistRunsPage() {
   const [openRunId, setOpenRunId] = useState<string | null>(null);
 
   useEffect(() => {
-    // The side panel's "Open in Suite" lands here with ?run=<id> (`assistRunPath`).
+    // The agent's "Open in Suite" lands here with ?run=<id> (`assistRunPath`).
     const id = new URLSearchParams(window.location.search).get('run');
     if (id) setOpenAssistId(id);
     const first = filtersFromUrl();
@@ -288,7 +288,7 @@ export default function AssistRunsPage() {
   const openAssist = (openAssistId && assistById.get(openAssistId)) || null;
   const openRun = runs.find((r) => r.id === openRunId) ?? null;
   const open = (run: AgentRunItem) => {
-    if (run.source === 'extension' && run.assistRunId && assistById.has(run.assistRunId)) setOpenAssistId(run.assistRunId);
+    if (run.source === 'recipe' && run.assistRunId && assistById.has(run.assistRunId)) setOpenAssistId(run.assistRunId);
     else setOpenRunId(run.id);
   };
   const agentOptions = [

@@ -1,6 +1,6 @@
 /**
  * ONE LIVE SESSION: one Chromium process with a fresh in-memory (incognito) context, one portal page, the
- * VCFO Assist engine driving it, and the viewers watching it over WebSockets.
+ * portal engine driving it, and the viewers watching it over WebSockets.
  *
  *  - The screen streams with CDP `Page.startScreencast` (JPEG frames). Frames go to the viewers and
  *    nowhere else: none is written, kept or sent to Suite (proposed G22).
@@ -20,11 +20,11 @@
  */
 import { chromium, type BrowserContext, type CDPSession, type Page } from 'playwright';
 import type { WebSocket } from 'ws';
-import { RunEngine, type UserEvent } from '../../../extensions/vcfo-assist/src/engine/runner';
-import { TERMINAL } from '../../../extensions/vcfo-assist/src/engine/machine';
-import { normalizeRecipe } from '../../../extensions/vcfo-assist/src/recipes/normalize';
-import type { Recipe, RecipeGate, Run } from '../../../extensions/vcfo-assist/src/shared/types';
-import extensionPackage from '../../../extensions/vcfo-assist/package.json';
+import { RunEngine, type UserEvent } from './portal-engine/engine/runner';
+import { TERMINAL } from './portal-engine/engine/machine';
+import { normalizeRecipe } from './portal-engine/recipes/normalize';
+import type { Recipe, RecipeGate, Run } from './portal-engine/shared/types';
+import servicePackage from '../package.json';
 import type {
   LiveControlAction,
   LiveSessionEndReason,
@@ -288,7 +288,7 @@ export class LiveSession {
       suite,
       store: new MemoryStore(),
       portalFor: () => portal,
-      extensionVersion: extensionPackage.version,
+      engineVersion: servicePackage.version,
       device: async () => ({
         installId: `lb-${this.id}`.slice(0, 64),
         userAgent: `VCFO Live Browser ${this.deps.cfg.node} (Chromium ${this.browser?.context.browser()?.version() ?? ''})`.slice(0, 400),
@@ -571,7 +571,7 @@ export class LiveSession {
           ),
           login: ['#login-user', '#login-password', '#login-captcha', '#login-otp'].map(val),
           loggedIn: !(document.getElementById('login-strip') as HTMLElement | null)?.offsetParent,
-          marks: document.querySelector('vcfo-assist-overlay')?.getAttribute('data-marks') ?? '',
+          marks: document.querySelector('vcfo-portal-overlay')?.getAttribute('data-marks') ?? '',
         };
       });
     }

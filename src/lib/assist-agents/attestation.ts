@@ -1,12 +1,12 @@
 import { ASSIST_AGENT_RUN_CLOSED, type AssistAgentRunView, type AssistAttestationCheck, type AssistAttestationChecks } from './types';
 
 /**
- * THE CERTIFIER'S DUE-DILIGENCE GATE (SAFETY.md G17). Pure rules, shared by the route, the
+ * THE CERTIFIER'S DUE-DILIGENCE GATE. Pure rules, shared by the route, the
  * repository and the staff page.
  *
- * Before the VCFO Assist side panel shows "You do this: Submit and Pay", a staff member who can
+ * Before the agent's panel shows "You do this: Submit and Pay", a staff member who can
  * reach the engagement records, in Suite, the checks the certifying professional made personally.
- * The legal review (docs/specs/mca-connect/reports/VCFO Assist legal review.md, risk 1) found that
+ * The legal review (risk 1) found that
  * firms are disciplined for ticking "personally visited" or "signed in my presence" because a tool
  * made filing fast, so nothing here ticks a box by itself: every check arrives from a person's own
  * click in the dialog, and the server only checks that the required ones are present.
@@ -82,7 +82,7 @@ export function certifierAllowed(input: { certifierId: string; filerId: string |
   return input.certifierId !== input.filerId;
 }
 
-/** True while the run is filled, still open and has no certifier's checks: the side panel is waiting. */
+/** True while the run is filled, still open and has no certifier's checks: the agent's panel is waiting. */
 export function runAwaitsAttestation(run: Pick<AssistAgentRunView, 'attestation' | 'status' | 'state'>): boolean {
   return !run.attestation && !ASSIST_AGENT_RUN_CLOSED.has(run.status) && ATTESTABLE_STATES.has(run.state);
 }

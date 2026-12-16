@@ -1,9 +1,7 @@
 /**
- * GST REG-01 PROFILE — the typed contract between VCFO Suite and the VCFO Assist extension for
- * the GST registration application (`form: 'gst-reg-01'`). Suite owns the vocabulary: the
- * extension's field maps may only reference a `sourceField` in `GST_SOURCE_FIELDS`. The prose
- * copy for the extension team is `vcfo_assist/docs/gst-profile-contract.md`; when the two
- * disagree, this file wins and the doc is corrected.
+ * GST REG-01 PROFILE — the typed contract between VCFO Suite and the GST agents for
+ * the GST registration application (`form: 'gst-reg-01'`). Suite owns the vocabulary: a field
+ * map may only reference a `sourceField` in `GST_SOURCE_FIELDS`.
  *
  * Firm policy SBC-STD-AI-02, "Agents prepare. Humans file.": the person signs in to the GST
  * portal, types every OTP and the captcha, does the Aadhaar authentication, signs with DSC or
@@ -25,7 +23,7 @@ export const GST_DOCUMENT_URL_SECONDS = 15 * 60;
 
 // ---------- vocabulary: the GST portal's own label text ----------
 // Taken from the REG-01 form as published in the GST portal user manual. The GST pack has no
-// recorder capture yet (`assist-agents/packs/gst.json`), so the extension must check each label
+// recorder capture yet (`assist-agents/packs/gst.json`), so an agent must check each label
 // against the live dropdown before the CS opinion allows a live fill; a label that changes on the
 // portal changes here only.
 
@@ -335,17 +333,15 @@ export interface GstDocumentRef {
   fileName: string;
   contentType: string;
   sizeBytes: number | null;
-  /** The stored path or object key (`documentStorageKey` resolves it); never sent to the extension, the signed URL is. */
+  /** The stored path or object key (`documentStorageKey` resolves it); never sent out, the signed URL is. */
   storageKey: string;
   source: 'checklist' | 'request' | 'vault';
   portalLimitKb: number;
 }
 
 export interface GstDocument extends Omit<GstDocumentRef, 'storageKey'> {
-  /** Signed S3 URL, short-lived. The extension does not use it (no egress but Suite). */
+  /** Signed S3 URL, short-lived. */
   url: string;
-  /** Same-origin path the extension reads the file from: the Assist attachments route. */
-  attachmentPath?: string;
   expiresAt: string;
 }
 
@@ -412,7 +408,7 @@ const PLACE_KEYS = [
 ] as const;
 
 /**
- * Every `sourceField` the extension may read. Repeat sections use `N` for the 1-based row
+ * Every `sourceField` an agent may read. Repeat sections use `N` for the 1-based row
  * (`promoters.N.pan`); `isGstSourceField` accepts any row number.
  */
 export const GST_SOURCE_FIELDS: readonly string[] = [

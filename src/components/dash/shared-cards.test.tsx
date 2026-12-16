@@ -3,7 +3,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ProgressList } from './progress-list';
-import { AssistSteps } from './assist-steps';
 import { StageTrack } from './stage-track';
 import { Thread, threadDate } from './thread';
 import { WeekStrip } from './week-strip';
@@ -20,13 +19,6 @@ describe('shared cards', () => {
     expect(screen.getByText('2 clients')).toBeTruthy();
     rerender(<ProgressList items={[]} empty="No leads" />);
     expect(screen.getByText('No leads')).toBeTruthy();
-  });
-
-  it('AssistSteps draws the screenshot tag and an empty state', () => {
-    const { rerender } = render(<AssistSteps steps={[{ title: 'Open GSTR-3B', state: 'done', note: 'Done · 10:02 AM', shot: 'GST · p1' }]} />);
-    expect(screen.getByText('GST · p1')).toBeTruthy();
-    rerender(<AssistSteps steps={[]} />);
-    expect(screen.getByText('VCFO Assist has not worked on this filing yet')).toBeTruthy();
   });
 
   it('StageTrack shows the kicker on the current stage', () => {

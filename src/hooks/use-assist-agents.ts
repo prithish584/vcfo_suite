@@ -9,7 +9,7 @@ async function readJson<T>(res: Response): Promise<T> {
   return data;
 }
 
-/** Recent VCFO Assist agent runs in the viewer's scope (`GET /api/assist/agent-runs`). */
+/** Recent portal agent runs in the viewer's scope (`GET /api/assist/agent-runs`). */
 export function useAssistAgentRuns() {
   return useQuery({
     queryKey: ['assist-agent-runs'],
@@ -48,7 +48,7 @@ export interface AssistAttestationBody {
   note?: string;
 }
 
-/** The certifier records the checks for one run (`POST .../assist-runs/[runId]/attestation`, SAFETY.md G17). */
+/** The certifier records the checks for one run (`POST .../assist-runs/[runId]/attestation`). */
 export function useRecordAssistAttestation() {
   const queryClient = useQueryClient();
   return useMutation({

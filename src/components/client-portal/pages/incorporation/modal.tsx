@@ -85,15 +85,15 @@ export function PortalModal({ onClose, title, eyebrow, sub, footer, right, size 
   return createPortal(
     <div className="cp-tw">
       {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the scrim click closes; Escape is handled on the document */}
-      <div className="fixed inset-0 z-[2147482000] bg-scrim motion-safe:animate-in motion-safe:fade-in-0" onClick={() => onCloseRef.current()} />
+      <div className="fixed inset-0 z-[2147482600] bg-scrim motion-safe:animate-in motion-safe:fade-in-0" onClick={() => onCloseRef.current()} />
       <div
         ref={box}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         className={cn(
-          'fixed inset-x-0 bottom-0 z-[2147482001] flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-md border border-line bg-surface-raised text-ink shadow-dialog outline-none',
-          'sm:inset-auto sm:left-1/2 sm:top-1/2 sm:max-h-[86vh] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-md',
+          'fixed inset-x-0 bottom-0 z-[2147482601] flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-md border border-line bg-surface-raised text-ink shadow-dialog outline-none',
+          'sm:inset-auto sm:left-1/2 sm:top-1/2 sm:max-h-[86dvh] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-md',
           WIDTHS[size],
           className,
         )}

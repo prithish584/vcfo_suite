@@ -17,7 +17,7 @@ import type {
 
 /**
  * ASSIST RECIPE PATCHES REPOSITORY — the review queue for field fixes the heal ladder found
- * (docs/specs/vcfo-assist-agents/PLAN.md §3, "fleet learning").
+ *.
  *
  * A patch holds a recipe id, a field key, a proposed SOM path, selector or label, and label-only
  * evidence; no client value and no engagement data. A recipe is shared by every client, so:

@@ -148,7 +148,8 @@ export function RecordTabBar({
 
   const questionnaire = questionnaireProgress((engagement.complianceQuestionnaire ?? {}) as QuestionnaireAnswers);
   // Unanswered questions while the questionnaire is open; otherwise how many items are turned off.
-  const scopeOff = (engagement.scopeOff?.registrations.length ?? 0) + (engagement.scopeOff?.services.length ?? 0);
+  const scopeOff =
+    (engagement.scopeOff?.registrations.length ?? 0) + (engagement.scopeOff?.steps?.length ?? 0) + (engagement.scopeOff?.services.length ?? 0);
   const scopeCount = questionnaire.answered < questionnaire.total ? `${questionnaire.answered}/${questionnaire.total}` : scopeOff ? `${scopeOff} off` : undefined;
 
   return (

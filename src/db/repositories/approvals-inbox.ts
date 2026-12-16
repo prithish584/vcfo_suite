@@ -38,7 +38,7 @@ import { appEngagementId } from '@/lib/projects/legacy-engagement-ids';
  *   step        — managers and admins only: the Approvals page's rule over the scoped engagements.
  *   otp         — staff: pending staff-audience requests in scope. Client: their own client-audience
  *                 requests, through `listMyPendingOtpRequests`.
- *   attestation — staff only: open Assist runs in scope whose form is filled, with no certifier
+ *   attestation — staff only: open agent runs in scope whose form is filled, with no certifier
  *                 checks yet. With `assistCertifierMustDiffer` on, the filer reads it but may not act.
  */
 

@@ -15,7 +15,7 @@ import { ASSIST_AGENT_RUN_CLOSED, type AssistAgentRunView, type AssistBlankReaso
 import { toastError, toastSuccess } from '@/lib/toast-errors';
 
 /**
- * One VCFO Assist run, for the staff Assist runs page: the evidence log (SAFETY.md G14), the
+ * One recipe run, for the staff Agent runs page: the evidence log, the
  * fields left for the client's records (G16) and the certifier's checks (G17), with the "Record
  * certifier checks" form while the run waits for them. Nothing in the form starts ticked: each
  * check is the certifier's own click, and Save stays off until the checks this form needs are made.
@@ -85,7 +85,7 @@ function AttestationForm({ run, onDone }: { run: AssistAgentRunView; onDone: () 
       { engagementId: run.engagementId, runId: run.id, body },
       {
         onSuccess: () => {
-          toastSuccess('Certifier checks recorded', 'The side panel now shows Submit and Pay to the person filing.');
+          toastSuccess('Certifier checks recorded', 'The agent now shows Submit and Pay to the person filing.');
           onDone();
         },
         onError: (err) => toastError('Could not record the checks', ERROR_TEXT[err.message] ?? err.message),
@@ -218,7 +218,7 @@ export function AssistRunDetail({ run, onOpenChange }: { run: AssistAgentRunView
             <AttestationForm run={run} onDone={() => setAttesting(false)} />
           ) : (
             <div className="flex flex-wrap items-center gap-3">
-              <span className="text-[13px] text-ink-2">The side panel is waiting for these before it shows Submit and Pay.</span>
+              <span className="text-[13px] text-ink-2">The agent is waiting for these before it shows Submit and Pay.</span>
               <Button size="sm" onClick={() => setAttesting(true)}>
                 Record certifier checks
               </Button>
@@ -244,7 +244,7 @@ export function AssistRunDetail({ run, onOpenChange }: { run: AssistAgentRunView
             {ev.device ? (
               <>
                 <span className="font-mono text-[12px]">install {ev.device.installId}</span>
-                {ev.device.extensionVersion ? <span className="ml-1 text-ink-muted">· extension {ev.device.extensionVersion}</span> : null}
+                {ev.device.engineVersion ? <span className="ml-1 text-ink-muted">· engine {ev.device.engineVersion}</span> : null}
                 <span className="mt-0.5 block text-[12px] text-ink-muted">{ev.device.userAgent}</span>
               </>
             ) : (

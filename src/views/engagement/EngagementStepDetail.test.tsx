@@ -75,7 +75,6 @@ vi.mock('@/components/incorporation/ChecklistJourneyRail', () => ({
 vi.mock('@/components/doc-pack/DocPackHeaderButton', () => ({ DocPackHeaderButton: h.stub('DocPackHeaderButton') }));
 vi.mock('@/components/doc-pack/DocPackRailCard', () => ({ DocPackRailCard: h.stub('DocPackRailCard') }));
 vi.mock('@/components/doc-pack/DocSourceStrip', () => ({ DocSourceStrip: h.stub('DocSourceStrip') }));
-vi.mock('@/components/assist-profile/CopyForAssist', () => ({ CopyForAssist: h.stub('CopyForAssist') }));
 vi.mock('@/components/incorporation/ReopenStepButton', () => ({ ReopenStepButton: h.stub('ReopenStepButton') }));
 vi.mock('@/lib/projects/engagements-db', () => ({ setEngagementWindowInDb: vi.fn() }));
 vi.mock('@/hooks/use-doc-pack', () => ({

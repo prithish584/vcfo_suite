@@ -1,7 +1,7 @@
 import { allSubAgents, type AssistSubAgent, type AssistSubAgentStatus } from '@/lib/assist-agents/catalog';
 
 /**
- * Which VCFO Assist sub-agents can fill the portal form for a checklist step. Pure, so the step
+ * Which card agents can fill the portal form for a checklist step. Pure, so the step
  * page and its test share it. Several sub-agents can share a step (SPICe+ Part B and its linked
  * forms all sit on pre-10); the first one in catalog order leads the hint.
  */

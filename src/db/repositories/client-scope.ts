@@ -8,10 +8,14 @@ import { isAdminOrManager, isStaffRole } from '@/lib/auth';
 import { appEngagementId, engagementDbId } from '@/lib/projects/legacy-engagement-ids';
 import { adminProjectPath } from '@/lib/projects/project-step-path';
 import {
+  isScopePostStep,
   isScopeRegistration,
   isScopeService,
   linkedFilings,
+  postStepOffWarning,
+  postStepSuggestion,
   registrationSuggestion,
+  scopePostSteps,
   scopeRegistrationSteps,
   SCOPE_SERVICES,
   type LinkedFiling,
@@ -23,9 +27,9 @@ import { getEngagementObligations, type ObligationProfileViewRow } from './engag
 
 /**
  * CLIENT SCOPE — the Scope tab of the client record (14 Dec 2026). What applies to one client:
- * its registrations, its compliances and the services the firm does for it. The rules are in
+ * its registrations, its post-incorporation steps, its compliances and the services the firm does for it. The rules are in
  * `src/lib/scope/client-scope.ts`; compliances keep using `engagement-obligations.ts` (the
- * compliance profile), and this file adds the `registration` and `service` rows of the same table.
+ * compliance profile), and this file adds the `registration`, `step` and `service` rows of the same table.
  *
  * >>> ACCESS CONTROL <<<
  * A project is reachable only through `getEngagementById`: admins see every project, managers their
@@ -52,7 +56,7 @@ export const SCOPE_HISTORY_ACTIONS = [
   'questionnaire.update',
 ] as const;
 
-/** One registration or service on the Scope tab. */
+/** One registration, post-incorporation step or service on the Scope tab. */
 export interface ScopeItemRow {
   id: string;
   name: string;
@@ -64,10 +68,12 @@ export interface ScopeItemRow {
   note: string | null;
   updatedAt: string | null;
   updatedByName: string | null;
-  /** Registrations only: what the questionnaire suggests. */
+  /** What the questionnaire (registrations) or the client's set-up (post-incorporation steps) suggests. */
   suggestion: RegistrationSuggestion | null;
   /** Registrations only: the filings it starts, for the popup. */
   linked: LinkedFiling[];
+  /** Post-incorporation steps only: what else reads this step, for the popup. */
+  warning?: string | null;
 }
 
 export interface ScopeHistoryRow {
@@ -84,12 +90,14 @@ export interface ClientScopeState {
   /** A project lead: may ask a manager for a change. */
   canRequest: boolean;
   registrations: ScopeItemRow[];
+  /** The 12 post-incorporation steps, in phase order (16 Dec 2026). */
+  postSteps: ScopeItemRow[];
   compliances: ObligationProfileViewRow[];
   services: ScopeItemRow[];
   history: ScopeHistoryRow[];
 }
 
-/** One registration or service to switch. */
+/** One registration, post-incorporation step or service to switch. */
 export interface ScopeItemInput {
   id: string;
   on: boolean;
@@ -152,7 +160,7 @@ export async function getClientScope(ctx: AuthContext, engagementId: string): Pr
   const eng = await reachable(ctx, engagementId);
   if (!eng) return null;
   const [rows, obligations, history] = await Promise.all([
-    scopeRows(eng.id, ['registration', 'service']),
+    scopeRows(eng.id, ['registration', 'step', 'service']),
     getEngagementObligations(ctx, engagementId),
     historyOf(eng.id),
   ]);
@@ -168,6 +176,12 @@ export async function getClientScope(ctx: AuthContext, engagementId: string): Pr
       suggestion: registrationSuggestion(s.id, answers),
       linked: linkedFilings(s.id),
     })),
+    postSteps: scopePostSteps().map((s) => ({
+      ...itemRow({ id: s.id, name: s.title, detail: [`Step ${s.step}`, ...s.forms].join(' · ') }, byKey.get(`step:${s.id}`)),
+      suggestion: postStepSuggestion(s.id, { ownershipType: eng.ownershipType, companyType: eng.companyType }),
+      linked: [],
+      warning: postStepOffWarning(s.id),
+    })),
     compliances: obligations?.view ?? [],
     services: SCOPE_SERVICES.map((s) => ({
       ...itemRow({ id: s.id, name: s.name, detail: s.area }, byKey.get(`service:${s.id}`)),
@@ -178,11 +192,26 @@ export async function getClientScope(ctx: AuthContext, engagementId: string): Pr
   };
 }
 
-function checkItems(kind: 'registration' | 'service', items: readonly ScopeItemInput[]): void {
+/** The kinds the Scope tab switches item by item (compliances keep their own profile). */
+export type ScopeItemKind = 'registration' | 'step' | 'service';
+
+const KNOWN: Record<ScopeItemKind, (id: string) => boolean> = {
+  registration: isScopeRegistration,
+  step: isScopePostStep,
+  service: isScopeService,
+};
+
+/** Every id of one kind, in the order the tab shows them. */
+function idsOf(kind: ScopeItemKind): string[] {
+  if (kind === 'registration') return scopeRegistrationSteps().map((s) => s.id);
+  if (kind === 'step') return scopePostSteps().map((s) => s.id);
+  return SCOPE_SERVICES.map((s) => s.id);
+}
+
+function checkItems(kind: ScopeItemKind, items: readonly ScopeItemInput[]): void {
   const seen = new Set<string>();
   for (const item of items) {
-    const known = kind === 'registration' ? isScopeRegistration(item.id) : isScopeService(item.id);
-    if (!known) throw new Error(kind === 'registration' ? 'unknown_registration' : 'unknown_service');
+    if (!KNOWN[kind](item.id)) throw new Error(`unknown_${kind}`);
     if (seen.has(item.id)) throw new Error('duplicate_item');
     seen.add(item.id);
     if (item.from && !/^\d{4}-\d{2}-\d{2}$/.test(item.from)) throw new Error('invalid_date');
@@ -190,14 +219,14 @@ function checkItems(kind: 'registration' | 'service', items: readonly ScopeItemI
 }
 
 /**
- * Switches registrations or services on or off for one client (admins and managers). Off writes an
+ * Switches registrations, post-incorporation steps or services on or off for one client (admins and managers). Off writes an
  * `exclude` row with the reason and the optional "off from" date; on removes the row, because on is
  * the default. Returns the ids that changed.
  */
 export async function setScopeItems(
   ctx: AuthContext,
   engagementId: string,
-  kind: 'registration' | 'service',
+  kind: ScopeItemKind,
   items: readonly ScopeItemInput[],
 ): Promise<{ changed: string[] }> {
   if (!mayEditScope(ctx)) throw new Error('not_permitted');
@@ -257,7 +286,7 @@ export async function scopeRequestRecipients(
 }
 
 /**
- * SYSTEM READ — no AuthContext. The registrations and services switched off, by engagement database
+ * SYSTEM READ — no AuthContext. The registrations, post-incorporation steps and services switched off, by engagement database
  * id, for the lists (`Engagement.scopeOff`). Projects with nothing off are left out.
  */
 export async function systemScopeOff(engagementDbIds: readonly string[]): Promise<Map<string, ScopeOff>> {
@@ -270,13 +299,14 @@ export async function systemScopeOff(engagementDbIds: readonly string[]): Promis
     .where(
       and(
         inArray(engagementObligations.engagementId, ids),
-        inArray(engagementObligations.kind, ['registration', 'service']),
+        inArray(engagementObligations.kind, ['registration', 'step', 'service']),
         eq(engagementObligations.mode, 'exclude'),
       ),
     );
   for (const r of rows) {
     const entry = out.get(r.engagementId) ?? { registrations: [], services: [] };
     if (r.kind === 'registration') entry.registrations.push(r.id);
+    else if (r.kind === 'step') (entry.steps ??= []).push(r.id);
     else entry.services.push(r.id);
     out.set(r.engagementId, entry);
   }
@@ -290,7 +320,7 @@ export async function isRegistrationScopedOff(engagementDbId: string, stepId: st
 }
 
 /**
- * Copies the registration and service switches of another client onto this one (admins and
+ * Copies the registration, post-incorporation step and service switches of another client onto this one (admins and
  * managers who reach both). Afterwards this client has the same items off; items the source has on
  * are switched back on. Compliances are not copied, because they follow this client's own
  * questionnaire. Returns what changed, by kind.
@@ -299,17 +329,17 @@ export async function copyScopeFrom(
   ctx: AuthContext,
   engagementId: string,
   sourceEngagementId: string,
-): Promise<{ sourceName: string; registrations: string[]; services: string[] }> {
+): Promise<{ sourceName: string; registrations: string[]; steps: string[]; services: string[] }> {
   if (!mayEditScope(ctx)) throw new Error('not_permitted');
   const [target, source] = await Promise.all([reachable(ctx, engagementId), reachable(ctx, sourceEngagementId)]);
   if (!target || !source) throw new Error('not_found');
   if (target.id === source.id) throw new Error('same_client');
-  const sourceRows = await scopeRows(source.id, ['registration', 'service']);
+  const sourceRows = await scopeRows(source.id, ['registration', 'step', 'service']);
   const note = `Copied from ${source.companyName}`.slice(0, 500);
-  const out = { sourceName: source.companyName, registrations: [] as string[], services: [] as string[] };
-  for (const kind of ['registration', 'service'] as const) {
+  const out = { sourceName: source.companyName, registrations: [] as string[], steps: [] as string[], services: [] as string[] };
+  for (const kind of ['registration', 'step', 'service'] as const) {
     const off = new Map(sourceRows.filter((r) => r.kind === kind && r.mode === 'exclude').map((r) => [r.obligationId, r] as const));
-    const ids = kind === 'registration' ? scopeRegistrationSteps().map((s) => s.id) : SCOPE_SERVICES.map((s) => s.id);
+    const ids = idsOf(kind);
     const items: ScopeItemInput[] = ids.map((id) => {
       const row = off.get(id);
       if (!row) return { id, on: true };
@@ -322,6 +352,7 @@ export async function copyScopeFrom(
     if (!diff.length) continue;
     const { changed } = await setScopeItems(ctx, engagementId, kind, diff);
     if (kind === 'registration') out.registrations = changed;
+    else if (kind === 'step') out.steps = changed;
     else out.services = changed;
   }
   return out;

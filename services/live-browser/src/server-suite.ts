@@ -1,9 +1,8 @@
 /**
  * The engine's SuitePort and StorePort in the live browser.
  *
- * The SuitePort is the extension's own `SuiteClient` (same request bodies, same strict keys, same
- * parsing, same `SuiteError`), given a different transport: instead of a fetch inside a Suite tab
- * (`tab-fetch.ts`), each call either is answered from what Suite sent with the session start
+ * The SuitePort is the portal engine's `SuiteClient` (its request bodies, strict keys, parsing and
+ * `SuiteError`), given the live browser's transport: each call either is answered from what Suite sent with the session start
  * (catalog, signed recipe, profile) or becomes one HMAC-signed callback to Suite
  * (`POST {SUITE_URL}/api/live-browser/callback`). Suite answers every callback as the person who
  * started the session, for that session's engagement and run only.
@@ -11,8 +10,8 @@
  * The StorePort keeps the run in memory only: nothing about the portal session is written to disk
  * (proposed G19).
  */
-import { SUITE_PATHS, SuiteClient, type TabFetch, type TabFetchResult } from '../../../extensions/vcfo-assist/src/suite/suite-client';
-import type { Persisted, StorePort } from '../../../extensions/vcfo-assist/src/engine/ports';
+import { SUITE_PATHS, SuiteClient, type TabFetch, type TabFetchResult } from './portal-engine/suite/suite-client';
+import type { Persisted, StorePort } from './portal-engine/engine/ports';
 import { SIGNATURE_HEADER, signBody, type CallbackOp, type SessionStartBody, type ViewerSeen } from '../../../src/lib/live-browser/contract';
 
 export interface CallbackTarget {

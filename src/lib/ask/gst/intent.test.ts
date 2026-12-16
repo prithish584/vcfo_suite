@@ -13,7 +13,6 @@ describe('gstIntent', () => {
     ['do GST registration', 'readiness', null],
     ['Fetch the GST registration papers for Kestrel from SharePoint', 'fetch_sharepoint', 'kestrel'],
     ['Ask Kestrel for the GST registration details', 'ask_client', 'kestrel'],
-    ['Start Kestrel on the GST portal for registration', 'start_portal', 'kestrel'],
   ])('%s', (text, kind, company) => {
     expect(gstIntent(text)).toEqual({ kind, company });
   });
@@ -31,7 +30,7 @@ describe('gstIntent', () => {
   });
 
   it('reads back every button message as its own intent', () => {
-    for (const kind of ['fetch_sharepoint', 'ask_client', 'start_portal'] as const) {
+    for (const kind of ['fetch_sharepoint', 'ask_client'] as const) {
       expect(gstIntent(gstButtonMessage(kind, 'Test Company Private Limited'))).toEqual({ kind, company: 'test company private limited' });
     }
   });

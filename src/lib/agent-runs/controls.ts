@@ -27,7 +27,7 @@ import { AgentRunForbiddenError, getAgentRunByKind } from './runs';
  *                                          per button press
  *   ask        startAgentRun (the chat)    refused: it waits at each card    cancelAgentRunByPerson (the row,
  *                                                                            the card, Inngest cancelOn)
- *   extension  refused: it runs in the person's own browser; only status works here.
+ *   recipe     refused: an older run kept for the record; only status works here.
  *
  * What a kind cannot do is refused with a reason a person can read (`KIND_CONTROLS`). The controls
  * never submit, never pay, and never type a login, captcha or OTP for anyone: a person still does
@@ -44,7 +44,7 @@ export type AgentRunStartInput =
   | ({ kind: 'session' } & StartLiveSessionInput)
   | { kind: 'gst'; engagementId: string; form: GstForm; period: string }
   | { kind: 'ask'; conversationId: string; message: string; engagementId?: string | null; onScreen?: string | null; /** The catalog task id of the specialist (D3); `startAgentRun` falls back to `pickSpecialist`. */ agentId?: string | null }
-  | { kind: 'extension' };
+  | { kind: 'recipe' };
 
 /** The existing paths the controls call. A test swaps them for fakes. */
 export interface ControlDeps {

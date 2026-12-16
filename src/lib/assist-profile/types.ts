@@ -1,9 +1,7 @@
 /**
- * ASSIST PROFILE — the JSON VCFO Assist fills MCA forms from.
+ * ASSIST PROFILE — the JSON the MCA forms are filled from.
  *
- * The shape is Assist's, not Suite's: it mirrors
- * `vcfo_assist/extension/sample/profile.sample.json` and the keys
- * `extension/lib/mapping.js` reads. Every key is optional because a field
+ * The shape follows the MCA field maps, not Suite's tables. Every key is optional because a field
  * Suite does not hold is omitted (and listed in `missing`), never invented.
  */
 
@@ -60,7 +58,7 @@ export type AssistRepresentative = AssistPerson & { din?: string; email?: string
 /**
  * One subscriber, from `planSubscription` (QUESTIONS Q3). A subscriber who is
  * also a proposed director carries that director's details and `id`, and is
- * not repeated in `directors[]` — Assist lists subscriber-directors and
+ * not repeated in `directors[]` — the MCA forms list subscriber-directors and
  * `directors[]` together in Part B section 5, so the two sets are disjoint
  * (QUESTIONS Q7).
  */

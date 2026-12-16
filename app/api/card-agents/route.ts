@@ -20,7 +20,7 @@ const fail = (status: number, error: string) => NextResponse.json({ ok: false, e
  *
  * - `?engagementId=&stepId=` or `?engagementId=&obligationId=` (with `&instanceId=` for one
  *   filing period): `{ agents, companyName, sections }` for that card; `sections` names, per
- *   task, the Assist profile sections its recipe fills (the "Before I fill" scope). The
+ *   task, the portal profile sections its recipe fills (the "Before I fill" scope). The
  *   engagement must be one the caller may open (`assertEngagementAccess`), so a lead sees only
  *   their own clients.
  * - `?stepIds=reg-1,reg-4,...` with no engagement: `{ steps: { [stepId]: agents } }`, the levels

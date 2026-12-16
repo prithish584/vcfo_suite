@@ -67,7 +67,7 @@ variable "live_browser_pool_max" {
 }
 
 variable "live_browser_mock_portal" {
-  description = "Serve the VCFO Assist mock portal inside the task (127.0.0.1:4318) for practice runs. Every pack is mock-only today."
+  description = "Serve the mock portal inside the task (127.0.0.1:4318) for practice runs. Every pack is mock-only today."
   type        = bool
   default     = true
 }

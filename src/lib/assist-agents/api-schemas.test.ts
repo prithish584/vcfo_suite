@@ -19,7 +19,7 @@ describe('assist agent request bodies', () => {
     expect(updateAgentRunSchema.safeParse({ error: 'PAN ABCDE1234F not accepted' }).success).toBe(false);
   });
 
-  it('refuses unknown fields, so the extension cannot write the AI counters', () => {
+  it('refuses unknown fields, so the portal engine cannot write the AI counters', () => {
     expect(updateAgentRunSchema.safeParse({ aiTokens: 0 }).success).toBe(false);
     expect(createAgentRunSchema.safeParse({ subAgent: 'spice-a', portalHost: 'localhost', userId: 'x' }).success).toBe(false);
   });
@@ -66,7 +66,7 @@ describe('SRN write-back value (SA-01)', () => {
 
 describe('evidence and blanks in the run bodies', () => {
   it('takes the MCA login label (an email is fine: it is the staff member’s own login), the device and the version', () => {
-    const body = { subAgent: 'spice-a', portalHost: 'localhost', mcaLoginLabel: 'lead@sbc.in', device: { installId: '0f6c1a2e-1111-4222-8333-944445555666', userAgent: 'Mozilla/5.0' }, extensionVersion: '0.2.0' };
+    const body = { subAgent: 'spice-a', portalHost: 'localhost', mcaLoginLabel: 'lead@sbc.in', device: { installId: '0f6c1a2e-1111-4222-8333-944445555666', userAgent: 'Mozilla/5.0' }, engineVersion: '0.2.0' };
     expect(createAgentRunSchema.safeParse(body).success).toBe(true);
     expect(createAgentRunSchema.safeParse({ ...body, mcaPassword: 'x' }).success).toBe(false);
     expect(createAgentRunSchema.safeParse({ ...body, device: { installId: 'bad id!', userAgent: 'x' } }).success).toBe(false);

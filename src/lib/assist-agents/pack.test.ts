@@ -29,7 +29,7 @@ describe('portal packs', () => {
     expect(mca.popups).toEqual([{ id: 'info-modal', label: 'Information pop-up (OK)', css: '#okInfoModalBtn' }]);
     expect(mca.waits).toEqual({ readyMs: 30000, optionsMs: 8000, afterPincodeMs: 2000 });
     expect(mca.selectors.wizardStep).toBe('li.listep');
-    expect(mca.source).toMatch(/5e58bcf/);
+    expect(mca.source).toMatch(/2026-09-23/);
   });
 
   it('flags GST as needing the CS opinion first, citing its terms', () => {

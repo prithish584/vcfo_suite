@@ -15,7 +15,7 @@ import { parseAgentRunId, type AgentRunKind, type AgentRunView } from './contrac
 /**
  * READ AGENT RUNS (Phase 4, A2) through the four tables' own repositories, so each kind keeps its
  * own scope rule:
- *   session, extension, gst — staff only, reached through the run's engagement (a lead the
+ *   session, recipe, gst — staff only, reached through the run's engagement (a lead the
  *     engagements they lead, a manager those they manage, firm admins every one);
  *   ask — the person's own agent runs only, whatever the role (`getOwnAskRun`).
  * A run out of scope reads as not found (null), exactly like a run that does not exist. A role the
@@ -66,7 +66,7 @@ export async function getAgentRunByKind(ctx: AuthContext, kind: AgentRunKind, ro
         const s = await getLiveSession(ctx, rowId);
         return s ? fromLiveSession(s) : null;
       }
-      case 'extension': {
+      case 'recipe': {
         const r = await getAssistAgentRun(ctx, rowId);
         return r ? fromAssistRun(r) : null;
       }

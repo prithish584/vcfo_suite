@@ -17,8 +17,8 @@ import { ATTESTABLE_STATES, certifierAllowed, missingAttestationChecks } from '@
 import { ASSIST_AGENT_RUN_CLOSED, type AssistAgentRunStatus, type AssistAttestationChecks, type AssistAttestationView } from '@/lib/assist-agents/types';
 
 /**
- * ASSIST RUN ATTESTATIONS — the certifier's due-diligence checks for one VCFO Assist run
- * (docs/specs/vcfo-assist-agents/SAFETY.md G17), table `assist_run_attestations`.
+ * ASSIST RUN ATTESTATIONS — the certifier's due-diligence checks for one portal agent run
+ *, table `assist_run_attestations`.
  *
  * Access: staff only (super admin, admin, manager, project lead), and only on a run whose
  * engagement the caller can reach (`assertEngagementAccess`); a run out of reach, or a run named
@@ -32,7 +32,7 @@ import { ASSIST_AGENT_RUN_CLOSED, type AssistAgentRunStatus, type AssistAttestat
  * must be live documents of the same engagement (`unknown_document`). Nothing here ticks a check:
  * every one comes from the request, which comes from a person's click.
  *
- * Retention: at least one year, like the runs (SAFETY.md G14). Nothing deletes an attestation.
+ * Retention: at least one year, like the runs. Nothing deletes an attestation.
  */
 
 export interface RecordAttestationInput {

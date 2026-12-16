@@ -32,7 +32,7 @@ export function cardAgentInfosFor(tasks: readonly AssistSubAgent[], settings: Ag
 }
 
 /**
- * The Assist profile sections a task's recipe fills (`company`, `director`, ...), so "Before I
+ * The portal profile sections a task's recipe fills (`company`, `director`, ...), so "Before I
  * fill" lists only what that form needs. Empty for a task without a recipe.
  */
 export function recipeSections(task: Pick<AssistSubAgent, 'recipeId'>): string[] {

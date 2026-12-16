@@ -106,7 +106,7 @@ const acting = (deps: ReturnType<typeof setup>['deps']) =>
 beforeEach(() => vi.clearAllMocks());
 
 describe('status', () => {
-  it.each(['session', 'extension', 'gst', 'ask'] as const)('%s: reads the run through its own repository with the person’s context', async (kind) => {
+  it.each(['session', 'recipe', 'gst', 'ask'] as const)('%s: reads the run through its own repository with the person’s context', async (kind) => {
     const { deps, c } = setup(view(kind, 'running'));
     const out = await c.status(me, `${kind}:${ROW}`);
     expect(out).toMatchObject({ ok: true, control: 'status', run: { kind } });
@@ -189,18 +189,18 @@ describe('session (live browser)', () => {
   });
 });
 
-describe('extension (VCFO Assist in the person’s browser)', () => {
+describe('recipe (an older run kept for the record)', () => {
   it.each(['pause', 'resume', 'cancel'] as const)('%s is refused with the reason, and nothing acts', async (control) => {
-    const { deps, c } = setup(view('extension', control === 'resume' ? 'paused' : 'running'));
-    const out = await c.control(me, `extension:${ROW}`, control);
+    const { deps, c } = setup(view('recipe', control === 'resume' ? 'paused' : 'running'));
+    const out = await c.control(me, `recipe:${ROW}`, control);
     expect(out).toMatchObject({ ok: false, code: 'unsupported' });
-    expect((out as { reason?: string }).reason).toMatch(/your own browser through VCFO Assist/);
+    expect((out as { reason?: string }).reason).toMatch(/older run kept for the record/);
     expect(acting(deps)).toBe(0);
   });
 
   it('start is refused', async () => {
     const { deps, c } = setup(null);
-    expect(await c.start(me, { kind: 'extension' })).toMatchObject({ ok: false, code: 'unsupported' });
+    expect(await c.start(me, { kind: 'recipe' })).toMatchObject({ ok: false, code: 'unsupported' });
     expect(acting(deps)).toBe(0);
   });
 });

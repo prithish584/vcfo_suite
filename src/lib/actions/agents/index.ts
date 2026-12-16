@@ -37,7 +37,7 @@ const controls = async (): Promise<AgentRunControls> => (await import('@/lib/age
 /** The console-first try (GST_AGENTS_SOURCE), loaded on first use like the controls. */
 const consoleFirst = async () => (await import('@/lib/firm-agents/prefer')).tryConsoleAgent;
 
-const RUN_ID = z.string().trim().regex(/^(session|extension|gst|ask):[0-9a-f-]{36}$/i, 'Name one run');
+const RUN_ID = z.string().trim().regex(/^(session|recipe|gst|ask):[0-9a-f-]{36}$/i, 'Name one run');
 const runInput = z.object({ runId: RUN_ID });
 type RunInput = z.infer<typeof runInput>;
 
@@ -53,7 +53,7 @@ export function runLine(run: AgentRunView): string {
 
 const list = defineAction({
   name: 'agents.list',
-  description: 'List the agent runs that are open now (live portal sessions, VCFO Assist runs, GST returns, chat runs), with what each waits for.',
+  description: 'List the agent runs that are open now (live portal sessions, recipe runs, GST returns, chat runs), with what each waits for.',
   input: z.object({ state: z.enum(['open', 'all']).optional() }),
   tier: 'T0',
   roles: STAFF_ROLES,

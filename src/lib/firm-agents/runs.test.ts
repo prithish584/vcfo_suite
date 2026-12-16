@@ -9,7 +9,7 @@ import { readFirmAgentConfig } from './config';
  * the network, the real portal or the CEO's console. What this checks: nothing is called without a
  * key; a run starts with the right agent, place, tags and packet and leaves an audit row; a session
  * VCFO Suite did not start reads as not found; a person's step is never allowed; the result saves
- * through the same checks as VCFO Assist.
+ * through the same checks as the built-in GST agent.
  */
 
 const ENG = '11111111-1111-4111-8111-111111111111';
@@ -248,7 +248,7 @@ describe('a run in progress', () => {
 });
 
 describe('the result', () => {
-  it('saves a REG-01 result through the same checks as VCFO Assist', async () => {
+  it('saves a REG-01 result through the same checks as the built-in GST agent', async () => {
     const reply = 'Submitted by the person.\n```json\n{"form":"gst-reg-01","arn":"AA2912260012345","arnDate":"2026-12-13"}\n```';
     useConsole(fakeConsole({ events: [userMessage, { type: 'agent.message', id: 'a', content: [{ type: 'text', text: reply }] }, idle('end_turn')] }));
     saveGstResult.mockResolvedValue({ ok: true, status: 200, changed: ['arn'], tracker: {} });

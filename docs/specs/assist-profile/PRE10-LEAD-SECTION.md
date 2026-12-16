@@ -8,7 +8,7 @@ lead section on pre-10; client-owned facts in existing client steps pre-14 / pre
 
 Close most of the `EFORM_GAPS` list in `src/lib/assist-profile/build.ts` (today
 every entry is `missing` with "Suite does not collect this yet"). After this
-change Copy for Assist emits them as values; a blank one becomes an ordinary
+change the portal profile emits them as values; a blank one becomes an ordinary
 reason-less missing item the lead can fill.
 
 Note on files: field definitions live in `src/lib/checklist-responses.ts`, not
@@ -54,7 +54,7 @@ Not collected by this change (stay `missing`, "not collected"): `moa.objects`
 | `src/views/incorporation/useMilestoneResponseFormState.tsx` | dynamic options for `agileSignatoryDirectorId` from pre-15 (same pattern as `getPre6DirectorNameOptions`) |
 | `src/lib/checklist-pre10-validation.ts` | date sanity for `agileDeclarationDate`; signatory id must exist on pre-15 (warning, not error) |
 | `src/lib/checklist-pre1-validation.ts` | none unless Q1 makes the new fields required |
-| `src/lib/assist-profile/types.ts` | extend `AssistAgile` / `AssistMoa` with the new keys — **names must match Assist's `profile.sample.json` / `mapping.js`** (Q2) |
+| `src/lib/assist-profile/types.ts` | extend `AssistAgile` / `AssistMoa` with the new keys — **names must match the MCA field mapping** (Q2) |
 | `src/lib/assist-profile/build.ts` | read the new fields; remove the closed keys from `EFORM_GAPS`; blank → reason-less missing pointing at pre-10 / pre-14 / pre-1 with the right tab |
 | `src/data/ask/field-help.ts` | draft help lines (`reviewed: false`) |
 | `src/data/checklist.ts` | copy only: pre-10 `infoRequired` gains "AGILE-PRO-S and MoA answers"; pre-14 gains "Nature of possession"; pre-1 gains "Primary business activity, preferred bank" |
@@ -73,7 +73,7 @@ None. Checklist responses are jsonb keyed by field id.
   submitted pre-1 / pre-14 / pre-10 stays submitted, a step in progress can
   still be submitted without them.
 - Client-side fields on a pre-1 / pre-14 the client already submitted can only be
-  added if the step is reopened. Until then Assist lists them as reason-less
+  added if the step is reopened. Until then the profile lists them as reason-less
   missing items (fillable) instead of "not collected".
 - Lead section is `filledBy: 'intern'`, so the client view and client redaction
   (`filterFieldsByViewer`, `checklistStateForViewer`) never show it.
@@ -95,8 +95,8 @@ None. Checklist responses are jsonb keyed by field id.
 
 | # | Question | Default if no answer |
 |---|---|---|
-| 1 | Should any of these be **required** to submit (pre-10 lead fields, pre-14 possession, pre-1 activity / bank)? Required re-gates engagements that reopen a step | All optional; Assist shows blanks as fillable missing items |
-| 2 | Assist profile **key names** for the new values (`agile.gstinApply`? `agile.policeStation`? …). Suite has no copy of `vcfo_assist` `profile.sample.json` / `mapping.js` here | Spec the keys after reading the Assist contract; do not invent them. Needs the Assist repo or the sample file |
+| 1 | Should any of these be **required** to submit (pre-10 lead fields, pre-14 possession, pre-1 activity / bank)? Required re-gates engagements that reopen a step | All optional; the profile shows blanks as fillable missing items |
+| 2 | Portal profile **key names** for the new values (`agile.gstinApply`? `agile.policeStation`? …) | Spec the keys from the MCA field mapping; do not invent them |
 | 3 | `primaryBusinessActivity` options: GST REG-01 "nature of business activity" list (Factory, Wholesale, Retail, Office / sale office, Supplier of services, …) — single or **multi**-select? Free text instead? | Single select from the GST list, plus "Others" |
 | 4 | `premisesLeaseDocUrl` needs a "show when not Owned" rule; `showWhen` today is equals-only. Extend `showWhen` (type change in `checklist.ts`) or show the upload always, labelled "if not owned"? | Show always, optional, labelled "if not owned" — no type change |
 | 5 | Is pre-10 the right home, given the lead fills it **before** SPICe+ filing but pre-10 submission means "filed"? Alternative: pre-7 (lead, earlier) | pre-10, as decided in Q2 |

@@ -58,8 +58,8 @@ access, tunnels and Auth.js URLs are in `docs/context/notes/tooling.md`.
 - `docs/` — `context/` (live memory), `specs/` (feature specs and the client portal
   prototype), `design/` (the design system), `STATUS.md` (branch status and refactor list),
   `QUESTIONS.md` (open owner decisions), `archive/`, `reference/`, `research_notes/`.
-- `loop/` — loop-engineer state (plan, progress, decisions). `extensions/vcfo-assist/` — the browser
-  extension. `tools/` — local helpers such as the Tally connector. `services/` — side services.
+- `loop/` — loop-engineer state (plan, progress, decisions). `tools/` — local helpers such as the
+  Tally connector. `services/` — side services.
 - `e2e/`, `tests/ask/` — Playwright specs and Ask VCFO evals. `infra/` — Terraform.
   `public/templates/` — .docx templates. `certs/` — public RDS CA bundle (not a secret).
 

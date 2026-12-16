@@ -4,8 +4,8 @@ import { roleAppSegment, roleHomePath } from '@/lib/auth-routes';
 import { adminProjectPath, adminProjectStepPath, internEngagementPath, internEngagementStepPath } from '@/lib/projects/project-step-path';
 
 /**
- * Where "Fix in Suite" in the VCFO Assist side panel lands: the engagement's checklist step page in
- * the shell the signed-in role can open. The extension does not know the role, so it opens
+ * Where "Fix in Suite" in the agent's panel lands: the engagement's checklist step page in
+ * the shell the signed-in role can open. The portal engine does not know the role, so it opens
  * `GET /api/assist/step-link/[id]?step=` and Suite redirects here.
  *
  *   project lead (intern)   /app/lead/engagements/{slug}/step/{stepSlug}
@@ -28,8 +28,7 @@ export function assistStepPath(role: Role, project: { slug?: string | null; id: 
 const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Where "Open in Suite" lands while the side panel waits for the certifier's checks (SAFETY.md
- * G17): the staff Assist runs page with that run's detail open, so the certifier can record the
+ * Where "Open in Suite" lands while the agent's panel waits for the certifier's checks: the staff Agent runs page with that run's detail open, so the certifier can record the
  * checks. `GET /api/assist/step-link/[id]?run=<runId>`. Null for a role with no such page or a
  * malformed run id; the route then falls back to the step link.
  */
