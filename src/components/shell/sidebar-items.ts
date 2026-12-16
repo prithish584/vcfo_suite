@@ -175,7 +175,7 @@ export function agentsGroup(base: string, askHref: string): NavGroupDef {
 }
 
 /**
- * Card agents (docs/specs/vcfo-assist-agents/PLAN.md, docs/specs/live-portal-browser/MASTER-PLAN.md):
+ * Card agents (docs/specs/live-portal-browser/MASTER-PLAN.md):
  * the super admin, the admin and the manager get the Agents group at the top of the tools cluster
  * (it replaced "Agent runs" and "Agent results", 5 Dec 2026; `/assist-runs` stays for run links). A
  * project lead keeps "Agent runs". Clients, partners and the developer console never get either.

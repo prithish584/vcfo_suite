@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ATTESTABLE_STATES, certifierAllowed, missingAttestationChecks, requiredAttestationChecks } from './attestation';
 import { attestationSchema } from './api-schemas';
 import { resolveDscSigners } from './dsc-signers';
-import { assistExtensionDisabled, assistMinExtensionVersion, assistFirmContactsFromEnv, splitContacts } from './catalog';
+import { assistAgentsDisabled, assistMinEngineVersion, assistFirmContactsFromEnv, splitContacts } from './catalog';
 import { assistRunPath } from './step-link';
 
 describe('certifier checks (G17)', () => {
@@ -63,11 +63,11 @@ describe('DSC signer references (evidence log)', () => {
 
 describe('kill switch and firm contacts (catalog)', () => {
   it('reads the switch and the version floor from env', () => {
-    expect(assistExtensionDisabled({})).toBe(false);
-    expect(assistExtensionDisabled({ ASSIST_EXTENSION_DISABLED: 'TRUE' })).toBe(true);
-    expect(assistMinExtensionVersion({})).toBeNull();
-    expect(assistMinExtensionVersion({ ASSIST_MIN_EXTENSION_VERSION: '0.2.0' })).toBe('0.2.0');
-    expect(assistMinExtensionVersion({ ASSIST_MIN_EXTENSION_VERSION: 'latest' })).toBeNull();
+    expect(assistAgentsDisabled({})).toBe(false);
+    expect(assistAgentsDisabled({ ASSIST_AGENTS_DISABLED: 'TRUE' })).toBe(true);
+    expect(assistMinEngineVersion({})).toBeNull();
+    expect(assistMinEngineVersion({ ASSIST_MIN_ENGINE_VERSION: '0.2.0' })).toBe('0.2.0');
+    expect(assistMinEngineVersion({ ASSIST_MIN_ENGINE_VERSION: 'latest' })).toBeNull();
   });
 
   it('splits firm contacts into emails and ten-digit phones', () => {
@@ -78,7 +78,7 @@ describe('kill switch and firm contacts (catalog)', () => {
 
 describe('Open in Suite (run link)', () => {
   const RUN = '7d1f3c2a-ab12-4c34-8d56-e7f8a9b0c1d2';
-  it('lands on the role’s Assist runs page with the run open', () => {
+  it('lands on the role’s Agent runs page with the run open', () => {
     // A lead's shell is /app/lead (it was /app/intern, a page that does not exist).
     expect(assistRunPath('intern', RUN)).toBe(`/app/lead/assist-runs?run=${RUN}`);
     expect(assistRunPath('super_admin', RUN)).toBe(`/app/super/assist-runs?run=${RUN}`);

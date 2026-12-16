@@ -12,6 +12,7 @@ import { directorsOfEngagement } from './directors';
 import type { MeetingDocumentDto } from './meetings';
 import { syncTask } from './meetings';
 import { UUID, conflict, invalid, isStaff, notFound, recordMeetingEvent, scopedMeeting, scopedMeetingForWrite, type MeetingRow } from './shared';
+import { mirrorUploadToSharepoint } from '@/lib/sharepoint/mirror-upload';
 
 /**
  * BOARD MEETING DOCUMENTS — the MoM and the resolutions added after the meeting, with one
@@ -254,6 +255,17 @@ export async function uploadSigned(ctx: AuthContext, docId: string, file: Upload
     const [m] = await db.select().from(boardMeetings).where(eq(boardMeetings.id, meeting.id)).limit(1);
     if (m) await syncTask(m, true);
   }
+  // Only the signed, locked copy goes to SharePoint; draft MoMs change too often to copy.
+  await mirrorUploadToSharepoint(ctx, {
+    engagementId: meeting.engagementId,
+    area: 'board_meeting',
+    s3Key: bucketKey('engagement-documents', key),
+    fileName: file.name.slice(0, 200),
+    contentType: 'application/pdf',
+    sizeBytes: file.bytes.byteLength,
+    label: `${meeting.meetingDate} ${meeting.meetingNo}`,
+    periodDate: meeting.meetingDate,
+  });
   return { doc: row, meeting };
 }
 

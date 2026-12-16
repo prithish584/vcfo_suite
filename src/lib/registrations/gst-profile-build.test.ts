@@ -181,7 +181,7 @@ describe('buildGstProfile', () => {
   });
 });
 
-describe('live portal vocabulary (requested by the extension, 25 Nov 2026)', () => {
+describe('live portal vocabulary (25 Nov 2026)', () => {
   it.each([
     ['owned', 'Owned', 'Electricity Bill', false],
     ['leased', 'Rented/Leased', 'Rent / Lease agreement', true],
@@ -212,7 +212,7 @@ describe('readiness', () => {
   it('a ready application offers the portal and no sourcing', () => {
     const v = gstReadinessView(buildGstProfile(input()));
     expect(v.ready).toBe(true);
-    expect(v.actions).toEqual(['start_portal', 'open_step']);
+    expect(v.actions).toEqual(['open_step']);
     expect(v.line).toMatch(/ready for GST registration/);
   });
 

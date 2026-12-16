@@ -1,5 +1,5 @@
 {
-  "id": "897e9a1a-70e2-42e0-ba46-2fcd2d126c3a",
+  "id": "98b1d23a-a6d7-42ff-9f9e-babe1cf69597",
   "prevId": "dd60af41-96f9-4cd3-a289-817cacaba828",
   "version": "7",
   "dialect": "postgresql",
@@ -1976,13 +1976,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "branch_key": {
-          "name": "branch_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
         "status": {
           "name": "status",
           "type": "text",
@@ -2091,12 +2084,6 @@
             },
             {
               "expression": "period_label",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "branch_key",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -32694,8 +32681,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.branch_registrations": {
-      "name": "branch_registrations",
+    "public.sharepoint_mirrors": {
+      "name": "sharepoint_mirrors",
       "schema": "",
       "columns": {
         "id": {
@@ -32711,27 +32698,57 @@
           "primaryKey": false,
           "notNull": true
         },
-        "scope_key": {
-          "name": "scope_key",
+        "area": {
+          "name": "area",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "item": {
-          "name": "item",
+        "s3_key": {
+          "name": "s3_key",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "number": {
-          "name": "number",
+        "file_name": {
+          "name": "file_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_type": {
+          "name": "content_type",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "registered_on": {
-          "name": "registered_on",
+        "size_bytes": {
+          "name": "size_bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "period_date": {
+          "name": "period_date",
           "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "detail": {
+          "name": "detail",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -32740,250 +32757,53 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'needed'"
+          "default": "'queued'"
         },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "branch_registrations_item_idx": {
-          "name": "branch_registrations_item_idx",
-          "columns": [
-            {
-              "expression": "engagement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "scope_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "item",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "branch_registrations_engagement_id_engagements_id_fk": {
-          "name": "branch_registrations_engagement_id_engagements_id_fk",
-          "tableFrom": "branch_registrations",
-          "tableTo": "engagements",
-          "columnsFrom": [
-            "engagement_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.branch_scope": {
-      "name": "branch_scope",
-      "schema": "",
-      "columns": {
-        "engagement_id": {
-          "name": "engagement_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "scope_key": {
-          "name": "scope_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "obligation_id": {
-          "name": "obligation_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "mode": {
-          "name": "mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "params": {
-          "name": "params",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "branch_scope_engagement_id_engagements_id_fk": {
-          "name": "branch_scope_engagement_id_engagements_id_fk",
-          "tableFrom": "branch_scope",
-          "tableTo": "engagements",
-          "columnsFrom": [
-            "engagement_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "branch_scope_engagement_id_scope_key_obligation_id_pk": {
-          "name": "branch_scope_engagement_id_scope_key_obligation_id_pk",
-          "columns": [
-            "engagement_id",
-            "scope_key",
-            "obligation_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.engagement_branches": {
-      "name": "engagement_branches",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "engagement_id": {
-          "name": "engagement_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'office'"
-        },
-        "state_code": {
-          "name": "state_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "city": {
-          "name": "city",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "address": {
-          "name": "address",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "opened_on": {
-          "name": "opened_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "closed_on": {
-          "name": "closed_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "staff_count": {
-          "name": "staff_count",
+        "attempts": {
+          "name": "attempts",
           "type": "integer",
           "primaryKey": false,
-          "notNull": false
-        },
-        "contract_staff_count": {
-          "name": "contract_staff_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "is_head_office": {
-          "name": "is_head_office",
-          "type": "boolean",
-          "primaryKey": false,
           "notNull": true,
-          "default": false
+          "default": 0
         },
-        "gstin": {
-          "name": "gstin",
+        "next_attempt_at": {
+          "name": "next_attempt_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "target_path": {
+          "name": "target_path",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "notes": {
-          "name": "notes",
+        "drive_id": {
+          "name": "drive_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "created_by": {
-          "name": "created_by",
+        "item_id": {
+          "name": "item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "web_url": {
+          "name": "web_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "queued_by": {
+          "name": "queued_by",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -32995,26 +32815,53 @@
           "notNull": true,
           "default": "now()"
         },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "done_at": {
+          "name": "done_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
-        "engagement_branches_engagement_idx": {
-          "name": "engagement_branches_engagement_idx",
+        "sharepoint_mirrors_object": {
+          "name": "sharepoint_mirrors_object",
           "columns": [
             {
               "expression": "engagement_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "s3_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sharepoint_mirrors_status": {
+          "name": "sharepoint_mirrors_status",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "next_attempt_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -33025,8 +32872,8 @@
           "method": "btree",
           "with": {}
         },
-        "engagement_branches_name_idx": {
-          "name": "engagement_branches_name_idx",
+        "sharepoint_mirrors_sha": {
+          "name": "sharepoint_mirrors_sha",
           "columns": [
             {
               "expression": "engagement_id",
@@ -33035,38 +32882,22 @@
               "nulls": "last"
             },
             {
-              "expression": "name",
+              "expression": "sha256",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "engagement_branches_head_office_idx": {
-          "name": "engagement_branches_head_office_idx",
-          "columns": [
-            {
-              "expression": "engagement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"engagement_branches\".\"is_head_office\"",
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
         }
       },
       "foreignKeys": {
-        "engagement_branches_engagement_id_engagements_id_fk": {
-          "name": "engagement_branches_engagement_id_engagements_id_fk",
-          "tableFrom": "engagement_branches",
+        "sharepoint_mirrors_engagement_id_engagements_id_fk": {
+          "name": "sharepoint_mirrors_engagement_id_engagements_id_fk",
+          "tableFrom": "sharepoint_mirrors",
           "tableTo": "engagements",
           "columnsFrom": [
             "engagement_id"

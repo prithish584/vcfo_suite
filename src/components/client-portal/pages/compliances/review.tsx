@@ -13,18 +13,28 @@
  *  - Nobody approves or sends back their own submission (decision B); `can.approve` is false
  *    for them and the server refuses with `own_submission`.
  *  - The reviewer gets a bell for "Ready for review"; the owner gets one for Approved or Sent back.
+ *  - Once approved, the footer's main button is Mark filed (owner report, 16 Dec 2026): it opens
+ *    the proof and details editor, whose pinned main button saves the details and records the
+ *    filing. Before, the panel only said "Approved · ready to file" and staff had to leave it.
+ *  - A disabled Submit says why next to it (no hover needed on a touch screen), and the reason is
+ *    a link that opens the Add proof file picker.
  */
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Send } from 'lucide-react';
+import { CircleCheck, Send } from 'lucide-react';
 import type { PortalFiling } from '@/lib/client-portal/compliances';
 import { useStatutory, useStatutoryAction, type StatutoryDetailDto } from '@/views/compliances/tasks/api';
 import { Button } from '@/components/ui/button';
 import { Chip as SChip, type ChipTone } from '@/components/ui/spectrum-chip';
+import { SubmitBlockNote } from '@/components/ui/submit-block';
+import { FilingProofEditorDialog } from '@/components/compliances/FilingProofEditor';
+import { useMayWriteFilings } from '@/views/compliances/use-register';
+import { firstBlocker } from '@/lib/submit-block';
 import { toastSaved } from '@/components/ui/toast-saved';
 import { errorMessage, toastError } from '@/lib/toast-errors';
 import { usePortal } from '../../PortalProvider';
 import { COMP_KEY, useProofs } from './api';
+import { addProofId } from './proof-ids';
 
 export interface FilingReview {
   staff: boolean;
@@ -32,6 +42,8 @@ export interface FilingReview {
   /** True once the reviewer approved it and it is not yet filed. */
   approved: boolean;
   hasProof: boolean;
+  /** Staff who may record a filing (the same rule as the Filings register). */
+  mayFile: boolean;
   busy: boolean;
   submit: () => void;
   approve: () => void;
@@ -47,6 +59,7 @@ export function useFilingReview(f: PortalFiling): FilingReview {
   const q = useStatutory(f.id, staff && !f.filedOn);
   const act = useStatutoryAction(f.id);
   const proofs = useProofs(f.id);
+  const mayWrite = useMayWriteFilings();
   const detail = q.data;
   const approved = Boolean(detail?.filledBySbc.approvedOn) && detail?.stage !== 'review' && detail?.stage !== 'rework' && !f.filedOn;
 
@@ -67,6 +80,7 @@ export function useFilingReview(f: PortalFiling): FilingReview {
     detail,
     approved,
     hasProof: (proofs.data?.length ?? 0) > 0,
+    mayFile: staff && mayWrite,
     busy: act.isPending,
     submit: () => void run(act.mutateAsync({ action: 'submit' }), 'Submitted for review', `${detail?.reviewer?.name ?? 'The reviewer'} reviews it next.`),
     approve: () => void run(act.mutateAsync({ action: 'approve' }), 'Approved', 'Ready to file.'),
@@ -113,8 +127,9 @@ export function SentBackBanner({ r }: { r: FilingReview }) {
  * The main footer button, in place of "Open compliance". It follows the stage:
  * Submit for review, Waiting for review, Approve and Send back, Resubmit, or Approved.
  */
-export function ReviewActions({ r }: { r: FilingReview }) {
+export function ReviewActions({ r, f }: { r: FilingReview; f: PortalFiling }) {
   const [sending, setSending] = useState(false);
+  const [filing, setFiling] = useState(false);
   const [note, setNote] = useState('');
   const d = r.detail;
   if (!r.staff || !d || d.filedOn) return null;
@@ -176,23 +191,41 @@ export function ReviewActions({ r }: { r: FilingReview }) {
   }
 
   if (r.approved) {
+    if (!r.mayFile) {
+      return (
+        <SChip tone="ok" raw>
+          Approved · ready to file
+        </SChip>
+      );
+    }
     return (
-      <SChip tone="ok" raw>
-        Approved · ready to file
-      </SChip>
+      <>
+        <Button size="sm" onClick={() => setFiling(true)}>
+          <CircleCheck size={14} strokeWidth={1.6} aria-hidden /> Mark filed
+        </Button>
+        {filing ? <FilingProofEditorDialog instanceId={f.id} label={`${f.name} · ${f.period}`} onClose={() => setFiling(false)} /> : null}
+      </>
     );
   }
 
   if (!d.can.submit) return null;
   const label = d.stage === 'rework' ? 'Resubmit' : 'Submit for review';
+  const noteId = `submit-why-${f.id}`;
+  const blocker = firstBlocker([
+    { when: !r.hasProof, reason: 'Add a proof file first', to: () => document.getElementById(addProofId(f.id))?.click() },
+  ]);
   return (
-    <Button
-      size="sm"
-      disabled={r.busy || !r.hasProof}
-      title={r.hasProof ? `Send to ${d.reviewer?.name ?? 'the reviewer'} for review` : 'Add at least one proof file first'}
-      onClick={r.submit}
-    >
-      <Send size={14} strokeWidth={1.6} aria-hidden /> {label}
-    </Button>
+    <>
+      <SubmitBlockNote id={noteId} blocker={blocker} />
+      <Button
+        size="sm"
+        disabled={r.busy || !r.hasProof}
+        title={r.hasProof ? `Send to ${d.reviewer?.name ?? 'the reviewer'} for review` : undefined}
+        aria-describedby={blocker ? noteId : undefined}
+        onClick={r.submit}
+      >
+        <Send size={14} strokeWidth={1.6} aria-hidden /> {label}
+      </Button>
+    </>
   );
 }

@@ -285,10 +285,10 @@ export function shellBreadcrumb(pathname: string): ShellCrumb {
     return trail(internRoute || page === 'engagements' ? 'users' : 'briefcase', segs);
   }
 
-  // The live portal tab (a session id, never shown): it belongs under Assist runs.
+  // The live portal tab (a session id, never shown): it belongs under Agent runs.
   if (page === 'live-portal') {
     return trail('briefcase', [
-      { label: 'Assist runs', href: `${base}/assist-runs` },
+      { label: 'Agent runs', href: `${base}/assist-runs` },
       { label: 'Live portal', href: null },
     ]);
   }

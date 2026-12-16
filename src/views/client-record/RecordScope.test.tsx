@@ -14,7 +14,10 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/app/admin/projects/webpt',
 }));
 vi.mock('@/context/AppContext', () => ({
-  useApp: () => ({ engagements: [{ id: 'webpt', companyName: 'WebPT' }, { id: 'acu', companyName: 'Acumatica' }] }),
+  useApp: () => ({
+    engagements: [{ id: 'webpt', companyName: 'WebPT' }, { id: 'acu', companyName: 'Acumatica' }],
+    getStateForEngagement: () => ({ 'post-4': { status: 'in-progress' } }),
+  }),
 }));
 vi.mock('@/views/client-record/RecordQuestionnaire', () => ({ RecordQuestionnaire: () => <div data-testid="questionnaire" /> }));
 
@@ -63,11 +66,16 @@ const state: ClientScopeState = {
     compliance({ obligationId: 'gstr1', particular: 'GSTR-1' }),
     compliance({ obligationId: 'tds', particular: 'TDS return', complianceArea: 'Income tax', frequency: 'Quarterly' }),
   ],
+  postSteps: [
+    item({ id: 'post-4', name: 'Share Capital', detail: 'Step 4 · Bank credit advice', warning: 'Share certificates (SH-1) and FC-GPR read the money received on this step.' }),
+    item({ id: 'post-7', name: 'FC-GPR', detail: 'Step 9 · FC-GPR', on: false, note: 'Indian parent', suggestion: { suggest: 'off', reason: 'Indian subsidiary' } as never }),
+  ],
   services: [item({ id: 'svc-books', name: 'Books', detail: 'Accounting' })],
   history: [],
 };
 
-vi.mock('@/lib/projects/engagements-db', () => ({ apiFetch: vi.fn(async () => state) }));
+const apiFetch = vi.fn(async (..._args: unknown[]) => state);
+vi.mock('@/lib/projects/engagements-db', () => ({ apiFetch: (...args: unknown[]) => apiFetch(...args) }));
 
 const { RecordScope } = await import('./RecordScope');
 
@@ -113,6 +121,27 @@ describe('RecordScope sub-tabs and cards', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Services/ }));
     expect(screen.getByRole('switch', { name: 'Books applies' })).toBeInTheDocument();
     expect(screen.getByText('Accounting')).toBeInTheDocument();
+  });
+
+  it('switches post-incorporation steps on their own sub-tab, and turns one off with its warning', async () => {
+    renderScope();
+    const tab = await screen.findByRole('tab', { name: /Post-incorporation/ });
+    expect(tab.textContent).toContain('1/2');
+    fireEvent.click(tab);
+    expect(screen.getByText('Step 4 · Bank credit advice')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'FC-GPR applies' })).not.toBeChecked();
+    expect(screen.getByText('Suggested off')).toBeInTheDocument();
+    expect(screen.getByText(/Off · Indian parent/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Share Capital applies' }));
+    expect(await screen.findByText('Turn off Share Capital?')).toBeInTheDocument();
+    expect(screen.getByText('This step already has saved work.')).toBeInTheDocument();
+    expect(screen.getByText(/SH-1/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Off from')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+    await vi.waitFor(() => expect(apiFetch.mock.calls.some(([, init]) => (init as { method?: string } | undefined)?.method === 'PUT')).toBe(true));
+    const put = apiFetch.mock.calls.find(([, init]) => (init as { method?: string } | undefined)?.method === 'PUT');
+    expect(JSON.parse((put![1] as { body: string }).body)).toEqual({ action: 'set', kind: 'step', items: [{ id: 'post-4', on: false, note: null }] });
   });
 
   it('opens the Questionnaire sub-tab for a link to one question', async () => {

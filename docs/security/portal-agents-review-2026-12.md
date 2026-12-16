@@ -1,7 +1,7 @@
 # Security review: card agents and the live portal browser (audit I-059)
 
 Date: 10 Dec 2026. Read-only code review of `src/lib/card-agents/`, `src/lib/assist-agents/`,
-`src/lib/live-browser/`, `services/live-browser/src/`, `extensions/vcfo-assist/src/` and
+`src/lib/live-browser/`, `services/live-browser/src/` and
 `infra/live-browser.tf`. The baseline is `docs/specs/live-portal-browser/DECISIONS.md`.
 There is no separate "Console portal gateway" in this repository.
 
@@ -10,14 +10,14 @@ There is no separate "Console portal gateway" in this repository.
 The core controls hold. These include the HMAC between Suite and the broker, viewer tokens bound to
 one session and one user, engagement scoping, the host allowlist at start, the Submit/Pay/OTP guards
 and the profile deletion at the end of a session. There are no CRITICAL findings. There are 3 HIGH,
-5 MEDIUM and 6 LOW findings.
+5 MEDIUM and 5 LOW findings.
 
 ## Findings
 
 | ID | Severity | Where | Issue | Fix |
 |---|---|---|---|---|
 | LB-01 | HIGH | `src/jobs/live-browser-reaper.ts`, `infra/cron.tf`, `src/lib/card-agents/settings.ts:18`, `src/lib/live-browser/callback.ts` | The kill switch does not end open sessions in production. Only the Inngest reaper ends them, and Inngest crons do not run in production. Callback run operations do not check the kill switch. | Run the reaper from an EventBridge cron route. Stop open sessions when the kill switch turns on. Refuse callback run operations while the kill switch is on. |
-| LB-02 | HIGH | `extensions/vcfo-assist/src/engine/runner.ts`, `engine/url.ts`, `services/live-browser/src/session.ts` | The portal host is checked once, at start. Each page check compares only the URL path. The live browser follows redirects and popups to any host. | Check the host on every step. Block or pause navigation to hosts outside the pack. Do not adopt popups on other hosts. |
+| LB-02 | HIGH | `services/live-browser/src/portal-engine/engine/runner.ts`, `engine/url.ts`, `services/live-browser/src/session.ts` | The portal host is checked once, at start. Each page check compares only the URL path. The live browser follows redirects and popups to any host. | Check the host on every step. Block or pause navigation to hosts outside the pack. Do not adopt popups on other hosts. |
 | LB-03 | HIGH | `services/live-browser/src/approval.ts:24-35`, `src/lib/live-browser/start.ts:52`, `engine/values.ts` | `typeOnPortal` keys reach `__proto__`. Any staff user can delete `Object.prototype` methods in the broker and break every session on the node. | Accept only keys from the recipe. Refuse `__proto__`, `constructor` and `prototype` in path walks. |
 | LB-04 | MEDIUM | `services/live-browser/src/session.ts:305-331`, `src/input.ts` | Watch viewers can send `CONFIRM_FILL`, `REFILL`, `SKIP_TEACH` and pause or resume. | Accept these only from the act viewer. Record who confirmed. |
 | LB-05 | MEDIUM | `start.ts:50,121`, `approval.ts:39-53`, `contract.ts:103-106` | The G13 approval carries keys only, not the values shown. A value changed after "Before I fill" is filled without a confirm. A missing `approvedKeys` approves everything. | Send `{key, valueSha256}` and compare. Make `approvedKeys` required. |
@@ -29,7 +29,6 @@ and the profile deletion at the end of a session. There are no CRITICAL findings
 | LB-11 | LOW | `contract.ts:60-72` | Signed bodies have no nonce, so replay is possible within 5 minutes. | Add a nonce and a short seen-set. |
 | LB-12 | LOW | `broker-client.ts:64-66`, `server.ts` | The viewer token is in the URL and is not single-use. | Make it single-use, or send it as the first WebSocket message. |
 | LB-13 | LOW | `audit.ts:94-106` | The audit fails open. Viewer joins and confirms are not audited. | Audit joins and confirms with the user id. Alert on write failures. |
-| LB-14 | LOW | `engine/live.ts:10-18`, `wxt.config.ts` | Any port on `127.0.0.1` or `localhost` counts as a mock host. | Pin the mock port. |
 
 Needs check: whether `audit_events` is append-only, and whether any other path runs the reaper in production.
 
@@ -54,7 +53,6 @@ changed (LB-11), so an old broker and a new Suite refuse each other's requests.
 | LB-11 | Fixed | Each signed body carries a random nonce inside the MAC (`t=…,n=…,v1=…`). The broker and Suite's callback route keep the nonces seen in the last five minutes and refuse a second use. Limit: each Suite instance keeps its own set, so a replay to another App Runner instance within five minutes is not caught. |
 | LB-12 | Fixed | The broker accepts a viewer token once for each use: the stream, the PDF download and the signed PDF upload. The viewer already asks for a fresh token on each connect. |
 | LB-13 | Fixed | Suite writes `live_browser.viewer_join` and `live_browser.control` audit rows as the person named, with their user id and role or control. A failed live audit write is logged as an error starting with `[live-browser] LIVE_AUDIT_FAILED`, for a CloudWatch metric filter and alarm. The alarm itself is not in Terraform yet. |
-| LB-14 | Skipped | Extension only; the Chrome extension is being retired. |
 
 ### Follow-ups after the review of PR #120 (branch `fix/portal-agents-followup`)
 
@@ -64,7 +62,7 @@ changed (LB-11), so an old broker and a new Suite refuse each other's requests.
 | LB-12, token id | Fixed | Each viewer token carries a random `jti` (32 hex characters), and the broker requires it. The used-token set is keyed on the `jti`, so two tokens signed in the same second never collide. |
 | LB-13, Suite's control socket | Fixed | The token Suite signs for its own pause or resume carries `via: 'suite'`. The broker takes the control and reports it, but does not record a viewer join and does not replace the act evidence. |
 | LB-12, signed PDF retry | Fixed | When the signed PDF drop fails, the broker gives the token back, so Try again works with the same token. |
-| LB-05, one read | Fixed | The approval route now returns the Assist profile with the hashes. On the browser route, "Before I fill" shows that profile and "Fill now" sends those hashes, so the two cannot drift. The chat card already used one read. |
+| LB-05, one read | Fixed | The approval route now returns the portal profile with the hashes. On the browser route, "Before I fill" shows that profile and "Fill now" sends those hashes, so the two cannot drift. The chat card already used one read. |
 | LB-10, label key | Fixed | The key now folds only width (NFKC), case, whitespace and invisible format characters. Dots, dashes and underscores stay, so `a.b@x.com` and `ab@x.com` are two logins. |
 
 ## Controls verified
@@ -81,7 +79,6 @@ changed (LB-11), so an old broker and a new Suite refuse each other's requests.
 - Submit, Pay, Sign, OTP and Login are blocked in code before every click and fill.
 - Downloads are cancelled unless they are a PDF of at most 20 MB at the right step. Frames are never stored. Typed input is never logged.
 - No portal password, OTP or cookie is in the contract.
-- The extension checks the sender on every message and uses the isolated world, except for two narrow bridge calls.
 - The broker runs as a non-root user.
 
 ## Gaps against the spec

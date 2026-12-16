@@ -11,7 +11,7 @@
  *   before_fill — a "Before I fill" list the person saved to come back to. It lives only in this
  *                 browser's storage, so only the page adds it (`./before-fill.ts`).
  *   otp         — a "Your turn: type the OTP" request (`agent_otp_requests`).
- *   attestation — an Assist run whose form is filled and still needs the certifier's checks (G17).
+ *   attestation — an agent run whose form is filled and still needs the certifier's checks (G17).
  */
 
 export const APPROVAL_KINDS = ['changeset', 'step', 'before_fill', 'otp', 'attestation'] as const;

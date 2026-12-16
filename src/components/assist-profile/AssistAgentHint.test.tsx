@@ -35,12 +35,12 @@ describe('assistHintForStep', () => {
 });
 
 describe('AssistAgentHint', () => {
-  it('points to the robot on the page, with the side panel only as the fallback', () => {
+  it('points to the robot on the page', () => {
     render(<AssistAgentHint stepId="pre-4" />);
     expect(screen.getByText('Name Reservation Agent is on this page')).toBeTruthy();
     expect(screen.queryByText('Beta')).toBeNull();
     expect(screen.getByText(/Name reservation: SPICe\+ Part A\. Click its robot at the bottom right of this page/)).toBeTruthy();
-    expect(screen.getByText(/the VCFO Assist side panel in Chrome next to the portal is the fallback/)).toBeTruthy();
+    expect(screen.queryByText(/side panel/)).toBeNull();
   });
 
   it('renders nothing for a step no agent covers', () => {

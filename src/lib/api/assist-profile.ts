@@ -9,7 +9,7 @@ import type { AssistProfileResult } from '@/lib/assist-profile/types';
 import { buildDocPackContext } from '@/lib/doc-pack/evaluate';
 
 /**
- * Assist profile service — read-only. Resolves the engagement through the
+ * portal profile service — read-only. Resolves the engagement through the
  * doc-pack repository (same access rules: staff only, clients never, a lead
  * or manager only on engagements they are on) and maps it with the pure
  * builder. Nothing is written, cached or audited here.
@@ -39,7 +39,7 @@ export async function loadAssistProfile(
 }
 
 /**
- * The profile for a caller already through a staff guard (for example the VCFO Assist run route,
+ * The profile for a caller already through a staff guard (for example the agent run route,
  * which resolves DSC signer references to names). Same repository and the same access rules.
  */
 export async function assistProfileFor(

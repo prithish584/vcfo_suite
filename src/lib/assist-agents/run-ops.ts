@@ -13,10 +13,9 @@ import { engagementDbId } from '@/lib/projects/legacy-engagement-ids';
 import type { z } from 'zod';
 
 /**
- * The VCFO Assist run operations, shared by the extension's routes
- * (`/api/engagements/[id]/assist-runs…`, a Suite session) and the live browser's callback
- * (`/api/live-browser/callback`, a signed server call answered as the person who started the
- * session). Each returns a status and a JSON body, so both callers answer the same way.
+ * The agent run operations behind the live browser's callback (`/api/live-browser/callback`, a
+ * signed server call answered as the person who started the session). Each returns a status and a
+ * JSON body.
  */
 
 export type RunOpResult = { status: number; body: Record<string, unknown> };
@@ -46,7 +45,7 @@ export async function startAgentRunOp(ctx: AuthContext, engagementParam: string,
       state: data.state,
       mcaLoginLabel: data.mcaLoginLabel,
       device: data.device,
-      extensionVersion: data.extensionVersion,
+      engineVersion: data.engineVersion,
     },
     seen,
   );

@@ -48,6 +48,7 @@
     "db:migrate-demo:prod": "node scripts/demo-prod.mjs --migrate-demo",
     "db:migration-status": "node --conditions=react-server --import tsx scripts/migration-status.ts",
     "db:migration-status:prod": "node scripts/demo-prod.mjs --migration-status",
+    "sharepoint:backfill-report": "node --conditions=react-server --import tsx scripts/sharepoint-mirror-backfill.ts",
     "db:deploy-migrate:prod": "node scripts/demo-prod.mjs --deploy-migrate",
     "db:remove-demo-from-main": "node --conditions=react-server --import tsx scripts/remove-demo-from-main.ts",
     "db:remove-demo-from-main:prod": "node scripts/demo-prod.mjs --remove-demo-from-main",

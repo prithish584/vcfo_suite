@@ -44,6 +44,7 @@ import { titleWithPeriod } from '@/lib/compliance/period-title';
 import { keepLeadOwned } from '@/db/repositories/lead-ownership';
 import { notMarkedNotApplicable } from '@/db/repositories/compliance-na';
 import { isAdminOrManager } from '@/lib/auth';
+import { mirrorUploadToSharepoint } from '@/lib/sharepoint/mirror-upload';
 
 /**
  * CLIENT COMPLIANCES REPOSITORY — the client portal's calendar / filings read,
@@ -360,6 +361,49 @@ export async function filingProofSharepointTarget(ctx: AuthContext, instanceId: 
     .where(eq(complianceInstances.id, inst.id))
     .limit(1);
   return { engagementId: inst.engagementId, filingName: about ? titleWithPeriod(displayName(about.particular), about.periodLabel) : 'Filing' };
+}
+
+/**
+ * Queues the SharePoint upload mirror for one proof (upload mirror, Dec 2026): a client's proof
+ * always, and a staff proof when the staff copy (`saveProofToSharepoint`) did not save it. A proof
+ * that already has a SharePoint item (it came from SharePoint, or the staff copy saved it) is never
+ * queued, so nothing is copied twice or copied back. It lands in the same `Compliance proofs/<filing>`
+ * folder the staff copy uses. Never throws.
+ */
+export async function mirrorFilingProof(ctx: AuthContext, instanceId: string, proofId: string): Promise<void> {
+  try {
+    const inst = await scopedInstance(ctx, instanceId);
+    const [proof] = await db
+      .select({
+        storagePath: complianceInstanceProofs.storagePath,
+        fileName: complianceInstanceProofs.fileName,
+        mime: complianceInstanceProofs.mime,
+        sizeBytes: complianceInstanceProofs.sizeBytes,
+        sharepointItemId: complianceInstanceProofs.sharepointItemId,
+      })
+      .from(complianceInstanceProofs)
+      .where(and(eq(complianceInstanceProofs.id, proofId), eq(complianceInstanceProofs.instanceId, inst.id)))
+      .limit(1);
+    if (!proof || proof.sharepointItemId) return;
+    const [about] = await db
+      .select({ particular: complianceObligations.particular, periodLabel: complianceInstances.periodLabel, dueDate: complianceInstances.dueDate })
+      .from(complianceInstances)
+      .innerJoin(complianceObligations, eq(complianceObligations.id, complianceInstances.obligationId))
+      .where(eq(complianceInstances.id, inst.id))
+      .limit(1);
+    await mirrorUploadToSharepoint(ctx, {
+      engagementId: inst.engagementId,
+      area: 'filing_proof',
+      s3Key: bucketKey('engagement-documents', proof.storagePath),
+      fileName: proof.fileName,
+      contentType: proof.mime,
+      sizeBytes: proof.sizeBytes,
+      label: about ? titleWithPeriod(displayName(about.particular), about.periodLabel) : 'Filing',
+      periodDate: about?.dueDate ?? null,
+    });
+  } catch (error) {
+    console.error('[sharepoint-mirror] proof not queued', error instanceof Error ? error.message.slice(0, 200) : error);
+  }
 }
 
 /**

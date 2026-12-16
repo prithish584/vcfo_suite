@@ -18,7 +18,6 @@ Existing routes that the new screens keep using (unchanged):
 | Filed facts (ARN, amount, dates) | `PATCH /api/client/compliances/:id/details` |
 | From the client / Filled by SBC writes | `POST /api/compliance-inputs` (save, confirm, ask, accept, send-back) |
 | Before filing ticks | `GET/POST /api/compliance-checklist` |
-| VCFO Assist runs | `/api/assist/engagements/:id/runs` |
 | Filing thread | `GET /api/filings/events?ids=` |
 
 ## Shared types

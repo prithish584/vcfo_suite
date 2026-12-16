@@ -19,6 +19,7 @@ import { errorMessage, toastError } from '@/lib/toast-errors';
 import { cn } from '@/lib/utils';
 import { GanttTimeline } from './GanttTimeline';
 import { buildRecordTimeline } from './timeline-model';
+import { stepsOff } from '@/lib/scope/client-scope';
 
 /**
  * TIMELINE CARD on every staff client record (R-21; prototype `ClientRecordScreen` timeline card):
@@ -44,6 +45,7 @@ export function RecordTimelineCard({
   className?: string;
 }) {
   const today = new Date().toISOString().slice(0, 10);
+  const hiddenKey = stepsOff(engagement.scopeOff).join(',');
   const timeline = useMemo(
     () =>
       buildRecordTimeline({
@@ -52,8 +54,9 @@ export function RecordTimelineCard({
         expectedCoiOn: engagement.expectedCoiOn,
         incorporationDate: engagement.incorporationDate,
         today,
+        hidden: hiddenKey ? new Set(hiddenKey.split(',')) : null,
       }),
-    [state, engagement.schedule, engagement.expectedCoiOn, engagement.incorporationDate, today],
+    [state, engagement.schedule, engagement.expectedCoiOn, engagement.incorporationDate, today, hiddenKey],
   );
   const canEdit = canSetScheduleWindows(role);
   const [editing, setEditing] = useState(false);

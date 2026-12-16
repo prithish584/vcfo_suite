@@ -55,7 +55,6 @@ Rows marked ✓ in PROTOTYPE-DIFF are not repeated. "Stays" means the real tool 
 | C-321 | ✓ | Area pill, status chip, early/late chip or "Due 20 Oct" (red when late). |
 | C-322 | ✓ | 20px marks, no sunken cell. |
 | C-323 | ✓ | Key and value list: Authority, Frequency, Period, Due, Filed on, Reference, Filed by, Penalty risk (+ Tax paid when stored). |
-| C-324 | ✗ | no data: VCFO Assist run state per filing. |
 | C-325 | ✓ | Proof section with file badge rows, Preview, Download; "Proof pending" chip. |
 | C-326 | stays | Draft date banner is real data. |
 | C-327 | ✓ | "Add to my calendar" outline, "Open in filings" primary; Ask VCFO link stays. |
@@ -89,7 +88,6 @@ Rows marked ✓ in PROTOTYPE-DIFF are not repeated. "Stays" means the real tool 
 | C-357 | ✓ | 56px column; tile month "Oct" 11px (first round). Four tones: the register has no In progress state. |
 | C-361 | ✓ | "Not filed yet" muted (days left in the title); filed date bold only when late. |
 | C-362 | ✓ | 124px; words per R-13. |
-| C-363 | ✗ | no data: VCFO Assist run state per filing. |
 | C-364 | ✓ | Reference column (acknowledgementNo, mono 12.5px, "-"). |
 | C-366 | ✓ | Late rows red text (rowClassName). |
 | C-367 | ✓ | Row in the side panel has a soft blurple fill. |
@@ -101,7 +99,6 @@ Rows marked ✓ in PROTOTYPE-DIFF are not repeated. "Stays" means the real tool 
 | C-374 | ✓ | Same chips as C-321. |
 | C-375 | ✓ | 20px marks. |
 | C-376 | ✓ | Key and value list (C-323). |
-| C-377 | ✗ | no data: VCFO Assist run state per filing. |
 | C-378 | ✓ | "PROOF" capitals head, first row fill; "Add proof" stays (real G-03). |
 | C-379 | ✓ | "Open obligation" primary; Ask, Add to calendar, Remind me stay. |
 | C-381 | ✓ | `stickyFirstColumn`. |
@@ -224,7 +221,7 @@ None.
 
 ## Schema needs
 
-None asked for here; the ✗ rows need new stores (VCFO Assist run state per filing; document requests and client fields per obligation and per registration; SBC-filled fields per obligation; people per obligation and registration in the client payload; applicability reason per registration).
+None asked for here; the ✗ rows need new stores (document requests and client fields per obligation and per registration; SBC-filled fields per obligation; people per obligation and registration in the client payload; applicability reason per registration).
 
 ## Requests for shared files
 

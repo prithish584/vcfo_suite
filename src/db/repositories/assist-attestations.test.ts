@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContext } from '@/auth/guards';
 
 /**
- * The certifier's checks (SAFETY.md G17): staff only, reached through the run's engagement, one per
+ * The certifier's checks: staff only, reached through the run's engagement, one per
  * run, only on an open, filled run, every check the form needs, evidence from the same engagement,
  * and the certifier rule from the firm setting (same user allowed by default).
  */

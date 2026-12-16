@@ -12,8 +12,8 @@
  *   LIVE_BROWSER_NODE           this node's name in the session record (default the host name)
  *   LIVE_BROWSER_TYPE_MS        milliseconds per typed character (default 45)
  *   LIVE_BROWSER_FIELD_MAX_MS   longest a single field's typing may take (default 1800)
- *   LIVE_BROWSER_MOCK_PORT      also serve the VCFO Assist mock portal on 127.0.0.1:<port> (off by default)
- *   LIVE_BROWSER_MOCK_DIR       the mock portal folder (default extensions/vcfo-assist/mock-portal)
+ *   LIVE_BROWSER_MOCK_PORT      also serve the mock portal on 127.0.0.1:<port> (off by default)
+ *   LIVE_BROWSER_MOCK_DIR       the mock portal folder (default services/live-browser/mock-portal)
  *   LIVE_BROWSER_HEADFUL        "1" shows the Chromium window (local debugging only)
  *   LIVE_BROWSER_CHROMIUM_SANDBOX  "1" turns Chromium's own sandbox on (needs user namespaces; each session is still its own process and profile)
  *   LIVE_BROWSER_CHROMIUM_PATH  a Chromium binary to use instead of Playwright's own download
@@ -79,7 +79,7 @@ export function readConfig(env: Env = process.env): BrokerConfig {
     typeMsPerChar: int(env.LIVE_BROWSER_TYPE_MS, 45, 0, 500),
     fieldMaxMs: int(env.LIVE_BROWSER_FIELD_MAX_MS, 1800, 0, 20_000),
     mockPort: env.LIVE_BROWSER_MOCK_PORT ? int(env.LIVE_BROWSER_MOCK_PORT, 4318, 1, 65535) : null,
-    mockDir: env.LIVE_BROWSER_MOCK_DIR?.trim() || path.join(repoRoot(), 'extensions/vcfo-assist/mock-portal'),
+    mockDir: env.LIVE_BROWSER_MOCK_DIR?.trim() || path.join(repoRoot(), 'services/live-browser/mock-portal'),
     headful: env.LIVE_BROWSER_HEADFUL === '1',
     chromiumSandbox: env.LIVE_BROWSER_CHROMIUM_SANDBOX === '1',
     chromiumPath: env.LIVE_BROWSER_CHROMIUM_PATH?.trim() || null,

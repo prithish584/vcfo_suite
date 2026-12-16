@@ -24,12 +24,14 @@ vi.mock('@/lib/incorporation/apply-checklist-patch', () => ({ applyChecklistPatc
 vi.mock('@/db/repositories/assist-agent-runs', () => ({
   updateAgentRun: (...a: unknown[]) => updateAgentRun(...a),
   getAgentRun: vi.fn(),
+  createAgentRun: vi.fn(),
   AssistAgentAccessError: class extends Error {},
 }));
-vi.mock('@/auth/guards', () => ({ requireAnyRole: async () => ({ ok: true, ctx: CTX }) }));
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/api/assist-profile', () => ({ assistProfileFor: vi.fn() }));
 
 const { recordRunSrn } = await import('./record-srn');
-const { PATCH } = await import('../../../app/api/engagements/[id]/assist-runs/[runId]/route');
+const { updateAgentRunOp } = await import('./run-ops');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -49,17 +51,11 @@ describe('SRN write-back by engagement slug', () => {
     expect(applyChecklistPatch).not.toHaveBeenCalled();
   });
 
-  it('PATCH under a slug URL records the SRN through the resolved uuid', async () => {
+  it('a run finished under a slug records the SRN through the resolved uuid', async () => {
     updateAgentRun.mockResolvedValue({ run: { id: RUN, status: 'done', srn: 'AA1234567', subAgent: 'spice-a' }, finished: true, engagementDbId: UUID });
-    const request = new Request(`http://localhost/api/engagements/acme-labs/assist-runs/${RUN}`, {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ status: 'done', srn: 'AA1234567' }),
-    });
-    const res = await PATCH(request, { params: Promise.resolve({ id: 'acme-labs', runId: RUN }) });
-    const body = await res.json();
+    const out = await updateAgentRunOp(CTX, 'acme-labs', RUN, { status: 'done', srn: 'AA1234567' }, { ip: 'unknown' });
     expect(updateAgentRun).toHaveBeenCalledWith(CTX, 'acme-labs', RUN, expect.objectContaining({ status: 'done' }), expect.objectContaining({ ip: 'unknown' }));
-    expect(body.srnWriteBack).toEqual({ recorded: true, stepId: 'pre-4', field: 'acknowledgementNumber' });
+    expect(out.body.srnWriteBack).toEqual({ recorded: true, stepId: 'pre-4', field: 'acknowledgementNumber' });
     expect(getEngagementById).toHaveBeenCalledWith(CTX, UUID);
     expect(applyChecklistPatch.mock.calls[0]![1]).toBe(UUID);
   });

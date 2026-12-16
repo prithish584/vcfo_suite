@@ -78,13 +78,16 @@ export function recordStepPlace(id: string): { n: number; code: string; of: numb
   return null;
 }
 
-/** The count on the record's first tab: "13/14" while the steps run, "21/25" once incorporated. */
-export function recordOverviewCount(gates: Record<string, ChecklistStepGate>): string {
+/**
+ * The count on the record's first tab: "13/14" while the steps run, "21/25" once incorporated.
+ * Post-incorporation steps switched off on the Scope tab (`hidden`) leave the count.
+ */
+export function recordOverviewCount(gates: Record<string, ChecklistStepGate>, hidden?: ReadonlySet<string> | null): string {
   const now = internOverviewNow(gates);
   const place = now ? recordStepPlace(now.item.id) : null;
   const pre = internOverviewPhases().filter((p) => p.id.startsWith('pre-inc')).reduce((n, p) => n + p.items.length, 0);
   if (place && !place.registration && place.n <= pre) return `${place.n}/${pre}`;
   const phases = internOverviewPhases().filter((p) => p.id !== REG_PHASE);
-  const items = phases.flatMap((p) => p.items);
+  const items = phases.flatMap((p) => p.items).filter((it) => !hidden?.has(it.id));
   return `${items.filter((it) => gates[it.id]?.kind === 'done').length}/${items.length}`;
 }

@@ -5,14 +5,13 @@
  *   "is Kestrel ready for GST registration?"                         -> readiness
  *   "fetch the GST papers for Kestrel from SharePoint"               -> fetch_sharepoint
  *   "ask Kestrel for the GST registration details"                   -> ask_client
- *   "start Kestrel on the GST portal"                                -> start_portal
  *
  * A question about GST in general ("what is GST registration?", "how long does GST registration
  * take?") is not a request; the knowledge path answers it. Pure, so the pipeline and the tests read
  * one answer. The company words are read here and matched to a project by the caller.
  */
 
-export type GstIntentKind = 'readiness' | 'fetch_sharepoint' | 'ask_client' | 'start_portal';
+export type GstIntentKind = 'readiness' | 'fetch_sharepoint' | 'ask_client';
 
 export interface GstIntent {
   kind: GstIntentKind;
@@ -79,7 +78,6 @@ export function gstIntent(text: string): GstIntent | null {
   const company = companyFromGstMessage(text);
   if (/\bshare\s*point\b/.test(t) && /\b(fetch|get|read|take|pull|bring)\b/.test(t)) return { kind: 'fetch_sharepoint', company };
   if (/^(please\s+)?(ask|request|send)\b/.test(t) && /\b(details|papers|documents|request list|information|info)\b/.test(t)) return { kind: 'ask_client', company };
-  if (/\bgst portal\b/.test(t) && /\b(start|open|fill|begin|launch)\b/.test(t)) return { kind: 'start_portal', company };
   if (READY_QUESTION.test(t)) return { kind: 'readiness', company };
   const asks = /^(please\s+)?(do|start|begin|file|prepare|register|apply|get|need to do|let's do|lets do|can you do|could you do|kick off|initiate)\b/.test(t) || /^gst registration (for|of)\b/.test(t) || /\bregister\s+.+\s+for\s+gst\b/.test(t);
   return asks ? { kind: 'readiness', company } : null;
@@ -88,6 +86,5 @@ export function gstIntent(text: string): GstIntent | null {
 /** The chat messages the card's buttons send, which `gstIntent` reads back. */
 export function gstButtonMessage(kind: Exclude<GstIntentKind, 'readiness'>, companyName: string): string {
   if (kind === 'fetch_sharepoint') return `Fetch the GST registration papers for ${companyName} from SharePoint`;
-  if (kind === 'ask_client') return `Ask ${companyName} for the GST registration details`;
-  return `Start ${companyName} on the GST portal for registration`;
+  return `Ask ${companyName} for the GST registration details`;
 }

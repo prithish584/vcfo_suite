@@ -5,7 +5,7 @@ import type { SQL } from 'drizzle-orm';
 import type { AuthContext } from '@/auth/guards';
 
 /**
- * Cross-tenant scoping for VCFO Assist agent runs and recipe patches:
+ * Cross-tenant scoping for portal agent runs and recipe patches:
  *   super_admin / admin — every run; manager / intern — runs on engagements in their scope;
  *   client / developer — nothing, before any query.
  * One run is reached through its engagement (`assertEngagementAccess`); a foreign run reads as
@@ -294,14 +294,14 @@ describe('evidence log (G14)', () => {
     await runs.createAgentRun(
       ctx('intern'),
       OWN,
-      { ...NEW_RUN, mcaLoginLabel: 'lead@sbc.in', device: { installId: 'install-1234', userAgent: 'UA' }, extensionVersion: '0.2.0' },
+      { ...NEW_RUN, mcaLoginLabel: 'lead@sbc.in', device: { installId: 'install-1234', userAgent: 'UA' }, engineVersion: '0.2.0' },
       { ip: '1.2.3.4', forwardedFor: '1.2.3.4', userAgent: 'UA' },
     );
     expect(writes()[0]!.values).toMatchObject({
       userName: 'intern',
       userEmail: 'intern@vcfo.local',
       mcaLoginLabel: 'lead@sbc.in',
-      device: { installId: 'install-1234', userAgent: 'UA', extensionVersion: '0.2.0' },
+      device: { installId: 'install-1234', userAgent: 'UA', engineVersion: '0.2.0' },
       clientIps: [{ ip: '1.2.3.4', calls: 1 }],
     });
   });

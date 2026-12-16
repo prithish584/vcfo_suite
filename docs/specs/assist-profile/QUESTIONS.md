@@ -12,7 +12,7 @@ record it, keep building.
 ---
 
 ## Q1 — Director identity across reorders
-- **Context:** the extension's `mapping.js` targets MCA repeat panels by positional
+- **Context:** the MCA field mapping targets MCA repeat panels by positional
   `instance`. Removing or reordering a director on pre-15 renumbers everyone, so a
   profile generated before the change puts one director's data against another's
   panel. The same hazard already exists for generated drafts.
@@ -22,7 +22,7 @@ record it, keep building.
 - **Answer:** Emit a stable director id alongside the positional index (owner, 2026-09-23).
   Built: every `directors[]` entry carries `id` (the `pre-15` entry id, or `legacy-{n}`)
   and `index` (= array position + 1). The parity test lists both as informational keys
-  `mapping.js` does not read.
+  the field mapping does not read.
 
 ## Q2 — Sections Suite cannot supply
 - **Context:** `agile`, `moa` and `aoa` largely have no home in `checklist_state`.
@@ -30,7 +30,7 @@ record it, keep building.
   list as the specification for a later Suite change.
 - **Alternative:** add fields to existing steps now.
 - **Answer:** Default stands for this pack; add fields in a separate change (2026-09-29).
-  Two corrections first — Suite already holds some of this and Assist reports it as
+  Two corrections first — Suite already holds some of this and the profile reports it as
   not collected:
   - `moa.witness` / `aoa.witness`: pre-7 holds `subscriptionWitnessName`, `…Address`,
     `…Occupation`, `…MembershipNumber` (doc-pack `subscriptionWitnessInputs`). Emit
@@ -65,13 +65,13 @@ record it, keep building.
   field the lead can fill; an item with a `reason` (`Suite does not collect this yet`,
   `no MCA equivalent mapped`, `…one line of text…`, `…whole shares…`, `…cannot
   convert`) is one Suite cannot supply. The test asserts a full engagement has no
-  reason-less items, and the Copy for Assist chip counts only those (so a full
+  reason-less items, and the missing-items chip counts only those (so a full
   engagement shows "Nothing missing"). `subscribers` is not emitted; it is one
   `missing` item at `pre-16` plus a note to enter subscribers and the Part B section 3 counts
   on the portal.
 - **Alternative:** split into `missing` and `unsupported` arrays (a contract change for
-  Assist), or build a `pre-16` resolver and a "directors subscribe equally" rule.
-- **Answer:** Keep one `missing` array — no contract change for Assist (2026-09-29).
+  the portal engine), or build a `pre-16` resolver and a "directors subscribe equally" rule.
+- **Answer:** Keep one `missing` array — no contract change for the portal engine (2026-09-29).
   But the subscriber half of the default is wrong: a resolver exists.
   `planSubscription()` in `src/lib/incorporation-docs/subscription-sheet.ts` already
   decides who subscribes and how many shares (parent / body corporate from pre-16,
@@ -129,7 +129,7 @@ record it, keep building.
   Group company + Foreign parent → "Subsidiary of company incorporated outside India";
   Standalone, or Group + Indian parent → "Indian non-government company". Capture the
   exact dropdown text from the portal with `tools/mca-field-capture.js` before adding it
-  to `vocabulary.ts` (the current `'Non-government company'` is from Assist's sample,
+  to `vocabulary.ts` (the current `'Non-government company'` is from an early sample profile,
   not the portal). Confirm the Indian-parent case with sir.
   Pointing e-form gaps at pre-10 is fine until Q2's new section exists.
   Built (2026-09-29): `company.subCategory` is derived from the engagement
@@ -137,7 +137,7 @@ record it, keep building.
   "Indian non-government company"; Group + Foreign → "Subsidiary of company
   incorporated outside India". Still open: (1) the text is the owner's wording, not
   captured — the portal loads that list only after class / category, so the schema
-  capture has no options. Assist matches option text case-insensitively and reports
+  capture has no options. The portal engine matches option text case-insensitively and reports
   "no option matches" rather than choosing wrongly, and a profile note asks the lead
   to confirm the pick. Replace once captured. (2) The Indian-parent case awaits sir.
   With no `companyType` on the engagement it stays missing.
@@ -153,8 +153,8 @@ record it, keep building.
   per-director items only where the value differs per person (2026-09-29).
 
 ## Q7 — Subscriber-directors appear once, in `subscribers[]`
-- **Context:** Assist builds Part B section 5 (directors with / without DIN) from
-  subscriber-directors *then* `directors[]` (`mapping.js` `allDirs`, `profile.js`
+- **Context:** the field mapping builds Part B section 5 (directors with / without DIN) from
+  subscriber-directors *then* `directors[]` (`allDirs`, then
   `directors[withDin]`), and counts `directors[]` as "directors who are not
   subscribers" in section 3. Emitting a subscribing director in both lists would
   file them twice.
@@ -164,7 +164,7 @@ record it, keep building.
   entry id; missing items stay keyed `director.{n}` to the pre-15 position.
   `agile.numberOfDirectors` still counts every proposed director. The representative
   of a body-corporate subscriber is not a subscriber, so stays in `directors[]`.
-  `schemaVersion` stays 1: the shape is additive and this is the split Assist already
+  `schemaVersion` stays 1: the shape is additive and this is the split the field mapping already
   expects.
 - **Alternative:** keep every director in `directors[]` and send subscribers with
   `isDirector: false` (wrong section 3 counts on the portal), or bump `schemaVersion`.

@@ -120,7 +120,7 @@ Round 2, finished. New shared parts are listed first so screen agents can find t
 | F-167, F-168 | ✓ | DashDonut: 12 px ring at 84 px, 2° gaps, 22 px total, 12 px unit. |
 | F-169 | ✓ | `DashLegendRow` matches; `Legend` in charts. |
 | F-170 | ◐ | `onSegment` / segment `onClick` built; staff calendar donut (compliance agent) must pass it. |
-| F-173, F-178, F-192, F-202, F-255 | ✗ | no data (VCFO Assist log; dev write actions; client fact edits; typical step time; editable filing windows). `ChangeConfirm` part is ready for F-178. |
+| F-178, F-192, F-202, F-255 | ✗ | no data (dev write actions; client fact edits; typical step time; editable filing windows). `ChangeConfirm` part is ready for F-178. |
 | F-176 | ✓ | BulkBar `people` menu. |
 | F-179 | ✓ | `InlineConfirm`. |
 | F-186–F-189 | ◐ | Shared `DrillDialog` / `useDrill` built; client PortalProvider (client agent) must switch to it. |

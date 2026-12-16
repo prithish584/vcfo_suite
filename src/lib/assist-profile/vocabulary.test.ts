@@ -16,7 +16,7 @@ import {
 
 /**
  * Option text captured from the live portal
- * (`vcfo_assist/extension/schemas/spice-part-b.compact.json`, 2026-09-23).
+ * (`services/live-browser/portal-data/mca-v3/schemas/spice-part-b.json`, 2026-09-23).
  * A vocabulary value outside these lists would never select on the portal.
  */
 const MCA_GENDER = ['Female', 'Male', 'Transgender'];

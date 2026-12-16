@@ -6,11 +6,11 @@ Domain logic and helpers. Nothing here imports `db`; data access goes through
 
 ## Folders
 
-- `agent-runs/` — one run contract over the four agent run tables (live sessions, VCFO Assist runs, GST returns, chat runs): one status set, `AgentRunView`, the reads and the uniform controls (Phase 4; `docs/context/notes/ask-agent.md`). The chat's `agents.*` actions are in `actions/agents/`.
+- `agent-runs/` — one run contract over the four agent run tables (live sessions, recipe runs, GST returns, chat runs): one status set, `AgentRunView`, the reads and the uniform controls (Phase 4; `docs/context/notes/ask-agent.md`). The chat's `agents.*` actions are in `actions/agents/`.
 - `api/` — helpers shared by `app/api/**` route handlers (body parsing, schemas, generate and access checks).
 - `ask/` — Ask VCFO: retrieval, prompts, guards, PDF briefs and the tool calls it can make. `ask/data-router/` turns a file or a paste into proposed fields, `ask/changeset/` is the review card's approval and undo, `ask/field-catalog/` is the generated list of fields, and `ask/memory/` is the learning loop (what the chat was taught, capture from corrections, chat commands, the conversation summary; `docs/context/notes/ask-memory.md`).
-- `assist-agents/` — VCFO Assist agents: the recipe schema and recipe files, the agent catalog, recipe signing, the T3 field resolver (labels only) and the SRN write-back.
-- `assist-profile/` — builds the company profile that the vcfo_assist browser extension fills into MCA portals.
+- `assist-agents/` — portal agents: the recipe schema and recipe files, the agent catalog, recipe signing, the T3 field resolver (labels only) and the SRN write-back.
+- `assist-profile/` — builds the company profile the card agents check and fill into MCA portals.
 - `audit/` — audit-log display formatting and the role rules for who sees which audit events.
 - `budget/` — annual cost budgets: the one calculation (`engine.ts`), Excel and PDF, the owner's workbook import, and messages.
 - `board-resolution/` — board resolution data model, docx generation, preview and storage keys.
@@ -31,7 +31,6 @@ Domain logic and helpers. Nothing here imports `db`; data access goes through
 - `knowledge-bank/` — knowledge bank folders, search and storage keys.
 - `labour-registers/` — statutory labour registers: the form catalogue for a state and period, column and value matching against a client's payroll sheet, the per-day attendance block, content-addressed caching of generated documents, and the section 14 overtime scoping. Gotchas: `docs/context/notes/labour-registers.md`.
 - `my-day/` — the "My day" plan for staff: gathering due work through the person's own scoped repositories, the ranking shared by the Today card, Ask and the morning email, and that email (automation wave 2, F).
-- `mca-filing/` — the SPICe+ filing record: PDF signature reader, PDF text compare, filing states and clocks, attachment files. Never drives the MCA portal and never signs.
 - `mis/` — MIS and profitability: the Tally trial balance and entomo timesheet readers, the employee master import, the salary split by hours, the P&L by service line with checks, the version snapshot and compare, the AI CFO notes (facts, signals, number check, generator and job run), the monthly email and the Excel pack. Gotchas: `docs/context/notes/mis.md`.
 - `noc/` — the parent company NOC (Pre-2 board resolution) templates and variants.
 - `notifications/` — in-app bell, announcements, popup cadence and the dock animation.

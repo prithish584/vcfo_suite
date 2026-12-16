@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
  * Local demo rows for the card agent screens (Agents today, Agent runs, Agent results):
- * live browser sessions, VCFO Assist runs, GST return runs and "your turn" OTP requests on the
+ * live browser sessions, recipe runs, GST return runs and "your turn" OTP requests on the
  * demo engagements (`slug like 'demo-%'`) only.
  *
  *   node scripts/agent-runs-demo.mjs           # inserts the rows (removes any earlier demo rows first)
  *   node scripts/agent-runs-demo.mjs --clean   # removes them
  *
  * Every row is marked so it can be found and removed: sessions have `node = 'demo-agent-runs'`,
- * Assist runs have `device.installId = 'demo-agent-runs'`, GST runs have
+ * Recipe runs have `device.installId = 'demo-agent-runs'`, GST runs have
  * `reference_id = 'demo-agent-runs'`, and the OTP requests hang off those rows. Local only: the
  * script refuses to run when DB_SECRET_ARN is set (RDS).
  */
@@ -43,7 +43,7 @@ async function clean() {
   const s = await client.query('delete from live_browser_sessions where node = $1', [MARK]);
   const g = await client.query('delete from gst_return_runs where reference_id = $1', [MARK]);
   const r = await client.query(`delete from assist_agent_runs where device->>'installId' = $1`, [MARK]);
-  console.log(`Removed ${s.rowCount} sessions, ${g.rowCount} GST runs, ${r.rowCount} Assist runs.`);
+  console.log(`Removed ${s.rowCount} sessions, ${g.rowCount} GST runs, ${r.rowCount} recipe runs.`);
 }
 
 try {
@@ -58,7 +58,7 @@ try {
     const need = ['demo-kestrel-robotics', 'demo-solstice-energy', 'demo-halcyon-payments', 'demo-ironclad-labs', 'demo-meridian-health', 'demo-vantage-media'];
     for (const slug of need) if (!eng[slug]) throw new Error(`Demo engagement ${slug} is missing; run npm run db:seed-demo first.`);
     const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
-    const device = { installId: MARK, userAgent: 'Demo', extensionVersion: '0.9.0' };
+    const device = { installId: MARK, userAgent: 'Demo', engineVersion: '0.9.0' };
 
     const run = async (v) =>
       (
@@ -105,7 +105,7 @@ try {
     );
     // Your turn: a captcha on Solstice's GST registration in the live browser.
     await session({ eng: eng['demo-solstice-energy'], task: 'gst-reg-01', user: divya, host: 'reg.gst.gov.in (mock)', login: 'solstice-gst', status: 'your_turn', gate: 'CAPTCHA', progress: 'Waiting at the captcha', total: 60, done: 0, created: ago(2), last: ago(1) });
-    // Running: SPICe+ Part B on Kestrel, page 4 of 9, with the Assist run it drives.
+    // Running: SPICe+ Part B on Kestrel, page 4 of 9, with the agent run it drives.
     const r1 = await run({ eng: eng['demo-kestrel-robotics'], user: divya, agent: 'incorporation', sub: 'spice-b', status: 'running', state: 'FILL', total: 120, filled: 64, heals: [{ field: 'capital.authorised', tier: 'T1', ok: true }], started: ago(9) });
     await session({ eng: eng['demo-kestrel-robotics'], task: 'spice-b', runId: r1, user: divya, host: 'www.mca.gov.in (mock)', login: 'divya@sbc', status: 'running', progress: 'Page 4 of 9', total: 120, done: 64, created: ago(9), last: ago(0) });
     // Waiting for data: Meridian's GSTR-3B.
@@ -120,7 +120,7 @@ try {
        values ($1,'evc','gst_return_run',$2,'29AAHCH4321K1Z9','mobile ending 1190','staff','answered',$3,$4,$3,$5,$5)`,
       [eng['demo-halcyon-payments'], g2, (sneha ?? divya).id, ago(83), ago(82)],
     );
-    // Done this month on the extension: Name reservation on Ironclad, with an SRN.
+    // Done this month: Name reservation on Ironclad, with an SRN.
     await run({
       eng: eng['demo-ironclad-labs'], user: divya, agent: 'incorporation', sub: 'spice-a', status: 'done', state: 'DONE', total: 18, filled: 18, srn: 'AB1234567',
       heals: [{ field: 'name.option2', tier: 'T3', ok: true }], refusals: [{ kind: 'captcha', target: 'captcha' }], started: ago(60 * 24 * 3), finished: ago(60 * 24 * 3 - 12),

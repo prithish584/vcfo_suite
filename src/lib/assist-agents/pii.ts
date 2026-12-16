@@ -1,10 +1,10 @@
 import { maskIdentityNumbers } from '@/lib/ask/mask';
 
 /**
- * The labels-only rule (PLAN §4: values never leave the browser). Anything the extension sends
+ * The labels-only rule (PLAN §4: values never leave the browser). Anything the portal engine sends
  * Suite about a page (resolver candidates, patch evidence, refusal targets) is checked here; text
  * that looks like an identity number, an email or a phone number is refused, not masked, because
- * the extension only ever sends labels and such a payload means a bug upstream.
+ * the portal engine only ever sends labels and such a payload means a bug upstream.
  */
 const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
 const PHONE = /(?:\+?91[\s-]?)?\b[6-9]\d{4}[\s-]?\d{5}\b/;

@@ -1,0 +1,189 @@
+{
+  "recipes": {
+    "spice-a": {
+      "recipe": {
+        "id": "spice-a",
+        "version": "2.0.0",
+        "title": "SPICe+ Part A (name reservation)",
+        "subAgent": "spice-a",
+        "verifiedAgainst": "capture",
+        "capturedFrom": "capture 2026-09-23 (MCA V3 portal data, pack mca-v3)",
+        "pack": "mca-v3",
+        "waits": {
+          "readyMs": 30000,
+          "optionsMs": 8000,
+          "afterPincodeMs": 2000
+        },
+        "pages": [
+          {
+            "id": "part-a",
+            "packPage": "spice-a",
+            "title": "SPICe+ Part A",
+            "urlPattern": "/content/mca/global/en/mca/e-filing/incorporation-change-services/spice.html",
+            "mockUrlPattern": "/spice-a*.html",
+            "ready": {
+              "css": "#guideContainer-rootPanel__ .guideFieldNode.type-of-company"
+            },
+            "closePopups": [
+              {
+                "css": "#okInfoModalBtn"
+              }
+            ]
+          }
+        ],
+        "fields": [
+          {
+            "key": "company.type",
+            "page": "part-a",
+            "css": ".guideFieldNode.type-of-company",
+            "nodeId": "guideContainer-rootPanel-panel_2017717670_cop-panel-guidedropdownlist__",
+            "label": "1(a) Type of company",
+            "transform": "none",
+            "required": true
+          },
+          {
+            "key": "company.class",
+            "page": "part-a",
+            "css": ".guideFieldNode.class-of-company",
+            "nodeId": "guideContainer-rootPanel-panel_2017717670_cop-panel-guidedropdownlist_co__",
+            "label": "Class of the company",
+            "transform": "none",
+            "required": true,
+            "waitForOptions": true
+          },
+          {
+            "key": "company.category",
+            "page": "part-a",
+            "css": ".guideFieldNode.category-of-company",
+            "nodeId": "guideContainer-rootPanel-panel_2017717670_cop-panel-guidedropdownlist_co_1813708729__",
+            "label": "Category of the company",
+            "transform": "none",
+            "required": true,
+            "waitForOptions": true
+          },
+          {
+            "key": "company.subCategory",
+            "page": "part-a",
+            "css": ".guideFieldNode.subcategory-of-company",
+            "nodeId": "guideContainer-rootPanel-panel_2017717670_cop-panel-guidedropdownlist_co_175619313__",
+            "label": "Sub-category of the company",
+            "transform": "none",
+            "required": true,
+            "note": "Derived from the project ownership; confirm the selection on the portal.",
+            "waitForOptions": true
+          },
+          {
+            "key": "company.nicCode",
+            "page": "part-a",
+            "css": ".guideFieldNode.nic-text-box",
+            "nodeId": "guideContainer-rootPanel-panel_2017717670_cop-panel-panel_1663114232_cop-panel_1119548299-panel-guidetextbox__",
+            "label": "NIC code search",
+            "transform": "none",
+            "required": false,
+            "note": "The agent types the NIC code into the search box; you pick the row from the popup table (Main NIC Code is read-only)."
+          },
+          {
+            "key": "company.proposedNames[0]",
+            "page": "part-a",
+            "css": ".guideFieldNode.proposedname1",
+            "nodeId": "guideContainer-rootPanel-panel_2017717670_cop-panel_copy-panel-panel-guidetextbox_1884163__",
+            "label": "Proposed name I",
+            "transform": "none",
+            "required": true
+          },
+          {
+            "key": "company.proposedNames[1]",
+            "page": "part-a",
+            "css": ".guideFieldNode.proposedname2",
+            "nodeId": "guideContainer-rootPanel-panel_2017717670_cop-panel_copy-panel-panel_2003762916-guidetextbox_4394968__",
+            "label": "Proposed name II",
+            "transform": "none",
+            "required": false,
+            "note": "Only before name approval; after approval one name is filed."
+          },
+          {
+            "key": "company.nameSignificance",
+            "page": "part-a",
+            "css": ".guideFieldNode.significance",
+            "label": "Significance of key/coined word(s) of the proposed name",
+            "transform": "none",
+            "required": true,
+            "askUser": true,
+            "note": "Unverified: this field was not in the 2026-09-23 capture, so its selector is a guess. Suite does not collect it yet; you type it on the portal."
+          },
+          {
+            "key": "company.trademarkSimilar",
+            "page": "part-a",
+            "css": ".guideFieldNode.trademarkSimilar",
+            "label": "Whether the proposed name is similar to a registered trademark",
+            "transform": "yesNo",
+            "required": true,
+            "askUser": true,
+            "note": "Unverified: this field was not in the 2026-09-23 capture, so its selector is a guess. Suite does not collect it yet; you answer it on the portal."
+          }
+        ],
+        "actions": [
+          {
+            "id": "save-draft",
+            "label": "Save",
+            "kind": "safe",
+            "match": {
+              "text": "Save"
+            }
+          },
+          {
+            "id": "auto-check",
+            "label": "Auto check",
+            "kind": "safe",
+            "match": {
+              "text": "Auto check"
+            }
+          },
+          {
+            "id": "submit",
+            "label": "Submit",
+            "kind": "human",
+            "match": {
+              "text": "Submit"
+            }
+          },
+          {
+            "id": "pay",
+            "label": "Pay",
+            "kind": "human",
+            "match": {
+              "text": "Pay"
+            }
+          }
+        ],
+        "gates": [
+          "LOGIN",
+          "CAPTCHA",
+          "OTP",
+          "SUBMIT",
+          "PAY"
+        ],
+        "expect": [
+          {
+            "id": "srn",
+            "kind": "srn",
+            "pattern": "\\b[A-Z]{1,2}\\d{7,8}\\b"
+          },
+          {
+            "id": "saved",
+            "kind": "text",
+            "pattern": "[Ss]aved successfully|[Dd]raft saved"
+          },
+          {
+            "id": "checked",
+            "kind": "text",
+            "pattern": "[Cc]heck passed|[Nn]o errors"
+          }
+        ]
+      },
+      "sig": "E2F/5xlTJHyMDxRzFIcjuPq9YPYL9L3MF1L0DaGJUiRviujW7XxhNql5cZ8YL/9casPZjGvr0rBUt8qU+APbAA==",
+      "alg": "ed25519",
+      "keyId": "dev"
+    }
+  }
+}

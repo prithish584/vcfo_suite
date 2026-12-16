@@ -51,12 +51,12 @@ export interface StartLiveSessionBody {
   mode?: 'live' | 'mock';
 }
 
-/** The approval answer: the G13 table and the Assist profile it was made from. */
+/** The approval answer: the G13 table and the portal profile it was made from. */
 export type LiveApproval = AssistProfileResult & { approved: ApprovedField[] };
 
 /**
  * The G13 approval table for "Before I fill" (LB-05): field keys with the SHA-256 of each value the
- * agent would type, with the Assist profile those values came from. "Before I fill" shows that
+ * agent would type, with the portal profile those values came from. "Before I fill" shows that
  * profile and "Fill now" sends that table, so the two cannot drift. `useBeforeFill` refreshes it.
  */
 export function useLiveApproval(engagementId: string | null | undefined, taskId: string | null | undefined) {

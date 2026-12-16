@@ -15,7 +15,7 @@ import type { BrokerConfig } from '../src/config';
 import { PROFILE } from './fixtures';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const signed = JSON.parse(readFileSync(path.join(here, '../../../extensions/vcfo-assist/src/recipes/bundled.json'), 'utf8')).recipes['spice-a'];
+const signed = JSON.parse(readFileSync(path.join(here, 'fixtures/signed-recipes.json'), 'utf8')).recipes['spice-a'];
 const START_URL = 'http://127.0.0.1:4318/spice-a.html';
 
 describe('session hosts (LB-02)', () => {

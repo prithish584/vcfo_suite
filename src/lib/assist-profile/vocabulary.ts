@@ -4,9 +4,9 @@
  * the only file that changes.
  *
  * Source: the option lists captured from the live portal into
- * `vcfo_assist/extension/schemas/*.compact.json` (2026-09-23). Where MCA
+ * `services/live-browser/portal-data/mca-v3/schemas/` (2026-09-23). Where MCA
  * loads a list only after a parent choice (class / category / sub-category
- * of company), the text is the one Assist's own sample profile uses.
+ * of company), the text is the one the original sample profile used.
  *
  * Keys on the left are Suite's stored option values (`src/lib/checklist-*`
  * option tables). A Suite value with no key here has no MCA equivalent
@@ -25,7 +25,7 @@ export const COMPANY_CATEGORY = { limitedByShares: 'Company limited by shares' }
  *
  * NOT YET CAPTURED FROM THE PORTAL: the list loads only after class and
  * category are picked, so the schema capture holds no options. This wording
- * is the owner's (2026-09-29). Assist matches option text case- and
+ * is the owner's (2026-09-29). The agents match option text case- and
  * whitespace-insensitively and reports "no option matches" rather than
  * picking a wrong one. Replace with the captured text once
  * `tools/mca-field-capture.js` has been run on that dropdown.
