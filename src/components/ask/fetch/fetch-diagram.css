@@ -1,0 +1,28 @@
+/* The fetch diagram (FetchDiagram.tsx): source tiles on the left, lines into the VCFO hub on the right. */
+
+.fdg-line{fill:none;stroke-width:1.75;stroke-linecap:round;}
+.fdg-line-done{stroke:oklch(var(--brand) / .55);}
+.fdg-line-failed{stroke:oklch(var(--ink-faint) / .6);}
+.fdg-line-live{stroke:oklch(var(--brand) / .35);}
+
+/* While a source is being read, a brand dot runs along its line into the hub (CSS motion path; the
+   owner's rule allows no dashed lines). */
+.fdg-flow{fill:oklch(var(--brand));offset-rotate:0deg;offset-distance:0%;animation:fdg-run 1.1s cubic-bezier(.45,0,.55,1) infinite;}
+@keyframes fdg-run{0%{offset-distance:0%;opacity:0}15%{opacity:1}85%{opacity:1}100%{offset-distance:100%;opacity:0}}
+
+.fdg-end{fill:oklch(var(--surface-raised));stroke-width:1.5;}
+.fdg-end-done{stroke:oklch(var(--brand));}
+.fdg-end-failed{stroke:oklch(var(--ink-faint));}
+.fdg-end-live{stroke:oklch(var(--brand));animation:fdg-pulse 1.4s ease-in-out infinite;}
+
+.fdg-hub{box-shadow:0 0 0 3px oklch(var(--surface-sunken));}
+.fdg-hub-live{box-shadow:0 0 0 3px oklch(var(--brand-soft)),0 0 12px oklch(var(--brand) / .35);animation:fdg-glow 1.6s ease-in-out infinite;}
+
+.fdg-dot-live{animation:fdg-pulse 1.4s ease-in-out infinite;}
+
+@keyframes fdg-pulse{0%,100%{opacity:1}50%{opacity:.4}}
+@keyframes fdg-glow{0%,100%{box-shadow:0 0 0 3px oklch(var(--brand-soft)),0 0 6px oklch(var(--brand) / .25)}50%{box-shadow:0 0 0 3px oklch(var(--brand-soft)),0 0 14px oklch(var(--brand) / .45)}}
+
+@media (prefers-reduced-motion: reduce){.fdg-flow{display:none}.fdg-end-live,.fdg-hub-live,.fdg-dot-live{animation:none}}
+[data-reduce-motion="true"] .fdg-flow{display:none}
+[data-reduce-motion="true"] .fdg-end-live,[data-reduce-motion="true"] .fdg-hub-live,[data-reduce-motion="true"] .fdg-dot-live{animation:none}

@@ -27,6 +27,7 @@ import {
 import { askRunKey, isRunActive, runLostContact, useAskRun } from '@/hooks/ask/use-ask-run';
 import type { DropRunView } from '@/lib/ask/drop/types';
 import type { AgentCrew } from '@/lib/ask/agent/crew';
+import type { FetchTrail } from '@/lib/ask/fetch-trail';
 import { useAskStatus } from '@/hooks/ask/use-ask-status';
 import { dispatchFillStart, fillStartOf, readFillMode, serverFillMode } from './fill/fill-mode';
 import { useFillState } from './fill/fill-store';
@@ -126,6 +127,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   /** The agent crew of the run the chat stream is working on now (the live hand-off panel). */
   const [crew, setCrew] = useState<AgentCrew | null>(null);
+  const [fetches, setFetches] = useState<FetchTrail | null>(null);
   const [allHistory, setAllHistory] = useState<AskHistoryEntry[]>([]);
   const hKey = historyKey(user?.id);
   useEffect(() => setAllHistory(readHistory(hKey)), [hKey]);
@@ -396,6 +398,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
       setBusy(true);
       setStatus(null);
       setCrew(null);
+      setFetches(null);
       // Runs this request reported as already ended; their answers must not start the progress bar.
       const closedRuns = new Set<string>();
       try {
@@ -418,6 +421,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
             if (event.type === 'status' || event.type === 'progress') {
               setStatus(event.label);
               if (event.type === 'progress' && event.crew) setCrew(event.crew);
+              if (event.type === 'progress' && event.fetches) setFetches(event.fetches);
             }
             else if (event.type === 'run') {
               if (!isRunActive({ status: event.status } as Parameters<typeof isRunActive>[0])) closedRuns.add(event.runId);
@@ -472,6 +476,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
       setThread((t) => [...t, { id: nextId(), kind: 'user', text: maskIdentityNumbers(text).slice(0, ECHO_MAX) }]);
       setBusy(true);
       setCrew(null);
+      setFetches(null);
       setStatus(`Uploading ${count} file${count === 1 ? '' : 's'}…`);
       try {
         const drop = await createAskDrop(conversationId);
@@ -539,6 +544,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
     setBusy(false);
     setActiveRunId(null);
     setCrew(null);
+    setFetches(null);
     setConversationId(null);
     writeSession(key, null);
     refreshList();
@@ -554,6 +560,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
       setHandoffDraft(null);
       setActiveRunId(null);
     setCrew(null);
+    setFetches(null);
       hydrated.current = null;
       setConversationId(id);
       writeSession(key, id);
@@ -582,6 +589,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
       activeRunId,
       run,
       crew,
+      fetches,
       resumeRun,
       showTopic,
       reset,
@@ -594,7 +602,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
       backPill,
       setBackPill,
     }),
-    [enabled, firmName, features, open, setOpen, toggle, shell, engagementId, preview, setPreview, thread, status, busy, conversationId, ask, sendDrop, activeRunId, run, crew, resumeRun, showTopic, reset, history, openConversation, pageOpen, handoffDraft, backPill],
+    [enabled, firmName, features, open, setOpen, toggle, shell, engagementId, preview, setPreview, thread, status, busy, conversationId, ask, sendDrop, activeRunId, run, crew, fetches, resumeRun, showTopic, reset, history, openConversation, pageOpen, handoffDraft, backPill],
   );
 
   return <AskContext.Provider value={value}>{children}</AskContext.Provider>;

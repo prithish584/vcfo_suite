@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { ConnectorLogo, logoOfConnector } from '@/components/connections/ConnectorLogo';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { InlineConfirm } from '@/components/ui/inline-confirm';
@@ -33,6 +34,22 @@ const CHIP: Record<ConnectorState, { tone: ChipTone; word: string }> = {
 
 const when = (iso: string) => `${plainDay(iso)}, ${time24(new Date(iso))}`;
 
+/** Microsoft 365 brings two sources, so its row names both with their own small logos. */
+function MicrosoftParts() {
+  return (
+    <span className="mt-1.5 flex flex-wrap items-center gap-3 text-[12px] text-ink-muted" aria-label="Includes Outlook and SharePoint">
+      <span className="flex items-center gap-1.5">
+        <ConnectorLogo id="outlook" size={18} />
+        Outlook
+      </span>
+      <span className="flex items-center gap-1.5">
+        <ConnectorLogo id="sharepoint" size={18} />
+        SharePoint
+      </span>
+    </span>
+  );
+}
+
 function ConnectionRow({ row }: { row: ConnectionStatusDto }) {
   const [asking, setAsking] = useState(false);
   const disconnect = useDisconnectConnection();
@@ -44,7 +61,9 @@ function ConnectionRow({ row }: { row: ConnectionStatusDto }) {
   return (
     <li className="border-t border-line-soft first:border-t-0" data-connector={row.id}>
       <div className="grid gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center md:px-5">
-        <span className="min-w-0">
+        <span className="flex min-w-0 items-start gap-3">
+          <ConnectorLogo id={logoOfConnector(row.id)} size={36} className="mt-0.5" />
+          <span className="min-w-0">
           <span className="flex flex-wrap items-center gap-2">
             <span className="text-[14px] font-medium text-ink">{row.label}</span>
             <Chip tone={chip.tone} raw>
@@ -54,6 +73,8 @@ function ConnectionRow({ row }: { row: ConnectionStatusDto }) {
           <span className="mt-0.5 block text-[12.5px] text-ink-muted">{row.purpose}</span>
           {facts.length > 0 ? <span className="mt-0.5 block text-[12.5px] text-ink-2">{facts.join(' · ')}</span> : null}
           {row.lastError ? <span className="mt-0.5 block text-[12.5px] text-danger">{row.lastError}</span> : null}
+          {row.id === 'microsoft365' ? <MicrosoftParts /> : null}
+          </span>
         </span>
         <span className="flex flex-wrap items-center gap-2 sm:justify-end">
           {canDisconnect ? (

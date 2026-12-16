@@ -78,6 +78,19 @@ describe('Connections', () => {
     expect(within(rowOf('web_search')).getByText('Not connected')).toBeTruthy();
   });
 
+  it('puts each connector\'s logo on its row', async () => {
+    mockFetch();
+    renderIt();
+    await waitFor(() => expect(rowOf('zoho')).toBeTruthy());
+    expect(rowOf('zoho').querySelector('[data-logo="zoho"]')).toBeTruthy();
+    expect(rowOf('zoho_mcp').querySelector('[data-logo="zoho"]')).toBeTruthy();
+    expect(rowOf('gstzen').querySelector('[data-logo="gstzen"]')).toBeTruthy();
+    expect(rowOf('tally').querySelector('[data-logo="tally"]')).toBeTruthy();
+    expect(rowOf('whatsapp').querySelector('[data-logo="whatsapp"]')).toBeTruthy();
+    expect(rowOf('email').querySelector('[data-logo="email"]')).toBeTruthy();
+    expect(rowOf('web_search').querySelector('[data-logo="web"]')).toBeTruthy();
+  });
+
   it('starts the existing flows: Reconnect for Zoho, Connect for Tally, none where there is nothing to connect', async () => {
     mockFetch();
     renderIt();

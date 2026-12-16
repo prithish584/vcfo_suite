@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { answerBlockSchema, MAX_ANSWER_BLOCKS } from './blocks';
 import { gstCardSchema } from '@/lib/ask/gst/card';
 import { CONNECTOR_IDS } from '@/data/connections';
+import { FETCH_ACTIONS, FETCH_SOURCES, FETCH_STATUSES, FETCH_STEPS_MAX } from '@/lib/ask/fetch-trail';
 
 const LEGAL_FORMS = ['company', 'llp', 'partnership', 'proprietorship'] as const;
 const RESIDENCIES = ['domestic', 'foreign'] as const;
@@ -345,6 +346,26 @@ export const answerCrewSchema = z.object({
   done: z.boolean().optional(),
 });
 
+/**
+ * The fetch diagram (`src/lib/ask/fetch-trail.ts`): each source this answer read, what came back
+ * and where. Set by code only; counts and place names, never file text or search words.
+ */
+export const fetchTrailSchema = z.object({
+  steps: z
+    .array(
+      z.object({
+        source: z.enum(FETCH_SOURCES),
+        action: z.enum(FETCH_ACTIONS),
+        what: z.string().max(60).nullable(),
+        place: z.string().max(60).nullable(),
+        status: z.enum(FETCH_STATUSES),
+        note: z.string().max(80).nullable(),
+      }),
+    )
+    .max(FETCH_STEPS_MAX),
+  done: z.boolean().optional(),
+});
+
 export const answerEnvelopeSchema = z.object({
   line: z.string().trim().min(1).max(1200),
   why: z.string().trim().max(600).optional(),
@@ -387,6 +408,8 @@ export const answerEnvelopeSchema = z.object({
   connect: z.object({ connector: z.enum(CONNECTOR_IDS) }).optional(),
   /** The agents panel for this answer (who handed what to whom), shown on the message. Set by code only. */
   crew: answerCrewSchema.optional(),
+  /** The fetch diagram: where this answer read its data. Set by code only. */
+  fetches: fetchTrailSchema.optional(),
 });
 export type AnswerEnvelope = z.infer<typeof answerEnvelopeSchema>;
 
