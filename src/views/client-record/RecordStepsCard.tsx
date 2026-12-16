@@ -10,6 +10,7 @@ import { InternPhaseSections } from '@/components/incorporation/InternOverviewPr
 import type { ChecklistItemStateSlice } from '@/lib/checklist/checklist-state-key';
 import { getStepGate, type ChecklistStepGate } from '@/lib/checklist/checklist-step-gate';
 import { buildIncorporationModel } from '@/lib/client-portal/step-model';
+import { stepsOff, withoutScopedOff } from '@/lib/scope/client-scope';
 import {
   internOverviewNow,
   internOverviewPhases,
@@ -42,7 +43,7 @@ const PHASE_LABEL: Record<string, string> = {
  * panel.
  *
  * The card holds the incorporation phases only: name application, incorporation and
- * post-incorporation. The registrations have their own tab on the record (owner, 12 Dec 2026),
+ * post-incorporation, without the post-incorporation steps switched off on the Scope tab. The registrations have their own tab on the record (owner, 12 Dec 2026),
  * as the client's Incorporation page leaves them to the Registrations page (D1).
  *
  * `gates` decide the marks and are the viewer's own (a lead's are the intern gates; a manager or
@@ -65,10 +66,19 @@ export function RecordStepsCard({
   leadName?: string | null;
 }) {
   const today = new Date().toISOString().slice(0, 10);
-  const phases = useMemo(() => internOverviewPhases().filter((phase) => phase.id !== REGISTRATION_PHASE), []);
+  // Post-incorporation steps switched off on the Scope tab are not listed or counted (16 Dec 2026).
+  const hiddenKey = stepsOff(engagement.scopeOff).join(',');
+  const hidden = useMemo(() => (hiddenKey ? new Set(hiddenKey.split(',')) : null), [hiddenKey]);
+  const phases = useMemo(
+    () =>
+      internOverviewPhases()
+        .filter((phase) => phase.id !== REGISTRATION_PHASE)
+        .map((phase) => ({ ...phase, items: withoutScopedOff(phase.items, hidden) })),
+    [hidden],
+  );
   // GL-07: each step card shows who last emailed from it, when, to whom and the subject.
   const lastEmails = useLatestSentEmailByStep(engagement.id);
-  const model = useMemo(() => buildIncorporationModel(state, engagement.schedule ?? null, today), [state, engagement.schedule, today]);
+  const model = useMemo(() => buildIncorporationModel(state, engagement.schedule ?? null, today, hidden), [state, engagement.schedule, today, hidden]);
   // The catalog runs the registrations last, so a registration is "now" only when every step here
   // is done or not open yet; the card then has no current step.
   const now = useMemo(() => {
