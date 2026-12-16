@@ -772,6 +772,11 @@ export const complianceInstances = pgTable(
     periodEnd: date('period_end'),
     periodLabel: text('period_label'),
     fyLabel: text('fy_label'),
+    /**
+     * Which state or branch the period belongs to: '' for the company, `st:XX` for a state's own
+     * GST or PT filing, `br:<branch id>` for a branch's own filing (Branches, Dec 2026).
+     */
+    branchKey: text('branch_key').notNull().default(''),
     status: text('status').notNull().default('upcoming'), // upcoming|in-progress|filed|overdue
     ownerId: uuid('owner_id'),
     filedOn: date('filed_on'),
@@ -788,13 +793,14 @@ export const complianceInstances = pgTable(
   },
   (t) => ({
     engDueIdx: index('compliance_instances_engagement_due_idx').on(t.engagementId, t.dueDate),
-    // Mirrors UNIQUE (engagement_id, obligation_id, due_date, period_label) —
-    // this is what makes regeneration idempotent.
+    // Mirrors UNIQUE (engagement_id, obligation_id, due_date, period_label, branch_key) —
+    // this is what makes regeneration idempotent. A state or a branch files its own copy.
     dedupeIdx: uniqueIndex('compliance_instances_dedupe_idx').on(
       t.engagementId,
       t.obligationId,
       t.dueDate,
       t.periodLabel,
+      t.branchKey,
     ),
   }),
 );
@@ -1458,3 +1464,4 @@ export * from './schema-onboarding';
 export * from './schema-access';
 export * from './schema-approvals';
 export * from './schema-tds-certificates';
+export * from './schema-branches';

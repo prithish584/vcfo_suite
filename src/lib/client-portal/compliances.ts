@@ -74,6 +74,12 @@ export interface PortalFiling {
    * not submit it. Feeds the Filings tab's "Waiting for my review" filter. A client never has it.
    */
   awaitingMyReview?: boolean;
+  /**
+   * Branches (Dec 2026): the state or branch this copy belongs to (`st:KA`, `br:<id>`), absent for
+   * the company's own filing, and the words for it ("Karnataka", "Bengaluru office").
+   */
+  branchKey?: string;
+  place?: string | null;
 }
 
 export const AREAS: { id: AreaFilter; label: string }[] = [
