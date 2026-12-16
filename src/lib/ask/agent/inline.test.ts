@@ -98,7 +98,14 @@ describe('runInlineAgent', () => {
     // Each progress event carries the crew (who holds the work and each hand-off) for the live panel.
     const plan = { from: 'vcfo', to: 'intake', label: 'the plan', turn: 1, at: expect.any(String) };
     expect(events).toEqual([
-      { type: 'progress', runId: 'run-1', label: 'Looking things up…', crew: { active: 'intake', handoffs: [plan] } },
+      {
+        type: 'progress',
+        runId: 'run-1',
+        label: 'Looking things up…',
+        crew: { active: 'intake', handoffs: [plan] },
+        // While the read runs its step shows as reading, so the diagram's line animates.
+        fetches: { steps: [{ source: 'app', action: 'listed', what: null, place: null, status: 'reading', note: null }] },
+      },
       {
         type: 'progress',
         runId: 'run-1',
@@ -112,8 +119,12 @@ describe('runInlineAgent', () => {
             { from: 'reporter', to: 'vcfo', label: 'the answer', turn: 2, at: expect.any(String) },
           ],
         },
+        // The fetch diagram's trail: the read the agent made, as a count-free step (no search words).
+        fetches: { steps: [{ source: 'app', action: 'listed', what: null, place: null, status: 'done', note: null }] },
       },
     ]);
+    expect(answer?.fetches?.done).toBe(true);
+    expect(answer?.fetches?.steps.map((s) => s.source)).toEqual(['app']);
     expect(readRun).toHaveBeenCalledTimes(1);
     expect(send).not.toHaveBeenCalled();
     // The caller sends the answer, so the run does not append it to the chat as well.

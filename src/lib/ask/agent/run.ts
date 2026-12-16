@@ -29,6 +29,7 @@ import { newLoopState, pendingCards, resumeWithDecision, runAgentTurns, type Age
 import { agentSystem } from './prompt';
 import { planIsFill } from './plan-tool';
 import { buildAgentTools } from './tools';
+import { closeTrail, fetchDiagramEnabled } from '@/lib/ask/fetch-trail';
 import { crewViewEnabled } from './crew';
 import { priorTurns } from './prior-turns';
 import { AGENT_WORKFLOW, ASK_AGENT_RUN_EVENT, type AgentRunState, type AgentSegmentResult } from './types';
@@ -173,7 +174,8 @@ export async function agentSegment(runId: string): Promise<AgentSegmentResult> {
   const { result } = await driveAgent(ctx, run, state, {
     // The panel polls the run row, so the label is written there. The loop's own state is written once, at the end.
     // The crew rides along so the panel shows each hand-off as it happens.
-    onTurn: (turns, label, crew) => updateAskRun(ctx, runId, { state: asJson({ ...state, agent: { ...state.agent, crew }, progress: { done: turns, total, label } }) }),
+    onTurn: (turns, label, crew, fetches) =>
+      updateAskRun(ctx, runId, { state: asJson({ ...state, agent: { ...state.agent, crew, ...(fetches ? { fetches } : {}) }, progress: { done: turns, total, label } }) }),
     speak: true,
   });
   return result;
@@ -254,8 +256,10 @@ export async function driveAgent(
   // The agents panel stays on the message after the work (owner, 14 Dec 2026: "it should be there"):
   // the answer carries the run's hand-offs, so the chat shows them under it, also after a reload.
   const crew = crewViewEnabled(process.env) && loop.crew && loop.crew.handoffs.length > 0 ? loop.crew : null;
+  // The fetch diagram stays on the message too, closed (no reading step left, no animation).
+  const fetches = fetchDiagramEnabled(process.env) && loop.fetches && loop.fetches.steps.length > 0 ? closeTrail(loop.fetches) : null;
   const settle = async (said: AnswerEnvelope, status: string, label: string, error?: string) => {
-    const answer: AnswerEnvelope = crew ? { ...said, crew } : said;
+    const answer: AnswerEnvelope = { ...said, ...(crew ? { crew } : {}), ...(fetches ? { fetches } : {}) };
     if (options.speak) {
       const messageId = await say(ctx, run, answer);
       if (messageId) next.answerMessageId = messageId;

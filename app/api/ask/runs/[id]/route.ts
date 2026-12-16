@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getOwnAskRun } from '@/db/repositories/ask-runs';
 import { crewOfState, crewViewEnabled } from '@/lib/ask/agent/crew';
+import { fetchDiagramEnabled, fetchTrailOfState } from '@/lib/ask/fetch-trail';
 import { pendingScreen } from '@/lib/ask/agent/screen';
 import { emptyDropState, type DropRunView, type DropState } from '@/lib/ask/drop/types';
 import { requireAsk } from '@/lib/ask/route-guard';
@@ -35,6 +36,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       answerMessageId: state.answerMessageId ?? null,
       // The agent crew panel (on for everyone; ASK_AGENT_CREW_VIEW=off hides it).
       crew: run.kind === 'agent' && crewViewEnabled(process.env) ? crewOfState(run.state) : null,
+      // The fetch diagram (on for everyone; ASK_FETCH_DIAGRAM=off hides it).
+      fetches: run.kind === 'agent' && fetchDiagramEnabled(process.env) ? fetchTrailOfState(run.state) : null,
       // Steps for the person's own browser (the in-app navigator); the panel hands them to the player.
       screen: run.kind === 'agent' ? pendingScreen(run) : null,
     };
