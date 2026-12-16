@@ -93,7 +93,7 @@ export async function getDinRequest(ctx: AuthContext, id: string): Promise<McaDi
   return row ? toRequest(row) : null;
 }
 
-/** What the extension picks up: this person's own open requests, oldest first. */
+/** The open requests: this person's own open requests, oldest first. */
 export async function listOpenDinRequests(ctx: AuthContext): Promise<McaDinRequest[]> {
   const rows = await db
     .select()

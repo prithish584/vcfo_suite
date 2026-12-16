@@ -139,11 +139,11 @@ describe('one run by id', () => {
     getGstReturnRun.mockRejectedValue(new GstAgentError('Return run not found.', 404));
     expect(await runs.getAgentRunView(ctx('intern'), `gst:${ROW}`)).toBeNull();
     getAssistAgentRun.mockResolvedValue(null);
-    expect(await runs.getAgentRunView(ctx('intern'), `extension:${ROW}`)).toBeNull();
+    expect(await runs.getAgentRunView(ctx('intern'), `recipe:${ROW}`)).toBeNull();
   });
 
   it.each(['client', 'developer', 'partner'] as const)('%s is refused before any card-agent read', async (role) => {
-    for (const kind of ['session', 'extension', 'gst'] as const) {
+    for (const kind of ['session', 'recipe', 'gst'] as const) {
       await expect(runs.getAgentRunView(ctx(role), `${kind}:${ROW}`)).rejects.toBeInstanceOf(runs.AgentRunForbiddenError);
     }
     expect(getLiveSession).not.toHaveBeenCalled();
@@ -153,7 +153,7 @@ describe('one run by id', () => {
 
   it('a repository refusal becomes the contract refusal', async () => {
     getAssistAgentRun.mockRejectedValue(new AssistAgentAccessError('forbidden', 403));
-    await expect(runs.getAgentRunView(ctx('manager'), `extension:${ROW}`)).rejects.toBeInstanceOf(runs.AgentRunForbiddenError);
+    await expect(runs.getAgentRunView(ctx('manager'), `recipe:${ROW}`)).rejects.toBeInstanceOf(runs.AgentRunForbiddenError);
   });
 });
 

@@ -1,6 +1,6 @@
 {
   "name": "vcfo-live-browser",
-  "description": "VCFO Live Browser: one Chromium per live portal session, streamed to VCFO Suite over a WebSocket and driven by the VCFO Assist engine.",
+  "description": "VCFO Live Browser: one Chromium per live portal session, streamed to VCFO Suite over a WebSocket and driven by its portal engine.",
   "private": true,
   "version": "0.1.0",
   "type": "module",

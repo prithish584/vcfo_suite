@@ -1,16 +1,16 @@
 /**
- * VCFO Assist agents (docs/specs/vcfo-assist-agents/PLAN.md): the run log and the recipe patch
+ * Portal agents: the run log and the recipe patch
  * review queue. Re-exported from src/db/schema.ts.
  *
  * Circular import note: this file is evaluated BEFORE schema.ts's body, so `base.*` may only be
  * touched lazily, inside `.references(() => base.profiles.id)` callbacks.
  *
  * Tables:
- *  - assist_agent_runs      one sub-agent run in the extension, with its counters and the SRN it read.
+ *  - assist_agent_runs      one sub-agent run in the portal engine, with its counters and the SRN it read.
  *  - assist_recipe_patches  a field fix the heal ladder found (T1, T3 or T4); staff approve or reject it.
- *  - assist_run_attestations the certifier's due-diligence checks for one run (SAFETY.md G17), one per run.
+ *  - assist_run_attestations the certifier's due-diligence checks for one run, one per run.
  *
- * Retention (SAFETY.md G14, DPDP Rule 8(3)): runs and attestations are evidence and are kept for at
+ * Retention (DPDP Rule 8(3)): runs and attestations are evidence and are kept for at
  * least one year. No job deletes them. Deleting a staff account no longer deletes that person's
  * runs (0051 made `user_id` and `certifier_id` ON DELETE SET NULL, and the name and email are kept
  * on the row). An engagement is only ever soft-deleted by the app; the demo purge and seed scripts
@@ -115,8 +115,8 @@ export const assistRecipePatches = pgTable(
 );
 
 /**
- * The certifier's due-diligence checks for one agent run (SAFETY.md G17). One row per run, written
- * once and never changed: a correction is a new run. The extension shows the Submit and Pay card
+ * The certifier's due-diligence checks for one agent run. One row per run, written
+ * once and never changed: a correction is a new run. The agent shows the Submit and Pay card
  * only after this row exists.
  */
 export const assistRunAttestations = pgTable(

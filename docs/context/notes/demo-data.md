@@ -182,7 +182,7 @@ Every refusal says "Not available on demo logins" (HTTP 403).
   connect, discover, links and sync, sheet email settings (`receivables/tally-sync.ts`,
   `zoho-sync.ts`, `sheets.ts`, `app/api/integrations/zoho/*`).
 - Firm-wide data and writes: the knowledge bank, email templates, shared mail groups, labour
-  register verdicts and code rules, Watch intake, escalations to admins, Assist recipe patches,
+  register verdicts and code rules, Watch intake, escalations to admins, agent recipe patches,
   progress CC lists, firm settings and logo, exports.
 - Tasks go to the demo person only; directors on a demo company take only `@vcfosuite.com` emails
   (board notices are mailed from jobs outside the request).
@@ -233,7 +233,7 @@ does not. A non-demo profile on the demo domain is reported and never touched.
 State: incorporation fully done on all three companies (the 14 SPICe+ steps, certificate, PAN,
 TAN, board resolution, post-incorporation); registrations half done (GST with GSTIN, LUT and MSME
 done; PF and PT in progress; ESI and Shops & Establishment not started); Narmada Cloudworks has
-GST ready to start, for the VCFO Assist demo; FY 2026-27 filings filed up to last month, a few of
+GST ready to start, for the GST registration demo; FY 2026-27 filings filed up to last month, a few of
 this month's past due dates overdue, the rest upcoming. Kaveri Analytics carries a receivables
 sheet (nine INR invoices, the lead as editor) and Kaveri and Tungabhadra carry draft budgets.
 Identifiers are fake: PAN and TAN in the `ZZ` series, CIN registration numbers `9999xx`, GSTINs

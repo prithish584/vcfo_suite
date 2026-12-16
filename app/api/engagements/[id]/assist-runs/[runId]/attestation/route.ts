@@ -7,8 +7,8 @@ type RouteContext = { params: Promise<{ id: string; runId: string }> };
 
 /**
  * POST /api/engagements/[id]/assist-runs/[runId]/attestation — the certifier records the checks
- * they made personally (SAFETY.md G17). Staff only, on a run in the caller's scope. The VCFO Assist
- * side panel shows "You do this: Submit and Pay" only once this exists.
+ * they made personally. Staff only, on a run in the caller's scope. The agent
+ * shows "You do this: Submit and Pay" only once this exists.
  *
  * Errors: 400 `attestation_incomplete` (a check this form needs is missing), 400
  * `unknown_document`, 403 `certifier_must_differ` (firm setting on and the caller ran the agent),

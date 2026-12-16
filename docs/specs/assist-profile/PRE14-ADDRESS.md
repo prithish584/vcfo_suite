@@ -9,7 +9,7 @@ The client types the registered office the way MCA asks for it: line 1, line 2,
 PIN code. The state stays a structured select (already built). The full address
 becomes a **derived display value** built from those fields, so:
 
-- Copy for Assist fills `registeredOffice.line1 / line2 / pincode / state` in
+- The portal profile fills `registeredOffice.line1 / line2 / pincode / state` in
   `profile` and drops the "one line of text" missing item and the interim PIN note.
 - `moa.ts` never needs the address-string state guess for a new engagement.
 - Every existing reader of the full address keeps working unchanged.
@@ -53,7 +53,7 @@ None. Checklist responses are jsonb keyed by field id; new ids are additive.
 
 | Engagement state | Behaviour |
 |---|---|
-| pre-14 submitted / accepted with only the complete address | Unchanged. Readers fall back to the stored string; MOA keeps the legacy state guess; Assist keeps the missing item + interim PIN note. Not re-gated |
+| pre-14 submitted / accepted with only the complete address | Unchanged. Readers fall back to the stored string; MOA keeps the legacy state guess; the profile keeps the missing item + interim PIN note. Not re-gated |
 | pre-14 reopened (change requested) on such an engagement | Validator now asks for line 1, PIN, state. The old address is shown read-only above the fields as reference |
 | Legacy pre-6 / pre-8 address only | Unchanged (resolve order pre-14 → pre-6 → pre-8 kept) |
 | New engagement | Structured only |
@@ -80,5 +80,5 @@ None. Checklist responses are jsonb keyed by field id; new ids are additive.
 | 1 | Collect **city / town**? MCA fills area / city / district from the PIN, but the MOA / letters print the full address and a 50-character line 1 + 2 often cannot hold the locality and city | Add `registeredOfficeCity`, optional |
 | 2 | Make **state required** on pre-14 now that the client types a structured address? (Today it is a doc-pack blocker only) | Required for new submissions; legacy submitted steps untouched |
 | 3 | 25-character limit: **hard error** or warning? | Hard error (MCA rejects longer lines) |
-| 4 | On a reopened legacy pre-14, **pre-fill the PIN** from the trailing six digits of the old address (client confirms)? Q4 allowed the guess only in Assist `notes` | No pre-fill; old address shown as reference |
-| 5 | Collect longitude / latitude here too (MCA asks; Assist lists them missing)? | No — out of scope |
+| 4 | On a reopened legacy pre-14, **pre-fill the PIN** from the trailing six digits of the old address (client confirms)? Q4 allowed the guess only in the profile's `notes` | No pre-fill; old address shown as reference |
+| 5 | Collect longitude / latitude here too (MCA asks; the profile lists them missing)? | No — out of scope |

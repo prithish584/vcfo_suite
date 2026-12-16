@@ -6,11 +6,11 @@ import { buildAssistProfile } from '@/lib/assist-profile/build';
 import { ASSIST_PRE1, assistFullState, withSubscribers } from '@/lib/assist-profile/__tests__/fixtures';
 
 /**
- * Parity: every key the profile emits is a key VCFO Assist actually reads.
+ * Parity: every key the profile emits is a key the MCA field maps actually read.
  * A typo here is otherwise invisible until a lead watches a field not fill.
  *
- * `MAPPING_JS_PATHS` is copied from `vcfo_assist/extension/lib/mapping.js`
- * (and `docs/specs/assist-profile/02-profile-mapping.md`). `[]` marks an array
+ * `MAPPING_JS_PATHS` lists the keys the MCA field maps read
+ * (`docs/specs/assist-profile/02-profile-mapping.md`). `[]` marks an array
  * element. When mapping.js starts reading a new key, add it here first.
  */
 const MAPPING_JS_PATHS = new Set([
@@ -97,8 +97,8 @@ const MAPPING_JS_PATHS = new Set([
     'interests[].percent',
     'interests[].amount',
   ].map((k) => `directors[].${k}`),
-  // Part B 6a / 6b / 6c subscribers, from `vcfo_assist/fieldmaps/spice-part-b.json`
-  // and `inc-34-eaoa.json`. A subscriber-director is also read through Assist's
+  // Part B 6a / 6b / 6c subscribers, from the SPICe+ Part B field map
+  // and `inc-34-eaoa.json`. A subscriber-director is also read through the field map's
   // `directors[withDin|withoutDin]` view (subscriber-directors, then directors),
   // so it may carry every director key too.
   ...[
@@ -175,7 +175,7 @@ const MAPPING_JS_PATHS = new Set([
 /**
  * Emitted on purpose but not read by mapping.js. Each needs a reason:
  * - `company.nicDescription`, `company.capital.authorized|subscribed`,
- *   `registeredOffice.country`: in Assist's own sample profile, for the
+ *   `registeredOffice.country`: in the original sample profile, for the
  *   lead's Preview; the portal derives them.
  * - `directors[].id`, `directors[].index`: director identity across reorders
  *   (QUESTIONS Q1).
@@ -192,7 +192,7 @@ const INFORMATIONAL_PATHS = new Set([
   'registeredOffice.country',
   'directors[].id',
   'directors[].index',
-  // `kind` / `isDirector` split subscribers into Assist's 6a / 6b / 6c and
+  // `kind` / `isDirector` split subscribers into the 6a / 6b / 6c and
   // directors views (`src/suite/profile.js`) rather than filling a field;
   // `id` / `index` are identity, as for directors (QUESTIONS Q7).
   'subscribers[].kind',

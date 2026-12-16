@@ -3,8 +3,8 @@ import { GST_FORM_ID } from './gst-profile';
 import { GST_FIELD } from './gst-tracker';
 
 /**
- * GST REG-01 RESULT — what VCFO Assist posts back after the person has submitted the application
- * on the GST portal (`POST /api/assist/engagements/{id}/result` with `form: 'gst-reg-01'`), and
+ * GST REG-01 RESULT — what a GST agent sends back after the person has submitted the application
+ * on the GST portal (`form: 'gst-reg-01'`), and
  * the reg-4 tracker values it becomes. Each later stage posts again with the same form (the SRN,
  * the GSTIN, Aadhaar done). Pure, so the route and the tests share it.
  */
@@ -34,7 +34,7 @@ export const gstResultSchema = z
     gstin: z.string().transform(upper).refine((v) => GSTIN_RE.test(v), 'That is not a GSTIN').optional(),
     registeredOn: day.optional(),
     aadhaar: z.enum(['done', 'pending']).optional(),
-    /** The tracker row; the extension sends `registration` / `reg-4` unless the profile names another. */
+    /** The tracker row; an agent sends `registration` / `reg-4` unless the profile names another. */
     subjectKind: z.literal('registration').optional(),
     subjectKey: z.literal('reg-4').optional(),
     /** The older schema's copy of the ARN; ignored. */
@@ -45,7 +45,7 @@ export const gstResultSchema = z
     mismatches: z.array(z.unknown()).max(500).optional(),
   })
   .refine((b) => Boolean(b.arn || b.srn || b.gstin || b.aadhaar), 'Send an ARN, an SRN, a GSTIN or the Aadhaar state')
-  // The extension also sends the ARN as `srn` for the older schema; that copy is not an SRN.
+  // An agent may also send the ARN as `srn` for the older schema; that copy is not an SRN.
   .transform((b) => (b.srn && b.arn && b.srn === b.arn ? { ...b, srn: undefined } : b));
 export type GstResultBody = z.infer<typeof gstResultSchema>;
 

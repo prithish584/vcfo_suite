@@ -23,7 +23,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
  *     `act` may also send input and the controls (pause, resume, fill page) (LB-04).
  *
  * Nothing in this contract ever carries a portal password, a captcha, an OTP, a cookie or a
- * screenshot (SAFETY.md G1 to G3, G8; proposed G19, G22). Keystrokes from the act view go only to
+ * screenshot. Keystrokes from the act view go only to
  * the remote browser; neither side logs or stores them.
  */
 

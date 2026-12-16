@@ -8,14 +8,14 @@ import { approvedFieldsFor } from '../../../src/lib/live-browser/approval-table'
 import { cdpCommandFor, isInput, parseClientMessage } from '../src/input';
 import { buildApproval, sha256, unapproved, withoutTypeOnPortal } from '../src/approval';
 import { fieldViews, summarise } from '../src/status';
-import { normalizeRecipe } from '../../../extensions/vcfo-assist/src/recipes/normalize';
+import { normalizeRecipe } from '../src/portal-engine/recipes/normalize';
 import { PROFILE } from './fixtures';
-import type { FieldOutcome, Run } from '../../../extensions/vcfo-assist/src/shared/types';
+import type { FieldOutcome, Run } from '../src/portal-engine/shared/types';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SECRET = 'test-secret-that-is-long-enough-0123456789';
 const SID = '11111111-2222-4333-8444-555555555555';
-const signed = JSON.parse(readFileSync(path.join(here, '../../../extensions/vcfo-assist/src/recipes/bundled.json'), 'utf8')).recipes['spice-a'];
+const signed = JSON.parse(readFileSync(path.join(here, 'fixtures/signed-recipes.json'), 'utf8')).recipes['spice-a'];
 
 
 describe('contract signatures', () => {

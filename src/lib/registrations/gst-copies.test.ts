@@ -83,7 +83,7 @@ describe('values the client entered and the lead has not confirmed', () => {
     const view = gstReadinessView(r);
     expect(view.ready).toBe(true);
     expect(view.confirm).toHaveLength(2);
-    expect(view.actions).toEqual(['confirm_client', 'start_portal', 'open_step']);
+    expect(view.actions).toEqual(['confirm_client', 'open_step']);
     expect(view.line).toMatch(/2 values the client entered need your confirmation/);
   });
 

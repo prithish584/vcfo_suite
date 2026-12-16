@@ -12,9 +12,7 @@ import {
 import { leadWritablePatch } from '@/lib/checklist/checklist-item-review';
 import { ChecklistStepLockedError } from '@/lib/checklist/checklist-step-gate';
 import { stampDinChecks } from '@/lib/checklist/din-verification';
-import { CLIENT_RESPONSE_FIELDS, SRN_FIELD_ID } from '@/lib/checklist/checklist-responses';
-import { updateFiling } from '@/db/repositories/assist-filings';
-import { filingFormForStep } from '@/lib/mca-filing/filing-state';
+import { CLIENT_RESPONSE_FIELDS } from '@/lib/checklist/checklist-responses';
 import { clientChangesNameExpiry, NAME_EXPIRY_CLIENT_REFUSED } from '@/lib/checklist/name-approval-expiry';
 import { hiddenEntryAnswersPatch, isRepeatField } from '@/lib/checklist/checklist-repeat';
 import type { ChecklistItemStateSlice } from '@/lib/checklist/checklist-state-key';
@@ -186,16 +184,6 @@ export async function applyChecklistPatch(
   if (stepFeedsExpiries(itemId)) {
     await syncExpiryItemsForEngagement(ctx, appOrDbEngagementId).catch((error) => {
       console.warn('[expiries] sync after checklist save failed', error instanceof Error ? error.message : error);
-    });
-  }
-
-  // SA-01: a staff member's acknowledgement number on Part A or Part B is the filing card's SRN
-  // too. Additive: a refused SRN (bad format) is logged and the checklist save stands.
-  const filingForm = filingFormForStep(itemId);
-  const nextSrn = patch.responses?.[SRN_FIELD_ID]?.trim();
-  if (filingForm && ctx.role !== 'client' && nextSrn && nextSrn !== prevSlice?.responses?.[SRN_FIELD_ID]?.trim()) {
-    await updateFiling(ctx, appOrDbEngagementId, filingForm, { srn: nextSrn }).catch((error) => {
-      console.warn('[mca-filing] SRN not copied to the filing record', error instanceof Error ? error.message : error);
     });
   }
 

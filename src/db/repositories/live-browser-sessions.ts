@@ -13,7 +13,7 @@ import { loginLabelKey } from '@/lib/live-browser/login-label';
 /**
  * LIVE BROWSER SESSIONS REPOSITORY — `live_browser_sessions` (docs/specs/live-portal-browser/PLAN.md).
  * One row per session on SBC's server browser: state, gate, progress and evidence. Never a cookie,
- * a token, a password, a captcha, an OTP, a value or a screenshot (SAFETY.md G8, proposed G19, G22).
+ * a token, a password, a captcha, an OTP, a value or a screenshot.
  *
  * >>> ACCESS CONTROL <<<
  *   Staff only (super admin, admin, manager, project lead); clients and developers are refused

@@ -22,7 +22,7 @@ export async function POST(request: Request, context: RouteContext) {
     const patch = await reviewPatch(guard.ctx, id, body.data.decision);
     await recordAuditEvent(guard.ctx, {
       action: `assist.patch_${body.data.decision}`,
-      summary: `${body.data.decision === 'approved' ? 'Approved' : 'Rejected'} a VCFO Assist recipe fix for ${patch.recipeId} ${patch.fieldKey}`,
+      summary: `${body.data.decision === 'approved' ? 'Approved' : 'Rejected'} a recipe fix for ${patch.recipeId} ${patch.fieldKey}`,
       metadata: { patchId: patch.id, recipeId: patch.recipeId, recipeVersion: patch.recipeVersion, fieldKey: patch.fieldKey },
     });
     return json({ ok: true, patch });

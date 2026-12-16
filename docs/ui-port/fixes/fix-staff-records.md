@@ -149,7 +149,7 @@ Rows S-268 to S-357 and S-403 to S-580.
 | S-455 | ✓ | Rounded live tint inside the card padding. |
 | S-456 | ◐ | Summary row with "Open registrations" added; the grouped step list stays (leads open registration steps there). |
 | S-457 | ◐ | Board resolution link kept (real only). |
-| S-458 | ✓ | StepAboutPanel (420px, step card, points, MCA rule, Assist profile tags, follow-up for Ask users). |
+| S-458 | ✓ | StepAboutPanel (420px, step card, points, MCA rule, portal profile tags, follow-up for Ask users). |
 | S-459 | ◐ | Embedded compliance views are the compliance agent's; unchanged. |
 | S-460 | ◐ | Embedded compliance views are the compliance agent's; unchanged. |
 | S-461 | ◐ | Embedded compliance views are the compliance agent's; unchanged. |
@@ -184,7 +184,6 @@ Rows S-268 to S-357 and S-403 to S-580.
 | S-490 | ✓ | "Edit the window" dialog for managers/admins; Part A/B steps edit the incorporation window. |
 | S-491 | ✓ | "Edit the window" dialog for managers/admins; Part A/B steps edit the incorporation window. |
 | S-492 | ◐ | Doc pack link only where a pack exists (SPICe+ Part A and B). |
-| S-493 | ◐ | Copy for Assist kept as a box on Assist steps. |
 | S-494 | ◐ | Form sections kept; no Forms/Activity switch or Filed/To file heads. |
 | S-495 | ◐ | Form sections kept; no Forms/Activity switch or Filed/To file heads. |
 | S-496 | ✓ | 20px ST5 mark per field from `step_field_states` (accepted done, asked teal, review amber, sent back red, not asked dashed): `FieldReviewMark` in `milestone-form/field-review.tsx`. |

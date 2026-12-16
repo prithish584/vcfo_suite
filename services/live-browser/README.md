@@ -3,24 +3,23 @@
 The live portal browser on SBC's own AWS (docs/specs/live-portal-browser/PLAN.md, DECISIONS.md
 B1 to B4). One small Node service keeps a pool of Chromium processes, one per live session, each
 with a fresh temporary profile that is deleted when the session ends. The portal page streams to
-VCFO Suite as JPEG frames from the Chrome DevTools screencast over a WebSocket. The VCFO Assist
-engine fills the form inside the same page, with the same code the Chrome extension runs.
+VCFO Suite as JPEG frames from the Chrome DevTools screencast over a WebSocket. The portal engine
+(`src/portal-engine/`) fills the form inside the same page.
 
 This folder is its own package (own `package.json`, `tsconfig.json`, tests and `Dockerfile`). The
-Suite's root scripts, `tsc` and `eslint` skip it, as they skip `extensions/`.
+Suite's root scripts, `tsc` and `eslint` skip it.
 
-## What it reuses
+## What is inside
 
-- The engine, the state machine, the guards, the heal ladder and the recipe checks are imported
-  from `extensions/vcfo-assist/src`; nothing is moved or copied (B2).
-- The in-page agent (`src/inpage/entry.ts`) is the extension's `PortalAgent` (scanner, filler,
-  guards, overlay) bundled into one script and added to every portal document. The only addition
-  is `typeInto`, which types a text value at a readable speed after the guards allow the control.
-- `src/playwright-portal.ts` is the engine's `PortalPort` over Playwright (the extension has
-  `chrome-portal.ts`).
-- `src/server-suite.ts` is the extension's own `SuiteClient` with a different transport: the
-  catalog, the signed recipe and the profile come with the session start; run calls become
-  HMAC-signed callbacks to `POST {SUITE_URL}/api/live-browser/callback`.
+- `src/portal-engine/` holds the engine, the state machine, the guards, the heal ladder and the
+  recipe checks.
+- The in-page agent (`src/inpage/entry.ts`) is the engine's `PortalAgent` (scanner, filler,
+  guards, overlay) bundled into one script and added to every portal document. It adds
+  `typeInto`, which types a text value at a readable speed after the guards allow the control.
+- `src/playwright-portal.ts` is the engine's `PortalPort` over Playwright.
+- `src/server-suite.ts` gives the engine's `SuiteClient` its transport: the catalog, the signed
+  recipe and the profile come with the session start; run calls become HMAC-signed callbacks to
+  `POST {SUITE_URL}/api/live-browser/callback`.
 - The signing contract is `src/lib/live-browser/contract.ts` in Suite, imported here, so both
   sides sign the same bytes.
 
@@ -35,7 +34,7 @@ LIVE_BROWSER_MOCK_PORT=4318 \
 node dist/server.mjs
 ```
 
-`LIVE_BROWSER_MOCK_PORT` also serves the extension's mock portal on `127.0.0.1:4318`, so a local
+`LIVE_BROWSER_MOCK_PORT` also serves the mock portal (`mock-portal/`) on `127.0.0.1:4318`, so a local
 run needs no second process. Suite needs `LIVE_BROWSER_URL=http://127.0.0.1:8091`,
 `LIVE_BROWSER_PUBLIC_URL=ws://localhost:8091` and the same `LIVE_BROWSER_SHARED_SECRET`; the admin
 switch Settings > Agents > browser must be on. On a machine whose Chromium is not where Playwright

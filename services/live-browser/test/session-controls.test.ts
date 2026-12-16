@@ -15,7 +15,7 @@ import { PROFILE } from './fixtures';
  */
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const signed = JSON.parse(readFileSync(path.join(here, '../../../extensions/vcfo-assist/src/recipes/bundled.json'), 'utf8')).recipes['spice-a'];
+const signed = JSON.parse(readFileSync(path.join(here, 'fixtures/signed-recipes.json'), 'utf8')).recipes['spice-a'];
 const SID = '3b0b1c2d-1f7e-4d55-9a07-1b2c3d4e5f60';
 
 class FakeSocket extends EventEmitter {

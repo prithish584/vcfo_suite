@@ -1,18 +1,17 @@
 /**
- * The engine's PortalPort over Playwright, for the one portal page of a live session. It replaces
- * the extension's `chrome-portal.ts`; everything that touches the page is the extension's own
- * content-script code (`PortalAgent`, the guards, the scanner, the filler, the overlay), injected
- * into every document as one bundled script (`src/inpage/entry.ts`). So the live browser runs the
- * same guards in front of every write and every click as the extension does (G1 to G7).
+ * The engine's PortalPort over Playwright, for the one portal page of a live session. Everything
+ * that touches the page is the portal engine's in-page code (`PortalAgent`, the guards, the scanner,
+ * the filler, the overlay), injected into every document as one bundled script
+ * (`src/inpage/entry.ts`). So the guards run in front of every write and every click (G1 to G7).
  *
  * The only additions are for the person watching: before a field is written, the overlay box is
  * drawn on it ("Filling…") and a text value is typed into it at a readable speed; `hooks.gate()`
  * holds the fill while the session is paused or nobody watches (proposed G20).
  */
 import type { Page } from 'playwright';
-import type { PortalPort, TeachResult } from '../../../extensions/vcfo-assist/src/engine/ports';
-import type { PortalRequest } from '../../../extensions/vcfo-assist/src/portal/agent';
-import type { FieldTarget } from '../../../extensions/vcfo-assist/src/shared/types';
+import type { PortalPort, TeachResult } from './portal-engine/engine/ports';
+import type { PortalRequest } from './portal-engine/portal/agent';
+import type { FieldTarget } from './portal-engine/shared/types';
 
 export interface PortalHooks {
   /** Resolves when the fill may go on (not paused, somebody watching). */
