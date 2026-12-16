@@ -36,7 +36,7 @@ import { useComp } from './ctx';
 import { CpModal, CpSidePanel, KeyValue, PanelSection } from './overlay';
 import { AreaTag, PortalLink, StatusChip } from './spectrum';
 import { LateFeeAmount } from '@/components/compliances/LateFee';
-import { ReviewActions, ReviewChips, SentBackBanner, useFilingReview } from './review';
+import { ClientApprovalActions, ReviewActions, ReviewChips, SentBackBanner, useFilingReview } from './review';
 import { computeLateFee } from '@/lib/compliance/late-fees';
 
 /** "Sep 2026" → "September 2026"; other period shapes unchanged. */
@@ -295,6 +295,7 @@ export function SidePanel({ f, onClose }: { f: PortalFiling; onClose: () => void
             </>
           ) : null}
           <ReviewActions r={review} />
+          <ClientApprovalActions f={f} />
         </>
       }
     >

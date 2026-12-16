@@ -311,6 +311,28 @@ Last updated: 2026-11-09 (GST registration (`reg-4`) rebuilt as the GST portal's
 | Receivables Send email unblocked | on `main` 23 Nov 2026, **deployed** with the security deposits section (84e515de): image `vcfo-suite:cf91c3b2` (= `:latest`), App Runner deploy SUCCEEDED 18:22 to 18:25 IST, `/login` answers 200; rollback image `vcfo-suite:rollback-f3cbcf0f`. The leaders' email was blocked on its second send of a week, because a received invoice goes to a person once and each one had to be removed by hand. The pop-up now leaves those invoices out when it opens, says how many, and lists them under "Removed from this send"; the warning is one line per invoice. The team's WhatsApp update for emails that wait for approval now says nothing is sent until someone presses Approve in Email log (WhatsApp never approves; a member with "can approve" does, in the tool). Checked in a browser on the local demo sheet with the deposits section; no email was sent. Gate: typecheck and lint clean; `src/jobs/receivables-fx-rates.test.ts` still fails (not touched), and `src/lib/ask/capabilities.test.ts` failed once under load and passes alone. No migration. |
 | Receivables security deposits section | on branch `receivables/sd-section` 23 Nov 2026 (owner's request), **not yet deployed**. The receivables update (Send email on the Sheet tab, leaders only) can carry a separate section, "Security deposits" by default: Client, Status, ETA for closure, Total SD (₹) and SD due now / post signing, with its own heading, its own orange-headed table and its own total row (sum and crore figure), after the receivables total box. The rows are typed or pasted (from Excel, Outlook or a chat) in a folding block at the bottom of the Send email pop-up (`src/views/receivables/manager/compose/DepositsSection.tsx`, state in `use-deposits-draft.ts`); the parser and amount reader are `src/lib/receivables/deposits.ts`. They are not saved on the server: they travel with the send request as `deposits`, and this browser remembers the last rows per sheet. The send route checks them (`checkDeposits` in `summary-send.ts`: title up to 80 characters, up to 50 rows, cells up to 200 characters and the due column 300, amount 0 to 1e13 or null; 400 `deposits_*`), refuses them on the Collections report (`deposits_summary_only`) and draws the section again from the checked rows (`depositsSectionHtml`, `withDepositsSection` in `summary-email.ts`). A partner's email never gets it; the leaders-only check is unchanged. Without deposits the email is byte for byte what it was. The weekly leadership digest and the Templates tab are unchanged. No migration. |
 
+## Approval chain: Lead, Manager, Admin, Client (16 Dec 2026, branch `farhath/approval-flow`, PR open, not merged or deployed)
+
+Owner's request (15 and 16 Dec 2026). A statutory filing and a compliance task now follow one approval chain. The rules are in `src/lib/compliance-tasks/approval-chain.ts`.
+
+```
+Lead prepares ──► Manager review ──► Admin approval ──┬─ File direct ──────────────┐
+  (manager's own work starts at Admin approval)       └─ Send to the client ─► Client approves
+                                                                                     │
+Filed ◄── Filing check (Manager; Admin when a manager or admin sent it) ◄── Lead or Manager files, sends details
+```
+
+- Nobody approves their own work. The manager who passed Manager review cannot also pass Admin approval.
+- Submit needs a proof. The filing details need an acknowledgement or a challan.
+- Send-backs: Manager to Lead (rework); Admin to Manager; a client query to the Lead; the filing check to the Lead (approval kept).
+- The admin picks File direct or Send to the client per filing. "Remember" saves a default per client and compliance (`compliance_client_approval_rules`, default direct).
+- `PATCH /api/filings/:id/status` follows the chain. A lead or manager at "ready to file" sends the details for the check (status `filing-check`). The checker files it, and the sender is recorded as the filer. An admin may still mark a filing filed at any step; the audit row carries `adminOverride`.
+- When a filing is filed, its proofs are copied to the documents vault (category `Area · Folder`). A "working" proof is staff only and never shown to the client.
+- Clients approve or raise a query from the filing panel (`POST /api/compliances/statutory/:id/client-review`). Filings at a person's step show in the approvals inbox.
+- Compliance tasks: a lead's submit goes to Manager review, then Admin approval. Only an admin completes a task by hand.
+- Migration `0099_approval_chain` (additive: new workflow columns and one new table). Apply it on RDS, in `vcfo` and `vcfo_demo`, before the build that holds it is deployed. Old rows still read correctly: stage review with no step reads as Manager review, an approved date reads as ready to file.
+- Not tried in a browser. SharePoint folder copy is not part of this change.
+
 ## FLA return no longer asks for the particulars upload (14 Dec 2026, branch `claude/fla-drop-particulars`)
 
 Owner's request: the FLA return (registration step `reg-23`) asked for a "Foreign liabilities and assets particulars" upload that is not needed. `src/data/checklist.ts` drops it from the step's `infoRequired`, so the record, the client portal step page, step progress and the Ask client list only ask for the audited or unaudited financials. Migration `0097_fla_drop_particulars_ask` (data only) cancels any request for that paper that is still pending and has no file; a request that holds a file is kept. The `fema-fla` compliance (its value fields) is unchanged.

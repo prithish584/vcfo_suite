@@ -3,7 +3,17 @@ import 'server-only';
 import { and, desc, eq, gt, inArray, isNull, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import type { AuthContext } from '@/auth/guards';
 import { db } from '@/db/client';
-import { agentOtpRequests, assistAgentRuns, assistRunAttestations, engagements } from '@/db/schema';
+import {
+  agentOtpRequests,
+  assistAgentRuns,
+  assistRunAttestations,
+  complianceInstanceDetails,
+  complianceInstanceWorkflow,
+  complianceInstances,
+  complianceObligations,
+  engagements,
+  profiles,
+} from '@/db/schema';
 import { askChangesetRows, askChangesets } from '@/db/schema-ask';
 import { listScopedEngagementIds } from '@/db/repositories/engagements';
 import { listMyPendingOtpRequests } from '@/db/repositories/agent-otp';
@@ -19,6 +29,10 @@ import { cardHref } from '@/lib/ask/drop/summary';
 import { loadStaffEngagements } from '@/lib/ask/tools/staff-data';
 import { listPendingApprovals, pendingApprovalKind } from '@/lib/projects/pending-approvals';
 import { appEngagementId } from '@/lib/projects/legacy-engagement-ids';
+import { chainLabel, chainStateOf, currentStep, mayDecide } from '@/lib/compliance-tasks/approval-chain';
+import { isStage } from '@/lib/compliance-tasks/model';
+import { titleWithPeriod } from '@/lib/compliance/period-title';
+import { statutoryHref } from '@/db/repositories/compliance-tasks/shared';
 
 /**
  * APPROVALS INBOX REPOSITORY — read only. Everything waiting for this person in one list
@@ -40,6 +54,9 @@ import { appEngagementId } from '@/lib/projects/legacy-engagement-ids';
  *                 requests, through `listMyPendingOtpRequests`.
  *   attestation — staff only: open Assist runs in scope whose form is filled, with no certifier
  *                 checks yet. With `assistCertifierMustDiffer` on, the filer reads it but may not act.
+ *   filing      — statutory filings in scope at an approval-chain step this person may pass
+ *                 (`mayDecide`): staff at manager review, admin approval or the filing check; a
+ *                 client at its own client approval. Nobody sees their own work here.
  */
 
 export class ApprovalsInboxForbiddenError extends Error {
@@ -256,13 +273,90 @@ async function attestationItems(ctx: AuthContext, scope: Scope): Promise<Approva
   });
 }
 
+const STEP_TITLE: Record<string, string> = {
+  manager: 'Review',
+  admin: 'Approve',
+  client: 'Approve',
+  filing: 'Check the filing details',
+};
+
+/** Statutory filings at an approval-chain step this person may pass (approval chain, 16 Dec 2026). */
+async function filingItems(ctx: AuthContext, scope: Scope): Promise<ApprovalItem[]> {
+  if (emptyScope(scope)) return [];
+  const rows = await db
+    .select({
+      id: complianceInstances.id,
+      obligationId: complianceInstances.obligationId,
+      periodLabel: complianceInstances.periodLabel,
+      status: complianceInstances.status,
+      filedOn: complianceInstances.filedOn,
+      particular: complianceObligations.particular,
+      companyName: engagements.companyName,
+      managerId: engagements.managerId,
+      adminId: engagements.adminId,
+      stage: complianceInstanceWorkflow.stage,
+      reviewStep: complianceInstanceWorkflow.reviewStep,
+      reviewerId: complianceInstanceWorkflow.reviewerId,
+      submittedBy: complianceInstanceWorkflow.submittedBy,
+      submittedAt: complianceInstanceWorkflow.submittedAt,
+      managerApprovedBy: complianceInstanceWorkflow.managerApprovedBy,
+      adminApprovedBy: complianceInstanceWorkflow.adminApprovedBy,
+      filingSentBy: complianceInstanceWorkflow.filingSentBy,
+      updatedAt: complianceInstanceWorkflow.updatedAt,
+      approvedOn: complianceInstanceDetails.approvedOn,
+      filingSentByRole: profiles.role,
+    })
+    .from(complianceInstanceWorkflow)
+    .innerJoin(complianceInstances, eq(complianceInstances.id, complianceInstanceWorkflow.instanceId))
+    .innerJoin(complianceObligations, eq(complianceObligations.id, complianceInstances.obligationId))
+    .innerJoin(engagements, eq(engagements.id, complianceInstances.engagementId))
+    .leftJoin(complianceInstanceDetails, eq(complianceInstanceDetails.instanceId, complianceInstances.id))
+    .leftJoin(profiles, eq(profiles.id, complianceInstanceWorkflow.filingSentBy))
+    .where(
+      and(
+        inScope(complianceInstances.engagementId, scope),
+        isNull(complianceInstances.filedOn),
+        ctx.role === 'client'
+          ? and(eq(complianceInstanceWorkflow.stage, 'waiting'), eq(complianceInstanceWorkflow.reviewStep, 'client'))
+          : eq(complianceInstanceWorkflow.stage, 'review'),
+      ),
+    )
+    .orderBy(desc(complianceInstanceWorkflow.updatedAt))
+    .limit(ROW_LIMIT);
+  const actor = { userId: ctx.userId, role: ctx.role };
+  return rows.flatMap((row) => {
+    if (!isStage(row.stage)) return [];
+    const chain = chainStateOf({
+      stage: row.stage,
+      workflow: row,
+      approvedOn: row.approvedOn,
+      filed: row.status === 'filed',
+      reviewerId: row.reviewerId ?? row.managerId ?? row.adminId ?? null,
+      filingSentByRole: row.filingSentByRole,
+    });
+    if (!mayDecide(chain, actor)) return [];
+    const at = currentStep(chain);
+    const item = toApprovalItem({
+      kind: 'filing',
+      sourceId: row.id,
+      title: `${STEP_TITLE[at] ?? 'Review'}: ${titleWithPeriod(row.particular, row.periodLabel)}`,
+      client: row.companyName,
+      since: row.updatedAt ?? row.submittedAt ?? new Date(),
+      href: statutoryHref(ctx.role, row.obligationId, row.id),
+      actor: { label: chainLabel(chain, ctx.role === 'client') ?? 'Review', you: true },
+    });
+    return item ? [item] : [];
+  });
+}
+
 /** Everything waiting for this person, merged and sorted (`sortApprovals`). */
 export async function listApprovalsInbox(ctx: AuthContext, now: Date = new Date()): Promise<ApprovalItem[]> {
   if (ctx.role === 'client') {
     const scope = await listScopedEngagementIds(ctx);
     const cards = await changesetItems(ctx, scope, now);
     const otps = await clientOtpItems(ctx, now);
-    return mergeApprovals(cards, otps);
+    const filings = await filingItems(ctx, scope);
+    return mergeApprovals(cards, otps, filings);
   }
   if (!STAFF.has(ctx.role)) throw new ApprovalsInboxForbiddenError();
   const scope = await scopeOf(ctx);
@@ -270,5 +364,6 @@ export async function listApprovalsInbox(ctx: AuthContext, now: Date = new Date(
   const steps = await stepItems(ctx, now);
   const otps = await staffOtpItems(ctx, scope, now);
   const checks = await attestationItems(ctx, scope);
-  return mergeApprovals(cards, steps, otps, checks);
+  const filings = await filingItems(ctx, scope);
+  return mergeApprovals(cards, steps, otps, checks, filings);
 }

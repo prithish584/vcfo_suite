@@ -694,6 +694,13 @@
       "when": 1797257517858,
       "tag": "0098_tds_certificates",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797419113101,
+      "tag": "0099_approval_chain",
+      "breakpoints": true
     }
   ]
 }

@@ -16,6 +16,7 @@ import { useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { toastSaved } from "@/components/ui/toast-saved";
+import { FILING_CHECK_STATUS } from "@/lib/compliance-tasks/approval-chain";
 import { Paperclip } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -167,9 +168,12 @@ export function FilingProofEditorDialog({ instanceId, label, onClose }: { instan
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(body.error ?? "Could not mark the filing filed");
       }
+      return ((await res.json().catch(() => ({}))) as { row?: { status?: string } }).row ?? null;
     },
-    onSuccess: () => {
-      toastSaved("Marked filed", { kind: "filed", sub: label });
+    onSuccess: (row) => {
+      // Approval chain: a lead's or manager's "Mark filed" sends the filing details for the check.
+      if (row?.status === FILING_CHECK_STATUS) toastSaved("Sent for the filing check", { kind: "saved", sub: label });
+      else toastSaved("Marked filed", { kind: "filed", sub: label });
       void qc.invalidateQueries();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -187,7 +191,7 @@ export function FilingProofEditorDialog({ instanceId, label, onClose }: { instan
           <DialogTitle>{label} · proof and details</DialogTitle>
         </DialogHeader>
         <section className="space-y-2">
-          <h4 className="text-xs font-semibold text-ink-muted">Proofs (the client sees them)</h4>
+          <h4 className="text-xs font-semibold text-ink-muted">Proofs (the client sees them, except workings)</h4>
           {(proofs.data ?? []).length === 0 ? <p className="text-sm text-ink-muted">No proof yet — the client sees “Proof pending” once filed.</p> : null}
           <ul className="divide-y divide-line rounded-md border border-line">
             {(proofs.data ?? []).map((p) => (
@@ -211,6 +215,8 @@ export function FilingProofEditorDialog({ instanceId, label, onClose }: { instan
             <select className="h-9 rounded-md border border-line bg-background px-2 text-sm" value={kind} onChange={(e) => setKind(e.target.value)}>
               <option value="acknowledgement">Acknowledgement</option>
               <option value="challan">Challan</option>
+              <option value="return">Return</option>
+              <option value="working">Working (staff only)</option>
               <option value="certificate">Certificate</option>
               <option value="other">Other</option>
             </select>
