@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * The in-page script (`src/inpage/entry.ts`, the extension's portal agent) as source text. The
+ * The in-page script (`src/inpage/entry.ts`, the portal engine's in-page agent) as source text. The
  * built image reads `dist/inpage.js`; tests and a first local run build it in memory with esbuild.
  */
 let cached: string | null = null;

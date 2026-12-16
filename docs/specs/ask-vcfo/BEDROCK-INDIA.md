@@ -5,9 +5,8 @@ Bedrock in Mumbai with India residency. Until the owner finishes the steps below
 Terraform with `ask_vcfo_enabled = true`, or Ask VCFO will refuse every model call (it will not fall
 back to the Anthropic API).
 
-Why: the legal review (`docs/specs/mca-connect/reports/VCFO Assist legal review.md`, AI data flow;
-research notes `.../research_notes/VCFO Assist legal review/ai_provider_terms.md`) found that production
-sends prompts to the Anthropic API, which has no India processing option. On Bedrock, AWS is the only
+Why: the AI provider research (`docs/specs/ask-vcfo/research_notes/ai_provider_terms.md`) found that
+production sends prompts to the Anthropic API, which has no India processing option. On Bedrock, AWS is the only
 processor, Anthropic has no access to prompts, retention can be set to `none`, and the India
 geographic inference profile keeps inference in ap-south-1 (Mumbai) and ap-south-2 (Hyderabad).
 

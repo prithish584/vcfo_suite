@@ -8,7 +8,7 @@ Read `PLAN.md` in this folder first. It describes the live browser that all port
 | Layer | What it is | Count | Built today |
 |---|---|---|---|
 | Orchestrator | Selects the next filing. Starts the live browser. Assigns the work to an agent. | 1 | 0 |
-| Domain agents | The robots that the user sees in Suite. | 4 | 4 (in the extension) |
+| Domain agents | The robots that the user sees in Suite. | 4 | 4 |
 | Helper agents | Work in the background inside Suite. They do not touch a portal. | 6 | 2 partly (Ask VCFO fill, GST readiness) |
 | Portal packs | What the agents know about one government website. | 17 | 1 (MCA V3), 8 empty placeholders |
 | Form recipes | The steps to fill one form on one portal. | 50 | 5 (MCA, beta, mock only) |
@@ -40,7 +40,7 @@ cost low and the result the same each time.
         +---------------+-------------+-----------------+----------------+
                                       |
                   +-------------------v--------------------+
-                  |  SHARED ENGINE (from the extension)    |
+                  |  SHARED ENGINE (portal engine)         |
                   |  guards G1-G23 . heal ladder . recipes |
                   +-------------------+--------------------+
                                       |
@@ -66,12 +66,12 @@ cost low and the result the same each time.
 | # | Agent | Type | Job | Uses existing code |
 |---|---|---|---|---|
 | 1 | Orchestrator | Core | Selects the next filing from the checklist and the calendar. Checks readiness. Starts one live session. Gives the run to a domain agent. | `src/lib/checklist/`, `src/lib/compliance/`, Inngest `src/jobs/` |
-| 2 | Incorporation agent | Domain | Runs the SPICe+ forms on MCA. | Extension recipes `spice-a`, `spice-b`, `agile-pro-s`, `emoa`, `eaoa` |
+| 2 | Incorporation agent | Domain | Runs the SPICe+ forms on MCA. | Recipes `spice-a`, `spice-b`, `agile-pro-s`, `emoa`, `eaoa` |
 | 3 | Post-incorporation agent | Domain | Runs INC-20A and ADT-1. | Catalog tasks `inc-20a`, `adt-1` |
 | 4 | Registration agent | Domain | Runs the 24 registrations (GST, PF, ESI and the others). | `src/lib/registrations/`, catalog group `registration` |
 | 5 | Compliance agent | Domain | Runs the monthly, quarterly and annual filings. | `src/lib/compliance/`, catalog group `compliance` |
 | 6 | Document collector | Helper | Gets the documents from the vault, SharePoint, Zoho or the client. Sends a request list for missing documents. | `gst-sourcing.ts`, `src/storage/`, SharePoint notes |
-| 7 | Data checker | Helper | Finds missing or bad values before a run. Blocks placeholder values (G16). | `gst-readiness.ts`, extension `src/guards/placeholder.ts` |
+| 7 | Data checker | Helper | Finds missing or bad values before a run. Blocks placeholder values (G16). | `gst-readiness.ts`, `services/live-browser/src/portal-engine/guards/placeholder.ts` |
 | 8 | Certifier prep | Helper | Prepares the field-by-field check list for the certifier (G17). | `src/lib/assist-agents/attestation.ts` |
 | 9 | Status tracker | Helper | Reads the ARN, SRN, TRN or acknowledgement. Writes it back. Sends reminders until approval. | `record-srn.ts`, `gst-assist.ts`, `gst-registration-start.ts` |
 | 10 | Portal healer | Helper | Finds a field that moved after a portal change. Proposes a recipe patch for staff to approve. | Extension `src/heal/`, `src/lib/assist-agents/resolve.ts` |
@@ -215,7 +215,7 @@ All 50 recipes use the same five steps. A recipe goes live only after step 5.
 
 ## 8. What the person always does
 
-No agent and no setting can change this table. The guards in `SAFETY.md` enforce it.
+No agent and no setting can change this table. The portal engine's guards (`services/live-browser/src/portal-engine/guards/`) enforce it.
 
 | Action | Agent | Person |
 |---|---|---|

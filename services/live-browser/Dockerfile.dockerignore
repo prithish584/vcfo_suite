@@ -6,8 +6,6 @@
 !services/live-browser/tsconfig.json
 !services/live-browser/src
 !src/lib/live-browser/contract.ts
-!extensions/vcfo-assist/package.json
-!extensions/vcfo-assist/src
-!extensions/vcfo-assist/mock-portal
+!services/live-browser/mock-portal
 **/node_modules
 **/*.test.ts

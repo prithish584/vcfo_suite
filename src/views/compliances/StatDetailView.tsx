@@ -12,11 +12,9 @@ import { EmptyState, SkeletonRows } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { AreaPill, Tag } from '@/components/ui/spectrum-chip';
 import { toastSaved } from '@/components/ui/toast-saved';
-import { AssistCard } from '@/components/compliances/AssistParts';
 import { useApp } from '@/context/AppContext';
 import { obligationChecklist } from '@/data/before-filing';
 import { isFirmWideAdmin } from '@/lib/auth';
-import { areaOf, portalFor } from '@/lib/client-portal/compliances';
 import { errorMessage, toastError } from '@/lib/toast-errors';
 import { cn } from '@/lib/utils';
 import {
@@ -67,7 +65,7 @@ const focusOnMount = (el: HTMLInputElement | null) => el?.focus();
  * the status chip, days to due and the role's one action (lead "Submit for review", manager
  * and admin "Approve"). Underline tabs split the page (owner redesign, Dec 2026):
  *  - Work: "What is needed" (documents and details, have and missing, with the one Ask client
- *    button at its end), Filled by SBC, the window and the proof, and VCFO Assist.
+ *    button at its end), Filled by SBC, the window and the proof.
  *  - Messages (the filing thread), Past periods, Rule and reminders, History (activity).
  * The right column holds Progress (the steps, owner, reviewer, stage) and Before filing. Data: `GET /api/compliances/statutory/:instanceId`, scoped in its
  * repository; the window and proof cells read the same register row Filings uses.
@@ -304,16 +302,6 @@ function StatDetailBody({ basePath, d, now, locked }: { basePath: string; d: Sta
                       <FilingProofCell row={row} detail={facts} mayWrite={mayWrite} now={now} />
                     </KV>
                   </DashSection>
-                ) : null}
-                {!filed ? (
-                  <AssistCard
-                    engagementId={d.engagementId}
-                    kind="filing"
-                    subjectKey={d.id}
-                    portal={portalFor({ area: areaOf(d.authority, d.area), name: d.name })[0]}
-                    form={d.name}
-                    mayStart={!filed}
-                  />
                 ) : null}
               </>
             )

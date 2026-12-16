@@ -1,8 +1,8 @@
 # Ask VCFO: what reaches the model
 
 This note says exactly what Ask VCFO masks before a model call, what it does not mask, and how the
-client data kill switch, the AI notice and "Ask my CA to confirm" work. It follows the legal review
-in `docs/specs/mca-connect/reports/VCFO Assist legal review.md` (the Ask VCFO and AI data flow sections).
+client data kill switch, the AI notice and "Ask my CA to confirm" work. It follows the AI data-flow research
+in `docs/specs/ask-vcfo/research_notes/` (`ai_provider_terms.md` and `data_protection_india.md`).
 It does not replace client consent, a processor contract or the move to Bedrock India.
 
 ## One door to the model
@@ -85,8 +85,7 @@ Default `true`, which keeps local work unchanged. With `false`:
   plain message asking for labelled lines.
 - Deterministic answers (suggestions, metrics, reviewed topics) still work, because no model sees them.
 
-The owner may set it to `false` in production until written client consent exists (legal review,
-action item 2). It is read in `src/lib/ask/client-data.ts`.
+The owner may set it to `false` in production until written client consent exists. It is read in `src/lib/ask/client-data.ts`.
 
 ## AI notice and "Ask my CA to confirm"
 

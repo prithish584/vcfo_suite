@@ -409,12 +409,12 @@ export function SettingsHistorySection({ rows }: { rows: FirmSettingsHistoryRow[
 }
 
 /**
- * VCFO Assist certifier rule (SAFETY.md G17): whether the person who records the certifier's
+ * Portal agents certifier rule: whether the person who records the certifier's
  * checks on an agent run must be a different user from the one who ran it. Off by default.
  */
 export function AssistCertifierSection({ settings, canEdit, save }: { settings: FirmSettings; canEdit: boolean; save: Save }) {
   return (
-    <DashSection title="VCFO Assist filing checks" headIcon={{ icon: ShieldCheck, tone: 'teal' }}>
+    <DashSection title="Agent filing checks" headIcon={{ icon: ShieldCheck, tone: 'teal' }}>
       <div className="flex items-start justify-between gap-3">
         <Label htmlFor="fs-assist-certifier" className="text-[13px] leading-snug text-ink">
           The certifier must be a different person from the one who ran the agent

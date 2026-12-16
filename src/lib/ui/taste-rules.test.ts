@@ -72,7 +72,6 @@ const WARNING_BOX_ALLOWED = [
   'src/views/receivables/manager/EmailLogTab.tsx',
   'src/views/intern/BoardResolutionEditorView.tsx',
   'src/views/live-portal/LiveRail.tsx',
-  'src/components/assist-profile/CopyForAssist.tsx',
   'src/components/ask/drop/SkippedList.tsx',
 ];
 

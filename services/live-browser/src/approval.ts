@@ -10,8 +10,8 @@
  * recipe itself or by a deterministic label match (T0 or T1). A field found by the AI (T3) or by
  * teach mode (T4), a value that changed, or a field outside the approval waits for the person.
  */
-import { getPath, hasOwnData, pathParts } from '../../../extensions/vcfo-assist/src/engine/values';
-import type { FieldOutcome, Recipe } from '../../../extensions/vcfo-assist/src/shared/types';
+import { getPath, hasOwnData, pathParts } from './portal-engine/engine/values';
+import type { FieldOutcome, Recipe } from './portal-engine/shared/types';
 import { approvalTable, sha256 } from '../../../src/lib/live-browser/approval-table';
 import { recipeFieldTakesKey, type ApprovedField } from '../../../src/lib/live-browser/contract';
 

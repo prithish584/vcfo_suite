@@ -36,7 +36,7 @@ one file (`task-api.ts`), so a change to the contract touches one place. The tes
 | C-3 | Done | Tasks show on their end date. In the month grid, a `.ev.task` has a hollow 8px square in ink-2 and the word "Task"; its hover is "Starts 5 Oct · High". The day pop-over, Coming up, Next deadline and the phone agenda show "Task" with the square, the hover text and the six-word chip. A click opens the task page. |
 | C-4 | Done | The switch applies to the month grid, the Year view, the Timeline (a "Non-statutory" lane group with hollow, locked bars from start to end), the donut, Next deadline ("Open task", no Remind me, "Your inputs needed" when waiting) and Coming up. An area pick hides tasks, and Non-statutory hides the area switch. The drill-down opens the task page for a task row. |
 | F-1 | Done | Filings has the switch in the head bar, with counts of the rows in the window. `?cat=` keeps it on refresh. |
-| F-2 | Done | Non-statutory rows are the completed tasks of the FY (`deliverable` under the name, "Task" in the Area column, no portal link and no VCFO Assist). The proof cell opens the deliverable through `GET …/attachments/:id`. A row opens the task page. |
+| F-2 | Done | Non-statutory rows are the completed tasks of the FY (`deliverable` under the name, "Task" in the Area column, no portal link). The proof cell opens the deliverable through `GET …/attachments/:id`. A row opens the task page. |
 | F-3 | Done | "Filings by month" and "Progress by area" use the filtered rows. Progress by area adds a "Tasks" bar. Tasks show under the All frequency only, and an area pick hides them. CSV export stays the statutory register. |
 
 ## Files

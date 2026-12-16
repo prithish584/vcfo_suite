@@ -23,8 +23,8 @@ describe('StepWindowBar', () => {
   });
 
   it('shows only the trailing action to a reader when no window is set', () => {
-    render(<StepWindowBar {...base} value={null} canEdit={false} trailing={<button type="button">Copy for Assist</button>} />);
-    expect(screen.getByRole('button', { name: 'Copy for Assist' })).toBeInTheDocument();
+    render(<StepWindowBar {...base} value={null} canEdit={false} trailing={<button type="button">Copy values</button>} />);
+    expect(screen.getByRole('button', { name: 'Copy values' })).toBeInTheDocument();
     expect(screen.queryByText('Window')).not.toBeInTheDocument();
     expect(screen.queryByText('Not set')).not.toBeInTheDocument();
   });

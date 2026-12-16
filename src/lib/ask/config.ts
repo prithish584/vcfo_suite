@@ -120,8 +120,6 @@ export interface AskFlags {
   watch: boolean;
   /** Identity documents, read by the model and masked everywhere. Default on; ASK_ID_DOC_READING=false turns it off. */
   idDocReading: boolean;
-  /** "Prepare filing run" for VCFO Assist. Default off until the written CS opinion exists. */
-  assistHandoff: boolean;
   /** Scheduled runs, which only ever create proposals. Default off. */
   proactive: boolean;
   /**
@@ -139,7 +137,6 @@ export function askFlags(): AskFlags {
   return {
     watch: flagEnv('WATCH_ENABLED', process.env.NODE_ENV !== 'production'),
     idDocReading: flagEnv('ASK_ID_DOC_READING', true),
-    assistHandoff: flagEnv('ASK_ASSIST_HANDOFF_ENABLED', false),
     proactive: flagEnv('ASK_PROACTIVE_ENABLED', false),
     agentLoop: flagEnv('ASK_AGENT_LOOP_ENABLED', false),
     killedPaths: listEnv('ASK_KILL_PATHS', ASK_PATHS),

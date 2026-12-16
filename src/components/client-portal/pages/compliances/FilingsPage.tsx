@@ -32,9 +32,6 @@ import { SpectrumTabs } from '@/components/ui/spectrum-tabs';
 import { Term } from '@/components/ui/term';
 import { SkeletonRows } from '@/components/ui/empty-state';
 import { EFilingGrid, type EFilingColumn } from '@/components/dash/EFilingGrid';
-import { AssistChip } from '@/components/compliances/AssistParts';
-import { useAssistRuns } from '@/components/compliances/use-compliance-records';
-import { latestBySubject } from '@/lib/assist-runs/runs';
 import { usePortal } from '../../PortalProvider';
 import { portalHref } from '../../routes';
 import {
@@ -261,11 +258,6 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
   const open = (f: PortalFiling) => (isTaskRow(f) ? go(taskHref(f.task.id, f.task.boardMeetingId)) : set({ filing: f.id }));
   const statusWord = status === 'all' ? '' : WORD[status].toLowerCase();
 
-  // C-363: the VCFO Assist state per filing, from the stored runs of the client's engagement.
-  const assist = useAssistRuns({ engagementId, kind: 'filing', enabled: after });
-  const assistBy = useMemo(() => latestBySubject(assist.data?.runs ?? []), [assist.data]);
-  const assistSetUp = assist.data?.setUp ?? true;
-
   const columns: EFilingColumn<PortalFiling>[] = [
     { key: 'due', header: 'Due', width: '56px', render: (r) => <DateTile iso={r.dueDate} s={statusOf(r, today)} size="sm" /> },
     { key: 'area', header: 'Act', width: '124px', render: (r) => <RowArea r={r} /> },
@@ -294,7 +286,6 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
     { key: 'freq', header: 'Frequency', width: '97px', render: (r) => <span className="text-ink-muted">{r.freqLabel}</span> },
     { key: 'filed', header: 'Filed on', width: '104px', render: (r) => <FiledCell r={r} today={today} /> },
     { key: 'status', header: 'Status', width: '124px', render: (r) => <StatusChip s={statusOf(r, today)} /> },
-    { key: 'assist', header: 'VCFO Assist', width: '137px', render: (r) => (assist.isLoading || isTaskRow(r) ? <span className="text-ink-faint">-</span> : <AssistChip run={assistBy.get(r.id)} setUp={assistSetUp} />) },
     {
       key: 'ref',
       header: 'Reference',
@@ -411,7 +402,7 @@ function FilingsBody({ st, tableRef }: { st: ReturnType<typeof useFilingsState>;
         rowKey={(r) => r.id}
         onRowClick={open}
         pageSize={10}
-        minWidth={1100}
+        minWidth={963}
         stickyFirstColumn
         rowClassName={(r) =>
           cn(

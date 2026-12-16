@@ -120,7 +120,7 @@ describe('building the list', () => {
     expect(item!.viewers[0]!.ip).toBe('1.2.3.4');
   });
 
-  it('puts a gate, a pending OTP or a waiting extension run in Your turn', () => {
+  it('puts a gate, a pending OTP or a waiting recipe run in Your turn', () => {
     const items = buildAgentRunItems({
       role: 'admin',
       sessions: [session({ gate: 'CAPTCHA', status: 'your_turn' })],
@@ -144,7 +144,7 @@ describe('building the list', () => {
     });
     expect(items.every((i) => i.bucket === 'your_turn')).toBe(true);
     expect(items.find((i) => i.source === 'session')!.stateLabel).toBe('Your turn: captcha');
-    expect(items.find((i) => i.source === 'extension')!.stateLabel).toBe('Your turn: sign with DSC');
+    expect(items.find((i) => i.source === 'recipe')!.stateLabel).toBe('Your turn: sign with DSC');
     expect(items.find((i) => i.source === 'gst')!.stateLabel).toBe('Client EVC OTP sent, waiting');
     expect(items.find((i) => i.source === 'gst')!.route).toBe('api');
   });
@@ -169,7 +169,7 @@ describe('building the list', () => {
       otps: [],
       now: NOW,
     });
-    expect(items.map((i) => i.id)).toEqual(['session:turn', 'session:run1', 'gst:g1', 'extension:new', 'extension:old']);
+    expect(items.map((i) => i.id)).toEqual(['session:turn', 'session:run1', 'gst:g1', 'recipe:new', 'recipe:old']);
     expect(items[1]!.action).toBe('Watch');
   });
 });
@@ -239,7 +239,7 @@ describe('filters', () => {
 
   it('keeps open runs whatever the period and drops old closed ones', () => {
     const week = filterAgentRuns(items, { state: 'all', period: 'week', agent: null, search: '' }, NOW);
-    expect(week.map((i) => i.id)).toEqual(['session:s1', 'extension:r1']);
+    expect(week.map((i) => i.id)).toEqual(['session:s1', 'recipe:r1']);
     expect(filterAgentRuns(items, { state: 'all', period: 'all', agent: null, search: '' }, NOW)).toHaveLength(3);
   });
 

@@ -1,7 +1,7 @@
 # 02 — The profile contract
 
-The shape Assist expects, and where each part comes from. Taken from
-`vcfo_assist/extension/sample/profile.sample.json` and `extension/lib/mapping.js`.
+The shape the portal recipes fill from, and where each part comes from. The keys follow
+the MCA field mapping; `src/lib/assist-profile/parity.test.ts` lists every key it reads.
 
 ## Top-level sections
 
@@ -30,16 +30,16 @@ failure.
 | `hasShareCapital`, `aoaEntrenched` | pre-1; default `true` and `false` when absent |
 | `capital.*` | pre-1 capital fields. `equity.classes` defaults to 1, `preference.classes` to 0 |
 
-`nicCode` carries a note in `mapping.js`: the NIC row is picked from a popup table by
+`nicCode` carries a note in the field mapping: the NIC row is picked from a popup table by
 hand and `MainNICCode` is read-only. Keep that note in the `missing`/`notes` output so
 the lead knows one field is theirs.
 
 ## registeredOffice
 
 Everything from `resolveRegisteredOfficeResponses(pre6, pre8, pre14)`. Note the
-portal's own behaviour, already encoded in `mapping.js`: typing `pincode` triggers a
+portal's own behaviour, already encoded in the field mapping: typing `pincode` triggers a
 server lookup that repopulates area, city, district and state, and `area` is marked
-`waitForOptions`. Suite must still supply all of them — Assist decides the order.
+`waitForOptions`. Suite must still supply all of them — the portal engine decides the order.
 
 `longitude` and `latitude` are on the MCA form. If Suite does not hold them, they are
 `missing`, not invented.
@@ -50,19 +50,19 @@ Source: `proposed-directors.ts` → `ProposedDirector[]`, each with `index` and 
 `values: Record<string, string>` map using template keys (`firstName`, `gender`,
 `dob`, `pan`, …).
 
-`mapping.js`'s `person()` consumes: `firstName`, `middleName`, `surName` (or
+The field mapping reads, for each person: `firstName`, `middleName`, `surName` (or
 `lastName`), `father.firstName|middleName|surName`, `gender`, `dob`, `nationality`,
 `placeOfBirth`, `occupationType`, `areaOfOccupation`, `othersOccupation`,
 `education`, `othersEducation`, `pan`.
 
 Map `ProposedDirector.values` onto those names. Where Suite's key differs, translate
-in `build.ts`, not by renaming anything in Assist.
+in `build.ts`, not by renaming anything in the portal recipes.
 
 A subscriber additionally needs `kind`, `isDirector`, `din`, `email`, `mobile`,
 `designation`, `category`, `shares.equity.class`, `shares.equity.number`,
 `interests[]`.
 
-Preserve `ProposedDirector.index` as the array position, because `mapping.js` uses
+Preserve `ProposedDirector.index` as the array position, because the field mapping uses
 `instance` to target repeat-panel rows. A director dropped from the middle of the
 list silently shifts every subsequent panel.
 
@@ -70,8 +70,8 @@ list silently shifts every subsequent panel.
 
 - Dates: `DD/MM/YYYY`. Suite stores ISO in places. Convert in `build.ts`, once, in a
   named helper.
-- Numbers: Assist's `num()` stringifies. Send numbers; do not pre-format.
-- Booleans: Assist's `YN()` accepts `true`/`false`/`Y`/`N`/`Yes`/`No`. Send real
+- Numbers: the portal engine stringifies them. Send numbers; do not pre-format.
+- Booleans: the portal engine accepts `true`/`false`/`Y`/`N`/`Yes`/`No`. Send real
   booleans.
 
 ## vocabulary.ts
@@ -98,7 +98,7 @@ equivalent mapped", never a guess and never passed through raw.
 {
   schemaVersion: 1,
   companyName: string,
-  profile: AssistProfile,          // the JSON Assist consumes
+  profile: AssistProfile,          // the JSON the portal engine consumes
   missing: Array<{
     key: string,                   // 'company.nicCode', 'director.2.pan'
     label: string,
@@ -116,7 +116,7 @@ naming so a lead sees the same identifiers in both places.
 ## Omission, not invention
 
 A field Suite does not hold is omitted from `profile` and listed in `missing`.
-`mapping.js` already skips `undefined`, `null` and `''`, so an omitted key simply is
+The field mapping already skips `undefined`, `null` and `''`, so an omitted key simply is
 not filled. Never emit a placeholder, and never carry a default that looks like real
 data. The only defaults permitted are the structural ones named above
 (`country: 'India'`, `equity.classes: 1`, `preference.classes: 0`,

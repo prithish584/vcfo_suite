@@ -3,11 +3,10 @@
  *
  * `din_lookup_cache` holds the normalised MCA director record for 24 hours, whichever source
  * it came from: the FalconeBiz API, or the MCA portal read inside a person's own logged-in
- * session by the VCFO Assist extension.
+ * session (no longer written).
  *
- * `mca_din_requests` is the queue between the two tabs. A staff member asks for a DIN in the
- * Suite, the extension picks the request up from the same person's session, reads the portal
- * page and posts the record back. Re-exported from src/db/schema.ts.
+ * `mca_din_requests` was the queue for portal DIN reads. Nothing writes it any more; it is kept
+ * only until a later release drops the table. Re-exported from src/db/schema.ts.
  *
  * `cin_lookup_cache` holds the normalised MCA company master data for a CIN, from the FalconeBiz
  * `company_details` API. The lookup reads it for 24 hours; creating a project reads it at any age

@@ -6,7 +6,7 @@ import { liveApprovalFor } from '@/lib/live-browser/start';
  * GET /api/live-browser/approval?engagementId=&taskId= — the G13 approval table for "Before I
  * fill" (LB-05): each field key of the task's recipe with the SHA-256 of the value the agent would
  * type. "Fill now" sends it back with the start; the broker fills a page without a further click
- * only where the values are still the same. The answer also holds the Assist profile the hashes
+ * only where the values are still the same. The answer also holds the portal profile the hashes
  * were made from (the same body as the assist-profile route), so the screen shows exactly those
  * values. Staff in scope, the same roles as the assist-profile route.
  */

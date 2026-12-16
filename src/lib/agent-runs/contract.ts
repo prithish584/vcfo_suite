@@ -4,7 +4,7 @@
  *
  *   kind        table                    what it is
  *   session     live_browser_sessions    a live portal session on SBC's server browser
- *   extension   assist_agent_runs        a VCFO Assist run in a person's own browser extension
+ *   recipe      assist_agent_runs        an older recipe run with no live session (kept for the record)
  *   gst         gst_return_runs          a GST return filed through the GSP API
  *   ask         ask_runs (kind = agent)  an Ask VCFO agent run started from the chat
  *
@@ -16,14 +16,14 @@
 export const AGENT_RUN_STATUSES = ['queued', 'running', 'waiting_person', 'paused', 'done', 'failed', 'cancelled'] as const;
 export type AgentRunStatus = (typeof AGENT_RUN_STATUSES)[number];
 
-export const AGENT_RUN_KINDS = ['session', 'extension', 'gst', 'ask'] as const;
+export const AGENT_RUN_KINDS = ['session', 'recipe', 'gst', 'ask'] as const;
 export type AgentRunKind = (typeof AGENT_RUN_KINDS)[number];
 
 export type AgentRunTable = 'live_browser_sessions' | 'assist_agent_runs' | 'gst_return_runs' | 'ask_runs';
 
 export const KIND_TABLE: Record<AgentRunKind, AgentRunTable> = {
   session: 'live_browser_sessions',
-  extension: 'assist_agent_runs',
+  recipe: 'assist_agent_runs',
   gst: 'gst_return_runs',
   ask: 'ask_runs',
 };
@@ -31,7 +31,7 @@ export const KIND_TABLE: Record<AgentRunKind, AgentRunTable> = {
 /** Where a run works: on a portal through a browser, through a GSP API, or inside the chat. */
 export type AgentRunRouteKind = 'browser' | 'api' | 'chat';
 
-export const KIND_ROUTE: Record<AgentRunKind, AgentRunRouteKind> = { session: 'browser', extension: 'browser', gst: 'api', ask: 'chat' };
+export const KIND_ROUTE: Record<AgentRunKind, AgentRunRouteKind> = { session: 'browser', recipe: 'browser', gst: 'api', ask: 'chat' };
 
 export const AGENT_RUN_CONTROLS = ['start', 'status', 'pause', 'resume', 'cancel'] as const;
 export type AgentRunControl = (typeof AGENT_RUN_CONTROLS)[number];
@@ -105,7 +105,7 @@ export const ASK_RUN_STATUS: Record<string, AgentRunStatus> = {
 
 export const STATUS_BY_KIND: Record<AgentRunKind, Record<string, AgentRunStatus>> = {
   session: LIVE_SESSION_STATUS,
-  extension: ASSIST_RUN_STATUS,
+  recipe: ASSIST_RUN_STATUS,
   gst: GST_RETURN_STATUS,
   ask: ASK_RUN_STATUS,
 };
@@ -129,12 +129,12 @@ export function isOpenAgentRunStatus(status: AgentRunStatus): boolean {
  */
 export const KIND_CONTROLS: Record<AgentRunKind, Record<AgentRunControl, true | string>> = {
   session: { start: true, status: true, pause: true, resume: true, cancel: true },
-  extension: {
-    start: 'This run works in your own browser through VCFO Assist. Start it from the card in the extension panel.',
+  recipe: {
+    start: 'This is an older run kept for the record. Start a new run from the card agent on the step.',
     status: true,
-    pause: 'This run works in your own browser through VCFO Assist. Pause it from the extension panel.',
-    resume: 'This run works in your own browser through VCFO Assist. Carry on from the extension panel.',
-    cancel: 'This run works in your own browser through VCFO Assist. Stop it from the extension panel.',
+    pause: 'This is an older run kept for the record, so it cannot be paused here.',
+    resume: 'This is an older run kept for the record, so it cannot be carried on here.',
+    cancel: 'This is an older run kept for the record, so it cannot be stopped here.',
   },
   gst: {
     start: true,

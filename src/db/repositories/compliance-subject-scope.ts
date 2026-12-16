@@ -8,7 +8,7 @@ import type { EngagementDbRow } from '@/db/repositories/engagements';
 
 /**
  * COMPLIANCE SUBJECT SCOPE — the one access check behind the obligation and registration
- * record parts built on migration 0029 (VCFO Assist runs, the "From the client" and "Filled
+ * record parts built on migration 0029 (agent runs, the "From the client" and "Filled
  * by SBC" fields, the registration applicability read).
  *
  * A subject is one filing period (`obligation` or `filing`, keyed by the compliance instance
@@ -28,7 +28,7 @@ const ROLES = new Set(['super_admin', 'admin', 'manager', 'intern', 'client']);
 const STAFF = new Set(['super_admin', 'admin', 'manager', 'intern']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REG = /^reg-\d{1,3}$/;
-/** The two SPICe+ forms the VCFO Assist extension runs; each is a registration subject of its own. */
+/** The two SPICe+ forms; each is a registration subject of its own. */
 const SPICE_RUN_KEYS: ReadonlySet<string> = new Set(['spice-part-a', 'spice-part-b']);
 
 export function isStaff(ctx: AuthContext): boolean {

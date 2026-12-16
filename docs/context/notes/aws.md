@@ -103,7 +103,7 @@ only (`WHATSAPP_TEMPLATE_LANG`).
 ## pgvector on RDS (2026-11-06)
 
 - Migration `0047_ask_foundation` starts with `CREATE EXTENSION IF NOT EXISTS vector`. The migrating
-  user needs `rds_superuser` (the RDS master user has it) and the instance must offer the extension:
+  user needs `rds_superuser` (the RDS master user has it) and the instance must offer `vector`:
   check `SELECT * FROM pg_available_extensions WHERE name = 'vector'` before the deploy. AWS documents
   pgvector on RDS for PostgreSQL 16, but the exact version depends on the minor release.
 - There is no vector index yet. Search filters by access and compares directly; add HNSW only past

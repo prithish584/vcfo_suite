@@ -163,7 +163,7 @@ export interface FirmSettings {
   serviceTargets: ServiceTargets;
   rolePermissions: RolePermissions;
   /**
-   * VCFO Assist (SAFETY.md G17): when on, the person who records the certifier's checks for an
+   * Portal agents: when on, the person who records the certifier's checks for an
    * agent run must be a different Suite user from the one who ran it. Off by default: one
    * professional may do both, and the checks are still that person's own acts.
    */
@@ -215,7 +215,7 @@ const FIRM_SETTINGS_FIELD_LABEL: Record<FirmSettingsField | 'logo', string> = {
   address: 'Address',
   serviceTargets: 'Service targets',
   rolePermissions: 'Roles and permissions',
-  assistCertifierMustDiffer: 'Assist certifier must differ from the filer',
+  assistCertifierMustDiffer: 'Agent certifier must differ from the filer',
 };
 
 /** The longest reminder lead the screen offers; a filing a quarter away needs no nudge yet. */

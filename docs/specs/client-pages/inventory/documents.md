@@ -2869,7 +2869,7 @@ class Component extends DCLogic {
 ```html
 <div style="{{box}}">
 <sc-if value="{{idle}}" hint-placeholder-val="{{true}}">
-<svg viewBox="0 -40 240 240" width="100%" height="100%" role="img" aria-label="Ask VCFO assistant">
+<svg viewBox="0 -40 240 240" width="100%" height="100%" role="img" aria-label="Ask VCFO chat assistant">
 <defs>
 <linearGradient id="{{gid}}" x1="0" y1="0" x2="0" y2="1">
 <stop offset="0" stop-color="#4C8DF8">
@@ -2923,7 +2923,7 @@ class Component extends DCLogic {
 </svg>
 </sc-if>
 <sc-if value="{{thinking}}" hint-placeholder-val="{{false}}">
-<svg viewBox="0 -40 240 240" width="100%" height="100%" role="img" aria-label="Ask VCFO assistant, thinking">
+<svg viewBox="0 -40 240 240" width="100%" height="100%" role="img" aria-label="Ask VCFO chat assistant, thinking">
 <defs>
 <linearGradient id="{{gid}}" x1="0" y1="0" x2="0" y2="1">
 <stop offset="0" stop-color="#4C8DF8">
@@ -2977,7 +2977,7 @@ class Component extends DCLogic {
 </svg>
 </sc-if>
 <sc-if value="{{answered}}" hint-placeholder-val="{{false}}">
-<svg viewBox="0 -40 240 240" width="100%" height="100%" role="img" aria-label="Ask VCFO assistant, answered">
+<svg viewBox="0 -40 240 240" width="100%" height="100%" role="img" aria-label="Ask VCFO chat assistant, answered">
 <defs>
 <linearGradient id="{{gid}}" x1="0" y1="0" x2="0" y2="1">
 <stop offset="0" stop-color="#4C8DF8">
@@ -3031,7 +3031,7 @@ class Component extends DCLogic {
 </svg>
 </sc-if>
 <sc-if value="{{cannot}}" hint-placeholder-val="{{false}}">
-<svg viewBox="0 -40 240 240" width="100%" height="100%" role="img" aria-label="Ask VCFO assistant, cannot answer">
+<svg viewBox="0 -40 240 240" width="100%" height="100%" role="img" aria-label="Ask VCFO chat assistant, cannot answer">
 <defs>
 <linearGradient id="{{gid}}" x1="0" y1="0" x2="0" y2="1">
 <stop offset="0" stop-color="#4C8DF8">

@@ -2,9 +2,9 @@ import type { AssistProfile } from '@/lib/assist-profile/types';
 import type { AssistDscSigner, AssistSignerKind } from './types';
 
 /**
- * WHO SIGNED (SAFETY.md G14, evidence log). At the DSC step the side panel asks "Who signed?" and
- * the user picks from the engagement's directors and subscribers (from the Assist profile) or
- * "me, the certifying professional". The extension sends references only, never a name, so no
+ * WHO SIGNED. At the DSC step the agent's panel asks "Who signed?" and
+ * the user picks from the engagement's directors and subscribers (from the portal profile) or
+ * "me, the certifying professional". The portal engine sends references only, never a name, so no
  * profile value travels back to Suite; Suite turns each reference into a name from its own
  * records here.
  *

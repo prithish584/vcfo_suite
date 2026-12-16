@@ -57,7 +57,6 @@ in Inngest too, or it runs twice.
 | compliance-task-reminders | 08:30 IST daily | Task reminders | Owner: emails |
 | request-list-reminders | hourly | Document request reminders | Owner: emails clients |
 | field-ask-reminders | 09:00 IST daily | Reminders for asked fields | Owner: emails clients |
-| assist-filing-deadlines | 08:40 IST daily | Filing deadline nudges | Owner |
 
 Client emails also pass the `CLIENT_MESSAGES` gate, which is off in production, so a job that emails
 clients sends nothing to a client address until that gate is turned on.

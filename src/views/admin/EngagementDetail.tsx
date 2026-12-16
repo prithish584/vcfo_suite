@@ -77,7 +77,6 @@ import { RecordStepsCard } from '@/views/client-record/RecordStepsCard';
 import { RecordMetaLine, recordOverviewCount } from '@/views/client-record/RecordHeadParts';
 import { RecordTimelineCard } from '@/components/timeline';
 import { SpiceAttachmentsCard } from '@/components/incorporation/SpiceAttachmentsCard';
-import { McaFilingCard } from '@/components/incorporation/McaFilingCard';
 import { orderByMcaSection, partBStepDisplayLabel } from '@/lib/checklist/part-b-sections';
 import { useFillsCompanySetup } from '@/hooks/use-fills-company-setup';
 
@@ -401,7 +400,6 @@ export default function EngagementDetail() {
 
               {/* Spec T6: the SPICe+ Part B attachments, under the SPICe+ steps. */}
               <SpiceAttachmentsCard engagementId={eng.id} shellBase={recordShell} />
-              <McaFilingCard engagementId={eng.id} />
             </>
           )}
         </InternEngagementOverview>
@@ -527,7 +525,6 @@ export default function EngagementDetail() {
           {activeBucket === 'pre-inc' ? (
             <SpiceAttachmentsCard engagementId={eng.id} shellBase={shellRootOf(pathname)} className="mt-4" />
           ) : null}
-          {activeBucket === 'pre-inc' ? <McaFilingCard engagementId={eng.id} className="mt-4" /> : null}
         </>
       )}
     </PageTransition>

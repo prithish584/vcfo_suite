@@ -54,16 +54,16 @@ import type {
 } from '@/lib/assist-profile/types';
 
 /**
- * ASSIST PROFILE BUILDER — pure. `DocPackContext` in, Assist profile out.
+ * ASSIST PROFILE BUILDER — pure. `DocPackContext` in, portal profile out.
  *
  * No db, no S3, no React, no fetch: the clipboard button and the API route
  * share this one implementation. Every value comes through the resolvers the
- * doc pack and docx generators already use, so Assist and the generated
+ * doc pack and docx generators already use, so the profile and the generated
  * documents cannot drift apart. A field Suite does not hold is omitted from
  * the profile and listed in `missing` — never a placeholder, never a guess.
  *
  * Bump `ASSIST_PROFILE_SCHEMA_VERSION` whenever the profile shape changes in
- * a way Assist's `mapping.js` would misread.
+ * a way the MCA field maps would misread.
  */
 export const ASSIST_PROFILE_SCHEMA_VERSION = 1;
 

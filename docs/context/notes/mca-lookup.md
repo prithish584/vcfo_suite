@@ -61,28 +61,6 @@ LLPIN starts with three letters. The view splits the rows into Companies and LLP
 Field coercions (`str`, `asStringArray`, `parseIndianDate`) live in `src/lib/lookup/fields.ts`
 and are shared with the GST lookup.
 
-## The second source: the MCA portal in the person's own session
-
-The page has two buttons. **Search** uses the FalconeBiz API and needs no MCA login. **Read
-from MCA** asks the VCFO Assist extension to read the record inside the person's own logged-in
-MCA tab. That is route R1 of `docs/specs/mca-connect/HANDOFF.md`: the Suite never signs in to
-MCA, never holds an MCA password and never answers a captcha or an OTP. MCA has no API and its
-master-data pages are captcha-gated against automation, so this is the only shape the firm's
-own rules (owner rule 3) allow.
-
-Routes are in `app/api/tools/din-lookup/mca/route.ts`: POST opens a request, GET `?pending=1`
-is what the extension picks up, GET `?id=` is what the page polls, and PATCH is how the
-extension reports back — `state: 'running'`, then either the captured `director` or
-`state: 'failed'` with a reason. Queue table: `mca_din_requests`. A request belongs to the
-person who made it and lives 15 minutes; another signed-in person reading or answering it gets
-404, because the extension always acts from that person's own browser. The whole path is behind
-`VCFO_ASSIST_ENABLED`, the same flag as the rest of Assist, and answers 503 when it is off —
-the page then says so and points at the API path, which needs no MCA login.
-
-The captured payload, and what is still open before any of it can run against the live portal:
-`docs/specs/mca-connect/DIN-CAPTURE.md`. The extension half is **not** built: its selectors
-need the live MCA pages, and owner rule 2 holds that behind the CS opinion.
-
 ## Cache
 
 `din_lookup_cache` (migration `0073_lookups_gst_and_din`, additive: it adds the GST and DIN caches and the request queue) keyed by DIN, with the
@@ -192,7 +170,6 @@ days, from their site on 11 Dec 2026). If the firm's key covers only DIN, the CI
 
 ## Still to do
 
-- The extension half of the MCA-session path (see above).
 - One live CIN lookup once `FALCON_API_KEY` is set, to confirm the response shape against the
   documented sample.
 - The DIN Lookup page's "Company / LLP" radio is still disabled; it could use the CIN route.
