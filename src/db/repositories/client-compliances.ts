@@ -13,8 +13,10 @@ import {
   engagements,
   notificationPrefs,
   profiles,
+  engagementBranches,
 } from '@/db/schema';
 import type { AuthContext } from '@/auth/guards';
+import { placeLabel } from '@/lib/branches/labels';
 import { assertEngagementAccess, listScopedEngagementIds } from '@/db/repositories/engagements';
 import { recordAuditEvent } from '@/db/repositories/audit-events';
 import { recordFilingEvent } from '@/db/repositories/filing-events';
@@ -125,6 +127,7 @@ export async function getPortalFilings(ctx: AuthContext, query: PortalFilingsQue
       periodEnd: complianceInstances.periodEnd,
       periodLabel: complianceInstances.periodLabel,
       fyLabel: complianceInstances.fyLabel,
+      branchKey: complianceInstances.branchKey,
       status: complianceInstances.status,
       windowFrom: complianceInstances.windowFrom,
       windowTo: complianceInstances.windowTo,
@@ -176,6 +179,7 @@ export async function getPortalFilings(ctx: AuthContext, query: PortalFilingsQue
     for (const r of rm) reminders.set(r.instanceId, r.remindOn);
   }
   const awaiting = ctx.role === 'client' ? new Set<string>() : await awaitingReviewBy(ctx, rows);
+  const branchNames = await branchNamesFor(rows);
 
   return rows.map((r) => {
     const name = displayName(r.particular);
@@ -211,8 +215,20 @@ export async function getPortalFilings(ctx: AuthContext, query: PortalFilingsQue
       proofCount: (proofCounts.get(r.id) ?? 0) + (r.evidenceUrl?.trim() ? 1 : 0),
       reminderOn: reminders.get(r.id) ?? null,
       ...(awaiting.has(r.id) ? { awaitingMyReview: true } : {}),
+      ...(r.branchKey ? { branchKey: r.branchKey, place: placeLabel(r.branchKey, branchNames) } : {}),
     } satisfies PortalFiling;
   });
+}
+
+/** The names of the branches these rows' own copies belong to, by branch id. */
+async function branchNamesFor(rows: Array<{ engagementId: string; branchKey: string | null }>): Promise<Map<string, string>> {
+  const engagementIds = [...new Set(rows.filter((r) => r.branchKey?.startsWith('br:')).map((r) => r.engagementId))];
+  if (engagementIds.length === 0) return new Map();
+  const names = await db
+    .select({ id: engagementBranches.id, name: engagementBranches.name })
+    .from(engagementBranches)
+    .where(inArray(engagementBranches.engagementId, engagementIds));
+  return new Map(names.map((n) => [n.id, n.name]));
 }
 
 /**

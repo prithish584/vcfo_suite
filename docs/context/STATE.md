@@ -331,6 +331,15 @@ and topic folder picked by `src/data/sharepoint-upload-map.ts`. Twelve upload pl
 with its own token (`Sites.Selected`, Write on `steadfast_files`), which waits for the Microsoft 365 admin.
 Migration `0099_sharepoint_mirrors` (additive) must run on both databases first. Off until
 `SHAREPOINT_MIRROR_ENABLED=true`. Tested with a fake SharePoint only. Details: `docs/context/notes/sharepoint.md`, "Upload mirror".
+## Branches by Farhath (16 Dec 2026, branch `farhath/branches`, PR open, not merged or deployed)
+
+Owner's request: a company has branches, each in a state, and the filings that change by state run per state or per branch. The rules are in `docs/context/notes/branches.md`.
+
+- New tables `engagement_branches`, `branch_scope`, `branch_registrations`, and `compliance_instances.branch_key` (`''` is the company, `st:XX` a state, `br:<id>` a branch). Migration `0100_branches` is additive but rebuilds the `compliance_instances_dedupe_idx` index with the new column. Run it on RDS in both databases (`vcfo` and `vcfo_demo`) before the build that holds it.
+- State-level filings (GSTR-1, GSTR-3B, GSTR-9, GSTR-9C, PT monthly and annual, LWF) run once for every state other than the head office's. Branch-level filings (labour registers, holiday list) run for every branch other than the head office. Everything else stays with the company.
+- The Branches tab on the client record (`src/views/client-record/RecordBranches.tsx`, `GET`/`PUT /api/engagements/:id/branches`) lists branches by state with their filing status, adds, changes, closes, reopens and removes branches, and switches each state's and branch's filings and registrations. A project lead sends a request. The client portal's Filings page shows each filing's place and filters by it.
+- `src/data/state-rules.ts` holds PT, LWF and S&E per state, last checked 16 Dec 2026 from memory of the statutes; a CA must check it before go-live (`checkBeforeGoLive`).
+- Not yet tried in a browser.
 
 ## FLA return no longer asks for the particulars upload (14 Dec 2026, branch `claude/fla-drop-particulars`)
 
