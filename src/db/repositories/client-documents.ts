@@ -57,6 +57,7 @@ import {
   type OpenRequest,
 } from '@/lib/client-portal/documents';
 import { bucketKey, deleteObject, getObjectBuffer, listObjects, putObject, type StorageBucket } from '@/storage/s3';
+import { mirrorUploadToSharepoint } from '@/lib/sharepoint/mirror-upload';
 
 /**
  * CLIENT DOCUMENTS REPOSITORY (client portal v7 — Documents page).
@@ -818,6 +819,11 @@ export async function uploadRequestFiles(
     await tx.update(documentRequests).set({ status: byStaff ? 'approved' : 'fulfilled', closedAt: now }).where(eq(documentRequests.id, requestId));
     return rows;
   });
+  // The SharePoint copy runs after the response and never fails the upload.
+  await mirrorUploadToSharepoint(
+    ctx,
+    stored.map((f) => ({ engagementId: dbId, area: 'request' as const, s3Key: f.key, fileName: f.fileName, contentType: f.contentType, sizeBytes: f.size, label: req.title })),
+  );
   return {
     fileIds: inserted.map((r) => r.id),
     files: inserted.map((r) => ({ fileId: r.id, fileName: r.fileName })),

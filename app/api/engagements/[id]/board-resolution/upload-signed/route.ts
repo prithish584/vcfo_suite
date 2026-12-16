@@ -15,6 +15,7 @@ import { putSignedBoardResolution } from '@/storage/board-resolution';
 import { bucketKey, deleteObject } from '@/storage/s3';
 import { ENGAGEMENT_DOCUMENTS_BUCKET } from '@/lib/board-resolution/board-resolution-storage';
 import { publicErrorMessage } from '@/lib/api-error';
+import { mirrorUploadToSharepoint } from '@/lib/sharepoint/mirror-upload';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -110,6 +111,16 @@ export async function POST(request: Request, context: RouteContext) {
     } catch (err) {
       console.error('[board-resolution] could not audit the signed upload', err);
     }
+    // The SharePoint copy runs after the response and never fails the upload.
+    await mirrorUploadToSharepoint(auth.ctx, {
+      engagementId: access.dbId,
+      area: 'board_resolution',
+      s3Key: bucketKey(ENGAGEMENT_DOCUMENTS_BUCKET, storagePath),
+      fileName: `Signed board resolution.${extension}`,
+      contentType,
+      sizeBytes: bytes.byteLength,
+      label: 'Signed',
+    });
     try {
       await patchChecklistItem(auth.ctx, engagementParam, 'pre-3', {
         responses: { signedBoardResolutionUrl: storagePath },

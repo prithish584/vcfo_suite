@@ -7,6 +7,7 @@ import { publicErrorMessage } from '@/lib/api-error';
 import { labourRegisterContentType } from '@/lib/upload-limits';
 import { putObject } from '@/storage/s3';
 import { formatForFileName, parseWorkbook, type ParsedSheet, type UploadSlot } from './parse';
+import { mirrorUploadToSharepoint } from '@/lib/sharepoint/mirror-upload';
 
 /**
  * Storing one of a batch's input sheets. The upload route and the Ask VCFO action
@@ -68,7 +69,16 @@ export interface IngestedUpload {
 
 export async function ingestRegisterUpload(
   ctx: AuthContext,
-  input: { batch: BatchRow; slot: UploadSlot; bytes: Uint8Array; fileName: string; contentType?: string; sheet?: string },
+  input: {
+    batch: BatchRow;
+    slot: UploadSlot;
+    bytes: Uint8Array;
+    fileName: string;
+    contentType?: string;
+    sheet?: string;
+    /** The file was read from SharePoint (onboarding evidence), so it is not copied back there. */
+    fromSharepoint?: boolean;
+  },
 ): Promise<IngestedUpload> {
   const { batch, slot, bytes, fileName } = input;
   if (batch.markedReadyAt) throw new RegisterUploadRefused(CLOSED_PERIOD_MESSAGE, 409);
@@ -91,5 +101,19 @@ export async function ingestRegisterUpload(
     gridDetection: summary.grid,
   });
   if (!upload) throw new RegisterUploadRefused('not_found', 404);
+  if (!input.fromSharepoint) {
+    // The SharePoint copy runs after the response and never fails the upload.
+    await mirrorUploadToSharepoint(ctx, {
+      engagementId: batch.engagementId,
+      area: 'labour_register',
+      s3Key: objectKey,
+      fileName,
+      contentType: input.contentType || labourRegisterContentType({ name: fileName, type: '' }),
+      sizeBytes: bytes.byteLength,
+      sha256,
+      label: slot,
+      periodDate: batch.periodFrom,
+    });
+  }
   return { upload, parsed: summary, sha256 };
 }

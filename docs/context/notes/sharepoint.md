@@ -184,3 +184,30 @@ and no new env var.
 - The fullest names in a run are placed first, so a short name joins a full one and never the other way.
 - A KYC sheet with First, Middle and Last Name columns and no Name column is read by code, row by row,
   with the joined name as each row's person; a title row above the header and short rows are allowed.
+
+## Upload mirror (16 Dec 2026, not committed, not deployed)
+
+Every file uploaded in VCFO Suite is copied into the client's own folder under `SteadFast/Clients` on
+`steadfast_files`. Nothing in SharePoint is overwritten or deleted. Plan: `/mnt/project-files/vcfo-suite/sharepoint-upload-mirror-plan.md`.
+
+- **Table** `sharepoint_mirrors` (migration `0099_sharepoint_mirrors`, additive). One row per uploaded file:
+  `queued`, `done`, `needs_folder`, `failed` or `skipped`. Run 0099 on both databases before the build that holds it.
+- **Where a file goes** is decided by `src/data/sharepoint-upload-map.ts` (area to service and topic folder) and
+  `src/lib/sharepoint/mirror-path.ts`. Existing service and topic folders are matched by name; a missing topic folder
+  is created by the upload; with no service folder the file goes to `VCFO Suite Uploads`. Filing proofs use the same
+  `Compliance proofs/<filing>` path as the #149 copy.
+- **Who writes**: the app itself (`src/lib/sharepoint/app-token.ts`, client credentials), not a person's Microsoft 365
+  token. The admin grants `Sites.Selected` (application) and then Write on this one site:
+  `Grant-PnPAzureADAppSitePermission -AppId <client id> -DisplayName "VCFO Suite" -Site https://steadfastconsultants.sharepoint.com/sites/steadfast_files -Permissions Write`.
+- **Switch**: `SHAREPOINT_MIRROR_ENABLED=true`, with `SHAREPOINT_SITE_URL`, `SHAREPOINT_CLIENTS_PATH`, a real
+  `AZURE_AD_TENANT_ID` (not `common`), `AZURE_AD_CLIENT_ID` and the client secret. Unset means off; uploads still
+  queue rows so nothing is lost.
+- **Runs**: `mirrorUploadToSharepoint` queues rows and starts them after the response (`after()`), or through
+  Inngest (`sharepoint/mirror.run`) when keys exist. Due rows of the same project ride along with the next upload.
+  The 15-minute sweep `sharepoint-mirror-sweep` runs only when it is in `INNGEST_CRON_ALLOW`.
+- **Status**: the SharePoint popover on the record shows "Upload copies: N saved, …" and Retry
+  (`/api/engagements/:id/sharepoint/mirror`). Linking a folder retries the copies that needed one.
+- **Not copied**: demo projects and logins, files that came from SharePoint (evidence crawl, onboarding labour
+  registers, TDS pulls), knowledge bank, avatars, logos, Ask attachments, exports and generated drafts.
+- **Old files**: `npm run sharepoint:backfill-report` lists what was uploaded before the mirror and is not copied.
+  It writes nothing.

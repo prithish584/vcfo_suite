@@ -5,6 +5,7 @@ import {
   getEngagementBySlug,
 } from '@/db/repositories/engagements';
 import { indexMilestoneUpload } from '@/db/repositories/documents';
+import { mirrorUploadToSharepoint } from '@/lib/sharepoint/mirror-upload';
 import { getItem } from '@/data/checklist';
 import { getClientResponseFields } from '@/lib/checklist/checklist-responses';
 import { engagementDbId } from '@/lib/projects/legacy-engagement-ids';
@@ -136,6 +137,16 @@ export async function POST(request: Request, context: RouteContext) {
     } catch (err) {
       console.warn('[milestone-documents] document index row failed', err);
     }
+    // The SharePoint copy runs after the response and never fails the upload.
+    await mirrorUploadToSharepoint(guard.ctx, {
+      engagementId: access.dbId,
+      area: 'milestone',
+      s3Key: bucketKey(MILESTONE_DOCUMENTS_BUCKET, storagePath),
+      fileName: file.name,
+      contentType,
+      sizeBytes: file.size,
+      label: field?.label || item?.title || fieldId,
+    });
   }
 
   return NextResponse.json({ path: storagePath });

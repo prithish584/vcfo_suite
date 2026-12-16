@@ -324,6 +324,13 @@ Owner report: details were filled on a filing but it stayed open, because Mark f
 - Client portal filing drawer: after approval the footer shows Mark filed (staff who may record filings); a disabled Submit for review says why beside it and the reason opens the Add proof picker.
 - Vault upload list scrolls inside the dialog; labour register dialogs scroll with a pinned button row; TDS certificate button rows wrap on phones; portal modal and journey panel sit above the Ask VCFO pill; the lead's sectioned incorporation form footer is sticky.
 - Not tried in a browser.
+## SharePoint upload mirror (16 Dec 2026, uncommitted on local `main`, not deployed)
+
+Every upload in the app is copied into the client's SharePoint folder under `SteadFast/Clients`, in a service
+and topic folder picked by `src/data/sharepoint-upload-map.ts`. Twelve upload places are wired. The app writes
+with its own token (`Sites.Selected`, Write on `steadfast_files`), which waits for the Microsoft 365 admin.
+Migration `0099_sharepoint_mirrors` (additive) must run on both databases first. Off until
+`SHAREPOINT_MIRROR_ENABLED=true`. Tested with a fake SharePoint only. Details: `docs/context/notes/sharepoint.md`, "Upload mirror".
 
 ## FLA return no longer asks for the particulars upload (14 Dec 2026, branch `claude/fla-drop-particulars`)
 
