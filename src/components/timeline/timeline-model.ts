@@ -72,6 +72,8 @@ export interface RecordTimelineInput {
   incorporationDate?: string | null;
   /** ISO date; defaults to today (UTC). */
   today?: string;
+  /** Step ids switched off on the client's Scope tab; left out of the bars and counts. */
+  hidden?: ReadonlySet<string> | null;
 }
 
 const DAY = 86_400_000;
@@ -228,7 +230,7 @@ export function monthLabel(iso: string): string {
 
 export function buildRecordTimeline(input: RecordTimelineInput): RecordTimeline {
   const today = input.today ?? new Date().toISOString().slice(0, 10);
-  const model = buildIncorporationModel(input.state, input.schedule ?? null, today);
+  const model = buildIncorporationModel(input.state, input.schedule ?? null, today, input.hidden);
   const actual = ymd(input.incorporationDate);
   const expected = ymd(input.expectedCoiOn);
   const windowEnd = ymd(input.schedule?.incorporation?.to);

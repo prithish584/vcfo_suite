@@ -1,4 +1,5 @@
-import { getRegistrationPhases } from '@/data/checklist';
+import { getPostIncPhases, getRegistrationPhases } from '@/data/checklist';
+import { coerceOwnershipType } from '@/data/engagements';
 import { QUESTIONNAIRE_SECTIONS } from '@/data/compliance-questionnaire';
 import { registrationRule } from '@/data/registration-rules';
 import { COMPLIANCE_OBLIGATIONS } from '@/lib/compliance/obligations-seed';
@@ -13,6 +14,9 @@ import { COMPLIANCE_OBLIGATIONS } from '@/lib/compliance/obligations-seed';
  *  - `registration`: one registration step (`reg-15` is MSME); it leaves the Registrations lists, their
  *    counts and the client portal. Its real status stays as it was, so turning it back on loses nothing.
  *  - `service`: a service of the firm (MIS, Budget, ...); its page leaves out the client.
+ *  - `step`: one post-incorporation step (`post-1` … `post-12`, 16 Dec 2026, owner: "if I select
+ *    that, then only it should appear"). Like a registration it reads as "not needed" in every count
+ *    and gate, and it leaves the step lists of staff and client. Answers already saved are kept.
  * No row means on, as before the Scope tab.
  *
  * Pure: safe in the browser and on the server.
@@ -54,6 +58,56 @@ const REGISTRATION_IDS = new Set(scopeRegistrationSteps().map((s) => s.id));
 
 export function isScopeRegistration(id: string): boolean {
   return REGISTRATION_IDS.has(id);
+}
+
+/** The post-incorporation steps a client may turn off, in the order of the phase (step 1 to 12). */
+export function scopePostSteps(): Array<{ id: string; title: string; step: number; forms: string[] }> {
+  return getPostIncPhases()
+    .flatMap((p) => p.items)
+    .map((i, index) => ({ id: i.id, title: i.title, step: index + 1, forms: i.forms }));
+}
+
+const POST_STEP_IDS = new Set(scopePostSteps().map((s) => s.id));
+
+export function isScopePostStep(id: string): boolean {
+  return POST_STEP_IDS.has(id);
+}
+
+/** The facts of a client that decide a post-incorporation suggestion. */
+export interface PostStepFacts {
+  ownershipType?: string | null;
+  companyType?: string | null;
+}
+
+/**
+ * What the client's set-up suggests for a post-incorporation step. Only two steps depend on it:
+ * FC-GPR (post-7) is an RBI filing for foreign investment, and a nominee shareholder (post-8) holds
+ * a share for a parent company. Every other step has no suggestion (null): all are on by default.
+ */
+export function postStepSuggestion(stepId: string, facts: PostStepFacts): RegistrationSuggestion | null {
+  const ownership = coerceOwnershipType(facts.ownershipType);
+  if (stepId === 'post-7') {
+    if (ownership === 'independent') return { suggest: 'off', reason: 'Standalone company: no foreign parent investing.' };
+    if (facts.companyType === 'domestic') return { suggest: 'off', reason: 'Indian subsidiary: FC-GPR is for foreign investment.' };
+    if (facts.companyType === 'foreign') return { suggest: 'on', reason: 'Foreign subsidiary: FC-GPR within 30 days of allotment.' };
+    return { suggest: 'check', reason: 'Company type not set.' };
+  }
+  if (stepId === 'post-8') {
+    if (ownership === 'independent') return { suggest: 'off', reason: 'Standalone company: no parent needs a nominee.' };
+    return { suggest: 'on', reason: 'Subsidiary: the parent usually holds one share through a nominee.' };
+  }
+  return null;
+}
+
+/** Steps that read another step's answers: a warning in the popup when that step is turned off. */
+const POST_STEP_READERS: Record<string, string> = {
+  'post-4': 'Share certificates (SH-1) and FC-GPR read the money received on this step.',
+  'post-5': 'Share Transfer (SH-4) reads the certificate numbers from this step.',
+};
+
+/** The warning for turning a post-incorporation step off, when other steps read it. */
+export function postStepOffWarning(stepId: string): string | null {
+  return POST_STEP_READERS[stepId] ?? null;
 }
 
 const QUESTION_LABEL = new Map(QUESTIONNAIRE_SECTIONS.flatMap((s) => s.questions.map((q) => [q.id, q.label] as const)));
@@ -112,6 +166,39 @@ export function linkedFilings(stepId: string): LinkedFiling[] {
 export interface ScopeOff {
   registrations: string[];
   services: string[];
+  /** Post-incorporation steps switched off. Missing on older copies: read with `stepsOff`. */
+  steps?: string[];
+}
+
+/** The post-incorporation steps switched off for the client. */
+export function stepsOff(scopeOff: ScopeOff | null | undefined): string[] {
+  return scopeOff?.steps ?? [];
+}
+
+/** Whether a post-incorporation step is switched off for the client. */
+export function postStepOff(scopeOff: ScopeOff | null | undefined, stepId: string): boolean {
+  return stepsOff(scopeOff).includes(stepId);
+}
+
+/**
+ * Every checklist step switched off for the client (registrations and post-incorporation steps):
+ * what the "not needed" overlay and the step lists leave out.
+ */
+export function scopeOffStepIds(scopeOff: ScopeOff | null | undefined): string[] {
+  if (!scopeOff) return [];
+  const steps = stepsOff(scopeOff);
+  return steps.length ? [...scopeOff.registrations, ...steps] : scopeOff.registrations;
+}
+
+/** The same ids as a set, or null when nothing is off (so callers can skip the filter). */
+export function scopeHiddenSteps(scopeOff: ScopeOff | null | undefined): Set<string> | null {
+  const ids = scopeOffStepIds(scopeOff);
+  return ids.length ? new Set(ids) : null;
+}
+
+/** The items a client still has: those switched off on the Scope tab are left out. */
+export function withoutScopedOff<T extends { id: string }>(items: readonly T[], hidden: ReadonlySet<string> | null | undefined): T[] {
+  return hidden?.size ? items.filter((i) => !hidden.has(i.id)) : [...items];
 }
 
 /** Whether a registration step is switched off for the client. */
@@ -132,7 +219,8 @@ export function monthStart(date: Date): string {
 }
 
 /**
- * A checklist state in which every registration switched off for the client reads as "not needed".
+ * A checklist state in which every step switched off for the client (registrations and
+ * post-incorporation steps, `scopeOffStepIds`) reads as "not needed".
  * The counts and dashboards already leave "not needed" steps out, so this one overlay makes them
  * follow the Scope tab. It returns the same object when nothing is off. The stored state is not
  * changed: turning the item back on shows its real status again.
