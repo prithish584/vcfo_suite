@@ -21,6 +21,9 @@ export const STATUTORY_ALLOWLIST = [
 export const READER_ALLOWLIST = [
   'src/lib/ask/data-router/read.ts',
   'src/lib/budget/import-linked.ts',
+  'src/lib/client-calendar/parse.ts',
+  // Loads an uploaded workbook for the importers; writes nothing.
+  'src/lib/excel/load-workbook.ts',
   // Builds the invented input workbooks the MIS demo books import (like a test helper); no document for people.
   'src/lib/mis/demo-books.ts',
   'src/lib/mis/report/switch.ts',

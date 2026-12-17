@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 
 import type { StatutoryAct, StatutoryDeadline } from '@/data/statutory-calendar-fy2627';
+import { loadWorkbook } from '@/lib/excel/load-workbook';
 import { resolveAct, resolveAppliesTo } from './acts';
 import { fyBounds } from './fy';
 import { TEMPLATE_SHEET } from './template';
@@ -28,8 +29,6 @@ export interface ParsedCalendar {
   errors: ImportIssue[];
   warnings: ImportIssue[];
 }
-
-type WorkbookInput = Parameters<ExcelJS.Workbook['xlsx']['load']>[0];
 
 export const MAX_IMPORT_ROWS = 3000;
 export const MAX_TITLE_LENGTH = 300;
@@ -152,10 +151,8 @@ export async function parseStatutoryCalendarWorkbook(input: ArrayBuffer | Uint8A
   const warnings: ImportIssue[] = [];
   const deadlines: (ImportedDeadline & { row: number })[] = [];
 
-  const workbook = new ExcelJS.Workbook();
-  try {
-    await workbook.xlsx.load(input as unknown as WorkbookInput);
-  } catch {
+  const workbook = await loadWorkbook(input as ArrayBuffer | Uint8Array);
+  if (!workbook) {
     return { deadlines: [], warnings, errors: [{ row: 0, message: 'This file is not an Excel workbook. Save it as .xlsx and try again.' }] };
   }
   const sheet = pickSheet(workbook);

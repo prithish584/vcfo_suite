@@ -182,7 +182,10 @@ export function resolveClientCalendarRows(rows: readonly ClientCalendarRow[], op
     if (row.owner && !ownerRole) result.message = `"${row.owner}" is not Partner, Manager, Lead or Client.`;
     else if (ownerRole && !owner) result.message = `The client has no ${ownerRole} on the team, so no owner is set.`;
 
+    // "GSTR-1 (Monthly)": the frequency in brackets hides the form from the alias rules, so try without it.
+    const bare = row.title.replace(/\s*\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
     let match = lookup({ act: row.title, form: '' });
+    if (match.kind === 'none' && bare && bare !== row.title) match = lookup({ act: bare, form: '' });
     if (match.kind === 'none' && row.area) match = lookup({ act: row.area, form: row.title });
     if (match.kind !== 'obligation') {
       result.message =

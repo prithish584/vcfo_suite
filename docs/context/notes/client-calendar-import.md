@@ -36,3 +36,7 @@ It never moves a due date and never inserts a period itself, because the calenda
 - Screen: `src/views/onboarding/import/CalendarWorkbookImport.tsx`, shown in `ImportStep`.
 
 The firm-wide statutory calendar import now warns when the uploaded file has Client, CIN / LLPIN or PAN columns, because publishing a client's file there would replace the whole firm calendar.
+
+## Loading the file
+
+The template's cell notes are linked with absolute paths, which ExcelJS cannot follow, so it refuses the file. `loadWorkbook` in `src/lib/excel/load-workbook.ts` then unlinks the notes and loads it again. The client and firm calendar importers both use it. A title such as "GSTR-1 (Monthly)" is also looked up without the bracketed frequency, because the alias rules would otherwise miss the form.

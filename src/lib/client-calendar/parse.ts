@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 
+import { loadWorkbook } from '@/lib/excel/load-workbook';
 import { cellDate, cellText, type ImportIssue } from '@/lib/statutory-calendar/parse';
 
 /**
@@ -16,7 +17,6 @@ import { cellDate, cellText, type ImportIssue } from '@/lib/statutory-calendar/p
 export const CLIENT_CALENDAR_SHEET = 'Calendar';
 export const MAX_CLIENT_CALENDAR_ROWS = 3000;
 
-type WorkbookInput = Parameters<ExcelJS.Workbook['xlsx']['load']>[0];
 
 type Field =
   | 'date'
@@ -130,10 +130,8 @@ export async function parseClientCalendarWorkbook(input: ArrayBuffer | Uint8Arra
   const warnings: ImportIssue[] = [];
   const rows: ClientCalendarRow[] = [];
 
-  const workbook = new ExcelJS.Workbook();
-  try {
-    await workbook.xlsx.load(input as unknown as WorkbookInput);
-  } catch {
+  const workbook = await loadWorkbook(input);
+  if (!workbook) {
     return { client: null, rows, warnings, errors: [{ row: 0, message: 'This file is not an Excel workbook. Save it as .xlsx and try again.' }] };
   }
   const sheet = workbook.worksheets.find((s) => s.name.trim().toLowerCase() === CLIENT_CALENDAR_SHEET.toLowerCase());
