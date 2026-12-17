@@ -17,8 +17,8 @@ describe('BookDemoDialog', () => {
     fillDemoDetails();
     fireEvent.click(screen.getByRole('button', { name: 'Next: pick a time' }));
     fireEvent.click(await screen.findByRole('radio', { name: '11:00 AM' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Book this time' }));
-    await screen.findByText(/Your demo is booked for Mon, 21 Dec 2026, 11:00 AM IST\. We have emailed asha@firm\.in/);
+    fireEvent.click(screen.getByRole('button', { name: 'Send request' }));
+    await screen.findByText(/Your preferred time is Mon, 21 Dec 2026, 11:00 AM IST\. We have emailed asha@firm\.in and will confirm/);
     expect(fetchMock.mock.calls.filter((c) => c[0] === '/api/public/demo-request')).toHaveLength(1);
     expect(postedBody(fetchMock)).toMatchObject({ name: 'Asha Rao', phone: '+91 98765 43210', slot: '2026-12-21T05:30:00.000Z' });
     fireEvent.click(screen.getAllByRole('button', { name: 'Close' }).find((b) => b.textContent === 'Close')!);

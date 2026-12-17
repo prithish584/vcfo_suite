@@ -1,4 +1,4 @@
-import { googleCalendarLink, meetingIcs, type MeetingEvent } from '@/lib/board-meetings/calendar';
+import { meetingIcs, type MeetingEvent } from '@/lib/board-meetings/calendar';
 import { COLOR } from '@/lib/doc-kit/tokens';
 import { emailMetaTable, emailParagraph, escapeHtml, renderEmailDocument, SBC_EMAIL_LOGO_LIGHT_PATH } from '@/lib/email/email-layout';
 import { siteUrl } from '@/lib/site-url';
@@ -11,15 +11,14 @@ import { DEMO_SLOT_MINUTES, istClock, istDayKey, istSlotLabel } from './demo-slo
  * 1. The firm notice goes to every `DEMO_REQUEST_TO` address in the plain Spectrum shell. Reply-To
  *    is the person who asked. It lists the five answers, the demo time if one was picked, and
  *    links to Growth. With a time, the route attaches `demoIcs`.
- * 2. The confirmation goes to the person who asked, from "Team VCFO Suite". It copies the head of
- *    the MIS profitability report (`src/lib/mis/report/pdf.tsx`, doc-kit tokens): the SBC logo, a
- *    thin divider and the VCFO Suite logo on white, the title in navy with an orange rule, a navy
- *    band, the booked time in an orange-soft box, Roboto, and "Prepared with VCFO Suite by SBC"
- *    in the footer. With a time it says "Your demo is booked for …", carries `demoIcs`, and
- *    offers "Add to calendar" and "Change time"; without one it offers "Pick a time". Change time
- *    and Pick a time open the signed booking link (`demo-booking-link.ts`). Reply-To is
- *    `DEMO_CONFIRM_REPLY_TO` (default info@vcfosuite.com). Tables and inline styles only, 600 px
- *    wide, PNG logos by absolute URL, so Gmail and Outlook draw it the same.
+ * 2. The thank-you goes to the person who asked, from "Team VCFO Suite", straight after they
+ *    send the form. It copies the head of the MIS profitability report (`src/lib/mis/report/pdf.tsx`,
+ *    doc-kit tokens): the SBC logo, a thin divider and the VCFO Suite logo on white, a navy band,
+ *    Roboto, and "Prepared with VCFO Suite by SBC" in the footer. It confirms nothing, because the
+ *    firm approves each request and sends the demo details itself: a picked time shows as "Your
+ *    preferred time", to be confirmed. No invite, no links. Reply-To is `DEMO_CONFIRM_REPLY_TO`
+ *    (default info@vcfosuite.com). Tables and inline styles only, 600 px wide, PNG logos by
+ *    absolute URL, so Gmail and Outlook draw it the same.
  *
  * Everything the person typed is escaped.
  */
@@ -85,72 +84,46 @@ function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] || name.trim();
 }
 
-export type DemoConfirmationKind = 'booked' | 'moved' | 'pending' | 'cancelled';
-
 /**
- * The confirmation the person who asked gets.
- * - `booked` / `moved`: a slot is set; "Your demo is booked for …" (or "moved to …") with a
- *   Change time button. The route attaches `demoIcs`.
- * - `pending`: they skipped the time; a Pick a time button.
- * - `cancelled`: the firm cleared their slot on Growth; a Pick a time button. The route attaches
- *   the cancelling `demoIcs`.
+ * The thank-you the person who asked gets, straight after they send the form (17 Dec 2026). It
+ * confirms nothing: the firm approves each request and sends the demo details itself. If they
+ * picked a time it shows as their preferred time, which the team will confirm. No invite and no
+ * link to change the time.
  */
 export function demoConfirmationEmail(
   row: CleanDemoRequest,
-  opts: { kind?: DemoConfirmationKind; slotStart?: string | null; bookingUrl: string; requestId?: string; replyTo?: string; baseUrl?: string },
+  opts: { slotStart?: string | null; replyTo?: string; baseUrl?: string } = {},
 ): { subject: string; text: string; html: string } {
   const base = (opts.baseUrl ?? siteUrl()).replace(/\/$/, '');
   const replyTo = opts.replyTo ?? DEMO_CONFIRM_REPLY_TO_DEFAULT;
   const slot = opts.slotStart ?? null;
-  const kind: DemoConfirmationKind = opts.kind ?? (slot ? 'booked' : 'pending');
   const when = slot ? istSlotLabel(slot) : '';
   const hi = `Hi ${firstName(row.name)},`;
 
-  let subject: string;
-  let lead: string;
-  let lines: string[];
-  let button: string;
-  if ((kind === 'booked' || kind === 'moved') && slot) {
-    subject = kind === 'moved' ? `Your VCFO Suite demo is moved to ${when}` : `Your VCFO Suite demo is booked: ${when}`;
-    lead = kind === 'moved' ? `Your demo is moved to ${when}.` : `Your demo is booked for ${when}.`;
-    lines = ['The calendar invite is attached, and we will send the meeting link before the call.', 'Reply to this email if anything changes.'];
-    button = 'Change time';
-  } else if (kind === 'cancelled') {
-    subject = 'Your VCFO Suite demo time is cancelled';
-    lead = 'We had to cancel the demo time you picked.';
-    lines = ['Pick another time that suits you, or reply to this email and we will fix one.'];
-    button = 'Pick a time';
-  } else {
-    subject = 'Your VCFO Suite demo request is in';
-    lead = 'Thanks for asking for a VCFO Suite demo.';
-    lines = ["Pick a time that suits you, or we'll email you within one working day to fix one.", 'Reply to this email if anything changes.'];
-    button = 'Pick a time';
-  }
+  const subject = 'Welcome to VCFO Suite: thank you for requesting a demo';
+  const title = 'Thank you for requesting a demo';
+  const lead = 'Welcome to VCFO Suite, and thank you for requesting a demo.';
+  const lines = [
+    slot
+      ? 'Our team will review your request and email you to confirm the time and share the demo details.'
+      : 'Our team will review your request and email you to fix a time and share the demo details.',
+    'Reply to this email if you have any questions.',
+  ];
   const footer = `Prepared with VCFO Suite by SBC · ${replyTo} · vcfosuite.com`;
-
-  const event = slot && kind !== 'cancelled' ? demoEvent(opts.requestId ?? 'preview', row, slot, opts.bookingUrl) : null;
-  const addToCalendar = event ? googleCalendarLink(event) : null;
-  const title = kind === 'moved' ? 'Your demo is moved' : slot && kind === 'booked' ? 'Your demo is booked' : kind === 'cancelled' ? 'Your demo time is cancelled' : 'Your demo request is in';
-  const text = [hi, '', lead, ...lines, '', ...(addToCalendar ? [`Add to calendar: ${addToCalendar}`] : []), `${button}: ${opts.bookingUrl}`, '', 'Team VCFO Suite', '', footer].join('\n');
+  const text = [hi, '', lead, ...(slot ? ['', `Your preferred time: ${when} (to be confirmed)`, ''] : []), ...lines, '', 'Team VCFO Suite', '', footer].join('\n');
 
   const p = (inner: string) => `<p style="margin:0 0 12px;font-family:${SANS};font-size:15px;line-height:23px;color:${INK};">${inner}</p>`;
-  const slotBox =
-    slot && (kind === 'booked' || kind === 'moved')
-      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 18px;border-collapse:separate;">
+  const slotBox = slot
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 18px;border-collapse:separate;">
               <tr>
                 <td bgcolor="${ORANGE_SOFT}" style="background-color:${ORANGE_SOFT};border-left:4px solid ${ORANGE};border-radius:6px;padding:14px 18px;">
-                  <p style="margin:0;font-family:${SANS};font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:${ORANGE};">${kind === 'moved' ? 'New time' : 'Demo time'}</p>
+                  <p style="margin:0;font-family:${SANS};font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:${ORANGE};">Your preferred time</p>
                   <p style="margin:4px 0 0;font-family:${SANS};font-size:18px;line-height:24px;font-weight:700;color:${NAVY};">${escapeHtml(when)}</p>
-                  <p style="margin:2px 0 0;font-family:${SANS};font-size:13px;line-height:18px;color:${MUTED};">30 minutes · online · link to follow</p>
+                  <p style="margin:2px 0 0;font-family:${SANS};font-size:13px;line-height:18px;color:${MUTED};">To be confirmed by our team</p>
                 </td>
               </tr>
             </table>`
-      : p(escapeHtml(lead));
-  const btn = (label: string, href: string, primary: boolean) =>
-    `<td style="padding:0 10px 10px 0;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td bgcolor="${primary ? ORANGE : '#ffffff'}" style="background-color:${primary ? ORANGE : '#ffffff'};border:1px solid ${primary ? ORANGE : NAVY};border-radius:6px;"><a href="${escapeHtml(href)}" style="display:inline-block;padding:10px 18px;font-family:${SANS};font-size:14px;line-height:20px;font-weight:700;color:${primary ? '#ffffff' : NAVY};text-decoration:none;">${escapeHtml(label)}</a></td></tr></table></td>`;
-  const buttons = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 2px;border-collapse:collapse;"><tr>${
-    addToCalendar ? btn('Add to calendar', addToCalendar, false) : ''
-  }${btn(button, opts.bookingUrl, !addToCalendar)}</tr></table>`;
+    : '';
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -162,7 +135,7 @@ export function demoConfirmationEmail(
 <style>@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap');</style>
 </head>
 <body style="margin:0;padding:0;background-color:${PAGE};">
-<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">${escapeHtml(slot && kind !== 'cancelled' ? lead : lines[0]!)}</div>
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">${escapeHtml(lead)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${PAGE}" style="background-color:${PAGE};border-collapse:collapse;">
   <tr>
     <td align="center" style="padding:28px 12px;">
@@ -176,7 +149,7 @@ export function demoConfirmationEmail(
                 <td valign="middle"><img src="${escapeHtml(base + DEMO_EMAIL_VCFO_LOGO_PATH)}" alt="VCFO Suite" width="112" height="34" style="display:block;width:112px;height:auto;border:0;outline:none;text-decoration:none;" /></td>
                 <td valign="middle" align="right" style="padding-left:12px;">
                   <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="right" style="border-collapse:collapse;"><tr><td style="border-left:2px solid ${ORANGE};padding:2px 0 2px 10px;">
-                    <p style="margin:0;font-family:${SANS};font-size:13px;line-height:17px;font-weight:700;color:${NAVY};">Demo booking</p>
+                    <p style="margin:0;font-family:${SANS};font-size:13px;line-height:17px;font-weight:700;color:${NAVY};">Demo request</p>
                     <p style="margin:1px 0 0;font-family:${SANS};font-size:11px;line-height:15px;color:${MUTED};">India time (IST)</p>
                   </td></tr></table>
                 </td>
@@ -192,9 +165,9 @@ export function demoConfirmationEmail(
         <tr>
           <td style="padding:24px 28px 8px;">
             <p style="margin:0 0 14px;font-family:${SANS};font-size:16px;line-height:23px;font-weight:500;color:${NAVY_MID};">${escapeHtml(hi)}</p>
+            ${p(escapeHtml(lead))}
             ${slotBox}
             ${lines.map((l) => p(escapeHtml(l))).join('\n            ')}
-            ${buttons}
             <p style="margin:18px 0 22px;font-family:${SANS};font-size:15px;line-height:22px;font-weight:700;color:${NAVY};">Team VCFO Suite</p>
           </td>
         </tr>

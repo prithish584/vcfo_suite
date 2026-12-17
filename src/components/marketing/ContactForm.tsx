@@ -17,11 +17,11 @@ export function ContactForm() {
   if (state === 'sent') {
     return (
       <div data-state="open" className="discrete-fade-up space-y-2" role="status">
-        <p className="text-[15px] font-medium text-ink">{bookedSlot ? `Your demo is booked for ${istSlotLabel(bookedSlot)}.` : 'Request sent to SBC.'}</p>
+        <p className="text-[15px] font-medium text-ink">Thank you for requesting a demo.</p>
         <p className="text-[14px] leading-relaxed text-ink-2">
           {bookedSlot
-            ? `We have emailed ${form.values.email} the details and a calendar invite.`
-            : `We have emailed a copy to ${form.values.email}, with a link to pick a time.`}
+            ? `Your preferred time is ${istSlotLabel(bookedSlot)}. We have emailed ${form.values.email} and will confirm the time once we review your request.`
+            : `We have emailed ${form.values.email} and will be in touch to fix a time.`}
         </p>
       </div>
     );
