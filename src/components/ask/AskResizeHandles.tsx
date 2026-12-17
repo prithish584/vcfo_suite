@@ -14,7 +14,7 @@ const LABEL = 'Resize chat';
  * neutral grip), the top edge and the left edge. The docked side panel gets its left edge only.
  * Edges stay invisible until hovered. Pointer capture makes mouse, pen and touch behave the
  * same; arrow keys on a focused handle move it 20 px; a double click restores the default size.
- * The staff pop-up and the client portal's chat both use this component.
+ * The staff pop-up, the client portal's chat and the card agent panel use this component.
  */
 export function AskResizeHandles({
   layout,
@@ -25,8 +25,11 @@ export function AskResizeHandles({
   onCommit,
   onReset,
   onDragging,
+  label = LABEL,
 }: {
   layout: 'float' | 'side';
+  /** The handles' accessible name (the GST Agent panel passes its own). */
+  label?: string;
   width: number;
   height: number;
   bounds: AskSizeBounds;
@@ -120,7 +123,7 @@ export function AskResizeHandles({
             role="separator"
             // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable separator, see above
             tabIndex={0}
-            aria-label={LABEL}
+            aria-label={label}
             aria-orientation={vertical ? 'vertical' : 'horizontal'}
             aria-valuenow={vertical ? width : height}
             aria-valuemin={vertical ? bounds.minW : bounds.minH}
