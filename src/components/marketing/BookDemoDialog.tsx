@@ -64,8 +64,8 @@ export function BookDemoDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             {sent ? (
               <p className="text-[14px] text-ink-2" role="status">
                 {bookedSlot
-                  ? `Your demo is booked for ${istSlotLabel(bookedSlot)}. We have emailed ${sentTo} the details and a calendar invite.`
-                  : `Request sent to SBC. We have emailed a copy to ${sentTo}, with a link to pick a time.`}
+                  ? `Thank you for requesting a demo. Your preferred time is ${istSlotLabel(bookedSlot)}. We have emailed ${sentTo} and will confirm the time once we review your request.`
+                  : `Thank you for requesting a demo. We have emailed ${sentTo} and will be in touch to fix a time.`}
               </p>
             ) : (
               <form id="book-demo-form" onSubmit={onSubmit} className="grid gap-3.5">

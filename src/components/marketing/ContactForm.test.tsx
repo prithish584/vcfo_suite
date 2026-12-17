@@ -26,10 +26,11 @@ describe('ContactForm (Book a demo)', () => {
     vi.stubGlobal('fetch', fetchMock);
     render(<ContactForm />);
     await toTimeStep();
-    expect(screen.getByRole('button', { name: 'Book this time' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled();
     fireEvent.click(screen.getByRole('radio', { name: '11:30 AM' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Book this time' }));
-    await screen.findByText('Your demo is booked for Mon, 21 Dec 2026, 11:30 AM IST.');
+    fireEvent.click(screen.getByRole('button', { name: 'Send request' }));
+    await screen.findByText('Thank you for requesting a demo.');
+    expect(screen.getByText(/Your preferred time is Mon, 21 Dec 2026, 11:30 AM IST\. We have emailed asha@firm\.in and will confirm/)).toBeInTheDocument();
     expect(postedBody(fetchMock)).toEqual({
       name: 'Asha Rao',
       email: 'asha@firm.in',
@@ -47,7 +48,7 @@ describe('ContactForm (Book a demo)', () => {
     await toTimeStep();
     fireEvent.click(screen.getByRole('radio', { name: '11:00 AM' }));
     fireEvent.click(screen.getByRole('button', { name: 'Skip, just send' }));
-    await screen.findByText('Request sent to SBC.');
+    await screen.findByText(/will be in touch to fix a time/);
     expect(postedBody(fetchMock)).not.toHaveProperty('slot');
   });
 
@@ -57,9 +58,9 @@ describe('ContactForm (Book a demo)', () => {
     render(<ContactForm />);
     await toTimeStep();
     fireEvent.click(screen.getByRole('radio', { name: '11:30 AM' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Book this time' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send request' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('That time was just booked. Pick another.');
-    expect(screen.getByRole('button', { name: 'Book this time' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled();
     expect(fetchMock.mock.calls.filter((c) => c[0] === '/api/public/demo-slots')).toHaveLength(2);
   });
 

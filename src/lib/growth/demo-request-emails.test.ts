@@ -24,40 +24,47 @@ describe('demoNoticeEmail (to the firm)', () => {
   });
 });
 
-describe('demoConfirmationEmail (to the person who asked)', () => {
-  it('says the demo is booked, with Change time and Add to calendar', () => {
-    const mail = demoConfirmationEmail(row, { slotStart: SLOT, bookingUrl: LINK, requestId: 'req-1', baseUrl: BASE });
-    expect(mail.subject).toBe('Your VCFO Suite demo is booked: Mon, 21 Dec 2026, 11:30 AM IST');
-    expect(mail.html).toContain('Your demo is booked');
-    expect(mail.html).toContain('Change time');
-    expect(mail.html).toContain('Add to calendar');
-    expect(mail.html).toContain(LINK.replace('?', '?').replace(/&/g, '&amp;'));
-    expect(mail.html).toContain('https://calendar.google.com/');
+describe('demoConfirmationEmail (thank-you to the person who asked)', () => {
+  it('thanks them and shows a picked time as their preferred time, to be confirmed', () => {
+    const mail = demoConfirmationEmail(row, { slotStart: SLOT, baseUrl: BASE });
+    expect(mail.subject).toBe('Welcome to VCFO Suite: thank you for requesting a demo');
+    expect(mail.html).toContain('Thank you for requesting a demo');
+    expect(mail.html).toContain('Welcome to VCFO Suite, and thank you for requesting a demo.');
+    expect(mail.html).toContain('Your preferred time');
+    expect(mail.html).toContain('Mon, 21 Dec 2026, 11:30 AM IST');
+    expect(mail.html).toContain('To be confirmed by our team');
     expect(mail.html).toContain('Hi Asha,');
-    expect(mail.text).toContain(`Change time: ${LINK}`);
+    expect(mail.text).toContain('Your preferred time: Mon, 21 Dec 2026, 11:30 AM IST (to be confirmed)');
     expect(mail.text).toContain('Team VCFO Suite');
   });
 
+  it('never says booked and carries no calendar or change-time link', () => {
+    for (const slotStart of [SLOT, null]) {
+      const { html, text } = demoConfirmationEmail(row, { slotStart, baseUrl: BASE });
+      for (const body of [html, text]) {
+        expect(body).not.toMatch(/booked/i);
+        expect(body).not.toContain('Change time');
+        expect(body).not.toContain('Pick a time');
+        expect(body).not.toContain('calendar.google.com');
+        expect(body).not.toContain('/demo/time');
+      }
+    }
+  });
+
+  it('without a time, says the team will be in touch to fix one', () => {
+    const mail = demoConfirmationEmail(row, { baseUrl: BASE });
+    expect(mail.html).not.toContain('Your preferred time');
+    expect(mail.text).toContain('email you to fix a time');
+  });
+
   it('shows both logos by absolute URL, in the MIS report look', () => {
-    const { html } = demoConfirmationEmail(row, { slotStart: SLOT, bookingUrl: LINK, requestId: 'req-1', baseUrl: BASE });
+    const { html } = demoConfirmationEmail(row, { slotStart: SLOT, baseUrl: BASE });
     expect(html).toContain(`${BASE}/sbc-logo-light.png`);
     expect(html).toContain(`${BASE}/client-portal/vcfo-logo-on-white.png`);
     expect(html).toContain('#14305E');
     expect(html).toContain('#EC6A1F');
     expect(html).toContain('Prepared with VCFO Suite by SBC');
     expect(html).not.toMatch(/src="\//);
-  });
-
-  it('asks to pick a time when none was picked, and after a cancel', () => {
-    const pending = demoConfirmationEmail(row, { bookingUrl: LINK, baseUrl: BASE });
-    expect(pending.subject).toBe('Your VCFO Suite demo request is in');
-    expect(pending.html).toContain('Pick a time');
-    expect(pending.html).not.toContain('Change time');
-    const cancelled = demoConfirmationEmail(row, { kind: 'cancelled', bookingUrl: LINK, baseUrl: BASE });
-    expect(cancelled.subject).toBe('Your VCFO Suite demo time is cancelled');
-    expect(cancelled.text).toContain(`Pick a time: ${LINK}`);
-    const moved = demoConfirmationEmail(row, { kind: 'moved', slotStart: SLOT, bookingUrl: LINK, baseUrl: BASE });
-    expect(moved.subject).toBe('Your VCFO Suite demo is moved to Mon, 21 Dec 2026, 11:30 AM IST');
   });
 });
 

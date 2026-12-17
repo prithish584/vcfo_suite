@@ -143,7 +143,7 @@ export function DemoRequestFields({ form, idPrefix, wide = false }: { form: Demo
 export function DemoTimeStep({ form, sending, error }: { form: DemoForm; sending: boolean; error: string | null }) {
   return (
     <div className="grid gap-3">
-      <p className="text-[14px] text-ink-2">Pick a time for your 30-minute demo, or skip and we will email you to fix one.</p>
+      <p className="text-[14px] text-ink-2">Pick a preferred time for your 30-minute demo, or skip. We will confirm the time by email.</p>
       <DemoSlotPicker value={form.slot} onChange={form.setSlot} refreshKey={form.slotsVersion} />
       {form.slot ? <p className="text-[13px] text-ink">Selected: {istSlotLabel(form.slot)}</p> : null}
       {error ? (
@@ -159,7 +159,7 @@ export function DemoTimeStep({ form, sending, error }: { form: DemoForm; sending
           Skip, just send
         </Button>
         <Button type="submit" disabled={sending || !form.slot} onClick={() => (form.skipNext.current = false)}>
-          {sending ? 'Sending' : 'Book this time'}
+          {sending ? 'Sending' : 'Send request'}
         </Button>
       </div>
     </div>
