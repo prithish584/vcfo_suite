@@ -16,6 +16,8 @@ import type { DemoRequest } from '@/lib/growth/demo-request';
  *   with the fields the form sends; the route validates with zod, drops honeypot hits and
  *   rate-limits by IP.
  * - `systemBookedDemoSlots` returns booked slot times only, never who booked them.
+ * - `systemDemoHolidayDates` returns the firm's holiday dates only (Firm settings > Holidays),
+ *   so no demo is offered on one.
  * - `systemDemoRequestForLink` and `systemSetDemoSlot` read and move one request's slot, and
  *   run only after the route has verified the signed booking link that names that request
  *   (`src/lib/growth/demo-booking-link.ts`).
@@ -86,6 +88,17 @@ export async function insertPublicDemoRequest(input: {
 }
 
 /** Public read (see the file comment): booked slot starts from `from` on, as ISO strings. Nothing else. */
+/** The firm's holiday dates ("YYYY-MM-DD"), dates only; no AuthContext (see the file comment). */
+export async function systemDemoHolidayDates(): Promise<string[]> {
+  const [row] = await db
+    .select({ holidays: firmSettings.holidays })
+    .from(firmSettings)
+    .where(eq(firmSettings.id, 'firm'))
+    .limit(1);
+  const list = Array.isArray(row?.holidays) ? row.holidays : [];
+  return list.flatMap((h) => (h && typeof h.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.date) ? [h.date] : []));
+}
+
 export async function systemBookedDemoSlots(from: Date): Promise<string[]> {
   const rows = await db
     .select({ slotStart: demoRequests.slotStart })

@@ -3,6 +3,7 @@ import {
   demoBookingConfig,
   demoSlots,
   freeDemoSlots,
+  isDemoHoliday,
   isOfferedSlot,
   istClock,
   istDayKey,
@@ -22,6 +23,7 @@ describe('demoBookingConfig', () => {
       ],
       days: 10,
       leadMinutes: 120,
+      holidays: [],
     });
   });
 
@@ -52,9 +54,10 @@ describe('demoSlots', () => {
     expect(istClock(slots[9]!)).toBe('5:30 PM');
     const days = [...new Set(slots.map(istDayKey))];
     expect(days).toHaveLength(10);
-    // Saturday 19 and Sunday 20 Dec are skipped.
+    // Saturday 19 and Sunday 20 Dec are skipped, and so is Christmas (a national holiday).
     expect(days.slice(0, 3)).toEqual(['2026-12-18', '2026-12-21', '2026-12-22']);
-    expect(days.at(-1)).toBe('2026-12-31');
+    expect(days).not.toContain('2026-12-25');
+    expect(days.at(-1)).toBe('2027-01-01');
   });
 
   it('keeps 2 hours notice, and counts today only while it has a slot left', () => {
@@ -65,6 +68,26 @@ describe('demoSlots', () => {
     // Friday 18 Dec, 2:00 PM IST: 4:00 PM is the first slot.
     const midday = demoSlots(new Date('2026-12-18T08:30:00Z'), cfg);
     expect(istSlotLabel(midday[0]!)).toBe('Fri, 18 Dec 2026, 4:00 PM IST');
+  });
+
+  it('never offers a holiday, national or the firm\'s, and does not count it as a working day', () => {
+    const withFirm = { ...cfg, holidays: ['2026-12-21', '2026-12-31'] };
+    const days = [...new Set(demoSlots(fridayMorning, withFirm).map(istDayKey))];
+    expect(days).toHaveLength(10);
+    expect(days).not.toContain('2026-12-21');
+    expect(days).not.toContain('2026-12-25');
+    expect(days).not.toContain('2026-12-31');
+    expect(days.slice(0, 2)).toEqual(['2026-12-18', '2026-12-22']);
+    expect(days.at(-1)).toBe('2027-01-05');
+  });
+
+  it('knows the fixed national holidays in any year', () => {
+    expect(isDemoHoliday('2027-01-26')).toBe(true);
+    expect(isDemoHoliday('2027-08-15')).toBe(true);
+    expect(isDemoHoliday('2027-10-02')).toBe(true);
+    expect(isDemoHoliday('2026-12-25')).toBe(true);
+    expect(isDemoHoliday('2026-12-24')).toBe(false);
+    expect(isDemoHoliday('2026-12-24', ['2026-12-24'])).toBe(true);
   });
 
   it('treats a time just after IST midnight as the new IST day', () => {
@@ -91,6 +114,9 @@ describe('freeDemoSlots and isOfferedSlot', () => {
     expect(isOfferedSlot('2026-12-18T13:00:00+05:30', now, cfg)).toBe(false); // lunch break
     expect(isOfferedSlot('2026-12-17T11:00:00+05:30', now, cfg)).toBe(false); // past
     expect(isOfferedSlot('rubbish', now, cfg)).toBe(false);
+    expect(isOfferedSlot('2026-12-25T11:00:00+05:30', now, cfg)).toBe(false); // Christmas
+    expect(isOfferedSlot('2026-12-22T11:00:00+05:30', now, cfg)).toBe(true);
+    expect(isOfferedSlot('2026-12-22T11:00:00+05:30', now, { ...cfg, holidays: ['2026-12-22'] })).toBe(false); // firm holiday
     expect(normaliseSlot('2026-12-18T11:30:00+05:30')).toBe('2026-12-18T06:00:00.000Z');
   });
 });

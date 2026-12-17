@@ -8,10 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const systemDemoRequestForLink = vi.fn();
 const systemSetDemoSlot = vi.fn();
 const sendDemoRequestEmails = vi.fn();
+let firmHolidays: string[] = [];
 
 vi.mock('@/db/repositories/demo-requests', () => ({
   systemDemoRequestForLink: (...a: unknown[]) => systemDemoRequestForLink(...a),
   systemSetDemoSlot: (...a: unknown[]) => systemSetDemoSlot(...a),
+  systemDemoHolidayDates: async () => firmHolidays,
 }));
 vi.mock('@/lib/growth/demo-request-send', () => ({
   sendDemoRequestEmails: (...a: unknown[]) => sendDemoRequestEmails(...a),
@@ -19,7 +21,7 @@ vi.mock('@/lib/growth/demo-request-send', () => ({
 
 const { POST } = await import('../../../app/api/public/demo-booking/route');
 const { signDemoBookingLink } = await import('./demo-booking-link');
-const { demoSlots } = await import('./demo-slots');
+const { demoSlots, istDayKey } = await import('./demo-slots');
 
 const savedSecret = process.env.AUTH_SECRET;
 let ip = 0;
@@ -36,6 +38,7 @@ const ROW = { id: 'req-1', name: 'Asha', email: 'asha@firm.in', company: 'Northw
 
 beforeEach(() => {
   process.env.AUTH_SECRET = 'test-secret';
+  firmHolidays = [];
   vi.clearAllMocks();
 });
 afterEach(() => {
@@ -57,6 +60,16 @@ describe('POST /api/public/demo-booking', () => {
     const res = await POST(post({ t: signDemoBookingLink('req-1'), slot: '2020-01-06T05:30:00.000Z' }));
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ code: 'slot_gone' });
+  });
+
+  it('refuses a time on a firm holiday (Firm settings > Holidays)', async () => {
+    systemDemoRequestForLink.mockResolvedValue(ROW);
+    const slot = demoSlots(new Date())[0]!;
+    firmHolidays = [istDayKey(slot)];
+    const res = await POST(post({ t: signDemoBookingLink('req-1'), slot }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: 'slot_gone' });
+    expect(systemSetDemoSlot).not.toHaveBeenCalled();
   });
 
   it('answers 409 when someone else holds the time', async () => {

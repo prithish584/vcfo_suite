@@ -3,6 +3,7 @@ import { parseJsonBody } from '@/lib/api/parse-body';
 import { insertPublicDemoRequest } from '@/db/repositories/demo-requests';
 import { cleanDemoRequest, clientIp, createRateLimiter, demoRequestSchema, isHoneypotFilled } from '@/lib/growth/demo-request';
 import { sendDemoRequestEmails } from '@/lib/growth/demo-request-send';
+import { liveDemoBookingConfig } from '@/lib/growth/demo-booking-config';
 import { isOfferedSlot, normaliseSlot } from '@/lib/growth/demo-slots';
 
 /**
@@ -14,7 +15,7 @@ import { isOfferedSlot, normaliseSlot } from '@/lib/growth/demo-slots';
  * minutes in this instance's memory (429 after that), and inserts into `demo_requests`.
  *
  * `slot` is optional: the time picked in the form's second step. It must be one the calendar
- * offers now (`src/lib/growth/demo-slots.ts`, 400 otherwise), and a slot someone else already
+ * offers now (`src/lib/growth/demo-slots.ts`, holidays closed, 400 otherwise), and a slot someone else already
  * booked answers 409 `slot_taken` without storing anything, so the form can offer the rest.
  *
  * Then it sends the firm notice and the confirmation (`src/lib/growth/demo-request-send.ts`).
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
   let slotStart: string | null = null;
   if (body.data.slot) {
     slotStart = normaliseSlot(body.data.slot);
-    if (!slotStart || !isOfferedSlot(slotStart, new Date())) {
+    if (!slotStart || !isOfferedSlot(slotStart, new Date(), await liveDemoBookingConfig())) {
       return NextResponse.json({ error: 'That time is no longer on offer. Pick another.', code: 'slot_gone' }, { status: 400 });
     }
   }
