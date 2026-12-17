@@ -7,7 +7,14 @@
  * 10, today counts while it has a slot left). A slot needs `DEMO_BOOKING_LEAD_MINUTES` notice
  * (default 120). India has no daylight saving, so IST is always UTC+05:30.
  *
- * Pure: the route and the page pass `now` and the booked slots in.
+ * Holidays are closed (17 Dec 2026): no slot is offered on one, and a holiday does not count as
+ * a working day. Two lists, both checked here, so the picker and every booking route agree:
+ * - `NATIONAL_HOLIDAYS` below: India's fixed-date holidays, every year. Edit this list in code.
+ * - The firm's own holidays, from Firm settings > Holidays (`firm_settings.holidays`), which
+ *   admins maintain in the app. Routes load them with `liveDemoBookingConfig`
+ *   (`src/lib/growth/demo-booking-config.ts`) and pass them in `cfg.holidays`.
+ *
+ * Pure: the route and the page pass `now`, the booked slots and the firm holidays in.
  */
 
 type Env = Record<string, string | undefined>;
@@ -21,6 +28,23 @@ export interface DemoBookingConfig {
   windows: Array<{ start: number; end: number }>;
   days: number;
   leadMinutes: number;
+  /** The firm's holidays as IST days, "YYYY-MM-DD" (Firm settings > Holidays). */
+  holidays: string[];
+}
+
+/** India's fixed-date holidays (month-day), closed for demos every year. */
+export const NATIONAL_HOLIDAYS: ReadonlyArray<{ monthDay: string; label: string }> = [
+  { monthDay: '01-26', label: 'Republic Day' },
+  { monthDay: '08-15', label: 'Independence Day' },
+  { monthDay: '10-02', label: 'Gandhi Jayanti' },
+  { monthDay: '12-25', label: 'Christmas' },
+];
+
+const NATIONAL_MONTH_DAYS = new Set(NATIONAL_HOLIDAYS.map((h) => h.monthDay));
+
+/** True when the IST day "YYYY-MM-DD" is a national or firm holiday. */
+export function isDemoHoliday(dayKey: string, holidays: readonly string[] = []): boolean {
+  return NATIONAL_MONTH_DAYS.has(dayKey.slice(5)) || holidays.includes(dayKey);
 }
 
 const DEFAULT_HOURS = '11:00-13:00,15:00-18:00';
@@ -57,6 +81,7 @@ export function demoBookingConfig(env: Env = process.env): DemoBookingConfig {
     windows: windows.length ? windows : parseBookingHours(DEFAULT_HOURS),
     days: intEnv(env.DEMO_BOOKING_DAYS, 10, 1, 60),
     leadMinutes: intEnv(env.DEMO_BOOKING_LEAD_MINUTES, 120, 0, 7 * 24 * 60),
+    holidays: [],
   };
 }
 
@@ -77,9 +102,10 @@ export function demoSlots(now: Date, cfg: DemoBookingConfig = demoBookingConfig(
   const out: string[] = [];
   let day = istMidnight(now.getTime());
   let counted = 0;
-  for (let guard = 0; counted < cfg.days && guard < cfg.days * 3 + 14; guard++, day += DAY_MS) {
+  for (let guard = 0; counted < cfg.days && guard < cfg.days * 3 + 14 + cfg.holidays.length + NATIONAL_HOLIDAYS.length; guard++, day += DAY_MS) {
     const wd = istWeekday(day);
     if (wd === 0 || wd === 6) continue;
+    if (isDemoHoliday(new Date(day + IST_OFFSET_MIN * 60_000).toISOString().slice(0, 10), cfg.holidays)) continue;
     const starts: string[] = [];
     for (const w of cfg.windows) {
       for (let m = w.start; m + DEMO_SLOT_MINUTES <= w.end; m += DEMO_SLOT_MINUTES) {

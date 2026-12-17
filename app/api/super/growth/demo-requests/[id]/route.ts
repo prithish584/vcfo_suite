@@ -5,6 +5,7 @@ import { parseJsonBody } from '@/lib/api/parse-body';
 import { getDemoRequest, setDemoRequestSlot } from '@/db/repositories/demo-requests';
 import { publicErrorMessage } from '@/lib/api-error';
 import { sendDemoRequestEmails } from '@/lib/growth/demo-request-send';
+import { liveDemoBookingConfig } from '@/lib/growth/demo-booking-config';
 import { isOfferedSlot, normaliseSlot } from '@/lib/growth/demo-slots';
 
 /**
@@ -30,7 +31,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   let slot: string | null = null;
   if (body.data.slot) {
     slot = normaliseSlot(body.data.slot);
-    if (!slot || !isOfferedSlot(slot, new Date())) return NextResponse.json({ error: 'That time is not on offer.' }, { status: 400 });
+    if (!slot || !isOfferedSlot(slot, new Date(), await liveDemoBookingConfig())) return NextResponse.json({ error: 'That time is not on offer.' }, { status: 400 });
   }
   try {
     const before = await getDemoRequest(guard.ctx, id);

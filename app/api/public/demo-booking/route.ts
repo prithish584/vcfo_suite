@@ -5,6 +5,7 @@ import { systemDemoRequestForLink, systemSetDemoSlot } from '@/db/repositories/d
 import { verifyDemoBookingLink } from '@/lib/growth/demo-booking-link';
 import { clientIp, createRateLimiter } from '@/lib/growth/demo-request';
 import { sendDemoRequestEmails } from '@/lib/growth/demo-request-send';
+import { liveDemoBookingConfig } from '@/lib/growth/demo-booking-config';
 import { isOfferedSlot, normaliseSlot } from '@/lib/growth/demo-slots';
 
 /**
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
   }
   const slot = normaliseSlot(body.data.slot);
   const now = new Date();
-  if (!slot || !isOfferedSlot(slot, now)) {
+  if (!slot || !isOfferedSlot(slot, now, await liveDemoBookingConfig())) {
     return NextResponse.json({ error: 'That time is no longer on offer. Pick another.', code: 'slot_gone' }, { status: 400 });
   }
   if (current.slotStart === slot) return NextResponse.json({ ok: true, slotStart: slot });
