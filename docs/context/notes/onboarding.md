@@ -23,6 +23,9 @@ attach evidence and mark live. The page calls the track-from month the **go-live
   are saved as history (`saveTrackerHistory`, outcome `history`); a period already in history with another date is never
   overwritten. Code: `src/db/repositories/compliance-history.ts`, `src/lib/onboarding/history/period.ts`.
 - **Evidence.** A crawl lists the files under `<client>/*- VCFO/Statutory Payments & Filings` from the track-from month.
+  The VCFO folder may end in " - VCFO", " VCFO" or "_VCFO", and the statutory folder may be named "Statutory Payments
+  & Filings" or "Statutory Compliances" (16 Dec: Acumatica's `Acumatica_VCFO/Statutory Compliances` was missed, so its
+  tracker was not found and no filed dates loaded). The tracker import lists the same folder.
   A manager approves the list; apply copies each proof to S3 with its SharePoint link, stores the ARN or challan details,
   and fills a filed date only where the tracker left it blank. Runs act as the person whose Microsoft 365 connection reads
   SharePoint.
