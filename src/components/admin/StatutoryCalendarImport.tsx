@@ -255,6 +255,9 @@ export function StatutoryCalendarImport({
 
 function ImportResult({ result }: { result: StatutoryCalendarImportResponse }) {
   const { summary, errors, warnings, replaces, fy } = result;
+  // Row 0 is the file itself, such as a client's own calendar uploaded here by mistake.
+  const fileWarnings = warnings.filter((w) => w.row === 0);
+  const rowWarnings = warnings.filter((w) => w.row !== 0);
   if (errors.length) {
     return (
       <section className="grid gap-2" aria-live="polite">
@@ -312,14 +315,19 @@ function ImportResult({ result }: { result: StatutoryCalendarImportResponse }) {
         <CountList title="By month" rows={summary.months.map((m) => ({ label: monthLabel(m.month), count: m.count }))} />
         <CountList title="By act" rows={summary.acts} />
       </div>
-      {warnings.length ? (
+      {fileWarnings.map((w, i) => (
+        <p key={`file-${i}`} role="alert" className="rounded-md bg-warning-soft px-3 py-2 text-[13px] font-medium text-ink">
+          {w.message}
+        </p>
+      ))}
+      {rowWarnings.length ? (
         <div className="grid gap-1 text-[12.5px] text-ink-muted">
-          {warnings.slice(0, 10).map((w, i) => (
+          {rowWarnings.slice(0, 10).map((w, i) => (
             <p key={`${w.row}-${i}`}>
               Row {w.row}: {w.message}
             </p>
           ))}
-          {warnings.length > 10 ? <p>And {plural(warnings.length - 10, 'more repeated row')}.</p> : null}
+          {rowWarnings.length > 10 ? <p>And {plural(rowWarnings.length - 10, 'more repeated row')}.</p> : null}
         </div>
       ) : null}
     </section>

@@ -57,7 +57,8 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
 const DAY_MS = 86_400_000;
 const EXCEL_EPOCH = Date.UTC(1899, 11, 30);
 
-function cellText(value: ExcelJS.CellValue): string {
+/** A cell's text: rich text joined, a formula's cached result, a date as an ISO day. */
+export function cellText(value: ExcelJS.CellValue): string {
   if (value == null) return '';
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   if (typeof value === 'object') {
@@ -116,6 +117,26 @@ function findHeader(sheet: ExcelJS.Worksheet): { row: number; columns: Partial<R
   return null;
 }
 
+/** Header names that only a client's own calendar workbook has (`src/lib/client-calendar/parse.ts`). */
+const CLIENT_HEADERS = ['client', 'cin / llpin', 'cin/llpin', 'cin', 'pan'];
+
+/**
+ * The client a calendar sheet names, when it is a client's own calendar rather than the firm-wide
+ * one: a Client, CIN / LLPIN or PAN column with a value in the first rows. Null for the firm template.
+ */
+export function clientCalendarIn(sheet: ExcelJS.Worksheet, headerRow: number): string | null {
+  const columns: number[] = [];
+  sheet.getRow(headerRow).eachCell((cell, col) => {
+    if (CLIENT_HEADERS.includes(cellText(cell.value).toLowerCase().replace(/\s+/g, ' '))) columns.push(col);
+  });
+  if (!columns.length) return null;
+  for (let r = headerRow + 1; r <= Math.min(sheet.rowCount, headerRow + 50); r++) {
+    const values = columns.map((col) => cellText(sheet.getRow(r).getCell(col).value)).filter(Boolean);
+    if (values.length) return values.join(', ');
+  }
+  return null;
+}
+
 function pickSheet(workbook: ExcelJS.Workbook): ExcelJS.Worksheet | undefined {
   const named = workbook.worksheets.find((s) => s.name.trim().toLowerCase() === TEMPLATE_SHEET.toLowerCase());
   return named ?? workbook.worksheets.find((s) => findHeader(s) !== null) ?? workbook.worksheets[0];
@@ -152,6 +173,14 @@ export async function parseStatutoryCalendarWorkbook(input: ArrayBuffer | Uint8A
     }
   }
   if (errors.length) return { deadlines: [], errors, warnings };
+
+  const clientFile = clientCalendarIn(sheet, header.row);
+  if (clientFile) {
+    warnings.push({
+      row: 0,
+      message: `This file is one client's calendar (${clientFile}). Publishing it here replaces the firm-wide calendar for every client. Import it from that client's Onboarding page (Import calendar workbook) instead.`,
+    });
+  }
 
   const read = (row: ExcelJS.Row, field: Field): ExcelJS.CellValue => {
     const col = header.columns[field];

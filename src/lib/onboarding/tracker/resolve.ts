@@ -209,7 +209,7 @@ function narrowFamily(obligationId: string, text: string, ref: string): string {
 }
 
 /** The period key and the period's first day (null for a filing with no period). */
-function keyFor(id: string, shape: PeriodShape, row: TrackerRow, ref: string): { key: string; start: string | null } | null {
+function keyFor(id: string, shape: PeriodShape, row: Pick<TrackerRow, 'act' | 'form' | 'period' | 'dueOn'>, ref: string): { key: string; start: string | null } | null {
   const text = `${row.act} ${row.form}`;
   switch (shape) {
     case 'month':
@@ -228,6 +228,30 @@ function keyFor(id: string, shape: PeriodShape, row: TrackerRow, ref: string): {
     }
     case 'due-fy':
       return { key: fyPeriodKey(id, fyOfDate(row.dueOn ?? ref)), start: null };
+  }
+}
+
+/**
+ * The catalogue obligation and period key of a filing known only by its due date, as a client's
+ * calendar workbook gives it (`src/lib/client-calendar/resolve.ts`). A monthly filing is for the
+ * month before the month it falls due in; any other is for the last quarter, half-year or year that
+ * ended before its due date, the same way a tracker row with a due date is read. Null when the
+ * obligation has no known period shape or the date gives no period.
+ */
+export function keyForDue(
+  obligationId: string,
+  dueOn: string,
+  text: string,
+  catalogue: readonly CatalogueEntry[] = COMPLIANCE_OBLIGATIONS,
+): { obligationId: string; key: string; start: string | null } | null {
+  const target = narrowFamily(obligationId, text, dueOn);
+  const shape = periodShapeFor(target, catalogue);
+  if (!shape) return null;
+  try {
+    const keyed = keyFor(target, shape, { act: text, form: '', period: addMonths(dueOn.slice(0, 7), -1), dueOn }, dueOn);
+    return keyed ? { obligationId: target, ...keyed } : null;
+  } catch {
+    return null;
   }
 }
 
