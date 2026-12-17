@@ -129,7 +129,7 @@ vi.mock('@/db/repositories/client-scope', () => ({
 const send = vi.fn(async () => undefined);
 vi.mock('@/jobs/client', () => ({ inngest: { send: (...a: unknown[]) => send(...(a as [])) } }));
 
-const { acceptManualStep, FillRefused, fillStartedLine, fillStep, fillSummary, saveManualStepOnServer, startFill, stopFill, submitReadySteps } = await import('./run');
+const { acceptManualStep, FillRefused, rowText, fillStartedLine, fillStep, fillSummary, saveManualStepOnServer, startFill, stopFill, submitReadySteps } = await import('./run');
 const { planFill } = await import('./plan');
 
 const makeRow = (id: string, stepId: string, patch: Partial<Row> = {}): Row => ({
@@ -564,5 +564,15 @@ describe('refusals', () => {
   it('refuses a card with no checklist rows', async () => {
     setCard([makeRow('vault', 'pre-1', { action: 'documents.fileToVault' })]);
     await expect(startFill(lead, { changesetId: 'cs-1', mode: 'auto' })).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe('rowText', () => {
+  it('turns a stored number back into its text, but not one that has lost digits', () => {
+    expect(rowText('52000123450001001')).toBe('52000123450001001');
+    expect(rowText(1500000)).toBe('1500000');
+    expect(rowText(true)).toBe('true');
+    expect(rowText(Number('52000123450001001'))).toBeNull();
+    expect(rowText(null)).toBeNull();
   });
 });

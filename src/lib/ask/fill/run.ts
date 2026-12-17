@@ -22,6 +22,7 @@ import { engagementDbId } from '@/lib/projects/legacy-engagement-ids';
 import { isFillRow, planFill } from './plan';
 import { ASK_FILL_EVENT, FILL_WORKFLOW, type FillLadder, type FillMode, type FillRunView, type FillScope, type FillState, type FillStepState } from './types';
 import { boardResolutionLine } from './draft-br-decision';
+import { exactNumberText } from '@/lib/exact-number';
 
 /**
  * "Fill into app" (PLAN K): the card's checklist values saved into every step as drafts, in
@@ -66,7 +67,9 @@ const isClear = (checks: readonly RowCheck[]) => checks.every((check) => check.o
  */
 export function rowText(value: unknown): string | null {
   if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  // A number too long to be exact (a 17-digit ESI code) has lost digits, so it is not turned into text.
+  if (typeof value === 'number') return exactNumberText(value);
+  if (typeof value === 'boolean') return String(value);
   return null;
 }
 const heldOf = (row: Pick<AskChangesetRowRow, 'heldReason' | 'checks'>) => row.heldReason ?? row.checks.find((check) => !check.ok)?.message ?? undefined;

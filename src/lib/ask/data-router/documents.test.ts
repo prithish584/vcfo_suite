@@ -206,6 +206,11 @@ describe('workbooks (M7)', () => {
     expect(cellText({ richText: [{ text: 'Bonterra ' }, { text: 'India' }] })).toBe('Bonterra India');
     expect(cellText({ text: 'bonterra.in', hyperlink: 'https://bonterra.in' })).toBe('bonterra.in');
     expect(cellText({ error: '#REF!' })).toBe('');
+    // A 17-digit ESI code typed as a number has lost digits, so it reads as blank, not as a wrong code.
+    expect(cellText(Number('52000123450001001'))).toBe('');
+    expect(cellText({ formula: 'A1', result: Number('52000123450001001') })).toBe('');
+    expect(cellText(123456789012345)).toBe('123456789012345');
+    expect(cellText('52000123450001001')).toBe('52000123450001001');
 
     const book = new ExcelJS.Workbook();
     const sheet = book.addWorksheet('Details');

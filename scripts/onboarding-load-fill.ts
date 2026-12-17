@@ -30,6 +30,7 @@ import { changesetHash } from '@/lib/ask/changeset/hash';
 import type { RowSource } from '@/lib/ask/changeset/types';
 import { planRows, type PlacedValue } from '@/lib/ask/data-router/plan';
 import { catalogEntry } from '@/lib/ask/field-catalog';
+import { exactNumberText, parseJsonExact } from '@/lib/exact-number';
 
 interface SourcedValue {
   value: unknown;
@@ -48,6 +49,9 @@ const CARD_DAYS = 14;
 
 function text(value: unknown): string | null {
   if (value === null || value === undefined) return null;
+  // The file is read with parseJsonExact, so a long code written as a number arrives as its digits.
+  // A number that is still too long to be exact is left out rather than saved with wrong digits.
+  if (typeof value === 'number' && exactNumberText(value) === null) return null;
   const s = typeof value === 'string' ? value : typeof value === 'number' || typeof value === 'boolean' ? String(value) : JSON.stringify(value);
   // "NA" in a workbook means the person has none: nothing is filled for it.
   return s.trim() && !/^(n\/?a|nil|none|not applicable|-+)$/i.test(s.trim()) ? s.trim() : null;
@@ -111,7 +115,7 @@ export async function fillClientDetails(input: {
 }): Promise<void> {
   const { ctx, engagementId, apply, heading } = input;
   heading('Fill the client\'s details');
-  const file = JSON.parse(readFileSync(input.file, 'utf8')) as FillFile;
+  const file = parseJsonExact(readFileSync(input.file, 'utf8')) as FillFile;
   const row = await getEngagementById(ctx, engagementId);
   if (!row) throw new Error('the project could not be read as this person.');
 

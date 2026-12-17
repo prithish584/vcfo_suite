@@ -14,6 +14,7 @@ import { pageGroups, pdfLayout, PdfUnreadable, renderPdfPages, SCAN_MAX_PAGES, W
 import { readTargeted, type TargetedSource } from './targeted';
 import { ImageUnreadable, normaliseImage } from './normalise-image';
 import { IDENTITY_DOC_TYPES, type ReadPart, type ReadResult, type ReadValue } from './types';
+import { exactNumberText } from '@/lib/exact-number';
 
 export { chunkPages } from './chunk';
 export { isLabourSheet } from './labour-sheet';
@@ -666,10 +667,14 @@ async function readPdf(data: Buffer, deps: ModelReadDeps): Promise<{ result: Rea
 /**
  * What a cell shows, as Excel would: a formula's result, rich text's characters, a link's text, a
  * date as YYYY-MM-DD. ExcelJS hands these over as objects, which used to read "[object Object]".
+ * A number too long to be exact (a 17-digit code typed as a number) reads as blank.
  */
 export function cellText(cell: unknown): string {
   if (cell === null || cell === undefined) return '';
   if (cell instanceof Date) return cell.toISOString().slice(0, 10);
+  // A long code typed as a number (a 17-digit ESI code) has already lost its last digits in the
+  // workbook, so it reads as blank rather than as a wrong code.
+  if (typeof cell === 'number') return exactNumberText(cell) ?? '';
   if (typeof cell !== 'object') return String(cell);
   const value = cell as { result?: unknown; richText?: Array<{ text?: string }>; text?: unknown; hyperlink?: string; error?: string; formula?: string; sharedFormula?: string };
   if ('result' in value || 'formula' in value || 'sharedFormula' in value) return cellText(value.result);
