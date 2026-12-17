@@ -245,7 +245,14 @@ describe('runAgentTurns: the agent crew', () => {
       [3, 'vcfo'],
     ]);
     expect(state.crew?.done).toBe(true);
-    expect(state.crew?.handoffs.map((h) => `${h.from}>${h.to}`)).toEqual(['vcfo>intake', 'intake>applicability', 'applicability>reporter', 'reporter>vcfo']);
+    expect(state.crew?.handoffs.map((h) => `${h.from}>${h.to}`)).toEqual([
+      'vcfo>intake',
+      'intake>vcfo',
+      'vcfo>applicability',
+      'applicability>vcfo',
+      'vcfo>reporter',
+      'reporter>vcfo',
+    ]);
     expect(state.crew?.handoffs[0]).toMatchObject({ label: 'the plan', turn: 1 });
   });
 

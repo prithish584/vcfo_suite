@@ -115,7 +115,8 @@ describe('runInlineAgent', () => {
           done: true,
           handoffs: [
             plan,
-            { from: 'intake', to: 'reporter', label: 'client details', turn: 2, at: expect.any(String) },
+            { from: 'intake', to: 'vcfo', label: 'client details', turn: 2, at: expect.any(String) },
+            { from: 'vcfo', to: 'reporter', label: 'the plan', turn: 2, at: expect.any(String) },
             { from: 'reporter', to: 'vcfo', label: 'the answer', turn: 2, at: expect.any(String) },
           ],
         },

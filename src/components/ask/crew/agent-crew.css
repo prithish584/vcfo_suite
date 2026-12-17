@@ -1,4 +1,4 @@
-/* The agent crew panel (AgentCrew.tsx): header, a rail of six robots, then the step list. */
+/* The agent crew panel (AgentCrew.tsx): header, the crew tree (VCFO on top, five agents under it), then the step list. */
 
 /* Header state mark: a pulsing brand dot while the agents work, a green check when the answer is back. */
 .acp-state{display:inline-flex;flex:none;align-items:center;justify-content:center;width:16px;height:16px;border-radius:999px;}
@@ -8,19 +8,59 @@
 .acp-state-paused::after{content:"";width:6px;height:6px;border-radius:999px;background:oklch(var(--warning));}
 .acp-state-done{background:oklch(var(--success-light));color:oklch(var(--success-text));}
 
-/* The rail: one soft line through the six robots, the packet slides along it. */
-.acp-rail{position:relative;height:74px;margin:0 8px;background:oklch(var(--surface-sunken));border-radius:10px;}
-.acp-rail-line{position:absolute;left:8.33%;right:8.33%;top:27px;height:2px;border-radius:2px;background:oklch(var(--line));}
-.acp-node{position:absolute;top:8px;display:flex;flex-direction:column;align-items:center;gap:3px;transform:translateX(-50%);transition:transform .3s ease,opacity .3s ease;}
-.acp-bot{display:inline-flex;border-radius:999px;background:oklch(var(--surface-raised));box-shadow:0 0 0 2px oklch(var(--surface-sunken));transition:box-shadow .3s ease;}
-.acp-node-active{transform:translateX(-50%) translateY(-2px) scale(1.1);}
-.acp-node-active .acp-bot{box-shadow:0 0 0 2px var(--acp-glow),0 0 12px var(--acp-glow);}
-.acp-node-dim{opacity:.4;}
-.acp-name{font-size:10px;font-weight:600;line-height:1;white-space:nowrap;color:oklch(var(--ink-muted));}
-.acp-node-active .acp-name{color:var(--acp-glow);}
+/* The tree: VCFO's centre at --acp-hub-y, the bar the agents hang from at --acp-bus-y, the agents' centres at --acp-branch-y. */
+.acp-tree{position:relative;height:114px;margin:0 8px;background:oklch(var(--surface-sunken));border-radius:10px;container-type:inline-size;}
+.acp-wires{position:absolute;left:0;top:0;width:100%;height:var(--acp-branch-y);overflow:visible;pointer-events:none;}
+.acp-wire{stroke:oklch(var(--line-strong));stroke-width:1.5;stroke-linecap:round;vector-effect:non-scaling-stroke;fill:none;}
+.acp-wire-bus,.acp-wire-trunk{stroke:oklch(var(--line-strong));}
+.acp-wire-trunk.acp-wire-on{stroke:oklch(var(--brand));}
+.acp-wire-done{stroke:oklch(var(--success) / .7);}
+.acp-wire-working{stroke:var(--acp-glow);stroke-width:2;stroke-dasharray:3 3;animation:acp-flow .6s linear infinite;}
+.acp-wire-waiting{stroke:oklch(var(--warning));stroke-width:2;}
+.acp-wire-idle{stroke:oklch(var(--line));stroke-dasharray:2 3;}
+@keyframes acp-flow{to{stroke-dashoffset:-6}}
 
-.acp-packet{position:absolute;top:19px;z-index:1;transform:translateX(-50%);padding:0 7px;border-radius:999px;background:var(--acp-tint);color:oklch(var(--on-status));font-size:10px;font-weight:600;line-height:18px;white-space:nowrap;pointer-events:none;box-shadow:0 1px 4px oklch(0 0 0 / .18);left:var(--acp-to);opacity:0;animation:acp-fly 1.2s cubic-bezier(.45,0,.55,1) forwards;}
-@keyframes acp-fly{0%{left:var(--acp-from);opacity:0}12%{opacity:1}80%{opacity:1}100%{left:var(--acp-to);opacity:0}}
+/* A place in the tree: the robot with its state badge, then its name and state. */
+.acp-node{position:absolute;display:flex;align-items:center;transform:translate(-50%,-15px);transition:opacity .3s ease,filter .3s ease;}
+.acp-hub{top:var(--acp-hub-y);flex-direction:row;gap:7px;transform:translate(-15px,-15px);}
+.acp-branch{top:var(--acp-branch-y);flex-direction:column;gap:3px;width:20%;transform:translate(-50%,-14px);}
+.acp-bot{position:relative;display:inline-flex;border-radius:999px;background:oklch(var(--surface-raised));box-shadow:0 0 0 2px oklch(var(--surface-sunken));transition:box-shadow .3s ease,transform .3s ease;}
+.acp-hub .acp-bot{box-shadow:0 0 0 2px oklch(var(--surface-sunken)),0 0 0 3.5px oklch(var(--brand) / .45);}
+.acp-node-active .acp-bot{transform:scale(1.1);box-shadow:0 0 0 2px var(--acp-glow),0 0 12px var(--acp-glow);}
+.acp-node-idle{opacity:.38;filter:grayscale(.7);}
+
+.acp-badge{position:absolute;right:-3px;bottom:-3px;display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border-radius:999px;box-shadow:0 0 0 2px oklch(var(--surface-sunken));}
+.acp-badge-done{background:oklch(var(--success));color:oklch(var(--on-status));}
+.acp-badge-working{background:var(--acp-glow);animation:acp-pulse 1.4s ease-in-out infinite;}
+.acp-badge-waiting{background:oklch(var(--warning));}
+
+.acp-label{display:flex;flex-direction:column;align-items:center;gap:1px;max-width:100%;line-height:1;}
+.acp-hub .acp-label{align-items:flex-start;}
+.acp-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:10px;font-weight:600;white-space:nowrap;color:oklch(var(--ink-muted));}
+.acp-hub .acp-name{font-size:11px;color:oklch(var(--ink));}
+.acp-sub{font-size:9px;font-weight:500;white-space:nowrap;color:oklch(var(--ink-faint));}
+.acp-node-active .acp-name,.acp-node-working .acp-sub{color:var(--acp-glow);}
+.acp-node-done .acp-sub{color:oklch(var(--success-text));}
+.acp-node-waiting .acp-sub{color:oklch(var(--warning-text));}
+
+/* The packet rides the wires: from the giver to the bar, along the bar, then to the taker. */
+.acp-packet{position:absolute;z-index:2;transform:translate(-50%,-50%);padding:0 7px;border-radius:999px;background:var(--acp-tint);color:oklch(var(--on-status));font-size:10px;font-weight:600;line-height:18px;white-space:nowrap;pointer-events:none;box-shadow:0 1px 4px oklch(0 0 0 / .18);left:var(--acp-to-x);top:var(--acp-to-y);opacity:0;animation:acp-ride 1.4s cubic-bezier(.45,0,.55,1) forwards;}
+@keyframes acp-ride{
+  0%{left:var(--acp-from-x);top:var(--acp-from-y);opacity:0}
+  10%{opacity:1}
+  35%{left:var(--acp-from-x);top:var(--acp-bus-y)}
+  65%{left:var(--acp-to-x);top:var(--acp-bus-y)}
+  88%{opacity:1}
+  100%{left:var(--acp-to-x);top:var(--acp-to-y);opacity:0}
+}
+
+/* Narrow side panel: smaller names so five agents fit across without scrolling. */
+@container (max-width: 340px){
+  .acp-branch .acp-bot{transform:scale(.86)}
+  .acp-branch.acp-node-active .acp-bot{transform:scale(.95)}
+  .acp-name{font-size:9px;letter-spacing:-.01em}
+  .acp-sub{font-size:8.5px}
+}
 
 /* Steps: a thin rail on the left, a dot per hand-off in the colour of the agent that took it. */
 .acp-steps{position:relative;display:grid;gap:2px;}
@@ -34,7 +74,7 @@
 
 @keyframes acp-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.8)}}
 
-@media (prefers-reduced-motion: reduce){.acp-packet{display:none}.acp-node,.acp-bot{transition:none}.acp-state-live::after,.acp-step-live::after{animation:none}}
+@media (prefers-reduced-motion: reduce){.acp-packet{display:none}.acp-node,.acp-bot{transition:none}.acp-state-live::after,.acp-step-live::after,.acp-badge-working,.acp-wire-working{animation:none}}
 [data-reduce-motion="true"] .acp-packet{display:none}
 [data-reduce-motion="true"] .acp-node,[data-reduce-motion="true"] .acp-bot{transition:none}
-[data-reduce-motion="true"] .acp-state-live::after,[data-reduce-motion="true"] .acp-step-live::after{animation:none}
+[data-reduce-motion="true"] .acp-state-live::after,[data-reduce-motion="true"] .acp-step-live::after,[data-reduce-motion="true"] .acp-badge-working,[data-reduce-motion="true"] .acp-wire-working{animation:none}
