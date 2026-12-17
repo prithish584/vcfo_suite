@@ -134,6 +134,21 @@ describe('parseStatutoryCalendarWorkbook', () => {
     const bytes = await sheetWith([[d('2027-04-07'), 'GST']], ['When', 'What']);
     expect((await parseStatutoryCalendarWorkbook(bytes, '2027-28')).errors[0].message).toMatch(/No header row/);
   });
+
+  it("warns that a client's own calendar file replaces the firm-wide calendar here", async () => {
+    const bytes = await sheetWith(
+      [[d('2027-04-11'), 'GST', 'GSTR-1', 'All', '', 'Acme Private Limited', 'U72900KA2020PTC123456']],
+      [...TEMPLATE_HEADERS, 'Client', 'CIN / LLPIN'],
+    );
+    const parsed = await parseStatutoryCalendarWorkbook(bytes, '2027-28');
+    expect(parsed.warnings[0]).toMatchObject({ row: 0, message: expect.stringContaining("one client's calendar") });
+  });
+
+  it("reads the client calendar template and warns rather than failing on its cell notes", async () => {
+    const { readFileSync } = await import('node:fs');
+    const parsed = await parseStatutoryCalendarWorkbook(readFileSync('public/templates/client-calendar-input.xlsx'), '2027-28');
+    expect(parsed.warnings.find((w) => w.row === 0)?.message).toMatch(/one client's calendar/);
+  });
 });
 
 describe('summariseDeadlines', () => {
