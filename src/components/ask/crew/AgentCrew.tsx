@@ -17,8 +17,11 @@ import './agent-crew.css';
  * steps, GitHub Actions' job list and Copilot Studio's activity map:
  *
  *   - a header with the state, how many agents helped and the time the work has taken,
- *   - a crew rail: the six robots in one row, the one holding the work lifted and lit, and a
- *     packet that slides along the rail from the agent that handed to the one that took it,
+ *   - a crew tree (owner, 16 Dec 2026: "it should be in hierarchy"): VCFO alone on top as the
+ *     lead, the five agents hanging under it. Each agent shows its own state: done (a check),
+ *     working (lit, its wire flowing) or idle (dimmed, its wire dashed, so it never reads as the
+ *     next step). A packet rides the wires between VCFO and the agent that gave or took the work,
+ *     since every hand-off goes through VCFO (hub and spoke),
  *   - a step list: one row per hand-off, a coloured dot on a left rail, who handed what to whom,
  *     and when (seconds from the start). The newest row pulses while the work runs.
  *
@@ -34,10 +37,37 @@ export function crewName(agent: CrewAgent): string {
   return AGENT_KINDS[agent].name.replace(/ Agent$/, '');
 }
 
-/** Where an agent stands on the rail, as a percent of its width (VCFO first, Reporter last). */
-export function railPercent(agent: CrewAgent): number {
-  const i = (CREW as CrewAgent[]).indexOf(agent);
-  return ((i + 0.5) / CREW.length) * 100;
+/** The five agents under VCFO, left to right. */
+export const BRANCHES = (CREW as CrewAgent[]).filter((a) => a !== 'vcfo');
+
+/** Where an agent sits across the tree, as a percent of its width (VCFO in the middle, on top). */
+export function branchPercent(agent: CrewAgent): number {
+  if (agent === 'vcfo') return 50;
+  const i = BRANCHES.indexOf(agent);
+  return ((i + 0.5) / BRANCHES.length) * 100;
+}
+
+/** Where things sit down the tree, in px: VCFO's centre, the bar the agents hang from, an agent's centre. */
+const HUB_Y = 22;
+const BUS_Y = 46;
+const BRANCH_Y = 72;
+
+/** What one place in the tree shows: done, working now, waiting on the person, idle (never touched), or leading. */
+export type NodeState = 'done' | 'working' | 'waiting' | 'idle' | 'leading';
+
+const STATE_TEXT: Record<NodeState, string> = { done: 'Done', working: 'Working', waiting: 'Waiting', idle: 'Idle', leading: 'Lead' };
+
+/** The state of each place in the tree. VCFO leads while an agent works, and plans when it holds the work. */
+export function nodeStates(crew: AgentCrew, paused = false): Record<CrewAgent, NodeState> {
+  const touched = touchedBy(crew);
+  const out = {} as Record<CrewAgent, NodeState>;
+  for (const agent of CREW as CrewAgent[]) {
+    if (crew.done) out[agent] = agent === 'vcfo' || touched.has(agent) ? 'done' : 'idle';
+    else if (agent === crew.active) out[agent] = paused ? 'waiting' : 'working';
+    else if (agent === 'vcfo') out[agent] = 'leading';
+    else out[agent] = touched.has(agent) ? 'done' : 'idle';
+  }
+  return out;
 }
 
 /** "14s" under a minute, "1:05" from a minute up. */
@@ -88,6 +118,7 @@ export function AgentCrewPanel({ crew, settled = false }: { crew: AgentCrew; set
   const still = Boolean(crew.done) || paused;
   const [all, setAll] = useState(false);
   const mood = moods(crew, paused);
+  const states = nodeStates(crew, paused);
   const touched = touchedBy(crew);
   const last: CrewHandoff | null = crew.handoffs.at(-1) ?? null;
   const start = crew.handoffs[0]?.at;
@@ -134,17 +165,38 @@ export function AgentCrewPanel({ crew, settled = false }: { crew: AgentCrew; set
 
       {open ? (
         <>
-          <div className="acp-rail" aria-hidden>
-            <span className="acp-rail-line" />
+          <div className="acp-tree" data-testid="ask-agent-crew-tree" style={{ ['--acp-hub-y' as string]: `${HUB_Y}px`, ['--acp-bus-y' as string]: `${BUS_Y}px`, ['--acp-branch-y' as string]: `${BRANCH_Y}px` }}>
+            <p className="sr-only">
+              VCFO leads. {BRANCHES.map((a) => `${crewName(a)}: ${STATE_TEXT[states[a]].toLowerCase()}`).join(', ')}.
+            </p>
+            <svg className="acp-wires" aria-hidden focusable="false" preserveAspectRatio="none" viewBox={`0 0 100 ${BRANCH_Y}`}>
+              <line className={cn('acp-wire', 'acp-wire-trunk', !still && 'acp-wire-on')} x1="50" y1={HUB_Y + 15} x2="50" y2={BUS_Y} />
+              <line className="acp-wire acp-wire-bus" x1={branchPercent(BRANCHES[0]!)} y1={BUS_Y} x2={branchPercent(BRANCHES.at(-1)!)} y2={BUS_Y} />
+              {BRANCHES.map((agent) => (
+                <line
+                  key={agent}
+                  data-wire={agent}
+                  className={cn('acp-wire', `acp-wire-${states[agent]}`)}
+                  style={{ ['--acp-glow' as string]: agentAccent(agent) }}
+                  x1={branchPercent(agent)}
+                  y1={BUS_Y}
+                  x2={branchPercent(agent)}
+                  y2={BRANCH_Y - 15}
+                />
+              ))}
+            </svg>
             {last && !still ? (
-              // Keyed by the hand-off, so each new one slides afresh from the giver to the taker.
+              // Keyed by the hand-off, so each new one rides afresh from the giver to the taker, through the bar.
               <span
                 key={crew.handoffs.length}
                 className="acp-packet"
                 data-testid="ask-agent-crew-packet"
+                aria-hidden
                 style={{
-                  ['--acp-from' as string]: `${railPercent(last.from)}%`,
-                  ['--acp-to' as string]: `${railPercent(last.to)}%`,
+                  ['--acp-from-x' as string]: `${branchPercent(last.from)}%`,
+                  ['--acp-from-y' as string]: `${last.from === 'vcfo' ? HUB_Y : BRANCH_Y}px`,
+                  ['--acp-to-x' as string]: `${branchPercent(last.to)}%`,
+                  ['--acp-to-y' as string]: `${last.to === 'vcfo' ? HUB_Y : BRANCH_Y}px`,
                   ['--acp-tint' as string]: agentAccent(last.to),
                 }}
               >
@@ -152,20 +204,34 @@ export function AgentCrewPanel({ crew, settled = false }: { crew: AgentCrew; set
               </span>
             ) : null}
             {(CREW as CrewAgent[]).map((agent) => {
-              const state = mood[agent];
-              const active = agent === crew.active && !still;
+              const state = states[agent];
+              const hub = agent === 'vcfo';
               return (
                 <div
                   key={agent}
-                  className={cn('acp-node', active && 'acp-node-active', !touched.has(agent) && 'acp-node-dim')}
+                  aria-hidden
+                  className={cn('acp-node', hub ? 'acp-hub' : 'acp-branch', `acp-node-${state}`, agent === crew.active && !still && 'acp-node-active')}
                   data-agent={agent}
-                  data-mood={state}
-                  style={{ left: `${railPercent(agent)}%`, ['--acp-glow' as string]: agentAccent(agent) }}
+                  data-mood={mood[agent]}
+                  data-state={state}
+                  style={{ left: `${branchPercent(agent)}%`, ['--acp-glow' as string]: agentAccent(agent) }}
                 >
                   <span className="acp-bot">
-                    <AgentBot kind={agent} size={30} state={state === 'working' ? 'working' : 'idle'} mascotState={state} />
+                    <AgentBot kind={agent} size={hub ? 30 : 28} state={mood[agent] === 'working' ? 'working' : 'idle'} mascotState={mood[agent]} />
+                    {state === 'done' ? (
+                      <span className="acp-badge acp-badge-done">
+                        <svg viewBox="0 0 12 12" width="8" height="8" focusable="false">
+                          <path d="M2.5 6.2 5 8.6 9.6 3.6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      </span>
+                    ) : state === 'working' || state === 'waiting' ? (
+                      <span className={cn('acp-badge', `acp-badge-${state}`)} />
+                    ) : null}
                   </span>
-                  <span className="acp-name">{crewName(agent)}</span>
+                  <span className="acp-label">
+                    <span className="acp-name">{crewName(agent)}</span>
+                    <span className="acp-sub">{STATE_TEXT[state]}</span>
+                  </span>
                 </div>
               );
             })}

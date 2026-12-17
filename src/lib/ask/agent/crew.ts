@@ -1,9 +1,10 @@
 import type { AgentKind } from '@/lib/card-agents/agent-kinds';
 
 /**
- * THE AGENT CREW (owner, 13 Dec 2026): Ask VCFO's work shown as a team of agents that hand it to
- * each other, live on screen. VCFO plans the chain once; after that each agent hands straight to
- * the next (owner: "do the thing which costs us less"), so the crew costs no model call at all.
+ * THE AGENT CREW (owner, 13 Dec 2026): Ask VCFO's work shown as a team of agents, live on screen.
+ * VCFO is the lead (owner, 16 Dec 2026: "it should be in hierarchy"): it hands the work out to an
+ * agent and gets it back, so every hand-off goes VCFO to an agent and back (hub and spoke). The
+ * crew still costs no model call at all (owner: "do the thing which costs us less").
  * Who holds the work is worked out in code from the tool each turn calls:
  *
  *   - Intake reads the client: clients, people, documents, SharePoint, the questionnaire.
@@ -88,9 +89,13 @@ export function newCrew(): AgentCrew {
 export function handTo(crew: AgentCrew | undefined, to: CrewAgent | null, turn: number, now: Date): AgentCrew {
   const current = crew ?? newCrew();
   if (!to || to === current.active) return current;
-  const handoff: CrewHandoff = { from: current.active, to, label: HANDED[current.active], turn, at: now.toISOString() };
+  const at = now.toISOString();
+  const step = (from: CrewAgent, next: CrewAgent): CrewHandoff => ({ from, to: next, label: HANDED[from], turn, at });
+  // Hub and spoke (owner, 16 Dec 2026: VCFO is the lead and every hand-off goes through it): work
+  // between two agents goes back to VCFO first, then out to the next agent.
+  const moved = current.active !== 'vcfo' && to !== 'vcfo' ? [step(current.active, 'vcfo'), step('vcfo', to)] : [step(current.active, to)];
   // The work moved on, so it is no longer finished (a rejected answer goes back for another turn).
-  return { active: to, handoffs: [...current.handoffs, handoff].slice(-CREW_LOG_MAX) };
+  return { active: to, handoffs: [...current.handoffs, ...moved].slice(-CREW_LOG_MAX) };
 }
 
 /** The answer is written: Reporter takes it if it does not hold it yet, then hands it back to VCFO. */

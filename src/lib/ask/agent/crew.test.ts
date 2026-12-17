@@ -31,8 +31,18 @@ describe('hand-offs', () => {
     const closed = closeCrew(handTo(undefined, 'calendar', 1, NOW), 2, NOW);
     expect(closed.done).toBe(true);
     expect(closed.active).toBe('vcfo');
-    expect(closed.handoffs.map((h) => h.to)).toEqual(['calendar', 'reporter', 'vcfo']);
+    expect(closed.handoffs.map((h) => `${h.from}>${h.to}`)).toEqual(['vcfo>calendar', 'calendar>vcfo', 'vcfo>reporter', 'reporter>vcfo']);
     expect(handTo(closed, 'reporter', 3, NOW).done).toBeUndefined();
+  });
+
+  it('sends work between two agents back through VCFO, the lead (hub and spoke)', () => {
+    const crew = handTo(handTo(newCrew(), 'intake', 1, NOW), 'calendar', 2, NOW);
+    expect(crew.active).toBe('calendar');
+    expect(crew.handoffs.map((h) => `${h.from}>${h.to}:${h.label}`)).toEqual([
+      'vcfo>intake:the plan',
+      'intake>vcfo:client details',
+      'vcfo>calendar:the plan',
+    ]);
   });
 
   it('reads a turn in order: tools, then the plan or the answer', () => {
