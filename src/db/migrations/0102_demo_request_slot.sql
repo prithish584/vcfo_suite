@@ -1,0 +1,2 @@
+ALTER TABLE "demo_requests" ADD COLUMN "slot_start" timestamp with time zone;--> statement-breakpoint
+CREATE UNIQUE INDEX "demo_requests_slot_start_uq" ON "demo_requests" USING btree ("slot_start") WHERE "demo_requests"."slot_start" is not null;

@@ -4,7 +4,8 @@ import { useState } from 'react';
 
 /**
  * Posts one "Book a demo" request to `/api/public/demo-request` (G-30). The route stores it in
- * `demo_requests` (the super admin Growth screen reads it) and emails the firm. The Book a demo
+ * `demo_requests` (the super admin Growth screen reads it), emails the firm and sends the person a
+ * confirmation. The Book a demo
  * dialog and the /contact form share this hook, so both send the same body and show the same
  * error words. `website` is the honeypot: hidden from people, filled by bots.
  */
@@ -14,7 +15,10 @@ export interface DemoRequestBody {
   name: string;
   email: string;
   company: string;
+  phone: string;
   message?: string;
+  /** The picked demo slot (ISO), when the person picked one. */
+  slot?: string;
   website: string;
 }
 
@@ -25,33 +29,43 @@ const FAILED = 'Could not send the request. Try again.';
 export function useDemoRequest() {
   const [state, setState] = useState<DemoRequestState>('idle');
   const [error, setError] = useState<string | null>(null);
+  /** The error code of the last failed send, such as `slot_taken`. */
+  const [code, setCode] = useState<string | null>(null);
+  const [bookedSlot, setBookedSlot] = useState<string | null>(null);
 
-  async function send(body: DemoRequestBody): Promise<boolean> {
+  async function send(body: DemoRequestBody): Promise<{ ok: boolean; code: string | null }> {
     setState('sending');
     setError(null);
+    setCode(null);
     try {
       const res = await fetch(DEMO_REQUEST_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
+      const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string; slotStart?: string | null };
       if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(data.error || FAILED);
+        setCode(data.code ?? null);
+        setError(data.error || FAILED);
+        setState('idle');
+        return { ok: false, code: data.code ?? null };
       }
+      setBookedSlot(data.slotStart ?? null);
       setState('sent');
-      return true;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : FAILED);
+      return { ok: true, code: null };
+    } catch {
+      setError(FAILED);
       setState('idle');
-      return false;
+      return { ok: false, code: null };
     }
   }
 
   function reset() {
     setState('idle');
     setError(null);
+    setCode(null);
+    setBookedSlot(null);
   }
 
-  return { state, error, send, reset };
+  return { state, error, code, bookedSlot, send, reset };
 }

@@ -157,5 +157,21 @@ export function useProspectMutations() {
     },
   });
 
-  return { create, update, convert, fromDemoRequest };
+  /** Change or cancel (null) a demo request's slot; the route emails the person. */
+  const setDemoSlot = useMutation({
+    mutationFn: async ({ id, slot }: { id: string; slot: string | null }) =>
+      (
+        await readJson<{ request: DemoRequest }>(
+          await fetch(`/api/super/growth/demo-requests/${id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ slot }),
+          }),
+          'Could not change the demo time',
+        )
+      ).request,
+    onSuccess: () => void qc.invalidateQueries({ queryKey: DEMO_REQUESTS_KEY }),
+  });
+
+  return { create, update, convert, fromDemoRequest, setDemoSlot };
 }

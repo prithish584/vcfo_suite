@@ -22,6 +22,10 @@ import { PipelineBoard, PipelineList } from '@/components/super/growth/PipelineB
 import { ProspectDialog } from '@/components/super/growth/ProspectDialog';
 import { ConvertDialog } from '@/components/super/growth/ConvertDialog';
 import { DemoRequestsCard } from '@/components/super/growth/DemoRequestsCard';
+import { DemoSlotDialog } from '@/components/super/growth/DemoSlotDialog';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import type { DemoRequest } from '@/lib/growth/demo-request';
+import { istSlotLabel } from '@/lib/growth/demo-slots';
 import { useApp } from '@/context/AppContext';
 import { engagementDbId } from '@/lib/projects/legacy-engagement-ids';
 import { errorMessage, toastError, toastSuccess } from '@/lib/toast-errors';
@@ -58,7 +62,21 @@ export default function SuperGrowth() {
   const { user } = useApp();
   const pipeline = useProspects();
   const demoRequests = useDemoRequests();
-  const { create, update, convert, fromDemoRequest } = useProspectMutations();
+  const { create, update, convert, fromDemoRequest, setDemoSlot } = useProspectMutations();
+  const [slotFor, setSlotFor] = useState<DemoRequest | null>(null);
+  const [cancelFor, setCancelFor] = useState<DemoRequest | null>(null);
+  const saveSlot = (r: DemoRequest, slot: string | null) =>
+    setDemoSlot.mutate(
+      { id: r.id, slot },
+      {
+        onSuccess: () => {
+          toastSuccess(slot ? `Demo set for ${istSlotLabel(slot)}. ${r.name} has the email.` : `Demo time cancelled. ${r.name} has the email.`);
+          setSlotFor(null);
+          setCancelFor(null);
+        },
+        onError: (err) => toastError('Could not change the demo time', errorMessage(err)),
+      },
+    );
   const [view, setView] = useState<PipelineView>('board');
   const [editing, setEditing] = useState<Prospect | 'new' | null>(null);
   const [converting, setConverting] = useState<Prospect | null>(null);
@@ -199,6 +217,24 @@ export default function SuperGrowth() {
               onError: (err) => toastError('Could not add the prospect', errorMessage(err)),
             })
           }
+          onChangeSlot={setSlotFor}
+          onCancelSlot={setCancelFor}
+          slotBusyId={setDemoSlot.isPending ? (setDemoSlot.variables?.id ?? null) : null}
+        />
+        <DemoSlotDialog
+          request={slotFor}
+          saving={setDemoSlot.isPending}
+          onOpenChange={(open) => !open && setSlotFor(null)}
+          onSave={(slot) => slotFor && saveSlot(slotFor, slot)}
+        />
+        <ConfirmDialog
+          open={!!cancelFor}
+          onOpenChange={(open) => !open && setCancelFor(null)}
+          title="Cancel this demo time?"
+          body={cancelFor?.slotStart ? `${cancelFor.company || cancelFor.name}, ${istSlotLabel(cancelFor.slotStart)}. ${cancelFor.email} gets an email with a link to pick another time.` : undefined}
+          confirm="Cancel the time"
+          cancel="Keep it"
+          onConfirm={() => cancelFor && saveSlot(cancelFor, null)}
         />
       </div>
 

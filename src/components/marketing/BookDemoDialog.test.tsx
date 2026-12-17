@@ -1,40 +1,39 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { BookDemoDialog } from './BookDemoDialog';
+import { demoFetch, fillDemoDetails, json, postedBody } from './demo-test-helpers';
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function fill() {
-  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Asha Rao' } });
-  fireEvent.change(screen.getByLabelText('Firm'), { target: { value: 'Northwind' } });
-  fireEvent.change(screen.getByLabelText('Work email'), { target: { value: 'asha@firm.in' } });
-}
-
 describe('BookDemoDialog', () => {
-  it('posts name, firm and email to the public route, then shows the sent state with Close', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 201 }));
+  it('asks the questions, then a time, posts once and shows the booked time with Close', async () => {
+    const fetchMock = demoFetch(() => json({ ok: true, slotStart: '2026-12-21T05:30:00.000Z' }, 201));
     vi.stubGlobal('fetch', fetchMock);
     const onOpenChange = vi.fn();
     render(<BookDemoDialog open onOpenChange={onOpenChange} />);
     expect(screen.getByRole('dialog', { name: 'Book a demo' })).toBeInTheDocument();
-    fill();
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    await screen.findByText('Request sent to SBC. The reply goes to asha@firm.in.');
-    const body = JSON.parse(fetchMock.mock.calls[0]![1].body as string);
-    expect(fetchMock.mock.calls[0]![0]).toBe('/api/public/demo-request');
-    expect(body).toEqual({ name: 'Asha Rao', email: 'asha@firm.in', company: 'Northwind', website: '' });
+    fillDemoDetails();
+    fireEvent.click(screen.getByRole('button', { name: 'Next: pick a time' }));
+    fireEvent.click(await screen.findByRole('radio', { name: '11:00 AM' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Book this time' }));
+    await screen.findByText(/Your demo is booked for Mon, 21 Dec 2026, 11:00 AM IST\. We have emailed asha@firm\.in/);
+    expect(fetchMock.mock.calls.filter((c) => c[0] === '/api/public/demo-request')).toHaveLength(1);
+    expect(postedBody(fetchMock)).toMatchObject({ name: 'Asha Rao', phone: '+91 98765 43210', slot: '2026-12-21T05:30:00.000Z' });
     fireEvent.click(screen.getAllByRole('button', { name: 'Close' }).find((b) => b.textContent === 'Close')!);
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it('shows the route error and keeps the fields', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'Too many requests.' }), { status: 429 })));
+  it('shows the route error and keeps the answers', async () => {
+    vi.stubGlobal('fetch', demoFetch(() => json({ error: 'Too many requests.' }, 429)));
     render(<BookDemoDialog open onOpenChange={() => {}} />);
-    fill();
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fillDemoDetails();
+    fireEvent.click(screen.getByRole('button', { name: 'Next: pick a time' }));
+    await screen.findByRole('radiogroup', { name: 'Time (IST)' });
+    fireEvent.click(screen.getByRole('button', { name: 'Skip, just send' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Too many requests.');
-    expect(screen.getByLabelText('Firm')).toHaveValue('Northwind');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByLabelText('Company')).toHaveValue('Northwind');
   });
 });

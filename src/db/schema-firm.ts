@@ -25,6 +25,7 @@
  *  - rate_limits         — fixed-window attempt counters shared by every App Runner
  *                          instance (sign-in and the two-step pre-check, audit finding 2).
  */
+import { sql } from 'drizzle-orm';
 import {
   boolean,
   date,
@@ -199,8 +200,10 @@ export const demoRequests = pgTable('demo_requests', {
   message: text('message'),
   /** Set when a super admin turns the request into a prospect. */
   prospectId: uuid('prospect_id'),
+  /** The booked 30-minute demo slot (`src/lib/growth/demo-slots.ts`); null until one is picked. One booking per slot. */
+  slotStart: timestamp('slot_start', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [uniqueIndex('demo_requests_slot_start_uq').on(t.slotStart).where(sql`${t.slotStart} is not null`)]);
 
 export const mailGroups = pgTable('mail_groups', {
   id: uuid('id').primaryKey().defaultRandom(),

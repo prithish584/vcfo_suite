@@ -1,33 +1,25 @@
 import { NextResponse } from 'next/server';
 import { parseJsonBody } from '@/lib/api/parse-body';
-import { insertPublicDemoRequest, systemFirmSupportEmail } from '@/db/repositories/demo-requests';
-import { sendEmail } from '@/lib/email/send-email';
-import {
-  cleanDemoRequest,
-  clientIp,
-  createRateLimiter,
-  demoRequestEmail,
-  demoRequestSchema,
-  isHoneypotFilled,
-} from '@/lib/growth/demo-request';
+import { insertPublicDemoRequest } from '@/db/repositories/demo-requests';
+import { cleanDemoRequest, clientIp, createRateLimiter, demoRequestSchema, isHoneypotFilled } from '@/lib/growth/demo-request';
+import { sendDemoRequestEmails } from '@/lib/growth/demo-request-send';
+import { isOfferedSlot, normaliseSlot } from '@/lib/growth/demo-slots';
 
 /**
- * POST /api/public/demo-request — the public "Book a demo" form on /contact (G-30).
+ * POST /api/public/demo-request — the public "Book a demo" form on /contact and in the Book a
+ * demo pop-up (G-30).
  *
  * No session: this is a public route. It validates with zod (400 on bad input), answers a
  * filled honeypot with a quiet 200 and stores nothing, allows five requests per IP per ten
- * minutes in this instance's memory (429 after that), inserts into `demo_requests`, then
- * emails the firm. The notice goes to `DEMO_REQUEST_TO`, else to the firm settings support
- * email, else it is skipped with a log; a failed email never fails the request, because the
- * row is already stored and shows on Growth.
+ * minutes in this instance's memory (429 after that), and inserts into `demo_requests`.
+ *
+ * `slot` is optional: the time picked in the form's second step. It must be one the calendar
+ * offers now (`src/lib/growth/demo-slots.ts`, 400 otherwise), and a slot someone else already
+ * booked answers 409 `slot_taken` without storing anything, so the form can offer the rest.
+ *
+ * Then it sends the firm notice and the confirmation (`src/lib/growth/demo-request-send.ts`).
  */
 const limiter = createRateLimiter({ limit: 5, windowMs: 10 * 60_000 });
-
-async function noticeAddress(): Promise<string | null> {
-  const fromEnv = process.env.DEMO_REQUEST_TO?.trim();
-  if (fromEnv) return fromEnv;
-  return systemFirmSupportEmail();
-}
 
 export async function POST(request: Request) {
   if (!limiter.take(clientIp(request.headers))) {
@@ -41,21 +33,26 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true });
   }
 
+  let slotStart: string | null = null;
+  if (body.data.slot) {
+    slotStart = normaliseSlot(body.data.slot);
+    if (!slotStart || !isOfferedSlot(slotStart, new Date())) {
+      return NextResponse.json({ error: 'That time is no longer on offer. Pick another.', code: 'slot_gone' }, { status: 400 });
+    }
+  }
+
   const row = cleanDemoRequest(body.data);
+  let id: string;
   try {
-    await insertPublicDemoRequest(row);
+    ({ id } = await insertPublicDemoRequest({ ...row, slotStart }));
   } catch (err) {
+    if (err instanceof Error && err.message === 'slot_taken') {
+      return NextResponse.json({ error: 'Someone just booked that time. Pick another.', code: 'slot_taken' }, { status: 409 });
+    }
     console.error('[demo-request] insert failed', err instanceof Error ? err.message : err);
     return NextResponse.json({ error: 'Could not send the request. Try again.' }, { status: 500 });
   }
 
-  const to = await noticeAddress();
-  if (!to) {
-    console.log('[demo-request] stored; no DEMO_REQUEST_TO or firm support email, so no notice was sent');
-  } else {
-    const mail = demoRequestEmail(row);
-    const res = await sendEmail({ to, replyTo: row.email, ...mail, purpose: 'demo_request.notice' });
-    if (!res.ok && !res.skipped) console.warn('[demo-request] notice failed', res.error);
-  }
-  return NextResponse.json({ ok: true }, { status: 201 });
+  await sendDemoRequestEmails({ id, row, slotStart, event: 'new', notifyFirm: true });
+  return NextResponse.json({ ok: true, slotStart }, { status: 201 });
 }

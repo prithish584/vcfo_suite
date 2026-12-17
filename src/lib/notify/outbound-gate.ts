@@ -46,6 +46,13 @@ type Env = Record<string, string | undefined>;
 
 const DEFAULT_FIRM_DOMAINS = ['sbcllp.in'];
 const DEFAULT_EXEMPT_PURPOSES = ['receivables', 'invoices', 'mis'];
+/**
+ * Purposes that pass whatever `OUTBOUND_EXEMPT_PURPOSES` says. `demo_request` covers the two
+ * Book a demo emails (17 Dec 2026): the firm notice goes to the firm's own `DEMO_REQUEST_TO`
+ * list, and the confirmation answers the person who just filled in the public form. Neither
+ * reaches a client of the firm.
+ */
+const ALWAYS_EXEMPT_PURPOSES = ['demo_request'];
 
 /** True only when `CLIENT_MESSAGES=on`. Unset or anything else means off. */
 export function clientMessagesOn(env: Env = process.env): boolean {
@@ -74,7 +81,7 @@ export function exemptPurposes(env: Env = process.env): string[] {
 export function purposeIsExempt(purpose: string | null | undefined, env: Env = process.env): boolean {
   const p = purpose?.trim().toLowerCase();
   if (!p) return false;
-  return exemptPurposes(env).some((e) => p === e || p.startsWith(`${e}.`) || p.startsWith(`${e}:`) || p.startsWith(`${e}_`));
+  return [...ALWAYS_EXEMPT_PURPOSES, ...exemptPurposes(env)].some((e) => p === e || p.startsWith(`${e}.`) || p.startsWith(`${e}:`) || p.startsWith(`${e}_`));
 }
 
 /** The bare, lower-case address from `Name <a@b>` or `a@b`. */
