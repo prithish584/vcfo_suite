@@ -1,11 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useMutation } from '@tanstack/react-query';
 import { Check, ChevronDown, CircleHelp, ExternalLink, FileSearch, Minus, Send, X } from 'lucide-react';
 
 import { useAskOptional } from '@/components/ask/ask-context';
+import { AskWorkingLine } from '@/components/ask/AskWorkingLine';
+import { DropProgress } from '@/components/ask/drop/DropProgress';
+import { isRunActive, runLostContact, useAskRun } from '@/hooks/ask/use-ask-run';
 import { ConfirmClientValues } from '@/components/assist-profile/ConfirmClientValues';
 import { Button } from '@/components/ui/button';
 import { SubmitBlockNote } from '@/components/ui/submit-block';
@@ -40,6 +43,24 @@ const SOURCE_WORD: Record<string, string> = {
 
 const READY_SHOWN = 5;
 
+/** The SharePoint read this panel started, kept for the tab so reopening the panel picks it up again. */
+const runKey = (engagementId: string) => `vcfo.agent.sp-run.${engagementId}`;
+function readRun(engagementId: string): string | null {
+  try {
+    return typeof window === 'undefined' ? null : window.sessionStorage.getItem(runKey(engagementId));
+  } catch {
+    return null;
+  }
+}
+function writeRun(engagementId: string, runId: string | null) {
+  try {
+    if (runId) window.sessionStorage.setItem(runKey(engagementId), runId);
+    else window.sessionStorage.removeItem(runKey(engagementId));
+  } catch {
+    // Storage blocked: the progress shows until the panel closes.
+  }
+}
+
 /**
  * "BEFORE I FILL" (MASTER-PLAN screen 4): what the form needs, what Suite has and what is missing,
  * and one choice per missing item. "Fill now" unlocks only when every required item is present or
@@ -53,6 +74,7 @@ export function BeforeFill({
   onFillNow,
   onLater,
   sections,
+  onBusy,
 }: {
   engagementId: string;
   task: CardAgentInfo;
@@ -66,6 +88,8 @@ export function BeforeFill({
   onFillNow: (typeOnPortal: string[], approved: ApprovedField[]) => void;
   /** "Save and come back". */
   onLater: () => void;
+  /** Tells the panel when the agent is fetching, so its robot works along. */
+  onBusy?: (busy: boolean) => void;
 }) {
   // G13 (LB-05): on the browser route, the values on screen and the approval table come from one answer.
   const browserRoute = task.route === 'browser' && Boolean(task.recipeId);
@@ -86,11 +110,34 @@ export function BeforeFill({
       }),
   });
 
+  // The SharePoint read runs in the background; its progress shows here the way Ask VCFO shows a
+  // fetch (owner, 17 Dec 2026), and the list reads again once the read stops.
+  const [runId, setRunId] = useState<string | null>(() => readRun(engagementId));
+  const run = useAskRun(runId);
+  const runLost = runLostContact({ error: run.error, errorUpdatedAt: run.errorUpdatedAt, dataUpdatedAt: run.dataUpdatedAt });
+  const runActive = Boolean(runId) && !runLost && (!run.data || isRunActive(run.data));
+  const fetching = sourcing.isPending || runActive;
+  const settled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!runId || runActive || settled.current === runId) return;
+    settled.current = runId;
+    writeRun(engagementId, null);
+    setRunId(null);
+    const failed = runLost || run.data?.status === 'failed';
+    setStatus(failed ? 'I could not finish reading SharePoint. Try again in a moment.' : 'I finished reading SharePoint. Save the review card into the tool; this list updates by itself.');
+    void data.refetch();
+  }, [runId, runActive, runLost, run.data?.status, engagementId, data]);
+  const busy = fetching || data.loading;
+  useEffect(() => {
+    onBusy?.(busy);
+  }, [busy, onBusy]);
+  useEffect(() => () => onBusy?.(false), [onBusy]);
+
   if (data.loading) {
     return (
-      <p className="px-4 py-6 text-[13px] text-ink-muted" aria-busy>
-        Checking what Suite holds for {task.form}…
-      </p>
+      <div className="px-4 py-6" aria-busy aria-live="polite">
+        <AskWorkingLine>Checking what Suite holds for {task.form}…</AskWorkingLine>
+      </div>
     );
   }
   if (data.error || !data.items) {
@@ -127,6 +174,10 @@ export function BeforeFill({
     try {
       const out = await sourcing.mutateAsync('fetch_sharepoint');
       setStatus(out.message);
+      if (out.runId) {
+        writeRun(engagementId, out.runId);
+        setRunId(out.runId);
+      }
       toastSuccess('Reading SharePoint', out.message);
     } catch (e) {
       toastError('Could not read SharePoint', errorMessage(e));
@@ -177,7 +228,18 @@ export function BeforeFill({
             <i className="absolute inset-y-0 left-0 rounded-full bg-positive-mid" style={{ width: `${summary.pct}%` }} />
           </span>
           <span className="text-[12px] tabular-nums text-ink-muted">{summary.pct}%</span>
-          {data.refreshing ? <span className="text-[11.5px] text-ink-faint">checking…</span> : null}
+          {data.refreshing && !fetching ? <span className="text-[11.5px] text-ink-faint">checking…</span> : null}
+        </div>
+        <div aria-live="polite">
+          {fetching ? (
+            <div className="mt-2">
+              {run.data && isRunActive(run.data) ? (
+                <DropProgress run={run.data} note="You can close this panel. The list updates when the read is done." />
+              ) : (
+                <AskWorkingLine>{sourcing.isPending ? 'Starting the SharePoint read…' : 'Reading SharePoint…'}</AskWorkingLine>
+              )}
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -233,7 +295,7 @@ export function BeforeFill({
             <p className="text-[12px] font-medium text-ink">Get the missing items</p>
             <div className="flex flex-wrap gap-2">
               {fromSharepoint.length ? (
-                <Button size="sm" variant="outline" disabled={sourcing.isPending} onClick={() => void readSharepoint()}>
+                <Button size="sm" variant="outline" disabled={fetching} onClick={() => void readSharepoint()}>
                   <FileSearch aria-hidden />
                   Read {fromSharepoint.length} from SharePoint
                 </Button>

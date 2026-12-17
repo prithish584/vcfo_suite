@@ -12,6 +12,7 @@ import { AskHandoffForm } from './AskHandoffForm';
 import { useApp } from '@/context/AppContext';
 import { useAskOptional, type ThreadItem } from './ask-context';
 import { AskAvatar, AskUserBubble } from './AskUserBubble';
+import { AskWorkingLine } from './AskWorkingLine';
 import { DropProgress } from './drop/DropProgress';
 import { AgentCrewPanel } from './crew/AgentCrew';
 import { FetchDiagram } from './fetch/FetchDiagram';
@@ -157,10 +158,7 @@ export function AskThread() {
       ) : null}
       <div aria-live="polite" className="min-h-[1.25rem]">
         {ask.busy || (ask.activeRunId && !ask.run) ? (
-          <p className="flex items-center gap-2 rounded-md bg-surface-sunken px-3 py-2 text-[12.5px] font-medium text-ink">
-            <span className="h-1.5 w-1.5 flex-none animate-pulse rounded-[2px] bg-brand" aria-hidden />
-            {ask.status ?? 'Working…'}
-          </p>
+          <AskWorkingLine>{ask.status ?? 'Working…'}</AskWorkingLine>
         ) : null}
       </div>
       <AskHandoffForm key={ask.handoffDraft ?? 'none'} />

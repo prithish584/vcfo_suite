@@ -29,7 +29,7 @@ function Bar({ value, label }: { value: number; label: string }) {
  * files are through, and each file's state on demand. The person can close the panel; the line
  * comes back when the chat is opened again.
  */
-export function DropProgress({ run }: { run: DropRunView }) {
+export function DropProgress({ run, note = 'You can close this panel. The cards appear here when the files are sorted.' }: { run: DropRunView; note?: string | null }) {
   const { done, total, label } = run.progress;
   return (
     <div data-testid="ask-drop-progress" className="space-y-1.5 rounded-md bg-surface-sunken px-3 py-2 text-[12.5px] text-ink">
@@ -61,7 +61,7 @@ export function DropProgress({ run }: { run: DropRunView }) {
           </ul>
         </details>
       ) : null}
-      <p className="text-[11.5px] text-ink-muted">You can close this panel. The cards appear here when the files are sorted.</p>
+      {note ? <p className="text-[11.5px] text-ink-muted">{note}</p> : null}
     </div>
   );
 }

@@ -10,12 +10,13 @@ export interface AskPanelPosition {
 
 const DEFAULT: AskPanelPosition = { right: 20, bottom: 20 };
 const MARGIN = 8;
-const key = (userId: string | null | undefined) => `vcfo.ask.pos.${userId ?? 'anon'}`;
+const ASK_PREFIX = 'vcfo.ask.pos';
+const keyOf = (prefix: string, userId: string | null | undefined) => `${prefix}.${userId ?? 'anon'}`;
 
-function read(userId: string | null | undefined): AskPanelPosition {
+function read(storageKey: string): AskPanelPosition {
   if (typeof window === 'undefined') return DEFAULT;
   try {
-    const raw = window.localStorage.getItem(key(userId));
+    const raw = window.localStorage.getItem(storageKey);
     const parsed = raw ? (JSON.parse(raw) as Partial<AskPanelPosition>) : null;
     if (parsed && Number.isFinite(parsed.right) && Number.isFinite(parsed.bottom)) return { right: parsed.right!, bottom: parsed.bottom! };
   } catch {
@@ -40,8 +41,12 @@ function clamp(pos: AskPanelPosition, width: number, height: number): AskPanelPo
  * a window). The card is dragged by its header; buttons in the header still click. The place is
  * kept per user in this browser, always clamped inside the window (also after the window or the
  * card is resized), and a double click on the header puts it back in the bottom right corner.
+ *
+ * Other floating panels reuse it with their own `prefix` (the GST Agent card panel keeps its place
+ * under `vcfo.agent.pos`, owner request 17 Dec 2026: "move it like the other chatbot").
  */
-export function useAskPanelPosition(userId: string | null | undefined, width: number, height: number) {
+export function useAskPanelPosition(userId: string | null | undefined, width: number, height: number, prefix: string = ASK_PREFIX) {
+  const storageKey = keyOf(prefix, userId);
   const [pos, setPos] = useState<AskPanelPosition>(DEFAULT);
   const [moving, setMoving] = useState(false);
   const drag = useRef<{ x: number; y: number; start: AskPanelPosition } | null>(null);
@@ -57,10 +62,10 @@ export function useAskPanelPosition(userId: string | null | undefined, width: nu
   );
 
   useEffect(() => {
-    setPos(clamp(read(userId), width, height));
+    setPos(clamp(read(storageKey), width, height));
     // Only on a new user; the size effect below keeps it in the window.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
+  }, [storageKey]);
 
   useEffect(() => {
     const fit = () => setPos((p) => clamp(p, width, height));
@@ -72,12 +77,12 @@ export function useAskPanelPosition(userId: string | null | undefined, width: nu
   const save = useCallback(
     (p: AskPanelPosition) => {
       try {
-        window.localStorage.setItem(key(userId), JSON.stringify(p));
+        window.localStorage.setItem(storageKey, JSON.stringify(p));
       } catch {
         // Private mode: the place lasts until reload.
       }
     },
-    [userId],
+    [storageKey],
   );
 
   const onPointerDown = (e: PointerEvent<HTMLElement>) => {
@@ -106,16 +111,24 @@ export function useAskPanelPosition(userId: string | null | undefined, width: nu
     save(latest.current);
   };
 
-  const reset = (e: { target: EventTarget }) => {
-    if ((e.target as HTMLElement).closest('button, a, input, textarea, select, [role="button"]')) return;
+  /** Puts the card back in the bottom right corner (and saves that). */
+  const restore = () => {
     const p = clamp(DEFAULT, width, height);
     setPos(p);
     save(p);
   };
 
+  const reset = (e: { target: EventTarget }) => {
+    if ((e.target as HTMLElement).closest('button, a, input, textarea, select, [role="button"]')) return;
+    restore();
+  };
+
   return {
     pos,
     moving,
+    /** True when the card is away from its corner. */
+    moved: pos.right !== DEFAULT.right || pos.bottom !== DEFAULT.bottom,
+    restore,
     handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp, onLostPointerCapture: onPointerUp, onDoubleClick: reset },
   };
 }
