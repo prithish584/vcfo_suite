@@ -1,10 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { warmLiveBrowser } from '@/hooks/use-live-browser';
-import { ArrowLeft, Play, X } from 'lucide-react';
+import { ArrowLeft, Play, RotateCcw, X } from 'lucide-react';
 
 import { useAskOptional } from '@/components/ask/ask-context';
+import { AskResizeHandles } from '@/components/ask/AskResizeHandles';
+import { useAskLayoutMode } from '@/components/ask/use-ask-layout';
+import { useAskPanelPosition } from '@/components/ask/use-ask-panel-position';
+import { useApp } from '@/context/AppContext';
 import { Button } from '@/components/ui/button';
 import { useCardAgentInfo } from '@/hooks/use-card-agent';
 import { beforeFillSummary } from '@/lib/card-agents/before-fill';
@@ -20,6 +24,7 @@ import { LevelBadge } from './LevelBadge';
 import { LEVEL_LINE } from './level-line';
 import { Robot } from './Robot';
 import { useBeforeFill } from './use-before-fill';
+import { useCardAgentPanelDims } from './use-card-agent-panel-dims';
 
 const GATE_WORD: Record<CardAgentInfo['gates'][number], string> = {
   LOGIN: 'log in',
@@ -42,6 +47,11 @@ type View = { kind: 'intro' } | { kind: 'before' } | { kind: 'fill'; typeOnPorta
  * for the tasks whose data Suite can check, then "Fill now" hands over to the browser body. An
  * API-route task (GST returns) shows its body at once. A robot that is not built yet says what it
  * will do and offers no Start. The panel sits where the Ask VCFO chat sits; only one is open.
+ *
+ * From 640 px the panel floats like the Ask VCFO card (owner, 17 Dec 2026): drag its header to move
+ * it, drag its top or left edge (or the top-left corner) to resize it. Place and size are kept per
+ * user in this browser and kept inside the window; the header's reset button, or a double click on
+ * the header, puts it back in the corner at its first size. Under 640 px it stays full width.
  */
 export function CardAgentPanel() {
   const ctx = useCardAgentContext();
@@ -69,7 +79,30 @@ function PanelBody({
   const [taskId, setTaskId] = useState(agents[0]!.taskId);
   const task = agents.find((a) => a.taskId === taskId) ?? agents[0]!;
   const [view, setView] = useState<View>({ kind: 'intro' });
+  const [fetching, setFetching] = useState(false);
+  const onBusy = useCallback((busy: boolean) => setFetching(busy), []);
   const ref = useRef<HTMLElement>(null);
+  const { user } = useApp();
+  const floating = useAskLayoutMode() === 'float';
+  const dims = useCardAgentPanelDims(user?.id);
+  // Until the person resizes it, the panel fits its content up to the default height; the handles
+  // and the window clamp then work from the height it really has.
+  const [shown, setShown] = useState<number | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setShown(el.offsetHeight || null));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const height = dims.custom ? dims.height : Math.min(shown ?? dims.height, dims.height);
+  const place = useAskPanelPosition(user?.id, dims.width, height, 'vcfo.agent.pos');
+  const [resizing, setResizing] = useState(false);
+  const moved = place.moved || dims.custom;
+  const restore = () => {
+    dims.reset();
+    place.restore();
+  };
   useEffect(() => {
     ref.current?.focus();
   }, []);
@@ -90,6 +123,7 @@ function PanelBody({
           sections={sections[task.taskId]}
           onLater={onClose}
           onFillNow={(typeOnPortal, approved) => setView({ kind: 'fill', typeOnPortal, approved })}
+          onBusy={onBusy}
         />
       );
     }
@@ -119,29 +153,62 @@ function PanelBody({
       ref={ref}
       tabIndex={-1}
       aria-label={task.name}
-      className="fixed bottom-5 right-5 z-50 flex flex-col overflow-hidden rounded-md border border-line bg-surface-raised shadow-dialog focus:outline-none"
-      style={{ width: 'min(440px, calc(100vw - 40px))', maxHeight: 'min(720px, calc(100vh - 40px))' }}
+      data-ask-resizing={resizing || place.moving ? '' : undefined}
+      aria-busy={fetching || undefined}
+      className={cn(
+        'fixed z-50 flex flex-col rounded-md border border-line bg-surface-raised shadow-dialog focus:outline-none',
+        floating ? 'overflow-visible' : 'bottom-5 right-5 overflow-hidden',
+      )}
+      style={
+        floating
+          ? { width: dims.width, ...(dims.custom ? { height: dims.height } : { maxHeight: dims.height }), right: place.pos.right, bottom: place.pos.bottom }
+          : { width: 'min(440px, calc(100vw - 40px))', maxHeight: 'min(720px, calc(100vh - 40px))' }
+      }
     >
-      <div className="flex min-h-[56px] flex-none items-center gap-2.5 border-b border-line-soft px-4 py-2">
-        {view.kind !== 'intro' ? (
-          <button type="button" className={cn(iconButton, '-ml-2')} aria-label="Back" onClick={() => setView(view.kind === 'fill' && task.dataSource ? { kind: 'before' } : { kind: 'intro' })}>
-            <ArrowLeft className="h-4 w-4" strokeWidth={1.6} />
+      {floating ? (
+        <AskResizeHandles
+          layout="float"
+          label="Resize GST Agent"
+          width={dims.width}
+          height={height}
+          bounds={dims.bounds}
+          onResize={(w, h) => dims.set(w, h, false)}
+          onCommit={dims.commit}
+          onReset={dims.reset}
+          onDragging={setResizing}
+        />
+      ) : null}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md">
+        <div
+          {...(floating ? place.handlers : {})}
+          title={floating ? 'Drag to move. Double-click to put it back in the corner.' : undefined}
+          className={cn('flex min-h-[56px] flex-none items-center gap-2.5 border-b border-line-soft px-4 py-2', floating && 'cursor-move touch-none select-none')}
+        >
+          {view.kind !== 'intro' ? (
+            <button type="button" className={cn(iconButton, '-ml-2')} aria-label="Back" onClick={() => setView(view.kind === 'fill' && task.dataSource ? { kind: 'before' } : { kind: 'intro' })}>
+              <ArrowLeft className="h-4 w-4" strokeWidth={1.6} />
+            </button>
+          ) : null}
+          <Robot color={task.colour} agentId={task.taskId} mood={view.kind === 'fill' || fetching ? 'working' : task.level === 'coming' ? 'blocked' : 'idle'} size={34} />
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-[15px] font-medium text-ink">{task.name}</h2>
+            <p className="truncate text-[12.5px] text-ink-muted">
+              {companyName} · {task.form}
+              {view.kind === 'before' ? ' · Before I fill' : ''}
+            </p>
+          </div>
+          <LevelBadge level={task.level} />
+          {floating && moved ? (
+            <button type="button" onClick={restore} aria-label="Put back in the corner" title="Put back in the corner" className={iconButton}>
+              <RotateCcw className="h-4 w-4" strokeWidth={1.6} />
+            </button>
+          ) : null}
+          <button type="button" onClick={onClose} aria-label={`Close ${task.name}`} className={iconButton}>
+            <X className="h-4 w-4" strokeWidth={1.6} />
           </button>
-        ) : null}
-        <Robot color={task.colour} agentId={task.taskId} mood={view.kind === 'fill' ? 'working' : task.level === 'coming' ? 'blocked' : 'idle'} size={34} />
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[15px] font-medium text-ink">{task.name}</h2>
-          <p className="truncate text-[12.5px] text-ink-muted">
-            {companyName} · {task.form}
-            {view.kind === 'before' ? ' · Before I fill' : ''}
-          </p>
         </div>
-        <LevelBadge level={task.level} />
-        <button type="button" onClick={onClose} aria-label={`Close ${task.name}`} className={iconButton}>
-          <X className="h-4 w-4" strokeWidth={1.6} />
-        </button>
+        {body}
       </div>
-      {body}
     </aside>
   );
 }
