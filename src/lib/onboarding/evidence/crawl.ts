@@ -63,10 +63,13 @@ function key(name: string): string {
   return name.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]/g, '');
 }
 
-/** "WebPT - VCFO", "Acme – VCFO", "VCFO". */
-const VCFO_FOLDER = /(?:^|[-–—\s])\s*vcfo\s*$/i;
-/** "Statutory Payments & Filings" and the small variations people type. */
-const STATUTORY_FOLDER = /^statutorypayments?(?:and)?filings?$/;
+/** "WebPT - VCFO", "Acme – VCFO", "Acumatica_VCFO", "VCFO". */
+const VCFO_FOLDER = /(?:^|[-–—_\s])\s*vcfo\s*$/i;
+/**
+ * "Statutory Payments & Filings", "Statutory Compliances" and the small variations people type
+ * (matched on `key`, so case, spaces and "&" do not matter).
+ */
+const STATUTORY_FOLDER = /^statutory(?:payments?(?:and)?)?(?:filings?|compliances?)$/;
 
 /**
  * The evidence root under one client folder: the "Statutory Payments & Filings" folder inside the

@@ -99,6 +99,25 @@ describe('findEvidenceRoot', () => {
     const { list } = lister({ Client: { 'Client – VCFO': { 'Statutory Payment and Filing': {} } } });
     expect(await findEvidenceRoot(list, 'd', { id: 'root/Client', name: 'Client' })).toMatchObject({ ok: true, name: 'Statutory Payment and Filing' });
   });
+
+  it('accepts an underscore before VCFO and a "Statutory Compliances" folder', async () => {
+    const { list } = lister({
+      Acumatica: { Acumatica_VCFO: { 'Statutory Compliances': {}, Registrations: {} }, 'Acumatica ROC': {} },
+    });
+    expect(await findEvidenceRoot(list, 'd', { id: 'root/Acumatica', name: 'Acumatica' })).toMatchObject({
+      ok: true,
+      name: 'Statutory Compliances',
+      path: 'Acumatica/Acumatica_VCFO/Statutory Compliances',
+    });
+  });
+
+  it('still ignores folders that only mention VCFO or statutory work', async () => {
+    const { list } = lister({ Client: { 'VCFO Suite': {}, 'Client VCFO': { 'Statutory Registers': {}, 'Statutory Audit': {} } } });
+    expect(await findEvidenceRoot(list, 'd', { id: 'root/Client', name: 'Client' })).toMatchObject({
+      ok: false,
+      reason: 'no_statutory_folder',
+    });
+  });
 });
 
 describe('decideFolder', () => {
