@@ -29,6 +29,8 @@ const VISIBLE_H1_ALLOWED = [
   // Public pages outside the app shell (no top bar).
   'app/approval-link/page.tsx',
   'app/contact/page.tsx',
+  'app/demo/time/page.tsx',
+  'src/components/marketing/DemoTimeChooser.tsx',
   'app/meeting-reply/page.tsx',
   'app/oauth/authorize/page.tsx',
   'app/mis/s/[token]/page.tsx',

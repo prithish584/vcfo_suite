@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /**
  * "BOOK A DEMO" — the pure parts of the public demo request (G-30): the input schema, a small
- * in-memory per-IP rate limiter, and the email the firm receives.
+ * in-memory per-IP rate limiter, and who gets told. The two emails are in `demo-request-emails.ts`.
  *
  * The route is `app/api/public/demo-request/route.ts`; the store is `demo_requests` through
  * `src/db/repositories/demo-requests.ts`.
@@ -18,6 +18,8 @@ export interface DemoRequest {
   message: string | null;
   /** Set once a super admin added the request as a prospect. */
   prospectId: string | null;
+  /** The booked 30-minute demo slot (ISO, UTC), or null when none is picked. */
+  slotStart: string | null;
   createdAt: string;
 }
 
@@ -28,27 +30,44 @@ export const demoRequestSchema = z.object({
   name: z.string().trim().min(1, 'Enter your name').max(120),
   email: z.string().trim().toLowerCase().email('Enter a valid email').max(200),
   company: z.string().trim().max(200).optional().nullable(),
-  phone: z.string().trim().max(40).optional().nullable(),
+  phone: z
+    .string()
+    .trim()
+    .max(40)
+    .refine(isPhoneWithCountryCode, 'Enter a phone number with its country code, for example +91 98765 43210'),
   message: z.string().trim().max(4000).optional().nullable(),
+  /** The demo slot picked in the form's second step (ISO). The route checks it is on offer and free. */
+  slot: z.string().trim().max(40).optional().nullable(),
   [DEMO_HONEYPOT_FIELD]: z.string().max(500).optional().nullable(),
 });
 
+/** A phone number that starts with + and a country code, 8 to 15 digits in all. */
+export function isPhoneWithCountryCode(raw: string): boolean {
+  const v = raw.trim();
+  if (!v.startsWith('+') || !/^\+[\d\s().-]+$/.test(v)) return false;
+  const digits = v.replace(/\D/g, '').length;
+  return digits >= 8 && digits <= 15;
+}
+
 export type DemoRequestInput = z.infer<typeof demoRequestSchema>;
 
-/** Blank strings become null so the stored row reads plainly. */
-export function cleanDemoRequest(input: DemoRequestInput): {
+/** A request as it is stored and emailed. */
+export interface CleanDemoRequest {
   name: string;
   email: string;
   company: string | null;
   phone: string | null;
   message: string | null;
-} {
+}
+
+/** Blank strings become null so the stored row reads plainly. */
+export function cleanDemoRequest(input: DemoRequestInput): CleanDemoRequest {
   const orNull = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
   return {
     name: input.name.trim(),
     email: input.email.trim(),
     company: orNull(input.company),
-    phone: orNull(input.phone),
+    phone: orNull(input.phone?.replace(/\s+/g, ' ')),
     message: orNull(input.message),
   };
 }
@@ -93,37 +112,18 @@ export function clientIp(headers: Headers): string {
   return forwarded || headers.get('x-real-ip')?.trim() || 'unknown';
 }
 
-function escapeHtml(s: string): string {
-  return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-}
-
-/** The notice the firm gets for each request. Reply-To is the person who asked. */
-export function demoRequestEmail(row: ReturnType<typeof cleanDemoRequest>): {
-  subject: string;
-  text: string;
-  html: string;
-} {
-  const lines: Array<[string, string | null]> = [
-    ['Name', row.name],
-    ['Email', row.email],
-    ['Firm', row.company],
-    ['Phone', row.phone],
-  ];
-  const kept = lines.filter((l): l is [string, string] => Boolean(l[1]));
-  const subject = `Demo request from ${row.company || row.name}`;
-  const text = [
-    'A demo request came in from the website.',
-    '',
-    ...kept.map(([k, v]) => `${k}: ${v}`),
-    ...(row.message ? ['', row.message] : []),
-    '',
-    'It is listed on Growth in VCFO Suite, where you can add it as a prospect.',
-  ].join('\n');
-  const html = [
-    '<p>A demo request came in from the website.</p>',
-    `<table>${kept.map(([k, v]) => `<tr><td style="padding-right:12px"><b>${k}</b></td><td>${escapeHtml(v)}</td></tr>`).join('')}</table>`,
-    row.message ? `<p style="white-space:pre-wrap">${escapeHtml(row.message)}</p>` : '',
-    '<p>It is listed on Growth in VCFO Suite, where you can add it as a prospect.</p>',
-  ].join('');
-  return { subject, text, html };
+/**
+ * Who gets told about a request. `DEMO_REQUEST_TO` may list several addresses, split by commas
+ * or semicolons; blanks and repeats (any case) are dropped and the first spelling is kept.
+ */
+export function demoNoticeAddresses(raw: string | null | undefined): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of (raw ?? '').split(/[;,]/)) {
+    const addr = part.trim();
+    if (!addr || seen.has(addr.toLowerCase())) continue;
+    seen.add(addr.toLowerCase());
+    out.push(addr);
+  }
+  return out;
 }

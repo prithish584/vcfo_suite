@@ -9,7 +9,7 @@ import type { AuthContext } from '@/auth/guards';
 
 type Call = { op: string; values?: unknown; set?: unknown };
 const calls: Call[] = [];
-let results: unknown[][] = [];
+let results: unknown[] = [];
 
 function chain(call: Call): unknown {
   const c: Record<string, unknown> = {
@@ -27,7 +27,10 @@ function chain(call: Call): unknown {
       return c;
     },
     then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) =>
-      Promise.resolve(results.shift() ?? []).then(res, rej),
+      (() => {
+        const r = results.shift() ?? [];
+        return r instanceof Error ? Promise.reject(r) : Promise.resolve(r);
+      })().then(res, rej),
   };
   return c;
 }
@@ -68,7 +71,43 @@ describe('insertPublicDemoRequest', () => {
     });
     expect(out).toEqual({ id: 'd-1' });
     expect(calls.map((c) => c.op)).toEqual(['insert']);
-    expect(calls[0]!.values).toEqual({ name: 'Asha', email: 'asha@firm.in', company: 'Northwind', phone: null, message: null });
+    expect(calls[0]!.values).toEqual({ name: 'Asha', email: 'asha@firm.in', company: 'Northwind', phone: null, message: null, slotStart: null });
+  });
+});
+
+describe('demo slots', () => {
+  it('stores the picked slot as a date', async () => {
+    results = [[{ id: 'd-2' }]];
+    await repo.insertPublicDemoRequest({
+      name: 'Asha',
+      email: 'asha@firm.in',
+      company: 'Northwind',
+      phone: '+91 98765 43210',
+      message: null,
+      slotStart: '2026-12-21T05:30:00.000Z',
+    });
+    expect((calls[0]!.values as { slotStart: Date }).slotStart.toISOString()).toBe('2026-12-21T05:30:00.000Z');
+  });
+
+  it('reports a slot someone else booked as slot_taken', async () => {
+    results = [Object.assign(new Error('duplicate key'), { code: '23505' })];
+    await expect(
+      repo.insertPublicDemoRequest({ name: 'A', email: 'a@b.co', company: 'C', phone: '+91 98765 43210', message: null, slotStart: '2026-12-21T05:30:00.000Z' }),
+    ).rejects.toThrow('slot_taken');
+    results = [Object.assign(new Error('duplicate key'), { code: '23505' })];
+    await expect(repo.systemSetDemoSlot('d-1', '2026-12-21T05:30:00.000Z')).rejects.toThrow('slot_taken');
+  });
+
+  it('lists booked slot times only', async () => {
+    results = [[{ slotStart: new Date('2026-12-21T05:30:00.000Z') }, { slotStart: null }]];
+    expect(await repo.systemBookedDemoSlots(new Date('2026-12-20T00:00:00Z'))).toEqual(['2026-12-21T05:30:00.000Z']);
+  });
+
+  it('lets only the Growth box move a slot from Growth', async () => {
+    for (const role of NOT_SUPER) {
+      await expect(repo.setDemoRequestSlot(ctx(role), 'd-1', null)).rejects.toThrow();
+    }
+    expect(calls).toHaveLength(0);
   });
 });
 

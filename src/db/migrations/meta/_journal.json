@@ -715,6 +715,13 @@
       "when": 1797423418479,
       "tag": "0101_approval_chain",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1797499976574,
+      "tag": "0102_demo_request_slot",
+      "breakpoints": true
     }
   ]
 }

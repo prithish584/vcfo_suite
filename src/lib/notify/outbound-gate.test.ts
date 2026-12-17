@@ -72,6 +72,12 @@ describe('decideOutbound', () => {
     expect(purposeIsExempt('receivables.summary', { OUTBOUND_EXEMPT_PURPOSES: '' })).toBe(false);
     expect(purposeIsExempt('payroll.slip', { OUTBOUND_EXEMPT_PURPOSES: 'payroll' })).toBe(true);
   });
+
+  it('always lets the Book a demo emails through, whatever the env lists', () => {
+    expect(purposeIsExempt('demo_request.confirmation', { OUTBOUND_EXEMPT_PURPOSES: '' })).toBe(true);
+    expect(purposeIsExempt('demo_request.notice', { OUTBOUND_EXEMPT_PURPOSES: 'payroll' })).toBe(true);
+    expect(purposeIsExempt('demo_requestx', { OUTBOUND_EXEMPT_PURPOSES: '' })).toBe(false);
+  });
 });
 
 describe('gateOutbound', () => {

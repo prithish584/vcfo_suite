@@ -196,6 +196,9 @@ locals {
       CLIENT_MESSAGES          = "off"
       FIRM_EMAIL_DOMAINS       = "sbcllp.in"
       OUTBOUND_EXEMPT_PURPOSES = "receivables,invoices,mis"
+      # Book a demo (17 Dec 2026): who gets each request, comma separated. The demo_request
+      # emails pass the gate above by themselves. Booking hours and days: DEMO_BOOKING_* (defaults in code).
+      DEMO_REQUEST_TO = "info@vcfosuite.com,krishna@sbcllp.in,abdulfarhath@sbcllp.in"
     },
     var.site_url == "" ? {} : {
       SITE_URL             = var.site_url

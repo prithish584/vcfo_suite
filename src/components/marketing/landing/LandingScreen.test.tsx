@@ -30,7 +30,8 @@ describe('LandingScreen', () => {
     fireEvent.click(demo[0]);
     const dialog = screen.getByRole('dialog', { name: 'Book a demo' });
     expect(within(dialog).getByLabelText('Name')).toBeRequired();
-    expect(within(dialog).getByLabelText('Firm')).toBeRequired();
+    expect(within(dialog).getByLabelText('Company')).toBeRequired();
+    expect(within(dialog).getByLabelText('Phone')).toBeRequired();
     expect(within(dialog).getByLabelText('Work email')).toBeRequired();
     // No link goes to a demo portal: the real tool has none.
     expect(container.querySelector('a[href^="/client"], a[href^="/lead"], a[href^="/sign-in"]')).toBeNull();

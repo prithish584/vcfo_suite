@@ -1,37 +1,75 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { ContactForm } from './ContactForm';
+import { demoFetch, fillDemoDetails, json, postedBody } from './demo-test-helpers';
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function fill() {
-  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Asha Rao' } });
-  fireEvent.change(screen.getByLabelText('Work email'), { target: { value: 'asha@firm.in' } });
-  fireEvent.change(screen.getByLabelText('Firm'), { target: { value: 'Northwind' } });
-  fireEvent.change(screen.getByLabelText('How can we help?'), { target: { value: 'A GCC in Bengaluru' } });
+async function toTimeStep() {
+  fillDemoDetails();
+  fireEvent.click(screen.getByRole('button', { name: 'Next: pick a time' }));
+  await screen.findByRole('radiogroup', { name: 'Time (IST)' });
 }
 
 describe('ContactForm (Book a demo)', () => {
-  it('posts the request to the public route and confirms', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 201 }));
-    vi.stubGlobal('fetch', fetchMock);
+  it('asks the five questions, phone with country code', () => {
     render(<ContactForm />);
-    fill();
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    await screen.findByText('Request sent to SBC.');
-    expect(fetchMock).toHaveBeenCalledWith('/api/public/demo-request', expect.objectContaining({ method: 'POST' }));
-    const body = JSON.parse(fetchMock.mock.calls[0]![1].body as string);
-    expect(body).toEqual({ name: 'Asha Rao', email: 'asha@firm.in', company: 'Northwind', message: 'A GCC in Bengaluru', website: '' });
+    for (const label of ['Name', 'Work email', 'Phone', 'Company']) expect(screen.getByLabelText(label)).toBeRequired();
+    expect(screen.getByLabelText(/Message/)).not.toBeRequired();
+    expect(screen.getByLabelText('Country code')).toHaveValue('+91');
   });
 
-  it('shows the route error and keeps the form', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'Too many requests.' }), { status: 429 })));
+  it('books the picked time in the same request and confirms it', async () => {
+    const fetchMock = demoFetch(() => json({ ok: true, slotStart: '2026-12-21T06:00:00.000Z' }, 201));
+    vi.stubGlobal('fetch', fetchMock);
     render(<ContactForm />);
-    fill();
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Too many requests.'));
+    await toTimeStep();
+    expect(screen.getByRole('button', { name: 'Book this time' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: '11:30 AM' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Book this time' }));
+    await screen.findByText('Your demo is booked for Mon, 21 Dec 2026, 11:30 AM IST.');
+    expect(postedBody(fetchMock)).toEqual({
+      name: 'Asha Rao',
+      email: 'asha@firm.in',
+      company: 'Northwind',
+      phone: '+91 98765 43210',
+      slot: '2026-12-21T06:00:00.000Z',
+      website: '',
+    });
+  });
+
+  it('sends without a time on Skip', async () => {
+    const fetchMock = demoFetch(() => json({ ok: true, slotStart: null }, 201));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ContactForm />);
+    await toTimeStep();
+    fireEvent.click(screen.getByRole('radio', { name: '11:00 AM' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Skip, just send' }));
+    await screen.findByText('Request sent to SBC.');
+    expect(postedBody(fetchMock)).not.toHaveProperty('slot');
+  });
+
+  it('clears the pick and reloads the times when the slot was just taken', async () => {
+    const fetchMock = demoFetch(() => json({ error: 'That time was just booked. Pick another.', code: 'slot_taken' }, 409));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ContactForm />);
+    await toTimeStep();
+    fireEvent.click(screen.getByRole('radio', { name: '11:30 AM' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Book this time' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('That time was just booked. Pick another.');
+    expect(screen.getByRole('button', { name: 'Book this time' })).toBeDisabled();
+    expect(fetchMock.mock.calls.filter((c) => c[0] === '/api/public/demo-slots')).toHaveLength(2);
+  });
+
+  it('shows the route error and keeps the answers', async () => {
+    vi.stubGlobal('fetch', demoFetch(() => json({ error: 'Too many requests.' }, 429)));
+    render(<ContactForm />);
+    await toTimeStep();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip, just send' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many requests.');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByLabelText('Name')).toHaveValue('Asha Rao');
   });
 });
